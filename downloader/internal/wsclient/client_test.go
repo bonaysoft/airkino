@@ -1,0 +1,284 @@
+package wsclient
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/saltbo/zme/downloader/internal/protocol"
+)
+
+type testHandler struct {
+	welcomes chan protocol.HubWelcome
+	assigns  chan protocol.TaskAssign
+	cancels  chan protocol.TaskControl
+	aborts   chan protocol.TaskControl
+}
+
+func newTestHandler() *testHandler {
+	return &testHandler{
+		welcomes: make(chan protocol.HubWelcome, 8),
+		assigns:  make(chan protocol.TaskAssign, 8),
+		cancels:  make(chan protocol.TaskControl, 8),
+		aborts:   make(chan protocol.TaskControl, 8),
+	}
+}
+
+func (h *testHandler) OnWelcome(_ context.Context, msg protocol.HubWelcome) { h.welcomes <- msg }
+func (h *testHandler) OnTaskAssign(_ context.Context, msg protocol.TaskAssign) {
+	h.assigns <- msg
+}
+func (h *testHandler) OnTaskCancel(_ context.Context, msg protocol.TaskControl) {
+	h.cancels <- msg
+}
+func (h *testHandler) OnTaskAbort(_ context.Context, msg protocol.TaskControl) {
+	h.aborts <- msg
+}
+
+func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
+	var authHeader atomic.Value
+	var pingCount atomic.Int32
+	inboundEvents := make(chan protocol.TaskMetadata, 4)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader.Store(r.Header.Get("Authorization"))
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+
+		ctx := r.Context()
+		// Expect worker.hello first.
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var hello protocol.WorkerHello
+		if err := json.Unmarshal(data, &hello); err != nil || hello.Type != protocol.TypeWorkerHello {
+			return
+		}
+
+		welcome, _ := json.Marshal(protocol.HubWelcome{
+			Type:         protocol.TypeHubWelcome,
+			DownloaderID: "dl-agent-1",
+			ServerTime:   1700000000000,
+		})
+		_ = conn.Write(ctx, websocket.MessageText, welcome)
+
+		// Dispatch task.assign, task.cancel, task.abort.
+		assign, _ := json.Marshal(protocol.TaskAssign{
+			Type:        protocol.TypeTaskAssign,
+			DownloadID:  "task-1",
+			StorageID:   "storage-1",
+			UploadToken: "zme_upl_123",
+			Resource: protocol.TaskResource{
+				SourceType: protocol.SourceTypeMagnet,
+				URI:        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+			},
+		})
+		_ = conn.Write(ctx, websocket.MessageText, assign)
+
+		cancelMsg, _ := json.Marshal(protocol.TaskControl{
+			Type:       protocol.TypeTaskCancel,
+			DownloadID: "task-1",
+			Reason:     "user requested",
+		})
+		_ = conn.Write(ctx, websocket.MessageText, cancelMsg)
+
+		abortMsg, _ := json.Marshal(protocol.TaskControl{
+			Type:       protocol.TypeTaskAbort,
+			DownloadID: "task-2",
+			Reason:     "quota exceeded",
+		})
+		_ = conn.Write(ctx, websocket.MessageText, abortMsg)
+
+		for {
+			_, frame, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			if string(frame) == "ping" {
+				pingCount.Add(1)
+				_ = conn.Write(ctx, websocket.MessageText, []byte("pong"))
+				continue
+			}
+			var meta protocol.TaskMetadata
+			if err := json.Unmarshal(frame, &meta); err == nil && meta.Type == protocol.TypeTaskMetadata {
+				inboundEvents <- meta
+			}
+		}
+	}))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/downloaders/dl-agent-1/session"
+	h := newTestHandler()
+	client, err := New(Config{
+		SessionURL:     wsURL,
+		AgentToken:     "zme_agt_secret",
+		AgentVersion:   "1.0.0",
+		PingInterval:   30 * time.Millisecond,
+		PongTimeout:    500 * time.Millisecond,
+		InitialBackoff: 10 * time.Millisecond,
+		MaxBackoff:     50 * time.Millisecond,
+		JitterFn:       func() float64 { return 1.0 },
+	}, h)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan error, 1)
+	go func() { runDone <- client.Run(ctx) }()
+
+	select {
+	case w := <-h.welcomes:
+		if w.DownloaderID != "dl-agent-1" {
+			t.Fatalf("unexpected welcome: %+v", w)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for hub.welcome")
+	}
+
+	if got := authHeader.Load(); got != "Bearer zme_agt_secret" {
+		t.Fatalf("Authorization header = %v, want Bearer zme_agt_secret", got)
+	}
+
+	select {
+	case a := <-h.assigns:
+		if a.DownloadID != "task-1" || a.UploadToken != "zme_upl_123" {
+			t.Fatalf("unexpected assign: %+v", a)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for task.assign")
+	}
+
+	select {
+	case cMsg := <-h.cancels:
+		if cMsg.DownloadID != "task-1" {
+			t.Fatalf("unexpected cancel: %+v", cMsg)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for task.cancel")
+	}
+
+	select {
+	case aMsg := <-h.aborts:
+		if aMsg.DownloadID != "task-2" {
+			t.Fatalf("unexpected abort: %+v", aMsg)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for task.abort")
+	}
+
+	if err := client.SendJSON(ctx, protocol.TaskMetadata{
+		Type:       protocol.TypeTaskMetadata,
+		DownloadID: "task-1",
+		InfoHash:   "abcdef",
+		TotalBytes: 1024,
+	}); err != nil {
+		t.Fatalf("SendJSON: %v", err)
+	}
+
+	select {
+	case meta := <-inboundEvents:
+		if meta.InfoHash != "abcdef" || meta.TotalBytes != 1024 {
+			t.Fatalf("unexpected metadata received by hub: %+v", meta)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for task.metadata on hub")
+	}
+
+	// Wait for at least one ping/pong cycle.
+	deadline := time.Now().Add(2 * time.Second)
+	for pingCount.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if pingCount.Load() == 0 {
+		t.Fatal("expected at least one ping frame")
+	}
+
+	cancel()
+	<-runDone
+}
+
+func TestClientExponentialBackoffReconnect(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		if n < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+		ctx := r.Context()
+		_, _, _ = conn.Read(ctx) // worker.hello
+		welcome, _ := json.Marshal(protocol.HubWelcome{
+			Type:         protocol.TypeHubWelcome,
+			DownloaderID: "dl-reconnect",
+		})
+		_ = conn.Write(ctx, websocket.MessageText, welcome)
+		<-ctx.Done()
+	}))
+	defer srv.Close()
+
+	var sleepMu sync.Mutex
+	var sleeps []time.Duration
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/downloaders/dl-reconnect/session"
+	h := newTestHandler()
+	client, err := New(Config{
+		SessionURL:     wsURL,
+		AgentToken:     "zme_agt_reconnect",
+		InitialBackoff: 100 * time.Millisecond,
+		MaxBackoff:     500 * time.Millisecond,
+		JitterFn:       func() float64 { return 1.0 },
+		SleepFn: func(_ context.Context, d time.Duration) error {
+			sleepMu.Lock()
+			sleeps = append(sleeps, d)
+			sleepMu.Unlock()
+			return nil
+		},
+	}, h)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- client.Run(ctx) }()
+
+	select {
+	case w := <-h.welcomes:
+		if w.DownloaderID != "dl-reconnect" {
+			t.Fatalf("unexpected welcome: %+v", w)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for reconnect welcome")
+	}
+
+	cancel()
+	<-done
+
+	sleepMu.Lock()
+	defer sleepMu.Unlock()
+	if len(sleeps) < 2 {
+		t.Fatalf("expected at least 2 backoff sleeps, got %v", sleeps)
+	}
+	if sleeps[0] != 100*time.Millisecond || sleeps[1] != 200*time.Millisecond {
+		t.Fatalf("expected exponential backoff [100ms, 200ms], got %v", sleeps)
+	}
+}

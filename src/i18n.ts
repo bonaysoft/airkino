@@ -692,6 +692,9 @@ const resources = {
       agentTokenIssued: '令牌已签发',
       agentTokenIssueFailed: '签发令牌失败',
       agentTokenOnceNotice: '请立即复制，此令牌仅显示一次：',
+      agentDockerRunTitle: '一键 Docker 启动命令',
+      agentDockerRunDescription: '纯出站连接，无需暴露任何入站端口，适用于家庭 NAS 或云主机。',
+      copyDockerCommand: '复制命令',
       zmeAgentEndpointHint:
         'ZME Agent 通过 WebSocket 主动连接到 ZME，无需填写外部地址。创建后可在编辑面板签发连接令牌。',
       copied: '已复制',
@@ -1399,6 +1402,9 @@ const resources = {
       agentTokenIssued: 'Agent token issued',
       agentTokenIssueFailed: 'Failed to issue agent token',
       agentTokenOnceNotice: 'Copy now — this token is shown only once:',
+      agentDockerRunTitle: 'Docker quick start',
+      agentDockerRunDescription: 'Pure outbound WebSocket worker with no inbound ports required.',
+      copyDockerCommand: 'Copy command',
       zmeAgentEndpointHint:
         'ZME Agent connects outbound over WebSocket. No external endpoint is required; issue a token after saving.',
       copied: 'Copied',
