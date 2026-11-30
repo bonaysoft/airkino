@@ -4,6 +4,7 @@ import type { Env } from '../env'
 import { issueTorrentResourceRef } from '../security/download-resource-ref'
 import type { Deps } from './deps'
 import {
+  cancelDownload,
   createDownload,
   deleteDownload,
   processDownloadReconciliation,
@@ -289,6 +290,8 @@ function download(): DownloadRecord {
     resourceKind: 'release',
     resourceKey: 'tmdb:movie:550',
     downloaderId: 'downloader-1',
+    storageId: null,
+    infoHash: null,
     spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:test' },
     status: 'running',
     stage: 'downloading',
@@ -371,3 +374,103 @@ function testEnv(secret: string): Env {
     DOWNLOAD_RESOURCE_REF_SECRET: secret,
   } as Env
 }
+
+describe('zme_agent download dispatch and cancellation', () => {
+  it('resolves target storage, dispatches task.assign over DownloaderHub, and cancels via hub', async () => {
+    const secret = '0123456789abcdef0123456789abcdef'
+    const { resourceRef } = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
+    let stored: DownloadRecord | null = null
+    const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+    const cancelTask = vi.fn(async () => ({ delivered: true }))
+
+    const agentDownloader = {
+      id: 'downloader-agent',
+      description: 'Agent',
+      kind: 'zme_agent' as const,
+      config: { endpoint: '', credentials: {}, options: {} },
+      enabled: true,
+      healthStatus: 'online' as const,
+      healthMessage: null,
+      healthCheckedAt: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    }
+
+    const deps = {
+      downloadsRepo: {
+        findByIdempotency: async () => null,
+        create: async (record: DownloadRecord) => {
+          stored = record
+          return true
+        },
+        get: async (_userId: string, id: string) => (stored?.id === id ? stored : null),
+        update: async (_userId: string, id: string, expectedUpdatedAt: string, patch: Partial<DownloadRecord>) => {
+          if (!stored || stored.id !== id || stored.updatedAt !== expectedUpdatedAt) return null
+          stored = { ...stored, ...patch, updatedAt: new Date(Date.parse(expectedUpdatedAt) + 1).toISOString() }
+          return stored
+        },
+      },
+      downloadersRepo: {
+        get: async () => agentDownloader,
+        getEnabled: async () => agentDownloader,
+      },
+      storagesRepo: {
+        getEnabled: async (_userId: string, id: string) => (id === 'storage-1' ? { id: 'storage-1' } : null),
+        getDefault: async () => ({ id: 'storage-default' }),
+      },
+      indexersRepo: { listEnabled: async () => [] },
+      downloaderGateways: {
+        zme_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
+      },
+      downloaderHub: { assignTask, cancelTask },
+    } as never as Deps
+
+    const created = await createDownload(deps, testEnv(secret), 'user-1', 'idem-agent-1', {
+      resourceRef,
+      downloaderId: agentDownloader.id,
+      storageId: 'storage-1',
+    })
+    expect(created.status).toBe('submitted')
+    expect(created.storageId).toBe('storage-1')
+    expect(assignTask).toHaveBeenCalledOnce()
+
+    const canceled = await cancelDownload(deps, 'user-1', created.id)
+    expect(canceled.status).toBe('canceled')
+    expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
+
+    // Missing storage throws conflict
+    const noStorageDeps = {
+      ...deps,
+      storagesRepo: { getEnabled: async () => null, getDefault: async () => null },
+    } as never as Deps
+    await expect(
+      createDownload(noStorageDeps, testEnv(secret), 'user-1', 'idem-agent-2', {
+        resourceRef,
+        downloaderId: agentDownloader.id,
+      }),
+    ).rejects.toThrow('An enabled storage is required')
+
+    // Missing downloaderHub marks submissionUnknown
+    const noHubDeps = { ...deps, downloaderHub: undefined } as never as Deps
+    stored = null
+    const unknownHub = await createDownload(noHubDeps, testEnv(secret), 'user-1', 'idem-agent-3', {
+      resourceRef,
+      downloaderId: agentDownloader.id,
+    })
+    expect(unknownHub.status).toBe('submissionUnknown')
+
+    // Non-agent downloader with explicit unknown storageId throws not found
+    const zpanDownloader = { ...agentDownloader, id: 'downloader-zpan', kind: 'zpan' as const }
+    const zpanDeps = {
+      ...deps,
+      downloadersRepo: { get: async () => zpanDownloader, getEnabled: async () => zpanDownloader },
+    } as never as Deps
+    await expect(
+      createDownload(zpanDeps, testEnv(secret), 'user-1', 'idem-agent-4', {
+        resourceRef,
+        downloaderId: zpanDownloader.id,
+        storageId: 'missing-storage',
+      }),
+    ).rejects.toThrow('Storage not found.')
+  })
+})

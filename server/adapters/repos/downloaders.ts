@@ -26,6 +26,11 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       return rows[0] ? toRecord(rows[0]) : null
     },
 
+    async getById(id) {
+      const rows = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
+      return rows[0] ? { ...toRecord(rows[0]), userId: rows[0].userId } : null
+    },
+
     async getEnabled(userId, id) {
       const rows = await db
         .select()

@@ -31,6 +31,7 @@ const createSchema = z
   .object({
     resourceRef: z.string().trim().min(1).max(8_000),
     downloaderId: z.string().uuid().optional(),
+    storageId: z.string().uuid().optional(),
   })
   .strict()
 const listSchema = z.object({
@@ -100,6 +101,8 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
         downloaderId: parsed.data.downloaderId,
       })
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
+      c.header('ETag', `"download-${item.id}-${item.updatedAt}"`)
+      c.header('Cache-Control', 'no-transform')
       return c.json(await representation(c, item), 201)
     } catch (error) {
       return resourceError(c, error)
@@ -119,6 +122,8 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     }
     const item = await getDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
     if (!item) return problem(c, 404, 'not-found', 'Download not found')
+    c.header('ETag', `"download-${item.id}-${item.updatedAt}"`)
+    c.header('Cache-Control', 'no-transform')
     return c.json(await representation(c, item))
   })
 
@@ -195,6 +200,8 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     downloaderId: item.downloaderId,
     downloaderName: downloader?.description ?? downloader?.kind ?? item.downloaderId,
     downloaderKind: downloader?.kind ?? null,
+    storageId: item.storageId,
+    infoHash: item.infoHash,
     managementSupported,
     monitoringSupported,
     submissionRecoverySupported: downloader

@@ -17,6 +17,9 @@ import type {
   DownloadTaskPage,
   DownloadTaskStatus,
   DownloadTaskSummary,
+  DownloadUploadPartGrant,
+  DownloadUploadStatus,
+  HealthStatus,
   IndexerInput,
   IndexerKind,
   IndexerSearchItem,
@@ -51,6 +54,8 @@ import type {
   MusicReleaseSummary,
   MusicSearchItem,
   ResourcePage,
+  StorageCredentialsInput,
+  StorageKind,
 } from '@shared/types'
 
 /** Parsed connection settings for an external service configured by the user. */
@@ -175,6 +180,8 @@ export interface DownloadRecord {
   resourceKind: 'release' | 'music_track'
   resourceKey: string
   downloaderId: string
+  storageId: string | null
+  infoHash: string | null
   spec: DownloadSpec
   status: DownloadStatus
   stage: 'downloading' | 'uploading' | null
@@ -306,6 +313,7 @@ export interface DownloaderRecord {
 export interface DownloadersRepo {
   list(userId: string): Promise<DownloaderRecord[]>
   get(userId: string, id: string): Promise<DownloaderRecord | null>
+  getById?(id: string): Promise<(DownloaderRecord & { userId: string | null }) | null>
   getEnabled(userId: string, id: string): Promise<DownloaderRecord | null>
   listEnabled(userId: string): Promise<DownloaderRecord[]>
   create(userId: string, input: DownloaderInput): Promise<DownloaderRecord>
@@ -971,4 +979,185 @@ export class MusicResourceUnavailableError extends Error {
     super(message)
     this.name = 'MusicResourceUnavailableError'
   }
+}
+
+export interface StorageOptions {
+  forcePathStyle: boolean
+}
+
+export interface StorageConfig {
+  kind: StorageKind
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string | null
+  credentials: StorageCredentialsInput
+  options: StorageOptions
+}
+
+export interface StorageRecord {
+  id: string
+  userId: string
+  name: string
+  kind: StorageKind
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string | null
+  credentialsEncrypted: string
+  options: StorageOptions
+  isDefault: boolean
+  isEnabled: boolean
+  healthStatus: HealthStatus
+  healthMessage: string | null
+  healthCheckedAt: number | null
+  createdAt: number
+  updatedAt: number
+  deletedAt: number | null
+}
+
+export interface StorageHealthPatch {
+  status: 'online' | 'offline'
+  message: string
+  checkedAt: number
+}
+
+export interface CreateStorageRecordInput {
+  id: string
+  userId: string
+  name: string
+  kind: StorageKind
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string | null
+  credentialsEncrypted: string
+  options: StorageOptions
+  isDefault: boolean
+  isEnabled: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface UpdateStorageRecordInput {
+  name: string
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string | null
+  credentialsEncrypted: string
+  options: StorageOptions
+  isDefault: boolean
+  isEnabled: boolean
+}
+
+export interface StoragesRepo {
+  list(userId: string, input: { page: number; pageSize: number }): Promise<{ items: StorageRecord[]; total: number }>
+  get(userId: string, id: string): Promise<StorageRecord | null>
+  getEnabled(userId: string, id: string): Promise<StorageRecord | null>
+  getDefault(userId: string): Promise<StorageRecord | null>
+  create(record: CreateStorageRecordInput): Promise<StorageRecord>
+  update(
+    userId: string,
+    id: string,
+    expectedUpdatedAt: number,
+    input: UpdateStorageRecordInput,
+  ): Promise<StorageRecord | null>
+  softDelete(userId: string, id: string, expectedUpdatedAt?: number): Promise<boolean>
+  setHealth(userId: string, id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
+}
+
+export interface StorageGateway {
+  probe(config: StorageConfig): Promise<void>
+  createMultipartUpload(
+    config: StorageConfig,
+    input: { objectKey: string; contentType?: string | null },
+  ): Promise<{ providerUploadId: string }>
+  presignUploadPart(
+    config: StorageConfig,
+    input: { objectKey: string; providerUploadId: string; partNumber: number; expiresInSeconds: number },
+  ): Promise<DownloadUploadPartGrant>
+  completeMultipartUpload(
+    config: StorageConfig,
+    input: { objectKey: string; providerUploadId: string; parts: Array<{ partNumber: number; etag: string }> },
+  ): Promise<{ etag: string | null }>
+  abortMultipartUpload(config: StorageConfig, input: { objectKey: string; providerUploadId: string }): Promise<void>
+}
+
+export interface DownloadUploadPartRecord {
+  partNumber: number
+  etag: string
+}
+
+export interface DownloadUploadRecord {
+  id: string
+  downloadId: string
+  storageId: string
+  idempotencyKey: string | null
+  requestHash: string | null
+  objectKey: string
+  fileName: string
+  contentType: string | null
+  totalBytes: number
+  partSizeBytes: number
+  partCount: number
+  providerUploadId: string
+  status: DownloadUploadStatus
+  completedParts: DownloadUploadPartRecord[]
+  resultEtag: string | null
+  expiresAt: number
+  completedAt: number | null
+  canceledAt: number | null
+  createdAt: number
+  updatedAt: number
+  deletedAt: number | null
+}
+
+export interface DownloadUploadsRepo {
+  create(record: DownloadUploadRecord): Promise<boolean>
+  get(downloadId: string, uploadId: string): Promise<DownloadUploadRecord | null>
+  findByIdempotency(downloadId: string, idempotencyKey: string): Promise<DownloadUploadRecord | null>
+  listByDownload(downloadId: string): Promise<DownloadUploadRecord[]>
+  complete(
+    downloadId: string,
+    uploadId: string,
+    expectedUpdatedAt: number,
+    input: { parts: DownloadUploadPartRecord[]; resultEtag: string | null; completedAt: number },
+  ): Promise<DownloadUploadRecord | null>
+  cancel(
+    downloadId: string,
+    uploadId: string,
+    expectedUpdatedAt: number,
+    canceledAt: number,
+  ): Promise<DownloadUploadRecord | null>
+}
+
+export interface AgentTaskAssignment {
+  type: 'task.assign'
+  downloadId: string
+  storageId: string
+  uploadToken: string
+  uploadBaseUrl: string
+  resource: {
+    sourceType: CreateDownloadInput['sourceType']
+    uri: string
+    title?: string
+    targetFolder?: string
+  }
+  issuedAt: number
+}
+
+export interface DownloaderHubStatus {
+  online: boolean
+  connectionCount: number
+  connectedAt: string | null
+  lastSeenAt: string | null
+  agentVersion: string | null
+}
+
+export interface DownloaderHubGateway {
+  getStatus(downloaderId: string): Promise<DownloaderHubStatus>
+  assignTask(downloaderId: string, assignment: AgentTaskAssignment): Promise<{ delivered: boolean; queued: boolean }>
+  cancelTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
+  abortTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
 }

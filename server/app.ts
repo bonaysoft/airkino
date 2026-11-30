@@ -5,7 +5,8 @@ import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerConnectorRoutes } from './http/connectors'
 import type { AppEnv } from './http/context'
-import { registerDownloaderRoutes } from './http/downloaders'
+import { registerDownloadUploadRoutes } from './http/download-uploads'
+import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from './http/downloaders'
 import { registerDownloadRoutes } from './http/downloads'
 import { registerIdentityRoutes } from './http/identity'
 import { registerIndexerRoutes } from './http/indexers'
@@ -20,6 +21,7 @@ import { registerMusicLibraryRoutes } from './http/music-library'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
+import { registerStorageRoutes } from './http/storages'
 import { registerTorrentRoutes } from './http/torrents'
 import { StaleWriteError } from './usecases/ports'
 import {
@@ -48,6 +50,8 @@ registerPublicContractRoutes(routes)
 routes.use('*', withDependencies)
 registerPublicMusicDownloadRoutes(routes)
 registerPublicLocalDownloadRoutes(routes)
+registerPublicDownloaderSessionRoutes(routes)
+registerDownloadUploadRoutes(routes)
 routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
 routes.use('/indexers', requireAdminMiddleware)
@@ -67,6 +71,7 @@ registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerDownloaderRoutes(routes)
+registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
 
 app.route('/api', routes)

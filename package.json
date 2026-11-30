@@ -80,7 +80,7 @@
     "@cloudflare/vitest-pool-workers": "^0.16.19",
     "@cloudflare/workers-types": "^4.20260623.1",
     "@hey-api/openapi-ts": "^0.98.1",
-    "@playwright/test": "^1.60.0",
+    "@playwright/test": "^1.64.1",
     "@redocly/cli": "2.44.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

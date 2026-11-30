@@ -809,8 +809,110 @@ export interface SaveTarget {
   url: string
 }
 
-export type DownloaderKind = 'zpan' | 'qbittorrent' | 'transmission' | 'aria2'
+export const DOWNLOADER_KINDS = ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] as const
+export type DownloaderKind = (typeof DOWNLOADER_KINDS)[number]
 export type DownloadSourceType = 'http' | 'magnet' | 'torrent_url'
+
+export const STORAGE_KINDS = ['s3'] as const
+export type StorageKind = (typeof STORAGE_KINDS)[number]
+
+export const HEALTH_STATUSES = ['unknown', 'online', 'offline'] as const
+export type HealthStatus = (typeof HEALTH_STATUSES)[number]
+
+export const DOWNLOAD_UPLOAD_STATUSES = ['open', 'completed', 'canceled'] as const
+export type DownloadUploadStatus = (typeof DOWNLOAD_UPLOAD_STATUSES)[number]
+
+export interface StorageSummary {
+  id: string
+  name: string
+  kind: StorageKind
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string | null
+  forcePathStyle: boolean
+  isDefault: boolean
+  isEnabled: boolean
+  credentialsConfigured: boolean
+  healthStatus: HealthStatus
+  healthMessage: string | null
+  healthCheckedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface StorageCredentialsInput {
+  accessKeyId: string
+  secretAccessKey: string
+  sessionToken?: string
+}
+
+export interface StorageInput {
+  name: string
+  kind: StorageKind
+  endpoint: string
+  bucket: string
+  region: string
+  prefix?: string | null
+  forcePathStyle?: boolean
+  isDefault?: boolean
+  isEnabled?: boolean
+  credentials: StorageCredentialsInput
+}
+
+export interface StoragePatch {
+  name?: string
+  endpoint?: string
+  bucket?: string
+  region?: string
+  prefix?: string | null
+  forcePathStyle?: boolean
+  isDefault?: boolean
+  isEnabled?: boolean
+  credentials?: Partial<StorageCredentialsInput> | null
+}
+
+export interface StorageHealth {
+  status: HealthStatus
+  message: string | null
+  checkedAt: number | null
+}
+
+export interface DownloaderTokenCreated {
+  id: string
+  downloaderId: string
+  token: string
+  tokenPrefix: string
+  sessionUrl: string
+  createdAt: string
+}
+
+export interface DownloadUploadPartGrant {
+  partNumber: number
+  url: string
+  method: 'PUT'
+  expiresAt: number
+}
+
+export interface DownloadUploadSession {
+  id: string
+  downloadId: string
+  storageId: string
+  objectKey: string
+  fileName: string
+  contentType: string | null
+  totalBytes: number
+  partSizeBytes: number
+  partCount: number
+  status: DownloadUploadStatus
+  resultEtag: string | null
+  expiresAt: number
+  completedAt: number | null
+  canceledAt: number | null
+  createdAt: number
+  updatedAt: number
+  parts?: DownloadUploadPartGrant[]
+}
 
 interface LocalDownloadBase {
   id: string

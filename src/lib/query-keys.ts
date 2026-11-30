@@ -18,6 +18,7 @@ export const queryKeys = {
     playlists: (id: string) => ['connectors', id, 'playlists'] as const,
   },
   downloaders: ['downloaders'] as const,
+  storages: ['storages'] as const,
   downloadTasksRoot: ['downloads'] as const,
   downloadTasks: (status: string) => ['downloads', status] as const,
   indexers: ['indexers'] as const,

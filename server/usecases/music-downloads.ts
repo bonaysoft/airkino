@@ -291,6 +291,8 @@ async function ensureCanonicalDownload(
     resourceKind: 'music_track',
     resourceKey: track.mediaKey,
     downloaderId: record.downloaderId,
+    storageId: null,
+    infoHash: null,
     spec: {
       sourceType: 'http',
       uri: `internal:music-track:${track.id}`,

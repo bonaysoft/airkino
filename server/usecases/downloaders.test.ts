@@ -2,10 +2,12 @@ import type { CreateDownloadInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
+  authenticateDownloaderSession,
   checkDownloaderHealth,
   deleteDownloader,
   getDownloader,
   getDownloaderHealth,
+  issueDownloaderToken,
   submitDownload,
   updateDownloader,
 } from './downloaders'
@@ -279,4 +281,96 @@ it("reads only the current user's cached downloader health", async () => {
     checkedAt: null,
   })
   await expect(getDownloaderHealth(deps, 'user-2', 'dl-1')).resolves.toBeNull()
+})
+
+describe('zme_agent tokens, session authentication, and hub health', () => {
+  it('issues a one-time agent token, authenticates sessions, and probes hub health', async () => {
+    let record: DownloaderRecord = {
+      ...downloader,
+      kind: 'zme_agent',
+      config: { endpoint: '', credentials: {}, options: {} },
+    }
+    const getStatus = vi
+      .fn()
+      .mockResolvedValueOnce({
+        online: true,
+        connectionCount: 1,
+        connectedAt: '2026-11-30T00:00:00.000Z',
+        lastSeenAt: '2026-11-30T00:00:00.000Z',
+        agentVersion: '1.0.0',
+      })
+      .mockResolvedValueOnce({
+        online: false,
+        connectionCount: 0,
+        connectedAt: null,
+        lastSeenAt: null,
+        agentVersion: null,
+      })
+      .mockRejectedValueOnce(new Error('hub unavailable'))
+
+    const deps = {
+      downloadersRepo: {
+        get: async (_userId: string, id: string) => (id === record.id ? record : null),
+        getById: async (id: string) => (id === record.id ? { ...record, userId: 'user-1' } : null),
+        update: async (
+          _userId: string,
+          id: string,
+          input: DownloaderRecord['config'] & {
+            description?: string
+            kind: DownloaderRecord['kind']
+            enabled: boolean
+          },
+          expectedUpdatedAt: string,
+        ) => {
+          if (id !== record.id || expectedUpdatedAt !== record.updatedAt) return null
+          record = {
+            ...record,
+            config: { endpoint: input.endpoint, credentials: input.credentials, options: input.options },
+            updatedAt: '2026-11-30T00:01:00.000Z',
+          }
+          return record
+        },
+        setHealth: async (_userId: string, _id: string, patch: ConnectorHealthPatch) => {
+          record = {
+            ...record,
+            healthStatus: patch.status,
+            healthMessage: patch.message,
+            healthCheckedAt: patch.checkedAt,
+          }
+          return record
+        },
+      },
+      downloaderHub: { getStatus },
+    } as never as Deps
+
+    const issued = await issueDownloaderToken(deps, 'user-1', record.id, 'https://zme.test')
+    expect(issued.token).toMatch(/^zme_agt_/u)
+    expect(issued.sessionUrl).toBe(`wss://zme.test/api/downloaders/${record.id}/session`)
+
+    await expect(authenticateDownloaderSession(deps, record.id, issued.token)).resolves.toEqual({
+      downloaderId: record.id,
+      userId: 'user-1',
+    })
+    await expect(authenticateDownloaderSession(deps, record.id, 'wrong-token')).resolves.toBeNull()
+    await expect(authenticateDownloaderSession(deps, record.id, '   ')).resolves.toBeNull()
+
+    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+      status: 'online',
+      message: 'Agent connected (1.0.0).',
+    })
+    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+      status: 'offline',
+      message: 'No agent connected.',
+    })
+    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+      status: 'offline',
+      message: 'hub unavailable',
+    })
+
+    const noHubDeps = { ...deps, downloaderHub: undefined } as never as Deps
+    expect(await checkDownloaderHealth(noHubDeps, 'user-1', record.id)).toMatchObject({
+      status: 'offline',
+      message: 'Downloader hub is not configured.',
+    })
+  })
 })

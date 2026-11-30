@@ -1,4 +1,6 @@
-import { foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { DOWNLOAD_UPLOAD_STATUSES, DOWNLOADER_KINDS, HEALTH_STATUSES, STORAGE_KINDS } from '@shared/types'
+import { sql } from 'drizzle-orm'
+import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable(
   'users',
@@ -66,6 +68,8 @@ export const downloads = sqliteTable(
     downloaderId: text('downloader_id')
       .notNull()
       .references(() => downloaders.id, { onDelete: 'restrict' }),
+    storageId: text('storage_id').references(() => storages.id, { onDelete: 'restrict' }),
+    infoHash: text('info_hash'),
     specJson: text('spec_json').notNull(),
     status: text('status', {
       enum: [
@@ -116,7 +120,7 @@ export const downloaders = sqliteTable('downloaders', {
   id: text('id').primaryKey(),
   userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
   description: text('description'),
-  kind: text('kind', { enum: ['zpan', 'qbittorrent', 'transmission', 'aria2'] }).notNull(),
+  kind: text('kind', { enum: DOWNLOADER_KINDS }).notNull(),
   endpoint: text('endpoint').notNull(),
   credentialsJson: text('credentials_json').notNull().default('{}'),
   optionsJson: text('options_json').notNull().default('{}'),
@@ -538,7 +542,89 @@ export const dispatchLanes = sqliteTable('dispatch_lanes', {
   updatedAt: text('updated_at').notNull(),
 })
 
+export const storages = sqliteTable(
+  'storages',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: STORAGE_KINDS }).notNull(),
+    endpoint: text('endpoint').notNull(),
+    bucket: text('bucket').notNull(),
+    region: text('region').notNull().default('auto'),
+    prefix: text('prefix'),
+    credentialsEncrypted: text('credentials_encrypted').notNull(),
+    optionsJson: text('options_json').notNull().default('{}'),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
+    healthStatus: text('health_status', { enum: HEALTH_STATUSES }).notNull().default('unknown'),
+    healthMessage: text('health_message'),
+    healthCheckedAt: integer('health_checked_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('storages_kind_check', sql`${table.kind} IN ('s3')`),
+    check('storages_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
+    // Serves storagesRepo.list(userId) over live storages ordered by creation time.
+    index('storages_user_created_live_idx').on(table.userId, table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+    // Enforces at most one live default storage per user and serves storagesRepo.getDefault(userId).
+    uniqueIndex('storages_user_default_live_idx')
+      .on(table.userId)
+      .where(sql`${table.isDefault} = 1 AND ${table.deletedAt} IS NULL`),
+  ],
+)
+
+export const downloadUploads = sqliteTable(
+  'download_uploads',
+  {
+    id: text('id').primaryKey(),
+    downloadId: text('download_id')
+      .notNull()
+      .references(() => downloads.id, { onDelete: 'cascade' }),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'restrict' }),
+    idempotencyKey: text('idempotency_key'),
+    requestHash: text('request_hash'),
+    objectKey: text('object_key').notNull(),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type'),
+    totalBytes: integer('total_bytes').notNull(),
+    partSizeBytes: integer('part_size_bytes').notNull(),
+    partCount: integer('part_count').notNull(),
+    providerUploadId: text('provider_upload_id').notNull(),
+    status: text('status', { enum: DOWNLOAD_UPLOAD_STATUSES }).notNull(),
+    completedPartsJson: text('completed_parts_json').notNull().default('[]'),
+    resultEtag: text('result_etag'),
+    expiresAt: integer('expires_at').notNull(),
+    completedAt: integer('completed_at'),
+    canceledAt: integer('canceled_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('download_uploads_status_check', sql`${table.status} IN ('open', 'completed', 'canceled')`),
+    // Serves downloadUploadsRepo.listByDownload(downloadId) for active/recent upload sessions.
+    index('download_uploads_download_created_live_idx')
+      .on(table.downloadId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Enforces idempotent upload session creation per download over live rows.
+    uniqueIndex('download_uploads_download_idempotency_live_idx')
+      .on(table.downloadId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+  ],
+)
+
 export type User = typeof user.$inferSelect
+export type StorageRow = typeof storages.$inferSelect
+export type NewStorageRow = typeof storages.$inferInsert
+export type DownloadUploadRow = typeof downloadUploads.$inferSelect
+export type NewDownloadUploadRow = typeof downloadUploads.$inferInsert
 export type Downloader = typeof downloaders.$inferSelect
 export type NewDownloader = typeof downloaders.$inferInsert
 export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect
