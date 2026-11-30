@@ -22,18 +22,24 @@ const listQuerySchema = z.object({
 
 const credentialsSchema = z
   .object({
-    accessKeyId: z.string().trim().min(1).max(256),
-    secretAccessKey: z.string().trim().min(1).max(512),
+    accessKeyId: z.string().trim().min(1).max(256).optional(),
+    secretAccessKey: z.string().trim().min(1).max(512).optional(),
     sessionToken: z.string().trim().max(4096).optional(),
+    apiKey: z.string().trim().min(1).max(2048).optional(),
+    clientId: z.string().trim().min(1).max(512).optional(),
+    clientSecret: z.string().trim().max(512).optional(),
+    refreshToken: z.string().trim().min(1).max(4096).optional(),
+    tenantId: z.string().trim().max(256).optional(),
+    tokenEndpoint: z.string().trim().url().optional(),
   })
   .strict()
 
 const createStorageSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    kind: z.enum(['s3']),
-    endpoint: z.string().trim().url(),
-    bucket: z.string().trim().min(1).max(255),
+    kind: z.enum(['s3', 'zpan', 'google_drive', 'onedrive']),
+    endpoint: z.string().trim().url().optional(),
+    bucket: z.string().trim().min(1).max(255).optional(),
     region: z.string().trim().min(1).max(64).default('auto'),
     prefix: z.string().trim().max(512).nullable().optional(),
     forcePathStyle: z.boolean().optional(),
@@ -42,6 +48,78 @@ const createStorageSchema = z
     credentials: credentialsSchema,
   })
   .strict()
+  .superRefine((value, ctx) => {
+    if (value.kind === 's3') {
+      if (!value.endpoint) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'S3 storage requires endpoint.' })
+      }
+      if (!value.bucket) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bucket'], message: 'S3 storage requires bucket.' })
+      }
+      if (!value.credentials.accessKeyId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'accessKeyId'],
+          message: 'S3 storage requires accessKeyId.',
+        })
+      }
+      if (!value.credentials.secretAccessKey) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'secretAccessKey'],
+          message: 'S3 storage requires secretAccessKey.',
+        })
+      }
+    } else if (value.kind === 'zpan') {
+      if (!value.endpoint) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'ZPan storage requires endpoint.' })
+      }
+      if (!value.credentials.apiKey) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'apiKey'],
+          message: 'ZPan storage requires apiKey.',
+        })
+      }
+    } else if (value.kind === 'google_drive') {
+      if (!value.credentials.clientId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'clientId'],
+          message: 'Google Drive storage requires clientId.',
+        })
+      }
+      if (!value.credentials.clientSecret?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'clientSecret'],
+          message: 'Google Drive storage requires clientSecret.',
+        })
+      }
+      if (!value.credentials.refreshToken) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'refreshToken'],
+          message: 'Google Drive storage requires refreshToken.',
+        })
+      }
+    } else if (value.kind === 'onedrive') {
+      if (!value.credentials.clientId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'clientId'],
+          message: 'OneDrive storage requires clientId.',
+        })
+      }
+      if (!value.credentials.refreshToken) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['credentials', 'refreshToken'],
+          message: 'OneDrive storage requires refreshToken.',
+        })
+      }
+    }
+  })
 
 const patchStorageSchema = z
   .object({

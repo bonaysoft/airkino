@@ -1,6 +1,6 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import type { DownloadUploadPartGrant, DownloadUploadSession } from '@shared/types'
+import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import { type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
@@ -81,18 +81,28 @@ export async function createDownloadUpload(
     }
   }
 
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, claims.userId, claims.storageId)
+  const { record: storage, config } = await resolveStorageConfig(
+    deps,
+    credentialsSecret,
+    claims.userId,
+    claims.storageId,
+  )
   const gateway = requireStorageGateway(deps, config.kind)
 
   const sanitizedFileName = sanitizeFileName(input.fileName)
   const objectKey = buildObjectKey(config.prefix, input.downloadId, sanitizedFileName)
-  const partCount = Math.max(1, Math.ceil(input.totalBytes / normalizedPartSize))
-  const { providerUploadId } = await gateway.createMultipartUpload(config, {
+  const createdUpload = await gateway.createMultipartUpload(config, {
     objectKey,
+    fileName: sanitizedFileName,
+    totalBytes: input.totalBytes,
+    partSizeBytes: normalizedPartSize,
     contentType: input.contentType?.trim() || null,
   })
+  const effectivePartSize = createdUpload.partSizeBytes ?? normalizedPartSize
+  const partCount = createdUpload.partCount ?? Math.max(1, Math.ceil(input.totalBytes / effectivePartSize))
 
   const now = Date.now()
+  const isInstant = createdUpload.instant === true
   const record: DownloadUploadRecord = {
     id: generateUuidV7(now),
     downloadId: input.downloadId,
@@ -103,14 +113,14 @@ export async function createDownloadUpload(
     fileName: sanitizedFileName,
     contentType: input.contentType?.trim() || null,
     totalBytes: input.totalBytes,
-    partSizeBytes: normalizedPartSize,
+    partSizeBytes: effectivePartSize,
     partCount,
-    providerUploadId,
-    status: 'open',
+    providerUploadId: createdUpload.providerUploadId,
+    status: isInstant ? 'completed' : 'open',
     completedParts: [],
-    resultEtag: null,
-    expiresAt: now + UPLOAD_SESSION_TTL_MS,
-    completedAt: null,
+    resultEtag: isInstant ? (createdUpload.resultEtag ?? null) : null,
+    expiresAt: createdUpload.expiresAt ?? now + UPLOAD_SESSION_TTL_MS,
+    completedAt: isInstant ? now : null,
     canceledAt: null,
     createdAt: now,
     updatedAt: now,
@@ -128,6 +138,23 @@ export async function createDownloadUpload(
     return { session: toSession(raced, parts), replayed: true }
   }
 
+  if (isInstant) {
+    await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
+      status: 'completed',
+      stage: 'uploading',
+      downloadedBytes: Math.max(download.downloadedBytes, input.totalBytes),
+      storageUploadedBytes: input.totalBytes,
+      totalBytes: input.totalBytes,
+      downloadBps: 0,
+      storageUploadBps: 0,
+      resultObjectId: objectKey,
+      resultName: sanitizedFileName,
+      resultTargetFolder: storage.bucket,
+      completedAt: new Date(now).toISOString(),
+    })
+    return { session: toSession(record, []), replayed: false }
+  }
+
   await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
     status: 'running',
     stage: 'uploading',
@@ -135,7 +162,9 @@ export async function createDownloadUpload(
     resultName: download.resultName ?? sanitizedFileName,
   })
 
-  const parts = await presignPartBatch(gateway, config, record, range(1, Math.min(partCount, MAX_INITIAL_GRANTS)))
+  const parts = createdUpload.initialParts
+    ? createdUpload.initialParts.slice(0, MAX_INITIAL_GRANTS)
+    : await presignPartBatch(gateway, config, record, range(1, Math.min(partCount, MAX_INITIAL_GRANTS)))
   return { session: toSession(record, parts), replayed: false }
 }
 
@@ -275,17 +304,29 @@ async function loadScopedUpload(deps: Deps, claims: DownloadUploadTokenClaims, d
 }
 
 async function presignPartBatch(
-  gateway: NonNullable<Deps['storageGateways']>[keyof NonNullable<Deps['storageGateways']>],
+  gateway: NonNullable<Deps['storageGateways']>[StorageKind],
   config: Parameters<typeof gateway.presignUploadPart>[0],
   upload: DownloadUploadRecord,
   partNumbers: number[],
 ): Promise<DownloadUploadPartGrant[]> {
+  if (gateway.presignUploadParts) {
+    return gateway.presignUploadParts(config, {
+      objectKey: upload.objectKey,
+      providerUploadId: upload.providerUploadId,
+      partNumbers,
+      partSizeBytes: upload.partSizeBytes,
+      totalBytes: upload.totalBytes,
+      expiresInSeconds: DEFAULT_GRANT_TTL_SECONDS,
+    })
+  }
   return Promise.all(
     partNumbers.map((partNumber) =>
       gateway.presignUploadPart(config, {
         objectKey: upload.objectKey,
         providerUploadId: upload.providerUploadId,
         partNumber,
+        partSizeBytes: upload.partSizeBytes,
+        totalBytes: upload.totalBytes,
         expiresInSeconds: DEFAULT_GRANT_TTL_SECONDS,
       }),
     ),
@@ -322,7 +363,7 @@ function requireDownloadUploadsRepo(deps: Deps) {
   return deps.downloadUploadsRepo
 }
 
-function requireStorageGateway(deps: Deps, kind: 's3') {
+function requireStorageGateway(deps: Deps, kind: StorageKind) {
   const gateway = deps.storageGateways?.[kind]
   if (!gateway) throw new ResourceUnavailableError('Storage gateway is not configured.')
   return gateway

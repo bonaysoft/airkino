@@ -567,7 +567,7 @@ export const storages = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('storages_kind_check', sql`${table.kind} IN ('s3')`),
+    check('storages_kind_check', sql`${table.kind} IN ('s3', 'zpan', 'google_drive', 'onedrive')`),
     check('storages_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
     // Serves storagesRepo.list(userId) over live storages ordered by creation time.
     index('storages_user_created_live_idx').on(table.userId, table.createdAt).where(sql`${table.deletedAt} IS NULL`),

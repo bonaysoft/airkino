@@ -15917,10 +15917,6 @@
       "StorageCredentialsInput": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "accessKeyId",
-          "secretAccessKey"
-        ],
         "properties": {
           "accessKeyId": {
             "type": "string",
@@ -15935,6 +15931,33 @@
           "sessionToken": {
             "type": "string",
             "maxLength": 4096
+          },
+          "apiKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "tenantId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "tokenEndpoint": {
+            "type": "string",
+            "format": "uri"
           }
         }
       },
@@ -15970,7 +15993,10 @@
           "kind": {
             "type": "string",
             "enum": [
-              "s3"
+              "s3",
+              "zpan",
+              "google_drive",
+              "onedrive"
             ]
           },
           "endpoint": {
@@ -16073,8 +16099,6 @@
         "required": [
           "name",
           "kind",
-          "endpoint",
-          "bucket",
           "credentials"
         ],
         "properties": {
@@ -16086,7 +16110,10 @@
           "kind": {
             "type": "string",
             "enum": [
-              "s3"
+              "s3",
+              "zpan",
+              "google_drive",
+              "onedrive"
             ]
           },
           "endpoint": {
@@ -16184,6 +16211,33 @@
               "sessionToken": {
                 "type": "string",
                 "maxLength": 4096
+              },
+              "apiKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "clientId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "clientSecret": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "refreshToken": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "tenantId": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "tokenEndpoint": {
+                "type": "string",
+                "format": "uri"
               }
             }
           }
@@ -16280,6 +16334,20 @@
           },
           "expiresAt": {
             "type": "integer"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },

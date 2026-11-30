@@ -2229,11 +2229,16 @@ function schemas() {
     StorageCredentialsInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['accessKeyId', 'secretAccessKey'],
       properties: {
         accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
         secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
         sessionToken: { type: 'string', maxLength: 4096 },
+        apiKey: { type: 'string', minLength: 1, maxLength: 2048 },
+        clientId: { type: 'string', minLength: 1, maxLength: 512 },
+        clientSecret: { type: 'string', maxLength: 512 },
+        refreshToken: { type: 'string', minLength: 1, maxLength: 4096 },
+        tenantId: { type: 'string', maxLength: 256 },
+        tokenEndpoint: { type: 'string', format: 'uri' },
       },
     },
     Storage: {
@@ -2260,7 +2265,7 @@ function schemas() {
       properties: {
         id: { type: 'string', format: 'uuid' },
         name: { type: 'string' },
-        kind: { type: 'string', enum: ['s3'] },
+        kind: { type: 'string', enum: ['s3', 'zpan', 'google_drive', 'onedrive'] },
         endpoint: { type: 'string', format: 'uri' },
         bucket: { type: 'string' },
         region: { type: 'string' },
@@ -2280,10 +2285,10 @@ function schemas() {
     StorageInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['name', 'kind', 'endpoint', 'bucket', 'credentials'],
+      required: ['name', 'kind', 'credentials'],
       properties: {
         name: { type: 'string', minLength: 1, maxLength: 120 },
-        kind: { type: 'string', enum: ['s3'] },
+        kind: { type: 'string', enum: ['s3', 'zpan', 'google_drive', 'onedrive'] },
         endpoint: { type: 'string', format: 'uri' },
         bucket: { type: 'string', minLength: 1, maxLength: 255 },
         region: { type: 'string', minLength: 1, maxLength: 64 },
@@ -2314,6 +2319,12 @@ function schemas() {
             accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
             secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
             sessionToken: { type: 'string', maxLength: 4096 },
+            apiKey: { type: 'string', minLength: 1, maxLength: 2048 },
+            clientId: { type: 'string', minLength: 1, maxLength: 512 },
+            clientSecret: { type: 'string', maxLength: 512 },
+            refreshToken: { type: 'string', minLength: 1, maxLength: 4096 },
+            tenantId: { type: 'string', maxLength: 256 },
+            tokenEndpoint: { type: 'string', format: 'uri' },
           },
         },
       },
@@ -2350,6 +2361,9 @@ function schemas() {
         url: { type: 'string', format: 'uri' },
         method: { type: 'string', const: 'PUT' },
         expiresAt: { type: 'integer' },
+        headers: { type: 'object', additionalProperties: { type: 'string' } },
+        offset: { type: 'integer', minimum: 0 },
+        length: { type: 'integer', minimum: 1 },
       },
     },
     DownloadUploadSession: {

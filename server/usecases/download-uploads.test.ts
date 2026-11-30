@@ -263,4 +263,24 @@ describe('download upload usecases', () => {
       completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [{ partNumber: 1, etag: '"e1"' }]),
     ).rejects.toBeInstanceOf(ResourceConflictError)
   })
+
+  it('completes upload and download immediately on provider instant upload (秒传)', async () => {
+    const { deps, storageGateway, getDownload } = await createUploadDeps()
+    storageGateway.createMultipartUpload.mockResolvedValueOnce({
+      providerUploadId: '{"objectId":"obj_1","sessionId":null,"instant":true}',
+      partCount: 1,
+      instant: true,
+      resultEtag: '"instant-etag"',
+    } as never)
+
+    const { session } = await createDownloadUpload(deps, SECRET, claims, 'idem-instant', {
+      downloadId: 'download-1',
+      fileName: 'dup.mkv',
+      totalBytes: 128,
+    })
+    expect(session.status).toBe('completed')
+    expect(session.resultEtag).toBe('"instant-etag"')
+    expect(session.parts).toEqual([])
+    expect(getDownload().status).toBe('completed')
+  })
 })

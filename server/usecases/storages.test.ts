@@ -103,6 +103,27 @@ function createInMemoryDeps() {
         completeMultipartUpload: vi.fn(),
         abortMultipartUpload: vi.fn(),
       },
+      zpan: {
+        probe,
+        createMultipartUpload: vi.fn(),
+        presignUploadPart: vi.fn(),
+        completeMultipartUpload: vi.fn(),
+        abortMultipartUpload: vi.fn(),
+      },
+      google_drive: {
+        probe,
+        createMultipartUpload: vi.fn(),
+        presignUploadPart: vi.fn(),
+        completeMultipartUpload: vi.fn(),
+        abortMultipartUpload: vi.fn(),
+      },
+      onedrive: {
+        probe,
+        createMultipartUpload: vi.fn(),
+        presignUploadPart: vi.fn(),
+        completeMultipartUpload: vi.fn(),
+        abortMultipartUpload: vi.fn(),
+      },
     },
   } as unknown as Deps
   return { deps, store, probe }
@@ -158,5 +179,58 @@ describe('storages usecases', () => {
 
     expect(await deleteStorage(deps, 'user-1', created.id)).toBe(true)
     expect(await getStorage(deps, 'user-1', created.id)).toBeNull()
+  })
+
+  it('supports zpan, google_drive, and onedrive defaults, encrypted credentials, and merge-patch updates', async () => {
+    const { deps, store, probe } = createInMemoryDeps()
+
+    const zpan = await createStorage(deps, SECRET, 'user-1', {
+      name: 'My ZPan',
+      kind: 'zpan',
+      endpoint: 'https://drive.zpan.space/',
+      prefix: '/downloads/',
+      credentials: { apiKey: 'zpan-key-1' },
+    })
+    expect(zpan.endpoint).toBe('https://drive.zpan.space')
+    expect(zpan.bucket).toBe('default')
+    expect(JSON.stringify(zpan)).not.toContain('zpan-key-1')
+    expect(store.get(zpan.id)?.credentialsEncrypted).toMatch(/^v1\./)
+
+    const gdrive = await createStorage(deps, SECRET, 'user-1', {
+      name: 'My GDrive',
+      kind: 'google_drive',
+      credentials: {
+        clientId: 'gd-cid',
+        clientSecret: 'gd-csec',
+        refreshToken: 'gd-rtok',
+      },
+    })
+    expect(gdrive.endpoint).toBe('https://www.googleapis.com')
+    expect(gdrive.bucket).toBe('root')
+    expect(JSON.stringify(gdrive)).not.toContain('gd-rtok')
+
+    const onedrive = await createStorage(deps, SECRET, 'user-1', {
+      name: 'My OneDrive',
+      kind: 'onedrive',
+      credentials: {
+        clientId: 'od-cid',
+        refreshToken: 'od-rtok',
+        tenantId: 'consumers',
+      },
+    })
+    expect(onedrive.endpoint).toBe('https://graph.microsoft.com')
+    expect(onedrive.bucket).toBe('me/drive')
+    expect(JSON.stringify(onedrive)).not.toContain('od-rtok')
+
+    const updatedOd = await updateStorage(deps, SECRET, 'user-1', onedrive.id, onedrive.updatedAt, {
+      name: 'Work OneDrive',
+      credentials: { tenantId: '', clientSecret: 'od-csec' },
+    })
+    expect(updatedOd?.name).toBe('Work OneDrive')
+
+    await checkStorageHealth(deps, SECRET, 'user-1', zpan.id)
+    await checkStorageHealth(deps, SECRET, 'user-1', gdrive.id)
+    await checkStorageHealth(deps, SECRET, 'user-1', onedrive.id)
+    expect(probe).toHaveBeenCalledTimes(3)
   })
 })
