@@ -60,6 +60,7 @@ export interface Deps {
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
   mediaSourcesRepo: MediaSourcesRepo
+  tmdbManagedBaseUrl?: string
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   downloadTaskGateways: Partial<Record<DownloaderKind, DownloadTaskGateway>>
   indexerGateways: Record<IndexerKind, IndexerGateway>

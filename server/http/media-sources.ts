@@ -3,10 +3,12 @@ import {
   checkMediaSourceHealth,
   createMediaSource,
   deleteMediaSource,
+  getAppRuntimeConfig,
   getMediaSource,
   listMediaSources,
   updateMediaSource,
 } from '@server/usecases/media-sources'
+import { MEDIA_SOURCE_MODES } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -16,6 +18,7 @@ import { idParamsSchema } from './schemas'
 const mediaSourceSchema = z.object({
   description: z.string().trim().optional(),
   kind: z.enum(['tmdb']),
+  mode: z.enum(MEDIA_SOURCE_MODES).optional(),
   credentials: z.record(z.string(), z.string()),
   options: z.record(z.string(), z.string()),
   enabled: z.boolean(),
@@ -28,6 +31,15 @@ const mediaSourcePatchSchema = mediaSourceSchema
     options: z.record(z.string(), z.string().nullable()).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0)
+
+export function registerConfigRoutes(routes: Hono<AppEnv>) {
+  routes.get('/config', async (c) => {
+    const config = await getAppRuntimeConfig(c.get('deps'))
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(config)
+  })
+}
+
 export function registerMediaSourceRoutes(routes: Hono<AppEnv>) {
   routes.get('/media-sources', async (c) => {
     const items = await listMediaSources(c.get('deps'))

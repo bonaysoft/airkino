@@ -9,7 +9,10 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), {
+    ...env,
+    DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
+  })
 }
 
 async function setupAdmin(): Promise<string> {
@@ -267,13 +270,13 @@ describe('admin-managed connectors', () => {
 
     expect((await request('/api/media-sources', { cookie })).status).toBe(403)
     expect((await request('/api/indexers', { cookie })).status).toBe(403)
-    // Indexer search stays available to regular users.
+    // Indexer search stays available to regular users via built-in Knaben.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ hits: [] })),
+    )
     const search = await request('/api/torrents?mediaKey=tmdb%3Amovie%3A438631&q=dune', { cookie })
-    expect(search.status).toBe(503)
-    expect(await search.json()).toMatchObject({
-      type: 'https://zme.test/problems/http-503',
-      status: 503,
-      detail: 'No enabled indexers are configured.',
-    })
+    expect(search.status).toBe(200)
+    expect(await search.json()).toMatchObject({ items: [] })
   })
 })

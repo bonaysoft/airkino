@@ -94,6 +94,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
+    tmdbManagedBaseUrl: config.tmdbManagedBaseUrl,
     downloaderGateways,
     downloadTaskGateways,
     indexerGateways,

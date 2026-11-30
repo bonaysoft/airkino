@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fa9736c8-271e-4cf3-a39b-48f475a6cf9b",
-  "prevId": "edeb24b3-a114-414f-b526-8fc2e5ee8fa1",
+  "id": "dc5f73d6-1793-4706-8900-be7be9b05044",
+  "prevId": "306a1eca-90bc-4087-8d0a-aaaad5e90dcd",
   "tables": {
     "application_sessions": {
       "name": "application_sessions",
@@ -1482,7 +1482,12 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "indexers_kind_check": {
+          "name": "indexers_kind_check",
+          "value": "\"indexers\".\"kind\" IN ('prowlarr', 'knaben')"
+        }
+      }
     },
     "library": {
       "name": "library",

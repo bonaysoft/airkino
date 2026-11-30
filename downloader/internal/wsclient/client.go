@@ -1,0 +1,372 @@
+package wsclient
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net/http"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/saltbo/zme/downloader/internal/protocol"
+)
+
+const (
+	defaultPingInterval   = 25 * time.Second
+	defaultPongTimeout    = 10 * time.Second
+	defaultInitialBackoff = 1 * time.Second
+	defaultMaxBackoff     = 60 * time.Second
+	defaultWriteTimeout   = 15 * time.Second
+)
+
+// Handler receives inbound protocol events from DownloaderHub.
+type Handler interface {
+	OnWelcome(ctx context.Context, msg protocol.HubWelcome)
+	OnTaskAssign(ctx context.Context, msg protocol.TaskAssign)
+	OnTaskCancel(ctx context.Context, msg protocol.TaskControl)
+	OnTaskAbort(ctx context.Context, msg protocol.TaskControl)
+}
+
+// Config configures the pure-outbound WebSocket client.
+type Config struct {
+	SessionURL     string
+	AgentToken     string
+	AgentVersion   string
+	Capabilities   []string
+	HTTPClient     *http.Client
+	PingInterval   time.Duration
+	PongTimeout    time.Duration
+	InitialBackoff time.Duration
+	MaxBackoff     time.Duration
+	WriteTimeout   time.Duration
+	Logger         *slog.Logger
+
+	// SleepFn overrides backoff sleeping in tests.
+	SleepFn func(ctx context.Context, d time.Duration) error
+	// JitterFn returns a multiplier in [0.5, 1.5] for backoff jitter; overridable in tests.
+	JitterFn func() float64
+}
+
+// Client maintains a persistent outbound WSS session to ZME DownloaderHub.
+type Client struct {
+	cfg     Config
+	handler Handler
+	logger  *slog.Logger
+
+	connMu  sync.RWMutex
+	writeMu sync.Mutex
+	conn    *websocket.Conn
+}
+
+// New creates a new outbound WebSocket client.
+func New(cfg Config, handler Handler) (*Client, error) {
+	if cfg.SessionURL == "" {
+		return nil, errors.New("SessionURL is required")
+	}
+	if cfg.AgentToken == "" {
+		return nil, errors.New("AgentToken is required")
+	}
+	if handler == nil {
+		return nil, errors.New("handler is required")
+	}
+	if cfg.PingInterval <= 0 {
+		cfg.PingInterval = defaultPingInterval
+	}
+	if cfg.PongTimeout <= 0 {
+		cfg.PongTimeout = defaultPongTimeout
+	}
+	if cfg.InitialBackoff <= 0 {
+		cfg.InitialBackoff = defaultInitialBackoff
+	}
+	if cfg.MaxBackoff <= 0 {
+		cfg.MaxBackoff = defaultMaxBackoff
+	}
+	if cfg.WriteTimeout <= 0 {
+		cfg.WriteTimeout = defaultWriteTimeout
+	}
+	if len(cfg.Capabilities) == 0 {
+		cfg.Capabilities = []string{
+			protocol.SourceTypeMagnet,
+			protocol.SourceTypeTorrentURL,
+			protocol.SourceTypeHTTP,
+			"multipart_upload",
+			"content_range_upload",
+		}
+	}
+	if cfg.AgentVersion == "" {
+		cfg.AgentVersion = "dev"
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.SleepFn == nil {
+		cfg.SleepFn = sleepWithContext
+	}
+	if cfg.JitterFn == nil {
+		cfg.JitterFn = func() float64 {
+			return 0.75 + rand.Float64()*0.5
+		}
+	}
+	return &Client{
+		cfg:     cfg,
+		handler: handler,
+		logger:  cfg.Logger,
+	}, nil
+}
+
+// Run connects and stays connected with exponential backoff until ctx is canceled.
+func (c *Client) Run(ctx context.Context) error {
+	backoff := c.cfg.InitialBackoff
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		welcomed, err := c.runOnce(ctx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		if welcomed {
+			backoff = c.cfg.InitialBackoff
+		}
+
+		delay := c.applyJitter(backoff)
+		c.logger.Warn("websocket session disconnected, scheduling reconnect",
+			"error", err,
+			"retryIn", delay.String(),
+		)
+
+		if sleepErr := c.cfg.SleepFn(ctx, delay); sleepErr != nil {
+			return sleepErr
+		}
+
+		backoff = min(backoff*2, c.cfg.MaxBackoff)
+	}
+}
+
+// SendJSON marshals msg as JSON and sends it over the active WebSocket session.
+func (c *Client) SendJSON(ctx context.Context, msg any) error {
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("marshal outbound message: %w", err)
+	}
+	return c.writeText(ctx, payload)
+}
+
+func (c *Client) writeText(ctx context.Context, payload []byte) error {
+	c.connMu.RLock()
+	conn := c.conn
+	c.connMu.RUnlock()
+	if conn == nil {
+		return errors.New("websocket not connected")
+	}
+
+	writeCtx, cancel := context.WithTimeout(ctx, c.cfg.WriteTimeout)
+	defer cancel()
+
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return conn.Write(writeCtx, websocket.MessageText, payload)
+}
+
+func (c *Client) runOnce(ctx context.Context) (bool, error) {
+	dialOpts := &websocket.DialOptions{
+		HTTPClient: c.cfg.HTTPClient,
+		HTTPHeader: http.Header{
+			"Authorization": []string{"Bearer " + c.cfg.AgentToken},
+		},
+	}
+
+	conn, resp, err := websocket.Dial(ctx, c.cfg.SessionURL, dialOpts)
+	if err != nil {
+		if resp != nil {
+			return false, fmt.Errorf("dial %s (status %d): %w", c.cfg.SessionURL, resp.StatusCode, err)
+		}
+		return false, fmt.Errorf("dial %s: %w", c.cfg.SessionURL, err)
+	}
+	conn.SetReadLimit(4 * 1024 * 1024)
+
+	c.setConn(conn)
+	defer func() {
+		c.clearConn(conn)
+		_ = conn.Close(websocket.StatusNormalClosure, "shutdown")
+	}()
+
+	hello := protocol.WorkerHello{
+		Type:         protocol.TypeWorkerHello,
+		AgentVersion: c.cfg.AgentVersion,
+		Capabilities: c.cfg.Capabilities,
+		Platform:     runtime.GOOS + "/" + runtime.GOARCH,
+	}
+	if err := c.SendJSON(ctx, hello); err != nil {
+		return false, fmt.Errorf("send worker.hello: %w", err)
+	}
+
+	sessionCtx, cancelSession := context.WithCancel(ctx)
+	defer cancelSession()
+
+	pongCh := make(chan struct{}, 1)
+	pingErrCh := make(chan error, 1)
+	go func() {
+		pingErrCh <- c.pingLoop(sessionCtx, pongCh)
+	}()
+
+	welcomed := false
+	for {
+		msgType, data, err := conn.Read(sessionCtx)
+		if err != nil {
+			cancelSession()
+			select {
+			case pingErr := <-pingErrCh:
+				if pingErr != nil && ctx.Err() == nil {
+					return welcomed, pingErr
+				}
+			default:
+			}
+			return welcomed, err
+		}
+		if msgType != websocket.MessageText {
+			continue
+		}
+
+		text := string(data)
+		if text == "pong" {
+			select {
+			case pongCh <- struct{}{}:
+			default:
+			}
+			continue
+		}
+		if text == "ping" {
+			_ = c.writeText(sessionCtx, []byte("pong"))
+			continue
+		}
+
+		frameType, err := protocol.DecodeEnvelope(data)
+		if err != nil {
+			c.logger.Warn("ignoring malformed hub frame", "error", err)
+			continue
+		}
+
+		switch frameType {
+		case protocol.TypeHubWelcome:
+			var msg protocol.HubWelcome
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode hub.welcome", "error", err)
+				continue
+			}
+			welcomed = true
+			c.logger.Info("connected to DownloaderHub",
+				"downloaderId", msg.DownloaderID,
+				"serverTime", msg.ServerTime,
+			)
+			c.handler.OnWelcome(ctx, msg)
+
+		case protocol.TypeHubError:
+			var msg protocol.HubError
+			if err := json.Unmarshal(data, &msg); err == nil {
+				c.logger.Warn("received hub.error", "detail", msg.Detail)
+			}
+
+		case protocol.TypeTaskAssign:
+			var msg protocol.TaskAssign
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode task.assign", "error", err)
+				continue
+			}
+			c.handler.OnTaskAssign(ctx, msg)
+
+		case protocol.TypeTaskCancel:
+			var msg protocol.TaskControl
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode task.cancel", "error", err)
+				continue
+			}
+			c.handler.OnTaskCancel(ctx, msg)
+
+		case protocol.TypeTaskAbort:
+			var msg protocol.TaskControl
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode task.abort", "error", err)
+				continue
+			}
+			c.handler.OnTaskAbort(ctx, msg)
+
+		default:
+			c.logger.Debug("ignoring unknown hub message type", "type", frameType)
+		}
+	}
+}
+
+func (c *Client) pingLoop(ctx context.Context, pongCh <-chan struct{}) error {
+	ticker := time.NewTicker(c.cfg.PingInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			// Drain any stale pong before sending a fresh ping.
+			select {
+			case <-pongCh:
+			default:
+			}
+			if err := c.writeText(ctx, []byte("ping")); err != nil {
+				return fmt.Errorf("send ping: %w", err)
+			}
+			timer := time.NewTimer(c.cfg.PongTimeout)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil
+			case <-pongCh:
+				timer.Stop()
+			case <-timer.C:
+				return fmt.Errorf("pong timeout after %s", c.cfg.PongTimeout)
+			}
+		}
+	}
+}
+
+func (c *Client) applyJitter(d time.Duration) time.Duration {
+	if c.cfg.JitterFn == nil {
+		return d
+	}
+	scaled := time.Duration(float64(d) * c.cfg.JitterFn())
+	if scaled <= 0 {
+		return d
+	}
+	return scaled
+}
+
+func (c *Client) setConn(conn *websocket.Conn) {
+	c.connMu.Lock()
+	c.conn = conn
+	c.connMu.Unlock()
+}
+
+func (c *Client) clearConn(conn *websocket.Conn) {
+	c.connMu.Lock()
+	if c.conn == conn {
+		c.conn = nil
+	}
+	c.connMu.Unlock()
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}

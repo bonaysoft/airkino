@@ -78,4 +78,26 @@ describe('readConfig', () => {
     } as Env)
     expect(config.oidc.issuer).toBe(issuer)
   })
+
+  it('parses optional ZME_CLOUD_TMDB_BASE_URL and rejects insecure or malformed URLs', () => {
+    const config = readConfig({
+      ...validEnv,
+      ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.zme.app/tmdb/3/',
+    } as Env)
+    expect(config.tmdbManagedBaseUrl).toBe('https://cloud.zme.app/tmdb/3')
+
+    expect(() =>
+      readConfig({
+        ...validEnv,
+        ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.zme.app/tmdb/3?token=bad',
+      } as Env),
+    ).toThrow('ZME_CLOUD_TMDB_BASE_URL must not contain credentials, a query, or a fragment.')
+
+    expect(() =>
+      readConfig({
+        ...validEnv,
+        ZME_CLOUD_TMDB_BASE_URL: 'http://cloud.zme.app/tmdb/3',
+      } as Env),
+    ).toThrow('ZME_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.')
+  })
 })

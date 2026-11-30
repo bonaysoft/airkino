@@ -737,7 +737,10 @@ export interface TorrentFull extends Torrent {
   tvdbId: number | null
 }
 
-export type IndexerKind = 'prowlarr'
+export const INDEXER_KINDS = ['prowlarr', 'knaben'] as const
+export type IndexerKind = (typeof INDEXER_KINDS)[number]
+export const BUILTIN_KNABEN_INDEXER_ID = 'builtin-knaben'
+export const DEFAULT_KNABEN_ENDPOINT = 'https://api.knaben.org/v1'
 
 export interface IndexerSummary {
   id: string
@@ -745,6 +748,7 @@ export interface IndexerSummary {
   kind: IndexerKind
   endpoint: string
   enabled: boolean
+  builtIn: boolean
   healthStatus: 'unknown' | 'online' | 'offline'
   healthMessage: string | null
   healthCheckedAt: string | null
@@ -774,10 +778,25 @@ export interface IndexerInput {
 
 export type MediaSourceKind = 'tmdb'
 
+export const MEDIA_SOURCE_MODES = ['managed', 'custom'] as const
+export type MediaSourceMode = (typeof MEDIA_SOURCE_MODES)[number]
+
+export interface TmdbRuntimeConfig {
+  mode: MediaSourceMode
+  managedAvailable: boolean
+  configured: boolean
+  language: string
+}
+
+export interface AppRuntimeConfig {
+  tmdb: TmdbRuntimeConfig
+}
+
 export interface MediaSourceSummary {
   id: string
   description: string | null
   kind: MediaSourceKind
+  mode: MediaSourceMode
   enabled: boolean
   healthStatus: 'unknown' | 'online' | 'offline'
   healthMessage: string | null
@@ -800,6 +819,7 @@ export interface MediaSourceHealth {
 export interface MediaSourceInput {
   description?: string
   kind: MediaSourceKind
+  mode?: MediaSourceMode
   credentials: Record<string, string>
   options: Record<string, string>
   enabled: boolean
