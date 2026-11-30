@@ -13,7 +13,7 @@ import { registerIndexerRoutes } from './http/indexers'
 import { registerLibraryRoutes } from './http/library'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
-import { registerMediaSourceRoutes } from './http/media-sources'
+import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
@@ -69,6 +69,7 @@ registerConnectorRoutes(routes)
 registerIndexerRoutes(routes)
 registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
+registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerDownloaderRoutes(routes)
 registerStorageRoutes(routes)

@@ -1,4 +1,10 @@
-import { DOWNLOAD_UPLOAD_STATUSES, DOWNLOADER_KINDS, HEALTH_STATUSES, STORAGE_KINDS } from '@shared/types'
+import {
+  DOWNLOAD_UPLOAD_STATUSES,
+  DOWNLOADER_KINDS,
+  HEALTH_STATUSES,
+  INDEXER_KINDS,
+  STORAGE_KINDS,
+} from '@shared/types'
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
@@ -166,22 +172,26 @@ export const torrentQuerySnapshots = sqliteTable(
   (table) => [index('torrent_query_snapshots_expires_idx').on(table.expiresAt)],
 )
 
-export const indexers = sqliteTable('indexers', {
-  id: text('id').primaryKey(),
-  description: text('description'),
-  kind: text('kind', { enum: ['prowlarr'] }).notNull(),
-  endpoint: text('endpoint').notNull(),
-  credentialsJson: text('credentials_json').notNull().default('{}'),
-  optionsJson: text('options_json').notNull().default('{}'),
-  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-  healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-    .notNull()
-    .default('unknown'),
-  healthMessage: text('health_message'),
-  healthCheckedAt: text('health_checked_at'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-})
+export const indexers = sqliteTable(
+  'indexers',
+  {
+    id: text('id').primaryKey(),
+    description: text('description'),
+    kind: text('kind', { enum: INDEXER_KINDS }).notNull(),
+    endpoint: text('endpoint').notNull(),
+    credentialsJson: text('credentials_json').notNull().default('{}'),
+    optionsJson: text('options_json').notNull().default('{}'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
+      .notNull()
+      .default('unknown'),
+    healthMessage: text('health_message'),
+    healthCheckedAt: text('health_checked_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [check('indexers_kind_check', sql`${table.kind} IN ('prowlarr', 'knaben')`)],
+)
 
 export const mediaSources = sqliteTable('media_sources', {
   id: text('id').primaryKey(),

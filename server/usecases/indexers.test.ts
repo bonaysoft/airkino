@@ -1,8 +1,19 @@
+import { knabenIndexerGateway } from '@server/adapters/gateways/knaben'
 import { prowlarrIndexerGateway } from '@server/adapters/gateways/prowlarr'
+import { BUILTIN_KNABEN_INDEXER_ID, DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { deleteIndexer, getIndexerHealth, searchIndexers, updateIndexer } from './indexers'
+import {
+  checkIndexerHealth,
+  deleteIndexer,
+  getIndexer,
+  getIndexerHealth,
+  listIndexers,
+  searchIndexers,
+  updateIndexer,
+} from './indexers'
 import type { IndexerRecord } from './ports'
+import { ResourceConflictError } from './resource-errors'
 
 const indexer: IndexerRecord = {
   id: 'indexer-1',
@@ -56,6 +67,93 @@ describe('searchIndexers', () => {
     expect(url.searchParams.get('query')).toBe('Dune 2021')
     expect(url.searchParams.get('type')).toBe('search')
     expect(url.searchParams.getAll('categories')).toEqual(['2000', '2040'])
+  })
+
+  it('degrades Knaben rate limit errors with a boundary log without blocking Prowlarr', async () => {
+    const knaben: IndexerRecord = {
+      id: BUILTIN_KNABEN_INDEXER_ID,
+      description: 'Built-in Knaben',
+      kind: 'knaben',
+      config: { endpoint: DEFAULT_KNABEN_ENDPOINT, credentials: {}, options: {} },
+      enabled: true,
+      healthStatus: 'unknown',
+      healthMessage: null,
+      healthCheckedAt: null,
+      createdAt: '2026-06-04T00:00:00.000Z',
+      updatedAt: '2026-06-04T00:00:00.000Z',
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetch = vi.fn(async (input: string | URL) => {
+      if (input.toString().includes('knaben')) {
+        return new Response(null, { status: 429 })
+      }
+      return Response.json([{ guid: 'prowlarr-1', title: 'Dune 2021 1080p' }])
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const results = await searchIndexers(createDepsWithIndexers([knaben, indexer]), { query: 'Dune 2021' })
+
+    expect(results.map((item) => item.id)).toEqual(['prowlarr-1'])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({
+      event: 'indexer.search.failed',
+      indexerId: BUILTIN_KNABEN_INDEXER_ID,
+      indexerKind: 'knaben',
+      degraded: true,
+    })
+    warn.mockRestore()
+  })
+
+  it('prevents deleting the built-in Knaben indexer', async () => {
+    await expect(deleteIndexer(createDepsWithIndexers([]), BUILTIN_KNABEN_INDEXER_ID)).rejects.toBeInstanceOf(
+      ResourceConflictError,
+    )
+  })
+
+  it('ensures built-in Knaben on list, get, and health checks', async () => {
+    const knaben: IndexerRecord = {
+      id: BUILTIN_KNABEN_INDEXER_ID,
+      description: 'Built-in Knaben',
+      kind: 'knaben',
+      config: { endpoint: DEFAULT_KNABEN_ENDPOINT, credentials: {}, options: {} },
+      enabled: true,
+      healthStatus: 'unknown',
+      healthMessage: null,
+      healthCheckedAt: null,
+      createdAt: '2026-06-04T00:00:00.000Z',
+      updatedAt: '2026-06-04T00:00:00.000Z',
+    }
+    const ensureBuiltinKnaben = vi.fn(async () => {})
+    const setHealth = vi.fn(
+      async (_id: string, patch: { status: 'online' | 'offline'; message: string; checkedAt: string }) => ({
+        ...knaben,
+        healthStatus: patch.status,
+        healthMessage: patch.message,
+        healthCheckedAt: patch.checkedAt,
+      }),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ hits: [] })),
+    )
+    const deps = {
+      indexersRepo: {
+        ensureBuiltinKnaben,
+        list: async () => [knaben],
+        get: async (id: string) => (id === BUILTIN_KNABEN_INDEXER_ID ? knaben : null),
+        setHealth,
+      },
+      indexerGateways: { prowlarr: prowlarrIndexerGateway, knaben: knabenIndexerGateway },
+    } as unknown as Deps
+
+    const listed = await listIndexers(deps)
+    expect(listed).toEqual([expect.objectContaining({ id: BUILTIN_KNABEN_INDEXER_ID, builtIn: true })])
+    await expect(getIndexer(deps, BUILTIN_KNABEN_INDEXER_ID)).resolves.toMatchObject({
+      id: BUILTIN_KNABEN_INDEXER_ID,
+      builtIn: true,
+    })
+    await expect(checkIndexerHealth(deps, BUILTIN_KNABEN_INDEXER_ID)).resolves.toMatchObject({ status: 'online' })
+    expect(ensureBuiltinKnaben).toHaveBeenCalledTimes(3)
   })
 })
 
@@ -113,6 +211,7 @@ function createDepsWithIndexers(indexers: IndexerRecord[]): Deps {
     },
     indexerGateways: {
       prowlarr: prowlarrIndexerGateway,
+      knaben: knabenIndexerGateway,
     },
   } as unknown as Deps
 }

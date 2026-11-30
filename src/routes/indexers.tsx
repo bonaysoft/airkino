@@ -1,4 +1,10 @@
-import type { IndexerDetails, IndexerInput, IndexerSummary } from '@shared/types'
+import {
+  DEFAULT_KNABEN_ENDPOINT,
+  type IndexerDetails,
+  type IndexerInput,
+  type IndexerKind,
+  type IndexerSummary,
+} from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -12,9 +18,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIndexers } from '@/hooks/use-admin-queries'
 import { checkIndexerHealth, createIndexer, deleteIndexer, getIndexer, updateIndexer } from '@/lib/api'
@@ -24,15 +32,21 @@ import { cn } from '@/lib/utils'
 dayjs.extend(relativeTime)
 
 type IndexerFormState = {
+  kind: IndexerKind
   description: string
   endpoint: string
   apiKey: string
+  enabled: boolean
+  builtIn: boolean
 }
 
 const initialForm: IndexerFormState = {
+  kind: 'prowlarr',
   description: '',
   endpoint: 'http://127.0.0.1:9696',
   apiKey: '',
+  enabled: true,
+  builtIn: false,
 }
 
 export function IndexersPage() {
@@ -47,6 +61,7 @@ export function IndexersPage() {
   const [editing, setEditing] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [createForm, setCreateForm] = useState<IndexerFormState>(initialForm)
   const [editForm, setEditForm] = useState<IndexerFormState>(initialForm)
 
@@ -87,6 +102,21 @@ export function IndexersPage() {
       toast.error(error instanceof Error ? error.message : t('indexerUpdateFailed'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleToggleEnabled(item: IndexerSummary, enabled: boolean) {
+    setTogglingId(item.id)
+    try {
+      const payload = await updateIndexer(item.id, { enabled })
+      queryClient.setQueryData<IndexerSummary[]>(queryKeys.indexers, (current = []) =>
+        current.map((entry) => (entry.id === payload.id ? payload : entry)),
+      )
+      toast.success(t('indexerUpdated'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('indexerUpdateFailed'))
+    } finally {
+      setTogglingId(null)
     }
   }
 
@@ -162,6 +192,7 @@ export function IndexersPage() {
           <IndexerForm
             form={createForm}
             saving={saving}
+            allowKindChange
             submitLabel={t('addIndexer')}
             onChange={setCreateForm}
             onSubmit={handleCreate}
@@ -192,17 +223,20 @@ export function IndexersPage() {
               <IndexerForm
                 form={editForm}
                 saving={saving}
+                allowKindChange={false}
                 submitLabel={t('save')}
                 onChange={setEditForm}
                 onSubmit={handleUpdate}
               />
-              <div className="px-4 pb-4">
-                <Separator className="mb-4" />
-                <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                  <Trash2 data-icon="inline-start" />
-                  {t('deleteIndexer')}
-                </Button>
-              </div>
+              {!editForm.builtIn ? (
+                <div className="px-4 pb-4">
+                  <Separator className="mb-4" />
+                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
+                    <Trash2 data-icon="inline-start" />
+                    {t('deleteIndexer')}
+                  </Button>
+                </div>
+              ) : null}
             </>
           )}
         </SheetContent>
@@ -218,8 +252,10 @@ export function IndexersPage() {
                 key={item.id}
                 item={item}
                 checking={checkingId === item.id}
+                toggling={togglingId === item.id}
                 onEdit={openEdit}
                 onHealthCheck={handleHealthCheck}
+                onToggleEnabled={handleToggleEnabled}
               />
             ))}
           </div>
@@ -234,39 +270,72 @@ function IndexerForm({
   onChange,
   onSubmit,
   saving,
+  allowKindChange,
   submitLabel,
 }: {
   form: IndexerFormState
   onChange: (form: IndexerFormState) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   saving: boolean
+  allowKindChange: boolean
   submitLabel: string
 }) {
   const { t } = useTranslation()
+  const kindItems = [
+    { label: 'Prowlarr', value: 'prowlarr' },
+    { label: 'Knaben', value: 'knaben' },
+  ]
+
+  function handleKindChange(kind: string | null) {
+    const nextKind: IndexerKind = kind === 'knaben' ? 'knaben' : 'prowlarr'
+    const nextEndpoint =
+      nextKind === 'knaben'
+        ? DEFAULT_KNABEN_ENDPOINT
+        : form.endpoint === DEFAULT_KNABEN_ENDPOINT
+          ? 'http://127.0.0.1:9696'
+          : form.endpoint
+    onChange({ ...form, kind: nextKind, endpoint: nextEndpoint })
+  }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4 p-4">
       <Field label={t('indexerKind')}>
-        <Input value="Prowlarr" disabled />
+        {allowKindChange ? (
+          <Select items={kindItems} value={form.kind} onValueChange={handleKindChange}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="prowlarr">Prowlarr</SelectItem>
+                <SelectItem value="knaben">Knaben</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        ) : (
+          <Input value={formatIndexerKind(form.kind)} disabled />
+        )}
       </Field>
 
       <Field label={t('indexerEndpoint')}>
         <Input
           value={form.endpoint}
           onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-          placeholder="http://127.0.0.1:9696"
+          placeholder={form.kind === 'knaben' ? DEFAULT_KNABEN_ENDPOINT : 'http://127.0.0.1:9696'}
           required
         />
       </Field>
 
-      <Field label={t('apiKey')}>
-        <Input
-          type="password"
-          value={form.apiKey}
-          onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
-          required
-        />
-      </Field>
+      {form.kind === 'prowlarr' ? (
+        <Field label={t('apiKey')}>
+          <Input
+            type="password"
+            value={form.apiKey}
+            onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
+            required
+          />
+        </Field>
+      ) : null}
 
       <Field label={t('indexerDescription')}>
         <Input
@@ -275,6 +344,11 @@ function IndexerForm({
           placeholder={t('indexerDescriptionPlaceholder')}
         />
       </Field>
+
+      <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+        <span className="font-medium text-sm">{t('indexerEnabled')}</span>
+        <Switch checked={form.enabled} onCheckedChange={(enabled) => onChange({ ...form, enabled })} />
+      </div>
 
       <Button type="submit" disabled={saving}>
         {saving ? (
@@ -290,14 +364,18 @@ function IndexerForm({
 
 function IndexerCard({
   checking,
+  toggling,
   item,
   onEdit,
   onHealthCheck,
+  onToggleEnabled,
 }: {
   checking: boolean
+  toggling: boolean
   item: IndexerSummary
   onEdit: (item: IndexerSummary) => Promise<void>
   onHealthCheck: (id: string) => Promise<void>
+  onToggleEnabled: (item: IndexerSummary, enabled: boolean) => Promise<void>
 }) {
   const { t } = useTranslation()
 
@@ -312,7 +390,10 @@ function IndexerCard({
             <Database />
           </div>
           <div className="min-w-0">
-            <CardTitle className="truncate">Prowlarr</CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle className="truncate">{formatIndexerKind(item.kind)}</CardTitle>
+              {item.builtIn ? <Badge variant="secondary">{t('builtIn')}</Badge> : null}
+            </div>
             <CardDescription className="line-clamp-2">{item.description || t('indexerNoDescription')}</CardDescription>
           </div>
         </div>
@@ -326,7 +407,17 @@ function IndexerCard({
           <span className="min-w-0 truncate font-mono text-foreground">{item.endpoint}</span>
         </div>
         <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
-          <StatusBadge enabled={item.enabled} />
+          <div className="flex items-center gap-2">
+            <Switch
+              aria-label={`${t('indexerEnabled')} ${formatIndexerKind(item.kind)}`}
+              checked={item.enabled}
+              disabled={toggling}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+              onCheckedChange={(enabled) => void onToggleEnabled(item, enabled)}
+            />
+            <StatusBadge enabled={item.enabled} />
+          </div>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -356,6 +447,10 @@ function IndexerCard({
       </CardContent>
     </Card>
   )
+}
+
+function formatIndexerKind(kind: IndexerKind): string {
+  return kind === 'knaben' ? 'Knaben' : 'Prowlarr'
 }
 
 function StatusBadge({ enabled }: { enabled: boolean }) {
@@ -433,29 +528,33 @@ function EmptyIndexers() {
 function toIndexerInput(form: IndexerFormState): IndexerInput {
   return {
     description: form.description.trim() || undefined,
-    kind: 'prowlarr',
+    kind: form.kind,
     endpoint: form.endpoint.trim(),
-    credentials: {
-      apiKey: form.apiKey,
-    },
+    credentials: form.kind === 'prowlarr' ? { apiKey: form.apiKey } : {},
     options: {},
-    enabled: true,
+    enabled: form.enabled,
   }
 }
 
 function fromSummary(item: IndexerSummary): IndexerFormState {
   return {
     ...initialForm,
+    kind: item.kind,
     description: item.description || '',
     endpoint: item.endpoint,
+    enabled: item.enabled,
+    builtIn: item.builtIn,
   }
 }
 
 function fromDetails(item: IndexerDetails): IndexerFormState {
   return {
+    kind: item.kind,
     description: item.description || '',
     endpoint: item.endpoint,
     apiKey: item.credentials.apiKey || '',
+    enabled: item.enabled,
+    builtIn: item.builtIn,
   }
 }
 

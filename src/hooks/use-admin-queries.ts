@@ -1,6 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { listIndexers, listMediaSources } from '@/lib/api'
+import { getAppRuntimeConfig, listIndexers, listMediaSources } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
+
+export function useAppRuntimeConfig() {
+  return useQuery({
+    queryKey: queryKeys.appConfig,
+    queryFn: getAppRuntimeConfig,
+  })
+}
 
 export function useIndexers() {
   return useQuery({
