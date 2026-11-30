@@ -1077,16 +1077,41 @@ export interface StoragesRepo {
   setHealth(userId: string, id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
 }
 
+export interface CreateMultipartUploadInput {
+  objectKey: string
+  fileName: string
+  totalBytes: number
+  partSizeBytes: number
+  contentType?: string | null
+}
+
+export interface CreateMultipartUploadResult {
+  providerUploadId: string
+  partSizeBytes?: number
+  partCount?: number
+  initialParts?: DownloadUploadPartGrant[]
+  instant?: boolean
+  resultEtag?: string | null
+  expiresAt?: number
+}
+
+export interface PresignUploadPartInput {
+  objectKey: string
+  providerUploadId: string
+  partNumber: number
+  partSizeBytes: number
+  totalBytes: number
+  expiresInSeconds: number
+}
+
 export interface StorageGateway {
   probe(config: StorageConfig): Promise<void>
-  createMultipartUpload(
+  createMultipartUpload(config: StorageConfig, input: CreateMultipartUploadInput): Promise<CreateMultipartUploadResult>
+  presignUploadPart(config: StorageConfig, input: PresignUploadPartInput): Promise<DownloadUploadPartGrant>
+  presignUploadParts?(
     config: StorageConfig,
-    input: { objectKey: string; contentType?: string | null },
-  ): Promise<{ providerUploadId: string }>
-  presignUploadPart(
-    config: StorageConfig,
-    input: { objectKey: string; providerUploadId: string; partNumber: number; expiresInSeconds: number },
-  ): Promise<DownloadUploadPartGrant>
+    input: Omit<PresignUploadPartInput, 'partNumber'> & { partNumbers: number[] },
+  ): Promise<DownloadUploadPartGrant[]>
   completeMultipartUpload(
     config: StorageConfig,
     input: { objectKey: string; providerUploadId: string; parts: Array<{ partNumber: number; etag: string }> },

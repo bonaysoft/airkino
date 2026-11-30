@@ -1,4 +1,10 @@
-import type { StorageInput, StorageSummary } from '@shared/types'
+import {
+  STORAGE_KINDS,
+  type StorageCredentialsInput,
+  type StorageInput,
+  type StorageKind,
+  type StorageSummary,
+} from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -12,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -25,28 +32,50 @@ dayjs.extend(relativeTime)
 
 type StorageFormState = {
   name: string
+  kind: StorageKind
   endpoint: string
   bucket: string
   region: string
   prefix: string
   accessKeyId: string
   secretAccessKey: string
+  apiKey: string
+  clientId: string
+  clientSecret: string
+  refreshToken: string
+  tenantId: string
   forcePathStyle: boolean
   isDefault: boolean
   isEnabled: boolean
 }
 
-const initialForm: StorageFormState = {
-  name: '',
-  endpoint: 'https://s3.us-east-1.amazonaws.com',
-  bucket: '',
-  region: 'auto',
-  prefix: '',
-  accessKeyId: '',
-  secretAccessKey: '',
-  forcePathStyle: true,
-  isDefault: false,
-  isEnabled: true,
+const DEFAULT_FORM_BY_KIND: Record<StorageKind, Pick<StorageFormState, 'endpoint' | 'bucket' | 'region'>> = {
+  s3: { endpoint: 'https://s3.us-east-1.amazonaws.com', bucket: '', region: 'auto' },
+  zpan: { endpoint: 'https://drive.zpan.space', bucket: 'default', region: 'auto' },
+  google_drive: { endpoint: 'https://www.googleapis.com', bucket: 'root', region: 'auto' },
+  onedrive: { endpoint: 'https://graph.microsoft.com', bucket: 'me/drive', region: 'auto' },
+}
+
+function createInitialForm(kind: StorageKind = 's3'): StorageFormState {
+  const defaults = DEFAULT_FORM_BY_KIND[kind]
+  return {
+    name: '',
+    kind,
+    endpoint: defaults.endpoint,
+    bucket: defaults.bucket,
+    region: defaults.region,
+    prefix: '',
+    accessKeyId: '',
+    secretAccessKey: '',
+    apiKey: '',
+    clientId: '',
+    clientSecret: '',
+    refreshToken: '',
+    tenantId: '',
+    forcePathStyle: true,
+    isDefault: false,
+    isEnabled: true,
+  }
 }
 
 export function StoragesPage() {
@@ -70,8 +99,8 @@ export function StoragesPanel({ framed = false }: { framed?: boolean }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEtag, setSelectedEtag] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
-  const [createForm, setCreateForm] = useState<StorageFormState>(initialForm)
-  const [editForm, setEditForm] = useState<StorageFormState>(initialForm)
+  const [createForm, setCreateForm] = useState<StorageFormState>(() => createInitialForm('s3'))
+  const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
 
   useEffect(() => {
     if (storages.error) {
@@ -85,21 +114,18 @@ export function StoragesPanel({ framed = false }: { framed?: boolean }) {
     try {
       const payload: StorageInput = {
         name: createForm.name.trim(),
-        kind: 's3',
-        endpoint: createForm.endpoint.trim(),
-        bucket: createForm.bucket.trim(),
-        region: createForm.region.trim() || 'auto',
+        kind: createForm.kind,
+        ...(createForm.endpoint.trim() ? { endpoint: createForm.endpoint.trim() } : {}),
+        ...(createForm.bucket.trim() ? { bucket: createForm.bucket.trim() } : {}),
+        ...(createForm.kind === 's3' ? { region: createForm.region.trim() || 'auto' } : {}),
         prefix: createForm.prefix.trim() || null,
-        forcePathStyle: createForm.forcePathStyle,
+        ...(createForm.kind === 's3' ? { forcePathStyle: createForm.forcePathStyle } : {}),
         isDefault: createForm.isDefault,
         isEnabled: createForm.isEnabled,
-        credentials: {
-          accessKeyId: createForm.accessKeyId.trim(),
-          secretAccessKey: createForm.secretAccessKey.trim(),
-        },
+        credentials: buildCredentialsPayload(createForm),
       }
       await createStorage(payload)
-      setCreateForm(initialForm)
+      setCreateForm(createInitialForm('s3'))
       await queryClient.invalidateQueries({ queryKey: queryKeys.storages })
       setCreateOpen(false)
       toast.success(t('storageCreated'))
@@ -115,20 +141,14 @@ export function StoragesPanel({ framed = false }: { framed?: boolean }) {
     if (!selectedId || !selectedEtag) return
     setSaving(true)
     try {
-      const credentials =
-        editForm.accessKeyId.trim() || editForm.secretAccessKey.trim()
-          ? {
-              ...(editForm.accessKeyId.trim() ? { accessKeyId: editForm.accessKeyId.trim() } : {}),
-              ...(editForm.secretAccessKey.trim() ? { secretAccessKey: editForm.secretAccessKey.trim() } : {}),
-            }
-          : undefined
+      const credentials = buildCredentialsPatch(editForm)
       const { item, etag } = await updateStorage(selectedId, selectedEtag, {
         name: editForm.name.trim(),
-        endpoint: editForm.endpoint.trim(),
-        bucket: editForm.bucket.trim(),
-        region: editForm.region.trim() || 'auto',
+        ...(editForm.endpoint.trim() ? { endpoint: editForm.endpoint.trim() } : {}),
+        ...(editForm.bucket.trim() ? { bucket: editForm.bucket.trim() } : {}),
+        ...(editForm.kind === 's3' ? { region: editForm.region.trim() || 'auto' } : {}),
         prefix: editForm.prefix.trim() || null,
-        forcePathStyle: editForm.forcePathStyle,
+        ...(editForm.kind === 's3' ? { forcePathStyle: editForm.forcePathStyle } : {}),
         isDefault: editForm.isDefault,
         isEnabled: editForm.isEnabled,
         ...(credentials ? { credentials } : {}),
@@ -303,9 +323,7 @@ export function StoragesPanel({ framed = false }: { framed?: boolean }) {
                           </Badge>
                         ) : null}
                       </CardTitle>
-                      <CardDescription className="truncate">
-                        S3 · {item.bucket} ({item.region})
-                      </CardDescription>
+                      <CardDescription className="truncate">{formatStorageSubtitle(item)}</CardDescription>
                     </div>
                   </div>
                   <CardAction className="flex items-center gap-2">
@@ -389,78 +407,202 @@ function StorageForm({
 }) {
   const { t } = useTranslation()
 
+  function handleKindChange(nextKind: StorageKind) {
+    const defaults = DEFAULT_FORM_BY_KIND[nextKind]
+    onChange({
+      ...createInitialForm(nextKind),
+      name: form.name,
+      prefix: form.prefix,
+      isDefault: form.isDefault,
+      isEnabled: form.isEnabled,
+      endpoint: defaults.endpoint,
+      bucket: defaults.bucket,
+      region: defaults.region,
+    })
+  }
+
   return (
     <form className="flex flex-col gap-4 p-4" onSubmit={onSubmit}>
+      <Field label={t('storageKind')}>
+        <Select
+          value={form.kind}
+          disabled={isEdit}
+          onValueChange={(value) => {
+            if (value) handleKindChange(value as StorageKind)
+          }}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue>{storageKindLabel(form.kind, t)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {STORAGE_KINDS.map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {storageKindLabel(kind, t)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
+
       <Field label={t('storageName')}>
         <Input
           value={form.name}
           onChange={(event) => onChange({ ...form, name: event.target.value })}
-          placeholder="My S3 Bucket"
+          placeholder={storageNamePlaceholder(form.kind)}
           required
         />
       </Field>
+
       <Field label={t('endpoint')}>
         <Input
           type="url"
           value={form.endpoint}
           onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-          placeholder="https://s3.us-east-1.amazonaws.com"
-          required
+          placeholder={DEFAULT_FORM_BY_KIND[form.kind].endpoint}
+          required={form.kind === 's3' || form.kind === 'zpan'}
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('storageBucket')}>
+
+      {form.kind === 's3' ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('storageBucket')}>
+            <Input
+              value={form.bucket}
+              onChange={(event) => onChange({ ...form, bucket: event.target.value })}
+              placeholder="zme-media"
+              required
+            />
+          </Field>
+          <Field label={t('storageRegion')}>
+            <Input
+              value={form.region}
+              onChange={(event) => onChange({ ...form, region: event.target.value })}
+              placeholder="auto"
+              required
+            />
+          </Field>
+        </div>
+      ) : null}
+
+      {form.kind === 'google_drive' ? (
+        <Field label={t('storageFolderId')}>
           <Input
             value={form.bucket}
             onChange={(event) => onChange({ ...form, bucket: event.target.value })}
-            placeholder="zme-media"
-            required
+            placeholder="root"
           />
         </Field>
-        <Field label={t('storageRegion')}>
+      ) : null}
+
+      {form.kind === 'onedrive' ? (
+        <Field label={t('storageDrivePath')}>
           <Input
-            value={form.region}
-            onChange={(event) => onChange({ ...form, region: event.target.value })}
-            placeholder="auto"
-            required
+            value={form.bucket}
+            onChange={(event) => onChange({ ...form, bucket: event.target.value })}
+            placeholder="me/drive"
           />
         </Field>
-      </div>
-      <Field label={t('storagePrefix')}>
-        <Input
-          value={form.prefix}
-          onChange={(event) => onChange({ ...form, prefix: event.target.value })}
-          placeholder="media/"
-        />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('storageAccessKeyId')}>
+      ) : null}
+
+      {form.kind !== 'google_drive' ? (
+        <Field label={t('storagePrefix')}>
           <Input
-            value={form.accessKeyId}
-            onChange={(event) => onChange({ ...form, accessKeyId: event.target.value })}
-            placeholder={isEdit ? t('leaveBlankToKeep') : 'AKIA...'}
-            required={!isEdit}
+            value={form.prefix}
+            onChange={(event) => onChange({ ...form, prefix: event.target.value })}
+            placeholder="media/"
           />
         </Field>
-        <Field label={t('storageSecretAccessKey')}>
+      ) : null}
+
+      {form.kind === 's3' ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('storageAccessKeyId')}>
+            <Input
+              value={form.accessKeyId}
+              onChange={(event) => onChange({ ...form, accessKeyId: event.target.value })}
+              placeholder={isEdit ? t('leaveBlankToKeep') : 'AKIA...'}
+              required={!isEdit}
+            />
+          </Field>
+          <Field label={t('storageSecretAccessKey')}>
+            <Input
+              type="password"
+              value={form.secretAccessKey}
+              onChange={(event) => onChange({ ...form, secretAccessKey: event.target.value })}
+              placeholder={isEdit ? t('leaveBlankToKeep') : '••••••••'}
+              required={!isEdit}
+            />
+          </Field>
+        </div>
+      ) : null}
+
+      {form.kind === 'zpan' ? (
+        <Field label={t('storageApiKey')}>
           <Input
             type="password"
-            value={form.secretAccessKey}
-            onChange={(event) => onChange({ ...form, secretAccessKey: event.target.value })}
-            placeholder={isEdit ? t('leaveBlankToKeep') : '••••••••'}
+            value={form.apiKey}
+            onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
+            placeholder={isEdit ? t('leaveBlankToKeep') : 'zpan_...'}
             required={!isEdit}
           />
         </Field>
-      </div>
+      ) : null}
+
+      {form.kind === 'google_drive' || form.kind === 'onedrive' ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('storageClientId')}>
+              <Input
+                value={form.clientId}
+                onChange={(event) => onChange({ ...form, clientId: event.target.value })}
+                placeholder={isEdit ? t('leaveBlankToKeep') : 'OAuth Client ID'}
+                required={!isEdit}
+              />
+            </Field>
+            <Field label={t('storageClientSecret')}>
+              <Input
+                type="password"
+                value={form.clientSecret}
+                onChange={(event) => onChange({ ...form, clientSecret: event.target.value })}
+                placeholder={isEdit ? t('leaveBlankToKeep') : '••••••••'}
+                required={!isEdit && form.kind === 'google_drive'}
+              />
+            </Field>
+          </div>
+          <Field label={t('storageRefreshToken')}>
+            <Input
+              type="password"
+              value={form.refreshToken}
+              onChange={(event) => onChange({ ...form, refreshToken: event.target.value })}
+              placeholder={isEdit ? t('leaveBlankToKeep') : '1//...'}
+              required={!isEdit}
+            />
+          </Field>
+          {form.kind === 'onedrive' ? (
+            <Field label={t('storageTenantId')}>
+              <Input
+                value={form.tenantId}
+                onChange={(event) => onChange({ ...form, tenantId: event.target.value })}
+                placeholder={isEdit ? t('leaveBlankToKeep') : 'common'}
+              />
+            </Field>
+          ) : null}
+        </>
+      ) : null}
+
       <div className="flex flex-wrap gap-6 pt-1">
-        <div className="flex items-center gap-2 text-sm">
-          <Switch
-            id="storage-force-path-style"
-            checked={form.forcePathStyle}
-            onCheckedChange={(checked) => onChange({ ...form, forcePathStyle: checked })}
-          />
-          <label htmlFor="storage-force-path-style">{t('storageForcePathStyle')}</label>
-        </div>
+        {form.kind === 's3' ? (
+          <div className="flex items-center gap-2 text-sm">
+            <Switch
+              id="storage-force-path-style"
+              checked={form.forcePathStyle}
+              onCheckedChange={(checked) => onChange({ ...form, forcePathStyle: checked })}
+            />
+            <label htmlFor="storage-force-path-style">{t('storageForcePathStyle')}</label>
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 text-sm">
           <Switch
             id="storage-is-default"
@@ -530,15 +672,81 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
   )
 }
 
+function buildCredentialsPayload(form: StorageFormState): StorageCredentialsInput {
+  if (form.kind === 's3') {
+    return {
+      accessKeyId: form.accessKeyId.trim(),
+      secretAccessKey: form.secretAccessKey.trim(),
+    }
+  }
+  if (form.kind === 'zpan') {
+    return { apiKey: form.apiKey.trim() }
+  }
+  if (form.kind === 'google_drive') {
+    return {
+      clientId: form.clientId.trim(),
+      clientSecret: form.clientSecret.trim(),
+      refreshToken: form.refreshToken.trim(),
+    }
+  }
+  return {
+    clientId: form.clientId.trim(),
+    refreshToken: form.refreshToken.trim(),
+    ...(form.clientSecret.trim() ? { clientSecret: form.clientSecret.trim() } : {}),
+    ...(form.tenantId.trim() ? { tenantId: form.tenantId.trim() } : {}),
+  }
+}
+
+function buildCredentialsPatch(form: StorageFormState): Partial<StorageCredentialsInput> | undefined {
+  const patch: Partial<StorageCredentialsInput> = {}
+  if (form.kind === 's3') {
+    if (form.accessKeyId.trim()) patch.accessKeyId = form.accessKeyId.trim()
+    if (form.secretAccessKey.trim()) patch.secretAccessKey = form.secretAccessKey.trim()
+  } else if (form.kind === 'zpan') {
+    if (form.apiKey.trim()) patch.apiKey = form.apiKey.trim()
+  } else if (form.kind === 'google_drive') {
+    if (form.clientId.trim()) patch.clientId = form.clientId.trim()
+    if (form.clientSecret.trim()) patch.clientSecret = form.clientSecret.trim()
+    if (form.refreshToken.trim()) patch.refreshToken = form.refreshToken.trim()
+  } else {
+    if (form.clientId.trim()) patch.clientId = form.clientId.trim()
+    if (form.clientSecret.trim()) patch.clientSecret = form.clientSecret.trim()
+    if (form.refreshToken.trim()) patch.refreshToken = form.refreshToken.trim()
+    if (form.tenantId.trim()) patch.tenantId = form.tenantId.trim()
+  }
+  return Object.keys(patch).length > 0 ? patch : undefined
+}
+
+function formatStorageSubtitle(item: StorageSummary): string {
+  if (item.kind === 's3') return `S3 · ${item.bucket} (${item.region})`
+  if (item.kind === 'zpan') return `ZPan · ${item.prefix ? `/${item.prefix}` : '/'}`
+  if (item.kind === 'google_drive') return `Google Drive · ${item.bucket}`
+  return `OneDrive · ${item.bucket}${item.prefix ? `/${item.prefix}` : ''}`
+}
+
+function storageKindLabel(kind: StorageKind, t: (key: string) => string): string {
+  if (kind === 's3') return t('storageKindS3')
+  if (kind === 'zpan') return t('storageKindZpan')
+  if (kind === 'google_drive') return t('storageKindGoogleDrive')
+  return t('storageKindOneDrive')
+}
+
+function storageNamePlaceholder(kind: StorageKind): string {
+  if (kind === 's3') return 'My S3 Bucket'
+  if (kind === 'zpan') return 'My ZPan Drive'
+  if (kind === 'google_drive') return 'My Google Drive'
+  return 'My OneDrive'
+}
+
 function fromSummary(item: StorageSummary): StorageFormState {
   return {
+    ...createInitialForm(item.kind),
     name: item.name,
+    kind: item.kind,
     endpoint: item.endpoint,
     bucket: item.bucket,
     region: item.region,
     prefix: item.prefix ?? '',
-    accessKeyId: '',
-    secretAccessKey: '',
     forcePathStyle: item.forcePathStyle,
     isDefault: item.isDefault,
     isEnabled: item.isEnabled,

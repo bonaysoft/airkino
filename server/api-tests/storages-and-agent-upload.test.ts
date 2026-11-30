@@ -601,4 +601,647 @@ describe('storages and zme_agent upload end-to-end slice', () => {
 
     ws.close(1000, 'done')
   })
+
+  it('[spec: storages/zpan-direct-upload] configures ZPan storage, probes health, and completes multipart + instant direct uploads without exposing API key', async () => {
+    const { userId, cookie } = await createAuthedUser('zpan-direct')
+    const mockZpanOrigin = 'https://zpan.mock.test'
+    const mockPutOrigin = 'https://zpan-put.mock.test'
+    const uploadedParts = new Map<string, Map<number, { body: Uint8Array; etag: string }>>()
+    const storedFiles = new Map<string, Uint8Array>()
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const url = new URL(request.url)
+      if (url.origin === mockZpanOrigin) {
+        if (request.headers.get('Authorization') !== 'Bearer zpan-api-key-v2') {
+          return new Response(JSON.stringify({ error: { message: 'Unauthorized' } }), { status: 401 })
+        }
+        if (request.method === 'GET' && url.pathname === '/api/objects') {
+          return new Response(JSON.stringify({ items: [], nextPageToken: null }), { status: 200 })
+        }
+        if (request.method === 'POST' && url.pathname === '/api/objects') {
+          const body = (await request.json()) as { name: string; size: number; parent: string }
+          if (body.name === 'already-there.mkv') {
+            return new Response(
+              JSON.stringify({ id: 'zpan_instant_1', name: body.name, etag: '"zpan-instant-etag"' }),
+              { status: 201 },
+            )
+          }
+          const objectId = `zpan_obj_${crypto.randomUUID()}`
+          const sessionId = `zpan_sess_${crypto.randomUUID()}`
+          uploadedParts.set(sessionId, new Map())
+          const partSize = 6
+          const partCount = Math.ceil(body.size / partSize)
+          return new Response(
+            JSON.stringify({
+              id: objectId,
+              name: body.name,
+              upload: {
+                sessionId,
+                uploadId: `up_${sessionId}`,
+                mode: 'multipart',
+                partSize,
+                partCount,
+                expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+                presignedExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+                requiredHeaders: { 'x-zpan-upload': 'direct' },
+                parts: Array.from({ length: partCount }, (_, idx) => ({
+                  partNumber: idx + 1,
+                  url: `${mockPutOrigin}/${sessionId}/part/${idx + 1}`,
+                  expiresAt: new Date(Date.now() + 900_000).toISOString(),
+                  headers: {},
+                  offset: idx * partSize,
+                  length: Math.min(partSize, body.size - idx * partSize),
+                })),
+              },
+            }),
+            { status: 201 },
+          )
+        }
+        if (request.method === 'POST' && url.pathname.endsWith('/completions')) {
+          const match = url.pathname.match(/^\/api\/objects\/([^/]+)\/uploads\/([^/]+)\/completions$/u)
+          const objectId = match?.[1] ?? ''
+          const sessionId = match?.[2] ?? ''
+          const partsMap = uploadedParts.get(sessionId)
+          if (!partsMap) return new Response('Not Found', { status: 404 })
+          const body = (await request.json()) as { parts: Array<{ partNumber: number; etag: string }> }
+          const chunks = body.parts
+            .sort((a, b) => a.partNumber - b.partNumber)
+            .map((part) => partsMap.get(part.partNumber)!.body)
+          const total = chunks.reduce((sum, c) => sum + c.byteLength, 0)
+          const merged = new Uint8Array(total)
+          let offset = 0
+          for (const chunk of chunks) {
+            merged.set(chunk, offset)
+            offset += chunk.byteLength
+          }
+          storedFiles.set(objectId, merged)
+          return new Response(JSON.stringify({ id: objectId, name: 'clip.mkv', etag: `"zpan-done-${total}"` }), {
+            status: 200,
+          })
+        }
+        return new Response('Not Found', { status: 404 })
+      }
+      if (url.origin === mockPutOrigin && request.method === 'PUT') {
+        expect(request.headers.get('Authorization')).toBeNull()
+        const [, sessionId, , rawPart] = url.pathname.split('/')
+        const partNumber = Number(rawPart)
+        const body = new Uint8Array(await request.arrayBuffer())
+        const etag = `"zpan-p${partNumber}"`
+        uploadedParts.get(sessionId!)?.set(partNumber, { body, etag })
+        return new Response(null, { status: 200, headers: { ETag: etag } })
+      }
+      return originalFetch(input, init)
+    })
+
+    // 1. Create ZPan storage & rotate API key via merge-patch
+    const createRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'My ZPan',
+        kind: 'zpan',
+        endpoint: mockZpanOrigin,
+        prefix: 'media',
+        isDefault: true,
+        credentials: { apiKey: 'zpan-api-key-v1' },
+      }),
+    })
+    expect(createRes.status).toBe(201)
+    const createEtag = createRes.headers.get('ETag')!
+    const createdStorage = (await createRes.json()) as { id: string; kind: string; credentialsConfigured: boolean }
+    expect(createdStorage.kind).toBe('zpan')
+    expect(createdStorage.credentialsConfigured).toBe(true)
+    expect(JSON.stringify(createdStorage)).not.toContain('zpan-api-key-v1')
+
+    const patchRes = await apiFetch(`/api/storages/${createdStorage.id}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { 'Content-Type': 'application/merge-patch+json', 'If-Match': createEtag },
+      body: JSON.stringify({ credentials: { apiKey: 'zpan-api-key-v2' } }),
+    })
+    expect(patchRes.status).toBe(200)
+    expect(JSON.stringify(await patchRes.json())).not.toContain('zpan-api-key-v2')
+
+    const storedRow = await env.DB.prepare('SELECT credentials_encrypted FROM storages WHERE id = ?')
+      .bind(createdStorage.id)
+      .first<{ credentials_encrypted: string }>()
+    expect(storedRow?.credentials_encrypted).toMatch(/^v1\./)
+    expect(storedRow?.credentials_encrypted).not.toContain('zpan-api-key-v2')
+
+    // 2. Health probe
+    const healthRes = await apiFetch(`/api/storages/${createdStorage.id}/health`, { cookie })
+    expect(healthRes.status).toBe(200)
+    expect(await healthRes.json()).toMatchObject({ status: 'online' })
+
+    // 3. Connect agent & dispatch download
+    const dlCreateRes = await apiFetch('/api/downloaders', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'ZPan Agent',
+        kind: 'zme_agent',
+        credentials: {},
+        options: {},
+        enabled: true,
+      }),
+    })
+    expect(dlCreateRes.status).toBe(201)
+    const downloader = (await dlCreateRes.json()) as { id: string }
+    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    const { token } = (await tokenRes.json()) as { token: string }
+    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+    })
+    const ws = wsRes.webSocket!
+    ws.accept()
+    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
+    await nextWsMessage(ws)
+
+    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
+      id: 'zpan-item-1',
+      downloadTarget: null,
+      title: 'Clip 1080p',
+      fileName: 'clip.mkv',
+      indexer: 'mock',
+      size: 12,
+      seeders: 10,
+      leechers: 1,
+      files: 1,
+      protocol: 'torrent',
+      publishDate: '2026-11-30T00:00:00.000Z',
+      downloadUrl: null,
+      magnetUrl: 'magnet:?xt=urn:btih:2222222222222222222222222222222222222222',
+      infoUrl: null,
+      infoHash: '2222222222222222222222222222222222222222',
+      categories: ['Movies/HD'],
+      categoryIds: [2040],
+      indexerFlags: [],
+      imdbId: null,
+      tmdbId: 550,
+      tvdbId: null,
+    })
+    const assignPromise = nextWsMessage(ws)
+    const dlRes = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie,
+      headers: { 'Idempotency-Key': 'dl-zpan-1' },
+      body: JSON.stringify({ resourceRef, downloaderId: downloader.id, storageId: createdStorage.id }),
+    })
+    expect(dlRes.status).toBe(201)
+    const download = (await dlRes.json()) as { id: string }
+    const assignRaw = await assignPromise
+    expect(assignRaw).not.toContain('zpan-api-key-v2')
+    const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
+
+    // 4. Multipart direct upload via /api/downloads/{downloadId}/uploads
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({ fileName: 'clip.mkv', contentType: 'video/x-matroska', totalBytes: 12, partSizeBytes: 6 }),
+    })
+    expect(uploadRes.status).toBe(201)
+    const sessionRaw = await uploadRes.text()
+    expect(sessionRaw).not.toContain('zpan-api-key-v2')
+    const uploadSession = JSON.parse(sessionRaw) as {
+      id: string
+      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    }
+    expect(uploadSession.parts).toHaveLength(2)
+
+    const p1 = await fetch(uploadSession.parts[0]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[0]!.headers,
+      body: 'zpan-1',
+    })
+    const p2 = await fetch(uploadSession.parts[1]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[1]!.headers,
+      body: 'zpan-2',
+    })
+    expect(p1.status).toBe(200)
+    expect(p2.status).toBe(200)
+
+    const completeRes = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/completion`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({
+        parts: [
+          { partNumber: 1, etag: p1.headers.get('ETag')! },
+          { partNumber: 2, etag: p2.headers.get('ETag')! },
+        ],
+      }),
+    })
+    expect(completeRes.status).toBe(201)
+    expect(await completeRes.json()).toMatchObject({ status: 'completed', resultEtag: '"zpan-done-12"' })
+    expect(new TextDecoder().decode([...storedFiles.values()][0])).toBe('zpan-1zpan-2')
+
+    // 5. Instant upload (秒传) completes immediately on POST /uploads
+    const assignPromise2 = nextWsMessage(ws)
+    const dlRes2 = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie,
+      headers: { 'Idempotency-Key': 'dl-zpan-instant' },
+      body: JSON.stringify({ resourceRef, downloaderId: downloader.id, storageId: createdStorage.id }),
+    })
+    const download2 = (await dlRes2.json()) as { id: string }
+    const assignMsg2 = JSON.parse(await assignPromise2) as { uploadToken: string }
+    const instantRes = await apiFetch(`/api/downloads/${download2.id}/uploads`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${assignMsg2.uploadToken}` },
+      body: JSON.stringify({ fileName: 'already-there.mkv', totalBytes: 12 }),
+    })
+    expect(instantRes.status).toBe(201)
+    expect(await instantRes.json()).toMatchObject({
+      status: 'completed',
+      resultEtag: '"zpan-instant-etag"',
+      parts: [],
+    })
+    const finalDl2 = await apiFetch(`/api/downloads/${download2.id}`, { cookie })
+    expect(await finalDl2.json()).toMatchObject({ status: 'completed' })
+
+    ws.close(1000, 'done')
+  })
+
+  it('[spec: storages/google-drive-resumable-upload] configures Google Drive storage, probes health, and completes resumable upload without exposing refresh token', async () => {
+    const { userId, cookie } = await createAuthedUser('gdrive-direct')
+    const mockGdOrigin = 'https://gdrive.mock.test'
+    const mockTokenUrl = 'https://oauth2.mock.test/token'
+    const resumableLocation = `${mockGdOrigin}/upload/drive/v3/files?uploadType=resumable&upload_id=gd_sess_1`
+    const receivedRanges: string[] = []
+    const chunks: Uint8Array[] = []
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const url = new URL(request.url)
+      if (request.url === mockTokenUrl) {
+        const body = await request.text()
+        expect(body).toContain('refresh_token=gd-secret-refresh-token')
+        return new Response(JSON.stringify({ access_token: 'gd-short-access-token', expires_in: 3600 }), {
+          status: 200,
+        })
+      }
+      if (url.origin === mockGdOrigin) {
+        if (request.method === 'GET' && url.pathname === '/drive/v3/about') {
+          expect(request.headers.get('Authorization')).toBe('Bearer gd-short-access-token')
+          return new Response(JSON.stringify({ user: { emailAddress: 'test@example.com' } }), { status: 200 })
+        }
+        if (request.method === 'POST' && url.pathname === '/upload/drive/v3/files') {
+          expect(request.headers.get('Authorization')).toBe('Bearer gd-short-access-token')
+          expect(request.headers.get('X-Upload-Content-Length')).toBe('10')
+          return new Response(null, { status: 200, headers: { Location: resumableLocation } })
+        }
+        if (request.method === 'PUT' && request.url === resumableLocation) {
+          expect(request.headers.get('Authorization')).toBeNull()
+          const rangeHeader = request.headers.get('Content-Range') ?? ''
+          receivedRanges.push(rangeHeader)
+          chunks.push(new Uint8Array(await request.arrayBuffer()))
+          const isFinal = rangeHeader.includes('-9/10')
+          return isFinal
+            ? new Response(JSON.stringify({ id: 'gd_file_1', md5Checksum: 'abc123' }), {
+                status: 200,
+                headers: { ETag: '"gd-file-etag"' },
+              })
+            : new Response(null, { status: 308 })
+        }
+        return new Response('Not Found', { status: 404 })
+      }
+      return originalFetch(input, init)
+    })
+
+    const createRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'My Google Drive',
+        kind: 'google_drive',
+        endpoint: mockGdOrigin,
+        bucket: 'root',
+        credentials: {
+          clientId: 'gd-client-id',
+          clientSecret: 'gd-client-secret',
+          refreshToken: 'gd-secret-refresh-token',
+          tokenEndpoint: mockTokenUrl,
+        },
+      }),
+    })
+    expect(createRes.status).toBe(201)
+    const storageRaw = await createRes.text()
+    expect(storageRaw).not.toContain('gd-secret-refresh-token')
+    expect(storageRaw).not.toContain('gd-client-secret')
+    const storage = JSON.parse(storageRaw) as { id: string }
+
+    const storedRow = await env.DB.prepare('SELECT credentials_encrypted FROM storages WHERE id = ?')
+      .bind(storage.id)
+      .first<{ credentials_encrypted: string }>()
+    expect(storedRow?.credentials_encrypted).toMatch(/^v1\./)
+    expect(storedRow?.credentials_encrypted).not.toContain('gd-secret-refresh-token')
+
+    const healthRes = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(healthRes.status).toBe(200)
+    expect(await healthRes.json()).toMatchObject({ status: 'online' })
+
+    const dlCreateRes = await apiFetch('/api/downloaders', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'GD Agent',
+        kind: 'zme_agent',
+        credentials: {},
+        options: {},
+        enabled: true,
+      }),
+    })
+    expect(dlCreateRes.status).toBe(201)
+    const downloader = (await dlCreateRes.json()) as { id: string }
+    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    const { token } = (await tokenRes.json()) as { token: string }
+    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+    })
+    const ws = wsRes.webSocket!
+    ws.accept()
+    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
+    await nextWsMessage(ws)
+
+    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
+      id: 'gd-item-1',
+      downloadTarget: null,
+      title: 'Drive Movie',
+      fileName: 'drive.mp4',
+      indexer: 'mock',
+      size: 10,
+      seeders: 10,
+      leechers: 1,
+      files: 1,
+      protocol: 'torrent',
+      publishDate: '2026-11-30T00:00:00.000Z',
+      downloadUrl: null,
+      magnetUrl: 'magnet:?xt=urn:btih:3333333333333333333333333333333333333333',
+      infoUrl: null,
+      infoHash: '3333333333333333333333333333333333333333',
+      categories: ['Movies/HD'],
+      categoryIds: [2040],
+      indexerFlags: [],
+      imdbId: null,
+      tmdbId: 550,
+      tvdbId: null,
+    })
+    const assignPromise = nextWsMessage(ws)
+    const dlRes = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie,
+      headers: { 'Idempotency-Key': 'dl-gd-1' },
+      body: JSON.stringify({ resourceRef, downloaderId: downloader.id, storageId: storage.id }),
+    })
+    const download = (await dlRes.json()) as { id: string }
+    const assignRaw = await assignPromise
+    expect(assignRaw).not.toContain('gd-secret-refresh-token')
+    expect(assignRaw).not.toContain('gd-short-access-token')
+    const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
+
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({ fileName: 'drive.mp4', contentType: 'video/mp4', totalBytes: 10, partSizeBytes: 6 }),
+    })
+    expect(uploadRes.status).toBe(201)
+    const sessionRaw = await uploadRes.text()
+    expect(sessionRaw).not.toContain('gd-secret-refresh-token')
+    expect(sessionRaw).not.toContain('gd-short-access-token')
+    const uploadSession = JSON.parse(sessionRaw) as {
+      id: string
+      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    }
+    expect(uploadSession.parts).toHaveLength(2)
+    expect(uploadSession.parts[0]!.url).toBe(resumableLocation)
+    expect(uploadSession.parts[0]!.headers?.['Content-Range']).toBe('bytes 0-5/10')
+    expect(uploadSession.parts[1]!.headers?.['Content-Range']).toBe('bytes 6-9/10')
+
+    const put1 = await fetch(uploadSession.parts[0]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[0]!.headers,
+      body: 'drive-',
+    })
+    expect(put1.status).toBe(308)
+    const put2 = await fetch(uploadSession.parts[1]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[1]!.headers,
+      body: 'data',
+    })
+    expect(put2.status).toBe(200)
+
+    const completeRes = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/completion`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({
+        parts: [
+          { partNumber: 1, etag: '308' },
+          { partNumber: 2, etag: put2.headers.get('ETag')! },
+        ],
+      }),
+    })
+    expect(completeRes.status).toBe(201)
+    expect(await completeRes.json()).toMatchObject({ status: 'completed', resultEtag: '"gd-file-etag"' })
+    expect(receivedRanges).toEqual(['bytes 0-5/10', 'bytes 6-9/10'])
+    expect(chunks.map((c) => new TextDecoder().decode(c)).join('')).toBe('drive-data')
+
+    const finalDl = await apiFetch(`/api/downloads/${download.id}`, { cookie })
+    expect(await finalDl.json()).toMatchObject({ status: 'completed' })
+    ws.close(1000, 'done')
+  })
+
+  it('[spec: storages/onedrive-upload-session] configures OneDrive storage, probes health, and completes Graph upload session without exposing refresh token', async () => {
+    const { userId, cookie } = await createAuthedUser('onedrive-direct')
+    const mockGraphOrigin = 'https://graph.mock.test'
+    const mockTokenUrl = 'https://login.mock.test/common/oauth2/v2.0/token'
+    const uploadUrl = 'https://sn3302.up.mock.test/up/session-xyz'
+    const receivedRanges: string[] = []
+    const chunks: Uint8Array[] = []
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const url = new URL(request.url)
+      if (request.url === mockTokenUrl) {
+        const body = await request.text()
+        expect(body).toContain('refresh_token=od-secret-refresh-token')
+        return new Response(JSON.stringify({ access_token: 'od-short-access-token', expires_in: 3600 }), {
+          status: 200,
+        })
+      }
+      if (url.origin === mockGraphOrigin) {
+        if (request.method === 'GET' && url.pathname === '/v1.0/me/drive') {
+          expect(request.headers.get('Authorization')).toBe('Bearer od-short-access-token')
+          return new Response(JSON.stringify({ id: 'drive-1', driveType: 'personal' }), { status: 200 })
+        }
+        if (request.method === 'POST' && url.pathname.endsWith(':/createUploadSession')) {
+          expect(request.headers.get('Authorization')).toBe('Bearer od-short-access-token')
+          return new Response(
+            JSON.stringify({ uploadUrl, expirationDateTime: new Date(Date.now() + 3_600_000).toISOString() }),
+            { status: 200 },
+          )
+        }
+        return new Response('Not Found', { status: 404 })
+      }
+      if (request.method === 'PUT' && request.url === uploadUrl) {
+        expect(request.headers.get('Authorization')).toBeNull()
+        const rangeHeader = request.headers.get('Content-Range') ?? ''
+        receivedRanges.push(rangeHeader)
+        chunks.push(new Uint8Array(await request.arrayBuffer()))
+        const isFinal = rangeHeader.includes('-9/10')
+        return isFinal
+          ? new Response(JSON.stringify({ id: 'od_item_1', eTag: '"od-item-etag"' }), {
+              status: 201,
+              headers: { ETag: '"od-item-etag"' },
+            })
+          : new Response(JSON.stringify({ nextExpectedRanges: ['6-'] }), { status: 202 })
+      }
+      return originalFetch(input, init)
+    })
+
+    const createRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'My OneDrive',
+        kind: 'onedrive',
+        endpoint: mockGraphOrigin,
+        bucket: 'me/drive',
+        prefix: 'zme',
+        credentials: {
+          clientId: 'od-client-id',
+          clientSecret: 'od-client-secret',
+          refreshToken: 'od-secret-refresh-token',
+          tokenEndpoint: mockTokenUrl,
+        },
+      }),
+    })
+    expect(createRes.status).toBe(201)
+    const storageRaw = await createRes.text()
+    expect(storageRaw).not.toContain('od-secret-refresh-token')
+    expect(storageRaw).not.toContain('od-client-secret')
+    const storage = JSON.parse(storageRaw) as { id: string }
+
+    const storedRow = await env.DB.prepare('SELECT credentials_encrypted FROM storages WHERE id = ?')
+      .bind(storage.id)
+      .first<{ credentials_encrypted: string }>()
+    expect(storedRow?.credentials_encrypted).toMatch(/^v1\./)
+    expect(storedRow?.credentials_encrypted).not.toContain('od-secret-refresh-token')
+
+    const healthRes = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(healthRes.status).toBe(200)
+    expect(await healthRes.json()).toMatchObject({ status: 'online' })
+
+    const dlCreateRes = await apiFetch('/api/downloaders', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'OD Agent',
+        kind: 'zme_agent',
+        credentials: {},
+        options: {},
+        enabled: true,
+      }),
+    })
+    expect(dlCreateRes.status).toBe(201)
+    const downloader = (await dlCreateRes.json()) as { id: string }
+    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    const { token } = (await tokenRes.json()) as { token: string }
+    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+    })
+    const ws = wsRes.webSocket!
+    ws.accept()
+    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
+    await nextWsMessage(ws)
+
+    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
+      id: 'od-item-1',
+      downloadTarget: null,
+      title: 'OneDrive Movie',
+      fileName: 'od.mkv',
+      indexer: 'mock',
+      size: 10,
+      seeders: 10,
+      leechers: 1,
+      files: 1,
+      protocol: 'torrent',
+      publishDate: '2026-11-30T00:00:00.000Z',
+      downloadUrl: null,
+      magnetUrl: 'magnet:?xt=urn:btih:4444444444444444444444444444444444444444',
+      infoUrl: null,
+      infoHash: '4444444444444444444444444444444444444444',
+      categories: ['Movies/HD'],
+      categoryIds: [2040],
+      indexerFlags: [],
+      imdbId: null,
+      tmdbId: 550,
+      tvdbId: null,
+    })
+    const assignPromise = nextWsMessage(ws)
+    const dlRes = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie,
+      headers: { 'Idempotency-Key': 'dl-od-1' },
+      body: JSON.stringify({ resourceRef, downloaderId: downloader.id, storageId: storage.id }),
+    })
+    const download = (await dlRes.json()) as { id: string }
+    const assignRaw = await assignPromise
+    expect(assignRaw).not.toContain('od-secret-refresh-token')
+    expect(assignRaw).not.toContain('od-short-access-token')
+    const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
+
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({ fileName: 'od.mkv', contentType: 'video/x-matroska', totalBytes: 10, partSizeBytes: 6 }),
+    })
+    expect(uploadRes.status).toBe(201)
+    const sessionRaw = await uploadRes.text()
+    expect(sessionRaw).not.toContain('od-secret-refresh-token')
+    expect(sessionRaw).not.toContain('od-short-access-token')
+    const uploadSession = JSON.parse(sessionRaw) as {
+      id: string
+      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    }
+    expect(uploadSession.parts).toHaveLength(2)
+    expect(uploadSession.parts[0]!.url).toBe(uploadUrl)
+    expect(uploadSession.parts[0]!.headers?.['Content-Range']).toBe('bytes 0-5/10')
+    expect(uploadSession.parts[1]!.headers?.['Content-Range']).toBe('bytes 6-9/10')
+
+    const put1 = await fetch(uploadSession.parts[0]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[0]!.headers,
+      body: 'onedr-',
+    })
+    expect(put1.status).toBe(202)
+    const put2 = await fetch(uploadSession.parts[1]!.url, {
+      method: 'PUT',
+      headers: uploadSession.parts[1]!.headers,
+      body: 'ive!',
+    })
+    expect(put2.status).toBe(201)
+
+    const completeRes = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/completion`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
+      body: JSON.stringify({
+        parts: [
+          { partNumber: 1, etag: '202' },
+          { partNumber: 2, etag: put2.headers.get('ETag')! },
+        ],
+      }),
+    })
+    expect(completeRes.status).toBe(201)
+    expect(await completeRes.json()).toMatchObject({ status: 'completed', resultEtag: '"od-item-etag"' })
+    expect(receivedRanges).toEqual(['bytes 0-5/10', 'bytes 6-9/10'])
+    expect(chunks.map((c) => new TextDecoder().decode(c)).join('')).toBe('onedr-ive!')
+
+    const finalDl = await apiFetch(`/api/downloads/${download.id}`, { cookie })
+    expect(await finalDl.json()).toMatchObject({ status: 'completed' })
+    ws.close(1000, 'done')
+  })
 })

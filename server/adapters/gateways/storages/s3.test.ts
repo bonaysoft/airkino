@@ -57,6 +57,9 @@ describe('S3 SigV4 storage gateway', () => {
 
     const created = await gateway.createMultipartUpload(baseConfig, {
       objectKey: 'zme/dl-1/movie.mkv',
+      fileName: 'movie.mkv',
+      totalBytes: 1024,
+      partSizeBytes: 512,
       contentType: 'video/x-matroska',
     })
     expect(created.providerUploadId).toBe('upload-123')
@@ -65,6 +68,8 @@ describe('S3 SigV4 storage gateway', () => {
       objectKey: 'zme/dl-1/movie.mkv',
       providerUploadId: 'upload-123',
       partNumber: 1,
+      partSizeBytes: 512,
+      totalBytes: 1024,
       expiresInSeconds: 600,
     })
     expect(grant.method).toBe('PUT')
@@ -97,5 +102,29 @@ describe('S3 SigV4 storage gateway', () => {
         providerUploadId: 'upload-123',
       }),
     ).resolves.toBeUndefined()
+  })
+
+  it('includes session token when provided and rejects missing S3 credentials', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('x-amz-security-token')).toBe('sess-tok-1')
+      return new Response(null, { status: 200 })
+    })
+    const gateway = createS3StorageGateway(fetchMock as typeof fetch, () => new Date('2026-11-30T00:00:00.000Z'))
+    const withSession = {
+      ...baseConfig,
+      credentials: { ...baseConfig.credentials, sessionToken: 'sess-tok-1' },
+    }
+    await gateway.probe(withSession)
+    const grant = await gateway.presignUploadPart(withSession, {
+      objectKey: 'zme/dl-1/movie.mkv',
+      providerUploadId: 'upload-123',
+      partNumber: 1,
+      partSizeBytes: 512,
+      totalBytes: 1024,
+      expiresInSeconds: 600,
+    })
+    expect(new URL(grant.url).searchParams.get('X-Amz-Security-Token')).toBe('sess-tok-1')
+
+    await expect(gateway.probe({ ...baseConfig, credentials: {} })).rejects.toThrow('accessKeyId')
   })
 })

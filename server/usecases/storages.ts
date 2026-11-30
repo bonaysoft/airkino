@@ -1,9 +1,27 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import type { StorageCredentialsInput, StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types'
+import type {
+  StorageCredentialsInput,
+  StorageHealth,
+  StorageInput,
+  StorageKind,
+  StoragePatch,
+  StorageSummary,
+} from '@shared/types'
 import type { Deps } from './deps'
 import { StaleWriteError, type StorageConfig, type StorageRecord } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+
+const DEFAULT_ENDPOINTS: Partial<Record<StorageKind, string>> = {
+  google_drive: 'https://www.googleapis.com',
+  onedrive: 'https://graph.microsoft.com',
+}
+
+const DEFAULT_BUCKETS: Partial<Record<StorageKind, string>> = {
+  zpan: 'default',
+  google_drive: 'root',
+  onedrive: 'me/drive',
+}
 
 export function storageEtag(record: Pick<StorageRecord, 'id' | 'updatedAt'>): string {
   return `"storage-${record.id}-${record.updatedAt}"`
@@ -46,15 +64,20 @@ export async function createStorage(
 ): Promise<StorageSummary> {
   const repo = requireStoragesRepo(deps)
   const now = Date.now()
-  const credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, normalizeCredentials(input.credentials))
+  const credentialsEncrypted = await encryptConnectorPayload(
+    credentialsSecret,
+    normalizeCredentials(input.kind, input.credentials),
+  )
+  const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
+  const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
   const record = await repo.create({
     id: generateUuidV7(now),
     userId,
     name: input.name.trim(),
     kind: input.kind,
-    endpoint: input.endpoint.trim().replace(/\/+$/u, ''),
-    bucket: input.bucket.trim(),
-    region: input.region.trim() || 'auto',
+    endpoint,
+    bucket,
+    region: input.region?.trim() || 'auto',
     prefix: normalizePrefix(input.prefix),
     credentialsEncrypted,
     options: { forcePathStyle: input.forcePathStyle !== false },
@@ -81,18 +104,8 @@ export async function updateStorage(
 
   let credentialsEncrypted = current.credentialsEncrypted
   if (patch.credentials && Object.keys(patch.credentials).length > 0) {
-    const existing = await decryptStorageCredentials(credentialsSecret, current.credentialsEncrypted)
-    const merged: StorageCredentialsInput = {
-      accessKeyId: patch.credentials.accessKeyId?.trim() || existing.accessKeyId,
-      secretAccessKey: patch.credentials.secretAccessKey?.trim() || existing.secretAccessKey,
-      ...(patch.credentials.sessionToken !== undefined
-        ? patch.credentials.sessionToken.trim()
-          ? { sessionToken: patch.credentials.sessionToken.trim() }
-          : {}
-        : existing.sessionToken
-          ? { sessionToken: existing.sessionToken }
-          : {}),
-    }
+    const existing = await decryptStorageCredentials(credentialsSecret, current.credentialsEncrypted, current.kind)
+    const merged = mergeCredentials(current.kind, existing, patch.credentials)
     credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, merged)
   }
 
@@ -179,7 +192,7 @@ export async function resolveStorageConfig(
 }
 
 async function toStorageConfig(credentialsSecret: string, record: StorageRecord): Promise<StorageConfig> {
-  const credentials = await decryptStorageCredentials(credentialsSecret, record.credentialsEncrypted)
+  const credentials = await decryptStorageCredentials(credentialsSecret, record.credentialsEncrypted, record.kind)
   return {
     kind: record.kind,
     endpoint: record.endpoint,
@@ -191,23 +204,93 @@ async function toStorageConfig(credentialsSecret: string, record: StorageRecord)
   }
 }
 
-async function decryptStorageCredentials(secret: string, envelope: string): Promise<StorageCredentialsInput> {
+async function decryptStorageCredentials(
+  secret: string,
+  envelope: string,
+  kind: StorageKind,
+): Promise<StorageCredentialsInput> {
   const payload = (await decryptConnectorPayload(secret, envelope)) as Partial<StorageCredentialsInput> | null
-  if (!payload || typeof payload.accessKeyId !== 'string' || typeof payload.secretAccessKey !== 'string') {
+  if (!payload || typeof payload !== 'object') {
     throw new Error('Storage credentials are invalid.')
   }
-  return {
-    accessKeyId: payload.accessKeyId,
-    secretAccessKey: payload.secretAccessKey,
-    ...(typeof payload.sessionToken === 'string' && payload.sessionToken ? { sessionToken: payload.sessionToken } : {}),
-  }
+  return normalizeCredentials(kind, payload)
 }
 
-function normalizeCredentials(credentials: StorageCredentialsInput): StorageCredentialsInput {
+function mergeCredentials(
+  kind: StorageKind,
+  existing: StorageCredentialsInput,
+  patch: Partial<StorageCredentialsInput>,
+): StorageCredentialsInput {
+  const merged: StorageCredentialsInput = { ...existing }
+  const keys: Array<keyof StorageCredentialsInput> = [
+    'accessKeyId',
+    'secretAccessKey',
+    'sessionToken',
+    'apiKey',
+    'clientId',
+    'clientSecret',
+    'refreshToken',
+    'tenantId',
+    'tokenEndpoint',
+  ]
+  for (const key of keys) {
+    const incoming = patch[key]
+    if (incoming === undefined) continue
+    const trimmed = incoming.trim()
+    if (trimmed) {
+      merged[key] = trimmed
+    } else if (key === 'sessionToken' || key === 'clientSecret' || key === 'tenantId' || key === 'tokenEndpoint') {
+      delete merged[key]
+    }
+  }
+  return normalizeCredentials(kind, merged)
+}
+
+function normalizeCredentials(kind: StorageKind, credentials: StorageCredentialsInput): StorageCredentialsInput {
+  if (kind === 's3') {
+    const accessKeyId = credentials.accessKeyId?.trim()
+    const secretAccessKey = credentials.secretAccessKey?.trim()
+    if (!accessKeyId || !secretAccessKey) {
+      throw new Error('S3 storage credentials require accessKeyId and secretAccessKey.')
+    }
+    return {
+      accessKeyId,
+      secretAccessKey,
+      ...(credentials.sessionToken?.trim() ? { sessionToken: credentials.sessionToken.trim() } : {}),
+    }
+  }
+  if (kind === 'zpan') {
+    const apiKey = credentials.apiKey?.trim()
+    if (!apiKey) {
+      throw new Error('ZPan storage credentials require apiKey.')
+    }
+    return { apiKey }
+  }
+  if (kind === 'google_drive') {
+    const clientId = credentials.clientId?.trim()
+    const clientSecret = credentials.clientSecret?.trim()
+    const refreshToken = credentials.refreshToken?.trim()
+    if (!clientId || !clientSecret || !refreshToken) {
+      throw new Error('Google Drive storage credentials require clientId, clientSecret, and refreshToken.')
+    }
+    return {
+      clientId,
+      clientSecret,
+      refreshToken,
+      ...(credentials.tokenEndpoint?.trim() ? { tokenEndpoint: credentials.tokenEndpoint.trim() } : {}),
+    }
+  }
+  const clientId = credentials.clientId?.trim()
+  const refreshToken = credentials.refreshToken?.trim()
+  if (!clientId || !refreshToken) {
+    throw new Error('OneDrive storage credentials require clientId and refreshToken.')
+  }
   return {
-    accessKeyId: credentials.accessKeyId.trim(),
-    secretAccessKey: credentials.secretAccessKey.trim(),
-    ...(credentials.sessionToken?.trim() ? { sessionToken: credentials.sessionToken.trim() } : {}),
+    clientId,
+    refreshToken,
+    ...(credentials.clientSecret?.trim() ? { clientSecret: credentials.clientSecret.trim() } : {}),
+    ...(credentials.tenantId?.trim() ? { tenantId: credentials.tenantId.trim() } : {}),
+    ...(credentials.tokenEndpoint?.trim() ? { tokenEndpoint: credentials.tokenEndpoint.trim() } : {}),
   }
 }
 

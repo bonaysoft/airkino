@@ -137,6 +137,7 @@ async function signedFetch(
   body: string,
   date: Date,
 ): Promise<Response> {
+  const credentials = requireS3Credentials(config)
   const { amzDate, dateStamp } = formatAmzDate(date)
   const region = config.region || 'auto'
   const payloadHash = body ? await sha256Hex(body) : EMPTY_PAYLOAD_HASH
@@ -145,8 +146,8 @@ async function signedFetch(
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
   }
-  if (config.credentials.sessionToken) {
-    headersMap['x-amz-security-token'] = config.credentials.sessionToken
+  if (credentials.sessionToken) {
+    headersMap['x-amz-security-token'] = credentials.sessionToken
   }
   for (const [key, value] of Object.entries(extraHeaders)) {
     headersMap[key.toLowerCase()] = value.trim()
@@ -166,7 +167,7 @@ async function signedFetch(
 
   const scope = `${dateStamp}/${region}/${SERVICE}/aws4_request`
   const stringToSign = [ALGORITHM, amzDate, scope, await sha256Hex(canonicalRequest)].join('\n')
-  const signingKey = await deriveSigningKey(config.credentials.secretAccessKey, dateStamp, region, SERVICE)
+  const signingKey = await deriveSigningKey(credentials.secretAccessKey, dateStamp, region, SERVICE)
   const signature = toHex(await hmacSha256(signingKey, stringToSign))
 
   const requestHeaders = new Headers()
@@ -175,7 +176,7 @@ async function signedFetch(
   }
   requestHeaders.set(
     'Authorization',
-    `${ALGORITHM} Credential=${config.credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    `${ALGORITHM} Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
   )
 
   return fetchImpl(url.toString(), {
@@ -192,18 +193,19 @@ async function presignRequest(
   expiresInSeconds: number,
   date: Date,
 ): Promise<string> {
+  const credentials = requireS3Credentials(config)
   const { amzDate, dateStamp } = formatAmzDate(date)
   const region = config.region || 'auto'
   const scope = `${dateStamp}/${region}/${SERVICE}/aws4_request`
 
   const signedUrl = new URL(url.toString())
   signedUrl.searchParams.set('X-Amz-Algorithm', ALGORITHM)
-  signedUrl.searchParams.set('X-Amz-Credential', `${config.credentials.accessKeyId}/${scope}`)
+  signedUrl.searchParams.set('X-Amz-Credential', `${credentials.accessKeyId}/${scope}`)
   signedUrl.searchParams.set('X-Amz-Date', amzDate)
   signedUrl.searchParams.set('X-Amz-Expires', String(expiresInSeconds))
   signedUrl.searchParams.set('X-Amz-SignedHeaders', 'host')
-  if (config.credentials.sessionToken) {
-    signedUrl.searchParams.set('X-Amz-Security-Token', config.credentials.sessionToken)
+  if (credentials.sessionToken) {
+    signedUrl.searchParams.set('X-Amz-Security-Token', credentials.sessionToken)
   }
 
   const canonicalHeaders = `host:${signedUrl.host}\n`
@@ -217,10 +219,27 @@ async function presignRequest(
   ].join('\n')
 
   const stringToSign = [ALGORITHM, amzDate, scope, await sha256Hex(canonicalRequest)].join('\n')
-  const signingKey = await deriveSigningKey(config.credentials.secretAccessKey, dateStamp, region, SERVICE)
+  const signingKey = await deriveSigningKey(credentials.secretAccessKey, dateStamp, region, SERVICE)
   const signature = toHex(await hmacSha256(signingKey, stringToSign))
   signedUrl.searchParams.set('X-Amz-Signature', signature)
   return signedUrl.toString()
+}
+
+function requireS3Credentials(config: StorageConfig): {
+  accessKeyId: string
+  secretAccessKey: string
+  sessionToken?: string
+} {
+  const accessKeyId = config.credentials.accessKeyId?.trim()
+  const secretAccessKey = config.credentials.secretAccessKey?.trim()
+  if (!accessKeyId || !secretAccessKey) {
+    throw new S3StorageError('S3 credentials require accessKeyId and secretAccessKey.')
+  }
+  return {
+    accessKeyId,
+    secretAccessKey,
+    ...(config.credentials.sessionToken?.trim() ? { sessionToken: config.credentials.sessionToken.trim() } : {}),
+  }
 }
 
 function formatAmzDate(date: Date): { amzDate: string; dateStamp: string } {

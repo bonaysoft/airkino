@@ -833,7 +833,7 @@ export const DOWNLOADER_KINDS = ['zpan', 'qbittorrent', 'transmission', 'aria2',
 export type DownloaderKind = (typeof DOWNLOADER_KINDS)[number]
 export type DownloadSourceType = 'http' | 'magnet' | 'torrent_url'
 
-export const STORAGE_KINDS = ['s3'] as const
+export const STORAGE_KINDS = ['s3', 'zpan', 'google_drive', 'onedrive'] as const
 export type StorageKind = (typeof STORAGE_KINDS)[number]
 
 export const HEALTH_STATUSES = ['unknown', 'online', 'offline'] as const
@@ -862,17 +862,23 @@ export interface StorageSummary {
 }
 
 export interface StorageCredentialsInput {
-  accessKeyId: string
-  secretAccessKey: string
+  accessKeyId?: string
+  secretAccessKey?: string
   sessionToken?: string
+  apiKey?: string
+  clientId?: string
+  clientSecret?: string
+  refreshToken?: string
+  tenantId?: string
+  tokenEndpoint?: string
 }
 
 export interface StorageInput {
   name: string
   kind: StorageKind
-  endpoint: string
-  bucket: string
-  region: string
+  endpoint?: string
+  bucket?: string
+  region?: string
   prefix?: string | null
   forcePathStyle?: boolean
   isDefault?: boolean
@@ -912,6 +918,9 @@ export interface DownloadUploadPartGrant {
   url: string
   method: 'PUT'
   expiresAt: number
+  headers?: Record<string, string>
+  offset?: number
+  length?: number
 }
 
 export interface DownloadUploadSession {

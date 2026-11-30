@@ -28,13 +28,70 @@ export type ZpanDownloadTaskEvent =
   | { event: 'error'; data: { message: string } }
   | { event: string; data: unknown }
 
+export interface ZpanCreateObjectUploadInput {
+  name: string
+  size: number
+  type?: string
+  parent?: string
+  onConflict?: 'fail' | 'rename' | 'replace'
+}
+
+export interface ZpanUploadPartGrant {
+  partNumber: number
+  url: string
+  expiresAt: string
+  headers: Record<string, string>
+  offset: number
+  length: number
+}
+
+export interface ZpanObjectUploadSession {
+  sessionId: string
+  uploadId: string | null
+  mode: 'single' | 'multipart'
+  partSize: number
+  partCount: number
+  expiresAt: string
+  presignedExpiresAt: string
+  requiredHeaders: Record<string, string>
+  parts: ZpanUploadPartGrant[]
+}
+
+export interface ZpanObjectMatter {
+  id: string
+  name: string
+  etag?: string | null
+  upload?: ZpanObjectUploadSession | null
+}
+
+export interface ZpanPresignObjectPartsResult {
+  uploadId: string | null
+  mode: 'single' | 'multipart'
+  partSize: number
+  partCount: number
+  presignedExpiresAt: string
+  requiredHeaders: Record<string, string>
+  parts: ZpanUploadPartGrant[]
+}
+
 export class ZpanClient {
   private readonly client: Client
+  private readonly baseUrl: string
+  private readonly apiKey?: string
+  private readonly fetchImpl: typeof fetch
 
-  constructor(endpoint: string, apiKey?: string) {
+  constructor(
+    endpoint: string,
+    apiKey?: string,
+    fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
+  ) {
+    this.baseUrl = endpoint.replace(/\/+$/, '')
+    this.apiKey = apiKey
+    this.fetchImpl = fetchImpl
     this.client = createClient({
-      baseUrl: endpoint.replace(/\/+$/, ''),
+      baseUrl: this.baseUrl,
       headers: apiKey ? { authorization: `Bearer ${apiKey}` } : undefined,
+      fetch: fetchImpl,
     })
   }
 
@@ -119,6 +176,96 @@ export class ZpanClient {
     if (streamError && !signal.aborted) {
       throw new Error(getErrorMessage(streamError, 'ZPan download task events failed'))
     }
+  }
+
+  async probeStorage(): Promise<void> {
+    await this.objectRequest('GET', '/api/objects?pageSize=1', undefined, 'ZPan storage probe failed')
+  }
+
+  async createObjectUpload(input: ZpanCreateObjectUploadInput): Promise<ZpanObjectMatter> {
+    const payload = await this.objectRequest(
+      'POST',
+      '/api/objects',
+      {
+        name: input.name,
+        size: input.size,
+        ...(input.type ? { type: input.type } : {}),
+        parent: input.parent ?? '',
+        dirtype: 0,
+        onConflict: input.onConflict ?? 'replace',
+      },
+      'ZPan create object upload failed',
+    )
+    return expectObjectMatter(payload)
+  }
+
+  async presignObjectUploadParts(
+    objectId: string,
+    uploadSessionId: string,
+    partNumbers: number[],
+  ): Promise<ZpanPresignObjectPartsResult> {
+    const payload = await this.objectRequest(
+      'POST',
+      `/api/objects/${encodeURIComponent(objectId)}/uploads/${encodeURIComponent(uploadSessionId)}/parts`,
+      { partNumbers },
+      'ZPan presign upload parts failed',
+    )
+    return expectPresignedParts(payload)
+  }
+
+  async completeObjectUpload(
+    objectId: string,
+    uploadSessionId: string,
+    parts: Array<{ partNumber: number; etag: string }>,
+  ): Promise<ZpanObjectMatter> {
+    const payload = await this.objectRequest(
+      'POST',
+      `/api/objects/${encodeURIComponent(objectId)}/uploads/${encodeURIComponent(uploadSessionId)}/completions`,
+      { parts },
+      'ZPan complete object upload failed',
+    )
+    return expectObjectMatter(payload)
+  }
+
+  async abortObjectUpload(objectId: string, uploadSessionId: string): Promise<void> {
+    await this.objectRequest(
+      'DELETE',
+      `/api/objects/${encodeURIComponent(objectId)}/uploads/${encodeURIComponent(uploadSessionId)}`,
+      undefined,
+      'ZPan abort object upload failed',
+      { allowNotFound: true },
+    )
+  }
+
+  private async objectRequest(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body: unknown,
+    fallbackMessage: string,
+    options?: { allowNotFound?: boolean },
+  ): Promise<unknown> {
+    const headers = new Headers()
+    if (this.apiKey) headers.set('Authorization', `Bearer ${this.apiKey}`)
+    if (body !== undefined) headers.set('Content-Type', 'application/json')
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+    if (options?.allowNotFound && response.status === 404) return null
+    const text = await response.text()
+    let parsed: unknown = null
+    if (text) {
+      try {
+        parsed = JSON.parse(text)
+      } catch {
+        parsed = text
+      }
+    }
+    if (!response.ok) {
+      throw new Error(getErrorMessage(parsed, `${fallbackMessage} (HTTP ${response.status})`))
+    }
+    return parsed
   }
 }
 
@@ -247,6 +394,93 @@ function isRuntime(value: Record<string, unknown>) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function expectObjectMatter(value: unknown): ZpanObjectMatter {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') {
+    throw new Error('ZPan object response is invalid.')
+  }
+  const upload = value.upload === undefined || value.upload === null ? null : expectObjectUploadSession(value.upload)
+  const etag = typeof value.etag === 'string' ? value.etag : null
+  return { id: value.id, name: value.name, etag, upload }
+}
+
+function expectObjectUploadSession(value: unknown): ZpanObjectUploadSession {
+  if (
+    !isRecord(value) ||
+    typeof value.sessionId !== 'string' ||
+    (value.mode !== 'single' && value.mode !== 'multipart') ||
+    typeof value.partSize !== 'number' ||
+    typeof value.partCount !== 'number' ||
+    typeof value.expiresAt !== 'string' ||
+    typeof value.presignedExpiresAt !== 'string' ||
+    !Array.isArray(value.parts)
+  ) {
+    throw new Error('ZPan upload session payload is invalid.')
+  }
+  return {
+    sessionId: value.sessionId,
+    uploadId: typeof value.uploadId === 'string' ? value.uploadId : null,
+    mode: value.mode,
+    partSize: value.partSize,
+    partCount: value.partCount,
+    expiresAt: value.expiresAt,
+    presignedExpiresAt: value.presignedExpiresAt,
+    requiredHeaders: toStringRecord(value.requiredHeaders),
+    parts: value.parts.map(expectUploadPartGrant),
+  }
+}
+
+function expectPresignedParts(value: unknown): ZpanPresignObjectPartsResult {
+  if (
+    !isRecord(value) ||
+    (value.mode !== 'single' && value.mode !== 'multipart') ||
+    typeof value.partSize !== 'number' ||
+    typeof value.partCount !== 'number' ||
+    typeof value.presignedExpiresAt !== 'string' ||
+    !Array.isArray(value.parts)
+  ) {
+    throw new Error('ZPan presigned parts payload is invalid.')
+  }
+  return {
+    uploadId: typeof value.uploadId === 'string' ? value.uploadId : null,
+    mode: value.mode,
+    partSize: value.partSize,
+    partCount: value.partCount,
+    presignedExpiresAt: value.presignedExpiresAt,
+    requiredHeaders: toStringRecord(value.requiredHeaders),
+    parts: value.parts.map(expectUploadPartGrant),
+  }
+}
+
+function expectUploadPartGrant(value: unknown): ZpanUploadPartGrant {
+  if (
+    !isRecord(value) ||
+    typeof value.partNumber !== 'number' ||
+    typeof value.url !== 'string' ||
+    typeof value.expiresAt !== 'string' ||
+    typeof value.offset !== 'number' ||
+    typeof value.length !== 'number'
+  ) {
+    throw new Error('ZPan upload part grant payload is invalid.')
+  }
+  return {
+    partNumber: value.partNumber,
+    url: value.url,
+    expiresAt: value.expiresAt,
+    headers: toStringRecord(value.headers),
+    offset: value.offset,
+    length: value.length,
+  }
+}
+
+function toStringRecord(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {}
+  const out: Record<string, string> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string') out[key] = entry
+  }
+  return out
 }
 
 async function flushPendingEvents(
