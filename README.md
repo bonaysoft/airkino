@@ -2,7 +2,7 @@
 
 # ZME
 
-**A private media desk — discover movies, series, anime, music, and books, then push a release straight to your downloader.**
+**A private media desk — discover movies, series, anime, music, and books, then download and deliver releases straight to your cloud storage or download client.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#license)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
@@ -16,35 +16,13 @@
 
 ## What is ZME?
 
-ZME is a self-hosted, single-page web app that unifies media **discovery** and
-**acquisition** in one surface. Browse trending and popular titles pulled from
-TMDB (movies / series / anime), Open Library (books), and ListenBrainz (music);
-open a title for rich detail; then search your indexers for a release and hand it
-off to your download client — all without leaving the page.
+ZME is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **ZME Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
 
-It runs entirely on Cloudflare's edge: a [Hono](https://hono.dev) API on
-[Workers](https://workers.cloudflare.com) serves the React SPA as static assets and
-keeps state in [D1](https://developers.cloudflare.com/d1/). There's no always-on
-server to babysit.
+The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Media bytes never transit Workers.
 
-## What problem does it solve?
-
-Self-hosted media stacks are powerful but fragmented: you discover something in one
-app, search for a release in another (Prowlarr), and queue it in a third
-(qBittorrent / Transmission / …). ZME collapses that loop into a single private desk:
-
-- **One place to discover** across movies, series, anime, music, and books.
-- **One step from a title to a release** — ZME queries your configured indexers
-  (via Prowlarr) for you.
-- **One step from a release to a download** — push it straight to your
-  **download client**, no copy-pasting magnet links.
-- **A personal library and a download monitor** to track what you saved and how
-  downloads are progressing.
-
-Everything is admin-managed and private: identity comes from your external OIDC
-provider, ZME offers no local sign-up or passwords, and your API keys and indexer /
-downloader endpoints stay inside your own deployment. Standards-compliant DPoP
-tokens can drive a least-privilege Agent workflow.
+- **Out-of-the-box torrent search**: built-in Knaben search is enabled by default with graceful degradation; add Prowlarr alongside it whenever you need private or custom trackers.
+- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go + embedded `aria2c` worker over outbound WebSocket with zero inbound ports, organizes media into Emby/Plex-compatible names, and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants.
+- **Private and admin-managed**: identity comes exclusively from your external OIDC provider (no local passwords or self-registration), storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
 
 ## Screenshots
 
@@ -52,16 +30,16 @@ tokens can drive a least-privilege Agent workflow.
 | :---: | :---: | :---: |
 | [![Title detail](docs/screenshots/media-detail.jpg)](docs/screenshots/media-detail.jpg) | [![My Library](docs/screenshots/library.jpg)](docs/screenshots/library.jpg) | [![Downloads](docs/screenshots/downloads.jpg)](docs/screenshots/downloads.jpg) |
 
-## Getting started
+## Self-hosting quick start
 
 ### Prerequisites
 
 - **Node.js ≥ 24** and **pnpm 10**
-- A **TMDB API key** for discovery (configured inside the app)
-- Optional, but that's the point: a **Prowlarr** instance for indexer search and a
-  **download client** (qBittorrent / Transmission / Aria2 / ZPan)
+- An external **OIDC provider** (Authorization Code + PKCE S256)
+- A **TMDB API key** for `custom` mode (or a managed proxy URL via `ZME_CLOUD_TMDB_BASE_URL`)
+- **Docker** if you want to run the self-hosted [`downloader/`](downloader/README.md) agent (or an existing qBittorrent / Transmission / Aria2 / ZPan client)
 
-### Run it locally
+### 1. Run ZME locally
 
 ```bash
 git clone https://github.com/saltbo/zme.git
@@ -69,9 +47,7 @@ cd zme
 pnpm install
 ```
 
-Register a standard OIDC client, then copy `.dev.vars.example` to `.dev.vars` and
-set the public origin, issuer, client ID, administrator subjects, and an independent
-connector-encryption secret:
+Copy `.dev.vars.example` to `.dev.vars` and configure your OIDC client, administrator subject, and encryption secrets:
 
 ```dotenv
 PUBLIC_APP_ORIGIN=http://localhost:7171
@@ -79,72 +55,87 @@ OIDC_ISSUER=https://identity.example/tenant
 OIDC_CLIENT_ID=zme-local
 OIDC_ADMIN_SUBJECTS=your-subject
 CONNECTOR_CREDENTIALS_SECRET=replace-with-a-different-32-character-secret
+DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
 ```
 
-Then start the dev server:
+Apply local D1 migrations and start the dev server:
 
 ```bash
+pnpm db:migrate:local
 pnpm dev          # → http://localhost:7171
 ```
 
-ZME serves its public Scalar API reference at
-[http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by
-`/api/openapi.json`. Viewing the documentation requires no login or OIDC setup.
+ZME serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
 
-Sign in through the external provider. The first administrator is the explicitly
-configured subject—login order never grants privileges. Then connect your **media
-sources**, **indexers**, and **downloaders** from the Admin area. ZME doesn't run
-those services itself; it talks to the instances you configure.
+### 2. Configure sources, storage, and downloader
 
-OIDC client setup, exact environment rules, and an upgrade runbook are documented
-in [external OIDC deployment](docs/oidc-deployment.md) and
-[OIDC migration](docs/oidc-migration.md).
+Sign in through your external OIDC provider (initial administrator access is granted solely by `OIDC_ADMIN_SUBJECTS`). Then open the Admin pages:
 
-### Deploy to Cloudflare
+1. **Media sources**: keep `managed` mode when `ZME_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
+2. **Indexers**: built-in **Knaben** is enabled by default; optionally add Prowlarr for additional trackers.
+3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
+4. **Downloaders**: add a **ZME Agent**, click **Issue token**, and start the container on your NAS or server (no inbound ports required):
 
 ```bash
-wrangler secret put OIDC_CLIENT_SECRET          # only for a confidential OIDC client
+docker run -d \
+  --name zme-downloader \
+  --restart unless-stopped \
+  -e UPSTREAM_URL="wss://<your-zme-host>/api/downloaders/<downloader-id>/session" \
+  -e AGENT_TOKEN="<your-agent-token>" \
+  -v zme-downloader-data:/data/downloads \
+  ghcr.io/saltbo/zme-downloader:latest
+```
+
+All container options and a Compose file are documented in [downloader/README.md](downloader/README.md).
+
+### 3. Verify the full self-hosted stack locally
+
+With Docker running, you can exercise the complete container pipeline (local Knaben test source → ZME `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
+
+```bash
+node scripts/e2e-self-hosted-stack.mjs
+```
+
+### 4. Deploy to Cloudflare
+
+```bash
 wrangler secret put CONNECTOR_CREDENTIALS_SECRET
-pnpm db:migrate:remote                   # apply D1 migrations
+wrangler secret put DOWNLOAD_RESOURCE_REF_SECRET
+wrangler secret put OIDC_CLIENT_SECRET          # only for a confidential OIDC client
+pnpm db:migrate:remote
 pnpm deploy
 ```
+
+OIDC client setup, environment rules, and upgrade procedures are documented in [external OIDC deployment](docs/oidc-deployment.md) and [OIDC migration](docs/oidc-migration.md).
 
 ## Tech overview
 
 | Layer | Stack |
 | --- | --- |
 | Frontend | React 19, React Router 7, TanStack Query, Tailwind CSS 4, i18n (中文 / English) |
-| Backend | Versioned, resource-oriented Hono API on Cloudflare Workers, serving the SPA as static assets |
-| Identity | External standard OIDC; Authorization Code + PKCE; secure opaque local sessions; standards-based DPoP access |
+| Backend | Hono API on Cloudflare Workers + Durable Objects (`DownloaderHub`), serving the SPA as static assets |
+| Identity | External OIDC (Authorization Code + PKCE S256), opaque local sessions, RFC 9728 + DPoP Resource Server |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
-| Integrations | TMDB, Open Library, ListenBrainz (discovery) · Douban and Netease Cloud Music (connectors) · Prowlarr (indexers) · qBittorrent / Transmission / Aria2 / ZPan (downloaders) |
-| Tooling | TypeScript, Biome, Vitest, Playwright, Wrangler, pnpm |
+| Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
+| Download & Storage | Pure-outbound `downloader/` (`zme_agent`, Go + `aria2c`), qBittorrent / Transmission / Aria2 / ZPan · S3 / ZPan / Google Drive / OneDrive direct uploads |
+| Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
-The server follows a clean, layered architecture (domain → use cases → adapters →
-HTTP) with the two halves meeting only through a shared API contract. The full
-layout, boundaries, and conventions live in the contributor guide — see below.
-OAuth clients discover the Resource Server authorization contract at
-`/.well-known/oauth-protected-resource/api` and the operation contract at
-`/api/openapi.json`; see the [Resource Server guide](docs/resource-server.md).
+Architecture decisions and cross-repository contracts live in `docs/adr/`:
+
+- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md)
+- [ADR 0002: Self-hosted direct-upload architecture and zme-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
+
+OAuth clients discover Resource Server metadata at `/.well-known/oauth-protected-resource/api` and operations at `/api/openapi.json`; see the [Resource Server guide](docs/resource-server.md).
 
 ## Contributing
 
-Contributions are welcome. The development workflow, architecture, gates, testing
-tiers, and database/codegen conventions are documented in
-**[CONTRIBUTING.md](CONTRIBUTING.md)**. The design system reference is in
-[DESIGN.md](DESIGN.md).
+The development workflow, layered architecture boundaries, gates, testing tiers, and database/codegen conventions are documented in **[CONTRIBUTING.md](CONTRIBUTING.md)**. The design system reference is in [DESIGN.md](DESIGN.md).
 
 ## Disclaimer
 
-ZME is intended for **self-hosted, personal or household use only**. It does not
-store downloaded media, but it may temporarily proxy content from a service you
-connect to a downloader you configure. You are solely responsible for how you
-use it and for complying with the laws and the terms of those services in your
-jurisdiction.
+ZME is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
 
-**Running this project for commercial purposes is entirely at your own risk; you
-assume all resulting legal liability.** The software is provided "as is", without
-warranty of any kind, as set out in the license below.
+**Running this project for commercial purposes is entirely at your own risk; you assume all resulting legal liability.** The software is provided "as is", without warranty of any kind, as set out in the license below.
 
 ## License
 

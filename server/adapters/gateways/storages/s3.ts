@@ -263,7 +263,9 @@ function canonicalQueryString(params: URLSearchParams): string {
   params.forEach((value, key) => {
     pairs.push([encodeRfc3986(key), encodeRfc3986(value)])
   })
-  pairs.sort(([aKey, aVal], [bKey, bVal]) => (aKey === bKey ? aVal.localeCompare(bVal) : aKey.localeCompare(bKey)))
+  pairs.sort(([aKey, aVal], [bKey, bVal]) =>
+    aKey !== bKey ? (aKey < bKey ? -1 : 1) : aVal < bVal ? -1 : aVal > bVal ? 1 : 0,
+  )
   return pairs.map(([key, value]) => `${key}=${value}`).join('&')
 }
 

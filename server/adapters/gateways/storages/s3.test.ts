@@ -127,4 +127,50 @@ describe('S3 SigV4 storage gateway', () => {
 
     await expect(gateway.probe({ ...baseConfig, credentials: {} })).rejects.toThrow('accessKeyId')
   })
+
+  it('sorts presigned query parameters by ASCII code point order for AWS SigV4 compatibility', async () => {
+    const gateway = createS3StorageGateway(vi.fn<typeof fetch>(), () => new Date('2026-11-30T00:00:00.000Z'))
+    const grant = await gateway.presignUploadPart(baseConfig, {
+      objectKey: 'zme/dl-1/movie.mkv',
+      providerUploadId: 'upload-123',
+      partNumber: 1,
+      partSizeBytes: 512,
+      totalBytes: 1024,
+      expiresInSeconds: 600,
+    })
+
+    // Independently compute expected AWS SigV4 signature with code-point ordering
+    // (uppercase X-Amz-* keys must precede lowercase partNumber and uploadId).
+    const { createHash, createHmac } = await import('node:crypto')
+    const canonicalQuery = [
+      'X-Amz-Algorithm=AWS4-HMAC-SHA256',
+      'X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20261130%2Fus-east-1%2Fs3%2Faws4_request',
+      'X-Amz-Date=20261130T000000Z',
+      'X-Amz-Expires=600',
+      'X-Amz-SignedHeaders=host',
+      'partNumber=1',
+      'uploadId=upload-123',
+    ].join('&')
+    const canonicalRequest = [
+      'PUT',
+      '/media-bucket/zme/dl-1/movie.mkv',
+      canonicalQuery,
+      'host:s3.example.test\n',
+      'host',
+      'UNSIGNED-PAYLOAD',
+    ].join('\n')
+    const stringToSign = [
+      'AWS4-HMAC-SHA256',
+      '20261130T000000Z',
+      '20261130/us-east-1/s3/aws4_request',
+      createHash('sha256').update(canonicalRequest).digest('hex'),
+    ].join('\n')
+    const kDate = createHmac('sha256', 'AWS4wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY').update('20261130').digest()
+    const kRegion = createHmac('sha256', kDate).update('us-east-1').digest()
+    const kService = createHmac('sha256', kRegion).update('s3').digest()
+    const kSigning = createHmac('sha256', kService).update('aws4_request').digest()
+    const expectedSignature = createHmac('sha256', kSigning).update(stringToSign).digest('hex')
+
+    expect(new URL(grant.url).searchParams.get('X-Amz-Signature')).toBe(expectedSignature)
+  })
 })
