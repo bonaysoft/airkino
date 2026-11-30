@@ -302,6 +302,44 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
                       </div>
                     </div>
                   ) : null}
+                  <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
+                        <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const command = buildAgentDockerRunCommand(
+                            issuedToken && issuedToken.downloaderId === selectedId
+                              ? issuedToken.sessionUrl
+                              : defaultAgentSessionUrl(selectedId),
+                            issuedToken && issuedToken.downloaderId === selectedId
+                              ? issuedToken.token
+                              : '<AGENT_TOKEN>',
+                          )
+                          void navigator.clipboard?.writeText(command)
+                          toast.success(t('copied'))
+                        }}
+                      >
+                        <Copy data-icon="inline-start" className="size-3.5" />
+                        {t('copyDockerCommand')}
+                      </Button>
+                    </div>
+                    <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
+                      <code>
+                        {buildAgentDockerRunCommand(
+                          issuedToken && issuedToken.downloaderId === selectedId
+                            ? issuedToken.sessionUrl
+                            : defaultAgentSessionUrl(selectedId),
+                          issuedToken && issuedToken.downloaderId === selectedId ? issuedToken.token : '<AGENT_TOKEN>',
+                        )}
+                      </code>
+                    </pre>
+                  </div>
                 </div>
               ) : null}
               <div className="px-4 pb-4">
@@ -730,4 +768,30 @@ function getHealthDetails(item: DownloaderSummary, t: (key: string, options?: Re
   const checkedAt = item.healthCheckedAt ? dayjs(item.healthCheckedAt).fromNow() : t('neverChecked')
   const message = item.healthMessage || t('noHealthMessage')
   return t('healthDetails', { checkedAt, message })
+}
+
+const AGENT_DOCKER_IMAGE = 'ghcr.io/saltbo/zme-downloader:latest'
+
+function defaultAgentSessionUrl(downloaderId: string): string {
+  if (typeof window === 'undefined' || !window.location?.host) {
+    return `wss://<your-zme-host>/api/downloaders/${downloaderId}/session`
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}/api/downloaders/${downloaderId}/session`
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+export function buildAgentDockerRunCommand(sessionUrl: string, token: string): string {
+  return [
+    'docker run -d \\',
+    '  --name zme-downloader \\',
+    '  --restart unless-stopped \\',
+    `  -e UPSTREAM_URL=${shellQuote(sessionUrl)} \\`,
+    `  -e AGENT_TOKEN=${shellQuote(token)} \\`,
+    '  -v zme-downloader-data:/data/downloads \\',
+    `  ${AGENT_DOCKER_IMAGE}`,
+  ].join('\n')
 }
