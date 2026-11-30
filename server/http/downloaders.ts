@@ -1,34 +1,89 @@
 import { zValidator } from '@hono/zod-validator'
 import {
+  authenticateDownloaderSession,
   checkDownloaderHealth,
   createDownloader,
   deleteDownloader,
   getDownloader,
+  issueDownloaderToken,
   listDownloaders,
   updateDownloader,
 } from '@server/usecases/downloaders'
+import { DOWNLOADER_KINDS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireMergePatch } from './protocol'
+import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
-const downloaderSchema = z.object({
-  description: z.string().trim().optional(),
-  kind: z.enum(['zpan', 'qbittorrent', 'transmission', 'aria2']),
-  endpoint: z.string().trim().url(),
-  credentials: z.record(z.string(), z.string()),
-  options: z.record(z.string(), z.string()),
-  enabled: z.boolean(),
-})
-const downloaderPatchSchema = downloaderSchema
-  .partial()
-  .extend({
+const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })
+
+const downloaderSchema = z
+  .object({
+    description: z.string().trim().optional(),
+    kind: z.enum(DOWNLOADER_KINDS),
+    endpoint: z.string().trim().optional(),
+    credentials: z.record(z.string(), z.string()).default({}),
+    options: z.record(z.string(), z.string()).default({}),
+    enabled: z.boolean(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'zme_agent' || value.kind === 'zme_cloud') {
+      if (value.endpoint && !isValidUrl(value.endpoint)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'Invalid URL' })
+      }
+      return
+    }
+    if (!value.endpoint || !isValidUrl(value.endpoint)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'Valid endpoint URL is required.' })
+    }
+  })
+
+const downloaderPatchSchema = z
+  .object({
     description: z.string().trim().nullable().optional(),
+    kind: z.enum(DOWNLOADER_KINDS).optional(),
+    endpoint: z.string().trim().optional(),
     credentials: z.record(z.string(), z.string().nullable()).nullable().optional(),
     options: z.record(z.string(), z.string().nullable()).nullable().optional(),
+    enabled: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0)
+
+export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
+  routes.get('/downloaders/:downloaderId/session', async (c) => {
+    const params = downloaderIdParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 422, 'validation-error', 'Invalid downloaderId')
+
+    const authHeader = c.req.header('Authorization') ?? ''
+    const match = authHeader.match(/^Bearer\s+(.+)$/iu)
+    if (!match?.[1]) {
+      c.header('WWW-Authenticate', 'Bearer realm="zme-agent"')
+      return problem(c, 401, 'authentication-required', 'Agent bearer token is required')
+    }
+
+    const session = await authenticateDownloaderSession(c.get('deps'), params.data.downloaderId, match[1])
+    if (!session) {
+      c.header('WWW-Authenticate', 'Bearer realm="zme-agent", error="invalid_token"')
+      return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
+    }
+
+    if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
+      return problem(c, 426, 'upgrade-required', 'WebSocket upgrade is required')
+    }
+
+    if (!c.env.DOWNLOADER_HUB) {
+      return problem(c, 503, 'resource-unavailable', 'DownloaderHub Durable Object is not configured')
+    }
+
+    const stub = c.env.DOWNLOADER_HUB.get(c.env.DOWNLOADER_HUB.idFromName(session.downloaderId))
+    const headers = new Headers(c.req.raw.headers)
+    headers.set('X-Zme-Downloader-Id', session.downloaderId)
+    headers.set('X-Zme-User-Id', session.userId)
+    return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
+  })
+}
+
 export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
   routes.get('/downloaders', async (c) => {
     const items = await listDownloaders(c.get('deps'), c.get('user').id)
@@ -43,7 +98,11 @@ export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.post('/downloaders', zValidator('json', downloaderSchema), async (c) => {
-    const item = await createDownloader(c.get('deps'), c.get('user').id, c.req.valid('json'))
+    const data = c.req.valid('json')
+    const item = await createDownloader(c.get('deps'), c.get('user').id, {
+      ...data,
+      endpoint: data.endpoint ?? '',
+    })
     c.header('Location', `/api/downloaders/${item.id}`)
     return c.json(item, 201)
   })
@@ -75,4 +134,21 @@ export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(health)
   })
+
+  routes.post('/downloaders/:downloaderId/tokens', zValidator('param', downloaderIdParamsSchema), async (c) => {
+    const { downloaderId } = c.req.valid('param')
+    const created = await issueDownloaderToken(c.get('deps'), c.get('user').id, downloaderId, new URL(c.req.url).origin)
+    c.header('Location', `${new URL(c.req.url).origin}/api/downloaders/${downloaderId}/tokens/${created.id}`)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(created, 201)
+  })
+}
+
+function isValidUrl(value: string): boolean {
+  try {
+    new URL(value)
+    return true
+  } catch {
+    return false
+  }
 }

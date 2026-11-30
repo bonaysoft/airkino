@@ -193,6 +193,16 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       },
       '/downloads/{downloadId}/suspension': managedSingletonPath('DownloadSuspension'),
       '/downloads/{downloadId}/cancellation': managedSingletonPath('DownloadCancellation', false),
+      '/storages': storageCollectionPath(),
+      '/storages/{storageId}': storageItemPath(),
+      '/storages/{storageId}/health': storageHealthPath(),
+      '/downloaders/{downloaderId}/tokens': downloaderTokensPath(),
+      '/downloaders/{downloaderId}/session': downloaderSessionPath(),
+      '/downloads/{downloadId}/uploads': downloadUploadsPath(),
+      '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
+      '/downloads/{downloadId}/uploads/{uploadId}/part-grants': downloadUploadPartGrantsPath(),
+      '/downloads/{downloadId}/uploads/{uploadId}/completion': downloadUploadCompletionPath(),
+      '/downloads/{downloadId}/uploads/{uploadId}/cancellation': downloadUploadCancellationPath(),
     },
     components: {
       securitySchemes: {
@@ -212,8 +222,25 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           description: 'OIDC-issued DPoP-bound resource token. Bearer tokens are rejected.',
           'x-dpop-required': true,
         },
+        agentBearer: {
+          type: 'http',
+          scheme: 'bearer',
+          description:
+            'Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for zme_agent sessions.',
+        },
+        uploadBearer: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'Task-scoped upload token bound to a single downloadId and storageId.',
+        },
       },
       parameters: {
+        IfMatch: {
+          name: 'If-Match',
+          in: 'header',
+          required: true,
+          schema: { type: 'string', minLength: 1 },
+        },
         IdempotencyKey: {
           name: 'Idempotency-Key',
           in: 'header',
@@ -241,6 +268,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         RequestId: { schema: { type: 'string', format: 'uuid' } },
         Location: { schema: { type: 'string', format: 'uri' } },
         Link: { schema: { type: 'string' } },
+        ETag: { schema: { type: 'string' } },
+        CacheControl: { schema: { type: 'string' } },
         WwwAuthenticate: {
           description:
             'DPoP challenge with supported proof algorithms and, when applicable, a token, proof, or scope error.',
@@ -256,6 +285,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         SessionForbidden: problemResponse('Browser session authorization denied'),
         NotFound: problemResponse('Resource not found'),
         Conflict: problemResponse('Resource conflict'),
+        PreconditionFailed: problemResponse('Precondition failed'),
+        PreconditionRequired: problemResponse('Precondition required'),
         UnsupportedMediaType: problemResponse('Request media type is not supported'),
         ValidationError: problemResponse('Request validation failed'),
         TooManyRequests: problemResponse('The upstream or application rate limit was exceeded'),
@@ -1974,9 +2005,9 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2'] },
+        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
-        endpoint: { type: 'string', format: 'uri' },
+        endpoint: { type: 'string' },
         enabled: { type: 'boolean' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
         healthMessage: nullableString,
@@ -1991,11 +2022,11 @@ function schemas() {
     DownloaderInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['kind', 'endpoint', 'credentials', 'options', 'enabled'],
+      required: ['kind', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2'] },
-        endpoint: { type: 'string', format: 'uri' },
+        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
+        endpoint: { type: 'string' },
         credentials: stringMap,
         options: stringMap,
         enabled: { type: 'boolean' },
@@ -2007,8 +2038,8 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2'] },
-        endpoint: { type: 'string', format: 'uri' },
+        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
+        endpoint: { type: 'string' },
         credentials: stringMapPatch,
         options: stringMapPatch,
         enabled: { type: 'boolean' },
@@ -2024,6 +2055,12 @@ function schemas() {
           type: 'string',
           format: 'uuid',
           description: 'Omit for local system handoff; supply an enabled owned downloader ID for remote download.',
+        },
+        storageId: {
+          type: 'string',
+          format: 'uuid',
+          description:
+            'Optional target storage ID. Required or resolved from default storage for zme_agent downloaders.',
         },
       },
     },
@@ -2123,7 +2160,12 @@ function schemas() {
         resourceKey: { type: 'string' },
         downloaderId: { type: 'string', format: 'uuid' },
         downloaderName: { type: 'string' },
-        downloaderKind: { type: ['string', 'null'], enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', null] },
+        downloaderKind: {
+          type: ['string', 'null'],
+          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud', null],
+        },
+        storageId: { type: ['string', 'null'], format: 'uuid' },
+        infoHash: nullableString,
         managementSupported: { type: 'boolean' },
         monitoringSupported: {
           type: 'boolean',
@@ -2183,6 +2225,500 @@ function schemas() {
       additionalProperties: false,
       required: ['downloadId', 'createdAt', 'links'],
       properties: { downloadId: { type: 'string', format: 'uuid' }, createdAt: dateTime, links },
+    },
+    StorageCredentialsInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['accessKeyId', 'secretAccessKey'],
+      properties: {
+        accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
+        secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
+        sessionToken: { type: 'string', maxLength: 4096 },
+      },
+    },
+    Storage: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'id',
+        'name',
+        'kind',
+        'endpoint',
+        'bucket',
+        'region',
+        'prefix',
+        'forcePathStyle',
+        'isDefault',
+        'isEnabled',
+        'credentialsConfigured',
+        'healthStatus',
+        'healthMessage',
+        'healthCheckedAt',
+        'createdAt',
+        'updatedAt',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        name: { type: 'string' },
+        kind: { type: 'string', enum: ['s3'] },
+        endpoint: { type: 'string', format: 'uri' },
+        bucket: { type: 'string' },
+        region: { type: 'string' },
+        prefix: nullableString,
+        forcePathStyle: { type: 'boolean' },
+        isDefault: { type: 'boolean' },
+        isEnabled: { type: 'boolean' },
+        credentialsConfigured: { type: 'boolean' },
+        healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
+        healthMessage: nullableString,
+        healthCheckedAt: { type: ['integer', 'null'] },
+        createdAt: { type: 'integer' },
+        updatedAt: { type: 'integer' },
+      },
+    },
+    StorageCollection: collection('#/components/schemas/Storage'),
+    StorageInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'kind', 'endpoint', 'bucket', 'credentials'],
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        kind: { type: 'string', enum: ['s3'] },
+        endpoint: { type: 'string', format: 'uri' },
+        bucket: { type: 'string', minLength: 1, maxLength: 255 },
+        region: { type: 'string', minLength: 1, maxLength: 64 },
+        prefix: { type: ['string', 'null'], maxLength: 512 },
+        forcePathStyle: { type: 'boolean' },
+        isDefault: { type: 'boolean' },
+        isEnabled: { type: 'boolean' },
+        credentials: { $ref: '#/components/schemas/StorageCredentialsInput' },
+      },
+    },
+    StoragePatch: {
+      type: 'object',
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        endpoint: { type: 'string', format: 'uri' },
+        bucket: { type: 'string', minLength: 1, maxLength: 255 },
+        region: { type: 'string', minLength: 1, maxLength: 64 },
+        prefix: { type: ['string', 'null'], maxLength: 512 },
+        forcePathStyle: { type: 'boolean' },
+        isDefault: { type: 'boolean' },
+        isEnabled: { type: 'boolean' },
+        credentials: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          properties: {
+            accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
+            secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
+            sessionToken: { type: 'string', maxLength: 4096 },
+          },
+        },
+      },
+    },
+    StorageHealth: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['status', 'message', 'checkedAt'],
+      properties: {
+        status: { type: 'string', enum: ['unknown', 'online', 'offline'] },
+        message: nullableString,
+        checkedAt: { type: ['integer', 'null'] },
+      },
+    },
+    DownloaderTokenCreated: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'downloaderId', 'token', 'tokenPrefix', 'sessionUrl', 'createdAt'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        downloaderId: { type: 'string', format: 'uuid' },
+        token: { type: 'string' },
+        tokenPrefix: { type: 'string' },
+        sessionUrl: { type: 'string', format: 'uri' },
+        createdAt: dateTime,
+      },
+    },
+    DownloadUploadPartGrant: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['partNumber', 'url', 'method', 'expiresAt'],
+      properties: {
+        partNumber: { type: 'integer', minimum: 1 },
+        url: { type: 'string', format: 'uri' },
+        method: { type: 'string', const: 'PUT' },
+        expiresAt: { type: 'integer' },
+      },
+    },
+    DownloadUploadSession: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'id',
+        'downloadId',
+        'storageId',
+        'objectKey',
+        'fileName',
+        'contentType',
+        'totalBytes',
+        'partSizeBytes',
+        'partCount',
+        'status',
+        'resultEtag',
+        'expiresAt',
+        'completedAt',
+        'canceledAt',
+        'createdAt',
+        'updatedAt',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        downloadId: { type: 'string', format: 'uuid' },
+        storageId: { type: 'string', format: 'uuid' },
+        objectKey: { type: 'string' },
+        fileName: { type: 'string' },
+        contentType: nullableString,
+        totalBytes: { type: 'integer', minimum: 1 },
+        partSizeBytes: { type: 'integer', minimum: 1 },
+        partCount: { type: 'integer', minimum: 1 },
+        status: { type: 'string', enum: ['open', 'completed', 'canceled'] },
+        resultEtag: nullableString,
+        expiresAt: { type: 'integer' },
+        completedAt: { type: ['integer', 'null'] },
+        canceledAt: { type: ['integer', 'null'] },
+        createdAt: { type: 'integer' },
+        updatedAt: { type: 'integer' },
+        parts: { type: 'array', items: { $ref: '#/components/schemas/DownloadUploadPartGrant' } },
+      },
+    },
+    CreateDownloadUploadInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['fileName', 'totalBytes'],
+      properties: {
+        fileName: { type: 'string', minLength: 1, maxLength: 512 },
+        contentType: { type: ['string', 'null'], maxLength: 255 },
+        totalBytes: { type: 'integer', minimum: 1 },
+        partSizeBytes: { type: 'integer', minimum: 1, maximum: 104857600 },
+      },
+    },
+    DownloadUploadPartGrantsInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['partNumbers'],
+      properties: {
+        partNumbers: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'integer', minimum: 1 } },
+      },
+    },
+    DownloadUploadPartGrants: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['uploadId', 'grants'],
+      properties: {
+        uploadId: { type: 'string', format: 'uuid' },
+        grants: { type: 'array', items: { $ref: '#/components/schemas/DownloadUploadPartGrant' } },
+      },
+    },
+    DownloadUploadCompletionInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['parts'],
+      properties: {
+        parts: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['partNumber', 'etag'],
+            properties: {
+              partNumber: { type: 'integer', minimum: 1 },
+              etag: { type: 'string', minLength: 1, maxLength: 256 },
+            },
+          },
+        },
+      },
+    },
+  }
+}
+
+function etagHeaders(includeLocation = false) {
+  return {
+    ...headers(),
+    ...(includeLocation ? { Location: { $ref: '#/components/headers/Location' } } : {}),
+    ETag: { $ref: '#/components/headers/ETag' },
+    'Cache-Control': { $ref: '#/components/headers/CacheControl' },
+  }
+}
+
+function storageCollectionPath() {
+  return {
+    get: {
+      operationId: 'listStorages',
+      summary: 'List owned storages',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        { $ref: '#/components/parameters/Page' },
+        { $ref: '#/components/parameters/PageSize' },
+      ],
+      responses: { '200': success('#/components/schemas/StorageCollection'), ...sessionErrors },
+    },
+    post: {
+      operationId: 'createStorage',
+      summary: 'Create a storage',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/StorageInput' } } },
+      },
+      responses: {
+        '201': {
+          ...success('#/components/schemas/Storage'),
+          description: 'Storage created',
+          headers: etagHeaders(true),
+        },
+        '204': { description: 'Storage created (minimal)', headers: etagHeaders(true) },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function storageItemPath() {
+  return {
+    get: {
+      operationId: 'getStorage',
+      summary: 'Get an owned storage',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '200': { ...success('#/components/schemas/Storage'), headers: etagHeaders() },
+        ...sessionErrors,
+      },
+    },
+    patch: {
+      operationId: 'updateStorage',
+      summary: 'Update an owned storage with merge-patch and If-Match',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('storageId', { type: 'string', format: 'uuid' }),
+        { $ref: '#/components/parameters/IfMatch' },
+      ],
+      requestBody: {
+        required: true,
+        content: { 'application/merge-patch+json': { schema: { $ref: '#/components/schemas/StoragePatch' } } },
+      },
+      responses: {
+        '200': { ...success('#/components/schemas/Storage'), headers: etagHeaders() },
+        '204': { description: 'Storage updated (minimal)', headers: etagHeaders() },
+        '412': { $ref: '#/components/responses/PreconditionFailed' },
+        '428': { $ref: '#/components/responses/PreconditionRequired' },
+        ...sessionErrors,
+      },
+    },
+    delete: {
+      operationId: 'deleteStorage',
+      summary: 'Soft-delete an owned storage',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '204': { description: 'Storage deleted', headers: headers() },
+        '412': { $ref: '#/components/responses/PreconditionFailed' },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function storageHealthPath() {
+  return {
+    get: {
+      operationId: 'getStorageHealth',
+      summary: 'Probe an owned storage connection',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/StorageHealth'), ...sessionErrors },
+    },
+  }
+}
+
+function downloaderTokensPath() {
+  return {
+    post: {
+      operationId: 'createDownloaderToken',
+      summary: 'Issue a one-time agent token for a zme_agent downloader',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '201': {
+          ...success('#/components/schemas/DownloaderTokenCreated'),
+          description: 'Downloader agent token issued',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloaderSessionPath() {
+  return {
+    get: {
+      operationId: 'getDownloaderSession',
+      summary: 'Connect a zme_agent WebSocket session to DownloaderHub',
+      tags: ['configuration'],
+      security: [{ agentBearer: [] }],
+      parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '101': { description: 'WebSocket session upgraded' },
+        '200': { description: 'WebSocket upgrade established' },
+        '426': problemResponse('WebSocket upgrade required'),
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadUploadsPath() {
+  return {
+    post: {
+      operationId: 'createDownloadUpload',
+      summary: 'Create a multipart upload session for a download task',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        {
+          name: 'Idempotency-Key',
+          in: 'header',
+          required: false,
+          schema: { type: 'string', minLength: 1, maxLength: 200 },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/CreateDownloadUploadInput' } } },
+      },
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders(true) },
+        '201': {
+          ...success('#/components/schemas/DownloadUploadSession'),
+          description: 'Upload session created',
+          headers: etagHeaders(true),
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadUploadItemPath() {
+  return {
+    get: {
+      operationId: 'getDownloadUpload',
+      summary: 'Get a download upload session',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders() },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadUploadPartGrantsPath() {
+  return {
+    post: {
+      operationId: 'createDownloadUploadPartGrants',
+      summary: 'Issue presigned part upload URLs for an open upload session',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloadUploadPartGrantsInput' } } },
+      },
+      responses: {
+        '201': { ...success('#/components/schemas/DownloadUploadPartGrants'), description: 'Part grants issued' },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadUploadCompletionPath() {
+  return {
+    put: {
+      operationId: 'replaceDownloadUploadCompletion',
+      summary: 'Complete a multipart upload session and finalize the download',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloadUploadCompletionInput' } } },
+      },
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders(true) },
+        '201': {
+          ...success('#/components/schemas/DownloadUploadSession'),
+          description: 'Upload completed',
+          headers: etagHeaders(true),
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadUploadCancellationPath() {
+  return {
+    put: {
+      operationId: 'replaceDownloadUploadCancellation',
+      summary: 'Cancel an open upload session and abort multipart upload',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders(true) },
+        '201': {
+          ...success('#/components/schemas/DownloadUploadSession'),
+          description: 'Upload canceled',
+          headers: etagHeaders(true),
+        },
+        ...sessionErrors,
+      },
     },
   }
 }

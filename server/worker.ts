@@ -1,5 +1,6 @@
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import type { Env } from '@server/env'
 import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
@@ -20,6 +21,8 @@ import {
   processDownloadReconciliation,
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
+
+export { DownloaderHub }
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

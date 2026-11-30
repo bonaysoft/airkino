@@ -15,6 +15,7 @@ import { PersonCreditsPage } from '@/routes/person-credits'
 import { BookReleaseSearchPage, MediaReleaseSearchPage } from '@/routes/release-search'
 import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
 import { SettingsPage } from '@/routes/settings'
+import { StoragesPage } from '@/routes/storages'
 
 export const router = createBrowserRouter([
   {
@@ -127,6 +128,10 @@ export const router = createBrowserRouter([
           {
             path: 'settings',
             element: <SettingsPage />,
+          },
+          {
+            path: 'storages',
+            element: <StoragesPage />,
           },
           {
             path: 'admin/media-sources',

@@ -35,3 +35,11 @@ max_batch_timeout = 1
 max_retries = 3
 retry_delay = 60
 max_concurrency = 4
+
+[[durable_objects.bindings]]
+name = "DOWNLOADER_HUB"
+class_name = "DownloaderHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DownloaderHub"]

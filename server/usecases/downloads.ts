@@ -1,6 +1,7 @@
 import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
+import { issueDownloadUploadToken } from '@server/security/download-upload-token'
 import { DEFAULT_MUSIC_DOWNLOAD_QUALITY, getZmeDownloadResourceDirectory } from '@shared/download-metadata'
 import type { DownloadTaskSummary } from '@shared/types'
 import type { Deps } from './deps'
@@ -25,6 +26,7 @@ import {
 export interface CreateDownloadRequest {
   resourceRef: string
   downloaderId: string
+  storageId?: string
 }
 
 export interface DownloadReconciliationMessage {
@@ -50,6 +52,20 @@ export async function createDownload(
   }
   const downloader = await deps.downloadersRepo.getEnabled(userId, input.downloaderId)
   if (!downloader) throw new ResourceNotFoundError('Downloader not found.')
+  let targetStorageId: string | null = input.storageId ?? null
+  if (downloader.kind === 'zme_agent') {
+    const storage = input.storageId
+      ? await deps.storagesRepo?.getEnabled(userId, input.storageId)
+      : await deps.storagesRepo?.getDefault(userId)
+    if (!storage) {
+      throw new ResourceConflictError('An enabled storage is required for zme_agent downloads.')
+    }
+    targetStorageId = storage.id
+  } else if (input.storageId) {
+    const storage = await deps.storagesRepo?.getEnabled(userId, input.storageId)
+    if (!storage) throw new ResourceNotFoundError('Storage not found.')
+    targetStorageId = storage.id
+  }
   const now = new Date().toISOString()
   const release = input.resourceRef.startsWith('torrent-ref:')
     ? await resolveTorrentResourceRef(
@@ -98,6 +114,8 @@ export async function createDownload(
     resourceKind: release ? 'release' : 'music_track',
     resourceKey: release?.mediaKey ?? musicKey ?? '',
     downloaderId: input.downloaderId,
+    storageId: targetStorageId,
+    infoHash: null,
     spec,
     status: release ? 'submitting' : 'queued',
     stage: null,
@@ -126,6 +144,43 @@ export async function createDownload(
     return raced
   }
   try {
+    if (downloader.kind === 'zme_agent') {
+      if (!targetStorageId) {
+        throw new ResourceConflictError('An enabled storage is required for zme_agent downloads.')
+      }
+      if (!deps.downloaderHub) {
+        throw new ResourceUpstreamError('Downloader hub is not configured.')
+      }
+      const config = readConfig(env)
+      const tokenSecret = config.downloadResourceRefSecret || env.CONNECTOR_CREDENTIALS_SECRET?.trim()
+      if (!tokenSecret) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET or CONNECTOR_CREDENTIALS_SECRET is required.')
+      const uploadToken = await issueDownloadUploadToken(tokenSecret, {
+        downloadId: record.id,
+        storageId: targetStorageId,
+        downloaderId: downloader.id,
+        userId,
+      })
+      await deps.downloaderHub.assignTask(downloader.id, {
+        type: 'task.assign',
+        downloadId: record.id,
+        storageId: targetStorageId,
+        uploadToken,
+        uploadBaseUrl: `${config.resourceUrl}/downloads/${record.id}/uploads`,
+        resource: {
+          sourceType: spec.sourceType,
+          uri: spec.uri,
+          title: spec.title,
+          targetFolder: spec.targetFolder,
+        },
+        issuedAt: Date.now(),
+      })
+      return (
+        (await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
+          status: 'submitted',
+          stage: 'downloading',
+        })) ?? record
+      )
+    }
     if (release) {
       const submitted = await submitDownload(deps, userId, { downloaderId: input.downloaderId, ...spec }, record.id)
       const updated =
@@ -344,6 +399,18 @@ export async function resumeDownload(deps: Deps, userId: string, id: string): Pr
 export async function cancelDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
+  const downloader = await deps.downloadersRepo.get(userId, current.downloaderId)
+  if (downloader?.kind === 'zme_agent') {
+    await deps.downloaderHub?.cancelTask(downloader.id, current.id, 'Canceled by user.')
+    const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+      status: 'canceled',
+      cancellationCreatedAt: new Date().toISOString(),
+      downloadBps: 0,
+      storageUploadBps: 0,
+    })
+    if (!updated) throw new StaleWriteError()
+    return updated
+  }
   return setManagedStatus(deps, userId, id, 'canceled', {
     cancellationCreatedAt: new Date().toISOString(),
   })

@@ -23,12 +23,14 @@ import { musicConnectorUiModules } from '@/features/music-connectors/registry'
 import { deleteConnector, listConnectors, saveDoubanConnector, syncConnector, updateConnector } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { DownloadersPanel } from '@/routes/downloaders'
+import { StoragesPanel } from '@/routes/storages'
 
 export function SettingsPage() {
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
       <ProfileSettings />
       <ConnectorSettings />
+      <StoragesPanel framed />
       <DownloadersPanel framed />
     </main>
   )

@@ -4,7 +4,7 @@ import {
   type IndexerReleaseAnalysis,
   type ReleaseSourceTier,
 } from '@shared/release-analysis'
-import type { DownloaderSummary, MediaSearchItem, TorrentFull } from '@shared/types'
+import type { DownloaderSummary, MediaSearchItem, StorageSummary, TorrentFull } from '@shared/types'
 import dayjs from 'dayjs'
 import type { TFunction } from 'i18next'
 import {
@@ -41,6 +41,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
+import { useStorages } from '@/hooks/use-storage-queries'
 import { createDownload, getTorrentResourceRef } from '@/lib/api'
 import { startLocalDownload } from '@/lib/local-download'
 import type { ReleaseSearchProgress } from '@/lib/release-search'
@@ -163,6 +164,7 @@ function ReleaseSearchContent({
   const [sort, setSort] = useState<ReleaseSort>('best')
   const [localMobileFiltersOpen, setLocalMobileFiltersOpen] = useState(false)
   const downloaders = useDownloaders()
+  const storages = useStorages()
   const filtersOpen = mobileFiltersOpen ?? localMobileFiltersOpen
   const setFiltersOpen = onMobileFiltersOpenChange ?? setLocalMobileFiltersOpen
   const indexers = getReleaseIndexers(items)
@@ -171,6 +173,7 @@ function ReleaseSearchContent({
   const hasFilters = keyword.trim().length > 0 || indexer !== 'all' || quality !== 'all' || sourceFilter !== 'all'
   const showFilters = !loading
   const enabledDownloaders = (downloaders.data ?? []).filter((item) => item.enabled)
+  const enabledStorages = (storages.data ?? []).filter((item) => item.isEnabled)
 
   function clearFilters() {
     setKeyword('')
@@ -261,6 +264,7 @@ function ReleaseSearchContent({
             onRetry={onSearch}
             filtered={hasFilters}
             downloaders={enabledDownloaders}
+            storages={enabledStorages}
             loadingDownloaders={downloaders.isLoading}
             layout="page"
           />
@@ -300,6 +304,7 @@ function ReleaseSearchContent({
           onRetry={onSearch}
           filtered={hasFilters}
           downloaders={enabledDownloaders}
+          storages={enabledStorages}
           loadingDownloaders={downloaders.isLoading}
           layout="dialog"
         />
@@ -846,6 +851,7 @@ function ReleaseStatusPill({
 
 function ReleasePanel({
   downloaders,
+  storages,
   items,
   loading,
   progress,
@@ -856,6 +862,7 @@ function ReleasePanel({
   layout,
 }: {
   downloaders: DownloaderSummary[]
+  storages: StorageSummary[]
   items: TorrentFull[]
   loading: boolean
   progress?: ReleaseSearchProgress | null
@@ -917,6 +924,7 @@ function ReleasePanel({
           key={item.id}
           item={item}
           downloaders={downloaders}
+          storages={storages}
           loadingDownloaders={loadingDownloaders}
           layout={layout}
         />
@@ -1001,11 +1009,13 @@ function getReleaseSearchStepLabel(kind: ReleaseSearchProgress['steps'][number][
 
 function ReleaseRow({
   downloaders,
+  storages,
   item,
   loadingDownloaders,
   layout,
 }: {
   downloaders: DownloaderSummary[]
+  storages: StorageSummary[]
   item: TorrentFull
   loadingDownloaders: boolean
   layout: ReleaseRowLayout
@@ -1027,14 +1037,15 @@ function ReleaseRow({
     }
   }
 
-  async function handleDownload(downloader: DownloaderSummary) {
-    setSubmittingDownloaderId(downloader.id)
+  async function handleDownload(downloader: DownloaderSummary, storageId?: string) {
+    setSubmittingDownloaderId(storageId ? `${downloader.id}:${storageId}` : downloader.id)
     try {
       const candidate = item.resourceRef ? item : await getTorrentResourceRef(item.links.self, item)
       if (!candidate.resourceRef) throw new Error('Torrent has no resource reference.')
       await createDownload({
         downloaderId: downloader.id,
         resourceRef: candidate.resourceRef,
+        ...(storageId ? { storageId } : {}),
       })
       toast.success(t('downloadSubmitted'))
     } catch (error) {
@@ -1134,12 +1145,27 @@ function ReleaseRow({
                 <span>{t('downloadToLocal')}</span>
               </DropdownMenuItem>
               {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
-              {downloaders.map((downloader) => (
-                <DropdownMenuItem key={downloader.id} onClick={() => void handleDownload(downloader)}>
-                  <HardDriveDownload />
-                  <span className="truncate">{getDownloaderLabel(downloader)}</span>
-                </DropdownMenuItem>
-              ))}
+              {downloaders.flatMap((downloader) => {
+                if (downloader.kind === 'zme_agent' && storages.length > 0) {
+                  return storages.map((storage) => (
+                    <DropdownMenuItem
+                      key={`${downloader.id}:${storage.id}`}
+                      onClick={() => void handleDownload(downloader, storage.id)}
+                    >
+                      <HardDriveDownload />
+                      <span className="truncate">
+                        {getDownloaderLabel(downloader)} → {storage.name}
+                      </span>
+                    </DropdownMenuItem>
+                  ))
+                }
+                return [
+                  <DropdownMenuItem key={downloader.id} onClick={() => void handleDownload(downloader)}>
+                    <HardDriveDownload />
+                    <span className="truncate">{getDownloaderLabel(downloader)}</span>
+                  </DropdownMenuItem>,
+                ]
+              })}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

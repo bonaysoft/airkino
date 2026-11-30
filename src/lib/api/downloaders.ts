@@ -4,6 +4,7 @@ import type {
   DownloaderHealth,
   DownloaderInput,
   DownloaderSummary,
+  DownloaderTokenCreated,
 } from '@shared/types'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
@@ -36,4 +37,12 @@ export async function checkDownloaderHealth(id: string) {
     method: 'GET',
     cache: 'no-store',
   })
+}
+
+export async function issueDownloaderToken(downloaderId: string) {
+  return apiRequest<DownloaderTokenCreated>(
+    `/api/downloaders/${downloaderId}/tokens`,
+    'Failed to issue downloader token.',
+    { method: 'POST' },
+  )
 }

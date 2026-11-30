@@ -190,6 +190,13 @@
       "when": 1792026000000,
       "tag": "20261015010000_torrent_query_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1796019640904,
+      "tag": "20261130062040_furry_ravenous",
+      "breakpoints": true
     }
   ]
 }

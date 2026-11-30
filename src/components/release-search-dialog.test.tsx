@@ -10,6 +10,10 @@ vi.mock('@/hooks/use-downloader-queries', () => ({
   useDownloaders: () => ({ data: [], error: null, isLoading: false }),
 }))
 
+vi.mock('@/hooks/use-storage-queries', () => ({
+  useStorages: () => ({ data: [], error: null, isLoading: false }),
+}))
+
 describe('ReleaseSearchDialog scroll lock', () => {
   afterEach(() => {
     document.body.removeAttribute('style')

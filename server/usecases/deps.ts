@@ -1,4 +1,4 @@
-import type { DownloaderKind, IndexerKind } from '@shared/types'
+import type { DownloaderKind, IndexerKind, StorageKind } from '@shared/types'
 import type { DpopTokenValidator, IdentityRepo, OidcClient } from './identity'
 import type {
   BookProvider,
@@ -9,12 +9,14 @@ import type {
   DispatchLanesRepo,
   DownloadDispatchQueue,
   DownloaderGateway,
+  DownloaderHubGateway,
   DownloadersRepo,
   DownloadReconciliationQueue,
   DownloadRecordsRepo,
   DownloadSourceContentGateway,
   DownloadsRepo,
   DownloadTaskGateway,
+  DownloadUploadsRepo,
   IndexerGateway,
   IndexersRepo,
   LibraryEntryImporter,
@@ -26,6 +28,8 @@ import type {
   MusicConnectorModule,
   MusicDownloadKeysRepo,
   MusicProvider,
+  StorageGateway,
+  StoragesRepo,
   TorrentSnapshotsRepo,
 } from './ports'
 
@@ -49,6 +53,10 @@ export interface Deps {
   dispatchLanesRepo: DispatchLanesRepo
   downloadDispatchQueue: DownloadDispatchQueue
   downloadersRepo: DownloadersRepo
+  storagesRepo?: StoragesRepo
+  downloadUploadsRepo?: DownloadUploadsRepo
+  storageGateways?: Record<StorageKind, StorageGateway>
+  downloaderHub?: DownloaderHubGateway
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
   mediaSourcesRepo: MediaSourcesRepo

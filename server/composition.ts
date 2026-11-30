@@ -1,7 +1,9 @@
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
+import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways, downloadTaskGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
+import { storageGateways } from './adapters/gateways/storages'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { openLibraryBookProvider } from './adapters/providers/books'
@@ -10,6 +12,7 @@ import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
 import { createConnectorsRepo } from './adapters/repos/connectors'
+import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createIdentityRepo } from './adapters/repos/identity'
@@ -23,6 +26,7 @@ import {
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
+import { createStoragesRepo } from './adapters/repos/storages'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig } from './config'
 import { createDb } from './db/client'
@@ -83,6 +87,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     downloadersRepo: createDownloadersRepo(db),
+    storagesRepo: createStoragesRepo(db),
+    downloadUploadsRepo: createDownloadUploadsRepo(db),
+    storageGateways,
+    downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),

@@ -1,8 +1,14 @@
-import type { DownloaderDetails, DownloaderInput, DownloaderKind, DownloaderSummary } from '@shared/types'
+import type {
+  DownloaderDetails,
+  DownloaderInput,
+  DownloaderKind,
+  DownloaderSummary,
+  DownloaderTokenCreated,
+} from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Cloud, LoaderCircle, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Cloud, Copy, Cpu, KeyRound, LoaderCircle, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,13 +26,20 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
-import { checkDownloaderHealth, createDownloader, deleteDownloader, getDownloader, updateDownloader } from '@/lib/api'
+import {
+  checkDownloaderHealth,
+  createDownloader,
+  deleteDownloader,
+  getDownloader,
+  issueDownloaderToken,
+  updateDownloader,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
 dayjs.extend(relativeTime)
 
-const downloaderKinds: DownloaderKind[] = ['zpan', 'qbittorrent', 'transmission', 'aria2']
+const downloaderKinds: DownloaderKind[] = ['zme_agent', 'zpan', 'qbittorrent', 'transmission', 'aria2']
 
 type DownloaderFormState = {
   description: string
@@ -70,6 +83,8 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
+  const [issuingTokenId, setIssuingTokenId] = useState<string | null>(null)
+  const [issuedToken, setIssuedToken] = useState<DownloaderTokenCreated | null>(null)
   const [createForm, setCreateForm] = useState<DownloaderFormState>(initialForm)
   const [editForm, setEditForm] = useState<DownloaderFormState>(initialForm)
 
@@ -100,13 +115,11 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
     if (!selectedId) return
     setSaving(true)
     try {
+      const optionKey = getOptionKey(editForm.kind)
       const payload = await updateDownloader(selectedId, {
         ...toDownloaderInput(editForm),
         description: editForm.description.trim() || null,
-        options: {
-          [{ zpan: 'targetFolder', qbittorrent: 'savePath', transmission: 'downloadDir', aria2: 'dir' }[editForm.kind]]:
-            editForm.option || null,
-        },
+        options: optionKey ? { [optionKey]: editForm.option || null } : {},
       })
       queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
         current.map((item) => (item.id === payload.id ? payload : item)),
@@ -159,8 +172,22 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
     }
   }
 
+  async function handleIssueToken(id: string) {
+    setIssuingTokenId(id)
+    try {
+      const created = await issueDownloaderToken(id)
+      setIssuedToken(created)
+      toast.success(t('agentTokenIssued'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('agentTokenIssueFailed'))
+    } finally {
+      setIssuingTokenId(null)
+    }
+  }
+
   async function openEdit(item: DownloaderSummary) {
     setSelectedId(item.id)
+    setIssuedToken(null)
     setEditOpen(true)
     setEditing(true)
     setEditForm(fromSummary(item))
@@ -228,6 +255,55 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
                 onChange={setEditForm}
                 onSubmit={handleUpdate}
               />
+              {editForm.kind === 'zme_agent' && selectedId ? (
+                <div className="flex flex-col gap-3 px-4 pb-4">
+                  <Separator />
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium text-sm">{t('agentToken')}</div>
+                      <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={issuingTokenId === selectedId}
+                      onClick={() => void handleIssueToken(selectedId)}
+                    >
+                      {issuingTokenId === selectedId ? (
+                        <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                      ) : (
+                        <KeyRound data-icon="inline-start" />
+                      )}
+                      {t('issueAgentToken')}
+                    </Button>
+                  </div>
+                  {issuedToken && issuedToken.downloaderId === selectedId ? (
+                    <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
+                      <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
+                      <div className="flex items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
+                          {issuedToken.token}
+                        </code>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(issuedToken.token)
+                            toast.success(t('copied'))
+                          }}
+                        >
+                          <Copy className="size-3.5" />
+                        </Button>
+                      </div>
+                      <div className="text-muted-foreground">
+                        WSS: <code className="font-mono text-foreground">{issuedToken.sessionUrl}</code>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="px-4 pb-4">
                 <Separator className="mb-4" />
                 <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
@@ -323,14 +399,20 @@ function DownloaderForm({
         </Select>
       </Field>
 
-      <Field label={t('downloaderEndpoint')}>
-        <Input
-          value={form.endpoint}
-          onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-          placeholder={getEndpointPlaceholder(form.kind)}
-          required
-        />
-      </Field>
+      {form.kind === 'zme_agent' ? (
+        <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground text-xs">
+          {t('zmeAgentEndpointHint')}
+        </div>
+      ) : (
+        <Field label={t('downloaderEndpoint')}>
+          <Input
+            value={form.endpoint}
+            onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
+            placeholder={getEndpointPlaceholder(form.kind)}
+            required
+          />
+        </Field>
+      )}
 
       {form.kind === 'qbittorrent' || form.kind === 'transmission' ? (
         <>
@@ -429,7 +511,9 @@ function DownloaderCard({
       <CardContent className="flex flex-col gap-4">
         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
           <MapPin />
-          <span className="min-w-0 truncate font-mono text-foreground">{item.endpoint}</span>
+          <span className="min-w-0 truncate font-mono text-foreground">
+            {item.kind === 'zme_agent' ? `/api/downloaders/${item.id}/session` : item.endpoint}
+          </span>
         </div>
         <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
           <StatusBadge enabled={item.enabled} />
@@ -565,6 +649,7 @@ function toDownloaderInput(form: DownloaderFormState): DownloaderInput {
 }
 
 function DownloaderIcon({ kind }: { kind: DownloaderKind }) {
+  if (kind === 'zme_agent' || kind === 'zme_cloud') return <Cpu />
   if (kind === 'zpan') return <Cloud />
 
   if (kind === 'qbittorrent') {
@@ -607,10 +692,21 @@ function fromDetails(item: DownloaderDetails): DownloaderFormState {
 }
 
 function getDownloaderKindLabel(kind: DownloaderKind) {
+  if (kind === 'zme_agent') return 'ZME Agent'
+  if (kind === 'zme_cloud') return 'ZME Cloud'
   if (kind === 'zpan') return 'ZPan'
   if (kind === 'qbittorrent') return 'qBittorrent'
   if (kind === 'transmission') return 'Transmission'
   return 'aria2'
+}
+
+function getOptionKey(kind: DownloaderKind): string | null {
+  if (kind === 'zpan') return 'targetFolder'
+  if (kind === 'qbittorrent') return 'savePath'
+  if (kind === 'transmission') return 'downloadDir'
+  if (kind === 'aria2') return 'dir'
+  if (kind === 'zme_agent') return 'targetFolder'
+  return null
 }
 
 function getEndpointPlaceholder(kind: DownloaderKind) {
@@ -618,6 +714,7 @@ function getEndpointPlaceholder(kind: DownloaderKind) {
 }
 
 function getDefaultEndpoint(kind: DownloaderKind) {
+  if (kind === 'zme_agent' || kind === 'zme_cloud') return ''
   if (kind === 'zpan') return 'https://drive.zpan.space'
   if (kind === 'qbittorrent') return 'http://127.0.0.1:8080'
   if (kind === 'transmission') return 'http://127.0.0.1:9091'

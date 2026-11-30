@@ -42,8 +42,16 @@ export async function listDownloadTasks(input: {
 }
 
 export function createDownload(input: { resourceRef: string; downloaderId?: undefined }): Promise<LocalDownload>
-export function createDownload(input: { resourceRef: string; downloaderId: string }): Promise<unknown>
-export function createDownload(input: { resourceRef: string; downloaderId?: string }): Promise<unknown> {
+export function createDownload(input: {
+  resourceRef: string
+  downloaderId: string
+  storageId?: string
+}): Promise<unknown>
+export function createDownload(input: {
+  resourceRef: string
+  downloaderId?: string
+  storageId?: string
+}): Promise<unknown> {
   const init = jsonBody(input)
   if (input.downloaderId !== undefined) init.headers = { 'Idempotency-Key': crypto.randomUUID() }
   return apiRequest('/api/downloads', 'Failed to submit download.', init)
