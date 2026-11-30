@@ -1,12 +1,19 @@
-import type { MediaSourceDetails, MediaSourceInput, MediaSourceSummary } from '@shared/types'
+import type {
+  AppRuntimeConfig,
+  MediaSourceDetails,
+  MediaSourceInput,
+  MediaSourceMode,
+  MediaSourceSummary,
+} from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Cloud, Database, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,7 +23,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useMediaSources } from '@/hooks/use-admin-queries'
+import { Switch } from '@/components/ui/switch'
+import { useAppRuntimeConfig, useMediaSources } from '@/hooks/use-admin-queries'
 import {
   checkMediaSourceHealth,
   createMediaSource,
@@ -31,22 +39,28 @@ dayjs.extend(relativeTime)
 
 type MediaSourceFormState = {
   description: string
+  mode: MediaSourceMode
   apiKey: string
   language: string
+  enabled: boolean
 }
 
 const initialForm: MediaSourceFormState = {
   description: 'TMDB',
+  mode: 'managed',
   apiKey: '',
   language: 'zh-CN',
+  enabled: true,
 }
 
 export function MediaSourcesPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const mediaSources = useMediaSources()
+  const runtimeConfig = useAppRuntimeConfig()
   const items = mediaSources.data ?? []
   const loading = mediaSources.isLoading
+  const managedAvailable = runtimeConfig.data?.tmdb.managedAvailable ?? false
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -68,7 +82,10 @@ export function MediaSourcesPage() {
     try {
       await createMediaSource(toMediaSourceInput(createForm))
       setCreateForm(initialForm)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.mediaSources })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.mediaSources }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.appConfig }),
+      ])
       setCreateOpen(false)
       toast.success(t('mediaSourceCreated'))
     } catch (error) {
@@ -87,6 +104,7 @@ export function MediaSourcesPage() {
       queryClient.setQueryData<MediaSourceSummary[]>(queryKeys.mediaSources, (current = []) =>
         current.map((item) => (item.id === payload.id ? payload : item)),
       )
+      await queryClient.invalidateQueries({ queryKey: queryKeys.appConfig })
       setEditOpen(false)
       toast.success(t('mediaSourceUpdated'))
     } catch (error) {
@@ -103,6 +121,7 @@ export function MediaSourcesPage() {
       queryClient.setQueryData<MediaSourceSummary[]>(queryKeys.mediaSources, (current = []) =>
         current.filter((item) => item.id !== selectedId),
       )
+      await queryClient.invalidateQueries({ queryKey: queryKeys.appConfig })
       setEditOpen(false)
       setSelectedId(null)
       toast.success(t('mediaSourceDeleted'))
@@ -159,6 +178,8 @@ export function MediaSourcesPage() {
         </Button>
       </div>
 
+      {runtimeConfig.data ? <TmdbRuntimeStatusCard config={runtimeConfig.data} /> : null}
+
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>
@@ -167,6 +188,7 @@ export function MediaSourcesPage() {
           </SheetHeader>
           <MediaSourceForm
             form={createForm}
+            managedAvailable={managedAvailable}
             saving={saving}
             submitLabel={t('addMediaSource')}
             onChange={setCreateForm}
@@ -197,6 +219,7 @@ export function MediaSourcesPage() {
             <>
               <MediaSourceForm
                 form={editForm}
+                managedAvailable={managedAvailable}
                 saving={saving}
                 submitLabel={t('save')}
                 onChange={setEditForm}
@@ -233,20 +256,55 @@ export function MediaSourcesPage() {
   )
 }
 
+function TmdbRuntimeStatusCard({ config }: { config: AppRuntimeConfig }) {
+  const { t } = useTranslation()
+  const isManaged = config.tmdb.mode === 'managed'
+
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          {isManaged ? <Cloud className="size-4" /> : <KeyRound className="size-4" />}
+          {t('tmdbRuntimeTitle')}
+        </CardTitle>
+        <CardDescription>{isManaged ? t('tmdbModeManaged') : t('tmdbModeCustom')}</CardDescription>
+        <CardAction>
+          <Badge variant={config.tmdb.configured ? 'outline' : 'secondary'}>
+            {config.tmdb.configured ? t('tmdbStatusReady') : t('tmdbStatusUnavailable')}
+          </Badge>
+        </CardAction>
+      </CardHeader>
+      {isManaged && !config.tmdb.managedAvailable ? (
+        <CardContent>
+          <Alert>
+            <AlertDescription>{t('tmdbManagedUnavailable')}</AlertDescription>
+          </Alert>
+        </CardContent>
+      ) : null}
+    </Card>
+  )
+}
+
 function MediaSourceForm({
   form,
+  managedAvailable,
   onChange,
   onSubmit,
   saving,
   submitLabel,
 }: {
   form: MediaSourceFormState
+  managedAvailable: boolean
   onChange: (form: MediaSourceFormState) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   saving: boolean
   submitLabel: string
 }) {
   const { t } = useTranslation()
+  const modeItems = [
+    { label: t('tmdbModeManaged'), value: 'managed' },
+    { label: t('tmdbModeCustom'), value: 'custom' },
+  ]
   const languageItems = [
     { label: '中文', value: 'zh-CN' },
     { label: 'English', value: 'en-US' },
@@ -257,11 +315,39 @@ function MediaSourceForm({
       <Field label={t('mediaSourceKind')}>
         <Input value="TMDB" disabled />
       </Field>
+      <Field label={t('mediaSourceMode')}>
+        <Select
+          items={modeItems}
+          value={form.mode}
+          onValueChange={(mode) => onChange({ ...form, mode: mode === 'custom' ? 'custom' : 'managed' })}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="managed">{t('tmdbModeManaged')}</SelectItem>
+              <SelectItem value="custom">{t('tmdbModeCustom')}</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
+      {form.mode === 'managed' ? (
+        <Alert>
+          <AlertDescription>{managedAvailable ? t('tmdbManagedReady') : t('tmdbManagedUnavailable')}</AlertDescription>
+        </Alert>
+      ) : (
+        <Field label={t('apiKey')}>
+          <Input
+            type="password"
+            value={form.apiKey}
+            onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
+            required
+          />
+        </Field>
+      )}
       <Field label={t('mediaSourceDescription')}>
         <Input value={form.description} onChange={(event) => onChange({ ...form, description: event.target.value })} />
-      </Field>
-      <Field label={t('apiKey')}>
-        <Input value={form.apiKey} onChange={(event) => onChange({ ...form, apiKey: event.target.value })} required />
       </Field>
       <Field label={t('defaultLanguage')}>
         <Select
@@ -280,6 +366,10 @@ function MediaSourceForm({
           </SelectContent>
         </Select>
       </Field>
+      <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+        <span className="font-medium text-sm">{t('mediaSourceEnabled')}</span>
+        <Switch checked={form.enabled} onCheckedChange={(enabled) => onChange({ ...form, enabled })} />
+      </div>
       <Button type="submit" disabled={saving}>
         {saving ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
         {submitLabel}
@@ -308,6 +398,7 @@ function MediaSourceCard({
         <CardTitle className="flex items-center gap-2">
           <Database className="size-5" />
           TMDB
+          <Badge variant="outline">{item.mode === 'managed' ? t('tmdbModeManaged') : t('tmdbModeCustom')}</Badge>
         </CardTitle>
         <CardDescription>{item.description || t('mediaSourceNoDescription')}</CardDescription>
         <CardAction>
@@ -378,29 +469,33 @@ function toMediaSourceInput(form: MediaSourceFormState): MediaSourceInput {
   return {
     description: form.description,
     kind: 'tmdb',
-    credentials: {
-      apiKey: form.apiKey,
-    },
+    mode: form.mode,
+    credentials: form.mode === 'custom' ? { apiKey: form.apiKey } : {},
     options: {
+      mode: form.mode,
       language: form.language,
     },
-    enabled: true,
+    enabled: form.enabled,
   }
 }
 
 function fromSummary(item: MediaSourceSummary): MediaSourceFormState {
   return {
     description: item.description || '',
+    mode: item.mode,
     apiKey: '',
     language: 'zh-CN',
+    enabled: item.enabled,
   }
 }
 
 function fromDetails(item: MediaSourceDetails): MediaSourceFormState {
   return {
     description: item.description || '',
+    mode: item.mode,
     apiKey: item.credentials.apiKey || '',
     language: item.options.language || 'zh-CN',
+    enabled: item.enabled,
   }
 }
 

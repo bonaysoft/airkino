@@ -6,4 +6,5 @@ export type Env = Cloudflare.Env & {
   OIDC_CLIENT_SECRET?: string
   OIDC_TOKEN_ENDPOINT_AUTH_METHOD?: string
   OIDC_LEGACY_BINDINGS_JSON?: string
+  ZME_CLOUD_TMDB_BASE_URL?: string
 }

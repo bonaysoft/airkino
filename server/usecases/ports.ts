@@ -37,6 +37,7 @@ import type {
   MediaSeasonDetails,
   MediaSourceInput,
   MediaSourceKind,
+  MediaSourceMode,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicAvailabilityReason,
@@ -341,6 +342,7 @@ export interface IndexerRecord {
 }
 
 export interface IndexersRepo {
+  ensureBuiltinKnaben?(): Promise<void>
   list(): Promise<IndexerRecord[]>
   get(id: string): Promise<IndexerRecord | null>
   listEnabled(): Promise<IndexerRecord[]>
@@ -766,8 +768,16 @@ export interface MusicDownloadKeysRepo {
 
 /** Resolved credentials/locale of the enabled media metadata source. */
 export interface ActiveMediaSource {
-  apiKey: string
+  mode?: MediaSourceMode
+  baseUrl?: string
+  apiKey?: string
   language: string
+}
+
+export interface MediaSourceProbeTarget {
+  mode: MediaSourceMode
+  baseUrl: string
+  apiKey?: string
 }
 
 export interface MediaProvider {
@@ -790,7 +800,7 @@ export interface MediaProvider {
   personCredits(source: ActiveMediaSource, id: number): Promise<MediaPersonCredits>
   watchClickouts(kind: MediaKind, id: number, watchRegion: string): Promise<Record<string, string>>
   /** Throws when the source is unreachable or its credentials are invalid. */
-  probe(credentials: Record<string, string>): Promise<void>
+  probe(target: MediaSourceProbeTarget): Promise<void>
 }
 
 export class BookProviderError extends Error {

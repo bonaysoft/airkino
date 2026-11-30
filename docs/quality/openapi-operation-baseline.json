@@ -6022,6 +6022,81 @@
         }
       }
     },
+    "/config": {
+      "get": {
+        "operationId": "getAppConfig",
+        "summary": "Read runtime configuration",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRuntimeConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/indexers": {
       "get": {
         "operationId": "listIndexers",
@@ -14844,6 +14919,43 @@
           }
         }
       },
+      "AppRuntimeConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tmdb"
+        ],
+        "properties": {
+          "tmdb": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "managedAvailable",
+              "configured",
+              "language"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "managed",
+                  "custom"
+                ]
+              },
+              "managedAvailable": {
+                "type": "boolean"
+              },
+              "configured": {
+                "type": "boolean"
+              },
+              "language": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "additionalProperties": false,
@@ -14885,6 +14997,7 @@
           "kind",
           "endpoint",
           "enabled",
+          "builtIn",
           "healthStatus",
           "healthMessage",
           "healthCheckedAt",
@@ -14903,13 +15016,19 @@
           },
           "kind": {
             "type": "string",
-            "const": "prowlarr"
+            "enum": [
+              "prowlarr",
+              "knaben"
+            ]
           },
           "endpoint": {
             "type": "string",
             "format": "uri"
           },
           "enabled": {
+            "type": "boolean"
+          },
+          "builtIn": {
             "type": "boolean"
           },
           "healthStatus": {
@@ -14986,7 +15105,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "prowlarr"
+            "enum": [
+              "prowlarr",
+              "knaben"
+            ]
           },
           "endpoint": {
             "type": "string",
@@ -15022,7 +15144,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "prowlarr"
+            "enum": [
+              "prowlarr",
+              "knaben"
+            ]
           },
           "endpoint": {
             "type": "string",
@@ -15064,6 +15189,7 @@
           "id",
           "description",
           "kind",
+          "mode",
           "enabled",
           "healthStatus",
           "healthMessage",
@@ -15084,6 +15210,13 @@
           "kind": {
             "type": "string",
             "const": "tmdb"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "custom"
+            ]
           },
           "enabled": {
             "type": "boolean"
@@ -15163,6 +15296,13 @@
             "type": "string",
             "const": "tmdb"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "custom"
+            ]
+          },
           "credentials": {
             "type": "object",
             "additionalProperties": {
@@ -15194,6 +15334,13 @@
           "kind": {
             "type": "string",
             "const": "tmdb"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "managed",
+              "custom"
+            ]
           },
           "credentials": {
             "type": [

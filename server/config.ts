@@ -26,6 +26,7 @@ export interface ResourceConfig {
 
 export interface AppConfig extends ResourceConfig {
   downloadResourceRefSecret?: string
+  tmdbManagedBaseUrl?: string
   oidc: {
     issuer: string
     clientId: string
@@ -77,10 +78,12 @@ export function readConfig(env: Env): AppConfig {
       }),
   )
   const legacyBindings = parseLegacyBindings(env.OIDC_LEGACY_BINDINGS_JSON, issuer)
+  const tmdbManagedBaseUrl = parseOptionalBaseUrl(env.ZME_CLOUD_TMDB_BASE_URL, 'ZME_CLOUD_TMDB_BASE_URL')
   return {
     appOrigin,
     resourceUrl,
     downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
+    tmdbManagedBaseUrl,
     oidc: {
       issuer,
       clientId,
@@ -109,6 +112,17 @@ function parseOrigin(value: string, name: string): string {
   if (url.href !== `${url.origin}/`) throw new Error(`${name} must be an origin without a path, query, or fragment.`)
   requireSecureUrl(url, name)
   return url.origin
+}
+
+function parseOptionalBaseUrl(value: string | undefined, name: string): string | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed) return undefined
+  const url = new URL(trimmed)
+  requireSecureUrl(url, name)
+  if (url.search || url.hash || url.username || url.password) {
+    throw new Error(`${name} must not contain credentials, a query, or a fragment.`)
+  }
+  return trimmed.replace(/\/+$/, '')
 }
 
 function parseIssuer(value: string): string {

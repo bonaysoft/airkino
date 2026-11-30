@@ -1,4 +1,4 @@
-import type { MediaProvider } from '@server/usecases/ports'
+import type { ActiveMediaSource, MediaProvider } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   MediaChartPage,
@@ -193,18 +193,42 @@ interface TmdbGenreResponse {
   genres?: Array<{ id?: number; name?: string }>
 }
 
-const TMDB_API_BASE = 'https://api.themoviedb.org/3'
+export const TMDB_API_BASE = 'https://api.themoviedb.org/3'
 const SUMMARY_EDGE_CACHE_TTL_SECONDS = 3600
 const GENRES_EDGE_CACHE_TTL_SECONDS = 86400
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
 const DEFAULT_WATCH_REGION = 'US'
 
-async function readCatalogPage(apiKey: string, url: URL, language: string, kind?: MediaKind): Promise<MediaChartPage> {
+interface TmdbClientTarget {
+  baseUrl: string
+  apiKey?: string
+}
+
+function toTarget(input: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>): TmdbClientTarget {
+  if (typeof input === 'string') {
+    return { baseUrl: TMDB_API_BASE, apiKey: input }
+  }
+  return {
+    baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE),
+    apiKey: input.apiKey,
+  }
+}
+
+function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, '')
+}
+
+async function readCatalogPage(
+  target: TmdbClientTarget,
+  url: URL,
+  language: string,
+  kind?: MediaKind,
+): Promise<MediaChartPage> {
   const [response, movieGenres, tvGenres] = await Promise.all([
-    fetchTmdb(apiKey, url),
-    kind === 'tv' ? Promise.resolve(new Map<number, string>()) : listGenreMap(apiKey, 'movie', language),
-    kind === 'movie' ? Promise.resolve(new Map<number, string>()) : listGenreMap(apiKey, 'tv', language),
+    fetchTmdb(target, url),
+    kind === 'tv' ? Promise.resolve(new Map<number, string>()) : listGenreMap(target, 'movie', language),
+    kind === 'movie' ? Promise.resolve(new Map<number, string>()) : listGenreMap(target, 'tv', language),
   ])
   const payload = (await response.json()) as TmdbSearchResponse
   if (
@@ -233,45 +257,52 @@ async function readCatalogPage(apiKey: string, url: URL, language: string, kind?
 }
 
 export function searchCatalogPage(
-  apiKey: string,
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   language: string,
   input: { query: string; page: number; kind?: MediaKind },
 ) {
+  const target = toTarget(source)
   const url = new URL(
-    `${TMDB_API_BASE}/search/${input.kind === 'movie' ? 'movie' : input.kind === 'tv' ? 'tv' : 'multi'}`,
+    `${target.baseUrl}/search/${input.kind === 'movie' ? 'movie' : input.kind === 'tv' ? 'tv' : 'multi'}`,
   )
   url.searchParams.set('query', input.query)
   url.searchParams.set('page', String(input.page))
   url.searchParams.set('language', language)
   url.searchParams.set('include_adult', 'false')
-  return readCatalogPage(apiKey, url, language, input.kind)
+  return readCatalogPage(target, url, language, input.kind)
 }
 
 export function readChartPage(
-  apiKey: string,
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   language: string,
   input: { chart: 'trending' | 'popular'; kind?: MediaKind; period?: 'day' | 'week'; page: number },
 ) {
+  const target = toTarget(source)
   const endpoint =
     input.chart === 'trending'
       ? `trending/all/${input.period ?? 'day'}`
       : `${input.kind === 'movie' ? 'movie' : 'tv'}/popular`
-  const url = new URL(`${TMDB_API_BASE}/${endpoint}`)
+  const url = new URL(`${target.baseUrl}/${endpoint}`)
   url.searchParams.set('language', language)
   url.searchParams.set('page', String(input.page))
-  return readCatalogPage(apiKey, url, language, input.kind)
+  return readCatalogPage(target, url, language, input.kind)
 }
 
-export async function searchMedia(apiKey: string, query: string, language: string): Promise<MediaSearchItem[]> {
-  const url = new URL(`${TMDB_API_BASE}/search/multi`)
+export async function searchMedia(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  query: string,
+  language: string,
+): Promise<MediaSearchItem[]> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/search/multi`)
   url.searchParams.set('query', query)
   url.searchParams.set('language', language)
   url.searchParams.set('include_adult', 'false')
 
   const [response, movieGenres, tvGenres] = await Promise.all([
-    fetchTmdb(apiKey, url),
-    listGenreMap(apiKey, 'movie', language),
-    listGenreMap(apiKey, 'tv', language),
+    fetchTmdb(target, url),
+    listGenreMap(target, 'movie', language),
+    listGenreMap(target, 'tv', language),
   ])
   const payload = (await response.json()) as TmdbSearchResponse
   return (payload.results ?? [])
@@ -280,14 +311,18 @@ export async function searchMedia(apiKey: string, query: string, language: strin
     .filter((item): item is MediaSearchItem => item !== null)
 }
 
-export async function getTrendingMedia(apiKey: string, language: string): Promise<MediaSearchItem[]> {
-  const url = new URL(`${TMDB_API_BASE}/trending/all/day`)
+export async function getTrendingMedia(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  language: string,
+): Promise<MediaSearchItem[]> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/trending/all/day`)
   url.searchParams.set('language', language)
 
   const [response, movieGenres, tvGenres] = await Promise.all([
-    fetchTmdb(apiKey, url),
-    listGenreMap(apiKey, 'movie', language),
-    listGenreMap(apiKey, 'tv', language),
+    fetchTmdb(target, url),
+    listGenreMap(target, 'movie', language),
+    listGenreMap(target, 'tv', language),
   ])
   const payload = (await response.json()) as TmdbSearchResponse
   return (payload.results ?? [])
@@ -296,12 +331,17 @@ export async function getTrendingMedia(apiKey: string, language: string): Promis
     .filter((item): item is MediaSearchItem => item !== null)
 }
 
-export async function getPopularMedia(apiKey: string, kind: MediaKind, language: string): Promise<MediaSearchItem[]> {
+export async function getPopularMedia(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  kind: MediaKind,
+  language: string,
+): Promise<MediaSearchItem[]> {
+  const target = toTarget(source)
   const endpoint = kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${TMDB_API_BASE}/${endpoint}/popular`)
+  const url = new URL(`${target.baseUrl}/${endpoint}/popular`)
   url.searchParams.set('language', language)
 
-  const [response, genres] = await Promise.all([fetchTmdb(apiKey, url), listGenreMap(apiKey, kind, language)])
+  const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbSearchResponse
   return (payload.results ?? [])
     .map((item) => toMediaSearchItem({ ...item, media_type: kind }, genres))
@@ -309,18 +349,19 @@ export async function getPopularMedia(apiKey: string, kind: MediaKind, language:
 }
 
 export async function getMediaSummary(
-  apiKey: string,
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   kind: MediaKind,
   id: number,
   language: string,
 ): Promise<MediaSearchItem> {
+  const target = toTarget(source)
   const endpoint = kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${TMDB_API_BASE}/${endpoint}/${id}`)
+  const url = new URL(`${target.baseUrl}/${endpoint}/${id}`)
   url.searchParams.set('language', language)
 
   const [response, genres] = await Promise.all([
-    fetchTmdb(apiKey, url, SUMMARY_EDGE_CACHE_TTL_SECONDS),
-    listGenreMap(apiKey, kind, language),
+    fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS),
+    listGenreMap(target, kind, language),
   ])
   const payload = (await response.json()) as TmdbDetailsResponse
   const item = toMediaSearchItem({ ...payload, media_type: kind }, genres)
@@ -328,9 +369,13 @@ export async function getMediaSummary(
   return item
 }
 
-export async function discoverMedia(apiKey: string, input: MediaDiscoverInput): Promise<MediaDiscoverPage> {
+export async function discoverMedia(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  input: MediaDiscoverInput,
+): Promise<MediaDiscoverPage> {
+  const target = toTarget(source)
   const endpoint = input.kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${TMDB_API_BASE}/discover/${endpoint}`)
+  const url = new URL(`${target.baseUrl}/discover/${endpoint}`)
   url.searchParams.set('language', input.language)
   url.searchParams.set('include_adult', 'false')
   url.searchParams.set('page', String(input.page))
@@ -343,15 +388,20 @@ export async function discoverMedia(apiKey: string, input: MediaDiscoverInput): 
     url.searchParams.set(input.kind === 'movie' ? 'primary_release_year' : 'first_air_date_year', String(input.year))
   }
 
-  return readCatalogPage(apiKey, url, input.language, input.kind)
+  return readCatalogPage(target, url, input.language, input.kind)
 }
 
-export async function listMediaGenres(apiKey: string, kind: MediaKind, language: string): Promise<MediaGenre[]> {
+export async function listMediaGenres(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  kind: MediaKind,
+  language: string,
+): Promise<MediaGenre[]> {
+  const target = toTarget(source)
   const endpoint = kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${TMDB_API_BASE}/genre/${endpoint}/list`)
+  const url = new URL(`${target.baseUrl}/genre/${endpoint}/list`)
   url.searchParams.set('language', language)
 
-  const response = await fetchTmdb(apiKey, url, GENRES_EDGE_CACHE_TTL_SECONDS)
+  const response = await fetchTmdb(target, url, GENRES_EDGE_CACHE_TTL_SECONDS)
   const payload = (await response.json()) as TmdbGenreResponse
   return (payload.genres ?? [])
     .filter((genre): genre is { id: number; name: string } => Boolean(genre.id && genre.name))
@@ -359,14 +409,15 @@ export async function listMediaGenres(apiKey: string, kind: MediaKind, language:
 }
 
 export async function getMediaDetails(
-  apiKey: string,
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   kind: MediaKind,
   id: number,
   language: string,
   watchRegion = DEFAULT_WATCH_REGION,
 ): Promise<MediaDetails> {
+  const target = toTarget(source)
   const endpoint = kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${TMDB_API_BASE}/${endpoint}/${id}`)
+  const url = new URL(`${target.baseUrl}/${endpoint}/${id}`)
   url.searchParams.set('language', language)
   url.searchParams.set(
     'append_to_response',
@@ -385,34 +436,40 @@ export async function getMediaDetails(
   )
   url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
 
-  const [response, genres] = await Promise.all([fetchTmdb(apiKey, url), listGenreMap(apiKey, kind, language)])
+  const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbDetailsResponse
   return toMediaDetails(kind, payload, genres, watchRegion)
 }
 
 export async function getSeasonDetails(
-  apiKey: string,
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   seriesId: number,
   seasonNumber: number,
   language: string,
 ): Promise<MediaSeasonDetails> {
-  const url = new URL(`${TMDB_API_BASE}/tv/${seriesId}/season/${seasonNumber}`)
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/tv/${seriesId}/season/${seasonNumber}`)
   url.searchParams.set('language', language)
 
-  const response = await fetchTmdb(apiKey, url)
+  const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as TmdbSeasonDetailsResponse
   return toSeasonDetails(seriesId, payload)
 }
 
-export async function getPersonCredits(apiKey: string, id: number, language: string): Promise<MediaPersonCredits> {
-  const url = new URL(`${TMDB_API_BASE}/person/${id}`)
+export async function getPersonCredits(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  id: number,
+  language: string,
+): Promise<MediaPersonCredits> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/person/${id}`)
   url.searchParams.set('language', language)
   url.searchParams.set('append_to_response', 'combined_credits')
 
   const [response, movieGenres, tvGenres] = await Promise.all([
-    fetchTmdb(apiKey, url),
-    listGenreMap(apiKey, 'movie', language),
-    listGenreMap(apiKey, 'tv', language),
+    fetchTmdb(target, url),
+    listGenreMap(target, 'movie', language),
+    listGenreMap(target, 'tv', language),
   ])
   const payload = (await response.json()) as TmdbPersonResponse
 
@@ -469,10 +526,10 @@ export async function getWatchClickouts(kind: MediaKind, id: number, region: str
   }
 }
 
-async function fetchTmdb(apiKey: string, url: URL, edgeCacheTtl?: number): Promise<Response> {
+async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(apiKey, edgeCacheTtl))
+    response = await fetch(url, tmdbRequestOptions(target.apiKey, edgeCacheTtl))
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
@@ -485,12 +542,15 @@ async function fetchTmdb(apiKey: string, url: URL, edgeCacheTtl?: number): Promi
   return response
 }
 
-function tmdbRequestOptions(apiKey: string, edgeCacheTtl?: number) {
+function tmdbRequestOptions(apiKey?: string, edgeCacheTtl?: number) {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  }
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`
+  }
   return {
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: 'application/json',
-    },
+    headers,
     // TMDB metadata is public and changes rarely; edge-caching the per-item
     // summary and genre lookups absorbs the N-requests-per-library-page fan-out.
     // The cf options are ignored outside the Workers runtime.
@@ -527,8 +587,8 @@ function toMediaSearchItem(item: TmdbSearchResult, genreMap = new Map<number, st
   }
 }
 
-async function listGenreMap(apiKey: string, kind: MediaKind, language: string): Promise<Map<number, string>> {
-  return new Map((await listMediaGenres(apiKey, kind, language)).map((genre) => [genre.id, genre.name]))
+async function listGenreMap(target: TmdbClientTarget, kind: MediaKind, language: string): Promise<Map<number, string>> {
+  return new Map((await listMediaGenres(target, kind, language)).map((genre) => [genre.id, genre.name]))
 }
 
 function toMediaDetails(
@@ -834,23 +894,28 @@ function formatRuntime(minutes: number): string {
 }
 
 export const tmdbMediaProvider: MediaProvider = {
-  search: (source, query) => searchMedia(source.apiKey, query, source.language),
-  searchPage: (source, input) => searchCatalogPage(source.apiKey, source.language, input),
-  chartPage: (source, input) => readChartPage(source.apiKey, source.language, input),
-  trending: (source) => getTrendingMedia(source.apiKey, source.language),
-  popular: (source, kind) => getPopularMedia(source.apiKey, kind, source.language),
-  discover: (source, input) => discoverMedia(source.apiKey, { ...input, language: source.language }),
-  genres: (source, kind) => listMediaGenres(source.apiKey, kind, source.language),
-  summary: (source, kind, id) => getMediaSummary(source.apiKey, kind, id, source.language),
-  details: (source, kind, id, watchRegion) => getMediaDetails(source.apiKey, kind, id, source.language, watchRegion),
-  season: (source, id, seasonNumber) => getSeasonDetails(source.apiKey, id, seasonNumber, source.language),
-  personCredits: (source, id) => getPersonCredits(source.apiKey, id, source.language),
+  search: (source, query) => searchMedia(source, query, source.language),
+  searchPage: (source, input) => searchCatalogPage(source, source.language, input),
+  chartPage: (source, input) => readChartPage(source, source.language, input),
+  trending: (source) => getTrendingMedia(source, source.language),
+  popular: (source, kind) => getPopularMedia(source, kind, source.language),
+  discover: (source, input) => discoverMedia(source, { ...input, language: source.language }),
+  genres: (source, kind) => listMediaGenres(source, kind, source.language),
+  summary: (source, kind, id) => getMediaSummary(source, kind, id, source.language),
+  details: (source, kind, id, watchRegion) => getMediaDetails(source, kind, id, source.language, watchRegion),
+  season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
+  personCredits: (source, id) => getPersonCredits(source, id, source.language),
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
-  async probe(credentials) {
-    const apiKey = credentials.apiKey
-    if (!apiKey) throw new Error('TMDB API key is missing.')
+  async probe(target) {
+    if (target.mode === 'custom' && !target.apiKey) {
+      throw new Error('TMDB API key is missing.')
+    }
+    if (target.mode === 'managed' && !target.baseUrl) {
+      throw new Error('Managed TMDB endpoint is not configured.')
+    }
 
-    const response = await fetch(`${TMDB_API_BASE}/configuration`, tmdbRequestOptions(apiKey))
+    const baseUrl = normalizeBaseUrl(target.baseUrl || TMDB_API_BASE)
+    const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(target.apiKey))
     if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   },
 }

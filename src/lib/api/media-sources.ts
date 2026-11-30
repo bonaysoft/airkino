@@ -1,5 +1,17 @@
-import type { MediaSourceDetails, MediaSourceHealth, MediaSourceInput, MediaSourceSummary } from '@shared/types'
+import type {
+  AppRuntimeConfig,
+  MediaSourceDetails,
+  MediaSourceHealth,
+  MediaSourceInput,
+  MediaSourceSummary,
+} from '@shared/types'
 import { apiRequest, jsonBody, mergePatch } from './client'
+
+export async function getAppRuntimeConfig() {
+  return apiRequest<AppRuntimeConfig>('/api/config', 'Failed to load runtime configuration.', {
+    cache: 'no-store',
+  })
+}
 
 export async function listMediaSources() {
   return apiRequest<{ items: MediaSourceSummary[] }>('/api/media-sources', 'Failed to load media sources.')

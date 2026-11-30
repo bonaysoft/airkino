@@ -49,7 +49,7 @@ export async function getIndexer(id: string) {
   return apiRequest<IndexerDetails>(`/api/indexers/${id}`, 'Failed to load indexer.')
 }
 
-export async function updateIndexer(id: string, input: IndexerInput) {
+export async function updateIndexer(id: string, input: Partial<IndexerInput>) {
   return apiRequest<IndexerSummary>(`/api/indexers/${id}`, 'Failed to update indexer.', {
     ...mergePatch(input),
   })

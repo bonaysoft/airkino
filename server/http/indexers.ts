@@ -7,6 +7,7 @@ import {
   listIndexers,
   updateIndexer,
 } from '@server/usecases/indexers'
+import { INDEXER_KINDS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -15,7 +16,7 @@ import { idParamsSchema } from './schemas'
 
 const indexerSchema = z.object({
   description: z.string().trim().optional(),
-  kind: z.enum(['prowlarr']),
+  kind: z.enum(INDEXER_KINDS),
   endpoint: z.string().trim().url(),
   credentials: z.record(z.string(), z.string()),
   options: z.record(z.string(), z.string()),
