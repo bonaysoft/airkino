@@ -2,7 +2,7 @@
 
 > The project was renamed from ZME to Airkino after this decision was recorded; the text below keeps the original name.
 
-- Status: partly superseded by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md) (media bytes through the Worker for streaming; opt-in Knaben) [ADR 0005](0005-airkino-decides-storage-layout.md) (Airkino lays out archived files; the agent reports a manifest instead of creating upload sessions), and [ADR 0006](0006-metadata-sources-through-the-airkino-cloud.md) (Contract 1: every metadata provider reads the cloud mirror or the provider itself)
+- Status: partly superseded by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md) (media bytes through the Worker for streaming; opt-in Knaben) [ADR 0005](0005-airkino-decides-storage-layout.md) (Airkino lays out archived files; the agent reports a manifest instead of creating upload sessions), and [ADR 0006](0006-metadata-sources-through-the-airkino-cloud.md) (Contract 1: every metadata provider reads the cloud mirror or the provider itself), and [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md) (Contracts 2 and 4, and the `AGENT_TOKEN` session credential of Contract 3: nodes join instances with their own keys, and hosted download is a Charter entitlement served by `airkino-cloud`)
 - Date: 2026-11-30
 - Decision owners: ZME maintainers
 - Release impact: additive self-hosted execution baseline and forward protocol contract for the separate `zme-cloud` repository
