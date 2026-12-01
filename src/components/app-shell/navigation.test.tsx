@@ -5,7 +5,7 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const discoverGroup = ['Home', 'Movies', 'Series', 'Animations', 'Music', 'Books']
-const mineGroup = ['Library', 'Downloads']
+const mineGroup = ['Library', 'Calendar', 'Downloads']
 const systemGroup = ['Media sources', 'Indexers']
 
 describe('app navigation', () => {

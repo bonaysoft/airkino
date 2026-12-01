@@ -1,4 +1,6 @@
 import type {
+  CalendarEntry,
+  CalendarRange,
   LibraryMediaPage,
   LibraryPageInput,
   LibraryResourceInput,
@@ -30,6 +32,14 @@ export async function listLibrary(input: LibraryPageInput) {
     totalResults: response.pagination.totalItems,
     totalPages: response.pagination.totalPages,
   }
+}
+
+export async function listCalendarEntries(input: CalendarRange & { language: string }) {
+  const response = await apiRequest<{ items: CalendarEntry[] }>(
+    `/api/library/calendar-entries${query({ from: input.from, to: input.to, language: input.language })}`,
+    'Failed to load the calendar.',
+  )
+  return response.items
 }
 
 export async function listLibraryStates() {

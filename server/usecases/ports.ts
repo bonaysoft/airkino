@@ -1,8 +1,10 @@
+import type { MediaSchedule } from '@server/domain/calendar'
 import type {
   BookDetails,
   BookDiscoveryInput,
   BookEditionSummary,
   BookSearchItem,
+  CalendarRange,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
   ConnectorCapability,
@@ -799,6 +801,11 @@ export interface MediaProvider {
   season(source: ActiveMediaSource, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
   personCredits(source: ActiveMediaSource, id: number): Promise<MediaPersonCredits>
   watchClickouts(kind: MediaKind, id: number, watchRegion: string): Promise<Record<string, string>>
+  /**
+   * A title's dated releases (films) or episodes (series). For a series only the
+   * seasons that can overlap `range` are read; events are not filtered by it.
+   */
+  schedule(source: ActiveMediaSource, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: MediaSourceProbeTarget): Promise<void>
 }

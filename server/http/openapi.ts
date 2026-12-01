@@ -1,4 +1,5 @@
 import type { readOpenApiConfig } from '@server/config'
+import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 import {
@@ -320,6 +321,13 @@ const sessionOperations: SessionOperation[] = [
   ),
   ['get', '/library/items', 'listLibraryResources', 'List library resources', 'library'],
   ['get', '/library/states', 'listLibraryStates', 'List library resource states', 'library'],
+  [
+    'get',
+    '/library/calendar-entries',
+    'listCalendarEntries',
+    'List release and air dates of library titles',
+    'library',
+  ],
   ['put', '/library/items/{mediaKey}', 'putLibraryResource', 'Create or replace a library resource', 'library'],
   ['delete', '/library/items/{mediaKey}', 'deleteLibraryResource', 'Delete a library resource', 'library'],
   ['get', '/library/music/collections', 'listMusicCollections', 'List music collections', 'library'],
@@ -521,6 +529,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   ...Object.fromEntries(catalogOperations.map(([, operationId, , schema]) => [operationId, schema])),
   listLibraryResources: 'LibraryPage',
   listLibraryStates: 'LibraryStateCollection',
+  listCalendarEntries: 'CalendarEntryCollection',
   putLibraryResource: 'LibraryState',
   deleteLibraryResource: 'DeletedLibraryResource',
   listMusicCollections: 'MusicCollectionCollection',
@@ -647,6 +656,11 @@ function sessionQueryParameters(operationId: string): object[] {
       language,
       queryParameter('kind', { type: 'string', enum: ['all', 'movie', 'tv', 'music', 'book'], default: 'all' }),
       queryParameter('status', { type: 'string', enum: ['all', 'unwatched', 'watched'], default: 'all' }),
+    ],
+    listCalendarEntries: [
+      queryParameter('from', { type: 'string', format: 'date' }, true),
+      queryParameter('to', { type: 'string', format: 'date' }, true),
+      language,
     ],
     listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
   }
@@ -863,6 +877,14 @@ function schemas() {
   const nullableString = { type: ['string', 'null'] }
   const dateTime = { type: 'string', format: 'date-time' }
   const nullableDateTime = { type: ['string', 'null'], format: 'date-time' }
+  const calendarEntryProperties = {
+    id: { type: 'string' },
+    date: { type: 'string', format: 'date' },
+    mediaKey: { type: 'string' },
+    tmdbId: { type: 'integer', minimum: 1 },
+    title: { type: 'string' },
+    posterUrl: { type: ['string', 'null'], format: 'uri' },
+  }
   const stringMapPatch = { type: ['object', 'null'], additionalProperties: { type: ['string', 'null'] } }
   const stringMap = { type: 'object', additionalProperties: { type: 'string' } }
   const health = {
@@ -1328,6 +1350,63 @@ function schemas() {
       },
     },
     LibraryStateCollection: items('#/components/schemas/LibraryState'),
+    CalendarEntry: {
+      oneOf: [
+        { $ref: '#/components/schemas/CalendarReleaseEntry' },
+        { $ref: '#/components/schemas/CalendarEpisodeEntry' },
+      ],
+      discriminator: {
+        propertyName: 'type',
+        mapping: {
+          release: '#/components/schemas/CalendarReleaseEntry',
+          episode: '#/components/schemas/CalendarEpisodeEntry',
+        },
+      },
+    },
+    CalendarReleaseEntry: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A film release in the default region: theatrical, digital, or physical.',
+      required: ['id', 'type', 'date', 'kind', 'mediaKey', 'tmdbId', 'title', 'posterUrl', 'release'],
+      properties: {
+        ...calendarEntryProperties,
+        type: { type: 'string', const: 'release' },
+        kind: { type: 'string', const: 'movie' },
+        release: { type: 'string', enum: ['theatrical', 'digital', 'physical'] },
+      },
+    },
+    CalendarEpisodeEntry: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'An episode of a series or an animated series airing on the date.',
+      required: [
+        'id',
+        'type',
+        'date',
+        'kind',
+        'mediaKey',
+        'tmdbId',
+        'title',
+        'posterUrl',
+        'seasonNumber',
+        'episodeNumber',
+        'episodeTitle',
+        'seasonFinale',
+      ],
+      properties: {
+        ...calendarEntryProperties,
+        type: { type: 'string', const: 'episode' },
+        kind: { type: 'string', enum: ['series', 'animation'] },
+        seasonNumber: { type: 'integer', minimum: 1 },
+        episodeNumber: { type: 'integer', minimum: 1 },
+        episodeTitle: { type: ['string', 'null'] },
+        seasonFinale: { type: 'boolean' },
+      },
+    },
+    CalendarEntryCollection: {
+      ...items('#/components/schemas/CalendarEntry'),
+      description: `Entries ordered by date, then title. The range covers at most ${CALENDAR_MAX_RANGE_DAYS} days, so the collection is not paginated.`,
+    },
     LibraryMedia: {
       allOf: [
         { $ref: '#/components/schemas/ScreenTitleSummary' },

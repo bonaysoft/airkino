@@ -3868,6 +3868,113 @@
         }
       }
     },
+    "/library/calendar-entries": {
+      "get": {
+        "operationId": "listCalendarEntries",
+        "summary": "List release and air dates of library titles",
+        "tags": [
+          "library"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          },
+          {
+            "oidcDpop": [
+              "library:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEntryCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/library/items/{mediaKey}": {
       "put": {
         "operationId": "putLibraryResource",
@@ -13230,6 +13337,170 @@
             }
           }
         }
+      },
+      "CalendarEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CalendarReleaseEntry"
+          },
+          {
+            "$ref": "#/components/schemas/CalendarEpisodeEntry"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "release": "#/components/schemas/CalendarReleaseEntry",
+            "episode": "#/components/schemas/CalendarEpisodeEntry"
+          }
+        }
+      },
+      "CalendarReleaseEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A film release in the default region: theatrical, digital, or physical.",
+        "required": [
+          "id",
+          "type",
+          "date",
+          "kind",
+          "mediaKey",
+          "tmdbId",
+          "title",
+          "posterUrl",
+          "release"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "mediaKey": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "type": {
+            "type": "string",
+            "const": "release"
+          },
+          "kind": {
+            "type": "string",
+            "const": "movie"
+          },
+          "release": {
+            "type": "string",
+            "enum": [
+              "theatrical",
+              "digital",
+              "physical"
+            ]
+          }
+        }
+      },
+      "CalendarEpisodeEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "An episode of a series or an animated series airing on the date.",
+        "required": [
+          "id",
+          "type",
+          "date",
+          "kind",
+          "mediaKey",
+          "tmdbId",
+          "title",
+          "posterUrl",
+          "seasonNumber",
+          "episodeNumber",
+          "episodeTitle",
+          "seasonFinale"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "mediaKey": {
+            "type": "string"
+          },
+          "tmdbId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "type": {
+            "type": "string",
+            "const": "episode"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "series",
+              "animation"
+            ]
+          },
+          "seasonNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "episodeNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "episodeTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seasonFinale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CalendarEntryCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEntry"
+            }
+          }
+        },
+        "description": "Entries ordered by date, then title. The range covers at most 62 days, so the collection is not paginated."
       },
       "LibraryMedia": {
         "allOf": [

@@ -1,5 +1,6 @@
 import type {
   BookDiscoveryInput,
+  CalendarRange,
   LibraryPageInput,
   MediaDiscoverInput,
   MediaKind,
@@ -12,6 +13,7 @@ export const queryKeys = {
     states: ['library', 'states'] as const,
     page: (input: LibraryPageInput) => ['library', 'page', input] as const,
     infinite: (input: Omit<LibraryPageInput, 'page'>) => ['library', 'infinite', input] as const,
+    calendar: (range: CalendarRange, language: string) => ['library', 'calendar', range, language] as const,
   },
   connectors: {
     root: ['connectors'] as const,
