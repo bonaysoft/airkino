@@ -318,10 +318,26 @@ async function archivedFileStream(
   const uploads = (await deps.downloadUploadsRepo?.listByDownload(download.id)) ?? []
   const upload = uploads.find((candidate) => candidate.status === 'completed' && candidate.fileIdx === input.fileIdx)
   if (!upload) throw new DownloadStreamError('file-not-found', 'The download has no such archived file.')
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
+  return openArchivedFile(deps, credentialsSecret, {
+    storageId: upload.storageId,
+    objectKey: upload.objectKey,
+    ...input,
+  })
+}
+
+/**
+ * Opens an archived file for a player: a redirect to a short-lived link from its
+ * storage, or, for a storage without links (Google Drive), its bytes through the Worker.
+ */
+export async function openArchivedFile(
+  deps: Deps,
+  credentialsSecret: string,
+  input: { storageId: string; objectKey: string; range?: string; method: 'GET' | 'HEAD' },
+): Promise<DownloadStream> {
+  const { config } = await resolveStorageConfig(deps, credentialsSecret, input.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
   // ZPan and Google Drive keep an upload somewhere other than its objectKey.
-  const key = await gateway.locateUpload(config, upload.objectKey)
+  const key = await gateway.locateUpload(config, input.objectKey)
   if (!key) throw new DownloadStreamError('file-not-found', 'The archived file is no longer in its storage.')
   const access = await storedFileAccess(gateway, config, key)
   if (!access) throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
@@ -336,9 +352,12 @@ export interface StartStreamInput {
   /** A magnet link, or the torrent's BitTorrent v1 info hash. */
   magnet?: string
   infoHash?: string
-  fileIdx: number
+  /** The file the agent fetches first; without it, the first player request says. */
+  fileIdx?: number
   title?: string
   storageId?: string
+  /** The title the finished download is indexed under, such as `tmdb:movie:550`. */
+  mediaKey?: string
 }
 
 /**
@@ -355,7 +374,9 @@ export async function startStreamingDownload(
   input: StartStreamInput,
 ): Promise<DownloadRecord> {
   const uri = magnetUri(input)
-  const requestHash = await hashSecret(JSON.stringify({ stream: uri, fileIdx: input.fileIdx }))
+  const requestHash = await hashSecret(
+    JSON.stringify({ stream: uri, fileIdx: input.fileIdx, ...(input.mediaKey ? { mediaKey: input.mediaKey } : {}) }),
+  )
   const existing = await deps.downloadsRepo.findByIdempotency(actor.userId, idempotencyKey)
   if (existing) {
     if (existing.requestHash !== requestHash) throw new ResourceConflictError('Idempotency-Key was reused.')
@@ -375,7 +396,7 @@ export async function startStreamingDownload(
     requestHash,
     resourceRef: uri,
     resourceKind: 'release',
-    resourceKey: `btih:${infoHash}`,
+    resourceKey: input.mediaKey ?? `btih:${infoHash}`,
     downloaderId: downloader.id,
     storageId: storage.id,
     infoHash,
@@ -406,7 +427,7 @@ export async function startStreamingDownload(
     if (!raced || raced.requestHash !== requestHash) throw new ResourceConflictError('Idempotency-Key was reused.')
     return raced
   }
-  await dispatchToHub(deps, env, record, { fileIdx: input.fileIdx })
+  await dispatchToHub(deps, env, record, input.fileIdx === undefined ? undefined : { fileIdx: input.fileIdx })
   return (
     (await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
       status: 'submitted',

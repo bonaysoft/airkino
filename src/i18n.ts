@@ -550,6 +550,16 @@ const resources = {
       storageScanStatus_completed: '已完成',
       storageScanStatus_failed: '失败',
       storageScanCounts: '新增 {{added}} 个，更新 {{updated}} 个，失败 {{failed}} 个',
+      stremioAddon: 'Stremio 插件',
+      stremioAddonDescription:
+        '在 Stremio 里播放：媒体索引里已有的影片直接从网盘播放，没有的可以边下边播。链接里含有你的个人密钥，不要分享给别人。',
+      stremioInstall: '安装到 Stremio',
+      stremioCopyLink: '复制链接',
+      stremioLinkCopied: '链接已复制',
+      stremioReset: '重置链接',
+      stremioResetDone: '已生成新链接，旧链接已失效',
+      stremioResetFailed: '重置链接失败。',
+      stremioManifestUrl: '插件地址',
       connectors: '连接器',
       connectorsDescription:
         '连接外部平台，同步影视收藏或选择要加入音乐资源库的歌单。所有启用的连接器每 6 小时同步一次。',
@@ -1384,6 +1394,16 @@ const resources = {
       storageScanStatus_completed: 'Completed',
       storageScanStatus_failed: 'Failed',
       storageScanCounts: '{{added}} added, {{updated}} updated, {{failed}} failed',
+      stremioAddon: 'Stremio addon',
+      stremioAddonDescription:
+        'Play in Stremio: titles in the media index play straight from the cloud drive, and others stream while they download. The link carries your personal key, so keep it to yourself.',
+      stremioInstall: 'Install in Stremio',
+      stremioCopyLink: 'Copy link',
+      stremioLinkCopied: 'Link copied',
+      stremioReset: 'Reset link',
+      stremioResetDone: 'A new link was made; the old one no longer works',
+      stremioResetFailed: 'Failed to reset the link.',
+      stremioManifestUrl: 'Addon URL',
       connectors: 'Connectors',
       connectorsDescription:
         'Connect external platforms to import media or select playlists for your music library. Enabled connectors sync every 6 hours.',

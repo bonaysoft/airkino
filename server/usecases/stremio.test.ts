@@ -1,0 +1,479 @@
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { StreamLayout } from '@server/domain/download-stream'
+import { type LiveTicket, verifyStremioTicket } from '@server/security/stremio-ticket'
+import type { IndexerSearchItem } from '@shared/types'
+import { describe, expect, it, vi } from 'vitest'
+import type { Env } from '../env'
+import type { Deps } from './deps'
+import type { DownloadRecord, DownloadStatus, MediaFileRecord, StremioTokenRecord } from './ports'
+import {
+  authenticateStremioToken,
+  getStremioToken,
+  LIVE_CANDIDATE_LIMIT,
+  LiveStreamLimitError,
+  listStremioStreams,
+  openCachedFile,
+  openLiveStream,
+  resetStremioToken,
+  StremioFileNotFoundError,
+} from './stremio'
+
+const secret = '0123456789abcdef0123456789abcdef'
+const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airkino.test/stremio/t/live' }
+const env = {
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  OIDC_ISSUER: 'https://id.test',
+  OIDC_CLIENT_ID: 'airkino',
+  OIDC_ADMIN_SUBJECTS: 'admin',
+  DOWNLOAD_RESOURCE_REF_SECRET: secret,
+} as Env
+const HASH_A = 'a'.repeat(40)
+const HASH_B = 'b'.repeat(40)
+const layout: StreamLayout = {
+  pieceLength: 16,
+  pieceCount: 5,
+  totalLength: 70,
+  files: [
+    { fileIdx: 0, path: 'Sintel/poster.jpg', offset: 0, length: 10 },
+    { fileIdx: 1, path: 'Sintel/Sintel.mp4', offset: 10, length: 60 },
+  ],
+}
+
+function tokensRepo() {
+  const rows = new Map<string, StremioTokenRecord>()
+  return {
+    rows,
+    get: async (userId: string) => rows.get(userId) ?? null,
+    getByHash: async (hash: string) => [...rows.values()].find((row) => row.tokenHash === hash) ?? null,
+    put: async (record: StremioTokenRecord) => void rows.set(record.userId, record),
+    ensure: async (record: StremioTokenRecord) => {
+      if (!rows.has(record.userId)) rows.set(record.userId, record)
+      return rows.get(record.userId) as StremioTokenRecord
+    },
+  }
+}
+
+function fixture(
+  input: {
+    files?: MediaFileRecord[]
+    releases?: Partial<IndexerSearchItem>[]
+    found?: { kind: 'movie' | 'tv'; tmdbId: number; title: string; originalTitle: null; year: string | null } | null
+    downloads?: DownloadRecord[]
+    layout?: StreamLayout | null
+  } = {},
+) {
+  const downloads: DownloadRecord[] = [...(input.downloads ?? [])]
+  const search = vi.fn(async () => input.releases?.map(release) ?? [])
+  const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+  const deps = {
+    stremioTokensRepo: tokensRepo(),
+    mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
+    mediaSourcesRepo: { findEnabled: async () => null },
+    tmdbManagedBaseUrl: 'https://tmdb.airkino.test',
+    mediaProvider: {
+      findByImdbId: vi.fn(async () =>
+        input.found === undefined
+          ? { kind: 'movie', tmdbId: 45745, title: 'Sintel', originalTitle: null, year: '2010' }
+          : input.found,
+      ),
+    },
+    indexersRepo: { listEnabled: async () => [{ id: 'knaben', kind: 'knaben', config: {} }] },
+    indexerGateways: { knaben: { search } },
+    downloadsRepo: {
+      get: async (userId: string, id: string) => downloads.find((d) => d.userId === userId && d.id === id) ?? null,
+      findByIdempotency: async (userId: string, key: string) =>
+        downloads.find((d) => d.userId === userId && d.idempotencyKey === key) ?? null,
+      listByIdempotencyPrefix: async (userId: string, prefix: string, statuses?: readonly DownloadStatus[]) =>
+        downloads.filter(
+          (d) =>
+            d.userId === userId && d.idempotencyKey.startsWith(prefix) && (!statuses || statuses.includes(d.status)),
+        ),
+      create: async (record: DownloadRecord) => {
+        downloads.push(record)
+        return true
+      },
+      update: async (_userId: string, id: string, _at: string, patch: Partial<DownloadRecord>) => {
+        const index = downloads.findIndex((d) => d.id === id)
+        downloads[index] = { ...(downloads[index] as DownloadRecord), ...patch }
+        return downloads[index]
+      },
+    },
+    downloadUploadsRepo: { listByDownload: async () => [] },
+    downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
+    storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
+    downloaderHub: {
+      getStatus: async () => ({ online: true }),
+      assignTask,
+      getStreamLayout: vi.fn(async () => (input.layout === undefined ? layout : input.layout)),
+      waitForPiece: vi.fn(async () => 'timeout'),
+    },
+    streamBuffer: { hasPiece: async () => false, readPiece: async () => null },
+  } as unknown as Deps
+  return { deps, downloads, search, assignTask }
+}
+
+describe('the Stremio addon token', () => {
+  it('is created once, shown again, and replaced by a reset', async () => {
+    const { deps } = fixture()
+    const token = await getStremioToken(deps, secret, 'user-1')
+    expect(await getStremioToken(deps, secret, 'user-1')).toBe(token)
+    expect(await authenticateStremioToken(deps, token)).toBe('user-1')
+
+    const reset = await resetStremioToken(deps, secret, 'user-1')
+    expect(reset).not.toBe(token)
+    expect(await authenticateStremioToken(deps, token)).toBeNull()
+    expect(await authenticateStremioToken(deps, reset)).toBe('user-1')
+    expect(await authenticateStremioToken(deps, 'short')).toBeNull()
+    // Only the hash is stored.
+    const stored = (deps.stremioTokensRepo as ReturnType<typeof tokensRepo>).rows.get('user-1')
+    expect(JSON.stringify(stored)).not.toContain(reset)
+  })
+})
+
+describe('the streams of a title', () => {
+  it('offers what the media index holds as cached, played through a signed link', async () => {
+    const { deps, search } = fixture({ files: [mediaFile()] })
+    const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
+    expect(streams).toEqual([
+      {
+        name: 'Airkino\n⚡ 已缓存',
+        description: '⚡ 已缓存 · 1080p WEB-DL\nSintel (2010).mkv',
+        url: expect.stringMatching(/^https:\/\/airkino\.test\/stremio\/t\/play\//),
+        behaviorHints: {
+          bingeGroup: 'airkino-cached-1080p',
+          notWebReady: true,
+          filename: 'Sintel (2010).mkv',
+          videoSize: 60,
+        },
+      },
+    ])
+    const ticket = await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)
+    expect(ticket).toMatchObject({ kind: 'play', userId: 'user-1', storageId: 'storage-1', objectKey: 'library/a.mkv' })
+    expect(search).not.toHaveBeenCalled()
+    expect(deps.mediaFilesRepo.list).toHaveBeenCalledWith({ imdbId: 'tt1727587', page: 1, pageSize: 20 })
+  })
+
+  it('looks an episode up by its season and episode, and skips films under the same id', async () => {
+    const { deps } = fixture({
+      files: [mediaFile({ mediaType: 'movie' }), mediaFile({ mediaType: 'series', fileName: 'GoT.S01E02.mp4' })],
+    })
+    const streams = await listStremioStreams(deps, secret, {
+      userId: 'user-1',
+      type: 'series',
+      id: 'tt0944947:1:2',
+      links,
+    })
+    expect(streams).toHaveLength(1)
+    expect(streams[0]?.behaviorHints).not.toHaveProperty('notWebReady')
+    expect(deps.mediaFilesRepo.list).toHaveBeenCalledWith({
+      imdbId: 'tt0944947',
+      seasonNumber: 1,
+      episodeNumber: 2,
+      page: 1,
+      pageSize: 20,
+    })
+  })
+
+  it('otherwise offers the best-seeded releases the indexers find, to stream while they download', async () => {
+    const releases = [
+      { title: 'Sintel 2010 720p WEBRip', infoHash: HASH_A, seeders: 3 },
+      { title: 'Sintel 2010 1080p BluRay', magnetUrl: `magnet:?xt=urn:btih:${HASH_B.toUpperCase()}&dn=x`, seeders: 9 },
+      { title: 'Sintel 2010 duplicate', infoHash: HASH_B, seeders: 1 },
+      { title: 'Sintel 2010 no hash', downloadUrl: 'https://indexer.test/x.torrent', seeders: 99 },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        title: `Sintel 2010 extra ${i}`,
+        infoHash: `${i}`.repeat(40),
+        seeders: 0,
+      })),
+    ]
+    const { deps, search } = fixture({ releases })
+    const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
+    expect(search).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ query: 'Sintel 2010', imdbId: 'tt1727587', tmdbId: 45745, kind: 'movie' }),
+    )
+    expect(streams).toHaveLength(LIVE_CANDIDATE_LIMIT)
+    expect(streams[0]).toMatchObject({
+      name: 'Airkino\n▶ 边下边播',
+      description: '▶ 边下边播 · 1080p BluRay · 👤 9\nSintel 2010 1080p BluRay',
+      url: expect.stringMatching(/^https:\/\/airkino\.test\/stremio\/t\/live\//),
+      behaviorHints: { notWebReady: true },
+    })
+    expect(await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)).toMatchObject({
+      kind: 'live',
+      userId: 'user-1',
+      infoHash: HASH_B,
+      mediaKey: 'tmdb:movie:45745',
+      season: null,
+      episode: null,
+    })
+    expect(await verifyStremioTicket(secret, streams[1]?.url.split('/').pop() as string)).toMatchObject({
+      magnet: `magnet:?xt=urn:btih:${HASH_A}`,
+    })
+  })
+
+  it('offers nothing it cannot place', async () => {
+    const read = (deps: Deps, type: string, id: string) =>
+      listStremioStreams(deps, secret, { userId: 'user-1', type, id, links })
+    expect(await read(fixture().deps, 'movie', 'not-an-id')).toEqual([])
+    expect(await read(fixture({ found: null }).deps, 'movie', 'tt1')).toEqual([])
+    const show = { kind: 'tv' as const, tmdbId: 1399, title: 'Game of Thrones', originalTitle: null, year: '2011' }
+    expect(await read(fixture({ found: show }).deps, 'movie', 'tt1')).toEqual([])
+    const wrongEpisode = fixture({ found: show, releases: [{ title: 'Game of Thrones S01E03', infoHash: HASH_A }] })
+    expect(await read(wrongEpisode.deps, 'series', 'tt0944947:1:2')).toEqual([])
+    expect(wrongEpisode.search).toHaveBeenCalledWith({}, expect.objectContaining({ query: 'Game of Thrones S01E02' }))
+    const failing = fixture()
+    failing.search.mockRejectedValue(new Error('down'))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await read(failing.deps, 'movie', 'tt1')).toEqual([])
+  })
+})
+
+describe('playing a cached file', () => {
+  const ticket = {
+    kind: 'play' as const,
+    userId: 'user-1',
+    storageId: 'storage-1',
+    objectKey: 'library/a.mkv',
+    exp: 0,
+  }
+
+  it('redirects to a fresh link from a storage that has links', async () => {
+    const createDownloadLink = vi.fn(async () => 'https://s3.example.test/library/a.mkv?signed')
+    const locateUpload = vi.fn(async (_config: unknown, key: string) => key)
+    const deps = await storageDeps({ s3: { createDownloadLink, locateUpload } })
+    expect(await openCachedFile(deps, secret, ticket, { method: 'GET' })).toEqual({
+      kind: 'redirect',
+      location: 'https://s3.example.test/library/a.mkv?signed',
+    })
+    expect(createDownloadLink).toHaveBeenCalledWith(expect.anything(), {
+      objectKey: 'library/a.mkv',
+      expiresInSeconds: 3600,
+    })
+  })
+
+  it('plays through the Worker from a storage without links, and says when the file is gone', async () => {
+    const request = { url: 'https://drive.example.test/files/1?alt=media', headers: { Authorization: 'Bearer x' } }
+    const proxied = new Response('bytes', { status: 206 })
+    const fetch = vi.fn(async () => proxied)
+    const gateway = {
+      createDownloadRequest: vi.fn(async () => request),
+      locateUpload: vi.fn(async () => 'files/1'),
+    }
+    const deps = { ...(await storageDeps({ s3: gateway })), storedFileProxy: { fetch } } as unknown as Deps
+    expect(await openCachedFile(deps, secret, ticket, { method: 'GET', range: 'bytes=0-4' })).toEqual({
+      kind: 'proxied',
+      response: proxied,
+    })
+    expect(fetch).toHaveBeenCalledWith(request, { method: 'GET', range: 'bytes=0-4' })
+
+    gateway.locateUpload.mockResolvedValue(null as unknown as string)
+    await expect(openCachedFile(deps, secret, ticket, { method: 'GET' })).rejects.toMatchObject({
+      reason: 'file-not-found',
+    })
+  })
+})
+
+describe('streaming while downloading', () => {
+  const ticket: LiveTicket = {
+    kind: 'live',
+    userId: 'user-1',
+    magnet: `magnet:?xt=urn:btih:${HASH_A}`,
+    infoHash: HASH_A,
+    mediaKey: 'tmdb:movie:45745',
+    title: 'Sintel 2010',
+    season: null,
+    episode: null,
+    exp: 0,
+  }
+  const timing = { filesWaitMs: 0, filesPollMs: 0, pieceWaitMs: 1, layoutWaitMs: 0, layoutPollMs: 0 }
+
+  it('starts a download indexed under the title and plays its largest video', async () => {
+    const f = fixture()
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(f.downloads).toHaveLength(1)
+    expect(f.downloads[0]).toMatchObject({
+      idempotencyKey: `stremio:${HASH_A}:1`,
+      resourceKey: 'tmdb:movie:45745',
+      spec: { title: 'Sintel 2010' },
+    })
+    // The film's file was asked for, not the poster.
+    expect(f.deps.downloaderHub?.waitForPiece).toHaveBeenCalledWith(
+      'downloader-1',
+      expect.objectContaining({ fileIdx: 1 }),
+    )
+
+    // The same release reuses the running download.
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(f.downloads).toHaveLength(1)
+  })
+
+  it('refuses a new stream once the user has the limit downloading', async () => {
+    const running = [
+      download({ id: 'd1', idempotencyKey: `stremio:${HASH_B}:1` }),
+      download({ id: 'd2', idempotencyKey: `stremio:${'c'.repeat(40)}:1` }),
+      download({ id: 'd3', idempotencyKey: 'other-download' }),
+    ]
+    const f = fixture({ downloads: running })
+    const refused = openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)
+    await expect(refused).rejects.toBeInstanceOf(LiveStreamLimitError)
+    await expect(refused).rejects.toThrow('You already have 2 streams downloading')
+    expect(f.downloads).toHaveLength(3)
+    // A stream already downloading is not a new one.
+    await expect(
+      openLiveStream(f.deps, env, secret, { ticket: { ...ticket, infoHash: HASH_B }, limit: 2 }, timing),
+    ).rejects.toMatchObject({ reason: 'piece-timeout' })
+  })
+
+  it('tries a release again after its last attempt failed', async () => {
+    const f = fixture({ downloads: [download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'failed' })] })
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(f.downloads.map((d) => d.idempotencyKey)).toEqual([`stremio:${HASH_A}:1`, `stremio:${HASH_A}:2`])
+  })
+
+  it('says when the release has no file for the title, or stopped, or has no metadata yet', async () => {
+    const noVideo = fixture({ layout: { ...layout, files: [layout.files[0] as StreamLayout['files'][number]] } })
+    await expect(openLiveStream(noVideo.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
+      StremioFileNotFoundError,
+    )
+
+    const waiting = fixture({ layout: null })
+    await expect(openLiveStream(waiting.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+
+    const completed = fixture({
+      layout: null,
+      downloads: [download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'completed' })],
+    })
+    await expect(openLiveStream(completed.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
+      StremioFileNotFoundError,
+    )
+
+    const stopping = fixture({
+      layout: null,
+      downloads: [download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1` })],
+    })
+    const repo = stopping.deps.downloadsRepo as unknown as { get: () => Promise<DownloadRecord> }
+    repo.get = async () => download({ id: 'd1', status: 'canceled' })
+    await expect(openLiveStream(stopping.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'not-streamable',
+    })
+  })
+
+  it('polls until the torrent metadata arrives', async () => {
+    const f = fixture()
+    const hub = f.deps.downloaderHub as unknown as { getStreamLayout: ReturnType<typeof vi.fn> }
+    hub.getStreamLayout.mockResolvedValueOnce(null)
+    await expect(
+      openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, { ...timing, filesWaitMs: 1_000 }),
+    ).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(hub.getStreamLayout.mock.calls.length).toBeGreaterThan(2)
+  })
+})
+
+async function storageDeps(storageGateways: Record<string, unknown>) {
+  const storage = {
+    id: 'storage-1',
+    kind: 's3',
+    endpoint: 'https://s3.example.test',
+    bucket: 'media',
+    region: 'auto',
+    prefix: 'library',
+    credentialsEncrypted: await encryptConnectorPayload(secret, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
+    options: {},
+  }
+  return { storagesRepo: { getEnabled: async () => storage }, storageGateways } as unknown as Deps
+}
+
+function release(input: Partial<IndexerSearchItem>): IndexerSearchItem {
+  return {
+    id: crypto.randomUUID(),
+    downloadTarget: null,
+    title: 'Sintel',
+    fileName: null,
+    indexer: 'Knaben',
+    size: 100,
+    seeders: null,
+    leechers: null,
+    files: null,
+    protocol: 'torrent',
+    publishDate: null,
+    downloadUrl: null,
+    magnetUrl: null,
+    infoUrl: null,
+    infoHash: null,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+    ...input,
+  }
+}
+
+function mediaFile(input: Partial<MediaFileRecord> = {}): MediaFileRecord {
+  return {
+    id: 'file-1',
+    tmdbId: 45745,
+    imdbId: 'tt1727587',
+    mediaType: 'movie',
+    seasonNumber: null,
+    episodeNumber: null,
+    storageId: 'storage-1',
+    objectKey: 'library/a.mkv',
+    fileName: 'Sintel (2010).mkv',
+    sizeBytes: 60,
+    quality: { resolution: '1080p', source: 'webdl' },
+    infoHash: null,
+    fileIdx: null,
+    downloadId: null,
+    createdAt: 0,
+    updatedAt: 0,
+    ...input,
+  }
+}
+
+function download(input: Partial<DownloadRecord>): DownloadRecord {
+  return {
+    id: 'download-1',
+    userId: 'user-1',
+    idempotencyKey: 'key',
+    requestHash: 'hash',
+    resourceRef: 'magnet:?xt=urn:btih:x',
+    resourceKind: 'release',
+    resourceKey: 'tmdb:movie:45745',
+    downloaderId: 'downloader-1',
+    storageId: 'storage-1',
+    infoHash: null,
+    spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:x' },
+    status: 'running',
+    stage: 'downloading',
+    externalTaskId: null,
+    downstreamStatus: null,
+    downstreamRevision: null,
+    downloadedBytes: 0,
+    storageUploadedBytes: 0,
+    totalBytes: null,
+    downloadBps: 0,
+    storageUploadBps: 0,
+    resultObjectId: null,
+    resultName: null,
+    resultTargetFolder: null,
+    error: null,
+    suspensionCreatedAt: null,
+    cancellationCreatedAt: null,
+    legacyDownloadRecordId: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    completedAt: null,
+    ...input,
+  }
+}

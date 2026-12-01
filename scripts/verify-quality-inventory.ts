@@ -196,7 +196,7 @@ function productionProfiles(): Set<'api' | 'unit' | 'web' | 'e2e'> {
   for (const path of changed) {
     if (/\.(?:test|spec)\.tsx?$/.test(path)) continue
     if (path.startsWith('migrations/') && path.endsWith('.sql')) profiles.add('api')
-    else if (path.startsWith('e2e/') && /\.spec\.tsx?$/.test(path)) profiles.add('e2e')
+    else if (path.startsWith('e2e/') && /\.tsx?$/.test(path)) profiles.add('e2e')
     else if (path.startsWith('src/') && /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path)) profiles.add('web')
     else if (path.startsWith('shared/') && /\.ts$/.test(path) && !/\.test\.ts$/.test(path)) profiles.add('unit')
     else if (path.startsWith('server/') && /\.ts$/.test(path) && !/\.(?:test|d)\.ts$/.test(path)) {

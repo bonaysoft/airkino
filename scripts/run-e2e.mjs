@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 const appPort = await availablePort()
 const oidcPort = await availablePort()
+// Where specs serve what stands in for outside services (indexer, storage, TMDB).
+const outsidePort = await availablePort()
 const persistPath = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
 const appOrigin = `http://localhost:${appPort}`
 const oidcIssuer = `http://localhost:${oidcPort}`
@@ -21,6 +23,7 @@ const e2eVars = {
   CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
   MUSIC_AUTO_TAGGING_ENABLED: 'true',
   DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
+  AIRKINO_CLOUD_TMDB_BASE_URL: `http://outside.localtest.me:${outsidePort}/tmdb`,
 }
 
 try {
@@ -35,6 +38,7 @@ try {
     ...process.env,
     E2E_APP_PORT: String(appPort),
     E2E_OIDC_PORT: String(oidcPort),
+    E2E_OUTSIDE_PORT: String(outsidePort),
     E2E_PERSIST: persistPath,
     CLOUDFLARE_ENV: cloudflareEnv,
     ...e2eVars,

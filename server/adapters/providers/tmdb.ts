@@ -1,5 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { ActiveMediaSource, MediaProvider } from '@server/usecases/ports'
+import type { ActiveMediaSource, ImdbTitle, MediaProvider } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
@@ -457,6 +457,53 @@ export async function getImdbId(
   const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
   const payload = (await response.json()) as { imdb_id?: string | null }
   return payload.imdb_id?.trim() || null
+}
+
+interface TmdbFindResult {
+  id?: number
+  title?: string
+  name?: string
+  original_title?: string
+  original_name?: string
+  release_date?: string
+  first_air_date?: string
+}
+
+/**
+ * The film or series TMDB knows by an IMDb id, titled in English, since that is
+ * what release names use.
+ */
+export async function findByImdbId(
+  source: Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  imdbId: string,
+): Promise<ImdbTitle | null> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/find/${encodeURIComponent(imdbId)}`)
+  url.searchParams.set('external_source', 'imdb_id')
+  url.searchParams.set('language', 'en-US')
+  const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
+  const payload = (await response.json()) as { movie_results?: TmdbFindResult[]; tv_results?: TmdbFindResult[] }
+  const movie = payload.movie_results?.find((item) => item.id)
+  if (movie?.id) {
+    return {
+      kind: 'movie',
+      tmdbId: movie.id,
+      title: movie.title || movie.original_title || '',
+      originalTitle: movie.original_title || null,
+      year: movie.release_date?.slice(0, 4) || null,
+    }
+  }
+  const show = payload.tv_results?.find((item) => item.id)
+  if (show?.id) {
+    return {
+      kind: 'tv',
+      tmdbId: show.id,
+      title: show.name || show.original_name || '',
+      originalTitle: show.original_name || null,
+      year: show.first_air_date?.slice(0, 4) || null,
+    }
+  }
+  return null
 }
 
 export async function getSeasonDetails(
@@ -1033,6 +1080,7 @@ export const tmdbMediaProvider: MediaProvider = {
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
   schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),
   imdbId: (source, kind, id) => getImdbId(source, kind, id),
+  findByImdbId: (source, imdbId) => findByImdbId(source, imdbId),
   async probe(target) {
     if (target.mode === 'custom' && !target.apiKey) {
       throw new Error('TMDB API key is missing.')

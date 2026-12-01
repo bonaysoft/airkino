@@ -1,5 +1,6 @@
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import {
+  type DownloadStream,
   DownloadStreamError,
   listStreamableFiles,
   openDownloadStream,
@@ -70,31 +71,36 @@ export function registerDownloadStreamRoutes(routes: Hono<AppEnv>) {
         range: c.req.header('Range'),
         method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
       })
-      if (stream.kind === 'redirect') {
-        c.header('Cache-Control', 'private, no-store')
-        return c.redirect(stream.location, 302)
-      }
-      if (stream.kind === 'proxied') {
-        const headers = new Headers(stream.response.headers)
-        headers.set('Cache-Control', 'private, no-store')
-        return new Response(stream.response.body, { status: stream.response.status, headers })
-      }
-      c.executionCtx.waitUntil(stream.done)
-      const headers: Record<string, string> = {
-        'Content-Type': stream.contentType,
-        'Content-Length': String(stream.range.end - stream.range.start + 1),
-        'Accept-Ranges': 'bytes',
-        'Cache-Control': 'private, no-store',
-      }
-      if (stream.partial) headers['Content-Range'] = `bytes ${stream.range.start}-${stream.range.end}/${stream.size}`
-      return c.body(stream.body, stream.partial ? 206 : 200, headers)
+      return respondWithStream(c, stream)
     } catch (error) {
       return streamError(c, error)
     }
   })
 }
 
-function streamError(c: Context<AppEnv>, error: unknown): Response {
+/** A player's response: a redirect to an archived file, or the requested bytes. */
+export function respondWithStream(c: Context<AppEnv>, stream: DownloadStream): Response {
+  if (stream.kind === 'redirect') {
+    c.header('Cache-Control', 'private, no-store')
+    return c.redirect(stream.location, 302)
+  }
+  if (stream.kind === 'proxied') {
+    const headers = new Headers(stream.response.headers)
+    headers.set('Cache-Control', 'private, no-store')
+    return new Response(stream.response.body, { status: stream.response.status, headers })
+  }
+  c.executionCtx.waitUntil(stream.done)
+  const headers: Record<string, string> = {
+    'Content-Type': stream.contentType,
+    'Content-Length': String(stream.range.end - stream.range.start + 1),
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, no-store',
+  }
+  if (stream.partial) headers['Content-Range'] = `bytes ${stream.range.start}-${stream.range.end}/${stream.size}`
+  return c.body(stream.body, stream.partial ? 206 : 200, headers)
+}
+
+export function streamError(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof DownloadStreamError) {
     switch (error.reason) {
       case 'range-not-satisfiable':
@@ -122,7 +128,7 @@ function streamError(c: Context<AppEnv>, error: unknown): Response {
   throw error
 }
 
-function credentialsSecret(c: Context<AppEnv>): string {
+export function credentialsSecret(c: Context<AppEnv>): string {
   const secret = c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
   if (!secret || secret.length < 32) throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')
   return secret

@@ -858,3 +858,15 @@ export type MediaSubscription = typeof mediaSubscriptions.$inferSelect
 export type DownloadDispatchRecord = typeof downloadDispatchRecords.$inferSelect
 export type DispatchLane = typeof dispatchLanes.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
+
+// One Stremio addon token per user. The token itself is derived from token_id with a
+// server secret, so it can be shown again; only its hash is looked up.
+export const stremioTokens = sqliteTable('stremio_tokens', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  tokenId: text('token_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: integer('created_at').notNull(),
+})
+export type StremioTokenRow = typeof stremioTokens.$inferSelect

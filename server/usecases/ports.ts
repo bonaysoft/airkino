@@ -223,6 +223,12 @@ export interface DownloadsRepo {
     patch: Partial<DownloadRecord>,
   ): Promise<DownloadRecord | null>
   delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
+  /** The user's downloads whose idempotency key starts with `prefix`, newest first, optionally of some statuses. */
+  listByIdempotencyPrefix(
+    userId: string,
+    prefix: string,
+    statuses?: readonly DownloadStatus[],
+  ): Promise<DownloadRecord[]>
 }
 
 export interface TorrentSnapshotRecord {
@@ -802,6 +808,8 @@ export interface MediaProvider {
   schedule(source: ActiveMediaSource, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
   /** The title's IMDb id, or null when TMDB knows none. */
   imdbId(source: ActiveMediaSource, kind: MediaKind, id: number): Promise<string | null>
+  /** The film or series TMDB knows by this IMDb id, or null when it knows none. */
+  findByImdbId(source: ActiveMediaSource, imdbId: string): Promise<ImdbTitle | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: MediaSourceProbeTarget): Promise<void>
 }
@@ -1311,6 +1319,32 @@ export interface MediaFileQuery {
   imdbId?: string
   seasonNumber?: number
   episodeNumber?: number
+}
+
+/** A TMDB film or series found by its IMDb id. */
+export interface ImdbTitle {
+  kind: MediaKind
+  tmdbId: number
+  title: string
+  originalTitle: string | null
+  year: string | null
+}
+
+export interface StremioTokenRecord {
+  userId: string
+  /** Random id the token is derived from with a server secret; replaced when the token is reset. */
+  tokenId: string
+  tokenHash: string
+  createdAt: number
+}
+
+export interface StremioTokensRepo {
+  get(userId: string): Promise<StremioTokenRecord | null>
+  getByHash(tokenHash: string): Promise<StremioTokenRecord | null>
+  /** Creates the user's token, or replaces it when one exists. */
+  put(record: StremioTokenRecord): Promise<void>
+  /** Creates the user's token unless one exists; returns the stored one. */
+  ensure(record: StremioTokenRecord): Promise<StremioTokenRecord>
 }
 
 export interface MediaFilesRepo {

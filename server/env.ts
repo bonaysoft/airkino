@@ -1,5 +1,5 @@
 // Bindings + normal deployment vars are generated from wrangler.toml and
-// .dev.vars.example. These three values exist only for confidential clients or
+// .dev.vars.example. These values exist only for confidential clients or
 // a reviewed identity migration, so they remain optional at the runtime edge.
 export type Env = Cloudflare.Env & {
   DOWNLOAD_RESOURCE_REF_SECRET?: string
@@ -7,6 +7,8 @@ export type Env = Cloudflare.Env & {
   OIDC_TOKEN_ENDPOINT_AUTH_METHOD?: string
   OIDC_LEGACY_BINDINGS_JSON?: string
   AIRKINO_CLOUD_TMDB_BASE_URL?: string
+  /** How many streams one user can have downloading for Stremio at once; 2 when unset. */
+  STREMIO_LIVE_STREAM_LIMIT?: string
   /** @deprecated Renamed to AIRKINO_CLOUD_TMDB_BASE_URL; still read for one release. */
   ZME_CLOUD_TMDB_BASE_URL?: string
 }

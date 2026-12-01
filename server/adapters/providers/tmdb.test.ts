@@ -19,6 +19,57 @@ describe('TMDB request boundaries', () => {
     ])
   })
 
+  it('finds the film or series of an IMDb id, titled in English', async () => {
+    const answers: Record<string, unknown> = {
+      tt1727587: {
+        movie_results: [{ id: 45745, title: 'Sintel', original_title: 'Sintel', release_date: '2010-09-27' }],
+      },
+      tt0944947: {
+        movie_results: [],
+        tv_results: [
+          { id: 1399, name: 'Game of Thrones', original_name: 'Game of Thrones', first_air_date: '2011-04-17' },
+        ],
+      },
+      tt0000001: { movie_results: [{ id: 7, original_title: 'Le Film' }] },
+      tt0000002: { tv_results: [{ id: 8, original_name: 'La Série' }] },
+      tt0000000: { movie_results: [], tv_results: [] },
+    }
+    const fetch = vi.fn(async (input: string | URL) => {
+      const id = new URL(input.toString()).pathname.split('/').pop() as string
+      return Response.json(answers[id])
+    })
+    vi.stubGlobal('fetch', fetch)
+    const source = { apiKey: 'tmdb-key', language: 'zh-CN' }
+
+    await expect(tmdbMediaProvider.findByImdbId(source, 'tt1727587')).resolves.toEqual({
+      kind: 'movie',
+      tmdbId: 45745,
+      title: 'Sintel',
+      originalTitle: 'Sintel',
+      year: '2010',
+    })
+    await expect(tmdbMediaProvider.findByImdbId(source, 'tt0944947')).resolves.toEqual({
+      kind: 'tv',
+      tmdbId: 1399,
+      title: 'Game of Thrones',
+      originalTitle: 'Game of Thrones',
+      year: '2011',
+    })
+    await expect(tmdbMediaProvider.findByImdbId(source, 'tt0000001')).resolves.toMatchObject({
+      title: 'Le Film',
+      year: null,
+    })
+    await expect(tmdbMediaProvider.findByImdbId(source, 'tt0000002')).resolves.toMatchObject({
+      kind: 'tv',
+      title: 'La Série',
+      year: null,
+    })
+    await expect(tmdbMediaProvider.findByImdbId(source, 'tt0000000')).resolves.toBeNull()
+    expect(fetch.mock.calls[0]?.[0].toString()).toBe(
+      'https://api.themoviedb.org/3/find/tt1727587?external_source=imdb_id&language=en-US',
+    )
+  })
+
   it('applies a timeout signal to metadata and genre requests', async () => {
     const fetch = vi.fn(async (input: string | URL, _init?: RequestInit) => {
       const url = input.toString()

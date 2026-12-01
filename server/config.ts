@@ -189,3 +189,12 @@ function parseLegacyBindings(value: string | undefined, issuer: string): Map<str
   }
   return bindings
 }
+
+/** How many streams one user can have downloading for Stremio at once: STREMIO_LIVE_STREAM_LIMIT, or 2. */
+export function readStremioLiveStreamLimit(env: Pick<Env, 'STREMIO_LIVE_STREAM_LIMIT'>, fallback = 2): number {
+  const value = env.STREMIO_LIVE_STREAM_LIMIT?.trim()
+  if (!value) return fallback
+  const limit = Number(value)
+  if (!Number.isInteger(limit) || limit < 1) throw new Error('STREMIO_LIVE_STREAM_LIMIT must be a positive integer.')
+  return limit
+}

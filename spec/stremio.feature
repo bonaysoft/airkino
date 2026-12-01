@@ -1,0 +1,34 @@
+Feature: Stremio addon
+  Airkino serves a built-in Stremio addon for each user, so films and series can be
+  played from Stremio: from the media index when they are archived, or while they
+  download when they are not.
+
+  @stremio/install @api
+  Scenario: Install the addon
+    Given an Airkino user
+    When they open the Stremio install link from the settings page
+    Then Stremio can read the manifest and gets streams for films and series
+
+  @stremio/cached-stream @api
+  Scenario: A cached title plays directly
+    Given the media index holds the film
+    When Stremio asks for its streams and picks "Cached"
+    Then it is redirected to a direct link from the storage
+
+  @stremio/live-stream @e2e
+  Scenario: An uncached title streams while it downloads
+    Given the media index does not hold the film
+    When Stremio picks "Stream while downloading"
+    Then playback starts and can be seeked, and once the download finishes the film is in the media index and the Jellyfin library
+
+  @stremio/token-reset @api
+  Scenario: Reset the token
+    Given the user reset their Stremio token
+    When the old link is used
+    Then it is rejected, and the new link works
+
+  @stremio/concurrency-limit @api
+  Scenario: Concurrent stream limit
+    Given the user already has as many streams downloading as the limit allows
+    When they start another one
+    Then it is refused with the reason

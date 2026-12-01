@@ -1232,3 +1232,11 @@ export interface StorageScan {
   createdAt: string
   finishedAt: string | null
 }
+
+/** The signed-in user's Stremio addon links; both carry the user's addon token. */
+export interface StremioAddonInstall {
+  /** The addon's manifest URL, to paste into Stremio. */
+  manifestUrl: string
+  /** The same manifest as a stremio:// link, which opens Stremio to install it. */
+  installUrl: string
+}
