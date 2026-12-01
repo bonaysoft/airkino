@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -175,8 +176,19 @@ func assertDownloaded(t *testing.T, sw swarm, dir string, res *DownloadResult, r
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.metadata) != 1 || rec.metadata[0] != (Metadata{InfoHash: sw.infoHash, TotalBytes: 231000, Name: "Show"}) {
+	if len(rec.metadata) != 1 {
 		t.Fatalf("metadata = %+v", rec.metadata)
+	}
+	meta := rec.metadata[0]
+	pieces := int((231000 + testPieceLength - 1) / testPieceLength)
+	if meta.InfoHash != sw.infoHash || meta.TotalBytes != 231000 || meta.Name != "Show" ||
+		meta.PieceLength != testPieceLength || meta.PieceCount != pieces || len(meta.Files) != 2 {
+		t.Fatalf("metadata = %+v", meta)
+	}
+	// The files lie end to end in the torrent, each at its index.
+	if meta.Files[0].Index != 0 || meta.Files[0].Offset != 0 || meta.Files[1].Index != 1 ||
+		meta.Files[1].Offset != meta.Files[0].Length || meta.Files[0].Length+meta.Files[1].Length != 231000 {
+		t.Fatalf("metadata files = %+v", meta.Files)
 	}
 	last := rec.progress[len(rec.progress)-1]
 	if last != (Progress{DownloadedBytes: 231000, TotalBytes: 231000}) {
@@ -220,6 +232,26 @@ func TestTorrentDownloadsMagnet(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDownloaded(t, sw, dir, res, rec)
+
+	// A verified piece reads back as the torrent's bytes: piece 0 opens the
+	// first file, the last piece is the short tail of the second.
+	first := rec.metadata[0].Files[0]
+	firstBytes := sw.files[filepath.Base(first.Path)]
+	piece, err := e.ReadPiece("task-m", 0)
+	if err != nil || !bytes.Equal(piece, firstBytes[:testPieceLength]) {
+		t.Fatalf("piece 0 = %d bytes, err %v", len(piece), err)
+	}
+	lastIndex := rec.metadata[0].PieceCount - 1
+	last, err := e.ReadPiece("task-m", lastIndex)
+	if err != nil || int64(len(last)) != 231000-int64(lastIndex)*testPieceLength {
+		t.Fatalf("last piece = %d bytes, err %v", len(last), err)
+	}
+	if _, err := e.ReadPiece("task-m", lastIndex+1); err == nil {
+		t.Fatal("a piece past the torrent was read")
+	}
+	if _, err := e.ReadPiece("task-unknown", 0); !errors.Is(err, ErrTorrentNotHeld) {
+		t.Fatalf("unknown task: %v", err)
+	}
 }
 
 func TestTorrentURLRedirectingToMagnet(t *testing.T) {

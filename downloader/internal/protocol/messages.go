@@ -18,6 +18,7 @@ const (
 	TypeTaskFailed   = "task.failed"
 	TypeTaskCancel   = "task.cancel"
 	TypeTaskAbort    = "task.abort"
+	TypeStreamWant   = "stream.want"
 )
 
 const (
@@ -99,7 +100,25 @@ type TaskAssign struct {
 	UploadBaseURL string       `json:"uploadBaseUrl"`
 	Resource      TaskResource `json:"resource"`
 	MediaMeta     *MediaMeta   `json:"mediaMeta,omitempty"`
-	IssuedAt      int64        `json:"issuedAt"`
+	// Stream is set on a task started to be streamed: the agent fetches the
+	// file's beginning first.
+	Stream   *TaskStream `json:"stream,omitempty"`
+	IssuedAt int64       `json:"issuedAt"`
+}
+
+// TaskStream names the file a streamed task plays.
+type TaskStream struct {
+	FileIdx int `json:"fileIdx"`
+}
+
+// StreamWant is sent by DownloaderHub when a player waits at a position of a
+// file: the agent fetches the pieces from there on first and uploads them.
+type StreamWant struct {
+	Type       string `json:"type"`
+	DownloadID string `json:"downloadId"`
+	FileIdx    int    `json:"fileIdx"`
+	Offset     int64  `json:"offset"`
+	Length     int64  `json:"length"`
 }
 
 // EffectiveMediaMeta returns top-level MediaMeta if present, otherwise Resource.MediaMeta.
@@ -117,6 +136,20 @@ type TaskMetadata struct {
 	InfoHash   string `json:"infoHash,omitempty"`
 	TotalBytes int64  `json:"totalBytes,omitempty"`
 	Name       string `json:"name,omitempty"`
+	// The torrent's piece layout, which lets Airkino map a player's byte
+	// range onto pieces. Absent for a download that is not a torrent.
+	PieceLength int64         `json:"pieceLength,omitempty"`
+	PieceCount  int           `json:"pieceCount,omitempty"`
+	Files       []TorrentFile `json:"files,omitempty"`
+}
+
+// TorrentFile is a file of a torrent at its position in the info dictionary
+// (padding files included).
+type TorrentFile struct {
+	Index  int    `json:"index"`
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+	Length int64  `json:"length"`
 }
 
 // TaskProgress reports throttled download or upload progress.
@@ -266,6 +299,16 @@ func ResolveSessionURL(upstreamURL, downloaderID string) (string, error) {
 	}
 	u.Path = trimmedPath + "/api/downloaders/" + url.PathEscape(id) + "/session"
 	return u.String(), nil
+}
+
+// StreamPieceURL is where a verified piece of the task's torrent is uploaded
+// for streaming: next to the task's upload session collection.
+func StreamPieceURL(uploadBaseURL string, piece int) (string, error) {
+	base := strings.TrimRight(uploadBaseURL, "/")
+	if !strings.HasSuffix(base, "/uploads") {
+		return "", fmt.Errorf("upload base URL %q does not end in /uploads", uploadBaseURL)
+	}
+	return fmt.Sprintf("%s/stream-pieces/%d", strings.TrimSuffix(base, "/uploads"), piece), nil
 }
 
 // ResolveUploadBaseURL returns the upload session collection URL for a task assignment.

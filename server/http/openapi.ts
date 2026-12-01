@@ -219,6 +219,9 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/downloads/{downloadId}/uploads/{uploadId}/part-grants': downloadUploadPartGrantsPath(),
       '/downloads/{downloadId}/uploads/{uploadId}/completion': downloadUploadCompletionPath(),
       '/downloads/{downloadId}/uploads/{uploadId}/cancellation': downloadUploadCancellationPath(),
+      '/downloads/{downloadId}/stream-pieces/{piece}': downloadStreamPiecePath(),
+      '/downloads/{downloadId}/files': downloadFileCollectionPath(),
+      '/downloads/{downloadId}/files/{fileIdx}/stream': downloadFileStreamPath(),
     },
     components: {
       securitySchemes: {
@@ -2453,6 +2456,29 @@ function schemas() {
       },
     },
     MediaFileCollection: collection('#/components/schemas/MediaFile'),
+    DownloadFile: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A video file of a download that a player can open, while it downloads or once it is archived.',
+      required: ['fileIdx', 'path', 'sizeBytes', 'links'],
+      properties: {
+        fileIdx: { type: 'integer', minimum: 0, description: "The file's position in its torrent." },
+        path: { type: 'string' },
+        sizeBytes: { type: 'integer', minimum: 0 },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['stream'],
+          properties: { stream: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    DownloadFileCollection: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: { items: { type: 'array', items: { $ref: '#/components/schemas/DownloadFile' } } },
+    },
     Request: {
       type: 'object',
       additionalProperties: false,
@@ -3097,6 +3123,83 @@ function downloadUploadCompletionPath() {
           description: 'Upload completed',
           headers: etagHeaders(true),
         },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadStreamPiecePath() {
+  return {
+    put: {
+      operationId: 'replaceDownloadStreamPiece',
+      summary: 'Store a verified torrent piece for streaming the download while it downloads',
+      description:
+        'The agent sends one whole piece, hash-checked against the torrent, with its exact Content-Length. Players waiting for the piece are woken once it is stored. Pieces are deleted when the download is archived, canceled or fails.',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('piece', { type: 'integer', minimum: 0 }),
+      ],
+      requestBody: {
+        required: true,
+        content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+      },
+      responses: {
+        '204': { description: 'Piece stored', headers: headers() },
+        '411': problemResponse('Content-Length is missing'),
+        '425': problemResponse('The download has not reported its pieces yet; retry'),
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloadFileCollectionPath() {
+  return {
+    get: {
+      operationId: 'listDownloadFiles',
+      summary: 'List the video files of an owned download that can be played',
+      tags: ['downloads'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('downloadId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/DownloadFileCollection'), ...sessionErrors },
+    },
+  }
+}
+
+function downloadFileStreamPath() {
+  const media = { schema: { type: 'string', format: 'binary' } }
+  const content = { 'video/*': media, 'application/octet-stream': media }
+  return {
+    get: {
+      operationId: 'getDownloadFileStream',
+      summary: 'Play a file of an owned download, while it downloads or once it is archived',
+      description:
+        'While a torrent download runs, the file is read from verified pieces with HTTP Range support; a part not downloaded yet is fetched first and waited for. Once the download is archived, the response redirects to a short-lived link of the archived file.',
+      tags: ['downloads'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('fileIdx', { type: 'integer', minimum: 0 }),
+        { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
+      ],
+      responses: {
+        '200': { description: 'The whole file', headers: headers(), content },
+        '206': {
+          description: 'The requested range',
+          headers: { ...headers(), 'Content-Range': { schema: { type: 'string' } } },
+          content,
+        },
+        '302': {
+          description: 'The download is archived; the file is read from its storage',
+          headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
+        },
+        '416': problemResponse('The range is outside the file'),
+        '504': problemResponse('The downloader did not deliver the requested part in time'),
         ...sessionErrors,
       },
     },

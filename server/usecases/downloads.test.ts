@@ -18,7 +18,7 @@ describe('unified download management', () => {
   it('marks an explicit downstream rejection failed without retrying it as uncertain', async () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
-    const f = submissionFixture(true)
+    const f = submissionFixture()
     f.deps.downloaderHub = {
       assignTask: async () => {
         throw new DownloadSubmissionRejectedError('Rejected')
@@ -36,34 +36,52 @@ describe('unified download management', () => {
     })
   })
 
-  it('recovers interrupted submissions through reconciliation and respects concurrent recovery leases', async () => {
+  it('recovers interrupted submissions by dispatching them to the hub again, one lease at a time', async () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
-    const f = submissionFixture(true)
-    const first = await createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'recover', {
+    const f = submissionFixture()
+    const env = testEnv(secret)
+    const first = await createDownload(f.deps, env, { userId: 'user-1', isAdmin: false }, 'recover', {
       downloaderId: 'downloader-1',
       resourceRef: issued.resourceRef,
     })
+    expect(first.status).toBe('submissionUnknown')
     f.deps.dispatchLanesRepo.acquire = async () => ({
       acquired: false,
       lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
     })
     const message = { type: 'download_reconciliation' as const, userId: 'user-1', downloadId: first.id }
-    expect(await processDownloadReconciliation(f.deps, message)).toBeNull()
-    expect(f.keys).toHaveLength(1)
+    expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
+    expect(f.dispatched).toHaveLength(1)
     f.deps.dispatchLanesRepo.acquire = async () => ({
       acquired: true,
       lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
     })
-    f.deps.downloaderGateways.airkino_agent.submit = async () => {
-      throw new Error('Still uncertain')
-    }
-    expect(await processDownloadReconciliation(f.deps, message)).toBeNull()
+    expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
     expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({ status: 'submissionUnknown' })
-    f.deps.downloaderGateways.airkino_agent.submit = async () => {
-      throw new DownloadSubmissionRejectedError('Rejected by remote')
-    }
-    expect(await processDownloadReconciliation(f.deps, message)).toBeNull()
+    f.hub.outcome = 'delivered'
+    expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
+    expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({
+      status: 'submitted',
+      stage: 'downloading',
+      error: null,
+    })
+    expect(f.dispatched).toEqual([first.id, first.id, first.id])
+    expect(f.dispatched.length).toBe(3)
+  })
+
+  it('fails a recovered submission the hub rejects', async () => {
+    const secret = 'download-test-resource-reference-secret'
+    const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
+    const f = submissionFixture()
+    const env = testEnv(secret)
+    const first = await createDownload(f.deps, env, { userId: 'user-1', isAdmin: false }, 'recover', {
+      downloaderId: 'downloader-1',
+      resourceRef: issued.resourceRef,
+    })
+    f.hub.outcome = 'rejected'
+    const message = { type: 'download_reconciliation' as const, userId: 'user-1', downloadId: first.id }
+    expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
     expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({ status: 'failed' })
   })
 
@@ -81,49 +99,19 @@ describe('unified download management', () => {
     expect(removeRecord).toHaveBeenCalledWith(current.userId, current.id, current.updatedAt)
   })
 
-  it('recovers an uncertain submission using the original downstream idempotency key', async () => {
+  it('recovers an uncertain submission on a retried request by delivering the same task to the hub', async () => {
     const secret = 'download-recovery-test-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
-    const f = submissionFixture(true)
+    const f = submissionFixture()
     const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
-    const first = await createDownload(
-      f.deps,
-      testEnv(secret),
-      { userId: 'user-1', isAdmin: false },
-      'same-request',
-      input,
-    )
+    const actor = { userId: 'user-1', isAdmin: false }
+    const first = await createDownload(f.deps, testEnv(secret), actor, 'same-request', input)
     expect(first.status).toBe('submissionUnknown')
-    const recovered = await createDownload(
-      f.deps,
-      testEnv(secret),
-      { userId: 'user-1', isAdmin: false },
-      'same-request',
-      input,
-    )
-    expect(recovered).toMatchObject({ id: first.id, status: 'submitted', externalTaskId: 'remote-task-1', error: null })
-    expect(f.keys).toEqual([first.id, first.id])
+    f.hub.outcome = 'delivered'
+    const recovered = await createDownload(f.deps, testEnv(secret), actor, 'same-request', input)
+    expect(recovered).toMatchObject({ id: first.id, status: 'submitted', error: null })
+    expect(f.dispatched).toEqual([first.id, first.id])
     expect(f.creations()).toBe(1)
-  })
-
-  it('keeps unsafe-to-retry submissions explicitly uncertain without creating another remote task', async () => {
-    const secret = 'download-recovery-test-secret'
-    const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
-    const f = submissionFixture(false)
-    const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
-    const first = await createDownload(
-      f.deps,
-      testEnv(secret),
-      { userId: 'user-1', isAdmin: false },
-      'same-request',
-      input,
-    )
-    expect(first.status).toBe('submissionUnknown')
-    expect(
-      (await createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'same-request', input))
-        .status,
-    ).toBe('submissionUnknown')
-    expect(f.keys).toEqual([first.id])
   })
 
   it('records a canonical release with only external ID tags', async () => {
@@ -230,10 +218,11 @@ function agentDeps() {
   }
 }
 
-function submissionFixture(recoverable: boolean) {
+function submissionFixture() {
   let record: DownloadRecord | null = null
   let created = 0
-  const keys: string[] = []
+  const dispatched: string[] = []
+  const hub = { outcome: 'unknown' as 'unknown' | 'rejected' | 'delivered' }
   const deps = {
     ...agentDeps(),
     downloadsRepo: {
@@ -249,26 +238,19 @@ function submissionFixture(recoverable: boolean) {
         return record
       },
     },
-    downloaderGateways: {
-      airkino_agent: {
-        supportedSourceTypes: ['magnet'],
-        supportsIdempotentSubmission: recoverable,
-        submit: async (_config: unknown, _input: unknown, key: string) => {
-          keys.push(key)
-          return { externalTaskId: 'remote-task-1' }
-        },
-      },
-    },
+    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
     downloaderHub: {
       assignTask: async (_downloaderId: string, task: { downloadId: string }) => {
-        keys.push(task.downloadId)
-        throw new DownloadSubmissionUnknownError('Uncertain upstream transport')
+        dispatched.push(task.downloadId)
+        if (hub.outcome === 'rejected') throw new DownloadSubmissionRejectedError('Rejected by the hub')
+        if (hub.outcome === 'unknown') throw new DownloadSubmissionUnknownError('Uncertain upstream transport')
+        return { delivered: true, queued: false }
       },
     },
     dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
     downloadReconciliationQueue: { enqueue: async () => undefined },
   } as unknown as Deps
-  return { deps, keys, creations: () => created }
+  return { deps, dispatched, hub, creations: () => created }
 }
 
 function managedDeps(current: DownloadRecord): Deps {
@@ -356,6 +338,8 @@ describe('airkino_agent download dispatch and cancellation', () => {
     let stored: DownloadRecord | null = null
     const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
     const cancelTask = vi.fn(async () => ({ delivered: true }))
+    const releaseStream = vi.fn(async () => undefined)
+    const deleteDownload = vi.fn(async () => undefined)
 
     const agentDownloader = {
       id: 'downloader-agent',
@@ -396,7 +380,8 @@ describe('airkino_agent download dispatch and cancellation', () => {
       downloaderGateways: {
         airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
       },
-      downloaderHub: { assignTask, cancelTask },
+      downloaderHub: { assignTask, cancelTask, releaseStream },
+      streamBuffer: { deleteDownload },
     } as never as Deps
 
     const created = await createDownload(deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'idem-agent-1', {
@@ -411,6 +396,9 @@ describe('airkino_agent download dispatch and cancellation', () => {
     const canceled = await cancelDownload(deps, 'user-1', created.id)
     expect(canceled.status).toBe('canceled')
     expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
+    // [spec: downloads/stream-buffer-cleanup] a canceled download's buffered pieces go at once.
+    expect(deleteDownload).toHaveBeenCalledWith(created.id)
+    expect(releaseStream).toHaveBeenCalledWith(agentDownloader.id, created.id)
 
     // Missing storage throws conflict
     const noStorageDeps = {

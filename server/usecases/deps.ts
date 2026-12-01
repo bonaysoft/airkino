@@ -31,6 +31,7 @@ import type {
   RequestsRepo,
   StorageGateway,
   StoragesRepo,
+  StreamBuffer,
   TorrentSnapshotsRepo,
 } from './ports'
 
@@ -60,6 +61,7 @@ export interface Deps {
   mediaFilesRepo: MediaFilesRepo
   storageGateways?: Record<StorageKind, StorageGateway>
   downloaderHub?: DownloaderHubGateway
+  streamBuffer: StreamBuffer
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
   mediaSourcesRepo: MediaSourcesRepo

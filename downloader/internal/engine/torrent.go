@@ -148,7 +148,7 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 		}
 	}
 	if cb.OnMetadata != nil {
-		cb.OnMetadata(Metadata{InfoHash: t.InfoHash().HexString(), TotalBytes: t.Length(), Name: t.Name()})
+		cb.OnMetadata(torrentMetadata(t))
 	}
 
 	t.DownloadAll()
@@ -273,6 +273,21 @@ func (e *TorrentEngine) fetchTorrentURL(ctx context.Context, target string) (dat
 
 func isMagnet(uri string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(uri)), "magnet:")
+}
+
+func torrentMetadata(t *torrent.Torrent) Metadata {
+	files := make([]TorrentFile, 0, len(t.Files()))
+	for index, file := range t.Files() {
+		files = append(files, TorrentFile{Index: index, Path: file.Path(), Offset: file.Offset(), Length: file.Length()})
+	}
+	return Metadata{
+		InfoHash:    t.InfoHash().HexString(),
+		TotalBytes:  t.Length(),
+		Name:        t.Name(),
+		PieceLength: t.Info().PieceLength,
+		PieceCount:  t.NumPieces(),
+		Files:       files,
+	}
 }
 
 // completedFiles lists the torrent's files on disk, padding files left out.

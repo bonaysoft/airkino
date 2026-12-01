@@ -33,6 +33,20 @@ type Metadata struct {
 	InfoHash   string
 	TotalBytes int64
 	Name       string
+	// PieceLength, PieceCount and Files describe a torrent's pieces; they are
+	// zero for a download that is not a torrent.
+	PieceLength int64
+	PieceCount  int
+	Files       []TorrentFile
+}
+
+// TorrentFile is a file of a torrent at its position in the info dictionary,
+// padding files included.
+type TorrentFile struct {
+	Index  int
+	Path   string
+	Offset int64
+	Length int64
 }
 
 // Progress contains throttled download progress metrics.

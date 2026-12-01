@@ -15,6 +15,7 @@ import { IdempotencyConflictError, ResourceConflictError } from './resource-erro
 const SECRET = '0123456789abcdef0123456789abcdef'
 
 async function createUploadDeps() {
+  const streamBuffer = { deleteDownload: vi.fn(async (_downloadId: string) => undefined) }
   const credentialsEncrypted = await encryptConnectorPayload(SECRET, {
     accessKeyId: 'AKIA_TEST',
     secretAccessKey: 'SECRET_TEST',
@@ -164,9 +165,10 @@ async function createUploadDeps() {
       },
     },
     storageGateways: { s3: storageGateway },
+    streamBuffer,
   } as unknown as Deps
 
-  return { deps, storageGateway, getDownload: () => download, completedRequestDownloads }
+  return { deps, storageGateway, streamBuffer, getDownload: () => download, completedRequestDownloads }
 }
 
 describe('download upload usecases', () => {
@@ -271,7 +273,7 @@ describe('download upload usecases', () => {
   })
 
   it('completes upload and download immediately on provider instant upload (秒传)', async () => {
-    const { deps, storageGateway, getDownload, completedRequestDownloads } = await createUploadDeps()
+    const { deps, storageGateway, streamBuffer, getDownload, completedRequestDownloads } = await createUploadDeps()
     storageGateway.createMultipartUpload.mockResolvedValueOnce({
       providerUploadId: '{"objectId":"obj_1","sessionId":null,"instant":true}',
       partCount: 1,
@@ -289,5 +291,7 @@ describe('download upload usecases', () => {
     expect(session.parts).toEqual([])
     expect(getDownload().status).toBe('completed')
     expect(completedRequestDownloads).toEqual(['download-1'])
+    // [spec: downloads/stream-buffer-cleanup] an archived download's buffered pieces go at once.
+    expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
   })
 })

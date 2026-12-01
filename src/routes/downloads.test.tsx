@@ -1,0 +1,100 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+
+function download(id: string, patch: Record<string, unknown>) {
+  return {
+    id,
+    resourceRef: 'torrent-ref:v1:opaque',
+    resourceKind: 'torrent',
+    resourceKey: 'btih:sintel',
+    downloaderId: 'downloader-1',
+    downloaderName: 'Agent',
+    downloaderKind: 'airkino_agent',
+    storageId: 'storage-1',
+    infoHash: null,
+    managementSupported: false,
+    monitoringSupported: false,
+    submissionRecoverySupported: true,
+    pollingRequired: false,
+    sourceType: 'magnet',
+    name: id,
+    targetFolder: '',
+    category: null,
+    tags: [],
+    status: 'running',
+    stage: 'downloading',
+    externalTaskId: null,
+    downstreamStatus: null,
+    progress: { downloadedBytes: 10, storageUploadedBytes: 0, totalBytes: 100, downloadBps: 1, storageUploadBps: 0 },
+    result: null,
+    error: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    completedAt: null,
+    links: {},
+    ...patch,
+  }
+}
+
+function serveDownloads() {
+  const items = [
+    download('Sintel', {}),
+    download('Sermon', { sourceType: 'http' }),
+    download('Lost', { status: 'failed', stage: null }),
+  ]
+  server.use(
+    http.get('/api/downloads', ({ request }) => {
+      const status = new URL(request.url).searchParams.get('status')
+      const listed = items.filter((item) => !status || item.status === status)
+      return HttpResponse.json({
+        items: listed,
+        pagination: { page: 1, pageSize: 20, totalItems: listed.length, totalPages: 1 },
+      })
+    }),
+    http.get('/api/downloads/Sintel/files', () =>
+      HttpResponse.json({
+        items: [
+          {
+            fileIdx: 0,
+            path: 'Sintel/trailer.mp4',
+            sizeBytes: 10,
+            links: { stream: '/api/downloads/Sintel/files/0/stream' },
+          },
+          {
+            fileIdx: 1,
+            path: 'Sintel/Sintel.mp4',
+            sizeBytes: 60,
+            links: { stream: '/api/downloads/Sintel/files/1/stream' },
+          },
+        ],
+      }),
+    ),
+  )
+}
+
+describe('playing a download', () => {
+  it('offers Play on a running torrent and plays its largest file in the browser player [spec: downloads/stream-while-downloading]', async () => {
+    serveDownloads()
+    const { router } = renderApp('/downloads')
+
+    const play = await screen.findByRole('button', { name: 'Play Sintel' })
+    expect(screen.queryByRole('button', { name: 'Play Sermon' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Play Lost' })).toBeNull()
+
+    fireEvent.click(play)
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(dialog.querySelector('video')?.getAttribute('src')).toBe('/api/downloads/Sintel/files/1/stream'),
+    )
+    expect(router.state.location.search).toBe('?play=Sintel')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /trailer\.mp4/ }))
+    await waitFor(() =>
+      expect(dialog.querySelector('video')?.getAttribute('src')).toBe('/api/downloads/Sintel/files/0/stream'),
+    )
+    expect(router.state.location.search).toBe('?play=Sintel&file=0')
+  })
+})

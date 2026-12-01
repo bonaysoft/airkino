@@ -69,4 +69,38 @@ describe('createDownloaderHubGateway', () => {
     await expect(hub.cancelTask('dl-1', 'd-1')).rejects.toThrow('DownloaderHub cancel failed')
     await expect(hub.abortTask('dl-1', 'd-1')).rejects.toThrow('DownloaderHub abort failed')
   })
+
+  it('reads stream layouts, waits for pieces, and records and releases streams', async () => {
+    const layout = { pieceLength: 16, pieceCount: 1, totalLength: 16, files: [] }
+    const bodies: Record<string, unknown> = {}
+    const { namespace } = mockNamespace(async (request) => {
+      const url = new URL(request.url)
+      if (url.pathname === '/stream/layout') {
+        return url.searchParams.get('downloadId') === 'd-1'
+          ? Response.json(layout)
+          : new Response(null, { status: 404 })
+      }
+      bodies[url.pathname] = await request.json()
+      if (url.pathname === '/stream/wait') return Response.json({ result: 'stored' })
+      return Response.json({ ok: true })
+    })
+    const hub = createDownloaderHubGateway(namespace)
+    expect(await hub.getStreamLayout('dl-1', 'd-1')).toEqual(layout)
+    expect(await hub.getStreamLayout('dl-1', 'd-2')).toBeNull()
+    const wait = { downloadId: 'd-1', fileIdx: 0, offset: 0, piece: 0, timeoutMs: 10 }
+    expect(await hub.waitForPiece('dl-1', wait)).toBe('stored')
+    await hub.pieceStored('dl-1', 'd-1', 3)
+    await hub.releaseStream('dl-1', 'd-1')
+    expect(bodies).toEqual({
+      '/stream/wait': wait,
+      '/stream/piece': { downloadId: 'd-1', piece: 3 },
+      '/stream/release': { downloadId: 'd-1' },
+    })
+
+    const failing = createDownloaderHubGateway(
+      mockNamespace(async () => new Response('down', { status: 500 })).namespace,
+    )
+    await expect(failing.getStreamLayout('dl-1', 'd-1')).rejects.toThrow('stream layout failed')
+    await expect(failing.releaseStream('dl-1', 'd-1')).rejects.toThrow('/stream/release failed')
+  })
 })

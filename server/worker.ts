@@ -63,7 +63,7 @@ export default {
       }
       if (isDownloadReconciliationMessage(message.body)) {
         try {
-          const delaySeconds = await processDownloadReconciliation(tracedDeps, message.body)
+          const delaySeconds = await processDownloadReconciliation(tracedDeps, env, message.body)
           if (delaySeconds) {
             await tracedDeps.downloadReconciliationQueue?.enqueue(
               { userId: message.body.userId, downloadId: message.body.downloadId },

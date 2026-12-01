@@ -1,0 +1,123 @@
+import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
+import {
+  DownloadStreamError,
+  listStreamableFiles,
+  openDownloadStream,
+  storeStreamPiece,
+} from '@server/usecases/download-streams'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
+import type { Context, Hono } from 'hono'
+import { z } from 'zod'
+import type { AppEnv } from './context'
+import { authenticateUploadToken } from './download-uploads'
+import { problem } from './protocol'
+
+const pieceParamsSchema = z.object({
+  downloadId: z.string().uuid(),
+  piece: z.coerce.number().int().min(0),
+})
+const downloadParamsSchema = z.object({ downloadId: z.string().uuid() })
+const fileParamsSchema = z.object({
+  downloadId: z.string().uuid(),
+  fileIdx: z.coerce.number().int().min(0),
+})
+
+/** Pieces the agent uploads with its task-scoped upload token. */
+export function registerStreamPieceRoutes(routes: Hono<AppEnv>) {
+  routes.put('/downloads/:downloadId/stream-pieces/:piece', async (c) => {
+    const params = pieceParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 422, 'validation-error', 'Invalid path parameters')
+    const auth = await authenticateUploadToken(c)
+    if (auth instanceof Response) return auth
+    const length = Number(c.req.header('Content-Length'))
+    const body = c.req.raw.body
+    if (!Number.isInteger(length) || length <= 0 || !body) {
+      return problem(c, 411, 'length-required', 'A piece is sent with its Content-Length')
+    }
+    try {
+      await storeStreamPiece(c.get('deps'), auth, { ...params.data, length, body })
+      return c.body(null, 204)
+    } catch (error) {
+      return streamError(c, error)
+    }
+  })
+}
+
+/** What a signed-in user plays. */
+export function registerDownloadStreamRoutes(routes: Hono<AppEnv>) {
+  routes.get('/downloads/:downloadId/files', async (c) => {
+    const params = downloadParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 404, 'not-found', 'Download not found')
+    try {
+      const items = await listStreamableFiles(c.get('deps'), c.get('principal').userId, params.data.downloadId)
+      const base = `${new URL(c.req.url).origin}/api/downloads/${params.data.downloadId}/files`
+      c.header('Cache-Control', 'private, no-store')
+      return c.json({
+        items: items.map((file) => ({ ...file, links: { stream: `${base}/${file.fileIdx}/stream` } })),
+      })
+    } catch (error) {
+      return streamError(c, error)
+    }
+  })
+
+  routes.get('/downloads/:downloadId/files/:fileIdx/stream', async (c) => {
+    const params = fileParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 404, 'not-found', 'File not found')
+    try {
+      const stream = await openDownloadStream(c.get('deps'), credentialsSecret(c), {
+        userId: c.get('principal').userId,
+        ...params.data,
+        range: c.req.header('Range'),
+      })
+      if (stream.kind === 'redirect') {
+        c.header('Cache-Control', 'private, no-store')
+        return c.redirect(stream.location, 302)
+      }
+      c.executionCtx.waitUntil(stream.done)
+      const headers: Record<string, string> = {
+        'Content-Type': stream.contentType,
+        'Content-Length': String(stream.range.end - stream.range.start + 1),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, no-store',
+      }
+      if (stream.partial) headers['Content-Range'] = `bytes ${stream.range.start}-${stream.range.end}/${stream.size}`
+      return c.body(stream.body, stream.partial ? 206 : 200, headers)
+    } catch (error) {
+      return streamError(c, error)
+    }
+  })
+}
+
+function streamError(c: Context<AppEnv>, error: unknown): Response {
+  if (error instanceof DownloadStreamError) {
+    switch (error.reason) {
+      case 'range-not-satisfiable':
+        c.header('Content-Range', `bytes */${error.size ?? 0}`)
+        return problem(c, 416, 'range-not-satisfiable', 'The range is outside the file')
+      case 'file-not-found':
+        return problem(c, 404, 'not-found', error.message)
+      case 'piece-timeout':
+        return problem(c, 504, 'stream-timeout', 'The download did not deliver this part in time', error.message)
+      case 'agent-offline':
+        return problem(c, 503, 'downloader-offline', 'The downloader is offline', error.message)
+      case 'invalid-piece':
+        return problem(c, 422, 'invalid-piece', 'The piece does not fit the torrent', error.message)
+      case 'link-unsupported':
+        return problem(c, 409, 'stream-link-unsupported', 'The storage cannot be played from', error.message)
+      case 'not-ready':
+        return problem(c, 425, 'stream-not-ready', 'The download has not reported its pieces yet', error.message)
+      case 'not-streamable':
+        return problem(c, 409, 'not-streamable', 'The download cannot be played now', error.message)
+    }
+  }
+  if (error instanceof UploadTokenScopeMismatchError) return problem(c, 403, 'forbidden', error.message)
+  if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+  if (error instanceof ResourceConflictError) return problem(c, 409, 'not-streamable', error.message)
+  throw error
+}
+
+function credentialsSecret(c: Context<AppEnv>): string {
+  const secret = c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
+  if (!secret || secret.length < 32) throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')
+  return secret
+}

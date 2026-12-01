@@ -4,6 +4,7 @@ import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
+import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { openLibraryBookProvider } from './adapters/providers/books'
@@ -95,6 +96,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaFilesRepo: createMediaFilesRepo(db),
     storageGateways,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
+    streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),

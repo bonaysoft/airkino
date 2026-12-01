@@ -7,6 +7,7 @@ import {
   DownloadCloud,
   Gauge,
   LoaderCircle,
+  Play,
   UploadCloud,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -14,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { PageHeader, PageHeaderLive, SegmentedControl, ToolbarSpacer } from '@/components/app-shell/page-header'
+import { DownloadPlayerDialog } from '@/components/downloads/download-player-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -59,8 +61,25 @@ export function DownloadsPage() {
     return () => observer.disconnect()
   }, [downloads])
 
+  const playingId = searchParams.get('play')
+  const playingFile = parseFileIdx(searchParams.get('file'))
+  const playing = playingId ? (tasks.find((task) => task.id === playingId) ?? null) : null
+
   function changeStatusFilter(value: StatusFilter) {
     setSearchParams(value === 'all' ? {} : { status: value })
+  }
+
+  function changePlayer(next: { id: string; fileIdx?: number } | null) {
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current)
+      params.delete('play')
+      params.delete('file')
+      if (next) {
+        params.set('play', next.id)
+        if (next.fileIdx !== undefined) params.set('file', String(next.fileIdx))
+      }
+      return params
+    })
   }
 
   function handleClearCompleted() {
@@ -125,13 +144,26 @@ export function DownloadsPage() {
         {!downloads.isLoading && tasks.length > 0 ? (
           <section className="grid gap-4 xl:grid-cols-2">
             {tasks.map((task) => (
-              <DownloadTaskCard key={`${task.downloaderId}:${task.id}`} task={task} />
+              <DownloadTaskCard
+                key={`${task.downloaderId}:${task.id}`}
+                task={task}
+                onPlay={() => changePlayer({ id: task.id })}
+              />
             ))}
           </section>
         ) : null}
         <div ref={loadMoreRef} className="min-h-1" />
         {downloads.isFetchingNextPage ? <DownloadsSkeleton compact /> : null}
       </main>
+      {playingId ? (
+        <DownloadPlayerDialog
+          downloadId={playingId}
+          title={playing ? getDisplayTitle(playing.name) : t('play')}
+          fileIdx={playingFile}
+          onFileChange={(fileIdx) => changePlayer({ id: playingId, fileIdx })}
+          onClose={() => changePlayer(null)}
+        />
+      ) : null}
     </>
   )
 }
@@ -140,7 +172,18 @@ function getStatusFilterParam(value: string | null): StatusFilter {
   return downloadStatusFilters.find((status) => status === value) ?? 'all'
 }
 
-function DownloadTaskCard({ task }: { task: DownloadSummary }) {
+function parseFileIdx(value: string | null): number | null {
+  if (value === null || !/^\d+$/.test(value)) return null
+  return Number(value)
+}
+
+/** A torrent download plays while it runs, and from its storage once it is archived. */
+function isPlayable(task: DownloadSummary): boolean {
+  if (task.sourceType === 'http' || task.resourceKind === 'music_track') return false
+  return task.status === 'running' || task.status === 'submitted' || task.status === 'completed'
+}
+
+function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () => void }) {
   const { t, i18n } = useTranslation()
   const media = getDownloadMedia(task)
   const resource = getDownloadCatalogResource(task)
@@ -189,6 +232,18 @@ function DownloadTaskCard({ task }: { task: DownloadSummary }) {
             {stageMetric.label}
           </Badge>
         </div>
+        {isPlayable(task) ? (
+          <Button
+            type="button"
+            size="sm"
+            className="absolute right-3 bottom-5 z-10 gap-1.5 rounded-full shadow-lg sm:right-5"
+            aria-label={t('playTitle', { title: displayTitle })}
+            onClick={onPlay}
+          >
+            <Play className="size-3.5 fill-current" />
+            {t('play')}
+          </Button>
+        ) : null}
         <div className="absolute inset-x-0 bottom-1.5 max-w-2xl p-4 text-white sm:p-5">
           <h2 className="line-clamp-2 text-balance font-semibold text-xl leading-tight drop-shadow">{displayTitle}</h2>
           {overview ? <p className="mt-2 line-clamp-1 max-w-xl text-sm text-white/76 leading-5">{overview}</p> : null}

@@ -173,4 +173,18 @@ describe('S3 SigV4 storage gateway', () => {
 
     expect(new URL(grant.url).searchParams.get('X-Amz-Signature')).toBe(expectedSignature)
   })
+
+  it('hands out a short-lived presigned GET link for an archived object', async () => {
+    const gateway = createS3StorageGateway(vi.fn<typeof fetch>(), () => new Date('2026-11-30T00:00:00.000Z'))
+    const link = new URL(
+      (await gateway.createDownloadLink?.(baseConfig, {
+        objectKey: 'airkino/dl-1/Sintel (2010).mp4',
+        expiresInSeconds: 99_999,
+      })) ?? '',
+    )
+    expect(decodeURIComponent(link.pathname)).toMatch(/\/airkino\/dl-1\/Sintel \(2010\)\.mp4$/)
+    expect(link.searchParams.get('X-Amz-Expires')).toBe('3600')
+    expect(link.searchParams.get('X-Amz-SignedHeaders')).toBe('host')
+    expect(link.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)
+  })
 })

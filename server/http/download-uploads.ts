@@ -211,7 +211,7 @@ async function safeJson(c: Context<AppEnv>): Promise<unknown> {
   }
 }
 
-async function authenticateUploadToken(c: Context<AppEnv>) {
+export async function authenticateUploadToken(c: Context<AppEnv>) {
   const header = c.req.header('Authorization') ?? ''
   const match = header.match(/^Bearer\s+(.+)$/iu)
   if (!match?.[1]) {
@@ -229,7 +229,7 @@ async function authenticateUploadToken(c: Context<AppEnv>) {
   }
 }
 
-function mapUploadError(c: Context<AppEnv>, error: unknown) {
+export function mapUploadError(c: Context<AppEnv>, error: unknown) {
   if (error instanceof UploadTokenScopeMismatchError) {
     return problem(c, 403, 'forbidden', error.message)
   }

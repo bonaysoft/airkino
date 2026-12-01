@@ -1,6 +1,13 @@
 import { createDeps } from '@server/composition'
+import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
-import type { AgentTaskAssignment, DownloaderHubStatus } from '@server/usecases/ports'
+import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
+import type {
+  AgentTaskAssignment,
+  DownloaderHubStatus,
+  StreamPieceWait,
+  StreamPieceWaitResult,
+} from '@server/usecases/ports'
 
 interface AgentSocketAttachment {
   downloaderId: string
@@ -22,6 +29,10 @@ type AgentInboundMessage =
       infoHash?: string
       totalBytes?: number
       name?: string
+      /** The torrent's piece layout, sent once its metadata arrived. */
+      pieceLength?: number
+      pieceCount?: number
+      files?: Array<{ index: number; path: string; offset: number; length: number }>
     }
   | {
       type: 'task.progress'
@@ -51,7 +62,12 @@ type AgentInboundMessage =
 
 const AGENT_TAG = 'agent'
 
+type PieceWaiter = (result: StreamPieceWaitResult) => void
+
 export class DownloaderHub {
+  /** Stream requests waiting for a piece, by `${downloadId}:${piece}`. */
+  private readonly waiters = new Map<string, Set<PieceWaiter>>()
+
   constructor(
     private readonly ctx: DurableObjectState,
     private readonly env: Env,
@@ -62,6 +78,19 @@ export class DownloaderHub {
         download_id TEXT PRIMARY KEY NOT NULL,
         payload_json TEXT NOT NULL,
         created_at INTEGER NOT NULL
+      )
+    `)
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS stream_layouts (
+        download_id TEXT PRIMARY KEY NOT NULL,
+        layout_json TEXT NOT NULL
+      )
+    `)
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS stream_pieces (
+        download_id TEXT NOT NULL,
+        piece INTEGER NOT NULL,
+        PRIMARY KEY (download_id, piece)
       )
     `)
   }
@@ -125,6 +154,33 @@ export class DownloaderHub {
         ws.send(serialized)
       }
       return Response.json({ delivered: sockets.length > 0 })
+    }
+
+    if (request.method === 'GET' && url.pathname === '/stream/layout') {
+      const layout = this.readLayout(url.searchParams.get('downloadId') ?? '')
+      return layout ? Response.json(layout) : new Response('Not found', { status: 404 })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/stream/wait') {
+      const wait = (await request.json()) as StreamPieceWait
+      return Response.json({ result: await this.waitForPiece(wait) })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/stream/piece') {
+      const { downloadId, piece } = (await request.json()) as { downloadId: string; piece: number }
+      this.ctx.storage.sql.exec(
+        'INSERT OR IGNORE INTO stream_pieces (download_id, piece) VALUES (?, ?)',
+        downloadId,
+        piece,
+      )
+      this.wake(`${downloadId}:${piece}`, 'stored')
+      return Response.json({ ok: true })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/stream/release') {
+      const { downloadId } = (await request.json()) as { downloadId: string }
+      this.releaseStream(downloadId)
+      return Response.json({ ok: true })
     }
 
     return new Response('Not found', { status: 404 })
@@ -230,6 +286,14 @@ export class DownloaderHub {
     if (current.status === 'completed' || current.status === 'canceled') return
 
     if (event.type === 'task.metadata') {
+      const layout = streamLayout(event)
+      if (layout) {
+        this.ctx.storage.sql.exec(
+          'INSERT OR REPLACE INTO stream_layouts (download_id, layout_json) VALUES (?, ?)',
+          current.id,
+          JSON.stringify(layout),
+        )
+      }
       await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: current.status === 'submitted' || current.status === 'queued' ? 'running' : current.status,
         stage: current.stage ?? 'downloading',
@@ -279,6 +343,8 @@ export class DownloaderHub {
         downloadBps: 0,
         storageUploadBps: 0,
       })
+      this.releaseStream(current.id)
+      await deps.streamBuffer.deleteDownload(current.id)
       return
     }
 
@@ -290,6 +356,91 @@ export class DownloaderHub {
         storageUploadBps: 0,
         cancellationCreatedAt: current.cancellationCreatedAt ?? new Date().toISOString(),
       })
+      this.releaseStream(current.id)
+      await deps.streamBuffer.deleteDownload(current.id)
     }
+  }
+
+  private readLayout(downloadId: string): StreamLayout | null {
+    const row = this.ctx.storage.sql
+      .exec<{ layout_json: string }>('SELECT layout_json FROM stream_layouts WHERE download_id = ?', downloadId)
+      .toArray()[0]
+    return row ? (JSON.parse(row.layout_json) as StreamLayout) : null
+  }
+
+  /**
+   * Rings the agent with the position a player waits at, then waits until the
+   * piece is stored. A piece stored before the wait began answers at once.
+   */
+  private waitForPiece(wait: StreamPieceWait): Promise<StreamPieceWaitResult> {
+    const stored = this.ctx.storage.sql
+      .exec('SELECT 1 FROM stream_pieces WHERE download_id = ? AND piece = ?', wait.downloadId, wait.piece)
+      .toArray()
+    if (stored.length > 0) return Promise.resolve('stored')
+    if (!this.readLayout(wait.downloadId)) return Promise.resolve('released')
+    const sockets = this.ctx.getWebSockets(AGENT_TAG)
+    if (sockets.length === 0) return Promise.resolve('offline')
+
+    const message = JSON.stringify({
+      type: 'stream.want',
+      downloadId: wait.downloadId,
+      fileIdx: wait.fileIdx,
+      offset: wait.offset,
+      length: STREAM_READAHEAD_BYTES,
+    })
+    for (const ws of sockets) ws.send(message)
+
+    const key = `${wait.downloadId}:${wait.piece}`
+    return new Promise((resolve) => {
+      const waiters = this.waiters.get(key) ?? new Set<PieceWaiter>()
+      this.waiters.set(key, waiters)
+      const timer = setTimeout(() => settle('timeout'), wait.timeoutMs)
+      const settle: PieceWaiter = (result) => {
+        clearTimeout(timer)
+        waiters.delete(settle)
+        if (waiters.size === 0 && this.waiters.get(key) === waiters) this.waiters.delete(key)
+        resolve(result)
+      }
+      waiters.add(settle)
+    })
+  }
+
+  private wake(key: string, result: StreamPieceWaitResult): void {
+    for (const settle of [...(this.waiters.get(key) ?? [])]) settle(result)
+  }
+
+  private releaseStream(downloadId: string): void {
+    this.ctx.storage.sql.exec('DELETE FROM stream_layouts WHERE download_id = ?', downloadId)
+    this.ctx.storage.sql.exec('DELETE FROM stream_pieces WHERE download_id = ?', downloadId)
+    for (const key of [...this.waiters.keys()]) {
+      if (key.startsWith(`${downloadId}:`)) this.wake(key, 'released')
+    }
+  }
+}
+
+/** The layout a task.metadata frame carries, when it is a complete one. */
+function streamLayout(event: Extract<AgentInboundMessage, { type: 'task.metadata' }>): StreamLayout | null {
+  const { pieceLength, pieceCount, totalBytes, files } = event
+  if (
+    !Number.isInteger(pieceLength) ||
+    !Number.isInteger(pieceCount) ||
+    !Number.isInteger(totalBytes) ||
+    !Array.isArray(files) ||
+    (pieceLength as number) <= 0 ||
+    (pieceCount as number) <= 0
+  ) {
+    return null
+  }
+  const streamFiles: StreamFile[] = files.map((file) => ({
+    fileIdx: file.index,
+    path: file.path,
+    offset: file.offset,
+    length: file.length,
+  }))
+  return {
+    pieceLength: pieceLength as number,
+    pieceCount: pieceCount as number,
+    totalLength: totalBytes as number,
+    files: streamFiles,
   }
 }

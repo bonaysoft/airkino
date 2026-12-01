@@ -43,3 +43,10 @@ class_name = "DownloaderHub"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DownloaderHub"]
+
+# Pieces of torrents being streamed while they download; deleted as soon as a
+# download is archived, canceled or fails. A 1-day lifecycle rule on the bucket
+# removes orphans.
+[[r2_buckets]]
+binding = "STREAM_BUFFER"
+bucket_name = "airkino-stream-buffer"
