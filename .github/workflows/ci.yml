@@ -89,11 +89,15 @@ jobs:
 
       - run: pnpm exec playwright install --with-deps chromium
 
-      # The streaming E2E builds and runs the real agent from downloader/.
+      # The streaming E2E builds and runs the real agent and a loopback seeder
+      # from downloader/, and generates the video it seeds with ffmpeg.
       - uses: actions/setup-go@v5
         with:
           go-version-file: downloader/go.mod
           cache-dependency-path: downloader/go.sum
+
+      - name: Install ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
 
       - name: E2E (real stack)
         run: pnpm e2e:ci

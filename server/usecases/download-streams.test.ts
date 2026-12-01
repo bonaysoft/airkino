@@ -369,6 +369,78 @@ describe('streaming bytes', () => {
     vi.unstubAllGlobals()
   })
 
+  it('stops waiting for a piece at once when the player goes away, without reporting a failure', async () => {
+    vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const f = fixture()
+    // The first piece is there; the second one never comes and the wait never ends.
+    f.streamBuffer.hasPiece.mockImplementation((async (_id: string, piece: number) => piece === 1) as never)
+    f.streamBuffer.readPiece.mockImplementation((async (
+      _id: string,
+      piece: number,
+      s: { offset: number; length: number },
+    ) => (piece === 1 ? slice(piece, s.offset, s.length) : null)) as never)
+    f.hub.waitForPiece.mockImplementation(() => new Promise(() => undefined))
+    const stream = await open(f.deps, { range: 'bytes=6-45' })
+    if (stream.kind !== 'bytes') throw new Error('expected bytes')
+    const reader = stream.body.getReader()
+    expect((await reader.read()).value).toEqual(torrent.slice(16, 32))
+    await vi.waitFor(() => expect(f.hub.waitForPiece).toHaveBeenCalled())
+    await reader.cancel(new Error('Network connection lost.'))
+    await stream.done
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('stops reading the buffer when the player goes away mid-piece, without reporting a failure', async () => {
+    vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const f = fixture()
+    f.streamBuffer.hasPiece.mockResolvedValue(true)
+    let bufferCanceled = false
+    f.streamBuffer.readPiece.mockImplementation(
+      (async () =>
+        new ReadableStream<Uint8Array>({
+          pull: (controller) => controller.enqueue(new Uint8Array(4)),
+          cancel: () => {
+            bufferCanceled = true
+          },
+        })) as never,
+    )
+    const stream = await open(f.deps, { range: 'bytes=6-45' })
+    if (stream.kind !== 'bytes') throw new Error('expected bytes')
+    const reader = stream.body.getReader()
+    await reader.read()
+    // workerd fails the writes to a response its client dropped with this.
+    await reader.cancel(new Error('Network connection lost.'))
+    await stream.done
+    expect(bufferCanceled).toBe(true)
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('reports a buffer read that breaks off and ends the body with an error', async () => {
+    vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const f = fixture()
+    f.streamBuffer.hasPiece.mockResolvedValue(true)
+    f.streamBuffer.readPiece.mockImplementation(
+      (async () =>
+        new ReadableStream<Uint8Array>({
+          start: (controller) => controller.error(new Error('R2 read broke')),
+        })) as never,
+    )
+    const stream = await open(f.deps)
+    if (stream.kind !== 'bytes') throw new Error('expected bytes')
+    await expect(new Response(stream.body).arrayBuffer()).rejects.toThrow()
+    await stream.done
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('"error":"R2 read broke"'))
+    errors.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
   it('lists archived files in torrent order', async () => {
     const f = fixture({ download: { status: 'completed' } })
     f.uploads.push({ ...upload(), id: 'upload-3', fileIdx: 4, fileName: 'B.mkv' }, upload())

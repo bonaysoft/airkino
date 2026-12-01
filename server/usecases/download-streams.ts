@@ -10,6 +10,7 @@
 import {
   type ByteRange,
   isVideoFile,
+  type PieceSlice,
   pieceSize,
   pieceSlices,
   requestedRange,
@@ -179,30 +180,32 @@ export async function openDownloadStream(
 
   const length = range.end - range.start + 1
   const { readable, writable } = new FixedLengthStream(length)
+  const writer = writable.getWriter()
+  // Rejects once the player stops reading (it seeked or closed), so a response
+  // waiting for a piece gives up at once instead of after the wait limit.
+  const playerLeft = writer.closed.then(
+    () => new Promise<never>(() => undefined),
+    () => Promise.reject(new PlayerLeftError()),
+  )
+  playerLeft.catch(() => undefined)
   const done = (async () => {
     try {
       for (const slice of slices) {
-        let body = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
-        if (!body) {
-          await ensurePiece(deps, download, file, layout, slice.piece, timing)
-          body = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
-          if (!body) throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
-        }
-        await body.pipeTo(writable, { preventClose: true })
+        const body = await Promise.race([readSlice(deps, download, file, layout, slice, timing), playerLeft])
+        await copyTo(body, writer)
       }
-      await writable.close()
+      await writer.close()
     } catch (error) {
-      // A player that went away cancels the body with no reason.
-      if (error !== undefined) {
-        console.error(
-          JSON.stringify({
-            event: 'download.stream.read_failed',
-            downloadId: download.id,
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        )
-      }
-      await writable.abort(error).catch(() => undefined)
+      // A player going away is how playback works: every seek drops a response.
+      if (error instanceof PlayerLeftError) return
+      console.error(
+        JSON.stringify({
+          event: 'download.stream.read_failed',
+          downloadId: download.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      await writer.abort(error).catch(() => undefined)
     }
   })()
 
@@ -214,6 +217,48 @@ export async function openDownloadStream(
     contentType: streamContentType(file.path),
     body: readable,
     done,
+  }
+}
+
+class PlayerLeftError extends Error {
+  constructor() {
+    super('The player stopped reading.')
+    this.name = 'PlayerLeftError'
+  }
+}
+
+/** The bytes of one slice from the buffer, waiting for its piece when it is not there yet. */
+async function readSlice(
+  deps: Deps,
+  download: DownloadRecord,
+  file: StreamFile,
+  layout: StreamLayout,
+  slice: PieceSlice,
+  timing: StreamTiming,
+): Promise<ReadableStream<Uint8Array>> {
+  const body = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
+  if (body) return body
+  await ensurePiece(deps, download, file, layout, slice.piece, timing)
+  const late = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
+  if (!late) throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
+  return late
+}
+
+/**
+ * Copies a piece's bytes to the player. A failed write means the player went
+ * away; a failed read is the buffer's fault and is thrown as it is.
+ */
+async function copyTo(body: ReadableStream<Uint8Array>, writer: WritableStreamDefaultWriter<Uint8Array>) {
+  const reader = body.getReader()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    try {
+      await writer.write(value)
+    } catch {
+      await reader.cancel().catch(() => undefined)
+      throw new PlayerLeftError()
+    }
   }
 }
 
