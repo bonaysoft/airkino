@@ -4,7 +4,7 @@ import {
   type IndexerReleaseAnalysis,
   type ReleaseSourceTier,
 } from '@shared/release-analysis'
-import type { DownloaderSummary, MediaSearchItem, StorageSummary, TorrentFull } from '@shared/types'
+import type { DownloaderChoice, MediaSearchItem, StorageChoice, TorrentFull } from '@shared/types'
 import dayjs from 'dayjs'
 import type { TFunction } from 'i18next'
 import {
@@ -40,8 +40,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useDownloaders } from '@/hooks/use-downloader-queries'
-import { useStorages } from '@/hooks/use-storage-queries'
+import { useDownloaderChoices } from '@/hooks/use-downloader-queries'
+import { useStorageChoices } from '@/hooks/use-storage-queries'
 import { createDownload, getTorrentResourceRef } from '@/lib/api'
 import { startLocalDownload } from '@/lib/local-download'
 import type { ReleaseSearchProgress } from '@/lib/release-search'
@@ -163,8 +163,8 @@ function ReleaseSearchContent({
   const [sourceFilter, setSourceFilter] = useState<ReleaseSourceFilter>('all')
   const [sort, setSort] = useState<ReleaseSort>('best')
   const [localMobileFiltersOpen, setLocalMobileFiltersOpen] = useState(false)
-  const downloaders = useDownloaders()
-  const storages = useStorages()
+  const downloaders = useDownloaderChoices()
+  const storages = useStorageChoices()
   const filtersOpen = mobileFiltersOpen ?? localMobileFiltersOpen
   const setFiltersOpen = onMobileFiltersOpenChange ?? setLocalMobileFiltersOpen
   const indexers = getReleaseIndexers(items)
@@ -861,8 +861,8 @@ function ReleasePanel({
   filtered,
   layout,
 }: {
-  downloaders: DownloaderSummary[]
-  storages: StorageSummary[]
+  downloaders: DownloaderChoice[]
+  storages: StorageChoice[]
   items: TorrentFull[]
   loading: boolean
   progress?: ReleaseSearchProgress | null
@@ -1014,8 +1014,8 @@ function ReleaseRow({
   loadingDownloaders,
   layout,
 }: {
-  downloaders: DownloaderSummary[]
-  storages: StorageSummary[]
+  downloaders: DownloaderChoice[]
+  storages: StorageChoice[]
   item: TorrentFull
   loadingDownloaders: boolean
   layout: ReleaseRowLayout
@@ -1037,7 +1037,7 @@ function ReleaseRow({
     }
   }
 
-  async function handleDownload(downloader: DownloaderSummary, storageId?: string) {
+  async function handleDownload(downloader: DownloaderChoice, storageId?: string) {
     setSubmittingDownloaderId(storageId ? `${downloader.id}:${storageId}` : downloader.id)
     try {
       const candidate = item.resourceRef ? item : await getTorrentResourceRef(item.links.self, item)
@@ -1457,7 +1457,7 @@ function formatReleaseDate(value: string | null, language: string, t: (key: stri
   return publishedAt.locale(language === 'zh' ? 'zh-cn' : 'en').fromNow()
 }
 
-function getDownloaderLabel(item: DownloaderSummary) {
+function getDownloaderLabel(item: DownloaderChoice) {
   const kind =
     item.kind === 'zpan'
       ? 'ZPan'

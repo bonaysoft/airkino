@@ -8,11 +8,25 @@ Feature: Admin connectors
     When they create, fetch, update, and delete a media source
     Then each step succeeds and summary responses omit credentials
 
-  @admin/downloader-crud @api
-  Scenario: An administrator manages downloaders scoped to their own user
-    Given an authenticated administrator
-    When they create, list, and delete a downloader
-    Then each step succeeds and only their own downloaders are listed
+  @admin/shared-storages @api
+  Scenario: Storages and downloaders configured by an administrator serve every user
+    Given an authenticated administrator who creates a storage and a downloader
+    When a regular user submits a download
+    Then the regular user can choose that downloader and the download goes to the default storage
+
+  @admin/storage-write-requires-admin @api @web
+  Scenario: Only administrators manage storages and downloaders
+    Given an authenticated regular user
+    When they try to create, change, delete or probe a storage or a downloader
+    Then each request is refused as forbidden
+    And the System group with Downloaders and Storages is not shown to them
+
+  @admin/ownership-migration @api
+  Scenario: Existing per-user storages and downloaders survive the move to shared configuration
+    Given two users who each configured their own storage, default storage and downloader before the upgrade
+    When the upgrade is applied
+    Then all of those storages and downloaders still exist and can be used
+    And exactly one storage is the default, the earliest of the former defaults
 
   @admin/builtin-knaben-indexer @api
   Scenario: Built-in Knaben indexer is enabled by default and can be toggled without affecting Prowlarr

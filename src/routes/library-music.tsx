@@ -1,5 +1,5 @@
 import type {
-  DownloaderSummary,
+  DownloaderChoice,
   MusicAvailabilityReason,
   MusicCollectionSummary,
   MusicLibraryTrack,
@@ -48,7 +48,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { findMusicConnectorUiModule } from '@/features/music-connectors/registry'
-import { useDownloaders } from '@/hooks/use-downloader-queries'
+import { useDownloaderChoices } from '@/hooks/use-downloader-queries'
 import {
   disableMusicCollectionSubscription,
   enableMusicCollectionSubscription,
@@ -115,7 +115,7 @@ export function MusicCollectionDetailPage() {
   const navigate = useNavigate()
   const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const queryClient = useQueryClient()
-  const downloaders = useDownloaders()
+  const downloaders = useDownloaderChoices()
   const connectors = useQuery({
     queryKey: queryKeys.connectors.root,
     queryFn: async () => (await listConnectors()).items,
@@ -430,7 +430,7 @@ function MusicSubscriptionDialog({
   onSubmit,
 }: {
   open: boolean
-  downloaders: DownloaderSummary[]
+  downloaders: DownloaderChoice[]
   downloaderId: string
   trackCount: number
   saving: boolean
@@ -547,13 +547,13 @@ function MusicTrackDownloadButton({
 }: {
   track: MusicLibraryTrack
   supported: boolean
-  downloaders: DownloaderSummary[]
+  downloaders: DownloaderChoice[]
   loadingDownloaders: boolean
   onSettled: () => Promise<unknown>
 }) {
   const { t } = useTranslation()
   const [submittingDownloaderId, setSubmittingDownloaderId] = useState<string | null>(null)
-  const [redownloadTarget, setRedownloadTarget] = useState<DownloaderSummary | null>(null)
+  const [redownloadTarget, setRedownloadTarget] = useState<DownloaderChoice | null>(null)
   const available = supported && track.downloadStatus !== 'unavailable'
   const submitting = submittingDownloaderId !== null
   const dispatching = ['queued', 'resolving', 'submitting'].includes(track.downloadRecord?.status ?? '')
@@ -570,7 +570,7 @@ function MusicTrackDownloadButton({
     }
   }
 
-  async function handleDownload(downloader: DownloaderSummary, force = false) {
+  async function handleDownload(downloader: DownloaderChoice, force = false) {
     setSubmittingDownloaderId(downloader.id)
     try {
       await submitMusicTrackDownload(track.mediaKey, {

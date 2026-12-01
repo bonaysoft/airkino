@@ -19,23 +19,23 @@ function createInMemoryDeps() {
   const probe = vi.fn(async () => undefined)
   const deps = {
     storagesRepo: {
-      async list(userId: string) {
-        const items = [...store.values()].filter((r) => r.userId === userId && r.deletedAt === null)
+      async list() {
+        const items = [...store.values()].filter((r) => r.deletedAt === null)
         return { items, total: items.length }
       },
-      async get(userId: string, id: string) {
-        const record = store.get(id)
-        return record && record.userId === userId && record.deletedAt === null ? record : null
+      async listEnabled() {
+        return [...store.values()].filter((r) => r.isEnabled && r.deletedAt === null)
       },
-      async getEnabled(userId: string, id: string) {
+      async get(id: string) {
         const record = store.get(id)
-        return record && record.userId === userId && record.isEnabled && record.deletedAt === null ? record : null
+        return record && record.deletedAt === null ? record : null
       },
-      async getDefault(userId: string) {
-        return (
-          [...store.values()].find((r) => r.userId === userId && r.isDefault && r.isEnabled && r.deletedAt === null) ??
-          null
-        )
+      async getEnabled(id: string) {
+        const record = store.get(id)
+        return record?.isEnabled && record.deletedAt === null ? record : null
+      },
+      async getDefault() {
+        return [...store.values()].find((r) => r.isDefault && r.isEnabled && r.deletedAt === null) ?? null
       },
       async create(input: Parameters<NonNullable<Deps['storagesRepo']>['create']>[0]) {
         const record: StorageRecord = {
@@ -49,18 +49,12 @@ function createInMemoryDeps() {
         return record
       },
       async update(
-        userId: string,
         id: string,
         expectedUpdatedAt: number,
-        input: Parameters<NonNullable<Deps['storagesRepo']>['update']>[3],
+        input: Parameters<NonNullable<Deps['storagesRepo']>['update']>[2],
       ) {
         const current = store.get(id)
-        if (
-          !current ||
-          current.userId !== userId ||
-          current.deletedAt !== null ||
-          current.updatedAt !== expectedUpdatedAt
-        ) {
+        if (!current || current.deletedAt !== null || current.updatedAt !== expectedUpdatedAt) {
           return null
         }
         const updated: StorageRecord = {
@@ -71,20 +65,16 @@ function createInMemoryDeps() {
         store.set(id, updated)
         return updated
       },
-      async softDelete(userId: string, id: string, expectedUpdatedAt?: number) {
+      async softDelete(id: string, expectedUpdatedAt?: number) {
         const current = store.get(id)
-        if (!current || current.userId !== userId || current.deletedAt !== null) return false
+        if (!current || current.deletedAt !== null) return false
         if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) return false
         store.set(id, { ...current, deletedAt: Date.now(), isDefault: false, isEnabled: false })
         return true
       },
-      async setHealth(
-        userId: string,
-        id: string,
-        health: { status: 'online' | 'offline'; message: string; checkedAt: number },
-      ) {
+      async setHealth(id: string, health: { status: 'online' | 'offline'; message: string; checkedAt: number }) {
         const current = store.get(id)
-        if (!current || current.userId !== userId || current.deletedAt !== null) return null
+        if (!current || current.deletedAt !== null) return null
         const updated: StorageRecord = {
           ...current,
           healthStatus: health.status,
@@ -133,7 +123,7 @@ describe('storages usecases', () => {
   it('creates, updates with ETag, probes health, and soft-deletes storages without echoing credentials', async () => {
     const { deps, store, probe } = createInMemoryDeps()
 
-    const created = await createStorage(deps, SECRET, 'user-1', {
+    const created = await createStorage(deps, SECRET, {
       name: 'Main S3',
       kind: 's3',
       endpoint: 'https://s3.example.test/',
@@ -156,35 +146,35 @@ describe('storages usecases', () => {
     expect(parseStorageEtag('"wrong"', created.id)).toBeNull()
 
     await expect(
-      updateStorage(deps, SECRET, 'user-1', created.id, created.updatedAt - 1, { name: 'Stale' }),
+      updateStorage(deps, SECRET, created.id, created.updatedAt - 1, { name: 'Stale' }),
     ).rejects.toBeInstanceOf(StaleWriteError)
 
-    const updated = await updateStorage(deps, SECRET, 'user-1', created.id, created.updatedAt, {
+    const updated = await updateStorage(deps, SECRET, created.id, created.updatedAt, {
       name: 'Renamed S3',
       credentials: { accessKeyId: 'AKIA_NEW' },
     })
     expect(updated?.name).toBe('Renamed S3')
 
-    const healthOnline = await checkStorageHealth(deps, SECRET, 'user-1', created.id)
+    const healthOnline = await checkStorageHealth(deps, SECRET, created.id)
     expect(healthOnline?.status).toBe('online')
     expect(probe).toHaveBeenCalledOnce()
 
     probe.mockRejectedValueOnce(new Error('Bucket denied'))
-    const healthOffline = await checkStorageHealth(deps, SECRET, 'user-1', created.id)
+    const healthOffline = await checkStorageHealth(deps, SECRET, created.id)
     expect(healthOffline?.status).toBe('offline')
     expect(healthOffline?.message).toBe('Bucket denied')
 
-    const listed = await listStorages(deps, 'user-1', { page: 1, pageSize: 20 })
+    const listed = await listStorages(deps, { page: 1, pageSize: 20 })
     expect(listed.total).toBe(1)
 
-    expect(await deleteStorage(deps, 'user-1', created.id)).toBe(true)
-    expect(await getStorage(deps, 'user-1', created.id)).toBeNull()
+    expect(await deleteStorage(deps, created.id)).toBe(true)
+    expect(await getStorage(deps, created.id)).toBeNull()
   })
 
   it('supports zpan, google_drive, and onedrive defaults, encrypted credentials, and merge-patch updates', async () => {
     const { deps, store, probe } = createInMemoryDeps()
 
-    const zpan = await createStorage(deps, SECRET, 'user-1', {
+    const zpan = await createStorage(deps, SECRET, {
       name: 'My ZPan',
       kind: 'zpan',
       endpoint: 'https://drive.zpan.space/',
@@ -196,7 +186,7 @@ describe('storages usecases', () => {
     expect(JSON.stringify(zpan)).not.toContain('zpan-key-1')
     expect(store.get(zpan.id)?.credentialsEncrypted).toMatch(/^v1\./)
 
-    const gdrive = await createStorage(deps, SECRET, 'user-1', {
+    const gdrive = await createStorage(deps, SECRET, {
       name: 'My GDrive',
       kind: 'google_drive',
       credentials: {
@@ -209,7 +199,7 @@ describe('storages usecases', () => {
     expect(gdrive.bucket).toBe('root')
     expect(JSON.stringify(gdrive)).not.toContain('gd-rtok')
 
-    const onedrive = await createStorage(deps, SECRET, 'user-1', {
+    const onedrive = await createStorage(deps, SECRET, {
       name: 'My OneDrive',
       kind: 'onedrive',
       credentials: {
@@ -222,15 +212,15 @@ describe('storages usecases', () => {
     expect(onedrive.bucket).toBe('me/drive')
     expect(JSON.stringify(onedrive)).not.toContain('od-rtok')
 
-    const updatedOd = await updateStorage(deps, SECRET, 'user-1', onedrive.id, onedrive.updatedAt, {
+    const updatedOd = await updateStorage(deps, SECRET, onedrive.id, onedrive.updatedAt, {
       name: 'Work OneDrive',
       credentials: { tenantId: '', clientSecret: 'od-csec' },
     })
     expect(updatedOd?.name).toBe('Work OneDrive')
 
-    await checkStorageHealth(deps, SECRET, 'user-1', zpan.id)
-    await checkStorageHealth(deps, SECRET, 'user-1', gdrive.id)
-    await checkStorageHealth(deps, SECRET, 'user-1', onedrive.id)
+    await checkStorageHealth(deps, SECRET, zpan.id)
+    await checkStorageHealth(deps, SECRET, gdrive.id)
+    await checkStorageHealth(deps, SECRET, onedrive.id)
     expect(probe).toHaveBeenCalledTimes(3)
   })
 })

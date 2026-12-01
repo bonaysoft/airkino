@@ -6,7 +6,7 @@ import { renderApp } from '@/test/render-app'
 
 const discoverGroup = ['Home', 'Movies', 'Series', 'Animations', 'Music', 'Books']
 const mineGroup = ['Library', 'Calendar', 'Downloads']
-const systemGroup = ['Media sources', 'Indexers']
+const systemGroup = ['Downloaders', 'Storages', 'Media sources', 'Indexers']
 
 describe('app navigation', () => {
   it('groups the sidebar and shows the system group only to administrators, on desktop and phone [spec: navigation/grouped-sidebar]', async () => {

@@ -263,7 +263,6 @@ function managedDeps(
     downloadersRepo: {
       get: async () => ({
         id: current.downloaderId,
-        userId: current.userId,
         description: 'ZPan',
         kind: downloaderKind,
         config: { endpoint: 'https://zpan.test', credentials: {}, options: {} },
@@ -415,7 +414,7 @@ describe('zme_agent download dispatch and cancellation', () => {
         getEnabled: async () => agentDownloader,
       },
       storagesRepo: {
-        getEnabled: async (_userId: string, id: string) => (id === 'storage-1' ? { id: 'storage-1' } : null),
+        getEnabled: async (id: string) => (id === 'storage-1' ? { id: 'storage-1' } : null),
         getDefault: async () => ({ id: 'storage-default' }),
       },
       indexersRepo: { listEnabled: async () => [] },

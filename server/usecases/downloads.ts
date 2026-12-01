@@ -50,19 +50,19 @@ export async function createDownload(
     if (existing.status === 'submissionUnknown') return recoverDownloadSubmission(deps, existing)
     return existing
   }
-  const downloader = await deps.downloadersRepo.getEnabled(userId, input.downloaderId)
+  const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
   if (!downloader) throw new ResourceNotFoundError('Downloader not found.')
   let targetStorageId: string | null = input.storageId ?? null
   if (downloader.kind === 'zme_agent') {
     const storage = input.storageId
-      ? await deps.storagesRepo?.getEnabled(userId, input.storageId)
-      : await deps.storagesRepo?.getDefault(userId)
+      ? await deps.storagesRepo?.getEnabled(input.storageId)
+      : await deps.storagesRepo?.getDefault()
     if (!storage) {
       throw new ResourceConflictError('An enabled storage is required for zme_agent downloads.')
     }
     targetStorageId = storage.id
   } else if (input.storageId) {
-    const storage = await deps.storagesRepo?.getEnabled(userId, input.storageId)
+    const storage = await deps.storagesRepo?.getEnabled(input.storageId)
     if (!storage) throw new ResourceNotFoundError('Storage not found.')
     targetStorageId = storage.id
   }
@@ -182,7 +182,7 @@ export async function createDownload(
       )
     }
     if (release) {
-      const submitted = await submitDownload(deps, userId, { downloaderId: input.downloaderId, ...spec }, record.id)
+      const submitted = await submitDownload(deps, { downloaderId: input.downloaderId, ...spec }, record.id)
       const updated =
         (await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
           status: 'submitted',
@@ -251,7 +251,7 @@ export async function processDownloadReconciliation(
     if (!current.externalTaskId) return null
   }
   if (!current.externalTaskId) return null
-  const downloader = await deps.downloadersRepo.get(message.userId, current.downloaderId)
+  const downloader = await deps.downloadersRepo.get(current.downloaderId)
   if (downloader?.kind !== 'zpan') return null
   const gateway = deps.downloadTaskGateways.zpan
   if (!gateway?.get) return null
@@ -321,7 +321,7 @@ async function markSubmissionUnknown(deps: Deps, record: DownloadRecord, cause?:
 }
 
 async function recoverDownloadSubmission(deps: Deps, record: DownloadRecord): Promise<DownloadRecord> {
-  const downloader = await deps.downloadersRepo.getEnabled(record.userId, record.downloaderId)
+  const downloader = await deps.downloadersRepo.getEnabled(record.downloaderId)
   if (!downloader || !deps.downloaderGateways[downloader.kind].supportsIdempotentSubmission) {
     return record.status === 'submitting' ? markSubmissionUnknown(deps, record) : record
   }
@@ -340,12 +340,7 @@ async function recoverDownloadSubmission(deps: Deps, record: DownloadRecord): Pr
     if (!current || current.externalTaskId || !['submitting', 'submissionUnknown'].includes(current.status))
       return current ?? record
     try {
-      const submitted = await submitDownload(
-        deps,
-        current.userId,
-        { downloaderId: current.downloaderId, ...current.spec },
-        current.id,
-      )
+      const submitted = await submitDownload(deps, { downloaderId: current.downloaderId, ...current.spec }, current.id)
       const updated = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
         status: 'submitted',
         externalTaskId: submitted.externalTaskId ?? null,
@@ -399,7 +394,7 @@ export async function resumeDownload(deps: Deps, userId: string, id: string): Pr
 export async function cancelDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
-  const downloader = await deps.downloadersRepo.get(userId, current.downloaderId)
+  const downloader = await deps.downloadersRepo.get(current.downloaderId)
   if (downloader?.kind === 'zme_agent') {
     await deps.downloaderHub?.cancelTask(downloader.id, current.id, 'Canceled by user.')
     const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
@@ -421,7 +416,7 @@ export async function deleteDownload(deps: Deps, userId: string, id: string): Pr
   if (!['completed', 'failed', 'canceled'].includes(current.status)) {
     throw new DownloadNotTerminalError('Only a terminal download can be deleted.')
   }
-  const downloader = await deps.downloadersRepo.get(userId, current.downloaderId)
+  const downloader = await deps.downloadersRepo.get(current.downloaderId)
   const gateway = downloader ? deps.downloadTaskGateways[downloader.kind] : undefined
   if (current.externalTaskId && downloader?.kind === 'zpan' && gateway) {
     if (!gateway.delete) throw new DownloadManagementUnsupportedError('Download management is unsupported.')
@@ -438,7 +433,7 @@ async function setManagedStatus(
   patch: Partial<DownloadRecord>,
 ): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
-  const { gateway, downloader } = await managedGateway(deps, userId, current)
+  const { gateway, downloader } = await managedGateway(deps, current)
   if (!gateway.setStatus || !current.externalTaskId)
     throw new DownloadManagementUnsupportedError('Download management is unsupported.')
   let snapshot: DownloadTaskSummary
@@ -491,8 +486,8 @@ async function ownedDownload(deps: Deps, userId: string, id: string): Promise<Do
   return current
 }
 
-async function managedGateway(deps: Deps, userId: string, record: DownloadRecord) {
-  const downloader = await deps.downloadersRepo.get(userId, record.downloaderId)
+async function managedGateway(deps: Deps, record: DownloadRecord) {
+  const downloader = await deps.downloadersRepo.get(record.downloaderId)
   if (downloader?.kind !== 'zpan') throw new DownloadManagementUnsupportedError('Download management is unsupported.')
   const gateway = deps.downloadTaskGateways.zpan
   if (!gateway) throw new DownloadManagementUnsupportedError('Download management is unsupported.')

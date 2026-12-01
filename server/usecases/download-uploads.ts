@@ -66,7 +66,7 @@ export async function createDownloadUpload(
     const existing = await uploadsRepo.findByIdempotency(input.downloadId, idempotencyKey)
     if (existing) {
       if (existing.requestHash !== requestHash) throw new IdempotencyConflictError()
-      const { config } = await resolveStorageConfig(deps, credentialsSecret, claims.userId, existing.storageId)
+      const { config } = await resolveStorageConfig(deps, credentialsSecret, existing.storageId)
       const gateway = requireStorageGateway(deps, config.kind)
       const parts =
         existing.status === 'open'
@@ -81,12 +81,7 @@ export async function createDownloadUpload(
     }
   }
 
-  const { record: storage, config } = await resolveStorageConfig(
-    deps,
-    credentialsSecret,
-    claims.userId,
-    claims.storageId,
-  )
+  const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, claims.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
 
   const sanitizedFileName = sanitizeFileName(input.fileName)
@@ -196,7 +191,7 @@ export async function createDownloadUploadPartGrants(
       throw new ResourceConflictError(`Part number ${partNumber} is out of range (1..${upload.partCount}).`)
     }
   }
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, claims.userId, upload.storageId)
+  const { config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
   const grants = await presignPartBatch(gateway, config, upload, uniqueParts)
   return { uploadId: upload.id, grants }
@@ -218,12 +213,7 @@ export async function completeDownloadUpload(
     throw new ResourceConflictError('Cannot complete a canceled upload session.')
   }
 
-  const { record: storage, config } = await resolveStorageConfig(
-    deps,
-    credentialsSecret,
-    claims.userId,
-    upload.storageId,
-  )
+  const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
   const completedResult = await gateway.completeMultipartUpload(config, {
     objectKey: upload.objectKey,
@@ -272,7 +262,7 @@ export async function cancelDownloadUpload(
     throw new ResourceConflictError('Cannot cancel a completed upload session.')
   }
 
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, claims.userId, upload.storageId)
+  const { config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
   await gateway.abortMultipartUpload(config, {
     objectKey: upload.objectKey,

@@ -6,7 +6,7 @@ import {
   getLocalSession,
   IdentityDisabledError,
 } from '@server/usecases/identity'
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
 import type { AppEnv, Principal } from './context'
 import { SESSION_COOKIE } from './identity'
@@ -37,9 +37,14 @@ export const requireAuthMiddleware: MiddlewareHandler<AppEnv> = async (c, next) 
   await next()
 }
 
-export const requireAdminMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+/** Administrators are signed-in humans with the admin role; agents never act as one. */
+export function isAdministrator(c: Context<AppEnv>): boolean {
   const principal = c.get('principal')
-  if (principal.kind !== 'human' || principal.role !== 'admin') {
+  return principal.kind === 'human' && principal.role === 'admin'
+}
+
+export const requireAdminMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!isAdministrator(c)) {
     return problem(c, 403, 'administrator-required', 'Administrator access required')
   }
   await next()

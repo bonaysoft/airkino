@@ -31,6 +31,14 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .limit(1)
       return rows[0] ? mapDownload(rows[0]) : null
     },
+    async getAssigned(downloaderId, id) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(and(eq(downloads.downloaderId, downloaderId), eq(downloads.id, id)))
+        .limit(1)
+      return rows[0] ? mapDownload(rows[0]) : null
+    },
     async listReconciliationCandidates(limit) {
       const rows = await db
         .select()

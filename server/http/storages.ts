@@ -3,14 +3,18 @@ import {
   createStorage,
   deleteStorage,
   getStorage,
+  getStorageChoice,
+  listStorageChoices,
   listStorages,
   parseStorageEtag,
   storageEtag,
   updateStorage,
 } from '@server/usecases/storages'
+import type { StorageChoice, StorageSummary } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
+import { isAdministrator, requireAdminMiddleware } from './middleware'
 import { pageRepresentation, problem, requireMergePatch, setPageLinks } from './protocol'
 
 const storageIdSchema = z.object({ storageId: z.string().uuid() })
@@ -140,18 +144,26 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
   routes.get('/storages', async (c) => {
     const parsed = listQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return validationProblem(c, parsed.error, 'query')
-    const result = await listStorages(c.get('deps'), c.get('user').id, parsed.data)
+    const { page, pageSize } = parsed.data
+    const deps = c.get('deps')
+    let result: { items: StorageSummary[] | StorageChoice[]; total: number }
+    if (isAdministrator(c)) {
+      result = await listStorages(deps, parsed.data)
+    } else {
+      const choices = await listStorageChoices(deps)
+      result = { items: choices.slice((page - 1) * pageSize, page * pageSize), total: choices.length }
+    }
     setPageLinks(c, parsed.data, result.total)
-    return c.json(pageRepresentation(result.items, parsed.data.page, parsed.data.pageSize, result.total))
+    return c.json(pageRepresentation(result.items, page, pageSize, result.total))
   })
 
-  routes.post('/storages', async (c) => {
+  routes.post('/storages', requireAdminMiddleware, async (c) => {
     const body = await readJsonBody(c)
     if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
     const parsed = createStorageSchema.safeParse(body)
     if (!parsed.success) return validationProblem(c, parsed.error, 'body')
 
-    const item = await createStorage(c.get('deps'), credentialsSecret(c), c.get('user').id, parsed.data)
+    const item = await createStorage(c.get('deps'), credentialsSecret(c), parsed.data)
     c.header('Location', `${new URL(c.req.url).origin}/api/storages/${item.id}`)
     c.header('ETag', storageEtag(item))
     c.header('Cache-Control', 'no-transform')
@@ -165,14 +177,19 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
   routes.get('/storages/:storageId', async (c) => {
     const params = storageIdSchema.safeParse(c.req.param())
     if (!params.success) return validationProblem(c, params.error, 'path')
-    const item = await getStorage(c.get('deps'), c.get('user').id, params.data.storageId)
+    if (!isAdministrator(c)) {
+      const choice = await getStorageChoice(c.get('deps'), params.data.storageId)
+      if (!choice) return problem(c, 404, 'not-found', 'Storage not found')
+      return c.json(choice)
+    }
+    const item = await getStorage(c.get('deps'), params.data.storageId)
     if (!item) return problem(c, 404, 'not-found', 'Storage not found')
     c.header('ETag', storageEtag(item))
     c.header('Cache-Control', 'no-transform')
     return c.json(item)
   })
 
-  routes.patch('/storages/:storageId', async (c) => {
+  routes.patch('/storages/:storageId', requireAdminMiddleware, async (c) => {
     const unsupported = requireMergePatch(c)
     if (unsupported) return unsupported
     const params = storageIdSchema.safeParse(c.req.param())
@@ -195,7 +212,6 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
     const item = await updateStorage(
       c.get('deps'),
       credentialsSecret(c),
-      c.get('user').id,
       params.data.storageId,
       expectedUpdatedAt,
       parsed.data,
@@ -211,7 +227,7 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
     return c.json(item)
   })
 
-  routes.delete('/storages/:storageId', async (c) => {
+  routes.delete('/storages/:storageId', requireAdminMiddleware, async (c) => {
     const params = storageIdSchema.safeParse(c.req.param())
     if (!params.success) return validationProblem(c, params.error, 'path')
     const ifMatch = c.req.header('If-Match')?.trim()
@@ -223,20 +239,15 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
       }
       expectedUpdatedAt = parsed
     }
-    const deleted = await deleteStorage(c.get('deps'), c.get('user').id, params.data.storageId, expectedUpdatedAt)
+    const deleted = await deleteStorage(c.get('deps'), params.data.storageId, expectedUpdatedAt)
     if (!deleted) return problem(c, 404, 'not-found', 'Storage not found')
     return c.body(null, 204)
   })
 
-  routes.get('/storages/:storageId/health', async (c) => {
+  routes.get('/storages/:storageId/health', requireAdminMiddleware, async (c) => {
     const params = storageIdSchema.safeParse(c.req.param())
     if (!params.success) return validationProblem(c, params.error, 'path')
-    const health = await checkStorageHealth(
-      c.get('deps'),
-      credentialsSecret(c),
-      c.get('user').id,
-      params.data.storageId,
-    )
+    const health = await checkStorageHealth(c.get('deps'), credentialsSecret(c), params.data.storageId)
     if (!health) return problem(c, 404, 'not-found', 'Storage not found')
     c.header('Cache-Control', 'private, no-store')
     return c.json(health)

@@ -1,76 +1,56 @@
 import type { DownloaderDetails, DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import '@/i18n'
-import { buildAgentDockerRunCommand, DownloadersPanel } from './downloaders'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+import { buildAgentDockerRunCommand } from './downloaders'
 
-const mockDownloaders = vi.fn<() => DownloaderSummary[]>(() => [])
-const mockGetDownloader = vi.fn<(id: string) => Promise<DownloaderDetails>>()
-const mockIssueDownloaderToken = vi.fn<(id: string) => Promise<DownloaderTokenCreated>>()
+const agentSummary: DownloaderSummary = {
+  id: '11111111-1111-7111-8111-111111111111',
+  description: 'Home NAS Agent',
+  kind: 'zme_agent',
+  supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
+  endpoint: '',
+  enabled: true,
+  healthStatus: 'offline',
+  healthMessage: null,
+  healthCheckedAt: null,
+  createdAt: '2026-11-30T00:00:00.000Z',
+  updatedAt: '2026-11-30T00:00:00.000Z',
+}
 
-vi.mock('@/hooks/use-downloader-queries', () => ({
-  useDownloaders: () => ({ data: mockDownloaders(), error: null, isLoading: false }),
-}))
+describe('DownloadersPage', () => {
+  it('shows the shared downloaders under a header with their count and opens the ZPan form from it', async () => {
+    server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })))
+    renderApp('/admin/downloaders')
 
-vi.mock('@/lib/api', () => ({
-  checkDownloaderHealth: vi.fn(),
-  createDownloader: vi.fn(),
-  deleteDownloader: vi.fn(),
-  getDownloader: (id: string) => mockGetDownloader(id),
-  issueDownloaderToken: (id: string) => mockIssueDownloaderToken(id),
-  updateDownloader: vi.fn(),
-}))
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Downloaders' })).closest('header')
+    if (!header) throw new Error('Expected the downloaders page header.')
+    expect(await within(header).findByText('1')).toBeInTheDocument()
+    expect(within(header).getByText('Shared download runners; every user’s downloads run on them')).toBeInTheDocument()
+    expect(await screen.findByText('Home NAS Agent')).toBeInTheDocument()
 
-describe('DownloadersPanel', () => {
-  beforeEach(() => {
-    mockDownloaders.mockReset()
-    mockDownloaders.mockReturnValue([])
-    mockGetDownloader.mockReset()
-    mockIssueDownloaderToken.mockReset()
-  })
+    fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
 
-  it('opens the ZPan form with the current drive API endpoint', () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <DownloadersPanel />
-      </QueryClientProvider>,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add downloader' }))
-
-    expect(screen.getByDisplayValue('https://drive.zpan.space')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('https://drive.zpan.space')).toBeInTheDocument()
   })
 
   it('displays and copies a docker run command for zme_agent with issued UPSTREAM_URL and AGENT_TOKEN', async () => {
-    const agentSummary: DownloaderSummary = {
-      id: '11111111-1111-7111-8111-111111111111',
-      description: 'Home NAS Agent',
-      kind: 'zme_agent',
-      supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
-      endpoint: '',
-      enabled: true,
-      healthStatus: 'offline',
-      healthMessage: null,
-      healthCheckedAt: null,
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    }
-    mockDownloaders.mockReturnValue([agentSummary])
-    mockGetDownloader.mockResolvedValue({
-      ...agentSummary,
-      options: {},
-      configuredCredentials: [],
-    })
-    mockIssueDownloaderToken.mockResolvedValue({
+    const details: DownloaderDetails = { ...agentSummary, options: {}, configuredCredentials: [] }
+    const issued: DownloaderTokenCreated = {
       id: 'tok-1',
       downloaderId: agentSummary.id,
       token: 'zme_agt_secret_token_value',
       tokenPrefix: 'zme_agt_sec',
       sessionUrl: `wss://zme.example.com/api/downloaders/${agentSummary.id}/session`,
       createdAt: '2026-11-30T00:00:00.000Z',
-    })
+    }
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })),
+      http.get(`/api/downloaders/${agentSummary.id}`, () => HttpResponse.json(details)),
+      http.post(`/api/downloaders/${agentSummary.id}/tokens`, () => HttpResponse.json(issued, { status: 201 })),
+    )
 
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
@@ -78,14 +58,9 @@ describe('DownloadersPanel', () => {
       value: { writeText },
     })
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <DownloadersPanel />
-      </QueryClientProvider>,
-    )
+    renderApp('/admin/downloaders')
 
-    fireEvent.click(screen.getByText('Home NAS Agent'))
+    fireEvent.click(await screen.findByText('Home NAS Agent'))
 
     await waitFor(() => {
       expect(screen.getByText('Docker quick start')).toBeInTheDocument()

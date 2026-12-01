@@ -4,7 +4,6 @@ import type { AgentTaskAssignment, DownloaderHubStatus } from '@server/usecases/
 
 interface AgentSocketAttachment {
   downloaderId: string
-  userId: string
   connectedAt: string
   lastSeenAt: string
   agentVersion: string | null
@@ -75,8 +74,7 @@ export class DownloaderHub {
         return new Response('Expected WebSocket upgrade', { status: 426 })
       }
       const downloaderId = request.headers.get('X-Zme-Downloader-Id')?.trim()
-      const userId = request.headers.get('X-Zme-User-Id')?.trim()
-      if (!downloaderId || !userId) {
+      if (!downloaderId) {
         return new Response('Missing downloader session identity', { status: 400 })
       }
 
@@ -85,7 +83,6 @@ export class DownloaderHub {
       const now = new Date().toISOString()
       const attachment: AgentSocketAttachment = {
         downloaderId,
-        userId,
         connectedAt: now,
         lastSeenAt: now,
         agentVersion: null,
@@ -169,7 +166,7 @@ export class DownloaderHub {
       return
     }
 
-    await this.applyTaskEvent(attachment.userId, attachment.downloaderId, parsed)
+    await this.applyTaskEvent(attachment.downloaderId, parsed)
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string): void {
@@ -223,11 +220,13 @@ export class DownloaderHub {
     }
   }
 
-  private async applyTaskEvent(userId: string, downloaderId: string, event: AgentInboundMessage): Promise<void> {
+  /** Applies an agent event to a download of any user, as long as it runs on this agent's downloader. */
+  private async applyTaskEvent(downloaderId: string, event: AgentInboundMessage): Promise<void> {
     if (event.type === 'worker.hello') return
     const deps = createDeps(this.env)
-    const current = await deps.downloadsRepo.get(userId, event.downloadId)
-    if (!current || current.downloaderId !== downloaderId) return
+    const current = await deps.downloadsRepo.getAssigned(downloaderId, event.downloadId)
+    if (!current) return
+    const { userId } = current
     if (current.status === 'completed' || current.status === 'canceled') return
 
     if (event.type === 'task.metadata') {

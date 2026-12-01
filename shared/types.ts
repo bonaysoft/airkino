@@ -842,19 +842,24 @@ export type HealthStatus = (typeof HEALTH_STATUSES)[number]
 export const DOWNLOAD_UPLOAD_STATUSES = ['open', 'completed', 'canceled'] as const
 export type DownloadUploadStatus = (typeof DOWNLOAD_UPLOAD_STATUSES)[number]
 
-export interface StorageSummary {
+/** What every user may see of a shared storage. */
+export interface StorageChoice {
   id: string
   name: string
   kind: StorageKind
+  isDefault: boolean
+  isEnabled: boolean
+  healthStatus: HealthStatus
+}
+
+/** The administrator's view of a shared storage. */
+export interface StorageSummary extends StorageChoice {
   endpoint: string
   bucket: string
   region: string
   prefix: string | null
   forcePathStyle: boolean
-  isDefault: boolean
-  isEnabled: boolean
   credentialsConfigured: boolean
-  healthStatus: HealthStatus
   healthMessage: string | null
   healthCheckedAt: number | null
   createdAt: number
@@ -952,14 +957,19 @@ interface LocalDownloadBase {
 export type LocalDownload = LocalDownloadBase &
   ({ kind: 'magnet'; href: string } | { kind: 'file'; href: string; filename: string; mediaType: string })
 
-export interface DownloaderSummary {
+/** What every user may see of a shared downloader: enough to choose it for a download. */
+export interface DownloaderChoice {
   id: string
   description: string | null
   kind: DownloaderKind
   supportedSourceTypes: DownloadSourceType[]
-  endpoint: string
   enabled: boolean
   healthStatus: 'unknown' | 'online' | 'offline'
+}
+
+/** The administrator's view of a shared downloader. */
+export interface DownloaderSummary extends DownloaderChoice {
+  endpoint: string
   healthMessage: string | null
   healthCheckedAt: string | null
   createdAt: string

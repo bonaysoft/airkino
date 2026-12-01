@@ -23,11 +23,10 @@ export type { DownloadTaskEvent, ListDownloadTasksInput }
 
 export async function listDownloadTasks(
   deps: Deps,
-  userId: string,
   input: ListDownloadTasksInput,
   signal?: AbortSignal,
 ): Promise<DownloadTaskPage> {
-  const rows = await listTaskCapableDownloaders(deps, userId)
+  const rows = await listTaskCapableDownloaders(deps)
 
   const results = await Promise.all(
     rows.map(({ downloader, gateway }) => gateway.list(downloader.config, toOwner(downloader), input, signal)),
@@ -47,12 +46,11 @@ export async function listDownloadTasks(
  */
 export async function streamDownloadTaskEvents(
   deps: Deps,
-  userId: string,
   signal: AbortSignal,
   emit: (event: DownloadTaskEvent) => void,
   options: StreamOptions = {},
 ): Promise<void> {
-  const rows = await listTaskCapableDownloaders(deps, userId)
+  const rows = await listTaskCapableDownloaders(deps)
   const latestByDownloader = new Map<string, DownloadTaskSummary[]>()
   const sendSnapshot = (downloaderId: string, items: DownloadTaskSummary[]) => {
     const current = latestByDownloader.get(downloaderId)
@@ -169,9 +167,8 @@ function delay(ms: number, signal: AbortSignal) {
 
 async function listTaskCapableDownloaders(
   deps: Deps,
-  userId: string,
 ): Promise<Array<{ downloader: DownloaderRecord; gateway: DownloadTaskGateway }>> {
-  const records = await deps.downloadersRepo.listEnabled(userId)
+  const records = await deps.downloadersRepo.listEnabled()
 
   return records.flatMap((downloader) => {
     const gateway = deps.downloadTaskGateways[downloader.kind]

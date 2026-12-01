@@ -43,3 +43,10 @@ Feature: Download monitoring
     When the user starts a download targeting that downloader and storage
     Then the agent receives a task assignment with a task-scoped upload token
     And after creating an upload session, uploading parts directly to S3, renewing part grants, and completing the upload, the download finishes with the assembled object stored
+
+  @downloads/submit-with-shared-downloader @api
+  Scenario: A regular user downloads without configuring anything
+    Given an administrator has configured an enabled downloader and a default storage
+    And a regular user who has configured nothing
+    When the regular user submits a download
+    Then the download is accepted and runs on the shared downloader

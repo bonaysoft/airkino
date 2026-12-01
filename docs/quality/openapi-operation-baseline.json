@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ZME Private Media Library",
-    "description": "A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the user's own downloaders. Local roles and resource ownership restrict every operation.",
+    "description": "A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.",
     "version": "2.0.0",
     "license": {
       "name": "AGPL-3.0-only",
@@ -37,7 +37,7 @@
     },
     {
       "name": "configuration",
-      "description": "Manage connection settings; indexers and media sources require administrator access."
+      "description": "Manage connection settings. Administrators manage indexers, media sources, storages, and downloaders; other users read only the enabled storages and downloaders they can choose."
     },
     {
       "name": "downloads",
@@ -7211,7 +7211,7 @@
     "/downloaders": {
       "get": {
         "operationId": "listDownloaders",
-        "summary": "List safe downloader choices",
+        "summary": "List downloaders (administrators) or the enabled downloader choices (other users)",
         "tags": [
           "configuration"
         ],
@@ -7362,6 +7362,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
+        "x-zme-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -7377,7 +7378,7 @@
     "/downloaders/{id}": {
       "get": {
         "operationId": "getDownloader",
-        "summary": "Get a safe downloader choice",
+        "summary": "Get a downloader (administrators) or an enabled downloader choice (other users)",
         "tags": [
           "configuration"
         ],
@@ -7543,6 +7544,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
+        "x-zme-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -7627,7 +7629,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "x-zme-local-role": "admin"
       }
     },
     "/downloaders/{id}/health": {
@@ -7711,7 +7714,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "x-zme-local-role": "admin"
       }
     },
     "/music/tracks/{id}/content": {
@@ -9057,7 +9061,7 @@
     "/storages": {
       "get": {
         "operationId": "listStorages",
-        "summary": "List owned storages",
+        "summary": "List storages (administrators) or the enabled storage choices (other users)",
         "tags": [
           "configuration"
         ],
@@ -9145,6 +9149,7 @@
             "oidcSession": []
           }
         ],
+        "x-zme-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -9250,7 +9255,7 @@
     "/storages/{storageId}": {
       "get": {
         "operationId": "getStorage",
-        "summary": "Get an owned storage",
+        "summary": "Get a storage (administrators) or an enabled storage choice (other users)",
         "tags": [
           "configuration"
         ],
@@ -9338,7 +9343,7 @@
       },
       "patch": {
         "operationId": "updateStorage",
-        "summary": "Update an owned storage with merge-patch and If-Match",
+        "summary": "Update a storage with merge-patch and If-Match",
         "tags": [
           "configuration"
         ],
@@ -9347,6 +9352,7 @@
             "oidcSession": []
           }
         ],
+        "x-zme-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -9462,7 +9468,7 @@
       },
       "delete": {
         "operationId": "deleteStorage",
-        "summary": "Soft-delete an owned storage",
+        "summary": "Soft-delete a storage",
         "tags": [
           "configuration"
         ],
@@ -9471,6 +9477,7 @@
             "oidcSession": []
           }
         ],
+        "x-zme-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -9542,7 +9549,7 @@
     "/storages/{storageId}/health": {
       "get": {
         "operationId": "getStorageHealth",
-        "summary": "Probe an owned storage connection",
+        "summary": "Probe a storage connection",
         "tags": [
           "configuration"
         ],
@@ -9551,6 +9558,7 @@
             "oidcSession": []
           }
         ],
+        "x-zme-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -9635,6 +9643,7 @@
             "oidcSession": []
           }
         ],
+        "x-zme-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -15645,18 +15654,14 @@
       "Downloader": {
         "type": "object",
         "additionalProperties": false,
+        "description": "A shared downloader. Users other than administrators receive only id, description, kind, supportedSourceTypes, enabled, and healthStatus.",
         "required": [
           "id",
           "description",
           "kind",
           "supportedSourceTypes",
-          "endpoint",
           "enabled",
-          "healthStatus",
-          "healthMessage",
-          "healthCheckedAt",
-          "createdAt",
-          "updatedAt"
+          "healthStatus"
         ],
         "properties": {
           "id": {
@@ -16382,23 +16387,14 @@
       "Storage": {
         "type": "object",
         "additionalProperties": false,
+        "description": "A shared storage. Users other than administrators receive only the enabled storages, with id, name, kind, isDefault, isEnabled, and healthStatus.",
         "required": [
           "id",
           "name",
           "kind",
-          "endpoint",
-          "bucket",
-          "region",
-          "prefix",
-          "forcePathStyle",
           "isDefault",
           "isEnabled",
-          "credentialsConfigured",
-          "healthStatus",
-          "healthMessage",
-          "healthCheckedAt",
-          "createdAt",
-          "updatedAt"
+          "healthStatus"
         ],
         "properties": {
           "id": {

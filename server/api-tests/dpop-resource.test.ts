@@ -146,9 +146,9 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
     ).bind(ownerId, fixture.issuer, Date.now(), Date.now()),
     env.DB.prepare(
       `INSERT INTO downloaders
-        (id, user_id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, ?, 'Owner ZPan', 'zpan', 'https://zpan.owner.test', '{}', '{}', 1, 'online', ?, ?)`,
-    ).bind(downloaderId, ownerId, new Date().toISOString(), new Date().toISOString()),
+        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'Owner ZPan', 'zpan', 'https://zpan.owner.test', '{}', '{}', 1, 'online', ?, ?)`,
+    ).bind(downloaderId, new Date().toISOString(), new Date().toISOString()),
     env.DB.prepare(
       `INSERT INTO downloads
         (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, spec_json, status, created_at, updated_at)
@@ -309,9 +309,9 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
     ).bind(agentUserId, fixture.issuer, Date.now(), Date.now()),
     env.DB.prepare(
       `INSERT INTO downloaders
-        (id, user_id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, ?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
-    ).bind(downloaderId, agentUserId, now, now),
+        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
+    ).bind(downloaderId, now, now),
   ])
 
   const mediaResponse = await app.fetch(
@@ -342,13 +342,8 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
       id: downloaderId,
       description: 'ZPan',
       kind: 'zpan',
-      endpoint: 'https://zpan.test',
       enabled: true,
       healthStatus: 'online',
-      healthMessage: null,
-      healthCheckedAt: null,
-      createdAt: now,
-      updatedAt: now,
       supportedSourceTypes: expect.arrayContaining(['magnet']),
     },
   ])
@@ -359,8 +354,10 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   )
   expect(downloaderDetail.status).toBe(200)
   const safeDownloader = await downloaderDetail.json()
-  expect(safeDownloader).toMatchObject({ id: downloaderId, configuredCredentials: ['apiKey'] })
+  expect(safeDownloader).toMatchObject({ id: downloaderId, kind: 'zpan', enabled: true })
   expect(safeDownloader).not.toHaveProperty('credentials')
+  expect(safeDownloader).not.toHaveProperty('configuredCredentials')
+  expect(safeDownloader).not.toHaveProperty('endpoint')
   expect(JSON.stringify(safeDownloader)).not.toContain('zpan-test')
 
   const resultsResponse = await app.fetch(

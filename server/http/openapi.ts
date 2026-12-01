@@ -73,7 +73,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       { name: 'connectors', description: 'Operate signed-in user connector projections.' },
       {
         name: 'configuration',
-        description: 'Manage connection settings; indexers and media sources require administrator access.',
+        description:
+          'Manage connection settings. Administrators manage indexers, media sources, storages, and downloaders; other users read only the enabled storages and downloaders they can choose.',
       },
       { name: 'downloads', description: 'Create, inspect, and manage owned downloads.' },
       { name: 'system', description: 'Public service metadata and health.' },
@@ -85,7 +86,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         ...sessionPaths['/downloaders'],
         get: {
           operationId: 'listDownloaders',
-          summary: 'List safe downloader choices',
+          summary: 'List downloaders (administrators) or the enabled downloader choices (other users)',
           tags: ['configuration'],
           security: secured('listDownloaders'),
           parameters,
@@ -96,7 +97,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         ...sessionPaths['/downloaders/{id}'],
         get: {
           operationId: 'getDownloader',
-          summary: 'Get a safe downloader choice',
+          summary: 'Get a downloader (administrators) or an enabled downloader choice (other users)',
           tags: ['configuration'],
           security: secured('getDownloader'),
           parameters: [...parameters, pathParameter('id')],
@@ -433,11 +434,18 @@ const sessionOperations: SessionOperation[] = [
 
   ['get', '/downloaders', 'listDownloaders', 'List downloaders', 'configuration'],
   ['get', '/downloaders/{id}', 'getDownloader', 'Get a downloader', 'configuration'],
-  ['post', '/downloaders', 'createDownloader', 'Create a downloader', 'configuration'],
-  ['patch', '/downloaders/{id}', 'updateDownloader', 'Update a downloader', 'configuration'],
-  ['delete', '/downloaders/{id}', 'deleteDownloader', 'Delete a downloader', 'configuration'],
+  ['post', '/downloaders', 'createDownloader', 'Create a downloader', 'configuration', 'admin'],
+  ['patch', '/downloaders/{id}', 'updateDownloader', 'Update a downloader', 'configuration', 'admin'],
+  ['delete', '/downloaders/{id}', 'deleteDownloader', 'Delete a downloader', 'configuration', 'admin'],
 
-  ['get', '/downloaders/{id}/health', 'getDownloaderHealth', 'Read current connection health', 'configuration'],
+  [
+    'get',
+    '/downloaders/{id}/health',
+    'getDownloaderHealth',
+    'Read current connection health',
+    'configuration',
+    'admin',
+  ],
 ]
 
 function sessionApiPaths() {
@@ -2094,19 +2102,9 @@ function schemas() {
     Downloader: {
       type: 'object',
       additionalProperties: false,
-      required: [
-        'id',
-        'description',
-        'kind',
-        'supportedSourceTypes',
-        'endpoint',
-        'enabled',
-        'healthStatus',
-        'healthMessage',
-        'healthCheckedAt',
-        'createdAt',
-        'updatedAt',
-      ],
+      description:
+        'A shared downloader. Users other than administrators receive only id, description, kind, supportedSourceTypes, enabled, and healthStatus.',
+      required: ['id', 'description', 'kind', 'supportedSourceTypes', 'enabled', 'healthStatus'],
       properties: {
         id: { type: 'string' },
         description: nullableString,
@@ -2349,24 +2347,9 @@ function schemas() {
     Storage: {
       type: 'object',
       additionalProperties: false,
-      required: [
-        'id',
-        'name',
-        'kind',
-        'endpoint',
-        'bucket',
-        'region',
-        'prefix',
-        'forcePathStyle',
-        'isDefault',
-        'isEnabled',
-        'credentialsConfigured',
-        'healthStatus',
-        'healthMessage',
-        'healthCheckedAt',
-        'createdAt',
-        'updatedAt',
-      ],
+      description:
+        'A shared storage. Users other than administrators receive only the enabled storages, with id, name, kind, isDefault, isEnabled, and healthStatus.',
+      required: ['id', 'name', 'kind', 'isDefault', 'isEnabled', 'healthStatus'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         name: { type: 'string' },
@@ -2576,7 +2559,7 @@ function storageCollectionPath() {
   return {
     get: {
       operationId: 'listStorages',
-      summary: 'List owned storages',
+      summary: 'List storages (administrators) or the enabled storage choices (other users)',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
       parameters: [
@@ -2591,6 +2574,7 @@ function storageCollectionPath() {
       summary: 'Create a storage',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
+      'x-zme-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -2613,7 +2597,7 @@ function storageItemPath() {
   return {
     get: {
       operationId: 'getStorage',
-      summary: 'Get an owned storage',
+      summary: 'Get a storage (administrators) or an enabled storage choice (other users)',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
@@ -2624,9 +2608,10 @@ function storageItemPath() {
     },
     patch: {
       operationId: 'updateStorage',
-      summary: 'Update an owned storage with merge-patch and If-Match',
+      summary: 'Update a storage with merge-patch and If-Match',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
+      'x-zme-local-role': 'admin',
       parameters: [
         ...parameters,
         pathParameter('storageId', { type: 'string', format: 'uuid' }),
@@ -2646,9 +2631,10 @@ function storageItemPath() {
     },
     delete: {
       operationId: 'deleteStorage',
-      summary: 'Soft-delete an owned storage',
+      summary: 'Soft-delete a storage',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
+      'x-zme-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: {
         '204': { description: 'Storage deleted', headers: headers() },
@@ -2663,9 +2649,10 @@ function storageHealthPath() {
   return {
     get: {
       operationId: 'getStorageHealth',
-      summary: 'Probe an owned storage connection',
+      summary: 'Probe a storage connection',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
+      'x-zme-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageHealth'), ...sessionErrors },
     },
@@ -2679,6 +2666,7 @@ function downloaderTokensPath() {
       summary: 'Issue a one-time agent token for a zme_agent downloader',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
+      'x-zme-local-role': 'admin',
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '201': {

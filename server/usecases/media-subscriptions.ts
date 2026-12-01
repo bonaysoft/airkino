@@ -62,7 +62,7 @@ export async function enableMusicCollectionSubscription(
   if (!connector?.enabled || connector.status !== 'connected') {
     throw new MusicSubscriptionError('Music connector is not available.', 409)
   }
-  await requireHttpDownloader(deps, userId, input.downloaderId)
+  await requireHttpDownloader(deps, input.downloaderId)
 
   const now = new Date().toISOString()
   const subscription = await deps.mediaSubscriptionsRepo.upsertMusicCollection(userId, collectionId, {
@@ -205,8 +205,8 @@ async function evaluateMusicSubscription(
   return { queued, waiting, skipped }
 }
 
-async function requireHttpDownloader(deps: Deps, userId: string, downloaderId: string) {
-  const downloader = await deps.downloadersRepo.getEnabled(userId, downloaderId)
+async function requireHttpDownloader(deps: Deps, downloaderId: string) {
+  const downloader = await deps.downloadersRepo.getEnabled(downloaderId)
   if (!downloader) throw new MusicSubscriptionError('Downloader is not available.', 404)
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes('http')) {
     throw new MusicSubscriptionError('Downloader does not support HTTP file downloads.', 400)

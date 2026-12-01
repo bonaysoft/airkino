@@ -1,14 +1,15 @@
 import type { createDb } from '@server/db/client'
 import { type StorageRow, storages } from '@server/db/schema'
 import type { StorageOptions, StorageRecord, StoragesRepo } from '@server/usecases/ports'
-import { and, asc, count, eq, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, asc, count, eq, exists, isNull, lt, ne, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 type Db = ReturnType<typeof createDb>
 
 export function createStoragesRepo(db: Db): StoragesRepo {
   return {
-    async list(userId, input) {
-      const where = and(eq(storages.userId, userId), isNull(storages.deletedAt))
+    async list(input) {
+      const where = isNull(storages.deletedAt)
       const [rows, totals] = await Promise.all([
         db
           .select()
@@ -22,57 +23,45 @@ export function createStoragesRepo(db: Db): StoragesRepo {
       return { items: rows.map(toRecord), total: totals[0]?.value ?? 0 }
     },
 
-    async get(userId, id) {
+    async listEnabled() {
       const rows = await db
         .select()
         .from(storages)
-        .where(and(eq(storages.id, id), eq(storages.userId, userId), isNull(storages.deletedAt)))
+        .where(and(eq(storages.isEnabled, true), isNull(storages.deletedAt)))
+        .orderBy(asc(storages.createdAt), asc(storages.id))
+      return rows.map(toRecord)
+    },
+
+    async get(id) {
+      const rows = await db
+        .select()
+        .from(storages)
+        .where(and(eq(storages.id, id), isNull(storages.deletedAt)))
         .limit(1)
       return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async getEnabled(userId, id) {
+    async getEnabled(id) {
       const rows = await db
         .select()
         .from(storages)
-        .where(
-          and(
-            eq(storages.id, id),
-            eq(storages.userId, userId),
-            eq(storages.isEnabled, true),
-            isNull(storages.deletedAt),
-          ),
-        )
+        .where(and(eq(storages.id, id), eq(storages.isEnabled, true), isNull(storages.deletedAt)))
         .limit(1)
       return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async getDefault(userId) {
+    async getDefault() {
       const rows = await db
         .select()
         .from(storages)
-        .where(
-          and(
-            eq(storages.userId, userId),
-            eq(storages.isDefault, true),
-            eq(storages.isEnabled, true),
-            isNull(storages.deletedAt),
-          ),
-        )
+        .where(and(eq(storages.isDefault, true), eq(storages.isEnabled, true), isNull(storages.deletedAt)))
         .limit(1)
       return rows[0] ? toRecord(rows[0]) : null
     },
 
     async create(input) {
-      if (input.isDefault) {
-        await db
-          .update(storages)
-          .set({ isDefault: false, updatedAt: input.updatedAt })
-          .where(and(eq(storages.userId, input.userId), eq(storages.isDefault, true), isNull(storages.deletedAt)))
-      }
       const row: StorageRow = {
         id: input.id,
-        userId: input.userId,
         name: input.name,
         kind: input.kind,
         endpoint: input.endpoint,
@@ -90,26 +79,18 @@ export function createStoragesRepo(db: Db): StoragesRepo {
         updatedAt: input.updatedAt,
         deletedAt: null,
       }
-      await db.insert(storages).values(row)
+      const insert = db.insert(storages).values(row)
+      if (input.isDefault) {
+        await db.batch([clearDefault(db, input.updatedAt), insert])
+      } else {
+        await insert
+      }
       return toRecord(row)
     },
 
-    async update(userId, id, expectedUpdatedAt, input) {
+    async update(id, expectedUpdatedAt, input) {
       const nextUpdatedAt = Math.max(Date.now(), expectedUpdatedAt + 1)
-      if (input.isDefault) {
-        await db
-          .update(storages)
-          .set({ isDefault: false, updatedAt: nextUpdatedAt })
-          .where(
-            and(
-              eq(storages.userId, userId),
-              eq(storages.isDefault, true),
-              ne(storages.id, id),
-              isNull(storages.deletedAt),
-            ),
-          )
-      }
-      const rows = await db
+      const update = db
         .update(storages)
         .set({
           name: input.name,
@@ -123,23 +104,18 @@ export function createStoragesRepo(db: Db): StoragesRepo {
           isEnabled: input.isEnabled,
           updatedAt: nextUpdatedAt,
         })
-        .where(
-          and(
-            eq(storages.id, id),
-            eq(storages.userId, userId),
-            eq(storages.updatedAt, expectedUpdatedAt),
-            isNull(storages.deletedAt),
-          ),
-        )
+        .where(and(eq(storages.id, id), eq(storages.updatedAt, expectedUpdatedAt), isNull(storages.deletedAt)))
         .returning()
+      const rows = input.isDefault
+        ? (await db.batch([clearDefault(db, nextUpdatedAt, { id, expectedUpdatedAt }), update]))[1]
+        : await update
       return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async softDelete(userId, id, expectedUpdatedAt) {
+    async softDelete(id, expectedUpdatedAt) {
       const now = Date.now()
       const where = and(
         eq(storages.id, id),
-        eq(storages.userId, userId),
         isNull(storages.deletedAt),
         expectedUpdatedAt !== undefined ? eq(storages.updatedAt, expectedUpdatedAt) : undefined,
       )
@@ -156,7 +132,7 @@ export function createStoragesRepo(db: Db): StoragesRepo {
       return rows.length > 0
     },
 
-    async setHealth(userId, id, health) {
+    async setHealth(id, health) {
       const rows = await db
         .update(storages)
         .set({
@@ -167,7 +143,6 @@ export function createStoragesRepo(db: Db): StoragesRepo {
         .where(
           and(
             eq(storages.id, id),
-            eq(storages.userId, userId),
             isNull(storages.deletedAt),
             or(isNull(storages.healthCheckedAt), lt(storages.healthCheckedAt, health.checkedAt)),
           ),
@@ -177,18 +152,49 @@ export function createStoragesRepo(db: Db): StoragesRepo {
       const current = await db
         .select()
         .from(storages)
-        .where(and(eq(storages.id, id), eq(storages.userId, userId), isNull(storages.deletedAt)))
+        .where(and(eq(storages.id, id), isNull(storages.deletedAt)))
         .limit(1)
       return current[0] ? toRecord(current[0]) : null
     },
   }
 }
 
+/**
+ * Clears the current live default so another storage can take it. When a storage is being
+ * updated into the default, the clear applies only if that update's precondition still holds.
+ */
+function clearDefault(db: Db, updatedAt: number, target?: { id: string; expectedUpdatedAt: number }) {
+  const candidate = alias(storages, 'candidate')
+  return db
+    .update(storages)
+    .set({ isDefault: false, updatedAt })
+    .where(
+      and(
+        eq(storages.isDefault, true),
+        isNull(storages.deletedAt),
+        target ? ne(storages.id, target.id) : undefined,
+        target
+          ? exists(
+              db
+                .select({ id: candidate.id })
+                .from(candidate)
+                .where(
+                  and(
+                    eq(candidate.id, target.id),
+                    eq(candidate.updatedAt, target.expectedUpdatedAt),
+                    isNull(candidate.deletedAt),
+                  ),
+                ),
+            )
+          : undefined,
+      ),
+    )
+}
+
 function toRecord(row: StorageRow): StorageRecord {
   const parsed = JSON.parse(row.optionsJson || '{}') as Partial<StorageOptions>
   return {
     id: row.id,
-    userId: row.userId,
     name: row.name,
     kind: row.kind,
     endpoint: row.endpoint,

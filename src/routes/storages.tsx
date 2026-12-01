@@ -13,6 +13,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -79,14 +80,6 @@ function createInitialForm(kind: StorageKind = 's3'): StorageFormState {
 }
 
 export function StoragesPage() {
-  return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <StoragesPanel />
-    </main>
-  )
-}
-
-export function StoragesPanel({ framed = false }: { framed?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const storages = useStorages()
@@ -223,168 +216,151 @@ export function StoragesPanel({ framed = false }: { framed?: boolean }) {
     }
   }
 
-  const addButton = (
-    <Button type="button" onClick={() => setCreateOpen(true)}>
-      <Plus data-icon="inline-start" />
-      {t('addStorage')}
-    </Button>
-  )
-
-  const content = (
-    <>
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('addStorage')}</SheetTitle>
-            <SheetDescription>{t('addStorageDescription')}</SheetDescription>
-          </SheetHeader>
-          <StorageForm
-            form={createForm}
-            saving={saving}
-            isEdit={false}
-            submitLabel={t('addStorage')}
-            onChange={setCreateForm}
-            onSubmit={handleCreate}
-          />
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={editOpen} onOpenChange={setEditOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('editStorage')}</SheetTitle>
-            <SheetDescription>{t('editStorageDescription')}</SheetDescription>
-          </SheetHeader>
-          {editing ? (
-            <div className="flex flex-col gap-3 p-4">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ) : (
-            <StorageForm
-              form={editForm}
-              saving={saving}
-              isEdit
-              submitLabel={t('saveChanges')}
-              onChange={setEditForm}
-              onSubmit={handleUpdate}
-              footerExtra={
-                <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                  <Trash2 data-icon="inline-start" />
-                  {t('delete')}
-                </Button>
-              }
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-
-      {loading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardContent className="flex flex-col gap-3">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-4 w-72" />
-            </CardContent>
-          </Card>
-        </div>
-      ) : items.length === 0 ? (
-        <Empty className="min-h-[240px] w-full border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Database />
-            </EmptyMedia>
-            <EmptyTitle>{t('noStorages')}</EmptyTitle>
-            <EmptyDescription>{t('noStoragesDescription')}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <TooltipProvider>
-          <div className="grid gap-4 md:grid-cols-2">
-            {items.map((item) => (
-              <Card
-                key={item.id}
-                className="cursor-pointer transition-colors hover:bg-muted/30"
-                onClick={() => void openEdit(item)}
-              >
-                <CardHeader>
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/40">
-                      <Database className="size-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <CardTitle className="flex items-center gap-2 text-base">
-                        <span className="truncate">{item.name}</span>
-                        {item.isDefault ? (
-                          <Badge variant="outline" className="gap-1">
-                            <Star className="size-3" />
-                            {t('defaultStorage')}
-                          </Badge>
-                        ) : null}
-                      </CardTitle>
-                      <CardDescription className="truncate">{formatStorageSubtitle(item)}</CardDescription>
-                    </div>
-                  </div>
-                  <CardAction className="flex items-center gap-2">
-                    <Badge variant={item.isEnabled ? 'outline' : 'secondary'}>
-                      {item.isEnabled ? t('enabled') : t('disabled')}
-                    </Badge>
-                    <StorageHealthBadge item={item} />
-                  </CardAction>
-                </CardHeader>
-                <CardContent className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
-                  <span className="truncate">{item.endpoint}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={checkingId === item.id}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void handleHealthCheck(item.id)
-                    }}
-                  >
-                    {checkingId === item.id ? (
-                      <LoaderCircle data-icon="inline-start" className="animate-spin" />
-                    ) : (
-                      <RefreshCw data-icon="inline-start" />
-                    )}
-                    {t('checkConnection')}
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TooltipProvider>
-      )}
-    </>
-  )
-
-  if (framed) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('storages')}</CardTitle>
-          <CardDescription>{t('storagesDescription')}</CardDescription>
-          <CardAction>{addButton}</CardAction>
-        </CardHeader>
-        <CardContent>{content}</CardContent>
-      </Card>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-2xl tracking-tight">{t('storages')}</h1>
-          <p className="text-muted-foreground text-sm">{t('storagesDescription')}</p>
-        </div>
-        {addButton}
-      </div>
-      {content}
-    </div>
+    <>
+      <PageHeader
+        title={t('storages')}
+        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
+        toolbar={
+          <>
+            <ToolbarText>{t('storagesDescription')}</ToolbarText>
+            <ToolbarSpacer />
+            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+              <Plus data-icon="inline-start" />
+              {t('addStorage')}
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('addStorage')}</SheetTitle>
+              <SheetDescription>{t('addStorageDescription')}</SheetDescription>
+            </SheetHeader>
+            <StorageForm
+              form={createForm}
+              saving={saving}
+              isEdit={false}
+              submitLabel={t('addStorage')}
+              onChange={setCreateForm}
+              onSubmit={handleCreate}
+            />
+          </SheetContent>
+        </Sheet>
+
+        <Sheet open={editOpen} onOpenChange={setEditOpen}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('editStorage')}</SheetTitle>
+              <SheetDescription>{t('editStorageDescription')}</SheetDescription>
+            </SheetHeader>
+            {editing ? (
+              <div className="flex flex-col gap-3 p-4">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : (
+              <StorageForm
+                form={editForm}
+                saving={saving}
+                isEdit
+                submitLabel={t('saveChanges')}
+                onChange={setEditForm}
+                onSubmit={handleUpdate}
+                footerExtra={
+                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
+                    <Trash2 data-icon="inline-start" />
+                    {t('delete')}
+                  </Button>
+                }
+              />
+            )}
+          </SheetContent>
+        </Sheet>
+
+        {loading ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardContent className="flex flex-col gap-3">
+                <Skeleton className="h-5 w-48" />
+                <Skeleton className="h-4 w-72" />
+              </CardContent>
+            </Card>
+          </div>
+        ) : items.length === 0 ? (
+          <Empty className="min-h-[240px] w-full border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Database />
+              </EmptyMedia>
+              <EmptyTitle>{t('noStorages')}</EmptyTitle>
+              <EmptyDescription>{t('noStoragesDescription')}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <TooltipProvider>
+            <div className="grid gap-4 md:grid-cols-2">
+              {items.map((item) => (
+                <Card
+                  key={item.id}
+                  className="cursor-pointer transition-colors hover:bg-muted/30"
+                  onClick={() => void openEdit(item)}
+                >
+                  <CardHeader>
+                    <div className="flex items-start gap-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/40">
+                        <Database className="size-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <span className="truncate">{item.name}</span>
+                          {item.isDefault ? (
+                            <Badge variant="outline" className="gap-1">
+                              <Star className="size-3" />
+                              {t('defaultStorage')}
+                            </Badge>
+                          ) : null}
+                        </CardTitle>
+                        <CardDescription className="truncate">{formatStorageSubtitle(item)}</CardDescription>
+                      </div>
+                    </div>
+                    <CardAction className="flex items-center gap-2">
+                      <Badge variant={item.isEnabled ? 'outline' : 'secondary'}>
+                        {item.isEnabled ? t('enabled') : t('disabled')}
+                      </Badge>
+                      <StorageHealthBadge item={item} />
+                    </CardAction>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
+                    <span className="truncate">{item.endpoint}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={checkingId === item.id}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void handleHealthCheck(item.id)
+                      }}
+                    >
+                      {checkingId === item.id ? (
+                        <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                      ) : (
+                        <RefreshCw data-icon="inline-start" />
+                      )}
+                      {t('checkConnection')}
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </TooltipProvider>
+        )}
+      </main>
+    </>
   )
 }
 

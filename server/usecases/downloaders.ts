@@ -4,6 +4,7 @@ import type {
   ConnectionPatch,
   CreateDownloadInput,
   CreateDownloadResult,
+  DownloaderChoice,
   DownloaderDetails,
   DownloaderHealth,
   DownloaderInput,
@@ -20,34 +21,37 @@ import {
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
-export async function listDownloaders(deps: Deps, userId: string): Promise<DownloaderSummary[]> {
-  const records = await deps.downloadersRepo.list(userId)
+export async function listDownloaders(deps: Deps): Promise<DownloaderSummary[]> {
+  const records = await deps.downloadersRepo.list()
   return records.map((record) => toSummary(deps, record))
 }
 
-export async function getDownloader(deps: Deps, userId: string, id: string): Promise<DownloaderDetails | null> {
-  const record = await deps.downloadersRepo.get(userId, id)
+/** The enabled downloaders every user may choose from when submitting a download. */
+export async function listDownloaderChoices(deps: Deps): Promise<DownloaderChoice[]> {
+  const records = await deps.downloadersRepo.listEnabled()
+  return records.map((record) => toChoice(deps, record))
+}
+
+export async function getDownloader(deps: Deps, id: string): Promise<DownloaderDetails | null> {
+  const record = await deps.downloadersRepo.get(id)
   return record ? toDetails(deps, record) : null
 }
 
-export async function getDownloaderHealth(deps: Deps, userId: string, id: string): Promise<DownloaderHealth | null> {
-  const record = await deps.downloadersRepo.get(userId, id)
-  return record
-    ? { status: record.healthStatus, message: record.healthMessage, checkedAt: record.healthCheckedAt }
-    : null
+export async function getDownloaderChoice(deps: Deps, id: string): Promise<DownloaderChoice | null> {
+  const record = await deps.downloadersRepo.getEnabled(id)
+  return record ? toChoice(deps, record) : null
 }
 
-export async function createDownloader(deps: Deps, userId: string, input: DownloaderInput): Promise<DownloaderSummary> {
-  return toSummary(deps, await deps.downloadersRepo.create(userId, input))
+export async function createDownloader(deps: Deps, input: DownloaderInput): Promise<DownloaderSummary> {
+  return toSummary(deps, await deps.downloadersRepo.create(input))
 }
 
 export async function updateDownloader(
   deps: Deps,
-  userId: string,
   id: string,
   input: ConnectionPatch<DownloaderInput>,
 ): Promise<DownloaderSummary | null> {
-  const current = await deps.downloadersRepo.get(userId, id)
+  const current = await deps.downloadersRepo.get(id)
   if (!current) return null
   const merged: DownloaderInput = {
     description: input.description === null ? undefined : (input.description ?? current.description ?? undefined),
@@ -57,26 +61,25 @@ export async function updateDownloader(
     options: patchStringMap(current.config.options, input.options),
     enabled: input.enabled ?? current.enabled,
   }
-  const record = await deps.downloadersRepo.update(userId, id, merged, current.updatedAt)
+  const record = await deps.downloadersRepo.update(id, merged, current.updatedAt)
   if (!record) throw new StaleWriteError()
-  return record ? toSummary(deps, record) : null
+  return toSummary(deps, record)
 }
 
-export async function deleteDownloader(deps: Deps, userId: string, id: string): Promise<boolean> {
-  const current = await deps.downloadersRepo.get(userId, id)
+export async function deleteDownloader(deps: Deps, id: string): Promise<boolean> {
+  const current = await deps.downloadersRepo.get(id)
   if (!current) return false
-  const deleted = await deps.downloadersRepo.delete(userId, id, current.updatedAt)
-  if (!deleted && (await deps.downloadersRepo.get(userId, id))) throw new StaleWriteError()
+  const deleted = await deps.downloadersRepo.delete(id, current.updatedAt)
+  if (!deleted && (await deps.downloadersRepo.get(id))) throw new StaleWriteError()
   return deleted
 }
 
 export async function submitDownload(
   deps: Deps,
-  userId: string,
   input: CreateDownloadInput,
   idempotencyKey?: string,
 ): Promise<CreateDownloadResult> {
-  const downloader = await deps.downloadersRepo.getEnabled(userId, input.downloaderId)
+  const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
   if (!downloader) throw new DownloadSubmissionRejectedError('Downloader is not available.')
   const gateway = deps.downloaderGateways[downloader.kind]
   const resolvedInput = { ...input, ...(await resolveDownloadSource(deps, input)) }
@@ -116,13 +119,13 @@ export async function resolveDownloadSource(
   throw new DownloadSubmissionRejectedError('Prowlarr download URL could not be resolved.')
 }
 
-export async function checkDownloaderHealth(deps: Deps, userId: string, id: string): Promise<DownloaderHealth | null> {
-  const downloader = await deps.downloadersRepo.get(userId, id)
+export async function checkDownloaderHealth(deps: Deps, id: string): Promise<DownloaderHealth | null> {
+  const downloader = await deps.downloadersRepo.get(id)
   if (!downloader) return null
 
   const checkedAt = new Date().toISOString()
   const result = await probeDownloader(deps, downloader)
-  const updated = await deps.downloadersRepo.setHealth(userId, id, { ...result, checkedAt })
+  const updated = await deps.downloadersRepo.setHealth(id, { ...result, checkedAt })
   if (!updated) return null
 
   return {
@@ -167,11 +170,10 @@ async function probeDownloader(
 
 export async function issueDownloaderToken(
   deps: Deps,
-  userId: string,
   downloaderId: string,
   origin: string,
 ): Promise<DownloaderTokenCreated> {
-  const current = await deps.downloadersRepo.get(userId, downloaderId)
+  const current = await deps.downloadersRepo.get(downloaderId)
   if (!current) throw new ResourceNotFoundError('Downloader not found.')
   if (current.kind !== 'zme_agent') {
     throw new ResourceConflictError('Tokens can only be issued for zme_agent downloaders.')
@@ -181,7 +183,6 @@ export async function issueDownloaderToken(
   const tokenHash = await hashSecret(token)
   const now = new Date().toISOString()
   const updated = await deps.downloadersRepo.update(
-    userId,
     downloaderId,
     {
       description: current.description ?? undefined,
@@ -215,16 +216,16 @@ export async function authenticateDownloaderSession(
   deps: Deps,
   downloaderId: string,
   bearerToken: string,
-): Promise<{ downloaderId: string; userId: string } | null> {
+): Promise<{ downloaderId: string } | null> {
   const token = bearerToken.trim()
   if (!token) return null
-  const record = await deps.downloadersRepo.getById?.(downloaderId)
-  if (!record?.userId || record.kind !== 'zme_agent' || !record.enabled) return null
+  const record = await deps.downloadersRepo.get(downloaderId)
+  if (record?.kind !== 'zme_agent' || !record.enabled) return null
   const storedHash = record.config.credentials.tokenHash
   if (!storedHash) return null
   const providedHash = await hashSecret(token)
   if (!timingSafeEqualHex(storedHash, providedHash)) return null
-  return { downloaderId: record.id, userId: record.userId }
+  return { downloaderId: record.id }
 }
 
 function randomBase64Url(byteLength: number): string {
@@ -257,6 +258,17 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
     healthCheckedAt: record.healthCheckedAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+  }
+}
+
+function toChoice(deps: Deps, record: DownloaderRecord): DownloaderChoice {
+  return {
+    id: record.id,
+    description: record.description,
+    kind: record.kind,
+    supportedSourceTypes: [...deps.downloaderGateways[record.kind].supportedSourceTypes],
+    enabled: record.enabled,
+    healthStatus: record.healthStatus,
   }
 }
 

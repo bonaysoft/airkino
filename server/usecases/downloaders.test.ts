@@ -6,7 +6,6 @@ import {
   checkDownloaderHealth,
   deleteDownloader,
   getDownloader,
-  getDownloaderHealth,
   issueDownloaderToken,
   submitDownload,
   updateDownloader,
@@ -69,25 +68,21 @@ it('keeps saved credentials private and applies nested Merge Patch without dropp
   const deps = {
     downloadersRepo: {
       get: async () => current,
-      update: async (
-        _userId: string,
-        _id: string,
-        input: { credentials: Record<string, string>; options: Record<string, string> },
-      ) => {
+      update: async (_id: string, input: { credentials: Record<string, string>; options: Record<string, string> }) => {
         current = { ...current, config: { ...current.config, credentials: input.credentials, options: input.options } }
         return current
       },
     },
     downloaderGateways: { zpan: { supportedSourceTypes: ['http'] } },
   } as unknown as Deps
-  const detail = await getDownloader(deps, 'owner', current.id)
+  const detail = await getDownloader(deps, current.id)
   expect(detail).not.toHaveProperty('credentials')
   expect(JSON.stringify(detail)).not.toContain('old-secret')
   expect(detail?.configuredCredentials).toEqual(['password', 'username'])
-  await updateDownloader(deps, 'owner', current.id, { credentials: { password: 'new-secret' }, options: { dir: null } })
+  await updateDownloader(deps, current.id, { credentials: { password: 'new-secret' }, options: { dir: null } })
   expect(current.config.credentials).toEqual({ username: 'owner', password: 'new-secret' })
   expect(current.config.options).toEqual({ other: 'keep' })
-  await updateDownloader(deps, 'owner', current.id, { credentials: null })
+  await updateDownloader(deps, current.id, { credentials: null })
   expect(current.config.credentials).toEqual({})
 })
 
@@ -100,10 +95,10 @@ it('applies downloader mutations against the latest record', async () => {
   } as never as Deps
   const input = { kind: 'zpan' as const, endpoint: 'https://zpan.test', credentials: {}, options: {}, enabled: true }
 
-  await expect(updateDownloader(deps, 'user-1', 'dl-1', input)).resolves.toMatchObject({ id: 'dl-1' })
-  await expect(deleteDownloader(deps, 'user-1', 'dl-1')).resolves.toBe(true)
-  expect(update).toHaveBeenCalledWith('user-1', 'dl-1', { ...input, description: 'ZPan' }, downloader.updatedAt)
-  expect(remove).toHaveBeenCalledWith('user-1', 'dl-1', downloader.updatedAt)
+  await expect(updateDownloader(deps, 'dl-1', input)).resolves.toMatchObject({ id: 'dl-1' })
+  await expect(deleteDownloader(deps, 'dl-1')).resolves.toBe(true)
+  expect(update).toHaveBeenCalledWith('dl-1', { ...input, description: 'ZPan' }, downloader.updatedAt)
+  expect(remove).toHaveBeenCalledWith('dl-1', downloader.updatedAt)
 })
 
 function createSubmitDeps(options: {
@@ -115,7 +110,7 @@ function createSubmitDeps(options: {
   const submit = vi.fn(async () => ({ externalTaskId: null }))
   const deps = {
     downloadersRepo: {
-      getEnabled: async (_userId: string, id: string) => (id === downloader.id ? downloader : null),
+      getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
     },
     indexersRepo: {
       listEnabled: async () => options.indexers ?? [indexer],
@@ -140,7 +135,7 @@ describe('submitDownload', () => {
   it('fails when the downloader is missing or disabled', async () => {
     const { deps } = createSubmitDeps({})
 
-    await expect(submitDownload(deps, 'user-1', { ...magnetInput, downloaderId: 'other' })).rejects.toThrow(
+    await expect(submitDownload(deps, { ...magnetInput, downloaderId: 'other' })).rejects.toThrow(
       'Downloader is not available.',
     )
   })
@@ -148,7 +143,7 @@ describe('submitDownload', () => {
   it('submits magnet input untouched without consulting indexers', async () => {
     const { deps, submit } = createSubmitDeps({ matches: true, resolved: { uri: 'x', sourceType: 'magnet' } })
 
-    const result = await submitDownload(deps, 'user-1', magnetInput)
+    const result = await submitDownload(deps, magnetInput)
 
     expect(result).toEqual({ downloaderId: 'dl-1', status: 'submitted', externalTaskId: null })
     expect(submit).toHaveBeenCalledWith(downloader.config, magnetInput)
@@ -157,7 +152,7 @@ describe('submitDownload', () => {
   it('submits HTTP files directly to a compatible downloader', async () => {
     const { deps, submit } = createSubmitDeps({})
 
-    await submitDownload(deps, 'user-1', httpInput)
+    await submitDownload(deps, httpInput)
 
     expect(submit).toHaveBeenCalledWith(downloader.config, httpInput)
   })
@@ -171,15 +166,13 @@ describe('submitDownload', () => {
       },
     } as never as Deps
 
-    await expect(submitDownload(deps, 'user-1', httpInput)).rejects.toThrow(
-      'qbittorrent does not support HTTP file downloads.',
-    )
+    await expect(submitDownload(deps, httpInput)).rejects.toThrow('qbittorrent does not support HTTP file downloads.')
   })
 
   it('submits the original torrent url when no indexer serves it', async () => {
     const { deps, submit } = createSubmitDeps({ matches: false })
 
-    await submitDownload(deps, 'user-1', torrentUrlInput)
+    await submitDownload(deps, torrentUrlInput)
 
     expect(submit).toHaveBeenCalledWith(downloader.config, torrentUrlInput)
   })
@@ -190,7 +183,7 @@ describe('submitDownload', () => {
       resolved: { uri: 'magnet:?xt=urn:btih:resolved', sourceType: 'magnet' },
     })
 
-    await submitDownload(deps, 'user-1', torrentUrlInput)
+    await submitDownload(deps, torrentUrlInput)
 
     expect(submit).toHaveBeenCalledWith(downloader.config, {
       ...torrentUrlInput,
@@ -202,9 +195,7 @@ describe('submitDownload', () => {
   it('fails when matching indexers exist but none can resolve the url', async () => {
     const { deps, submit } = createSubmitDeps({ matches: true, resolved: null })
 
-    await expect(submitDownload(deps, 'user-1', torrentUrlInput)).rejects.toThrow(
-      'Prowlarr download URL could not be resolved.',
-    )
+    await expect(submitDownload(deps, torrentUrlInput)).rejects.toThrow('Prowlarr download URL could not be resolved.')
     expect(submit).not.toHaveBeenCalled()
   })
 
@@ -214,7 +205,7 @@ describe('submitDownload', () => {
       resolveError: new Error('Prowlarr download URL returned HTTP 401 Unauthorized.'),
     })
 
-    await expect(submitDownload(deps, 'user-1', torrentUrlInput)).rejects.toThrow(
+    await expect(submitDownload(deps, torrentUrlInput)).rejects.toThrow(
       'Prowlarr download URL returned HTTP 401 Unauthorized.',
     )
     expect(submit).not.toHaveBeenCalled()
@@ -227,7 +218,7 @@ describe('checkDownloaderHealth', () => {
     const deps = {
       downloadersRepo: {
         get: async () => downloader,
-        setHealth: async (_userId: string, _id: string, patch: ConnectorHealthPatch) => {
+        setHealth: async (_id: string, patch: ConnectorHealthPatch) => {
           patches.push(patch)
           return {
             ...downloader,
@@ -251,7 +242,7 @@ describe('checkDownloaderHealth', () => {
   it('persists online status when the probe succeeds', async () => {
     const { deps, patches } = createHealthDeps(async () => {})
 
-    const health = await checkDownloaderHealth(deps, 'user-1', 'dl-1')
+    const health = await checkDownloaderHealth(deps, 'dl-1')
 
     expect(health?.status).toBe('online')
     expect(patches[0]).toMatchObject({ status: 'online', message: 'Connection check succeeded.' })
@@ -262,25 +253,11 @@ describe('checkDownloaderHealth', () => {
       throw new Error('connect ECONNREFUSED')
     })
 
-    const health = await checkDownloaderHealth(deps, 'user-1', 'dl-1')
+    const health = await checkDownloaderHealth(deps, 'dl-1')
 
     expect(health?.status).toBe('offline')
     expect(patches[0]).toMatchObject({ status: 'offline', message: 'connect ECONNREFUSED' })
   })
-})
-
-it("reads only the current user's cached downloader health", async () => {
-  const deps = {
-    downloadersRepo: {
-      get: async (userId: string) => (userId === 'user-1' ? { ...downloader, healthStatus: 'unknown' } : null),
-    },
-  } as never as Deps
-  await expect(getDownloaderHealth(deps, 'user-1', 'dl-1')).resolves.toEqual({
-    status: 'unknown',
-    message: null,
-    checkedAt: null,
-  })
-  await expect(getDownloaderHealth(deps, 'user-2', 'dl-1')).resolves.toBeNull()
 })
 
 describe('zme_agent tokens, session authentication, and hub health', () => {
@@ -310,10 +287,8 @@ describe('zme_agent tokens, session authentication, and hub health', () => {
 
     const deps = {
       downloadersRepo: {
-        get: async (_userId: string, id: string) => (id === record.id ? record : null),
-        getById: async (id: string) => (id === record.id ? { ...record, userId: 'user-1' } : null),
+        get: async (id: string) => (id === record.id ? record : null),
         update: async (
-          _userId: string,
           id: string,
           input: DownloaderRecord['config'] & {
             description?: string
@@ -330,7 +305,7 @@ describe('zme_agent tokens, session authentication, and hub health', () => {
           }
           return record
         },
-        setHealth: async (_userId: string, _id: string, patch: ConnectorHealthPatch) => {
+        setHealth: async (_id: string, patch: ConnectorHealthPatch) => {
           record = {
             ...record,
             healthStatus: patch.status,
@@ -343,32 +318,31 @@ describe('zme_agent tokens, session authentication, and hub health', () => {
       downloaderHub: { getStatus },
     } as never as Deps
 
-    const issued = await issueDownloaderToken(deps, 'user-1', record.id, 'https://zme.test')
+    const issued = await issueDownloaderToken(deps, record.id, 'https://zme.test')
     expect(issued.token).toMatch(/^zme_agt_/u)
     expect(issued.sessionUrl).toBe(`wss://zme.test/api/downloaders/${record.id}/session`)
 
     await expect(authenticateDownloaderSession(deps, record.id, issued.token)).resolves.toEqual({
       downloaderId: record.id,
-      userId: 'user-1',
     })
     await expect(authenticateDownloaderSession(deps, record.id, 'wrong-token')).resolves.toBeNull()
     await expect(authenticateDownloaderSession(deps, record.id, '   ')).resolves.toBeNull()
 
-    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+    expect(await checkDownloaderHealth(deps, record.id)).toMatchObject({
       status: 'online',
       message: 'Agent connected (1.0.0).',
     })
-    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+    expect(await checkDownloaderHealth(deps, record.id)).toMatchObject({
       status: 'offline',
       message: 'No agent connected.',
     })
-    expect(await checkDownloaderHealth(deps, 'user-1', record.id)).toMatchObject({
+    expect(await checkDownloaderHealth(deps, record.id)).toMatchObject({
       status: 'offline',
       message: 'hub unavailable',
     })
 
     const noHubDeps = { ...deps, downloaderHub: undefined } as never as Deps
-    expect(await checkDownloaderHealth(noHubDeps, 'user-1', record.id)).toMatchObject({
+    expect(await checkDownloaderHealth(noHubDeps, record.id)).toMatchObject({
       status: 'offline',
       message: 'Downloader hub is not configured.',
     })

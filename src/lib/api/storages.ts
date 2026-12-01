@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types'
+import type { StorageChoice, StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types'
 import { ApiError, type ApiPage, apiRequest, jsonBody, mergePatch } from './client'
 
 export interface StorageWithEtag {
@@ -6,8 +6,14 @@ export interface StorageWithEtag {
   etag: string | null
 }
 
+/** Administrators only: the full shared storages. */
 export async function listStorages() {
   return apiRequest<ApiPage<StorageSummary>>('/api/storages?page=1&pageSize=50', 'Failed to load storages.')
+}
+
+/** Any user: the enabled shared storages; downloads go to the default one. */
+export async function listStorageChoices() {
+  return apiRequest<ApiPage<StorageChoice>>('/api/storages?page=1&pageSize=50', 'Failed to load storages.')
 }
 
 export async function createStorage(input: StorageInput): Promise<StorageWithEtag> {
