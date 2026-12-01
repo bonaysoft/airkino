@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-02
-- Supersedes: in [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md), decisions 4–6 where they name `airkino-cloud`, Contract 3, Contract 4, the service token of Contract 5, and "Hosted download in the instance"
+- Supersedes: in [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md), decisions 4–6 where they name `airkino-cloud`, Contract 3, Contract 4, Contract 5, and "Hosted download in the instance"
 
 ## Context
 
@@ -16,8 +16,8 @@ Because licensing and hosted download are one service, a second credential betwe
 ## Decision
 
 1. **Charter's hosted-download service runs the official nodes** and serves the node channel and the attachment API below. Its base URL is the `endpoint` of the `hosted_download` entry in the license's `services`. Airkino is configured only with `CHARTER_URL`.
-2. **Airkino talks to Charter directly** for licensing: anonymous registration and license sync as in ADR 0007 Contract 5. Claiming an instance to an account and checkout links come later on the same identity.
-3. **There is no token exchange and no service access token.** Every Airkino call to Charter, attachments included, is authenticated like license sync: `Authorization: DPoP <license certificate>` and a `DPoP` proof by the instance key, with `ath`. Entitlements and limits are the license's, which Charter already holds, so Charter meters usage and enforces limits itself.
+2. **Airkino talks to Charter directly, and an anonymous instance has no license.** Airkino registers its instance key with Charter on first start and syncs periodically. Registration creates only the instance. A license, with its certificate, exists only after a purchase or a manual grant by a Charter administrator, which stands in for payment while it is not built. Claiming an instance to an account and checkout come later; a purchased license is bound to the instance.
+3. **The instance key is the only credential.** Every Airkino call to Charter, attachments included, carries a `DPoP` proof by the instance key and no `Authorization` header; Charter finds the instance by the proof key's thumbprint and resolves its license. There is no token exchange and no service access token. Entitlements and limits are the license's, which Charter already holds, so Charter meters usage and enforces limits itself.
 4. **The downloader task protocol is the hosted-download service's public contract.** The join endpoint, the node session, the task frames (`task.assign`, `task.metadata`, `task.progress`, `task.failed`, `task.cancel`, `task.abort`, `stream.want`), the manifest and the direct-upload API ([ADR 0002](0002-self-hosted-architecture-and-zme-cloud-contract.md), [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md), [ADR 0005](0005-airkino-decides-storage-layout.md), ADR 0007 Contract 1) carry nothing specific to Airkino. A product that wants hosted download hosts a `DownloaderHub` that speaks them. They change only compatibly. The downloader's code stays in this repository for now.
 5. **Task data never passes through Charter.** A node exchanges task frames, manifests and stream pieces only with the product instance, and file bytes only with that instance's storage through presigned uploads. Charter sees join requests, byte counts and abort decisions.
 6. **Airkino is tested against a test double of Charter.** No mock of Charter exists elsewhere; Charter serves these endpoints itself, with simple licensing while it is being developed.
@@ -32,7 +32,7 @@ flowchart LR
   Node -->|presigned PUT| Storage["User storage"]
 ```
 
-Below, `{service}` is the `endpoint` of the license's `hosted_download` service, for example `https://charter.example/v1/hosted-download`. The shared rules of ADR 0007 (keys, DPoP proofs, problem details) apply.
+Below, `{service}` is the `endpoint` of the synced license's `hosted_download` service, for example `https://charter.example/v1/hosted-download`. The shared rules of ADR 0007 (keys, DPoP proofs, problem details) apply.
 
 ## Contract 3: the node ↔ hosted-download channel
 
@@ -56,25 +56,51 @@ Charter to node:
 
 ## Contract 4: product instance → hosted-download attachments
 
-Every request carries `Authorization: DPoP <license certificate>` and a `DPoP` proof by the instance key with `ath`, exactly as license sync. Charter requires the license to grant `hosted_download` (otherwise `403` `entitlement-required`) and `instanceUrl` to equal the certificate's `instance_url`.
+Every request carries a `DPoP` proof by the instance key and no `Authorization` header. Charter resolves the instance and its license, requires the license to grant `hosted_download` (otherwise `403` `entitlement-required`), and requires `instanceUrl` to equal the instance's registered URL.
 
 - `POST {service}/attachments` `{ instanceUrl, joinUrl, downloaderId, joinCode? }` creates or refreshes the instance's one attachment, keyed by license and instance, and returns `201` when created or `200` when refreshed, with `{ attachmentId, status, downloaderId, error? }`, where `status` is `pending`, `joined` or `failed`. For Airkino, `joinUrl` is `{instanceUrl}/api/downloaders/joins`. With a `joinCode`, Charter sends a `join.request` to one of its nodes; without one, the call only confirms the attachment.
 - `GET {service}/attachments/{attachmentId}` returns the same body, or `404`.
 - `DELETE {service}/attachments/{attachmentId}` detaches it and returns `204`.
 
-## Contract 5 amended: what Airkino uses of Charter
+## Contract 5: what Airkino uses of Charter
 
-Registration (`POST {CHARTER_URL}/v1/instances`), license sync (`POST {CHARTER_URL}/v1/license/sync`) and the license certificate are as in ADR 0007. The license's `services` entries are `{ key, endpoint }`; `audience` is dropped. `POST /v1/oauth/token` and Charter's JWKS are not part of Airkino's contract.
+`CHARTER_URL` is Charter's origin. Without it the instance registers nowhere and has no hosted download. Keys, proofs and errors follow ADR 0007's shared rules.
+
+### Registration
+
+`POST {CHARTER_URL}/v1/instances`, with a `DPoP` proof by the instance key and no `Authorization`. Body `{ "productLine": "airkino", "instanceUrl", "version" }`. Returns `201` `{ "instanceId" }`, or `200` with the same body when the proof's key is already registered. No license and no certificate are issued.
+
+### License sync
+
+`POST {CHARTER_URL}/v1/license/sync`, with a `DPoP` proof by the instance key and no `Authorization`. Body `{ "instanceUrl", "version" }`, which also updates what Charter knows of the instance. An unregistered key returns `401`, and the instance registers again. Returns `200`:
+
+```json
+{
+  "instanceId": "ins_...",
+  "license": {
+    "id": "lic_...",
+    "edition": "plus",
+    "status": "active",
+    "entitlements": ["hosted_download"],
+    "limits": { "hosted_download.bytes_per_month": 107374182400, "hosted_download.concurrent_tasks": 2 },
+    "services": [{ "key": "hosted_download", "endpoint": "https://charter.example/v1/hosted-download" }],
+    "refreshAfter": "2026-12-02T12:00:00Z",
+    "certificate": "<JWT>"
+  }
+}
+```
+
+`license` is `null` for an instance without one. The `certificate` is a JWT signed by Charter carrying the license's id, instance, edition, entitlements and limits; it exists only so a product can check its own features offline, and authenticates nothing.
 
 ## Hosted download in the instance
 
-On every scheduled run and when an administrator refreshes the license, the instance syncs and then:
+The instance registers on first start. On every scheduled run and when an administrator refreshes the license, it syncs and then:
 
 - **While the license grants `hosted_download` and lists its service**, it makes sure one enabled `airkino_cloud` downloader exists and calls `POST {service}/attachments`, adding a fresh one-hour join code whenever the downloader has no bound node key. The downloader is created and removed only by this process; an administrator sees it but cannot add, edit or delete it.
 - **When the entitlement is gone**, it disables the downloader, removes its node key and unused join codes, closes its sessions, and fails its unfinished downloads with the reason `entitlement_ended`, so users can retry them on another downloader. Charter has already stopped serving the attachment; the official node learns of the revocation from the refused session and reports `attachment.revoked`.
 
 ## Consequences
 
-- An instance holds one credential for everything paid: its key and the license certificate bound to it.
+- An instance holds one credential for everything paid: its own key. Its license lives in Charter, bound to that key.
 - Hosted download can be sold to another product line without code in Airkino or a new service, as long as that product's hub speaks the downloader task protocol.
 - The task protocol is now a public contract between repositories. Moving the downloader out of this repository later changes where it is built, not what it speaks.
