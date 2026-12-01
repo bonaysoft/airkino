@@ -1,5 +1,6 @@
 import type { ReleaseMatchCriteria, ResourceDownloadSearchInput } from '@shared/indexer-search'
 import { uniqueStrings } from '@shared/indexer-search'
+import { seasonSearchToken } from '@shared/release-season'
 import type { BookDetails, DownloadSearchTarget, MediaDetails, MusicAlbumDetails } from '@shared/types'
 import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
 
@@ -38,10 +39,12 @@ export interface ResourceReleaseSearchInput extends ResourceDownloadSearchInput 
   narrator: string | null
 }
 
-export function getMediaReleaseSearchInput(media: MediaDetails): MediaReleaseSearchInput {
+/** `seasonNumber` narrows a series search to one season, e.g. when fulfilling a season request. */
+export function getMediaReleaseSearchInput(media: MediaDetails, seasonNumber?: number): MediaReleaseSearchInput {
   const title = media.originalTitle || media.title
   const aliases = uniqueStrings(media.aliases)
-  const query = [title, media.releaseYear].filter(Boolean).join(' ')
+  const season = media.kind === 'tv' && seasonNumber !== undefined ? seasonNumber : undefined
+  const query = [title, season === undefined ? media.releaseYear : seasonSearchToken(season)].filter(Boolean).join(' ')
   const tmdbId = Number(media.ids.tmdb)
   const tvdbId = Number(media.ids.tvdb)
   const imdbId = normalizeImdbId(media.ids.imdb)
@@ -61,12 +64,13 @@ export function getMediaReleaseSearchInput(media: MediaDetails): MediaReleaseSea
     tmdbId: hasTmdbId ? tmdbId : undefined,
     tvdbId: hasTvdbId ? tvdbId : undefined,
     imdbId,
+    ...(season === undefined ? {} : { seasonNumber: season }),
     label: query,
   }
 }
 
-export function getMediaReleaseSearchContext(media: MediaDetails): ReleaseSearchContext {
-  const search = getMediaReleaseSearchInput(media)
+export function getMediaReleaseSearchContext(media: MediaDetails, seasonNumber?: number): ReleaseSearchContext {
+  const search = getMediaReleaseSearchInput(media, seasonNumber)
   const context = {
     mode: 'media' as const,
     media,

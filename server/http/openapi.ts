@@ -2177,7 +2177,7 @@ function schemas() {
           type: 'string',
           format: 'uuid',
           description:
-            'Administrators only: the approved request this remote release download fulfils. The request completes when the download completes.',
+            'Administrators only: the approved request this remote release download fulfils. The release must be for the requested item and, for a season request, its title must name that season (alone or in a range); otherwise 409 request-season-mismatch. The request completes when the download completes.',
         },
       },
     },

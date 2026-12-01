@@ -12,6 +12,7 @@ import {
   RequestAlreadyOpenError,
   RequestForbiddenError,
   RequestItemInvalidError,
+  RequestSeasonMismatchError,
   RequestStateConflictError,
   rejectRequest,
   requestKind,
@@ -285,23 +286,26 @@ describe('requests', () => {
     const { deps } = createDeps()
     const request = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
 
-    await expect(assertRequestFulfillable(deps, admin, request.id, 'tmdb:movie:1')).rejects.toBeInstanceOf(
-      RequestStateConflictError,
-    )
+    await expect(
+      assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }),
+    ).rejects.toBeInstanceOf(RequestStateConflictError)
     await expect(attachRequestDownload(deps, request.id, 'download-1')).rejects.toBeInstanceOf(
       RequestStateConflictError,
     )
     await approveRequest(deps, admin, request.id)
-    await expect(assertRequestFulfillable(deps, alice, request.id, 'tmdb:movie:1')).rejects.toBeInstanceOf(
-      RequestForbiddenError,
-    )
-    await expect(assertRequestFulfillable(deps, admin, request.id, 'tmdb:movie:2')).rejects.toBeInstanceOf(
-      RequestStateConflictError,
-    )
-    await expect(assertRequestFulfillable(deps, admin, crypto.randomUUID(), 'tmdb:movie:1')).rejects.toBeInstanceOf(
-      ResourceNotFoundError,
-    )
-    await assertRequestFulfillable(deps, admin, request.id, 'tmdb:movie:1')
+    await expect(
+      assertRequestFulfillable(deps, alice, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }),
+    ).rejects.toBeInstanceOf(RequestForbiddenError)
+    await expect(
+      assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:2', title: 'Film.2024.1080p' }),
+    ).rejects.toBeInstanceOf(RequestStateConflictError)
+    await expect(
+      assertRequestFulfillable(deps, admin, crypto.randomUUID(), {
+        mediaKey: 'tmdb:movie:1',
+        title: 'Film.2024.1080p',
+      }),
+    ).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' })
     await attachRequestDownload(deps, request.id, 'download-1')
 
     await settleRequestForDownload(deps, { id: 'download-1', status: 'running' })
@@ -310,5 +314,21 @@ describe('requests', () => {
 
     await settleRequestForDownload(deps, { id: 'download-1', status: 'completed' })
     expect((await getRequest(deps, alice, request.id)).status).toBe('completed')
+  })
+
+  it('a season request is fulfilled only by a release for that season [spec: requests/fulfil]', async () => {
+    const { deps } = createDeps()
+    const request = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723', seasonNumber: 2 })
+    await approveRequest(deps, admin, request.id)
+    const release = (title: string) => ({ mediaKey: 'tmdb:tv:81723', title })
+
+    for (const title of ['Fake.Series.1399.S01.1080p', 'Fake Series Complete 1080p', 'Fake.Series.S03E02.720p']) {
+      await expect(assertRequestFulfillable(deps, admin, request.id, release(title))).rejects.toBeInstanceOf(
+        RequestSeasonMismatchError,
+      )
+    }
+    for (const title of ['Fake.Series.S02.1080p', 'Fake.Series.S01-S04.Complete', 'Fake Series Season 2 WEB']) {
+      await assertRequestFulfillable(deps, admin, request.id, release(title))
+    }
   })
 })

@@ -1,5 +1,6 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
+import { releaseCoversSeason } from '@shared/release-season'
 import type { RequestKind, RequestStatus } from '@shared/types'
 import type { Deps } from './deps'
 import { getActiveTmdbSource } from './media-sources'
@@ -25,6 +26,9 @@ export class RequestAlreadyOpenError extends ResourceConflictError {}
 export class RequestStateConflictError extends ResourceConflictError {}
 /** Only an administrator may do this. */
 export class RequestForbiddenError extends Error {}
+
+/** The release does not contain the season the request asks for. */
+export class RequestSeasonMismatchError extends RequestStateConflictError {}
 
 export function requestKind(mediaKey: string): RequestKind {
   const kind = getMediaKeyLibraryKind(mediaKey)
@@ -103,20 +107,27 @@ export function rejectRequest(
 }
 
 /**
- * Checks that an administrator may fulfil this request with a download of `mediaKey`.
+ * Checks that an administrator may fulfil this request with `release`. A season request
+ * needs a release whose title names that season, alone or within a range of seasons.
  * Called before the download is created; `attachRequestDownload` links them afterwards.
  */
 export async function assertRequestFulfillable(
   deps: Deps,
   actor: RequestActor,
   id: string,
-  mediaKey: string,
+  release: { mediaKey: string; title: string },
 ): Promise<void> {
   if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can fulfil a request.')
   const request = await deps.requestsRepo.get(id)
   if (!request) throw new ResourceNotFoundError('Request not found.')
   if (request.status !== 'approved') throw new RequestStateConflictError('Only an approved request can be fulfilled.')
-  if (request.mediaKey !== mediaKey) throw new RequestStateConflictError('The download is for a different item.')
+  if (request.mediaKey !== release.mediaKey)
+    throw new RequestStateConflictError('The download is for a different item.')
+  if (request.seasonNumber !== null && !releaseCoversSeason(release.title, request.seasonNumber)) {
+    throw new RequestSeasonMismatchError(
+      `The request is for season ${request.seasonNumber}, but the release "${release.title}" does not name that season.`,
+    )
+  }
 }
 
 export async function attachRequestDownload(deps: Deps, id: string, downloadId: string): Promise<void> {

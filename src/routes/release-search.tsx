@@ -30,6 +30,8 @@ interface ReleaseRouteState {
 
 export function MediaReleaseSearchPage({ kind }: { kind: MediaKind }) {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const seasonNumber = kind === 'tv' ? parseSeasonParam(searchParams.get('season')) : undefined
   const { i18n, t } = useTranslation()
   const routeId = Number(id)
   const isValidRouteId = Number.isInteger(routeId) && routeId > 0
@@ -40,8 +42,8 @@ export function MediaReleaseSearchPage({ kind }: { kind: MediaKind }) {
   const parentPath = isValidRouteId ? `/${kind === 'movie' ? 'movies' : 'series'}/${routeId}` : getMediaIndexPath(kind)
   const context = useMemo<ReleaseSearchContext | null>(() => {
     if (!media) return null
-    return getMediaReleaseSearchContext(media)
-  }, [media])
+    return getMediaReleaseSearchContext(media, seasonNumber)
+  }, [media, seasonNumber])
 
   return (
     <ReleaseSearchPageLayout
@@ -327,4 +329,9 @@ function getMediaIndexPath(kind: MediaKind) {
 function getBookReleaseTarget(value: string | undefined): Extract<DownloadSearchTarget, 'ebook' | 'audiobook'> | null {
   if (value === 'ebook' || value === 'audiobook') return value
   return null
+}
+
+function parseSeasonParam(value: string | null): number | undefined {
+  if (value === null || !/^\d{1,3}$/.test(value)) return undefined
+  return Number(value)
 }

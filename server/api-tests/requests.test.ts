@@ -65,6 +65,19 @@ function upstream(zpanState: { value: 'downloading' | 'completed' }) {
     if (movie) {
       return json({ id: Number(movie[1]), title: `Film ${movie[1]}`, release_date: '2026-03-01', poster_path: null })
     }
+    const season = url.hostname === 'api.themoviedb.org' && url.pathname.match(/^\/3\/tv\/(\d+)\/season\/(\d+)$/)
+    if (season) {
+      return json({ id: 1, season_number: Number(season[2]), name: `Season ${season[2]}`, episodes: [] })
+    }
+    const series = url.hostname === 'api.themoviedb.org' && url.pathname.match(/^\/3\/tv\/(\d+)$/)
+    if (series) {
+      return json({
+        id: Number(series[1]),
+        name: `Series ${series[1]}`,
+        first_air_date: '2026-03-01',
+        poster_path: null,
+      })
+    }
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks' && request.method === 'POST') {
       return json({ id: 'zpan-request-task' })
     }
@@ -251,5 +264,44 @@ describe('requests API', () => {
     })
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed', download: { status: 'completed' } })
+  })
+
+  it('a season request refuses a release for another season [spec: requests/fulfil]', async () => {
+    const created = await request(alice, { mediaKey: 'tmdb:tv:1399', seasonNumber: 2 })
+    expect(created.status).toBe(201)
+    const asked = (await created.json()) as RequestBody
+    await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
+    const downloaderId = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await env.DB.prepare(
+      `INSERT INTO downloaders
+        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
+    )
+      .bind(downloaderId, now, now)
+      .run()
+    const startDownload = async (title: string, key: string) => {
+      const release = { title, magnetUrl: 'magnet:?xt=urn:btih:feedface' } as IndexerSearchItem
+      const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:tv:1399', release)
+      return api('/api/downloads', admin, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+        body: JSON.stringify({ resourceRef: ref.resourceRef, downloaderId, requestId: asked.id }),
+      })
+    }
+
+    const wrongSeason = await startDownload('Fake.Series.1399.S01.1080p', 'request-download-wrong-season')
+    expect(wrongSeason.status).toBe(409)
+    expect(await wrongSeason.json()).toMatchObject({
+      type: expect.stringContaining('/problems/request-season-mismatch'),
+      detail: expect.stringContaining('season 2'),
+    })
+    const unmarked = await startDownload('Fake.Series.1399.1080p', 'request-download-no-season')
+    expect(unmarked.status).toBe(409)
+    expect(
+      (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody,
+    ).toMatchObject({ status: 'approved', download: null })
+
+    expect((await startDownload('Fake.Series.1399.S01-S03.1080p', 'request-download-pack')).status).toBe(201)
   })
 })

@@ -87,7 +87,7 @@ export async function createDownload(
   if (!release && !musicKey) throw new ResourceConflictError('The resourceRef type is unsupported.')
   if (input.requestId) {
     if (!release) throw new ResourceConflictError('A request is fulfilled with a release download.')
-    await assertRequestFulfillable(deps, actor, input.requestId, release.mediaKey)
+    await assertRequestFulfillable(deps, actor, input.requestId, release)
   }
   const track = musicKey ? await deps.musicCollectionsRepo.getTrackByMediaKey(musicKey) : null
   if (musicKey && !track) throw new ResourceNotFoundError('Music track not found.')

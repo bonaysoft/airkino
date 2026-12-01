@@ -174,7 +174,7 @@ describe('unified download management', () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'admin-1', 'tmdb:movie:550', torrent())
     const attached: Array<[string, string]> = []
-    const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550' }
+    const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550', seasonNumber: null }
     const deps = {
       requestsRepo: {
         get: async (id: string) => (id === request.id ? request : null),

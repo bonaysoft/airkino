@@ -114,6 +114,22 @@ describe('media indexer search planning', () => {
     expect(results.map((item) => item.id)).toEqual(['cn-release'])
   })
 
+  it('narrows a season search to releases that name that season', () => {
+    const input = { query: 'Fake Series S02', title: 'Fake Series', year: '2020', kind: 'tv' as const, seasonNumber: 2 }
+
+    expect(buildTitleSearches(input).map((search) => search.query)).toEqual(['Fake Series S02'])
+    const results = filterExactMediaMatches(
+      [
+        release('s01', 'Fake.Series.S01.1080p'),
+        release('s02', 'Fake.Series.S02.1080p'),
+        release('pack', 'Fake.Series.S01-S03.1080p'),
+        release('unmarked', 'Fake.Series.1080p'),
+      ],
+      input,
+    )
+    expect(results.map((item) => item.id)).toEqual(['s02', 'pack'])
+  })
+
   it('parses common movie release markers from titles', () => {
     const analysis = analyzeIndexerRelease(
       release('dcp-release', 'Example.Movie.2026.1080p.DCPRip.x265.DDP5.1.CHS-Group'),

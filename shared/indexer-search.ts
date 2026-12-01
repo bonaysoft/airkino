@@ -1,3 +1,4 @@
+import { releaseCoversSeason, seasonSearchToken } from './release-season'
 import type { DownloadSearchTarget, MediaKind, TorrentFull } from './types'
 
 export interface ReleaseMatchCriteria {
@@ -13,6 +14,8 @@ export interface ReleaseMatchCriteria {
   imdbId?: string | null
   tmdbId?: number | null
   tvdbId?: number | null
+  /** One season of a series: searches name the season and keep only releases for it. */
+  seasonNumber?: number | null
 }
 
 export interface ResourceDownloadSearchInput {
@@ -89,7 +92,7 @@ export function buildTitleSearches(input: ReleaseMatchCriteria): ReleaseTitleSea
     seen.add(key)
     searches.push({
       ...input,
-      query: [title, input.year].filter(Boolean).join(' '),
+      query: titleSearchQuery(title, input),
       titleKind: candidate.titleKind,
     })
     if (searches.length === 8) break
@@ -98,9 +101,17 @@ export function buildTitleSearches(input: ReleaseMatchCriteria): ReleaseTitleSea
   return searches.length > 0 ? searches : [{ ...input, titleKind: 'original' }]
 }
 
+/** Release titles name a season (`Title S02`) rather than the series' first-air year. */
+function titleSearchQuery(title: string, input: ReleaseMatchCriteria): string {
+  if (input.seasonNumber != null) return `${title} ${seasonSearchToken(input.seasonNumber)}`
+  return [title, input.year].filter(Boolean).join(' ')
+}
+
 export function filterExactMediaMatches(items: TorrentFull[], input: ReleaseMatchCriteria): TorrentFull[] {
   const imdbId = parseImdbNumber(input.imdbId ?? undefined)
+  const seasonNumber = input.seasonNumber
   return items.filter((item) => {
+    if (seasonNumber != null && !releaseCoversSeason(item.title, seasonNumber)) return false
     if (imdbId && item.imdbId === imdbId) return true
     if (input.tmdbId && item.tmdbId === input.tmdbId) return true
     if (input.tvdbId && item.tvdbId === input.tvdbId) return true

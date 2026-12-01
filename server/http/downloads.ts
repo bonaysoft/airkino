@@ -13,7 +13,7 @@ import { localDownloadSecret, prepareLocalDownload } from '@server/usecases/loca
 import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
 import { StaleWriteError } from '@server/usecases/ports'
-import { RequestForbiddenError, RequestStateConflictError } from '@server/usecases/requests'
+import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
 import {
   DownloadManagementUnsupportedError,
   DownloadNotTerminalError,
@@ -293,6 +293,8 @@ function resourceError(c: Context<AppEnv>, error: unknown): Response {
     return problem(c, 409, 'idempotency-conflict', 'Idempotency-Key was reused with different content')
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
   if (error instanceof RequestForbiddenError) return problem(c, 403, 'forbidden', 'Authorization denied', error.message)
+  if (error instanceof RequestSeasonMismatchError)
+    return problem(c, 409, 'request-season-mismatch', 'The release is not for the requested season', error.message)
   if (error instanceof RequestStateConflictError)
     return problem(c, 409, 'request-not-fulfillable', 'The request cannot be fulfilled', error.message)
   if (error instanceof StaleWriteError)

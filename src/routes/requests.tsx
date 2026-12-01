@@ -437,8 +437,9 @@ function downloadProgressLabel(download: NonNullable<RequestSummary['download']>
 }
 
 /** Where an administrator finds a release for this request; the download it starts fulfils the request. */
-export function releaseSearchPath(request: Pick<RequestSummary, 'id' | 'kind' | 'mediaKey'>) {
-  const query = `?request=${encodeURIComponent(request.id)}`
+export function releaseSearchPath(request: Pick<RequestSummary, 'id' | 'kind' | 'mediaKey' | 'seasonNumber'>) {
+  const season = request.seasonNumber === null ? '' : `&season=${request.seasonNumber}`
+  const query = `?request=${encodeURIComponent(request.id)}${season}`
   const key = encodeURIComponent(request.mediaKey)
   if (request.kind === 'movie' || request.kind === 'tv') {
     const tmdbId = parseTmdbMediaKey(request.mediaKey)?.tmdbId

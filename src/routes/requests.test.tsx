@@ -219,6 +219,14 @@ describe('requests', () => {
         download: { id: 'download-1', status: 'running', downloadedBytes: 640, totalBytes: 1000 },
       }),
       requestFixture({ id: 'request-waiting', title: 'Iron Man', status: 'approved', mediaKey: 'tmdb:movie:1726' }),
+      requestFixture({
+        id: 'request-season',
+        title: 'Fake Series',
+        status: 'approved',
+        kind: 'tv',
+        mediaKey: 'tmdb:tv:1399',
+        seasonNumber: 2,
+      }),
     ]).as('admin')
     renderApp('/requests?status=approved', { role: 'admin' })
     const list = await screen.findByRole('list', { name: 'Requests' })
@@ -228,8 +236,81 @@ describe('requests', () => {
       'href',
       '/movies/1726/releases?request=request-waiting',
     )
+    // A season request searches for that season only.
+    const season = within(list).getByRole('listitem', { name: 'Fake Series' })
+    expect(within(season).getByRole('link', { name: 'Find release' })).toHaveAttribute(
+      'href',
+      '/series/1399/releases?request=request-season&season=2',
+    )
   })
 })
+
+it('a season request opens the release search on that season [spec: requests/fulfil]', async () => {
+  const queries: string[] = []
+  serveRequests([]).as('admin')
+  server.use(
+    http.get('/api/catalog/series/:id', () =>
+      HttpResponse.json({
+        ...movieDetails(),
+        id: 1399,
+        kind: 'tv',
+        title: 'Fake Series',
+        originalTitle: 'Fake Series',
+        englishTitle: 'Fake Series',
+        ids: { tmdb: '1399', imdb: null, tvdb: null },
+      }),
+    ),
+    http.get('/api/torrents', ({ request }) => {
+      queries.push(new URL(request.url).searchParams.get('q') ?? '')
+      return HttpResponse.json({
+        items: [torrent('s01', 'Fake.Series.S01.1080p'), torrent('s02', 'Fake.Series.S02.1080p')],
+        pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+      })
+    }),
+  )
+
+  renderApp('/series/1399/releases?request=request-season&season=2', { role: 'admin' })
+
+  expect(await screen.findByText('Fake.Series.S02.1080p')).toBeInTheDocument()
+  expect(queries).toContain('Fake Series S02')
+  expect(screen.queryByText('Fake.Series.S01.1080p')).not.toBeInTheDocument()
+})
+
+function torrent(id: string, title: string) {
+  return {
+    id,
+    downloadTarget: null,
+    title,
+    fileName: null,
+    indexer: 'Indexer',
+    size: null,
+    quality: {
+      resolution: '1080p',
+      source: 'unknown',
+      codec: null,
+      hdr: null,
+      audio: null,
+      tier: 'unknown',
+      warnings: [],
+    },
+    availability: { tier: 'unknown' },
+    seeders: null,
+    leechers: null,
+    files: null,
+    publishDate: null,
+    links: { self: `/api/torrents/${id}` },
+    resourceRef: 'torrent-ref:v1:test',
+    resourceRefExpiresAt: '2026-08-08T00:00:00.000Z',
+    sourceType: 'torrent_url',
+    infoUrl: null,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+  }
+}
 
 function movieSummary() {
   return {
