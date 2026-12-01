@@ -39,6 +39,7 @@ import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 
 import { toast } from 'sonner'
 import { PageHeader, SegmentedControl, ToolbarDivider, ToolbarSelect } from '@/components/app-shell/page-header'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { RequestButton } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -642,16 +643,23 @@ export function MusicDetailPage() {
         />
       }
       actions={
-        <Button
-          type="button"
-          size="icon-lg"
-          disabled
-          className="size-11 rounded-xl shadow-lg shadow-primary/25"
-          aria-label={t('downloadComingSoon')}
-          title={t('downloadComingSoon')}
-        >
-          <Download />
-        </Button>
+        <>
+          <RequestButton
+            target={{ mediaKey: album.mediaKey, kind: 'music', title: album.title }}
+            variant="secondary"
+            className={heroRequestClassName}
+          />
+          <Button
+            type="button"
+            size="icon-lg"
+            disabled
+            className="size-11 rounded-xl shadow-lg shadow-primary/25"
+            aria-label={t('downloadComingSoon')}
+            title={t('downloadComingSoon')}
+          >
+            <Download />
+          </Button>
+        </>
       }
       meta={
         <>
@@ -713,6 +721,9 @@ export function MusicDetailPage() {
   )
 }
 
+const heroRequestClassName =
+  'h-11 rounded-xl border-0 bg-white/12 px-3.5 text-white backdrop-blur hover:bg-white/22 hover:text-white'
+
 export function BookDetailPage() {
   const location = useLocation()
   const { key } = useParams()
@@ -757,31 +768,38 @@ export function BookDetailPage() {
       badges={[book.firstPublishYear ? String(book.firstPublishYear) : null, ...book.languages].filter(isString)}
       statusInput={statusInput}
       actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-lg"
-                className="size-11 rounded-xl shadow-lg shadow-primary/25"
-                aria-label={t('searchDownloads')}
-                title={t('searchDownloads')}
-              />
-            }
-          >
-            <Search />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onClick={() => openBookReleaseSearch('ebook')}>
+        <>
+          <RequestButton
+            target={{ mediaKey: book.mediaKey, kind: 'book', title: book.title }}
+            variant="secondary"
+            className={heroRequestClassName}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-lg"
+                  className="size-11 rounded-xl shadow-lg shadow-primary/25"
+                  aria-label={t('searchDownloads')}
+                  title={t('searchDownloads')}
+                />
+              }
+            >
               <Search />
-              {t('ebook')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openBookReleaseSearch('audiobook')}>
-              <Search />
-              {t('audiobook')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={() => openBookReleaseSearch('ebook')}>
+                <Search />
+                {t('ebook')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openBookReleaseSearch('audiobook')}>
+                <Search />
+                {t('audiobook')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
       }
       meta={
         <>

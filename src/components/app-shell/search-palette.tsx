@@ -1,4 +1,5 @@
-import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem } from '@shared/types'
+import { buildTmdbMediaKey } from '@shared/media-key'
+import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem, RequestKind } from '@shared/types'
 import { Command as CommandPrimitive } from 'cmdk'
 import { History, Search } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
@@ -35,7 +36,20 @@ interface ResultRow {
   meta: string
   imageUrl: string | null
   square: boolean
+  item: PickedItem
   open: () => void
+}
+
+/** A catalog item chosen in the palette's pick mode. */
+export interface PickedItem {
+  mediaKey: string
+  kind: RequestKind
+  title: string
+}
+
+/** Turns the palette into a chooser: picking a result hands it over instead of opening it. */
+export interface SearchPalettePick {
+  onPick: (item: PickedItem) => void
 }
 
 export function shortcutLabel() {
@@ -43,7 +57,15 @@ export function shortcutLabel() {
 }
 
 /** The ⌘K palette: one search over film & TV, music and books, plus page jumps. */
-export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function SearchPalette({
+  open,
+  onOpenChange,
+  pick,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  pick?: SearchPalettePick | null
+}) {
   const { t } = useTranslation()
   return (
     <CommandDialog
@@ -53,12 +75,12 @@ export function SearchPalette({ open, onOpenChange }: { open: boolean; onOpenCha
       description={t('searchPaletteDescription')}
       className="top-[8vh] max-w-[calc(100%-1.5rem)] gap-0 rounded-[18px]! p-0 shadow-2xl sm:top-24 sm:max-w-[660px]"
     >
-      {open ? <SearchPaletteContent onClose={() => onOpenChange(false)} /> : null}
+      {open ? <SearchPaletteContent onClose={() => onOpenChange(false)} pick={pick ?? null} /> : null}
     </CommandDialog>
   )
 }
 
-function SearchPaletteContent({ onClose }: { onClose: () => void }) {
+function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: SearchPalettePick | null }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { isAdmin } = useAuth()
@@ -72,12 +94,17 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
   // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
   const results = useGlobalSearch(query, getTmdbLanguage(i18n.language))
-  const pages = visibleNavigationGroups(isAdmin).flatMap((group) => group.items)
+  const pages = pick ? [] : visibleNavigationGroups(isAdmin).flatMap((group) => group.items)
+  const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')
 
   function openAndRemember(open: () => void) {
     if (typed) setRecent(rememberRecentSearch(typed))
     onClose()
     open()
+  }
+
+  function chooseRow(row: ResultRow) {
+    openAndRemember(pick ? () => pick.onPick(row.item) : row.open)
   }
 
   function changeQuery(next: string) {
@@ -148,7 +175,7 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
           autoFocus
           value={value}
           onValueChange={changeQuery}
-          placeholder={t('searchPalettePlaceholder')}
+          placeholder={pick ? t('requestPickerPlaceholder') : t('searchPalettePlaceholder')}
           className="h-full min-w-0 flex-1 bg-transparent text-[17px] text-foreground outline-hidden placeholder:text-muted-foreground/80"
         />
         <Kbd className="hidden sm:inline-flex">esc</Kbd>
@@ -185,7 +212,12 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
               <CommandGroup>
                 <GroupHeading>{t('searchPages')}</GroupHeading>
                 {matchedPages.map((page) => (
-                  <PageItem key={page.to} page={page} onOpen={() => openAndRemember(() => navigate(page.to))} />
+                  <PageItem
+                    key={page.to}
+                    page={page}
+                    actionLabel={actionLabel}
+                    onOpen={() => openAndRemember(() => navigate(page.to))}
+                  />
                 ))}
               </CommandGroup>
             ) : null}
@@ -212,7 +244,9 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
                   {failed(group) ? (
                     <p className="px-2.5 py-2 text-muted-foreground text-sm">{t('searchGroupFailed')}</p>
                   ) : (
-                    items.map((row) => <ResultItem key={row.key} row={row} onOpen={() => openAndRemember(row.open)} />)
+                    items.map((row) => (
+                      <ResultItem key={row.key} row={row} actionLabel={actionLabel} onOpen={() => chooseRow(row)} />
+                    ))
                   )}
                 </CommandGroup>
               )
@@ -235,16 +269,24 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
                     onSelect={() => changeQuery(item)}
                     icon={<History />}
                     title={item}
+                    actionLabel={actionLabel}
                   />
                 ))}
               </CommandGroup>
             ) : null}
-            <CommandGroup>
-              <GroupHeading>{t('jumpTo')}</GroupHeading>
-              {pages.map((page) => (
-                <PageItem key={page.to} page={page} onOpen={() => openAndRemember(() => navigate(page.to))} />
-              ))}
-            </CommandGroup>
+            {pages.length ? (
+              <CommandGroup>
+                <GroupHeading>{t('jumpTo')}</GroupHeading>
+                {pages.map((page) => (
+                  <PageItem
+                    key={page.to}
+                    page={page}
+                    actionLabel={actionLabel}
+                    onOpen={() => openAndRemember(() => navigate(page.to))}
+                  />
+                ))}
+              </CommandGroup>
+            ) : null}
           </>
         )}
       </CommandList>
@@ -257,7 +299,7 @@ function SearchPaletteContent({ onClose }: { onClose: () => void }) {
         </span>
         <span className="flex items-center gap-1">
           <Kbd>↵</Kbd>
-          {t('searchHintOpen')}
+          {actionLabel}
         </span>
         <span className="flex items-center gap-1">
           <Kbd>tab</Kbd>
@@ -281,16 +323,25 @@ function GroupHeading({ children, action }: { children: ReactNode; action?: Reac
   )
 }
 
-function PageItem({ page, onOpen }: { page: NavigationItem; onOpen: () => void }) {
+function PageItem({ page, actionLabel, onOpen }: { page: NavigationItem; actionLabel: string; onOpen: () => void }) {
   const { t } = useTranslation()
   const Icon = page.icon
-  return <PaletteItem value={pageValue(page)} onSelect={onOpen} icon={<Icon />} title={t(page.labelKey)} />
+  return (
+    <PaletteItem
+      value={pageValue(page)}
+      onSelect={onOpen}
+      icon={<Icon />}
+      title={t(page.labelKey)}
+      actionLabel={actionLabel}
+    />
+  )
 }
 
-function ResultItem({ row, onOpen }: { row: ResultRow; onOpen: () => void }) {
+function ResultItem({ row, actionLabel, onOpen }: { row: ResultRow; actionLabel: string; onOpen: () => void }) {
   return (
     <PaletteItem
       value={row.key}
+      actionLabel={actionLabel}
       onSelect={onOpen}
       icon={
         <span
@@ -314,14 +365,15 @@ function PaletteItem({
   icon,
   title,
   meta,
+  actionLabel,
 }: {
   value: string
   onSelect: () => void
   icon: ReactNode
   title: string
   meta?: string
+  actionLabel: string
 }) {
-  const { t } = useTranslation()
   return (
     <CommandItem value={value} onSelect={onSelect} className="gap-3 rounded-[11px]! px-2.5 py-[7px]">
       {meta === undefined ? (
@@ -336,7 +388,7 @@ function PaletteItem({
         {meta ? <span className="block truncate text-muted-foreground text-xs">{meta}</span> : null}
       </span>
       <CommandShortcut className="tracking-normal opacity-0 group-data-selected/command-item:opacity-100">
-        ↵ {t('searchHintOpen')}
+        ↵ {actionLabel}
       </CommandShortcut>
     </CommandItem>
   )
@@ -353,6 +405,7 @@ function mediaRow(item: MediaSearchItem, t: Translate, navigate: Navigate): Resu
     meta: joinMeta(t(item.kind === 'movie' ? 'movie' : 'tv'), item.releaseYear),
     imageUrl: item.posterUrl,
     square: false,
+    item: { mediaKey: buildTmdbMediaKey(item.kind, item.id), kind: item.kind, title: item.title },
     open: () => navigate(path, { state: { media: item } }),
   }
 }
@@ -364,6 +417,7 @@ function musicRow(item: MusicAlbumSearchItem, t: Translate, navigate: Navigate):
     meta: joinMeta(t('music'), item.artist, item.releaseYear),
     imageUrl: item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl,
     square: true,
+    item: { mediaKey: item.mediaKey, kind: 'music', title: item.title },
     open: () => navigate(`/music/${encodeURIComponent(item.mediaKey)}`),
   }
 }
@@ -375,6 +429,7 @@ function bookRow(item: BookSearchItem, t: Translate, navigate: Navigate): Result
     meta: joinMeta(t('books'), item.authors[0], item.firstPublishYear ? String(item.firstPublishYear) : null),
     imageUrl: item.coverUrl,
     square: false,
+    item: { mediaKey: item.mediaKey, kind: 'book', title: item.title },
     open: () => navigate(`/books/${encodeURIComponent(item.mediaKey)}`),
   }
 }

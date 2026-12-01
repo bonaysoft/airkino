@@ -15,7 +15,8 @@ import { MediaSeasonDetailPage } from '@/routes/media-season-detail'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MediaWorkspace } from '@/routes/media-workspace'
 import { PersonCreditsPage } from '@/routes/person-credits'
-import { BookReleaseSearchPage, MediaReleaseSearchPage } from '@/routes/release-search'
+import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
+import { RequestsPage } from '@/routes/requests'
 import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
@@ -68,6 +69,10 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'music/:key',
             element: <MusicDetailPage />,
+          },
+          {
+            path: 'music/:key/releases',
+            element: <MusicReleaseSearchPage />,
           },
           {
             path: 'books',
@@ -138,6 +143,11 @@ export const appRoutes: RouteObject[] = [
             path: 'calendar',
             handle: pageHeaderRoute,
             element: <CalendarPage />,
+          },
+          {
+            path: 'requests',
+            handle: pageHeaderRoute,
+            element: <RequestsPage />,
           },
           {
             path: 'downloads',

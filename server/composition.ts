@@ -26,6 +26,7 @@ import {
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
+import { createRequestsRepo } from './adapters/repos/requests'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig } from './config'
@@ -67,6 +68,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaSubscriptionsRepo: createMediaSubscriptionsRepo(db),
     downloadRecordsRepo: createDownloadRecordsRepo(db),
     downloadsRepo: createDownloadsRepo(db),
+    requestsRepo: createRequestsRepo(db),
     downloadReconciliationQueue: {
       async enqueue(input, delaySeconds) {
         const message: DownloadReconciliationMessage = {

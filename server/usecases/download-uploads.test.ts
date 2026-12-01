@@ -87,7 +87,13 @@ async function createUploadDeps() {
     abortMultipartUpload: vi.fn(async () => undefined),
   }
 
+  const completedRequestDownloads: string[] = []
   const deps = {
+    requestsRepo: {
+      async completeForDownload(downloadId: string) {
+        completedRequestDownloads.push(downloadId)
+      },
+    },
     downloadsRepo: {
       async get(userId: string, id: string) {
         return userId === download.userId && id === download.id ? download : null
@@ -160,7 +166,7 @@ async function createUploadDeps() {
     storageGateways: { s3: storageGateway },
   } as unknown as Deps
 
-  return { deps, storageGateway, getDownload: () => download }
+  return { deps, storageGateway, getDownload: () => download, completedRequestDownloads }
 }
 
 describe('download upload usecases', () => {
@@ -173,7 +179,7 @@ describe('download upload usecases', () => {
   }
 
   it('enforces upload token scope and completes multipart upload lifecycle', async () => {
-    const { deps, getDownload } = await createUploadDeps()
+    const { deps, getDownload, completedRequestDownloads } = await createUploadDeps()
 
     await expect(
       createDownloadUpload(deps, SECRET, { ...claims, downloadId: 'other-dl' }, undefined, {
@@ -226,6 +232,7 @@ describe('download upload usecases', () => {
     expect(completed.session.status).toBe('completed')
     expect(getDownload().status).toBe('completed')
     expect(getDownload().resultObjectId).toBe('zme/download-1/movie.mkv')
+    expect(completedRequestDownloads).toEqual(['download-1'])
 
     const completedReplay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [
       { partNumber: 1, etag: '"e1"' },
@@ -264,7 +271,7 @@ describe('download upload usecases', () => {
   })
 
   it('completes upload and download immediately on provider instant upload (秒传)', async () => {
-    const { deps, storageGateway, getDownload } = await createUploadDeps()
+    const { deps, storageGateway, getDownload, completedRequestDownloads } = await createUploadDeps()
     storageGateway.createMultipartUpload.mockResolvedValueOnce({
       providerUploadId: '{"objectId":"obj_1","sessionId":null,"instant":true}',
       partCount: 1,
@@ -281,5 +288,6 @@ describe('download upload usecases', () => {
     expect(session.resultEtag).toBe('"instant-etag"')
     expect(session.parts).toEqual([])
     expect(getDownload().status).toBe('completed')
+    expect(completedRequestDownloads).toEqual(['download-1'])
   })
 })

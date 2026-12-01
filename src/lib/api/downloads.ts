@@ -46,11 +46,14 @@ export function createDownload(input: {
   resourceRef: string
   downloaderId: string
   storageId?: string
+  /** The approved request this download fulfils. */
+  requestId?: string
 }): Promise<unknown>
 export function createDownload(input: {
   resourceRef: string
   downloaderId?: string
   storageId?: string
+  requestId?: string
 }): Promise<unknown> {
   const init = jsonBody(input)
   if (input.downloaderId !== undefined) init.headers = { 'Idempotency-Key': crypto.randomUUID() }

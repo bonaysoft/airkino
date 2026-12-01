@@ -1,9 +1,11 @@
+import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSeasonSummary } from '@shared/types'
 import { CalendarDays, Star, Tv } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useOutletContext, useParams } from 'react-router'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { RequestButton } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -89,10 +91,22 @@ export function MediaSeasonDetailPage() {
           </Card>
 
           <div className="min-w-0 py-1 md:py-3">
-            <Badge variant="secondary" className="gap-2 bg-white/12 text-white/82 backdrop-blur">
-              <Tv className="size-3.5" />
-              {t('seasons')}
-            </Badge>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Badge variant="secondary" className="gap-2 bg-white/12 text-white/82 backdrop-blur">
+                <Tv className="size-3.5" />
+                {t('seasons')}
+              </Badge>
+              <RequestButton
+                target={{
+                  mediaKey: buildTmdbMediaKey('tv', seriesId),
+                  kind: 'tv',
+                  title: state?.seriesTitle ?? heading,
+                  seasonNumber: season.seasonNumber,
+                }}
+                variant="secondary"
+                className="h-11 rounded-xl border-0 bg-white/12 px-3.5 text-white backdrop-blur hover:bg-white/22 hover:text-white"
+              />
+            </div>
             <h1 className="mt-5 text-balance font-semibold text-3xl leading-tight sm:text-5xl">{heading}</h1>
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/72">
               {season.airDate ? (

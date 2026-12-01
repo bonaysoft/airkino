@@ -1,6 +1,7 @@
 import type { ReleaseMatchCriteria, ResourceDownloadSearchInput } from '@shared/indexer-search'
 import { uniqueStrings } from '@shared/indexer-search'
-import type { BookDetails, DownloadSearchTarget, MediaDetails } from '@shared/types'
+import { seasonSearchToken } from '@shared/release-season'
+import type { BookDetails, DownloadSearchTarget, MediaDetails, MusicAlbumDetails } from '@shared/types'
 import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
 
 export type ReleaseSearchContext =
@@ -38,10 +39,12 @@ export interface ResourceReleaseSearchInput extends ResourceDownloadSearchInput 
   narrator: string | null
 }
 
-export function getMediaReleaseSearchInput(media: MediaDetails): MediaReleaseSearchInput {
+/** `seasonNumber` narrows a series search to one season, e.g. when fulfilling a season request. */
+export function getMediaReleaseSearchInput(media: MediaDetails, seasonNumber?: number): MediaReleaseSearchInput {
   const title = media.originalTitle || media.title
   const aliases = uniqueStrings(media.aliases)
-  const query = [title, media.releaseYear].filter(Boolean).join(' ')
+  const season = media.kind === 'tv' && seasonNumber !== undefined ? seasonNumber : undefined
+  const query = [title, season === undefined ? media.releaseYear : seasonSearchToken(season)].filter(Boolean).join(' ')
   const tmdbId = Number(media.ids.tmdb)
   const tvdbId = Number(media.ids.tvdb)
   const imdbId = normalizeImdbId(media.ids.imdb)
@@ -61,12 +64,13 @@ export function getMediaReleaseSearchInput(media: MediaDetails): MediaReleaseSea
     tmdbId: hasTmdbId ? tmdbId : undefined,
     tvdbId: hasTvdbId ? tvdbId : undefined,
     imdbId,
+    ...(season === undefined ? {} : { seasonNumber: season }),
     label: query,
   }
 }
 
-export function getMediaReleaseSearchContext(media: MediaDetails): ReleaseSearchContext {
-  const search = getMediaReleaseSearchInput(media)
+export function getMediaReleaseSearchContext(media: MediaDetails, seasonNumber?: number): ReleaseSearchContext {
+  const search = getMediaReleaseSearchInput(media, seasonNumber)
   const context = {
     mode: 'media' as const,
     media,
@@ -121,6 +125,39 @@ export function getBookReleaseSearchContext(
   }
 }
 
+export function getMusicReleaseSearchInput(album: MusicAlbumDetails): ResourceReleaseSearchInput {
+  const artists = uniqueStrings([album.artist ?? '', ...album.artists.map((artist) => artist.name)].filter(Boolean))
+  const query = [artists[0], album.title].filter(Boolean).join(' ')
+
+  return {
+    target: 'music',
+    mediaKey: album.mediaKey,
+    query,
+    item: toMusicReleaseMedia(album),
+    title: album.title,
+    aliases: uniqueStrings(album.aliases.map((alias) => alias.name)),
+    creators: artists,
+    year: album.releaseYear,
+    formats: ['flac', 'mp3', 'lossless'],
+    narrator: null,
+  }
+}
+
+export function getMusicReleaseSearchContext(album: MusicAlbumDetails): ReleaseSearchContext {
+  const input = getMusicReleaseSearchInput(album)
+  const context = {
+    mode: 'resource' as const,
+    media: input.item,
+    displayQuery: input.query,
+    search: input,
+  }
+
+  return {
+    ...context,
+    fingerprint: getSearchFingerprint(context),
+  }
+}
+
 function getSearchFingerprint(context: Omit<ReleaseSearchContext, 'fingerprint'>) {
   return JSON.stringify({
     mode: context.mode,
@@ -148,6 +185,22 @@ function toBookReleaseMedia(book: BookDetails, target: 'ebook' | 'audiobook'): R
     rating: null,
     genres: book.languages,
     downloadCategory: `zme:${target}`,
+  }
+}
+
+function toMusicReleaseMedia(album: MusicAlbumDetails): ReleaseSearchMedia {
+  return {
+    id: 0,
+    kind: 'movie',
+    title: album.title,
+    originalTitle: album.title,
+    overview: album.artist ?? '',
+    posterUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
+    backdropUrl: null,
+    releaseYear: album.releaseYear,
+    rating: null,
+    genres: [],
+    downloadCategory: 'zme:music',
   }
 }
 

@@ -13,6 +13,7 @@ import { localDownloadSecret, prepareLocalDownload } from '@server/usecases/loca
 import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
 import { StaleWriteError } from '@server/usecases/ports'
+import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
 import {
   DownloadManagementUnsupportedError,
   DownloadNotTerminalError,
@@ -32,6 +33,7 @@ const createSchema = z
     resourceRef: z.string().trim().min(1).max(8_000),
     downloaderId: z.string().uuid().optional(),
     storageId: z.string().uuid().optional(),
+    requestId: z.string().uuid().optional(),
   })
   .strict()
 const listSchema = z.object({
@@ -77,6 +79,9 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     const parsed = createSchema.safeParse(await safeJson(c))
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     if (parsed.data.downloaderId === undefined) {
+      if (parsed.data.requestId) {
+        return problem(c, 422, 'validation-error', 'A request is fulfilled with a remote download')
+      }
       try {
         const source = await prepareLocalDownload(
           c.get('deps'),
@@ -96,7 +101,9 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     if (!key || key.length > 200)
       return problem(c, 400, 'idempotency-key-required', 'Idempotency-Key is required for remote downloads')
     try {
-      const item = await createDownload(c.get('deps'), c.env, c.get('principal').userId, key, {
+      const principal = c.get('principal')
+      const actor = { userId: principal.userId, isAdmin: principal.role === 'admin' }
+      const item = await createDownload(c.get('deps'), c.env, actor, key, {
         ...parsed.data,
         downloaderId: parsed.data.downloaderId,
       })
@@ -285,6 +292,11 @@ function resourceError(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof IdempotencyConflictError)
     return problem(c, 409, 'idempotency-conflict', 'Idempotency-Key was reused with different content')
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+  if (error instanceof RequestForbiddenError) return problem(c, 403, 'forbidden', 'Authorization denied', error.message)
+  if (error instanceof RequestSeasonMismatchError)
+    return problem(c, 409, 'request-season-mismatch', 'The release is not for the requested season', error.message)
+  if (error instanceof RequestStateConflictError)
+    return problem(c, 409, 'request-not-fulfillable', 'The request cannot be fulfilled', error.message)
   if (error instanceof StaleWriteError)
     return problem(c, 412, 'precondition-failed', 'The Download changed after it was read')
   if (error instanceof DownloadManagementUnsupportedError)

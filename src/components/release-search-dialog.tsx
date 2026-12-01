@@ -76,6 +76,8 @@ interface ReleaseSearchSurfaceProps {
   className?: string
   mobileFiltersOpen?: boolean
   onMobileFiltersOpenChange?: (open: boolean) => void
+  /** The approved request a download from this search fulfils. */
+  requestId?: string
 }
 
 export function ReleaseSearchSurface(props: ReleaseSearchSurfaceProps) {
@@ -152,6 +154,7 @@ function ReleaseSearchContent({
   className,
   mobileFiltersOpen,
   onMobileFiltersOpenChange,
+  requestId,
   layout,
 }: ReleaseSearchSurfaceProps & {
   layout: ReleaseRowLayout
@@ -266,6 +269,7 @@ function ReleaseSearchContent({
             downloaders={enabledDownloaders}
             storages={enabledStorages}
             loadingDownloaders={downloaders.isLoading}
+            requestId={requestId}
             layout="page"
           />
         </div>
@@ -306,6 +310,7 @@ function ReleaseSearchContent({
           downloaders={enabledDownloaders}
           storages={enabledStorages}
           loadingDownloaders={downloaders.isLoading}
+          requestId={requestId}
           layout="dialog"
         />
       </div>
@@ -859,6 +864,7 @@ function ReleasePanel({
   error,
   onRetry,
   filtered,
+  requestId,
   layout,
 }: {
   downloaders: DownloaderChoice[]
@@ -870,6 +876,7 @@ function ReleasePanel({
   error: ReleaseSearchError | null
   onRetry: () => void
   filtered: boolean
+  requestId?: string
   layout: ReleaseRowLayout
 }) {
   const { t } = useTranslation()
@@ -926,6 +933,7 @@ function ReleasePanel({
           downloaders={downloaders}
           storages={storages}
           loadingDownloaders={loadingDownloaders}
+          requestId={requestId}
           layout={layout}
         />
       ))}
@@ -1012,12 +1020,14 @@ function ReleaseRow({
   storages,
   item,
   loadingDownloaders,
+  requestId,
   layout,
 }: {
   downloaders: DownloaderChoice[]
   storages: StorageChoice[]
   item: TorrentFull
   loadingDownloaders: boolean
+  requestId?: string
   layout: ReleaseRowLayout
 }) {
   const { i18n, t } = useTranslation()
@@ -1046,8 +1056,9 @@ function ReleaseRow({
         downloaderId: downloader.id,
         resourceRef: candidate.resourceRef,
         ...(storageId ? { storageId } : {}),
+        ...(requestId ? { requestId } : {}),
       })
-      toast.success(t('downloadSubmitted'))
+      toast.success(t(requestId ? 'requestDownloadSubmitted' : 'downloadSubmitted'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
     } finally {
@@ -1140,10 +1151,12 @@ function ReleaseRow({
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuGroup>
               <DropdownMenuLabel>{t('chooseDownloadDestination')}</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => void handleLocalDownload()}>
-                <Download />
-                <span>{t('downloadToLocal')}</span>
-              </DropdownMenuItem>
+              {requestId ? null : (
+                <DropdownMenuItem onClick={() => void handleLocalDownload()}>
+                  <Download />
+                  <span>{t('downloadToLocal')}</span>
+                </DropdownMenuItem>
+              )}
               {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
               {downloaders.flatMap((downloader) => {
                 if (downloader.kind === 'zme_agent' && storages.length > 0) {

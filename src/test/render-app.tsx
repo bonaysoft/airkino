@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
-import { HttpResponse, http } from 'msw'
+import { HttpHandler, HttpResponse, http } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import '@/i18n'
 import type { SessionUser } from '@/lib/identity'
@@ -30,12 +31,24 @@ export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser
     http.get('/api/library/states', () => HttpResponse.json({ items: [] })),
     http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
   )
+  // The sidebar counts pending requests for administrators; a test may serve its own requests first.
+  const servesRequests = server
+    .listHandlers()
+    .some((handler) => handler instanceof HttpHandler && handler.info.path === '/api/requests')
+  if (!servesRequests) {
+    server.use(
+      http.get('/api/requests', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 1, totalItems: 0, totalPages: 0 } }),
+      ),
+    )
+  }
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <RouterProvider router={router} />
+        <Toaster />
       </TooltipProvider>
     </QueryClientProvider>,
   )

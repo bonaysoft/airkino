@@ -4,6 +4,7 @@ import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import { type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
+import { settleRequestForDownload } from './requests'
 import {
   IdempotencyConflictError,
   ResourceConflictError,
@@ -134,7 +135,7 @@ export async function createDownloadUpload(
   }
 
   if (isInstant) {
-    await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
+    const completed = await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
       status: 'completed',
       stage: 'uploading',
       downloadedBytes: Math.max(download.downloadedBytes, input.totalBytes),
@@ -147,6 +148,7 @@ export async function createDownloadUpload(
       resultTargetFolder: storage.bucket,
       completedAt: new Date(now).toISOString(),
     })
+    await settleRequestForDownload(deps, completed)
     return { session: toSession(record, []), replayed: false }
   }
 
@@ -230,7 +232,7 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
+  const completed = await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
     status: 'completed',
     stage: 'uploading',
     downloadedBytes: Math.max(download.downloadedBytes, upload.totalBytes),
@@ -243,6 +245,7 @@ export async function completeDownloadUpload(
     resultTargetFolder: storage.bucket,
     completedAt: new Date(now).toISOString(),
   })
+  await settleRequestForDownload(deps, completed)
 
   return { session: toSession(updatedUpload), created: true }
 }

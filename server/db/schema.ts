@@ -3,6 +3,7 @@ import {
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
   INDEXER_KINDS,
+  REQUEST_STATUSES,
   STORAGE_KINDS,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
@@ -626,7 +627,51 @@ export const downloadUploads = sqliteTable(
   ],
 )
 
+export const requests = sqliteTable(
+  'requests',
+  {
+    id: text('id').primaryKey(),
+    requestedByUserId: text('requested_by_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    mediaKey: text('media_key').notNull(),
+    seasonNumber: integer('season_number'),
+    status: text('status', { enum: REQUEST_STATUSES }).notNull(),
+    rejectionReason: text('rejection_reason'),
+    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
+    // Display-only snapshot of the requested item ({ title, year, imageUrl }), taken when it was requested.
+    displayJson: text('display_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('requests_status_check', sql`${table.status} IN ('pending', 'approved', 'completed', 'rejected')`),
+    // Enforces one open (pending or approved) request per user for a film, book or album.
+    uniqueIndex('requests_requester_item_open_idx')
+      .on(table.requestedByUserId, table.mediaKey)
+      .where(
+        sql`${table.seasonNumber} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+      ),
+    // Enforces one open (pending or approved) request per user for a season of a series.
+    uniqueIndex('requests_requester_season_open_idx')
+      .on(table.requestedByUserId, table.mediaKey, table.seasonNumber)
+      .where(
+        sql`${table.seasonNumber} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+      ),
+    // Serves requestsRepo.list for one requester, newest first.
+    index('requests_requester_created_live_idx')
+      .on(table.requestedByUserId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves requestsRepo.list across every requester, newest first.
+    index('requests_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+    // Serves requestsRepo.completeForDownload when the linked download completes.
+    index('requests_download_idx').on(table.downloadId),
+  ],
+)
+
 export type User = typeof user.$inferSelect
+export type RequestRow = typeof requests.$inferSelect
 export type StorageRow = typeof storages.$inferSelect
 export type NewStorageRow = typeof storages.$inferInsert
 export type DownloadUploadRow = typeof downloadUploads.$inferSelect

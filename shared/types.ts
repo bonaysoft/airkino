@@ -1125,3 +1125,32 @@ export interface CalendarRange {
 
 /** The longest range one calendar request may cover, in days. */
 export const CALENDAR_MAX_RANGE_DAYS = 62
+/** The lifecycle of a request: a user asks, an administrator approves or rejects, a linked download completes it. */
+export const REQUEST_STATUSES = ['pending', 'approved', 'completed', 'rejected'] as const
+export type RequestStatus = (typeof REQUEST_STATUSES)[number]
+
+/** What a user can request: a film, one season of a series, a book or an album. */
+export type RequestKind = LibraryKind
+
+export interface RequestDownload {
+  id: string
+  status: DownloadTaskStatus
+  downloadedBytes: number
+  totalBytes: number | null
+}
+
+export interface RequestSummary {
+  id: string
+  mediaKey: string
+  kind: RequestKind
+  seasonNumber: number | null
+  title: string
+  year: string | null
+  imageUrl: string | null
+  status: RequestStatus
+  rejectionReason: string | null
+  requester: { id: string; name: string }
+  download: RequestDownload | null
+  createdAt: string
+  updatedAt: string
+}

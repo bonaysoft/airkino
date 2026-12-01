@@ -23,7 +23,7 @@ describe('unified download management', () => {
       throw new DownloadSubmissionRejectedError('Rejected')
     }
     await expect(
-      createDownload(f.deps, testEnv(secret), 'user-1', 'rejected', {
+      createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'rejected', {
         downloaderId: 'downloader-1',
         resourceRef: issued.resourceRef,
       }),
@@ -38,7 +38,7 @@ describe('unified download management', () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
     const f = submissionFixture(true)
-    const first = await createDownload(f.deps, testEnv(secret), 'user-1', 'recover', {
+    const first = await createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'recover', {
       downloaderId: 'downloader-1',
       resourceRef: issued.resourceRef,
     })
@@ -85,9 +85,21 @@ describe('unified download management', () => {
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
     const f = submissionFixture(true)
     const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
-    const first = await createDownload(f.deps, testEnv(secret), 'user-1', 'same-request', input)
+    const first = await createDownload(
+      f.deps,
+      testEnv(secret),
+      { userId: 'user-1', isAdmin: false },
+      'same-request',
+      input,
+    )
     expect(first.status).toBe('submissionUnknown')
-    const recovered = await createDownload(f.deps, testEnv(secret), 'user-1', 'same-request', input)
+    const recovered = await createDownload(
+      f.deps,
+      testEnv(secret),
+      { userId: 'user-1', isAdmin: false },
+      'same-request',
+      input,
+    )
     expect(recovered).toMatchObject({ id: first.id, status: 'submitted', externalTaskId: 'remote-task-1', error: null })
     expect(f.keys).toEqual([first.id, first.id])
     expect(f.creations()).toBe(1)
@@ -98,11 +110,18 @@ describe('unified download management', () => {
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
     const f = submissionFixture(false)
     const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
-    const first = await createDownload(f.deps, testEnv(secret), 'user-1', 'same-request', input)
-    expect(first.status).toBe('submissionUnknown')
-    expect((await createDownload(f.deps, testEnv(secret), 'user-1', 'same-request', input)).status).toBe(
-      'submissionUnknown',
+    const first = await createDownload(
+      f.deps,
+      testEnv(secret),
+      { userId: 'user-1', isAdmin: false },
+      'same-request',
+      input,
     )
+    expect(first.status).toBe('submissionUnknown')
+    expect(
+      (await createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'same-request', input))
+        .status,
+    ).toBe('submissionUnknown')
     expect(f.keys).toEqual([first.id])
   })
 
@@ -142,13 +161,64 @@ describe('unified download management', () => {
       },
     } as never as Deps
 
-    const created = await createDownload(deps, testEnv(secret), 'user-1', 'request-1', {
+    const created = await createDownload(deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'request-1', {
       downloaderId: downloader.id,
       resourceRef: issued.resourceRef,
     })
 
     expect(submissions).toEqual([expect.objectContaining({ tags: ['tmdbId=550', 'imdbId=137523'] })])
     expect(created.spec.tags).toEqual(['tmdbId=550', 'imdbId=137523'])
+  })
+
+  it('links a download started from an approved request to that request [spec: requests/fulfil]', async () => {
+    const secret = 'download-test-resource-reference-secret'
+    const issued = await issueTorrentResourceRef(secret, 'admin-1', 'tmdb:movie:550', torrent())
+    const attached: Array<[string, string]> = []
+    const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550', seasonNumber: null }
+    const deps = {
+      requestsRepo: {
+        get: async (id: string) => (id === request.id ? request : null),
+        attachDownload: async (id: string, downloadId: string) => {
+          attached.push([id, downloadId])
+          return true
+        },
+      },
+      downloadsRepo: {
+        findByIdempotency: async () => null,
+        create: async () => true,
+        update: async (_userId: string, _id: string, _revision: string, patch: Partial<DownloadRecord>) =>
+          ({ ...patch }) as DownloadRecord,
+      },
+      downloadersRepo: {
+        getEnabled: async () => ({ id: 'downloader-1', kind: 'zpan', config: { options: {} } }),
+      },
+      downloaderGateways: {
+        zpan: { supportedSourceTypes: ['magnet'], submit: async () => ({ externalTaskId: 'zpan-task-1' }) },
+      },
+    } as never as Deps
+    const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef, requestId: request.id }
+
+    await expect(
+      createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: false }, 'request-download', input),
+    ).rejects.toThrow('Only an administrator')
+    const created = await createDownload(
+      deps,
+      testEnv(secret),
+      { userId: 'admin-1', isAdmin: true },
+      'request-download',
+      input,
+    )
+    expect(created.status).toBe('submitted')
+    expect(attached).toHaveLength(1)
+    expect(attached[0]?.[0]).toBe('request-1')
+
+    await expect(
+      createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: true }, 'music-request', {
+        downloaderId: 'downloader-1',
+        resourceRef: 'music-track:musicbrainz:recording:b1392450-e666-3926-a536-22c65f834433',
+        requestId: request.id,
+      }),
+    ).rejects.toThrow('fulfilled with a release download')
   })
 
   it('pauses a ZPan task without a caller-supplied revision', async () => {
@@ -187,6 +257,24 @@ describe('unified download management', () => {
     await expect(
       suspendDownload(managedDeps(current, {}, undefined, 'aria2'), current.userId, current.id),
     ).rejects.toBeInstanceOf(DownloadManagementUnsupportedError)
+  })
+
+  it('completes the fulfilled request when reconciliation sees the download complete [spec: requests/fulfil]', async () => {
+    const current = download()
+    const completeForDownload = vi.fn(async () => undefined)
+    const deps = {
+      ...managedDeps(current, { get: async () => snapshot('completed') }),
+      requestsRepo: { completeForDownload },
+    } as never as Deps
+
+    await expect(
+      processDownloadReconciliation(deps, {
+        type: 'download_reconciliation',
+        userId: current.userId,
+        downloadId: current.id,
+      }),
+    ).resolves.toBeNull()
+    expect(completeForDownload).toHaveBeenCalledWith(current.id, expect.any(Number))
   })
 
   it('marks an active download failed when reconciliation confirms the downstream task is gone', async () => {
@@ -315,7 +403,7 @@ function download(): DownloadRecord {
   }
 }
 
-function snapshot(status: 'paused') {
+function snapshot(status: 'paused' | 'completed') {
   return {
     id: 'zpan-task-1',
     downloaderId: 'downloader-1',
@@ -424,7 +512,7 @@ describe('zme_agent download dispatch and cancellation', () => {
       downloaderHub: { assignTask, cancelTask },
     } as never as Deps
 
-    const created = await createDownload(deps, testEnv(secret), 'user-1', 'idem-agent-1', {
+    const created = await createDownload(deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'idem-agent-1', {
       resourceRef,
       downloaderId: agentDownloader.id,
       storageId: 'storage-1',
@@ -443,7 +531,7 @@ describe('zme_agent download dispatch and cancellation', () => {
       storagesRepo: { getEnabled: async () => null, getDefault: async () => null },
     } as never as Deps
     await expect(
-      createDownload(noStorageDeps, testEnv(secret), 'user-1', 'idem-agent-2', {
+      createDownload(noStorageDeps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'idem-agent-2', {
         resourceRef,
         downloaderId: agentDownloader.id,
       }),
@@ -452,10 +540,16 @@ describe('zme_agent download dispatch and cancellation', () => {
     // Missing downloaderHub marks submissionUnknown
     const noHubDeps = { ...deps, downloaderHub: undefined } as never as Deps
     stored = null
-    const unknownHub = await createDownload(noHubDeps, testEnv(secret), 'user-1', 'idem-agent-3', {
-      resourceRef,
-      downloaderId: agentDownloader.id,
-    })
+    const unknownHub = await createDownload(
+      noHubDeps,
+      testEnv(secret),
+      { userId: 'user-1', isAdmin: false },
+      'idem-agent-3',
+      {
+        resourceRef,
+        downloaderId: agentDownloader.id,
+      },
+    )
     expect(unknownHub.status).toBe('submissionUnknown')
 
     // Non-agent downloader with explicit unknown storageId throws not found
@@ -465,7 +559,7 @@ describe('zme_agent download dispatch and cancellation', () => {
       downloadersRepo: { get: async () => zpanDownloader, getEnabled: async () => zpanDownloader },
     } as never as Deps
     await expect(
-      createDownload(zpanDeps, testEnv(secret), 'user-1', 'idem-agent-4', {
+      createDownload(zpanDeps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'idem-agent-4', {
         resourceRef,
         downloaderId: zpanDownloader.id,
         storageId: 'missing-storage',
