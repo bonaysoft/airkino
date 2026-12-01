@@ -1,8 +1,10 @@
-import { env } from 'cloudflare:test'
+import { applyD1Migrations, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { hashSecret } from '@server/usecases/identity'
 import { BUILTIN_KNABEN_INDEXER_ID, DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const KNABEN_OPT_IN_MIGRATION = '20261201051910_keep_builtin_knaben_on_existing_instances.sql'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -42,10 +44,11 @@ async function setupAdmin(): Promise<string> {
 }
 
 describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
-  it('auto-enables built-in Knaben without Prowlarr, toggles independently, and degrades gracefully [spec: admin/builtin-knaben-indexer]', async () => {
+  it('starts with no enabled indexer and serves searches through Knaben once an administrator enables it [spec: admin/builtin-knaben-opt-in]', async () => {
     const cookie = await setupAdmin()
+    const customEndpoint = 'https://knaben.mirror.test/v1'
 
-    // 1. No Prowlarr configured: built-in Knaben is listed and enabled by default.
+    // 1. A new instance lists the built-in Knaben adapter, disabled.
     const listed = await request('/api/indexers', { cookie })
     expect(listed.status).toBe(200)
     const { items } = (await listed.json()) as {
@@ -56,55 +59,63 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         id: BUILTIN_KNABEN_INDEXER_ID,
         kind: 'knaben',
         endpoint: DEFAULT_KNABEN_ENDPOINT,
-        enabled: true,
+        enabled: false,
         builtIn: true,
       }),
     ])
 
-    // 2. Torrent search works immediately via Knaben without Prowlarr.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL) => {
-        expect(input.toString()).toBe(DEFAULT_KNABEN_ENDPOINT)
-        return Response.json({
-          hits: [
-            {
-              id: 'knaben-hit-1',
-              title: 'Dune.Part.Two.2024.1080p.WEB-DL',
-              hash: 'abcdef1234567890abcdef1234567890abcdef12',
-              bytes: 8_500_000_000,
-              seeders: 88,
-              peers: 12,
-              tracker: '1337x',
-            },
-          ],
-        })
-      }),
-    )
-    const defaultSearch = await request('/api/torrents?q=Dune+Part+Two&view=full', { cookie })
-    expect(defaultSearch.status).toBe(200)
-    expect(await defaultSearch.json()).toMatchObject({
-      items: [expect.objectContaining({ title: 'Dune.Part.Two.2024.1080p.WEB-DL', indexer: 'Knaben (1337x)' })],
-    })
+    // 2. Searching reaches no upstream and reports that no indexer is enabled.
+    const untouched = vi.fn(async () => Response.json({ hits: [] }))
+    vi.stubGlobal('fetch', untouched)
+    const notConfigured = await request('/api/torrents?q=Dune+Part+Two', { cookie })
+    expect(notConfigured.status).toBe(503)
+    expect(await notConfigured.json()).toMatchObject({ code: 'INDEXER_NOT_CONFIGURED' })
+    expect(untouched).not.toHaveBeenCalled()
 
-    // 3. Built-in Knaben cannot be deleted.
-    const deleteAttempt = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, { method: 'DELETE', cookie })
-    expect(deleteAttempt.status).toBe(409)
-
-    // 4. Disabling Knaben stops searches when no Prowlarr is configured.
-    const disabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
+    // 3. The administrator enables Knaben and points it at a custom base URL.
+    const enabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
       method: 'PATCH',
       cookie,
       headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: false }),
+      body: JSON.stringify({ enabled: true, endpoint: customEndpoint }),
     })
-    expect(disabled.status).toBe(200)
-    expect(await disabled.json()).toMatchObject({ id: BUILTIN_KNABEN_INDEXER_ID, enabled: false })
+    expect(enabled.status).toBe(200)
+    expect(await enabled.json()).toMatchObject({
+      id: BUILTIN_KNABEN_INDEXER_ID,
+      enabled: true,
+      endpoint: customEndpoint,
+    })
 
-    const noIndexersSearch = await request('/api/torrents?q=Dune+Part+Two', { cookie })
-    expect(noIndexersSearch.status).toBe(503)
+    // 4. Searches are now served by Knaben at that address.
+    const knabenFetch = vi.fn(async (input: string | URL) => {
+      expect(input.toString()).toBe(customEndpoint)
+      return Response.json({
+        hits: [
+          {
+            id: 'knaben-hit-1',
+            title: 'Dune.Part.Two.2024.1080p.WEB-DL',
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            bytes: 8_500_000_000,
+            seeders: 88,
+            peers: 12,
+            tracker: '1337x',
+          },
+        ],
+      })
+    })
+    vi.stubGlobal('fetch', knabenFetch)
+    const knabenSearch = await request('/api/torrents?q=Dune+Part+Two&view=full', { cookie })
+    expect(knabenSearch.status).toBe(200)
+    expect(await knabenSearch.json()).toMatchObject({
+      items: [expect.objectContaining({ title: 'Dune.Part.Two.2024.1080p.WEB-DL', indexer: 'Knaben (1337x)' })],
+    })
+    expect(knabenFetch).toHaveBeenCalledTimes(1)
 
-    // 5. Configuring Prowlarr works cleanly while Knaben remains disabled.
+    // 5. Built-in Knaben cannot be deleted, only disabled.
+    const deleteAttempt = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, { method: 'DELETE', cookie })
+    expect(deleteAttempt.status).toBe(409)
+
+    // 6. Alongside Prowlarr, a rate-limited Knaben degrades gracefully without blocking Prowlarr.
     const createdProwlarr = await request('/api/indexers', {
       method: 'POST',
       cookie,
@@ -119,43 +130,11 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     })
     expect(createdProwlarr.status).toBe(201)
 
-    const prowlarrOnlyFetch = vi.fn(async (input: string | URL) => {
-      expect(input.toString()).toContain('https://prowlarr.test/api/v1/search')
-      return Response.json([
-        {
-          guid: 'prowlarr-hit-1',
-          title: 'Dune.2021.2160p.REMUX',
-          magnetUrl: 'magnet:?xt=urn:btih:1111111111111111111111111111111111111111',
-          indexer: 'PrivateTracker',
-          seeders: 42,
-        },
-      ])
-    })
-    vi.stubGlobal('fetch', prowlarrOnlyFetch)
-    const prowlarrSearch = await request('/api/torrents?q=Dune+2021&view=full', { cookie })
-    expect(prowlarrSearch.status).toBe(200)
-    expect(await prowlarrSearch.json()).toMatchObject({
-      items: [expect.objectContaining({ title: 'Dune.2021.2160p.REMUX', indexer: 'PrivateTracker' })],
-    })
-    expect(prowlarrOnlyFetch).toHaveBeenCalledTimes(1)
-
-    // 6. Re-enabling Knaben: when Knaben is rate-limited (429), it degrades gracefully without blocking Prowlarr.
-    const reenabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
-      method: 'PATCH',
-      cookie,
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: true }),
-    })
-    expect(reenabled.status).toBe(200)
-    expect(await reenabled.json()).toMatchObject({ id: BUILTIN_KNABEN_INDEXER_ID, enabled: true })
-
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL) => {
-        if (input.toString() === DEFAULT_KNABEN_ENDPOINT) {
-          return new Response(null, { status: 429 })
-        }
+        if (input.toString() === customEndpoint) return new Response(null, { status: 429 })
         return Response.json([
           {
             guid: 'prowlarr-hit-2',
@@ -180,6 +159,54 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
       degraded: true,
     })
     warn.mockRestore()
+
+    // 7. Disabling Knaben leaves Prowlarr serving searches on its own.
+    const disabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: JSON.stringify({ enabled: false }),
+    })
+    expect(disabled.status).toBe(200)
+    expect(await disabled.json()).toMatchObject({ id: BUILTIN_KNABEN_INDEXER_ID, enabled: false })
+    const prowlarrOnlyFetch = vi.fn(async (input: string | URL) => {
+      expect(input.toString()).toContain('https://prowlarr.test/api/v1/search')
+      return Response.json([])
+    })
+    vi.stubGlobal('fetch', prowlarrOnlyFetch)
+    expect((await request('/api/torrents?q=Dune+2021', { cookie })).status).toBe(200)
+    expect(prowlarrOnlyFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Knaben searching on an instance that already had users before the opt-in migration [spec: admin/builtin-knaben-opt-in]', async () => {
+    const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
+    const migrations = env.TEST_MIGRATIONS
+    const optIn = migrations.findIndex((migration) => migration.name === KNABEN_OPT_IN_MIGRATION)
+    expect(optIn).toBeGreaterThan(0)
+    await applyD1Migrations(db, migrations.slice(0, optIn))
+    await db
+      .prepare(
+        `INSERT INTO users (id, name, role, disabled, issuer, subject, created_at, updated_at) VALUES ('existing-admin', 'Admin', 'admin', 0, 'https://issuer.test', 'existing-admin', 1, 1)`,
+      )
+      .run()
+
+    await applyD1Migrations(db, migrations.slice(optIn))
+
+    const row = await db
+      .prepare('SELECT kind, endpoint, enabled FROM indexers WHERE id = ?')
+      .bind(BUILTIN_KNABEN_INDEXER_ID)
+      .first()
+    expect(row).toEqual({ kind: 'knaben', endpoint: DEFAULT_KNABEN_ENDPOINT, enabled: 1 })
+
+    // A row the administrator already configured is left exactly as it was.
+    await db
+      .prepare(`UPDATE indexers SET enabled = 0, endpoint = 'https://knaben.mirror.test/v1' WHERE id = ?`)
+      .bind(BUILTIN_KNABEN_INDEXER_ID)
+      .run()
+    await db.batch(migrations[optIn].queries.map((query) => db.prepare(query)))
+    expect(
+      await db.prepare('SELECT endpoint, enabled FROM indexers WHERE id = ?').bind(BUILTIN_KNABEN_INDEXER_ID).first(),
+    ).toEqual({ endpoint: 'https://knaben.mirror.test/v1', enabled: 0 })
   })
 
   it('exposes TMDB managed/custom dual mode via /api/config and connects custom mode directly to TMDB [spec: admin/tmdb-dual-mode]', async () => {

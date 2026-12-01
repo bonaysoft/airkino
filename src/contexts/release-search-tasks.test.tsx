@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReleaseSearchTasksProvider, useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import '@/i18n'
+import { ApiError } from '@/lib/api'
 import { searchMediaReleasesInSteps } from '@/lib/release-search'
 import type { ReleaseSearchTaskRequest } from '@/lib/release-search-context'
 
@@ -78,6 +79,20 @@ describe('release search tasks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start search' }))
 
     expect(toastMocks.info.mock.calls[0]?.[1]).toMatchObject({ toasterId: 'release-search' })
+  })
+
+  it('points to the indexers settings when no indexer is enabled [spec: admin/builtin-knaben-opt-in]', async () => {
+    mockedSearchMediaReleases.mockRejectedValue(
+      new ApiError('No enabled indexers are configured.', 503, 'INDEXER_NOT_CONFIGURED'),
+    )
+
+    renderTaskHarness()
+    fireEvent.click(screen.getByRole('button', { name: 'Start search' }))
+
+    await waitFor(() => expect(toastMocks.error).toHaveBeenCalled())
+    expect(toastMocks.error.mock.calls[0]?.[1]).toMatchObject({
+      description: expect.stringContaining('System > Indexers'),
+    })
   })
 
   it('warns before reloading only while a search is running', async () => {

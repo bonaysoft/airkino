@@ -457,8 +457,8 @@ const resources = {
       indexerSearchFailed: '索引器搜索失败。',
       indexerSearchFailedTitle: '索引器搜索失败',
       indexerSearchFailedDescription: '搜索请求没有成功完成，请稍后重试。',
-      indexerNotConfiguredTitle: '索引器未配置',
-      indexerNotConfiguredDescription: '请先添加你自己的 Prowlarr 索引器，然后重新搜索。',
+      indexerNotConfiguredTitle: '没有启用搜种站',
+      indexerNotConfiguredDescription: '请管理员到 系统 > 索引器 启用内置 Knaben 或添加 Prowlarr，然后重新搜索。',
       indexerConnectionFailedTitle: '无法连接索引器',
       indexerConnectionFailedDescription:
         'Airkino 无法访问已配置的索引器服务。请检查 Prowlarr 地址、API Key、网络或 Cloudflare Tunnel。',
@@ -1248,8 +1248,9 @@ const resources = {
       indexerSearchFailed: 'Indexer search failed.',
       indexerSearchFailedTitle: 'Indexer search failed',
       indexerSearchFailedDescription: 'The search request did not complete. Try again later.',
-      indexerNotConfiguredTitle: 'Indexer is not configured',
-      indexerNotConfiguredDescription: 'Add your own Prowlarr indexer, then run the search again.',
+      indexerNotConfiguredTitle: 'No indexer is enabled',
+      indexerNotConfiguredDescription:
+        'Ask an administrator to enable the built-in Knaben or add Prowlarr in System > Indexers, then search again.',
       indexerConnectionFailedTitle: 'Unable to reach indexer',
       indexerConnectionFailedDescription:
         'Airkino could not reach the configured indexer service. Check the Prowlarr URL, API key, network, or Cloudflare Tunnel.',

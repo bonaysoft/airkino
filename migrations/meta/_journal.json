@@ -253,6 +253,13 @@
       "when": 1796102002019,
       "tag": "20261201051322_remove_external_downloaders",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796102350827,
+      "tag": "20261201051910_keep_builtin_knaben_on_existing_instances",
+      "breakpoints": true
     }
   ]
 }

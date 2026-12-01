@@ -310,12 +310,19 @@ describe('admin-managed connectors', () => {
 
   it('hides admin routes from non-admin users [spec: auth/admin-only]', async () => {
     const cookie = await setupAdmin()
+    const enabledKnaben = await request('/api/indexers/builtin-knaben', {
+      method: 'PATCH',
+      cookie,
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(enabledKnaben.status).toBe(200)
     // Demote the signed-in user; the session stays valid but loses the role.
     await env.DB.prepare("UPDATE users SET role = 'user'").run()
 
     expect((await request('/api/media-sources', { cookie })).status).toBe(403)
     expect((await request('/api/indexers', { cookie })).status).toBe(403)
-    // Indexer search stays available to regular users via built-in Knaben.
+    // Indexer search stays available to regular users via the enabled built-in Knaben.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Response.json({ hits: [] })),

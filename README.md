@@ -16,11 +16,11 @@
 
 ## What is Airkino?
 
-Airkino is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **Airkino Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
+Airkino is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer once an administrator enables it (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **Airkino Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
 
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Media bytes never transit Workers.
 
-- **Out-of-the-box torrent search**: built-in Knaben search is enabled by default with graceful degradation; add Prowlarr alongside it whenever you need private or custom trackers.
+- **Opt-in torrent search**: no indexer is enabled on a new instance; an administrator can turn on the built-in Knaben adapter (with a custom base URL) and degrade gracefully on upstream failures, or add Prowlarr for private or custom trackers.
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go + embedded `aria2c` worker over outbound WebSocket with zero inbound ports, organizes media into Emby/Plex-compatible names, and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants.
 - **Private and admin-managed**: identity comes exclusively from your external OIDC provider (no local passwords or self-registration), storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
 
@@ -72,7 +72,7 @@ Airkino serves its public Scalar API reference at [http://localhost:7171/api/doc
 Sign in through your external OIDC provider (initial administrator access is granted solely by `OIDC_ADMIN_SUBJECTS`). Then open the Admin pages:
 
 1. **Media sources**: keep `managed` mode when `AIRKINO_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
-2. **Indexers**: built-in **Knaben** is enabled by default; optionally add Prowlarr for additional trackers.
+2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
 4. **Downloaders**: add an **Airkino Agent**; saving it issues its token. Start the container on your NAS or server (no inbound ports required):
 
