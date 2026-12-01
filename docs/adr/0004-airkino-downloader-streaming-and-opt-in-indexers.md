@@ -1,0 +1,27 @@
+# ADR 0004: One Airkino downloader, R2 stream buffering, and opt-in indexers
+
+- Status: accepted
+- Date: 2026-12-01
+- Supersedes: in ADR 0002, "Media bytes never traverse Cloudflare Workers" and the always-on, undeletable built-in Knaben indexer; in ADR 0003, the external downloader kinds
+
+## Context
+
+ZME became Airkino. The product's main path is now: discover a title, find a release, download it, stream it while it downloads, archive the finished file to the operator's own storage, index it, and play it from Jellyfin clients (built-in `/jellyfin`) and Stremio (built-in addon). External downloaders such as qBittorrent, Transmission, aria2 and ZPan's offline download leave files on a machine Airkino cannot see. They cannot archive, index, or stream, so they do not fit that path.
+
+Streaming while downloading needs a player's HTTP `Range` requests to be answered before the whole file exists. That needs a buffer the Worker can read with low latency and no egress cost. The pieces the player waits for also have to be fetched first.
+
+The tool must not steer users to any third-party torrent site by default.
+
+## Decision
+
+1. **One downloader kind, `airkino_agent`.** The agent always dials out over WebSocket to `DownloaderHub` with a token issued when an administrator creates the downloader. A downloader we host in the future is the same kind, run by us. The external kinds and their stored downloaders and downloads were removed by migration.
+2. **The agent's engine is `anacrolix/torrent` for BitTorrent plus a resumable HTTP engine.** `aria2c` is gone. The engine can raise piece priority for a file byte range, which streaming uses. Seeding is the agent operator's choice (`AIRKINO_SEED_RATIO`, `AIRKINO_SEED_TIME`) and is off by default.
+3. **Streaming goes through the Worker, from a fixed R2 buffer.** The Worker binds one R2 bucket (`STREAM_BUFFER`). The agent writes verified pieces there, `DownloaderHub` relays which pieces a waiting player needs, and the Worker answers `Range` requests from R2. A task's pieces are deleted as soon as it is archived, canceled or fails. A one-day lifecycle rule catches orphans. Once a file is archived, playback is a 302 to a short-lived direct link from the target storage, so long-term playback still does not pass through the Worker.
+4. **Archived media is indexed instance-wide** (`media_files`) with TMDB ID, IMDb ID, season, episode, storage and object key, so Jellyfin and Stremio can serve it without scanning or scraping.
+5. **Indexers are opt-in.** On a new instance the built-in Knaben indexer exists but is disabled. An administrator enables it, and can change its address, under System > Indexers. Instances that already had users keep Knaben as they had it.
+
+## Consequences
+
+- Only bytes of files still downloading cross the Worker, and only while someone is watching them. Archived playback stays direct-to-storage.
+- Operators who relied on qBittorrent, Transmission, aria2 or ZPan as downloaders must run the Airkino agent instead. The historical downloads made through them were deleted. The production data from before that migration is kept as a backup outside the repository.
+- A fresh instance cannot search until an administrator enables an indexer.

@@ -1,6 +1,6 @@
 # ADR 0003: Storages and downloaders are instance-wide and administrator-managed
 
-- Status: accepted
+- Status: accepted; the external downloader kinds it covers were removed by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md)
 - Date: 2026-12-01
 - Supersedes: the per-user ownership of storages and downloaders introduced with ADR 0002
 

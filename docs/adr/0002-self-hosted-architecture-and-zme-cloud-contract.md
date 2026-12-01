@@ -2,7 +2,7 @@
 
 > The project was renamed from ZME to Airkino after this decision was recorded; the text below keeps the original name.
 
-- Status: accepted
+- Status: partly superseded by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md) (media bytes through the Worker for streaming; opt-in Knaben)
 - Date: 2026-11-30
 - Decision owners: ZME maintainers
 - Release impact: additive self-hosted execution baseline and forward protocol contract for the separate `zme-cloud` repository

@@ -29,10 +29,11 @@ Feature: Admin connectors
     And exactly one storage is the default, the earliest of the former defaults
 
   @admin/builtin-knaben-opt-in @api
-  Scenario: 内置 Knaben 需要管理员手动开启
-    Given 一个新安装的实例
-    When 管理员搜索资源
-    Then 没有启用任何搜种站，提示去 Settings > Indexers 添加；管理员启用 Knaben 并可修改其地址后，搜索由 Knaben 提供，上游失败或限流时优雅降级
+  Scenario: The built-in Knaben indexer is off until an administrator turns it on
+    Given a freshly installed instance
+    When an administrator searches for releases
+    Then no indexer is enabled and they are pointed to System > Indexers to add one
+    And after they enable Knaben, optionally changing its address, searches are served by Knaben and degrade gracefully when the upstream fails or rate-limits
 
   @admin/tmdb-dual-mode @api
   Scenario: TMDB media source supports managed and custom API key modes with runtime config

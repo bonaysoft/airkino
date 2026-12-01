@@ -9,6 +9,6 @@
 
 Types: cf-workers, docker-service
 Stage: live
-Facts: production https://zme.tftt.cc; Worker `zme` deployed by Cloudflare Workers Builds on merge to main; D1 database `zme` (be751858-3f8f-4783-aee6-db2cfe33fb31); identity provider Realmroot (https://id.realmroot.dev); D1 migrations are not applied by the deployment, run `pnpm db:migrate:remote` after merging a change that adds one
+Facts: production https://airkino.tftt.cc (https://zme.tftt.cc still attached to the same Worker); Worker `airkino` (renamed in place from `zme`, id 85d97612e7c04d89be021cb9598f5a1e, keeps its secrets); Cloudflare Workers Builds is connected but has not triggered since the repository moved to bonaysoft (last build 2026-12-01T03:58Z), so deploy with `wrangler deploy` from main until it is reconnected; D1 database `airkino` (221ab573-6376-4dbb-aa01-cc137be9c153), the old `zme` D1 is kept as a frozen copy; R2 bucket `airkino-stream-buffer` with a 1-day expiry rule; identity provider Realmroot (https://id.realmroot.dev); D1 migrations are not applied by the deployment, run `pnpm db:migrate:remote` after merging a change that adds one
 Preview: Workers Builds uploads a preview version per PR, but it cannot sign in (OIDC callback is fixed to the production origin and there is no preview D1), so acceptance runs on the local e2e stack; tracked in issue #35
 Exceptions: none
