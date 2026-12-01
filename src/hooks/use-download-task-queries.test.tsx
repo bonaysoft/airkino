@@ -68,7 +68,7 @@ function task(status: DownloadSummary['status']): DownloadSummary {
     pollingRequired: !['completed', 'failed', 'canceled'].includes(status),
     downloaderId: 'zpan-1',
     downloaderName: 'ZPan',
-    downloaderKind: 'zpan',
+    downloaderKind: 'airkino_agent',
     sourceType: 'magnet',
     name: 'Example',
     targetFolder: '/media',

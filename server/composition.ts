@@ -1,6 +1,6 @@
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
-import { downloaderGateways, downloadTaskGateways } from './adapters/gateways/downloaders'
+import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
@@ -100,7 +100,6 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaSourcesRepo: createMediaSourcesRepo(db),
     tmdbManagedBaseUrl: config.tmdbManagedBaseUrl,
     downloaderGateways,
-    downloadTaskGateways,
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
     bookProvider: openLibraryBookProvider,

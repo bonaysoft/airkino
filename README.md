@@ -37,7 +37,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 - **Node.js ≥ 24** and **pnpm 10**
 - An external **OIDC provider** (Authorization Code + PKCE S256)
 - A **TMDB API key** for `custom` mode (or a managed proxy URL via `AIRKINO_CLOUD_TMDB_BASE_URL`)
-- **Docker** if you want to run the self-hosted [`downloader/`](downloader/README.md) agent (or an existing qBittorrent / Transmission / Aria2 / ZPan client)
+- **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airkino downloader
 
 ### 1. Run Airkino locally
 
@@ -74,7 +74,7 @@ Sign in through your external OIDC provider (initial administrator access is gra
 1. **Media sources**: keep `managed` mode when `AIRKINO_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
 2. **Indexers**: built-in **Knaben** is enabled by default; optionally add Prowlarr for additional trackers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
-4. **Downloaders**: add a **Airkino Agent**, click **Issue token**, and start the container on your NAS or server (no inbound ports required):
+4. **Downloaders**: add an **Airkino Agent**; saving it issues its token. Start the container on your NAS or server (no inbound ports required):
 
 ```bash
 docker run -d \
@@ -117,7 +117,7 @@ OIDC client setup, environment rules, and upgrade procedures are documented in [
 | Identity | External OIDC (Authorization Code + PKCE S256), opaque local sessions, RFC 9728 + DPoP Resource Server |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
-| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go + `aria2c`), qBittorrent / Transmission / Aria2 / ZPan · S3 / ZPan / Google Drive / OneDrive direct uploads |
+| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go + `aria2c`) · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
 Architecture decisions and cross-repository contracts live in `docs/adr/`:

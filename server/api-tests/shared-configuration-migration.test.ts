@@ -66,7 +66,11 @@ it('keeps every per-user storage and downloader, their references, and the earli
     ),
   ])
 
-  await applyD1Migrations(db, migrations.slice(first))
+  // Later migrations remove downloaders of retired kinds such as downloader-b.
+  const retired = migrations.findIndex(
+    (migration) => migration.name === '20261201051322_remove_external_downloaders.sql',
+  )
+  await applyD1Migrations(db, migrations.slice(first, retired))
 
   const columns = async (table: string) =>
     (await db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all<{ name: string }>()).results.map(

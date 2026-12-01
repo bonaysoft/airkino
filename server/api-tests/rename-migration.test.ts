@@ -51,7 +51,7 @@ it('rewrites downloader kinds, download categories, and favorites written under 
     collection('playlist', 'netease'),
   ])
 
-  await applyD1Migrations(db, migrations.slice(rename))
+  await applyD1Migrations(db, migrations.slice(rename, rename + 1))
 
   const kinds = await db.prepare('SELECT id, kind FROM downloaders ORDER BY id').all<{ id: string; kind: string }>()
   expect(kinds.results).toEqual([

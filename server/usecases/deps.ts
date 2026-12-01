@@ -15,7 +15,6 @@ import type {
   DownloadRecordsRepo,
   DownloadSourceContentGateway,
   DownloadsRepo,
-  DownloadTaskGateway,
   DownloadUploadsRepo,
   IndexerGateway,
   IndexersRepo,
@@ -66,7 +65,6 @@ export interface Deps {
   mediaSourcesRepo: MediaSourcesRepo
   tmdbManagedBaseUrl?: string
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
-  downloadTaskGateways: Partial<Record<DownloaderKind, DownloadTaskGateway>>
   indexerGateways: Record<IndexerKind, IndexerGateway>
   mediaProvider: MediaProvider
   bookProvider: BookProvider

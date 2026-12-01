@@ -17,9 +17,6 @@ import type {
   DownloaderInput,
   DownloaderKind,
   DownloadRecordStatus,
-  DownloadTaskPage,
-  DownloadTaskStatus,
-  DownloadTaskSummary,
   DownloadUploadPartGrant,
   DownloadUploadStatus,
   HealthStatus,
@@ -82,76 +79,11 @@ export interface DownloaderGateway {
     input: CreateDownloadInput,
     idempotencyKey?: string,
   ): Promise<{ externalTaskId: string | null }>
-  /** Throws when the downloader is unreachable or misconfigured. */
-  probe(config: ConnectorConfig): Promise<void>
 }
 
 export class DownloadSubmissionRejectedError extends Error {}
 export class DownloadSubmissionUnknownError extends Error {}
-export class DownloaderGatewayRateLimitError extends Error {
-  constructor(
-    message: string,
-    readonly retryAfterMs: number,
-    options?: ErrorOptions,
-  ) {
-    super(message, options)
-    this.name = 'DownloaderGatewayRateLimitError'
-  }
-}
 export class IndexerSearchError extends Error {}
-
-export interface DownloadTaskOwner {
-  downloaderId: string
-  downloaderName: string
-  downloaderKind: DownloaderKind
-}
-
-export interface ListDownloadTasksInput {
-  status?: DownloadTaskStatus
-  page: number
-  pageSize: number
-}
-
-export type DownloadTaskEvent =
-  | { event: 'snapshot'; data: { items: DownloadTaskSummary[] } }
-  | { event: 'heartbeat'; data: { at: string } }
-  | { event: 'stream-error'; data: { message: string } }
-  | {
-      event: 'upstream-error'
-      data: {
-        downloaderId: string
-        downloaderName: string
-        message: string
-        retryingInMs?: number
-      }
-    }
-
-export type DownloadTaskGatewayEvent =
-  | { event: 'snapshot'; data: { items: DownloadTaskSummary[] } }
-  | { event: 'error'; data: { message: string } }
-
-export interface DownloadTaskGateway {
-  get?(config: ConnectorConfig, owner: DownloadTaskOwner, id: string): Promise<DownloadTaskSummary | null>
-  list(
-    config: ConnectorConfig,
-    owner: DownloadTaskOwner,
-    input: ListDownloadTasksInput,
-    signal?: AbortSignal,
-  ): Promise<DownloadTaskPage>
-  stream(
-    config: ConnectorConfig,
-    owner: DownloadTaskOwner,
-    signal: AbortSignal,
-    emit: (event: DownloadTaskGatewayEvent) => void | Promise<void>,
-  ): Promise<void>
-  setStatus?(
-    config: ConnectorConfig,
-    owner: DownloadTaskOwner,
-    id: string,
-    status: 'paused' | 'queued' | 'canceled',
-  ): Promise<DownloadTaskSummary>
-  delete?(config: ConnectorConfig, id: string): Promise<void>
-}
 
 export type DownloadStatus =
   | 'queued'

@@ -7,12 +7,6 @@ Feature: Download monitoring
     When successive snapshots report different downloaded bytes and download speed
     Then the card updates its speed and progress without navigation or a manual refresh
 
-  @downloads/monitor-context @web
-  Scenario: Live snapshots preserve the current monitoring context
-    Given the Downloads page has loaded multiple pages from multiple downloaders
-    When a snapshot updates a task in the all or matching status-filtered view
-    Then the loaded pages, active filter, and tasks from other downloaders remain visible
-
   @downloads/live-task-monitoring @web
   Scenario: Live snapshots reconcile the task collection
     Given the Downloads page is connected to the live task stream
@@ -24,12 +18,6 @@ Feature: Download monitoring
     Given the Downloads page is connected to the live task stream
     When the user changes the status filter
     Then the page continues with the existing browser event stream
-
-  @downloads/live-task-monitoring @api
-  Scenario: One unhealthy downloader does not stop live updates
-    Given multiple downloaders provide live task events
-    When one upstream event stream disconnects
-    Then its connection is retried independently while other downloaders continue updating
 
   @downloads/airkino-agent-session-health @api
   Scenario: An airkino_agent connects over WebSocket Hibernation and reflects live health
@@ -50,3 +38,15 @@ Feature: Download monitoring
     And a regular user who has configured nothing
     When the regular user submits a download
     Then the download is accepted and runs on the shared downloader
+
+  @downloads/only-airkino-downloader @api
+  Scenario: 管理员只能添加 Airkino 下载器
+    Given 已登录的管理员
+    When 新建下载器
+    Then 只能添加 Airkino 下载器，并得到一个供 agent 连接用的 token
+
+  @downloads/legacy-downloaders-removed @api
+  Scenario: 迁移移除外置下载器
+    Given 实例里有旧的 qBittorrent 下载器和它的历史下载
+    When 执行迁移
+    Then 这些下载器和它们的下载都不再存在，Airkino 下载器及其下载不受影响

@@ -35,7 +35,11 @@ it('backfills both legacy download stores before removing ephemeral release tabl
     ),
   ])
 
-  await applyD1Migrations(db, migrations.slice(first))
+  // Later migrations remove downloaders of retired kinds such as this ZPan one.
+  const retired = migrations.findIndex(
+    (migration) => migration.name === '20261201051322_remove_external_downloaders.sql',
+  )
+  await applyD1Migrations(db, migrations.slice(first, retired))
 
   const downloads = await db
     .prepare('SELECT id, resource_kind, resource_key, external_task_id FROM downloads ORDER BY id')

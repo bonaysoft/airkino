@@ -21,26 +21,14 @@ import { idParamsSchema } from './schemas'
 
 const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })
 
-const downloaderSchema = z
-  .object({
-    description: z.string().trim().optional(),
-    kind: z.enum(DOWNLOADER_KINDS),
-    endpoint: z.string().trim().optional(),
-    credentials: z.record(z.string(), z.string()).default({}),
-    options: z.record(z.string(), z.string()).default({}),
-    enabled: z.boolean(),
-  })
-  .superRefine((value, ctx) => {
-    if (value.kind === 'airkino_agent' || value.kind === 'airkino_cloud') {
-      if (value.endpoint && !isValidUrl(value.endpoint)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'Invalid URL' })
-      }
-      return
-    }
-    if (!value.endpoint || !isValidUrl(value.endpoint)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'Valid endpoint URL is required.' })
-    }
-  })
+const downloaderSchema = z.object({
+  description: z.string().trim().optional(),
+  kind: z.enum(DOWNLOADER_KINDS),
+  endpoint: z.union([z.literal(''), z.string().trim().url()]).optional(),
+  credentials: z.record(z.string(), z.string()).default({}),
+  options: z.record(z.string(), z.string()).default({}),
+  enabled: z.boolean(),
+})
 
 const downloaderPatchSchema = z
   .object({
@@ -152,13 +140,4 @@ export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
       return c.json(created, 201)
     },
   )
-}
-
-function isValidUrl(value: string): boolean {
-  try {
-    new URL(value)
-    return true
-  } catch {
-    return false
-  }
 }

@@ -126,7 +126,6 @@ remain as applied history; `migrations/meta/` is drizzle's baseline snapshot.
 - `pnpm cf-typegen` regenerates the (gitignored) `Cloudflare.Env` types from
   `wrangler.toml` + `.dev.vars.example`. It also runs on install. Edit bindings in
   `wrangler.toml`, never the generated types by hand.
-- `server/clients/zpan/` is generated via `pnpm openapi:zpan` — don't hand-edit it.
 
 ## Conventions
 

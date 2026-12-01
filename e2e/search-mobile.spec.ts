@@ -225,7 +225,9 @@ test('local files and magnets work without remote downloaders on desktop and mob
   expect(remoteSubmissions).toBe(0)
 })
 
-test('local and ZPan choices share a menu and the remote choice still submits a task', async ({ page }) => {
+test('local and Airkino downloader choices share a menu and the remote choice still submits a task', async ({
+  page,
+}) => {
   await signIn(page)
   await stubReleaseSearchApis(page)
   const downloaderId = '90000000-0000-4000-8000-000000000001'
@@ -235,14 +237,18 @@ test('local and ZPan choices share a menu and the remote choice still submits a 
         items: [
           {
             id: downloaderId,
-            kind: 'zpan',
-            description: 'ZPan',
+            kind: 'airkino_agent',
+            description: 'Home agent',
             enabled: true,
             supportedSourceTypes: ['torrent_url', 'magnet', 'http'],
           },
         ],
       },
     }),
+  )
+  // No storage is configured, so the downloader appears once and the server picks the default storage.
+  await page.route(/\/api\/storages(?:\?.*)?$/, async (route) =>
+    route.fulfill({ json: { items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } } }),
   )
   const submitted: unknown[] = []
   await page.route('**/api/downloads', async (route) => {
@@ -252,9 +258,9 @@ test('local and ZPan choices share a menu and the remote choice still submits a 
   await page.goto(BOOK_RELEASE_PATH)
   await page.getByRole('button', { name: 'Download', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Download locally' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'ZPan' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Airkino Agent · Home agent' })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('download-menu.png') })
-  await page.getByRole('menuitem', { name: 'ZPan' }).click()
+  await page.getByRole('menuitem', { name: 'Airkino Agent · Home agent' }).click()
   await expect.poll(() => submitted.length).toBe(1)
   expect(submitted).toEqual([{ downloaderId, resourceRef: 'torrent-ref:v1:e2e-opaque' }])
 })

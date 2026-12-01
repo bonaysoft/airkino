@@ -829,14 +829,7 @@ export interface SaveTarget {
   url: string
 }
 
-export const DOWNLOADER_KINDS = [
-  'zpan',
-  'qbittorrent',
-  'transmission',
-  'aria2',
-  'airkino_agent',
-  'airkino_cloud',
-] as const
+export const DOWNLOADER_KINDS = ['airkino_agent'] as const
 export type DownloaderKind = (typeof DOWNLOADER_KINDS)[number]
 export type DownloadSourceType = 'http' | 'magnet' | 'torrent_url'
 
