@@ -15,3 +15,10 @@ export interface TopbarOverride {
 export interface AppOutletContext {
   setTopbarOverride: (override: TopbarOverride | null) => void
 }
+
+/** Route handle for first-level pages, which render their own `PageHeader`. */
+export const pageHeaderRoute = { pageHeader: true } as const
+
+export function routeOwnsPageHeader(handle: unknown): boolean {
+  return typeof handle === 'object' && handle !== null && 'pageHeader' in handle && handle.pageHeader === true
+}

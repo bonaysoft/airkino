@@ -5,9 +5,10 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { ToolbarSelect } from '@/components/app-shell/page-header'
+import { LibraryHeader } from '@/components/library/library-navigation'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
 import { useMediaDetails } from '@/hooks/use-media-queries'
@@ -52,50 +53,46 @@ export function LibraryMediaPage() {
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <div className="mb-5 flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <div className="font-semibold text-sm text-muted-foreground">{t('myLibrary')}</div>
-          <div className="mt-1 text-muted-foreground text-sm">
-            {t('libraryResultCount', { count: visibleItems.length })}
+    <>
+      <LibraryHeader
+        section="media"
+        count={visibleItems.length}
+        controls={
+          <>
+            <ToolbarSelect
+              label={t('type')}
+              options={getKindOptions(t)}
+              value={kind}
+              onValueChange={updateKind}
+              changed={kind !== 'all'}
+            />
+            <ToolbarSelect
+              label={t('status')}
+              options={getStatusOptions(t)}
+              value={status}
+              onValueChange={updateStatus}
+              changed={status !== 'all'}
+            />
+            <ToolbarSelect label={t('sort')} options={getSortOptions(t)} value={sort} onValueChange={updateSort} />
+          </>
+        }
+      />
+      <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {loading ? <LibraryGridSkeleton /> : null}
+        {!loading && visibleItems.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
+            {visibleItems.map((item) => (
+              <LibraryStateCard key={item.mediaKey} item={item} language={language} />
+            ))}
           </div>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-3 lg:w-[640px]">
-          <LibrarySelect
-            label={t('type')}
-            items={getKindOptions(t)}
-            value={kind}
-            onChange={(value) => updateKind((value || 'all') as LibraryFilterKind)}
-          />
-          <LibrarySelect
-            label={t('status')}
-            items={getStatusOptions(t)}
-            value={status}
-            onChange={(value) => updateStatus((value || 'all') as LibraryFilterStatus)}
-          />
-          <LibrarySelect
-            label={t('sort')}
-            items={getSortOptions(t)}
-            value={sort}
-            onChange={(value) => updateSort(getSortParam(value))}
-          />
-        </div>
+        ) : null}
+        {!loading && visibleItems.length === 0 ? (
+          <Card className="flex min-h-80 items-center justify-center p-8 text-center text-muted-foreground">
+            {t('noLibrary')}
+          </Card>
+        ) : null}
       </div>
-
-      {loading ? <LibraryGridSkeleton /> : null}
-      {!loading && visibleItems.length > 0 ? (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
-          {visibleItems.map((item) => (
-            <LibraryStateCard key={item.mediaKey} item={item} language={language} />
-          ))}
-        </div>
-      ) : null}
-      {!loading && visibleItems.length === 0 ? (
-        <Card className="flex min-h-80 items-center justify-center p-8 text-center text-muted-foreground">
-          {t('noLibrary')}
-        </Card>
-      ) : null}
-    </div>
+    </>
   )
 }
 
@@ -105,25 +102,24 @@ export function LibraryBooksPage() {
   const items = libraryStates.filter((item) => item.kind === 'book' && item.savedAt)
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <div className="mb-5 border-b pb-4">
-        <div className="font-semibold text-sm text-muted-foreground">{t('books')}</div>
-        <div className="mt-1 text-muted-foreground text-sm">{t('libraryResultCount', { count: items.length })}</div>
+    <>
+      <LibraryHeader section="books" count={items.length} />
+      <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {loading ? <LibraryGridSkeleton /> : null}
+        {!loading && items.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
+            {items.map((item) => (
+              <LibraryResourceCard key={item.mediaKey} kind="book" mediaKey={item.mediaKey} />
+            ))}
+          </div>
+        ) : null}
+        {!loading && items.length === 0 ? (
+          <Card className="flex min-h-80 items-center justify-center p-8 text-center text-muted-foreground">
+            {t('noLibraryBooks')}
+          </Card>
+        ) : null}
       </div>
-      {loading ? <LibraryGridSkeleton /> : null}
-      {!loading && items.length > 0 ? (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
-          {items.map((item) => (
-            <LibraryResourceCard key={item.mediaKey} kind="book" mediaKey={item.mediaKey} />
-          ))}
-        </div>
-      ) : null}
-      {!loading && items.length === 0 ? (
-        <Card className="flex min-h-80 items-center justify-center p-8 text-center text-muted-foreground">
-          {t('noLibraryBooks')}
-        </Card>
-      ) : null}
-    </div>
+    </>
   )
 }
 
@@ -291,38 +287,6 @@ function LibraryMediaStatusMenu({
   )
 }
 
-function LibrarySelect({
-  label,
-  items,
-  value,
-  onChange,
-}: {
-  label: string
-  items: { label: string; value: string }[]
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div className="min-w-0">
-      <span className="mb-1 block font-medium text-muted-foreground text-xs">{label}</span>
-      <Select items={items} value={value} onValueChange={(value) => onChange(value || '')}>
-        <SelectTrigger className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="start" alignItemWithTrigger={false}>
-          <SelectGroup>
-            {items.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
 function LibraryGridSkeleton() {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
@@ -396,23 +360,23 @@ function updateLibraryParams(
   setSearchParams(next)
 }
 
-function getKindOptions(t: ReturnType<typeof useTranslation>['t']) {
+function getKindOptions(t: ReturnType<typeof useTranslation>['t']): { label: string; value: LibraryFilterKind }[] {
   return [
-    { label: t('allTypes'), value: 'all' },
+    { label: t('all'), value: 'all' },
     { label: t('movies'), value: 'movie' },
     { label: t('series'), value: 'tv' },
   ]
 }
 
-function getStatusOptions(t: ReturnType<typeof useTranslation>['t']) {
+function getStatusOptions(t: ReturnType<typeof useTranslation>['t']): { label: string; value: LibraryFilterStatus }[] {
   return [
-    { label: t('allStatuses'), value: 'all' },
+    { label: t('all'), value: 'all' },
     { label: t('libraryStatusPending'), value: 'unwatched' },
     { label: t('libraryStatusCompleted'), value: 'watched' },
   ]
 }
 
-function getSortOptions(t: ReturnType<typeof useTranslation>['t']) {
+function getSortOptions(t: ReturnType<typeof useTranslation>['t']): { label: string; value: LibrarySort }[] {
   return [
     { label: t('sortByRecentlyUpdated'), value: 'updated' },
     { label: t('sortByRecentlySaved'), value: 'saved' },

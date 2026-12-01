@@ -13,6 +13,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -170,89 +171,98 @@ export function MediaSourcesPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <div className="flex items-center justify-end">
-        <Button type="button" onClick={() => setCreateOpen(true)}>
-          <Plus data-icon="inline-start" />
-          {t('addMediaSource')}
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title={t('mediaSources')}
+        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
+        toolbar={
+          <>
+            <ToolbarText>{t('mediaSourcesDescription')}</ToolbarText>
+            <ToolbarSpacer />
+            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+              <Plus data-icon="inline-start" />
+              {t('addMediaSource')}
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+        {runtimeConfig.data ? <TmdbRuntimeStatusCard config={runtimeConfig.data} /> : null}
 
-      {runtimeConfig.data ? <TmdbRuntimeStatusCard config={runtimeConfig.data} /> : null}
-
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('addMediaSource')}</SheetTitle>
-            <SheetDescription>{t('addMediaSourceDescription')}</SheetDescription>
-          </SheetHeader>
-          <MediaSourceForm
-            form={createForm}
-            managedAvailable={managedAvailable}
-            saving={saving}
-            submitLabel={t('addMediaSource')}
-            onChange={setCreateForm}
-            onSubmit={handleCreate}
-          />
-        </SheetContent>
-      </Sheet>
-
-      <Sheet
-        open={editOpen}
-        onOpenChange={(open) => {
-          setEditOpen(open)
-          if (!open) setSelectedId(null)
-        }}
-      >
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('editMediaSource')}</SheetTitle>
-            <SheetDescription>{t('editMediaSourceDescription')}</SheetDescription>
-          </SheetHeader>
-          {editing ? (
-            <div className="flex flex-col gap-3 p-4">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-2/3" />
-            </div>
-          ) : (
-            <>
-              <MediaSourceForm
-                form={editForm}
-                managedAvailable={managedAvailable}
-                saving={saving}
-                submitLabel={t('save')}
-                onChange={setEditForm}
-                onSubmit={handleUpdate}
-              />
-              <div className="px-4 pb-4">
-                <Separator className="mb-4" />
-                <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                  <Trash2 data-icon="inline-start" />
-                  {t('deleteMediaSource')}
-                </Button>
-              </div>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
-
-      {loading ? <MediaSourcesSkeleton /> : null}
-      {!loading && items.length === 0 ? <EmptyMediaSources /> : null}
-      {!loading && items.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {items.map((item) => (
-            <MediaSourceCard
-              key={item.id}
-              item={item}
-              checking={checkingId === item.id}
-              onEdit={openEdit}
-              onHealthCheck={handleHealthCheck}
+        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('addMediaSource')}</SheetTitle>
+              <SheetDescription>{t('addMediaSourceDescription')}</SheetDescription>
+            </SheetHeader>
+            <MediaSourceForm
+              form={createForm}
+              managedAvailable={managedAvailable}
+              saving={saving}
+              submitLabel={t('addMediaSource')}
+              onChange={setCreateForm}
+              onSubmit={handleCreate}
             />
-          ))}
-        </div>
-      ) : null}
-    </main>
+          </SheetContent>
+        </Sheet>
+
+        <Sheet
+          open={editOpen}
+          onOpenChange={(open) => {
+            setEditOpen(open)
+            if (!open) setSelectedId(null)
+          }}
+        >
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('editMediaSource')}</SheetTitle>
+              <SheetDescription>{t('editMediaSourceDescription')}</SheetDescription>
+            </SheetHeader>
+            {editing ? (
+              <div className="flex flex-col gap-3 p-4">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-2/3" />
+              </div>
+            ) : (
+              <>
+                <MediaSourceForm
+                  form={editForm}
+                  managedAvailable={managedAvailable}
+                  saving={saving}
+                  submitLabel={t('save')}
+                  onChange={setEditForm}
+                  onSubmit={handleUpdate}
+                />
+                <div className="px-4 pb-4">
+                  <Separator className="mb-4" />
+                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
+                    <Trash2 data-icon="inline-start" />
+                    {t('deleteMediaSource')}
+                  </Button>
+                </div>
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
+
+        {loading ? <MediaSourcesSkeleton /> : null}
+        {!loading && items.length === 0 ? <EmptyMediaSources /> : null}
+        {!loading && items.length > 0 ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {items.map((item) => (
+              <MediaSourceCard
+                key={item.id}
+                item={item}
+                checking={checkingId === item.id}
+                onEdit={openEdit}
+                onHealthCheck={handleHealthCheck}
+              />
+            ))}
+          </div>
+        ) : null}
+      </main>
+    </>
   )
 }
 

@@ -23,11 +23,6 @@ body {
   min-width: 320px;
 }
 
-button,
-input {
-  font: inherit;
-}
-
 button {
   cursor: pointer;
 }

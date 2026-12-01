@@ -1,11 +1,9 @@
 import type { AppRuntimeConfig, MediaSourceSummary } from '@shared/types'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
-import '@/i18n'
-import { MediaSourcesPage } from '@/routes/media-sources'
 import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
 
 const sampleSource: MediaSourceSummary = {
   id: 'media-source-1',
@@ -36,14 +34,25 @@ describe('MediaSourcesPage', () => {
       http.get('/api/media-sources', () => HttpResponse.json({ items: [sampleSource] })),
     )
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MediaSourcesPage />
-      </QueryClientProvider>,
-    )
+    renderApp('/admin/media-sources')
 
     expect(await screen.findByText('Custom TMDB')).toBeInTheDocument()
     expect(screen.getByText(/zme-cloud/i)).toBeInTheDocument()
+  })
+
+  it('opens the create flow from the header primary action [spec: navigation/admin-actions]', async () => {
+    server.use(
+      http.get('/api/config', () => HttpResponse.json(runtimeConfig)),
+      http.get('/api/media-sources', () => HttpResponse.json({ items: [sampleSource] })),
+    )
+    renderApp('/admin/media-sources')
+
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Media sources' })).closest('header')
+    if (!header) throw new Error('Expected the media sources page header.')
+    fireEvent.click(within(header).getByRole('button', { name: 'Add media source' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Add media source' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Add media source' })).toBeInTheDocument()
   })
 })

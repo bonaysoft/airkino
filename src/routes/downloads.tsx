@@ -1,41 +1,51 @@
 import type { DownloadSummary, DownloadTaskStatus, MediaKind } from '@shared/types'
 import {
   AlertTriangle,
+  BrushCleaning,
   CheckCircle2,
   Clock,
   DownloadCloud,
   Gauge,
   LoaderCircle,
-  Server,
   UploadCloud,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { PageHeader, PageHeaderLive, SegmentedControl, ToolbarSpacer } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useDownloadTasks } from '@/hooks/use-download-task-queries'
+import {
+  downloadStatusFilters,
+  type DownloadStatusFilterOption as StatusFilter,
+  useClearCompletedDownloads,
+  useDownloadOverview,
+  useDownloadTasks,
+} from '@/hooks/use-download-task-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { getDownloadCatalogResource, getDownloadMedia } from '@/lib/download-resource'
 import { cn, formatBytes } from '@/lib/utils'
 
-const statusFilters: DownloadTaskStatus[] = ['running', 'paused', 'completed', 'failed', 'canceled']
 const skeletonKeys = ['download-skeleton-1', 'download-skeleton-2', 'download-skeleton-3', 'download-skeleton-4']
-type StatusFilter = 'all' | DownloadTaskStatus
 
 export function DownloadsPage() {
   const { t } = useTranslation()
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const statusFilter = getStatusFilterParam(searchParams.get('status'))
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
   const downloads = useDownloadTasks(statusFilter)
   const tasks = downloads.data?.pages.flatMap((page) => page.items) ?? []
-  const total = downloads.data?.pages[0]?.total ?? 0
-  const active = tasks.filter((task) => task.pollingRequired).length
-  const totalSpeed = tasks.reduce((sum, task) => sum + task.downloadBps, 0)
+  const overview = useDownloadOverview({
+    polling: tasks.some((task) => task.pollingRequired),
+    updatedAt: downloads.dataUpdatedAt,
+  })
+  const clearCompleted = useClearCompletedDownloads()
 
   useEffect(() => {
     const node = loadMoreRef.current
@@ -49,82 +59,85 @@ export function DownloadsPage() {
     return () => observer.disconnect()
   }, [downloads])
 
+  function changeStatusFilter(value: StatusFilter) {
+    setSearchParams(value === 'all' ? {} : { status: value })
+  }
+
+  function handleClearCompleted() {
+    clearCompleted.mutate(undefined, {
+      onSuccess: (count) => toast.success(t('completedDownloadsCleared', { count })),
+      onError: (error) => toast.error(error instanceof Error ? error.message : t('completedDownloadsClearFailed')),
+    })
+  }
+
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <section className="grid gap-3 sm:grid-cols-3">
-        <SummaryTile label={t('activeDownloads')} value={String(active)} icon={DownloadCloud} />
-        <SummaryTile label={t('downloadSpeed')} value={`${formatRate(totalSpeed)}/s`} icon={Gauge} />
-        <SummaryTile label={t('downloadTaskCount')} value={String(total)} icon={Server} />
-      </section>
+    <>
+      <PageHeader
+        title={t('downloads')}
+        meta={
+          overview.activeCount === null || overview.downloadBps === null ? null : (
+            <PageHeaderLive>
+              {t('downloadsLive', { count: overview.activeCount, speed: `${formatRate(overview.downloadBps)}/s` })}
+            </PageHeaderLive>
+          )
+        }
+        toolbar={
+          <>
+            <SegmentedControl
+              label={t('status')}
+              value={statusFilter}
+              options={downloadStatusFilters.map((status) => ({
+                value: status,
+                label: status === 'all' ? t('downloadFilterAll') : getStatusLabel(status, t),
+                count: overview.counts[status],
+              }))}
+              onValueChange={changeStatusFilter}
+            />
+            <ToolbarSpacer />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-[34px] shrink-0 rounded-[10px] bg-card"
+              disabled={!overview.counts.completed || clearCompleted.isPending}
+              onClick={handleClearCompleted}
+            >
+              {clearCompleted.isPending ? <LoaderCircle className="animate-spin" /> : <BrushCleaning />}
+              {t('clearCompletedDownloads')}
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+        {downloads.error ? (
+          <Card className="border-destructive/30 bg-destructive/5 p-5 text-destructive">
+            {downloads.error instanceof Error ? downloads.error.message : t('downloadsLoadFailed')}
+          </Card>
+        ) : null}
 
-      <StatusFilterBar value={statusFilter} onChange={setStatusFilter} />
-
-      {downloads.error ? (
-        <Card className="border-destructive/30 bg-destructive/5 p-5 text-destructive">
-          {downloads.error instanceof Error ? downloads.error.message : t('downloadsLoadFailed')}
-        </Card>
-      ) : null}
-
-      {downloads.isLoading ? <DownloadsSkeleton /> : null}
-      {!downloads.isLoading && tasks.length === 0 ? (
-        statusFilter === 'all' ? (
-          <EmptyDownloads />
-        ) : (
-          <EmptyFilteredDownloads />
-        )
-      ) : null}
-      {!downloads.isLoading && tasks.length > 0 ? (
-        <section className="grid gap-4 xl:grid-cols-2">
-          {tasks.map((task) => (
-            <DownloadTaskCard key={`${task.downloaderId}:${task.id}`} task={task} />
-          ))}
-        </section>
-      ) : null}
-      <div ref={loadMoreRef} className="min-h-1" />
-      {downloads.isFetchingNextPage ? <DownloadsSkeleton compact /> : null}
-    </main>
+        {downloads.isLoading ? <DownloadsSkeleton /> : null}
+        {!downloads.isLoading && tasks.length === 0 ? (
+          statusFilter === 'all' ? (
+            <EmptyDownloads />
+          ) : (
+            <EmptyFilteredDownloads />
+          )
+        ) : null}
+        {!downloads.isLoading && tasks.length > 0 ? (
+          <section className="grid gap-4 xl:grid-cols-2">
+            {tasks.map((task) => (
+              <DownloadTaskCard key={`${task.downloaderId}:${task.id}`} task={task} />
+            ))}
+          </section>
+        ) : null}
+        <div ref={loadMoreRef} className="min-h-1" />
+        {downloads.isFetchingNextPage ? <DownloadsSkeleton compact /> : null}
+      </main>
+    </>
   )
 }
 
-function StatusFilterBar({ value, onChange }: { value: StatusFilter; onChange: (value: StatusFilter) => void }) {
-  const { t } = useTranslation()
-  const filters: StatusFilter[] = ['all', ...statusFilters]
-
-  return (
-    <div className="zme-x-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-      {filters.map((status) => {
-        const active = value === status
-        return (
-          <Button
-            key={status}
-            type="button"
-            variant={active ? 'default' : 'outline'}
-            size="sm"
-            className="h-10 shrink-0 rounded-full px-4 sm:h-8 sm:px-3"
-            onClick={() => onChange(status)}
-          >
-            {status === 'all' ? t('downloadFilterAll') : getStatusLabel(status, t)}
-          </Button>
-        )
-      })}
-    </div>
-  )
-}
-
-function SummaryTile({ icon: Icon, label, value }: { icon: typeof DownloadCloud; label: string; value: string }) {
-  return (
-    <Card className="rounded-lg p-4">
-      <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-muted-foreground text-sm">{label}</div>
-          <div className="truncate font-semibold text-xl">{value}</div>
-        </div>
-      </div>
-    </Card>
-  )
+function getStatusFilterParam(value: string | null): StatusFilter {
+  return downloadStatusFilters.find((status) => status === value) ?? 'all'
 }
 
 function DownloadTaskCard({ task }: { task: DownloadSummary }) {

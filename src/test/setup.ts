@@ -18,6 +18,22 @@ if (!window.matchMedia) {
     }) as MediaQueryList
 }
 
+// jsdom lacks IntersectionObserver (used for infinite lists); nothing scrolls into view in tests.
+if (!window.IntersectionObserver) {
+  window.IntersectionObserver = class {
+    readonly root = null
+    readonly rootMargin = ''
+    readonly scrollMargin = ''
+    readonly thresholds = []
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  }
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   cleanup()

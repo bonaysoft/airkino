@@ -10,14 +10,28 @@ test('active downloads poll REST and stop after reaching a terminal state [spec:
     legacyEventsRequested = true
     await route.abort()
   })
+  // The task list (unfiltered, 20 per page) advances the fixture; the header's
+  // per-status count queries read the current state. Every request counts toward polling.
+  let listRequests = 0
   await page.route(/\/api\/downloads(?:\?.*)?$/, async (route) => {
     requests += 1
-    const completed = requests >= 3
-    const downloadedBytes = completed ? 1_000 : requests === 1 ? 100 : 250
+    const url = new URL(route.request().url())
+    const status = url.searchParams.get('status')
+    const pageSize = Number(url.searchParams.get('pageSize'))
+    if (!status && pageSize === 20) listRequests += 1
+    const completed = listRequests >= 3
+    const downloadedBytes = completed ? 1_000 : listRequests === 1 ? 100 : 250
+    const item = download(downloadedBytes, completed)
+    const items = !status || status === item.status ? [item] : []
     await route.fulfill({
       json: {
-        items: [download(downloadedBytes, completed)],
-        pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+        items,
+        pagination: {
+          page: 1,
+          pageSize,
+          totalItems: items.length,
+          totalPages: 1,
+        },
       },
     })
   })
@@ -27,6 +41,7 @@ test('active downloads poll REST and stop after reaching a terminal state [spec:
   await expect(page.getByText('512 B/s · 25%', { exact: true })).toBeVisible({ timeout: 7_000 })
   await expect.poll(() => requests, { timeout: 7_000 }).toBeGreaterThanOrEqual(3)
   await expect(page.getByText('100%', { exact: true })).toBeVisible()
+  await expect(page.getByText('0 active · ↓ 0 B/s', { exact: true })).toBeVisible()
   const terminalRequestCount = requests
   await page.waitForTimeout(6_000)
 

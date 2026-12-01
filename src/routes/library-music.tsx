@@ -21,8 +21,9 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { SegmentedLinks } from '@/components/app-shell/page-header'
 import type { AppOutletContext } from '@/components/app-shell/types'
-import { MusicLibraryNavigation } from '@/components/library/library-navigation'
+import { LibraryHeader, useMusicCollections } from '@/components/library/library-navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -53,7 +54,6 @@ import {
   enableMusicCollectionSubscription,
   getMusicCollection,
   listConnectors,
-  listMusicCollections,
   removeMusicCollection,
   submitMusicTrackDownload,
 } from '@/lib/api'
@@ -64,36 +64,47 @@ const collectionSkeletonKeys = Array.from({ length: 10 }, (_, index) => `music-c
 
 export function MusicLibraryCollectionsPage({ kind }: { kind: 'playlist' | 'album' }) {
   const { t } = useTranslation()
-  const collections = useQuery({
-    queryKey: queryKeys.music.library(kind),
-    queryFn: async () => (await listMusicCollections(kind)).items,
-  })
+  const collections = useMusicCollections(kind)
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <MusicLibraryNavigation kind={kind} count={collections.data?.length ?? 0} />
-      {collections.isLoading ? <CollectionGridSkeleton /> : null}
-      {collections.data?.length ? (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {collections.data.map((item) => (
-            <MusicCollectionCard key={item.id} item={item} />
-          ))}
-        </div>
-      ) : null}
-      {!collections.isLoading && !collections.data?.length ? (
-        <Card className="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-          {kind === 'playlist' ? (
-            <ListMusic className="size-10 text-muted-foreground" />
-          ) : (
-            <Disc3 className="size-10 text-muted-foreground" />
-          )}
-          <div className="font-medium">{kind === 'playlist' ? t('noMusicPlaylists') : t('noMusicAlbums')}</div>
-          <div className="max-w-md text-muted-foreground text-sm">
-            {kind === 'playlist' ? t('noMusicPlaylistsDescription') : t('noMusicAlbumsDescription')}
+    <>
+      <LibraryHeader
+        section="music"
+        count={collections.data?.length ?? 0}
+        controls={
+          <SegmentedLinks
+            label={t('musicLibrarySections')}
+            items={[
+              { to: '/library/music/playlists', label: t('playlists'), active: kind === 'playlist' },
+              { to: '/library/music/albums', label: t('albums'), active: kind === 'album' },
+            ]}
+          />
+        }
+      />
+      <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {collections.isLoading ? <CollectionGridSkeleton /> : null}
+        {collections.data?.length ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            {collections.data.map((item) => (
+              <MusicCollectionCard key={item.id} item={item} />
+            ))}
           </div>
-        </Card>
-      ) : null}
-    </main>
+        ) : null}
+        {!collections.isLoading && !collections.data?.length ? (
+          <Card className="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
+            {kind === 'playlist' ? (
+              <ListMusic className="size-10 text-muted-foreground" />
+            ) : (
+              <Disc3 className="size-10 text-muted-foreground" />
+            )}
+            <div className="font-medium">{kind === 'playlist' ? t('noMusicPlaylists') : t('noMusicAlbums')}</div>
+            <div className="max-w-md text-muted-foreground text-sm">
+              {kind === 'playlist' ? t('noMusicPlaylistsDescription') : t('noMusicAlbumsDescription')}
+            </div>
+          </Card>
+        ) : null}
+      </main>
+    </>
   )
 }
 

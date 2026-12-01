@@ -22,8 +22,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BookOpen,
   CalendarDays,
-  Check,
-  ChevronsUpDown,
   CircleCheck,
   Disc3,
   Download,
@@ -33,20 +31,19 @@ import {
   LoaderCircle,
   RotateCcw,
   Search,
-  SlidersHorizontal,
 } from 'lucide-react'
 import type { MouseEvent, ReactNode, RefObject } from 'react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { PageHeader, SegmentedControl, ToolbarDivider, ToolbarSelect } from '@/components/app-shell/page-header'
 import type { AppOutletContext } from '@/components/app-shell/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
@@ -90,11 +87,8 @@ const musicGenreOptions: MusicGenre[] = ['rock', 'jazz', 'electronic', 'hip-hop'
 
 export function MusicPage() {
   const { t } = useTranslation()
-  const location = useLocation()
-  const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const [searchParams, setSearchParams] = useSearchParams()
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const query = searchParams.get('q')?.trim() ?? ''
   const mode = getMusicModeParam(searchParams.get('mode'))
   const range = getMusicRangeParam(searchParams.get('range'))
@@ -107,7 +101,6 @@ export function MusicPage() {
     () => ({ mode, range, chartType, genre, releaseType, year, pageSize: RESOURCE_PAGE_SIZE }),
     [chartType, genre, mode, range, releaseType, year],
   )
-  const openFilters = useCallback(() => setMobileFiltersOpen(true), [])
   const search = useMusicSearch(query, discovery)
   const rawItems = search.data?.pages.flatMap((page) => page.results) ?? []
   const items = query ? sortMusicSearchResults(rawItems, sort) : rawItems
@@ -115,16 +108,6 @@ export function MusicPage() {
   useEffect(() => {
     if (search.error) toast.error(search.error instanceof Error ? search.error.message : t('searchFailed'))
   }, [search.error, t])
-
-  useResourceTopbar({
-    pathname: location.pathname,
-    setTopbarOverride,
-    title: t('music'),
-    subtitle: t('musicSubtitle'),
-    onOpenFilters: openFilters,
-    showFilters: !query,
-    t,
-  })
 
   useInfiniteResourceLoader(loadMoreRef, search.hasNextPage, search.isFetchingNextPage, search.fetchNextPage)
 
@@ -155,6 +138,20 @@ export function MusicPage() {
 
   return (
     <ResourceSearchPage
+      title={t('music')}
+      toolbar={
+        query ? null : (
+          <MusicToolbar
+            mode={mode}
+            range={range}
+            chartType={chartType}
+            genre={genre}
+            releaseType={releaseType}
+            year={year}
+            onChange={updateMusicDiscovery}
+          />
+        )
+      }
       emptyTitle={t('searchMusic')}
       emptyDescription={t('searchMusicDescription')}
       query={query}
@@ -172,19 +169,7 @@ export function MusicPage() {
             value={sort}
             onChange={(value) => updateSearchParam(setSearchParams, 'sort', value === 'best' ? undefined : value)}
           />
-        ) : (
-          <MusicFilterBar
-            mode={mode}
-            range={range}
-            chartType={chartType}
-            genre={genre}
-            releaseType={releaseType}
-            year={year}
-            mobileOpen={mobileFiltersOpen}
-            onMobileOpenChange={setMobileFiltersOpen}
-            onChange={updateMusicDiscovery}
-          />
-        )
+        ) : null
       }
     />
   )
@@ -192,18 +177,14 @@ export function MusicPage() {
 
 export function BooksPage() {
   const { t } = useTranslation()
-  const location = useLocation()
-  const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const [searchParams, setSearchParams] = useSearchParams()
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const query = searchParams.get('q')?.trim() ?? ''
   const mode = getBookModeParam(searchParams.get('mode'))
   const period = getBookPeriodParam(searchParams.get('period'))
   const subject = getBookSubjectParam(searchParams.get('subject'))
   const sort = getResourceSearchSort(searchParams.get('sort'))
   const discovery = useMemo(() => ({ mode, period, subject, pageSize: RESOURCE_PAGE_SIZE }), [mode, period, subject])
-  const openFilters = useCallback(() => setMobileFiltersOpen(true), [])
   const search = useBookSearch(query, discovery)
   const rawItems = search.data?.pages.flatMap((page) => page.results) ?? []
   const items = query ? sortBookSearchResults(rawItems, sort) : rawItems
@@ -211,16 +192,6 @@ export function BooksPage() {
   useEffect(() => {
     if (search.error) toast.error(search.error instanceof Error ? search.error.message : t('searchFailed'))
   }, [search.error, t])
-
-  useResourceTopbar({
-    pathname: location.pathname,
-    setTopbarOverride,
-    title: t('books'),
-    subtitle: t('booksSubtitle'),
-    onOpenFilters: openFilters,
-    showFilters: !query,
-    t,
-  })
 
   useInfiniteResourceLoader(loadMoreRef, search.hasNextPage, search.isFetchingNextPage, search.fetchNextPage)
 
@@ -242,6 +213,8 @@ export function BooksPage() {
 
   return (
     <ResourceSearchPage
+      title={t('books')}
+      toolbar={query ? null : <BookToolbar mode={mode} period={period} subject={subject} onChange={updateDiscovery} />}
       emptyTitle={t('searchBooks')}
       emptyDescription={t('searchBooksDescription')}
       query={query}
@@ -256,16 +229,7 @@ export function BooksPage() {
             value={sort}
             onChange={(value) => updateSearchParam(setSearchParams, 'sort', value === 'best' ? undefined : value)}
           />
-        ) : (
-          <BookFilterBar
-            mode={mode}
-            period={period}
-            subject={subject}
-            mobileOpen={mobileFiltersOpen}
-            onMobileOpenChange={setMobileFiltersOpen}
-            onChange={updateDiscovery}
-          />
-        )
+        ) : null
       }
     />
   )
@@ -351,6 +315,8 @@ function sortBookSearchResults(items: BookSearchItem[], sort: ResourceSearchSort
 }
 
 function ResourceSearchPage({
+  title,
+  toolbar,
   emptyTitle,
   emptyDescription,
   query,
@@ -361,6 +327,8 @@ function ResourceSearchPage({
   items,
   filters,
 }: {
+  title: string
+  toolbar: ReactNode
   emptyTitle: string
   emptyDescription: string
   query: string
@@ -374,94 +342,50 @@ function ResourceSearchPage({
   const { t } = useTranslation()
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      {filters}
-
-      {!query && !loading && items.length === 0 ? (
-        <Card className="flex min-h-80 items-center justify-center p-8 text-center">
-          <CardContent className="max-w-md px-0">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Search className="size-5" />
-            </div>
-            <h2 className="mt-4 font-semibold">{emptyTitle}</h2>
-            <p className="mt-2 text-muted-foreground text-sm">{emptyDescription}</p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {loading ? <ResourceGridSkeleton /> : null}
-      {query && !loading && items.length === 0 ? (
-        <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">
-          {t('noMatchedMedia')}
-        </Card>
-      ) : null}
-      {!loading && items.length > 0 ? (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
-          {items.map((item) => (
-            <div key={item.key}>{item.node}</div>
-          ))}
-        </div>
-      ) : null}
-      {!query || items.length > 0 ? (
-        <div ref={loadMoreRef} className="mt-8 flex min-h-10 items-center justify-center text-muted-foreground text-sm">
-          {loadingMore ? t('loadingMore') : hasNextPage ? t('scrollToLoadMore') : t('noMoreMedia')}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function MusicFilterBar({
-  mode,
-  range,
-  chartType,
-  genre,
-  releaseType,
-  year,
-  mobileOpen,
-  onMobileOpenChange,
-  onChange,
-}: {
-  mode: MusicDiscoveryMode
-  range: MusicDiscoveryRange
-  chartType: MusicChartType
-  genre?: MusicGenre
-  releaseType: MusicReleaseType
-  year: string
-  mobileOpen: boolean
-  onMobileOpenChange: (open: boolean) => void
-  onChange: (next: Partial<Omit<MusicDiscoveryInput, 'page' | 'pageSize'>>) => void
-}) {
-  const { t } = useTranslation()
-  return (
     <>
-      <div className="mb-5 hidden border-b pb-4 md:block">
-        <MusicFilterControls
-          mode={mode}
-          range={range}
-          chartType={chartType}
-          genre={genre}
-          releaseType={releaseType}
-          year={year}
-          onChange={onChange}
-        />
+      <PageHeader title={title} toolbar={toolbar} />
+      <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {filters}
+
+        {!query && !loading && items.length === 0 ? (
+          <Card className="flex min-h-80 items-center justify-center p-8 text-center">
+            <CardContent className="max-w-md px-0">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <Search className="size-5" />
+              </div>
+              <h2 className="mt-4 font-semibold">{emptyTitle}</h2>
+              <p className="mt-2 text-muted-foreground text-sm">{emptyDescription}</p>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {loading ? <ResourceGridSkeleton /> : null}
+        {query && !loading && items.length === 0 ? (
+          <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">
+            {t('noMatchedMedia')}
+          </Card>
+        ) : null}
+        {!loading && items.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
+            {items.map((item) => (
+              <div key={item.key}>{item.node}</div>
+            ))}
+          </div>
+        ) : null}
+        {!query || items.length > 0 ? (
+          <div
+            ref={loadMoreRef}
+            className="mt-8 flex min-h-10 items-center justify-center text-muted-foreground text-sm"
+          >
+            {loadingMore ? t('loadingMore') : hasNextPage ? t('scrollToLoadMore') : t('noMoreMedia')}
+          </div>
+        ) : null}
       </div>
-      <ResourceFilterSheet title={t('filters')} open={mobileOpen} onOpenChange={onMobileOpenChange}>
-        <MusicFilterControls
-          mode={mode}
-          range={range}
-          chartType={chartType}
-          genre={genre}
-          releaseType={releaseType}
-          year={year}
-          onChange={onChange}
-        />
-      </ResourceFilterSheet>
     </>
   )
 }
 
-function MusicFilterControls({
+function MusicToolbar({
   mode,
   range,
   chartType,
@@ -479,307 +403,84 @@ function MusicFilterControls({
   onChange: (next: Partial<Omit<MusicDiscoveryInput, 'page' | 'pageSize'>>) => void
 }) {
   const { t } = useTranslation()
-  const yearInputId = useId()
-  const modeOptions: Array<{ value: MusicDiscoveryMode; label: string }> = useMemo(
-    () => [
-      { value: 'popular', label: t('popular') },
-      { value: 'genre', label: t('genreBrowse') },
-    ],
-    [t],
-  )
-  const rangeOptions: Array<{ value: MusicDiscoveryRange; label: string }> = useMemo(
-    () => [
-      { value: 'all_time', label: t('allTime') },
-      { value: 'year', label: t('thisYear') },
-      { value: 'month', label: t('thisMonth') },
-      { value: 'week', label: t('thisWeek') },
-    ],
-    [t],
-  )
-  const chartOptions: Array<{ value: MusicChartType; label: string }> = useMemo(
-    () => [
-      { value: 'albums', label: t('albums') },
-      { value: 'tracks', label: t('tracks') },
-    ],
-    [t],
-  )
-  const genreOptions = useMemo(
-    () => musicGenreOptions.map((value) => ({ value, label: t(`musicGenre.${value}`) })),
-    [t],
-  )
-  const releaseTypeOptions: Array<{ value: MusicReleaseType; label: string }> = useMemo(
-    () => [
-      { value: 'album', label: t('album') },
-      { value: 'ep', label: 'EP' },
-      { value: 'single', label: t('single') },
-    ],
-    [t],
-  )
+  const modeOptions: Array<{ value: MusicDiscoveryMode; label: string }> = [
+    { value: 'popular', label: t('popular') },
+    { value: 'genre', label: t('genreBrowse') },
+  ]
+  const rangeOptions: Array<{ value: MusicDiscoveryRange; label: string }> = [
+    { value: 'all_time', label: t('allTime') },
+    { value: 'year', label: t('thisYear') },
+    { value: 'month', label: t('thisMonth') },
+    { value: 'week', label: t('thisWeek') },
+  ]
+  const chartOptions: Array<{ value: MusicChartType; label: string }> = [
+    { value: 'albums', label: t('albums') },
+    { value: 'tracks', label: t('single') },
+  ]
+  const genreOptions = musicGenreOptions.map((value) => ({ value, label: t(`musicGenre.${value}`) }))
+  const releaseTypeOptions: Array<{ value: MusicReleaseType; label: string }> = [
+    { value: 'album', label: t('album') },
+    { value: 'ep', label: 'EP' },
+    { value: 'single', label: t('single') },
+  ]
+  const yearOptions = [{ value: 'all', label: t('all') }, ...musicYearOptions.map((value) => ({ value, label: value }))]
+
   return (
-    <div className="grid gap-2 md:grid-cols-4">
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('source')}</span>
-        <Select
-          items={modeOptions}
-          value={mode}
-          onValueChange={(value) => onChange({ mode: value as MusicDiscoveryMode })}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {modeOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
+    <>
       {mode === 'popular' ? (
         <>
-          <div className="min-w-0">
-            <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('range')}</span>
-            <Select
-              items={rangeOptions}
-              value={range}
-              onValueChange={(value) => onChange({ range: (value || 'all_time') as MusicDiscoveryRange })}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" alignItemWithTrigger={false}>
-                <SelectGroup>
-                  {rangeOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('chart')}</span>
-            <Select
-              items={chartOptions}
-              value={chartType}
-              onValueChange={(value) => onChange({ chartType: (value || 'albums') as MusicChartType })}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" alignItemWithTrigger={false}>
-                <SelectGroup>
-                  {chartOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
+          <SegmentedControl
+            label={t('chart')}
+            value={chartType}
+            options={chartOptions}
+            onValueChange={(value) => onChange({ chartType: value })}
+          />
+          <ToolbarDivider />
         </>
+      ) : null}
+      <ToolbarSelect
+        label={t('source')}
+        value={mode}
+        options={modeOptions}
+        onValueChange={(value) => onChange({ mode: value })}
+      />
+      {mode === 'popular' ? (
+        <ToolbarSelect
+          label={t('range')}
+          value={range}
+          options={rangeOptions}
+          onValueChange={(value) => onChange({ range: value })}
+          changed={range !== 'all_time'}
+        />
       ) : (
         <>
-          <div className="min-w-0">
-            <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('genre')}</span>
-            <Select
-              items={genreOptions}
-              value={genre ?? 'rock'}
-              onValueChange={(value) => onChange({ mode: 'genre', genre: (value || 'rock') as MusicGenre })}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" alignItemWithTrigger={false}>
-                <SelectGroup>
-                  {genreOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('releaseType')}</span>
-            <Select
-              items={releaseTypeOptions}
-              value={releaseType}
-              onValueChange={(value) => onChange({ releaseType: (value || 'album') as MusicReleaseType })}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start" alignItemWithTrigger={false}>
-                <SelectGroup>
-                  {releaseTypeOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <label htmlFor={yearInputId} className="mb-1 block font-medium text-muted-foreground text-xs">
-              {t('year')}
-            </label>
-            <MusicYearPicker inputId={yearInputId} year={year} onChange={(nextYear) => onChange({ year: nextYear })} />
-          </div>
+          <ToolbarSelect
+            label={t('genre')}
+            value={genre ?? 'rock'}
+            options={genreOptions}
+            onValueChange={(value) => onChange({ mode: 'genre', genre: value })}
+          />
+          <ToolbarSelect
+            label={t('releaseType')}
+            value={releaseType}
+            options={releaseTypeOptions}
+            onValueChange={(value) => onChange({ releaseType: value })}
+            changed={releaseType !== 'album'}
+          />
+          <ToolbarSelect
+            label={t('year')}
+            value={year || 'all'}
+            options={yearOptions}
+            onValueChange={(value) => onChange({ year: value === 'all' ? '' : value })}
+            changed={year.length > 0}
+          />
         </>
       )}
-    </div>
-  )
-}
-
-function MusicYearPicker({
-  inputId,
-  year,
-  onChange,
-}: {
-  inputId: string
-  year: string
-  onChange: (year: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(year)
-  const [filtering, setFiltering] = useState(false)
-  const filteredYears = useMemo(() => {
-    if (!filtering || !draft) return musicYearOptions
-    return musicYearOptions.filter((option) => option.startsWith(draft))
-  }, [draft, filtering])
-
-  useEffect(() => {
-    setDraft(year)
-  }, [year])
-
-  function updateYear(value: string) {
-    const nextYear = value.replace(/\D/g, '').slice(0, 4)
-    setDraft(nextYear)
-    setFiltering(true)
-    onChange(nextYear)
-  }
-
-  function openYearList() {
-    setFiltering(false)
-    setOpen(true)
-  }
-
-  const selectYear = useCallback(
-    (nextYear: string) => {
-      setDraft(nextYear)
-      setFiltering(false)
-      onChange(nextYear)
-      setOpen(false)
-    },
-    [onChange],
-  )
-
-  return (
-    <div className="relative">
-      <div
-        className={cn(
-          'relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input bg-transparent text-sm transition-colors outline-none focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-        )}
-      >
-        <input
-          id={inputId}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls={`${inputId}-listbox`}
-          aria-expanded={open}
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder={String(currentYear)}
-          value={draft}
-          onFocus={openYearList}
-          onClick={openYearList}
-          onChange={(event) => updateYear(event.target.value)}
-          className="h-full min-w-0 flex-1 bg-transparent px-2.5 py-1 pr-8 outline-none placeholder:text-muted-foreground"
-        />
-        <ChevronsUpDown className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-2 size-4 text-muted-foreground" />
-      </div>
-      {open ? (
-        <div
-          id={`${inputId}-listbox`}
-          role="listbox"
-          className="absolute top-full right-0 left-0 z-50 mt-1 max-h-64 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground text-sm shadow-md ring-1 ring-foreground/10"
-        >
-          {filteredYears.length > 0 ? (
-            filteredYears.map((option) => (
-              <MusicYearOption key={option} option={option} selected={option === year} onSelect={selectYear} />
-            ))
-          ) : (
-            <div className="px-2.5 py-2 text-muted-foreground">No years</div>
-          )}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function MusicYearOption({
-  option,
-  selected,
-  onSelect,
-}: {
-  option: string
-  selected: boolean
-  onSelect: (option: string) => void
-}) {
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      onMouseDown={(event) => {
-        event.preventDefault()
-        onSelect(option)
-      }}
-      className="flex h-8 w-full cursor-default items-center justify-between rounded-md px-2.5 text-left outline-none hover:bg-muted aria-selected:bg-muted"
-    >
-      {option}
-      {selected ? <Check /> : null}
-    </button>
-  )
-}
-
-function BookFilterBar({
-  mode,
-  period,
-  subject,
-  mobileOpen,
-  onMobileOpenChange,
-  onChange,
-}: {
-  mode: BookDiscoveryMode
-  period: BookTrendingPeriod
-  subject?: string
-  mobileOpen: boolean
-  onMobileOpenChange: (open: boolean) => void
-  onChange: (next: Partial<Omit<BookDiscoveryInput, 'page' | 'pageSize'>>) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <div className="mb-5 hidden border-b pb-4 md:block">
-        <BookFilterControls mode={mode} period={period} subject={subject} onChange={onChange} />
-      </div>
-      <ResourceFilterSheet title={t('filters')} open={mobileOpen} onOpenChange={onMobileOpenChange}>
-        <BookFilterControls mode={mode} period={period} subject={subject} onChange={onChange} />
-      </ResourceFilterSheet>
     </>
   )
 }
 
-function BookFilterControls({
+function BookToolbar({
   mode,
   period,
   subject,
@@ -791,157 +492,42 @@ function BookFilterControls({
   onChange: (next: Partial<Omit<BookDiscoveryInput, 'page' | 'pageSize'>>) => void
 }) {
   const { t } = useTranslation()
-  const modeOptions: Array<{ value: BookDiscoveryMode; label: string }> = useMemo(
-    () => [
-      { value: 'trending', label: t('trending') },
-      { value: 'subject', label: t('subject') },
-    ],
-    [t],
-  )
-  const periodOptions: Array<{ value: BookTrendingPeriod; label: string }> = useMemo(
-    () => [
-      { value: 'daily', label: t('daily') },
-      { value: 'weekly', label: t('weekly') },
-      { value: 'monthly', label: t('monthly') },
-      { value: 'yearly', label: t('yearly') },
-    ],
-    [t],
-  )
-  const subjectOptions = useMemo(
-    () => bookSubjectOptions.map((value) => ({ value, label: t(`bookSubject.${value}`) })),
-    [t],
-  )
-  return (
-    <div className="grid gap-2 md:grid-cols-3">
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('source')}</span>
-        <Select
-          items={modeOptions}
-          value={mode}
-          onValueChange={(value) => onChange({ mode: value as BookDiscoveryMode })}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {modeOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('period')}</span>
-        <Select
-          items={periodOptions}
-          value={period}
-          onValueChange={(value) => onChange({ period: value as BookTrendingPeriod })}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {periodOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('subject')}</span>
-        <Select
-          items={subjectOptions}
-          value={subject ?? 'fiction'}
-          onValueChange={(value) => onChange({ mode: 'subject', subject: value || 'fiction' })}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {subjectOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-  )
-}
+  const modeOptions: Array<{ value: BookDiscoveryMode; label: string }> = [
+    { value: 'trending', label: t('trending') },
+    { value: 'subject', label: t('subject') },
+  ]
+  const periodOptions: Array<{ value: BookTrendingPeriod; label: string }> = [
+    { value: 'daily', label: t('daily') },
+    { value: 'weekly', label: t('weekly') },
+    { value: 'monthly', label: t('monthly') },
+    { value: 'yearly', label: t('yearly') },
+  ]
+  const subjectOptions = bookSubjectOptions.map((value) => ({ value, label: t(`bookSubject.${value}`) }))
 
-function ResourceFilterSheet({
-  title,
-  open,
-  onOpenChange,
-  children,
-}: {
-  title: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  children: ReactNode
-}) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[86dvh] overflow-y-auto rounded-t-xl">
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{title}</SheetDescription>
-        </SheetHeader>
-        <div className="px-4 pb-4">{children}</div>
-      </SheetContent>
-    </Sheet>
+    <>
+      <SegmentedControl
+        label={t('source')}
+        value={mode}
+        options={modeOptions}
+        onValueChange={(value) => onChange({ mode: value })}
+      />
+      <ToolbarDivider />
+      <ToolbarSelect
+        label={t('period')}
+        value={period}
+        options={periodOptions}
+        onValueChange={(value) => onChange({ period: value })}
+        changed={period !== 'daily'}
+      />
+      <ToolbarSelect
+        label={t('subject')}
+        value={subject ?? 'fiction'}
+        options={subjectOptions}
+        onValueChange={(value) => onChange({ mode: 'subject', subject: value })}
+      />
+    </>
   )
-}
-
-function useResourceTopbar({
-  pathname,
-  setTopbarOverride,
-  title,
-  subtitle,
-  showFilters,
-  onOpenFilters,
-  t,
-}: {
-  pathname: string
-  setTopbarOverride: AppOutletContext['setTopbarOverride']
-  title: string
-  subtitle: string
-  showFilters: boolean
-  onOpenFilters: () => void
-  t: (key: string) => string
-}) {
-  useEffect(() => {
-    setTopbarOverride({
-      pathname,
-      title,
-      subtitle,
-      actions: showFilters ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-lg"
-          className="rounded-full md:hidden"
-          onClick={onOpenFilters}
-          aria-label={t('filters')}
-          title={t('filters')}
-        >
-          <SlidersHorizontal />
-        </Button>
-      ) : null,
-    })
-    return () => setTopbarOverride(null)
-  }, [onOpenFilters, pathname, setTopbarOverride, showFilters, subtitle, t, title])
 }
 
 function useInfiniteResourceLoader(

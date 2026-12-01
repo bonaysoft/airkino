@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
+import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
 import { AuthGate } from '@/routes/auth-gate'
 import { DownloadsPage } from '@/routes/downloads'
@@ -17,7 +18,7 @@ import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
 
-export const router = createBrowserRouter([
+export const appRoutes: RouteObject[] = [
   {
     path: '/',
     element: <AuthGate />,
@@ -31,10 +32,12 @@ export const router = createBrowserRouter([
         children: [
           {
             index: true,
+            handle: pageHeaderRoute,
             element: <MediaWorkspace mode="discover" />,
           },
           {
             path: 'movies',
+            handle: pageHeaderRoute,
             element: <MediaWorkspace mode="movie" />,
           },
           {
@@ -47,14 +50,17 @@ export const router = createBrowserRouter([
           },
           {
             path: 'series',
+            handle: pageHeaderRoute,
             element: <MediaWorkspace mode="tv" />,
           },
           {
             path: 'animations',
+            handle: pageHeaderRoute,
             element: <MediaWorkspace mode="animation" />,
           },
           {
             path: 'music',
+            handle: pageHeaderRoute,
             element: <MusicPage />,
           },
           {
@@ -63,6 +69,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'books',
+            handle: pageHeaderRoute,
             element: <BooksPage />,
           },
           {
@@ -95,10 +102,12 @@ export const router = createBrowserRouter([
           },
           {
             path: 'library/media',
+            handle: pageHeaderRoute,
             element: <LibraryMediaPage />,
           },
           {
             path: 'library/books',
+            handle: pageHeaderRoute,
             element: <LibraryBooksPage />,
           },
           {
@@ -107,6 +116,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'library/music/playlists',
+            handle: pageHeaderRoute,
             element: <MusicLibraryCollectionsPage kind="playlist" />,
           },
           {
@@ -115,6 +125,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'library/music/albums',
+            handle: pageHeaderRoute,
             element: <MusicLibraryCollectionsPage kind="album" />,
           },
           {
@@ -123,6 +134,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'downloads',
+            handle: pageHeaderRoute,
             element: <DownloadsPage />,
           },
           {
@@ -135,6 +147,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'admin/media-sources',
+            handle: pageHeaderRoute,
             element: (
               <AdminRoute>
                 <MediaSourcesPage />
@@ -143,6 +156,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'admin/indexers',
+            handle: pageHeaderRoute,
             element: (
               <AdminRoute>
                 <IndexersPage />
@@ -157,7 +171,9 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(appRoutes)
 
 function AdminRoute({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth()
