@@ -17,7 +17,7 @@ import {
   updateDownloader,
 } from '@server/usecases/downloaders'
 import { InvalidNodeProofError, StaleWriteError } from '@server/usecases/ports'
-import { DOWNLOADER_KINDS } from '@shared/types'
+import { ADMIN_DOWNLOADER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -29,7 +29,7 @@ const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })
 
 const downloaderSchema = z.object({
   description: z.string().trim().optional(),
-  kind: z.enum(DOWNLOADER_KINDS),
+  kind: z.enum(ADMIN_DOWNLOADER_KINDS),
   endpoint: z.union([z.literal(''), z.string().trim().url()]).optional(),
   credentials: z.record(z.string(), z.string()).default({}),
   options: z.record(z.string(), z.string()).default({}),
@@ -39,7 +39,7 @@ const downloaderSchema = z.object({
 const downloaderPatchSchema = z
   .object({
     description: z.string().trim().nullable().optional(),
-    kind: z.enum(DOWNLOADER_KINDS).optional(),
+    kind: z.enum(ADMIN_DOWNLOADER_KINDS).optional(),
     endpoint: z.string().trim().optional(),
     credentials: z.record(z.string(), z.string().nullable()).nullable().optional(),
     options: z.record(z.string(), z.string().nullable()).nullable().optional(),

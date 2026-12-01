@@ -20,6 +20,7 @@ import {
 } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
+import { NODE_DOWNLOADER_KINDS } from '@shared/types'
 import { dispatchToHub } from './agent-dispatch'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
@@ -440,7 +441,7 @@ export async function startStreamingDownload(
 async function pickDownloader(deps: Deps): Promise<DownloaderRecord> {
   const hub = requireHub(deps)
   for (const downloader of await deps.downloadersRepo.listEnabled()) {
-    if (downloader.kind !== 'airkino_agent') continue
+    if (!NODE_DOWNLOADER_KINDS.includes(downloader.kind)) continue
     if ((await hub.getStatus(downloader.id)).online) return downloader
   }
   throw new DownloadStreamError('agent-offline', 'No Airkino downloader is online.')

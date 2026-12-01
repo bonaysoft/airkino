@@ -2,6 +2,7 @@ import {
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
+  HOSTED_ATTACHMENT_STATUSES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
   REQUEST_STATUSES,
@@ -126,27 +127,57 @@ export const downloads = sqliteTable(
   ],
 )
 
-export const downloaders = sqliteTable('downloaders', {
+export const downloaders = sqliteTable(
+  'downloaders',
+  {
+    id: text('id').primaryKey(),
+    description: text('description'),
+    kind: text('kind', { enum: DOWNLOADER_KINDS }).notNull(),
+    endpoint: text('endpoint').notNull(),
+    credentialsJson: text('credentials_json').notNull().default('{}'),
+    optionsJson: text('options_json').notNull().default('{}'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
+      .notNull()
+      .default('unknown'),
+    healthMessage: text('health_message'),
+    healthCheckedAt: text('health_checked_at'),
+    /** The public JWK of the node bound by the last join; a downloader has at most one node key. */
+    nodePublicKeyJson: text('node_public_key_json'),
+    nodeKeyThumbprint: text('node_key_thumbprint'),
+    nodeName: text('node_name'),
+    nodeAgentVersion: text('node_agent_version'),
+    nodeJoinedAt: text('node_joined_at'),
+    /** The hosted downloader's attachment at Charter's hosted-download service. */
+    attachmentId: text('attachment_id'),
+    attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
+    attachmentError: text('attachment_error'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    // An instance has at most one hosted downloader; the license sync creates it once.
+    uniqueIndex('downloaders_hosted_kind_idx').on(table.kind).where(sql`${table.kind} = 'airkino_cloud'`),
+  ],
+)
+
+/**
+ * This instance's registration with Charter: its Ed25519 key, the instance id
+ * Charter registered that key as, and the license the last sync returned
+ * (none for an anonymous instance). The oldest live row is the registration.
+ */
+export const instanceRegistrations = sqliteTable('instance_registrations', {
   id: text('id').primaryKey(),
-  description: text('description'),
-  kind: text('kind', { enum: DOWNLOADER_KINDS }).notNull(),
-  endpoint: text('endpoint').notNull(),
-  credentialsJson: text('credentials_json').notNull().default('{}'),
-  optionsJson: text('options_json').notNull().default('{}'),
-  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-  healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-    .notNull()
-    .default('unknown'),
-  healthMessage: text('health_message'),
-  healthCheckedAt: text('health_checked_at'),
-  /** The public JWK of the node bound by the last join; a downloader has at most one node key. */
-  nodePublicKeyJson: text('node_public_key_json'),
-  nodeKeyThumbprint: text('node_key_thumbprint'),
-  nodeName: text('node_name'),
-  nodeAgentVersion: text('node_agent_version'),
-  nodeJoinedAt: text('node_joined_at'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
+  keyThumbprint: text('key_thumbprint').notNull(),
+  /** The private JWK, encrypted with CONNECTOR_CREDENTIALS_SECRET. */
+  privateKeyEncrypted: text('private_key_encrypted').notNull(),
+  instanceId: text('instance_id'),
+  /** The license, with its certificate, as the last sync returned it; null without one. */
+  licenseJson: text('license_json'),
+  syncedAt: integer('synced_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
 })
 
 /** One-time codes a node joins a downloader with. Only the code's hash is kept. */
@@ -876,6 +907,7 @@ export type NewStorageRow = typeof storages.$inferInsert
 export type DownloadUploadRow = typeof downloadUploads.$inferSelect
 export type NewDownloadUploadRow = typeof downloadUploads.$inferInsert
 export type Downloader = typeof downloaders.$inferSelect
+export type InstanceRegistrationRow = typeof instanceRegistrations.$inferSelect
 export type NewDownloader = typeof downloaders.$inferInsert
 export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect
 export type NewTorrentSnapshot = typeof torrentSnapshots.$inferInsert

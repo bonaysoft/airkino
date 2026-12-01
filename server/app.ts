@@ -13,6 +13,7 @@ import { registerDownloadRoutes } from './http/downloads'
 import { registerIdentityRoutes } from './http/identity'
 import { registerIndexerRoutes } from './http/indexers'
 import { registerLibraryRoutes } from './http/library'
+import { registerLicenseRoutes } from './http/license'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes } from './http/media-files'
@@ -29,6 +30,7 @@ import { registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
 import { registerTorrentRoutes } from './http/torrents'
+import { ManagedDownloaderError } from './usecases/downloaders'
 import { StaleWriteError } from './usecases/ports'
 import {
   ResourceConflictError,
@@ -79,6 +81,7 @@ registerLibraryRoutes(routes)
 registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerDownloaderRoutes(routes)
+registerLicenseRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
 registerDownloadStreamRoutes(routes)
@@ -97,6 +100,9 @@ registerStremioAddonRoutes(stremio)
 app.route('/stremio', stremio)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))
 app.onError((error, c) => {
+  if (error instanceof ManagedDownloaderError) {
+    return problem(c, 403, 'managed-downloader', 'The downloader is managed by the license', error.message)
+  }
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
   if (error instanceof ResourceConflictError) return problem(c, 409, 'resource-conflict', error.message)
   if (error instanceof ResourceUnavailableError) return problem(c, 503, 'resource-unavailable', error.message)

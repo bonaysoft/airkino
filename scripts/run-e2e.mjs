@@ -8,6 +8,8 @@ const appPort = await availablePort()
 const oidcPort = await availablePort()
 // Where specs serve what stands in for outside services (indexer, storage, TMDB).
 const outsidePort = await availablePort()
+// Where the hosted-download spec serves the Charter test double.
+const charterPort = await availablePort()
 const persistPath = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
 const appOrigin = `http://localhost:${appPort}`
 const oidcIssuer = `http://localhost:${oidcPort}`
@@ -25,6 +27,7 @@ const e2eVars = {
   DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
   // The specs serve the cloud metadata mirror (/v1/providers, /v1/tmdb/...) on the outside port.
   AIRKINO_CLOUD_METADATA_URL: `http://outside.localtest.me:${outsidePort}`,
+  CHARTER_URL: `http://localhost:${charterPort}`,
 }
 
 try {
@@ -40,6 +43,7 @@ try {
     E2E_APP_PORT: String(appPort),
     E2E_OIDC_PORT: String(oidcPort),
     E2E_OUTSIDE_PORT: String(outsidePort),
+    E2E_CHARTER_PORT: String(charterPort),
     E2E_PERSIST: persistPath,
     CLOUDFLARE_ENV: cloudflareEnv,
     ...e2eVars,

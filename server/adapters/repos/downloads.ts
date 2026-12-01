@@ -101,8 +101,18 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .orderBy(desc(downloads.createdAt))
       return rows.map(mapDownload)
     },
+    async failUnfinished(downloaderId, error, now) {
+      const rows = await db
+        .update(downloads)
+        .set({ status: 'failed', error, downloadBps: 0, storageUploadBps: 0, updatedAt: now })
+        .where(and(eq(downloads.downloaderId, downloaderId), notInArray(downloads.status, FINISHED_STATUSES)))
+        .returning()
+      return rows.map(mapDownload)
+    },
   }
 }
+
+const FINISHED_STATUSES: DownloadRecord['status'][] = ['completed', 'failed', 'canceled']
 
 function nextRevision(previous: string): string {
   const now = Date.now()

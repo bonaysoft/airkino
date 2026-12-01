@@ -228,7 +228,11 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         post: {
           ...managedDownloadOperation('createDownloadRetry', '200'),
           description:
-            'Runs a failed or canceled release download again as a new Download with the same release, downloader and storage. The earlier Download is deleted and the request it fulfils moves to the new one.',
+            'Runs a failed or canceled release download again as a new Download with the same release and storage, on the same downloader unless `downloaderId` names another. The earlier Download is deleted and the request it fulfils moves to the new one.',
+          requestBody: {
+            required: false,
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloadRetryInput' } } },
+          },
           responses: {
             '201': {
               ...success('#/components/schemas/Download'),
@@ -253,6 +257,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/storages/{storageId}/health': storageHealthPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
       '/downloaders/joins': downloaderJoinsPath(),
+      '/license': licensePath(),
+      '/license/syncs': licenseSyncsPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
       '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
@@ -2193,7 +2199,8 @@ function schemas() {
         description: nullableString,
         kind: {
           type: 'string',
-          enum: ['airkino_agent'],
+          enum: ['airkino_agent', 'airkino_cloud'],
+          description: '`airkino_cloud` is the hosted downloader, which only the license sync creates and removes.',
         },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
         endpoint: { type: 'string' },
@@ -2211,8 +2218,60 @@ function schemas() {
           type: 'boolean',
           description: 'The downloader still accepts a legacy agent token and has no node key.',
         },
+        attachment: {
+          $ref: '#/components/schemas/HostedAttachment',
+          description: 'For the hosted downloader: its attachment at Charter’s hosted-download service.',
+        },
         configuredCredentials: { type: 'array', items: { type: 'string' } },
         options: stringMap,
+      },
+    },
+    DownloadRetryInput: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        downloaderId: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Another enabled downloader to run the download on.',
+        },
+      },
+    },
+    HostedAttachment: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['attachmentId', 'status'],
+      properties: {
+        attachmentId: { type: 'string' },
+        status: { type: 'string', enum: ['pending', 'joined', 'failed'] },
+        error: { type: 'string' },
+      },
+    },
+    License: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['configured'],
+      description: 'This instance’s registration and license at Charter, as of the last sync.',
+      properties: {
+        configured: {
+          type: 'boolean',
+          description: 'Whether Charter is configured. Without it the instance registers nowhere.',
+        },
+        instanceId: { type: 'string', description: 'Charter’s id for this instance, once registered.' },
+        license: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'edition', 'status', 'entitlements', 'limits'],
+          description: 'Absent for an anonymous instance, which has no license.',
+          properties: {
+            id: { type: 'string' },
+            edition: { type: 'string' },
+            status: { type: 'string' },
+            entitlements: { type: 'array', items: { type: 'string' } },
+            limits: { type: 'object', additionalProperties: { type: 'number' } },
+          },
+        },
+        syncedAt: dateTime,
       },
     },
     DownloaderNode: {
@@ -2436,7 +2495,7 @@ function schemas() {
         downloaderName: { type: 'string' },
         downloaderKind: {
           type: ['string', 'null'],
-          enum: ['airkino_agent', null],
+          enum: ['airkino_agent', 'airkino_cloud', null],
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,
@@ -3376,6 +3435,44 @@ function downloaderJoinCodesPath() {
       responses: {
         '201': { ...success('#/components/schemas/DownloaderJoinCode'), description: 'Join code issued' },
         ...sessionErrors,
+      },
+    },
+  }
+}
+
+function licensePath() {
+  return {
+    get: {
+      operationId: 'getLicense',
+      summary: 'Read this instance’s license',
+      description: 'The registration and license as of the last sync. Charter is not called.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/License'), ...sessionErrors },
+    },
+  }
+}
+
+function licenseSyncsPath() {
+  return {
+    post: {
+      operationId: 'createLicenseSync',
+      summary: 'Sync this instance’s license with Charter',
+      description:
+        'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      responses: {
+        '200': {
+          ...success('#/components/schemas/License'),
+          headers: { ...headers(), 'Content-Location': { schema: { type: 'string', format: 'uri' } } },
+        },
+        ...sessionErrors,
+        '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
       },
     },
   }

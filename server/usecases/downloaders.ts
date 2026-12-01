@@ -1,17 +1,18 @@
 import { patchStringMap } from '@server/domain/connection-patch'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import type {
-  ConnectionPatch,
-  CreateDownloadInput,
-  CreateDownloadResult,
-  DownloaderChoice,
-  DownloaderDetails,
-  DownloaderHealth,
-  DownloaderInput,
-  DownloaderJoinCode,
-  DownloaderJoinInput,
-  DownloaderJoinResult,
-  DownloaderSummary,
+import {
+  type ConnectionPatch,
+  type CreateDownloadInput,
+  type CreateDownloadResult,
+  type DownloaderChoice,
+  type DownloaderDetails,
+  type DownloaderHealth,
+  type DownloaderInput,
+  type DownloaderJoinCode,
+  type DownloaderJoinInput,
+  type DownloaderJoinResult,
+  type DownloaderSummary,
+  HOSTED_DOWNLOADER_KIND,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
@@ -47,6 +48,14 @@ export async function getDownloaderChoice(deps: Deps, id: string): Promise<Downl
   return record ? toChoice(deps, record) : null
 }
 
+/** An administrator tried to change or remove the hosted downloader, which only the license sync manages. */
+export class ManagedDownloaderError extends Error {
+  constructor() {
+    super('The hosted downloader is managed by the license and cannot be changed.')
+    this.name = 'ManagedDownloaderError'
+  }
+}
+
 export async function createDownloader(deps: Deps, input: DownloaderInput): Promise<DownloaderSummary> {
   return toSummary(deps, await deps.downloadersRepo.create(input))
 }
@@ -58,6 +67,7 @@ export async function updateDownloader(
 ): Promise<DownloaderSummary | null> {
   const current = await deps.downloadersRepo.get(id)
   if (!current) return null
+  if (current.kind === HOSTED_DOWNLOADER_KIND) throw new ManagedDownloaderError()
   const merged: DownloaderInput = {
     description: input.description === null ? undefined : (input.description ?? current.description ?? undefined),
     kind: input.kind ?? current.kind,
@@ -75,6 +85,7 @@ export async function updateDownloader(
 export async function deleteDownloader(deps: Deps, id: string): Promise<boolean> {
   const current = await deps.downloadersRepo.get(id)
   if (!current) return false
+  if (current.kind === HOSTED_DOWNLOADER_KIND) throw new ManagedDownloaderError()
   const deleted = await deps.downloadersRepo.delete(id, current.updatedAt)
   if (!deleted && (await deps.downloadersRepo.get(id))) throw new StaleWriteError()
   if (deleted) await deps.downloaderHub?.closeSessions(id)
@@ -203,7 +214,7 @@ export class InvalidJoinCodeError extends Error {}
 export class InvalidAgentTokenError extends Error {}
 export class DownloaderDisabledError extends Error {}
 
-/** Issues a one-time join code for the downloader and revokes its unused ones. */
+/** Issues an administrator's one-time join code for the downloader and revokes its unused ones. */
 export async function issueDownloaderJoinCode(
   deps: Deps,
   downloaderId: string,
@@ -212,8 +223,20 @@ export async function issueDownloaderJoinCode(
 ): Promise<DownloaderJoinCode> {
   const current = await deps.downloadersRepo.get(downloaderId)
   if (!current) throw new ResourceNotFoundError('Downloader not found.')
+  if (current.kind === HOSTED_DOWNLOADER_KIND) throw new ManagedDownloaderError()
+  return issueJoinCode(deps, downloaderId, instanceUrl, JOIN_CODE_TTL_MS, now)
+}
+
+/** Issues a one-time join code valid for `ttlMs` and revokes the downloader's unused ones. */
+export async function issueJoinCode(
+  deps: Deps,
+  downloaderId: string,
+  instanceUrl: string,
+  ttlMs: number,
+  now: number,
+): Promise<DownloaderJoinCode> {
   const joinCode = `${JOIN_CODE_PREFIX}${randomBase64Url(32)}`
-  const expiresAt = now + JOIN_CODE_TTL_MS
+  const expiresAt = now + ttlMs
   await deps.downloadersRepo.issueJoinCode({
     id: generateUuidV7(),
     downloaderId,
@@ -381,6 +404,7 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
         }
       : null,
     usesLegacyToken: !record.node && Boolean(record.config.credentials.tokenHash),
+    ...(record.attachment ? { attachment: record.attachment } : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }

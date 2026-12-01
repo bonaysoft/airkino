@@ -19,8 +19,10 @@ import type {
   DownloadUploadsRepo,
   IndexerGateway,
   IndexersRepo,
+  InstanceRegistrationsRepo,
   LibraryEntryImporter,
   LibraryRepo,
+  Licensing,
   MediaFilesRepo,
   MediaProvider,
   MediaServerCatalog,
@@ -65,6 +67,9 @@ export interface Deps {
   dispatchLanesRepo: DispatchLanesRepo
   downloadDispatchQueue: DownloadDispatchQueue
   downloadersRepo: DownloadersRepo
+  instanceRegistrationsRepo: InstanceRegistrationsRepo
+  /** Charter licensing; absent when CHARTER_URL is unset, so the instance registers nowhere. */
+  licensing?: Licensing
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo
   mediaFilesRepo: MediaFilesRepo
