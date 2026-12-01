@@ -1,4 +1,4 @@
-import type { DownloadPage, LocalDownload } from '@shared/types'
+import type { DownloadFile, DownloadPage, LocalDownload } from '@shared/types'
 import { apiRequest, jsonBody, query } from './client'
 
 export async function listDownloadTasks(input: {
@@ -62,4 +62,13 @@ export function createDownload(input: {
 
 export function deleteDownloadTask(id: string): Promise<void> {
   return apiRequest(`/api/downloads/${encodeURIComponent(id)}`, 'Failed to remove the download.', { method: 'DELETE' })
+}
+
+/** The video files of a download that can be played, with their stream links. */
+export async function listDownloadFiles(id: string): Promise<DownloadFile[]> {
+  const result = await apiRequest<{ items: DownloadFile[] }>(
+    `/api/downloads/${encodeURIComponent(id)}/files`,
+    'Failed to load the download files.',
+  )
+  return result.items
 }

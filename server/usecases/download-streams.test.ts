@@ -1,0 +1,448 @@
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { StreamLayout } from '@server/domain/download-stream'
+import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
+import { describe, expect, it, vi } from 'vitest'
+import type { Env } from '../env'
+import type { Deps } from './deps'
+import {
+  DownloadStreamError,
+  listStreamableFiles,
+  openDownloadStream,
+  startStreamingDownload,
+  storeStreamPiece,
+} from './download-streams'
+import type { DownloadRecord, DownloadUploadRecord, StreamPieceWaitResult } from './ports'
+import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+
+const layout: StreamLayout = {
+  pieceLength: 16,
+  pieceCount: 5,
+  totalLength: 70,
+  files: [
+    { fileIdx: 0, path: 'poster.jpg', offset: 0, length: 10 },
+    { fileIdx: 1, path: 'Sintel.mp4', offset: 10, length: 60 },
+  ],
+}
+const claims = {
+  downloadId: 'download-1',
+  storageId: 'storage-1',
+  downloaderId: 'downloader-1',
+  userId: 'user-1',
+  exp: 0,
+}
+const secret = '0123456789abcdef0123456789abcdef'
+
+function fixture(overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult } = {}) {
+  let download: DownloadRecord = { ...record(), ...overrides.download }
+  const uploads: DownloadUploadRecord[] = []
+  const hub = {
+    getStreamLayout: vi.fn(async () => layout as StreamLayout | null),
+    waitForPiece: vi.fn(async () => overrides.wait ?? 'timeout'),
+    pieceStored: vi.fn(async () => undefined),
+    releaseStream: vi.fn(async () => undefined),
+    getStatus: vi.fn(async () => ({ online: false })),
+  }
+  const streamBuffer = {
+    putPiece: vi.fn(async () => undefined),
+    readPiece: vi.fn(async () => null),
+    hasPiece: vi.fn(async () => false),
+    deleteDownload: vi.fn(async () => undefined),
+  }
+  const deps = {
+    downloadsRepo: {
+      get: async (userId: string, id: string) => (userId === download.userId && id === download.id ? download : null),
+      getAssigned: async (downloaderId: string, id: string) =>
+        downloaderId === download.downloaderId && id === download.id ? download : null,
+    },
+    downloadUploadsRepo: { listByDownload: async () => uploads },
+    downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
+    storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
+    downloaderHub: hub,
+    streamBuffer,
+  } as unknown as Deps
+  return {
+    deps,
+    hub,
+    streamBuffer,
+    uploads,
+    setDownload: (patch: Partial<DownloadRecord>) => {
+      download = { ...download, ...patch }
+    },
+  }
+}
+
+const open = (deps: Deps, input: { fileIdx?: number; range?: string; userId?: string } = {}) =>
+  openDownloadStream(
+    deps,
+    secret,
+    { userId: input.userId ?? 'user-1', downloadId: 'download-1', fileIdx: input.fileIdx ?? 1, range: input.range },
+    { pieceWaitMs: 10, layoutWaitMs: 0, layoutPollMs: 0 },
+  )
+
+describe('opening a stream', () => {
+  it('rings the agent from the start of the missing piece and gives up after the wait limit', async () => {
+    const f = fixture({ wait: 'timeout' })
+    await expect(open(f.deps, { range: 'bytes=20-45' })).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(f.hub.waitForPiece).toHaveBeenCalledWith('downloader-1', {
+      downloadId: 'download-1',
+      fileIdx: 1,
+      offset: 6,
+      piece: 1,
+      timeoutMs: 10,
+    })
+  })
+
+  it('reports an offline agent and an ended stream', async () => {
+    await expect(open(fixture({ wait: 'offline' }).deps)).rejects.toMatchObject({ reason: 'agent-offline' })
+    await expect(open(fixture({ wait: 'released' }).deps)).rejects.toMatchObject({ reason: 'not-streamable' })
+  })
+
+  it('refuses what cannot stream', async () => {
+    await expect(open(fixture().deps, { userId: 'user-2' })).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(open(fixture({ download: { status: 'failed' } }).deps)).rejects.toMatchObject({
+      reason: 'not-streamable',
+    })
+    const http = fixture({ download: { spec: { sourceType: 'http', uri: 'https://example.test/a.mp4' } } })
+    await expect(open(http.deps)).rejects.toMatchObject({ reason: 'not-streamable' })
+    await expect(open(fixture().deps, { fileIdx: 7 })).rejects.toMatchObject({ reason: 'file-not-found' })
+    await expect(open(fixture().deps, { range: 'bytes=60-' })).rejects.toMatchObject({
+      reason: 'range-not-satisfiable',
+      size: 60,
+    })
+  })
+
+  it('waits for the torrent metadata no longer than its limit', async () => {
+    const f = fixture()
+    f.hub.getStreamLayout.mockResolvedValue(null)
+    await expect(open(f.deps)).rejects.toMatchObject({ reason: 'piece-timeout' })
+  })
+
+  it('says when an archived file sits on a storage that cannot hand out a link', async () => {
+    const f = fixture({ download: { status: 'completed' } })
+    await expect(open(f.deps)).rejects.toMatchObject({ reason: 'file-not-found' })
+    f.uploads.push(upload())
+    const storage = {
+      id: 'storage-1',
+      kind: 's3',
+      endpoint: 'https://s3.example.test',
+      bucket: 'media',
+      region: 'auto',
+      prefix: 'library',
+      credentialsEncrypted: await encryptConnectorPayload(secret, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
+      options: {},
+    }
+    const deps = {
+      ...f.deps,
+      storagesRepo: { getEnabled: async () => storage },
+      storageGateways: { s3: {} },
+    } as unknown as Deps
+    await expect(
+      openDownloadStream(deps, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+    ).rejects.toMatchObject({ reason: 'link-unsupported' })
+    const createDownloadLink = vi.fn(async () => 'https://s3.example.test/media/signed')
+    const linked = { ...deps, storageGateways: { s3: { createDownloadLink } } } as unknown as Deps
+    expect(
+      await openDownloadStream(linked, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+    ).toEqual({ kind: 'redirect', location: 'https://s3.example.test/media/signed' })
+    expect(createDownloadLink).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'media' }), {
+      objectKey: 'library/download-1/Sintel (2010).mp4',
+      expiresInSeconds: 3600,
+    })
+  })
+
+  it('lists the video files of a running torrent and of an archived download', async () => {
+    const f = fixture()
+    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([
+      { fileIdx: 1, path: 'Sintel.mp4', sizeBytes: 60 },
+    ])
+    f.setDownload({ status: 'completed' })
+    f.uploads.push(upload(), { ...upload(), id: 'upload-2', fileIdx: null })
+    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([
+      { fileIdx: 1, path: 'Sintel (2010).mp4', sizeBytes: 60 },
+    ])
+    f.setDownload({ status: 'canceled' })
+    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([])
+  })
+})
+
+describe('storing a piece', () => {
+  const body = () => new ReadableStream<Uint8Array>()
+
+  it('stores a whole piece and wakes the waiting responses', async () => {
+    const f = fixture()
+    await storeStreamPiece(f.deps, claims, { downloadId: 'download-1', piece: 4, length: 6, body: body() })
+    expect(f.streamBuffer.putPiece).toHaveBeenCalledWith('download-1', 4, expect.anything(), 6)
+    expect(f.hub.pieceStored).toHaveBeenCalledWith('downloader-1', 'download-1', 4)
+  })
+
+  it('refuses a piece outside the task, the torrent or its size', async () => {
+    const f = fixture()
+    await expect(
+      storeStreamPiece(
+        f.deps,
+        { ...claims, downloadId: 'other' },
+        { downloadId: 'download-1', piece: 0, length: 16, body: body() },
+      ),
+    ).rejects.toBeInstanceOf(UploadTokenScopeMismatchError)
+    await expect(
+      storeStreamPiece(f.deps, claims, { downloadId: 'download-1', piece: 5, length: 16, body: body() }),
+    ).rejects.toMatchObject({ reason: 'invalid-piece' })
+    await expect(
+      storeStreamPiece(f.deps, claims, { downloadId: 'download-1', piece: 0, length: 15, body: body() }),
+    ).rejects.toMatchObject({ reason: 'invalid-piece' })
+    f.hub.getStreamLayout.mockResolvedValue(null)
+    await expect(
+      storeStreamPiece(f.deps, claims, { downloadId: 'download-1', piece: 0, length: 16, body: body() }),
+    ).rejects.toMatchObject({ reason: 'not-ready' })
+    expect(f.streamBuffer.putPiece).not.toHaveBeenCalled()
+  })
+
+  it('refuses pieces of a finished download and deletes one that lands as it finishes', async () => {
+    const done = fixture({ download: { status: 'completed' } })
+    await expect(
+      storeStreamPiece(done.deps, claims, { downloadId: 'download-1', piece: 0, length: 16, body: body() }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
+
+    const racing = fixture()
+    racing.streamBuffer.putPiece.mockImplementation(async () => {
+      racing.setDownload({ status: 'completed' })
+      return undefined
+    })
+    await expect(
+      storeStreamPiece(racing.deps, claims, { downloadId: 'download-1', piece: 0, length: 16, body: body() }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
+    expect(racing.streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
+    expect(racing.hub.pieceStored).not.toHaveBeenCalled()
+  })
+})
+
+describe('starting a stream', () => {
+  const env = {
+    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    OIDC_ISSUER: 'https://id.test',
+    OIDC_CLIENT_ID: 'airkino',
+    OIDC_ADMIN_SUBJECTS: 'admin',
+    DOWNLOAD_RESOURCE_REF_SECRET: secret,
+  } as Env
+  const actor = { userId: 'user-1', isAdmin: false }
+
+  it('needs a connected Airkino downloader and a BitTorrent v1 torrent', async () => {
+    const f = fixture()
+    const deps = { ...f.deps, downloadsRepo: { findByIdempotency: async () => null } } as unknown as Deps
+    await expect(startStreamingDownload(deps, env, actor, 'key', { infoHash: 'abc', fileIdx: 0 })).rejects.toThrow(
+      'info hash is invalid',
+    )
+    await expect(
+      startStreamingDownload(deps, env, actor, 'key', { magnet: 'https://example.test', fileIdx: 0 }),
+    ).rejects.toThrow('magnet link is invalid')
+    await expect(
+      startStreamingDownload(deps, env, actor, 'key', { magnet: 'magnet:?dn=x', fileIdx: 0 }),
+    ).rejects.toThrow('no BitTorrent v1 info hash')
+    await expect(
+      startStreamingDownload(deps, env, actor, 'key', { infoHash: 'a'.repeat(40), fileIdx: 0 }),
+    ).rejects.toBeInstanceOf(DownloadStreamError)
+  })
+})
+
+function record(): DownloadRecord {
+  return {
+    id: 'download-1',
+    userId: 'user-1',
+    idempotencyKey: 'key-1',
+    requestHash: 'hash-1',
+    resourceRef: 'torrent-ref:v1:opaque',
+    resourceKind: 'release',
+    resourceKey: 'tmdb:movie:45745',
+    downloaderId: 'downloader-1',
+    storageId: 'storage-1',
+    infoHash: null,
+    spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:test' },
+    status: 'running',
+    stage: 'downloading',
+    externalTaskId: null,
+    downstreamStatus: null,
+    downstreamRevision: null,
+    downloadedBytes: 0,
+    storageUploadedBytes: 0,
+    totalBytes: 70,
+    downloadBps: 0,
+    storageUploadBps: 0,
+    resultObjectId: null,
+    resultName: null,
+    resultTargetFolder: null,
+    error: null,
+    suspensionCreatedAt: null,
+    cancellationCreatedAt: null,
+    legacyDownloadRecordId: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    completedAt: null,
+  }
+}
+
+function upload(): DownloadUploadRecord {
+  return {
+    id: 'upload-1',
+    downloadId: 'download-1',
+    storageId: 'storage-1',
+    idempotencyKey: null,
+    requestHash: null,
+    objectKey: 'library/download-1/Sintel (2010).mp4',
+    fileName: 'Sintel (2010).mp4',
+    contentType: 'video/mp4',
+    fileIdx: 1,
+    fileCount: 1,
+    totalBytes: 60,
+    partSizeBytes: 60,
+    partCount: 1,
+    providerUploadId: 'up-1',
+    status: 'completed',
+    completedParts: [],
+    resultEtag: null,
+    expiresAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    completedAt: 0,
+    canceledAt: null,
+    deletedAt: null,
+  }
+}
+
+// Node has no FixedLengthStream; this one passes bytes through.
+class TestFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(_length: number) {
+    super()
+  }
+}
+
+describe('streaming bytes', () => {
+  const torrent = Uint8Array.from({ length: 70 }, (_, i) => i)
+  const slice = (piece: number, offset: number, length: number) =>
+    new Response(torrent.slice(piece * 16 + offset, piece * 16 + offset + length)).body
+
+  it('pipes the file range from its pieces, waiting for a piece that arrives late', async () => {
+    vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
+    const f = fixture({ wait: 'stored' })
+    f.hub.getStreamLayout.mockResolvedValueOnce(null)
+    let pieceTwoArrived = false
+    f.streamBuffer.hasPiece.mockResolvedValue(true)
+    f.streamBuffer.readPiece.mockImplementation((async (
+      _id: string,
+      piece: number,
+      s: { offset: number; length: number },
+    ) => {
+      if (piece === 2 && !pieceTwoArrived) {
+        pieceTwoArrived = true
+        return null
+      }
+      return slice(piece, s.offset, s.length)
+    }) as never)
+    f.streamBuffer.hasPiece.mockImplementation((async (_id: string, piece: number) => piece !== 2) as never)
+
+    const stream = await openDownloadStream(
+      f.deps,
+      secret,
+      { userId: 'user-1', downloadId: 'download-1', fileIdx: 1, range: 'bytes=20-45' },
+      { pieceWaitMs: 10, layoutWaitMs: 1_000, layoutPollMs: 1 },
+    )
+    expect(stream).toMatchObject({ kind: 'bytes', size: 60, range: { start: 20, end: 45 }, partial: true })
+    if (stream.kind !== 'bytes') throw new Error('expected bytes')
+    expect(stream.contentType).toBe('video/mp4')
+    const bytes = new Uint8Array(await new Response(stream.body).arrayBuffer())
+    await stream.done
+    expect(bytes).toEqual(torrent.slice(30, 56))
+    expect(f.hub.waitForPiece).toHaveBeenCalledWith('downloader-1', expect.objectContaining({ piece: 2, offset: 22 }))
+    vi.unstubAllGlobals()
+  })
+
+  it('ends the body with an error when a piece never reaches the buffer', async () => {
+    vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const f = fixture({ wait: 'stored' })
+    f.streamBuffer.hasPiece.mockResolvedValue(true)
+    const stream = await open(f.deps)
+    if (stream.kind !== 'bytes') throw new Error('expected bytes')
+    await expect(new Response(stream.body).arrayBuffer()).rejects.toThrow()
+    await stream.done
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('download.stream.read_failed'))
+    errors.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('lists archived files in torrent order', async () => {
+    const f = fixture({ download: { status: 'completed' } })
+    f.uploads.push({ ...upload(), id: 'upload-3', fileIdx: 4, fileName: 'B.mkv' }, upload())
+    expect((await listStreamableFiles(f.deps, 'user-1', 'download-1')).map((file) => file.fileIdx)).toEqual([1, 4])
+  })
+})
+
+describe('starting a stream on a connected downloader', () => {
+  const env = {
+    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    OIDC_ISSUER: 'https://id.test',
+    OIDC_CLIENT_ID: 'airkino',
+    OIDC_ADMIN_SUBJECTS: 'admin',
+    DOWNLOAD_RESOURCE_REF_SECRET: secret,
+  } as Env
+  const actor = { userId: 'user-1', isAdmin: false }
+
+  function startFixture(create = true) {
+    const f = fixture()
+    let stored: DownloadRecord | null = null
+    const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+    f.hub.getStatus.mockResolvedValue({ online: true })
+    const deps = {
+      ...f.deps,
+      downloadersRepo: {
+        listEnabled: async () => [
+          { id: 'offline-1', kind: 'airkino_agent' },
+          { id: 'online-1', kind: 'airkino_agent' },
+        ],
+      },
+      downloaderHub: {
+        ...f.hub,
+        assignTask,
+        getStatus: async (id: string) => ({ online: id === 'online-1' }),
+      },
+      downloadsRepo: {
+        findByIdempotency: async () => stored,
+        create: async (record: DownloadRecord) => {
+          if (!create) {
+            stored = { ...record, requestHash: 'other' }
+            return false
+          }
+          stored = record
+          return true
+        },
+        update: async (_userId: string, _id: string, _at: string, patch: Partial<DownloadRecord>) => {
+          stored = { ...(stored as DownloadRecord), ...patch }
+          return stored
+        },
+      },
+    } as unknown as Deps
+    return { deps, assignTask }
+  }
+
+  it('dispatches a magnet to the first online Airkino downloader with its file to stream', async () => {
+    const { deps, assignTask } = startFixture()
+    const magnet = 'magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10&dn=Sintel'
+    const started = await startStreamingDownload(deps, env, actor, 'k', { magnet, fileIdx: 1 })
+    expect(started).toMatchObject({
+      status: 'submitted',
+      downloaderId: 'online-1',
+      infoHash: '08ada5a7a6183aae1e09d831df6748d566095a10',
+      resourceKey: 'btih:08ada5a7a6183aae1e09d831df6748d566095a10',
+    })
+    expect(assignTask).toHaveBeenCalledWith('online-1', expect.objectContaining({ stream: { fileIdx: 1 } }))
+    expect(await startStreamingDownload(deps, env, actor, 'k', { magnet, fileIdx: 1 })).toMatchObject({
+      id: started.id,
+    })
+  })
+
+  it('refuses a key another request raced to', async () => {
+    const { deps } = startFixture(false)
+    await expect(
+      startStreamingDownload(deps, env, actor, 'k', { infoHash: 'a'.repeat(40), fileIdx: 0 }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
+  })
+})

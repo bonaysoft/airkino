@@ -57,3 +57,15 @@ Feature: Download monitoring
     Given an instance with a legacy qBittorrent downloader and its past downloads
     When the instance is migrated
     Then that downloader and its downloads no longer exist, and Airkino downloaders and their downloads are untouched
+
+  @downloads/stream-while-downloading @e2e
+  Scenario: Play a film while it downloads
+    Given a public-domain film the Airkino downloader is downloading
+    When the user presses Play and drags the position to a part not downloaded yet
+    Then playback starts within seconds and, after the drag, continues from the new position
+
+  @downloads/stream-buffer-cleanup @api
+  Scenario: The stream buffer is cleared once a streamed download ends
+    Given a download that is being played while it downloads
+    When it finishes downloading and is archived to the storage, or it is canceled
+    Then its temporary pieces in the stream buffer are deleted, and playing the archived download again redirects to the storage

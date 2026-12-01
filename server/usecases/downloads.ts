@@ -1,10 +1,11 @@
 import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
-import { issueDownloadUploadToken } from '@server/security/download-upload-token'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
+import { dispatchToHub } from './agent-dispatch'
 import type { Deps } from './deps'
-import { resolveDownloadSource, submitDownload } from './downloaders'
+import { releaseDownloadStream } from './download-streams'
+import { resolveDownloadSource } from './downloaders'
 import { hashSecret } from './identity'
 import {
   type DownloadRecord,
@@ -19,7 +20,6 @@ import {
   IdempotencyConflictError,
   ResourceConflictError,
   ResourceNotFoundError,
-  ResourceUpstreamError,
 } from './resource-errors'
 
 export interface CreateDownloadRequest {
@@ -51,7 +51,7 @@ export async function createDownload(
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
   if (existing) {
     if (existing.requestHash !== requestHash) throw new IdempotencyConflictError()
-    if (existing.status === 'submissionUnknown') return recoverDownloadSubmission(deps, existing)
+    if (existing.status === 'submissionUnknown') return recoverDownloadSubmission(deps, env, existing)
     return existing
   }
   const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
@@ -144,32 +144,7 @@ export async function createDownload(
   }
   if (input.requestId) await attachRequestDownload(deps, input.requestId, record.id)
   try {
-    if (!deps.downloaderHub) {
-      throw new ResourceUpstreamError('Downloader hub is not configured.')
-    }
-    const config = readConfig(env)
-    const tokenSecret = config.downloadResourceRefSecret || env.CONNECTOR_CREDENTIALS_SECRET?.trim()
-    if (!tokenSecret) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET or CONNECTOR_CREDENTIALS_SECRET is required.')
-    const uploadToken = await issueDownloadUploadToken(tokenSecret, {
-      downloadId: record.id,
-      storageId: targetStorageId,
-      downloaderId: downloader.id,
-      userId,
-    })
-    await deps.downloaderHub.assignTask(downloader.id, {
-      type: 'task.assign',
-      downloadId: record.id,
-      storageId: targetStorageId,
-      uploadToken,
-      uploadBaseUrl: `${config.resourceUrl}/downloads/${record.id}/uploads`,
-      resource: {
-        sourceType: spec.sourceType,
-        uri: spec.uri,
-        title: spec.title,
-        targetFolder: spec.targetFolder,
-      },
-      issuedAt: Date.now(),
-    })
+    await dispatchToHub(deps, env, record)
     return (
       (await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
         status: 'submitted',
@@ -206,6 +181,7 @@ export function getDownload(deps: Deps, userId: string, id: string) {
 
 export async function processDownloadReconciliation(
   deps: Deps,
+  env: Env,
   message: DownloadReconciliationMessage,
 ): Promise<number | null> {
   const current = await deps.downloadsRepo.get(message.userId, message.downloadId)
@@ -215,7 +191,7 @@ export async function processDownloadReconciliation(
     current.resourceKind === 'release' &&
     ['submitting', 'submissionUnknown'].includes(current.status)
   ) {
-    await recoverDownloadSubmission(deps, current)
+    await recoverDownloadSubmission(deps, env, current)
   }
   return null
 }
@@ -231,9 +207,14 @@ async function markSubmissionUnknown(deps: Deps, record: DownloadRecord, cause?:
   return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
 }
 
-async function recoverDownloadSubmission(deps: Deps, record: DownloadRecord): Promise<DownloadRecord> {
+/**
+ * Sends an uncertain submission to the downloader's hub again. The hub keys a
+ * pending task by its download id and the agent ignores a task it already
+ * runs, so a second delivery starts nothing twice.
+ */
+async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadRecord): Promise<DownloadRecord> {
   const downloader = await deps.downloadersRepo.getEnabled(record.downloaderId)
-  if (!downloader || !deps.downloaderGateways[downloader.kind].supportsIdempotentSubmission) {
+  if (!downloader) {
     return record.status === 'submitting' ? markSubmissionUnknown(deps, record) : record
   }
   const laneKey = `download-submission:${record.id}`
@@ -251,14 +232,12 @@ async function recoverDownloadSubmission(deps: Deps, record: DownloadRecord): Pr
     if (!current || current.externalTaskId || !['submitting', 'submissionUnknown'].includes(current.status))
       return current ?? record
     try {
-      const submitted = await submitDownload(deps, { downloaderId: current.downloaderId, ...current.spec }, current.id)
+      await dispatchToHub(deps, env, current)
       const updated = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
         status: 'submitted',
-        externalTaskId: submitted.externalTaskId ?? null,
+        stage: 'downloading',
         error: null,
       })
-      if (updated?.externalTaskId)
-        await deps.downloadReconciliationQueue?.enqueue({ userId: updated.userId, downloadId: updated.id }, 5)
       return updated ?? current
     } catch (error) {
       if (error instanceof DownloadSubmissionRejectedError) {
@@ -309,6 +288,7 @@ export async function cancelDownload(deps: Deps, userId: string, id: string): Pr
     storageUploadBps: 0,
   })
   if (!updated) throw new StaleWriteError()
+  await releaseDownloadStream(deps, updated)
   return updated
 }
 

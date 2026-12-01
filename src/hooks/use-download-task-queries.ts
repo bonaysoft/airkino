@@ -1,7 +1,7 @@
 import type { DownloadPage, DownloadTaskStatus } from '@shared/types'
-import { useInfiniteQuery, useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { deleteDownloadTask, listDownloadTasks } from '@/lib/api'
+import { deleteDownloadTask, listDownloadFiles, listDownloadTasks } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export type DownloadStatusFilter = 'all' | DownloadTaskStatus
@@ -101,5 +101,15 @@ export function useClearCompletedDownloads() {
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
+  })
+}
+
+/** The playable files of a download; a running torrent lists them once its metadata arrived. */
+export function useDownloadFiles(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.downloadFiles(id ?? ''),
+    queryFn: () => listDownloadFiles(id ?? ''),
+    enabled: id !== null,
+    refetchInterval: (query) => (query.state.data?.length ? false : 2_000),
   })
 }

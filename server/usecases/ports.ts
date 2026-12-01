@@ -1,4 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
+import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type {
   BookDetails,
@@ -1112,6 +1113,11 @@ export interface StorageGateway {
     input: { objectKey: string; providerUploadId: string; parts: Array<{ partNumber: number; etag: string }> },
   ): Promise<{ etag: string | null }>
   abortMultipartUpload(config: StorageConfig, input: { objectKey: string; providerUploadId: string }): Promise<void>
+  /**
+   * A short-lived URL that reads the stored object without Airkino credentials.
+   * Absent for a storage that cannot hand out one.
+   */
+  createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
 }
 
 export interface DownloadUploadPartRecord {
@@ -1178,6 +1184,8 @@ export interface AgentTaskAssignment {
     title?: string
     targetFolder?: string
   }
+  /** A task started to be streamed: the agent fetches this file's beginning first. */
+  stream?: { fileIdx: number }
   issuedAt: number
 }
 
@@ -1194,6 +1202,42 @@ export interface DownloaderHubGateway {
   assignTask(downloaderId: string, assignment: AgentTaskAssignment): Promise<{ delivered: boolean; queued: boolean }>
   cancelTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
   abortTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
+  /** The piece layout the agent reported for a torrent it downloads; null before its metadata arrived. */
+  getStreamLayout(downloaderId: string, downloadId: string): Promise<StreamLayout | null>
+  /**
+   * Has the agent fetch and upload the pieces from `offset` of the file on, and
+   * waits until `piece` is in the stream buffer, at most `timeoutMs`.
+   */
+  waitForPiece(downloaderId: string, input: StreamPieceWait): Promise<StreamPieceWaitResult>
+  /** Records that a piece reached the stream buffer and wakes the requests waiting for it. */
+  pieceStored(downloaderId: string, downloadId: string, piece: number): Promise<void>
+  /** Forgets a download's stream state and fails the requests still waiting for it. */
+  releaseStream(downloaderId: string, downloadId: string): Promise<void>
+}
+
+export interface StreamPieceWait {
+  downloadId: string
+  fileIdx: number
+  offset: number
+  piece: number
+  timeoutMs: number
+}
+
+/** stored: the piece arrived; timeout: it did not in time; offline: no agent is connected; released: the stream ended. */
+export type StreamPieceWaitResult = 'stored' | 'timeout' | 'offline' | 'released'
+
+/** Temporary storage for the verified pieces of torrents being streamed while they download. */
+export interface StreamBuffer {
+  putPiece(downloadId: string, piece: number, body: ReadableStream<Uint8Array>, length: number): Promise<void>
+  /** `length` bytes from `offset` of the piece, or null when the piece is not stored. */
+  readPiece(
+    downloadId: string,
+    piece: number,
+    slice: { offset: number; length: number },
+  ): Promise<ReadableStream<Uint8Array> | null>
+  hasPiece(downloadId: string, piece: number): Promise<boolean>
+  /** Deletes every piece stored for the download. */
+  deleteDownload(downloadId: string): Promise<void>
 }
 
 export interface MediaFileRecord {

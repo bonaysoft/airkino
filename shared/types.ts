@@ -1058,6 +1058,14 @@ export interface DownloadSummary extends Omit<DownloadTaskSummary, 'sourceUri' |
   resourceKind: 'search_result' | 'music_track'
 }
 
+/** A video file of a download that a player can open, while it downloads or once it is archived. */
+export interface DownloadFile {
+  fileIdx: number
+  path: string
+  sizeBytes: number
+  links: { stream: string }
+}
+
 export interface DownloadPage {
   items: DownloadSummary[]
   total: number

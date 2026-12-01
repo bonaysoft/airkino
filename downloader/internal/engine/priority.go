@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 
 	"github.com/anacrolix/torrent"
@@ -154,6 +155,31 @@ func (e *TorrentEngine) PieceComplete(downloadID string, piece int) (bool, error
 	}
 	state := t.PieceState(piece)
 	return state.Ok && state.Complete, nil
+}
+
+// ReadPiece returns the bytes of a complete, verified piece of the task's
+// torrent.
+func (e *TorrentEngine) ReadPiece(downloadID string, piece int) ([]byte, error) {
+	_, t, err := e.heldWithInfo(downloadID)
+	if err != nil {
+		return nil, err
+	}
+	if piece < 0 || piece >= t.NumPieces() {
+		return nil, fmt.Errorf("piece %d is outside the torrent's %d pieces", piece, t.NumPieces())
+	}
+	if state := t.PieceState(piece); !state.Ok || !state.Complete {
+		return nil, fmt.Errorf("piece %d is not complete", piece)
+	}
+	p := t.Piece(piece)
+	data := make([]byte, p.Info().Length())
+	n, err := p.Storage().ReadAt(data, 0)
+	if n != len(data) {
+		return nil, fmt.Errorf("read piece %d: %d of %d bytes: %w", piece, n, len(data), err)
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("read piece %d: %w", piece, err)
+	}
+	return data, nil
 }
 
 func (e *TorrentEngine) heldWithInfo(downloadID string) (*torrentEntry, *torrent.Torrent, error) {

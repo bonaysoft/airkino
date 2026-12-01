@@ -55,7 +55,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	router, err := newEngines(downloadDir, seed, progressInterval, logger)
+	router, torrentEngine, err := newEngines(downloadDir, seed, progressInterval, logger)
 	if err != nil {
 		logger.Error("failed to start download engines", "error", err)
 		os.Exit(1)
@@ -77,6 +77,7 @@ func main() {
 		DownloadDir:   downloadDir,
 		PartSizeBytes: partSizeBytes,
 		Logger:        logger,
+		Stream:        torrentEngine,
 	}, router, up)
 
 	client, err := wsclient.New(wsclient.Config{
@@ -109,7 +110,7 @@ func main() {
 	logger.Info("airkino-downloader stopped cleanly")
 }
 
-func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, logger *slog.Logger) (*engine.Router, error) {
+func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, logger *slog.Logger) (*engine.Router, *engine.TorrentEngine, error) {
 	torrentEngine, err := engine.NewTorrent(engine.TorrentConfig{
 		DownloadDir:      downloadDir,
 		Seed:             seed,
@@ -117,12 +118,12 @@ func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval tim
 		Logger:           logger,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return &engine.Router{
 		HTTP:    engine.NewHTTP(engine.HTTPConfig{ProgressInterval: progressInterval}),
 		Torrent: torrentEngine,
-	}, nil
+	}, torrentEngine, nil
 }
 
 // parseSeedPolicy reads how long torrents seed after they were archived from

@@ -1,4 +1,10 @@
-import type { AgentTaskAssignment, DownloaderHubGateway, DownloaderHubStatus } from '@server/usecases/ports'
+import type { StreamLayout } from '@server/domain/download-stream'
+import type {
+  AgentTaskAssignment,
+  DownloaderHubGateway,
+  DownloaderHubStatus,
+  StreamPieceWaitResult,
+} from '@server/usecases/ports'
 
 export function createDownloaderHubGateway(namespace: DurableObjectNamespace): DownloaderHubGateway {
   return {
@@ -49,5 +55,41 @@ export function createDownloaderHubGateway(namespace: DurableObjectNamespace): D
       }
       return (await response.json()) as { delivered: boolean }
     },
+
+    async getStreamLayout(downloaderId, downloadId) {
+      const response = await hub(namespace, downloaderId).fetch(
+        `https://downloader-hub.internal/stream/layout?downloadId=${encodeURIComponent(downloadId)}`,
+      )
+      if (response.status === 404) return null
+      if (!response.ok) throw new Error(`DownloaderHub stream layout failed with HTTP ${response.status}.`)
+      return (await response.json()) as StreamLayout
+    },
+
+    async waitForPiece(downloaderId, input) {
+      const response = await post(hub(namespace, downloaderId), '/stream/wait', input)
+      return ((await response.json()) as { result: StreamPieceWaitResult }).result
+    },
+
+    async pieceStored(downloaderId, downloadId, piece) {
+      await post(hub(namespace, downloaderId), '/stream/piece', { downloadId, piece })
+    },
+
+    async releaseStream(downloaderId, downloadId) {
+      await post(hub(namespace, downloaderId), '/stream/release', { downloadId })
+    },
   }
+}
+
+function hub(namespace: DurableObjectNamespace, downloaderId: string) {
+  return namespace.get(namespace.idFromName(downloaderId))
+}
+
+async function post(stub: DurableObjectStub, path: string, body: unknown): Promise<Response> {
+  const response = await stub.fetch(`https://downloader-hub.internal${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(`DownloaderHub ${path} failed with HTTP ${response.status}.`)
+  return response
 }

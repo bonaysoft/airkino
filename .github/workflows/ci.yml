@@ -89,5 +89,11 @@ jobs:
 
       - run: pnpm exec playwright install --with-deps chromium
 
+      # The streaming E2E builds and runs the real agent from downloader/.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: downloader/go.mod
+          cache-dependency-path: downloader/go.sum
+
       - name: E2E (real stack)
         run: pnpm e2e:ci

@@ -5,6 +5,7 @@ import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerConnectorRoutes } from './http/connectors'
 import type { AppEnv } from './http/context'
+import { registerDownloadStreamRoutes, registerStreamPieceRoutes } from './http/download-streams'
 import { registerDownloadUploadRoutes } from './http/download-uploads'
 import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from './http/downloaders'
 import { registerDownloadRoutes } from './http/downloads'
@@ -54,6 +55,7 @@ registerPublicMusicDownloadRoutes(routes)
 registerPublicLocalDownloadRoutes(routes)
 registerPublicDownloaderSessionRoutes(routes)
 registerDownloadUploadRoutes(routes)
+registerStreamPieceRoutes(routes)
 routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
 routes.use('/indexers', requireAdminMiddleware)
@@ -76,6 +78,7 @@ registerMediaSourceRoutes(routes)
 registerDownloaderRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
+registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
 registerMediaFileRoutes(routes)
 

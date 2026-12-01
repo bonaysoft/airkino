@@ -30,6 +30,7 @@ type Handler interface {
 	OnTaskAssign(ctx context.Context, msg protocol.TaskAssign)
 	OnTaskCancel(ctx context.Context, msg protocol.TaskControl)
 	OnTaskAbort(ctx context.Context, msg protocol.TaskControl)
+	OnStreamWant(ctx context.Context, msg protocol.StreamWant)
 }
 
 // Config configures the pure-outbound WebSocket client.
@@ -289,6 +290,14 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 				continue
 			}
 			c.handler.OnTaskCancel(ctx, msg)
+
+		case protocol.TypeStreamWant:
+			var msg protocol.StreamWant
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode stream.want", "error", err)
+				continue
+			}
+			c.handler.OnStreamWant(ctx, msg)
 
 		case protocol.TypeTaskAbort:
 			var msg protocol.TaskControl

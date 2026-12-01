@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/organizer"
@@ -39,6 +41,10 @@ type Config struct {
 	DownloadDir   string
 	PartSizeBytes int64
 	Logger        *slog.Logger
+	// Stream is the BitTorrent engine's streaming side; nil streams nothing.
+	Stream StreamEngine
+	// HTTPClient uploads stream pieces; nil uses a client with a timeout.
+	HTTPClient *http.Client
 }
 
 type activeTask struct {
@@ -46,6 +52,10 @@ type activeTask struct {
 	canceled bool
 	aborted  bool
 	reason   string
+	// stream uploads the pieces players want, once the torrent's metadata
+	// arrived; want is the latest position asked for before that.
+	stream *streamer
+	want   *streamWant
 }
 
 // Runner implements wsclient.Handler and orchestrates download -> organize -> direct upload.
@@ -66,6 +76,9 @@ func New(cfg Config, eng DownloadEngine, up DirectUploader) *Runner {
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = &http.Client{Timeout: 2 * time.Minute}
 	}
 	return &Runner{
 		cfg:      cfg,
@@ -133,6 +146,58 @@ func (r *Runner) OnTaskAbort(_ context.Context, ctrl protocol.TaskControl) {
 	r.cancelTask(ctrl.DownloadID, true, ctrl.Reason)
 }
 
+// OnStreamWant has the task's streamer fetch and upload the pieces from the
+// wanted position on, or keeps the position until the torrent's metadata
+// arrives.
+func (r *Runner) OnStreamWant(_ context.Context, msg protocol.StreamWant) {
+	want := streamWant{fileIdx: msg.FileIdx, offset: msg.Offset, length: msg.Length}
+	r.mu.Lock()
+	state, ok := r.active[msg.DownloadID]
+	var s *streamer
+	if ok {
+		s = state.stream
+		if s == nil {
+			state.want = &want
+		}
+	}
+	r.mu.Unlock()
+	if s == nil {
+		return
+	}
+	if err := s.want(want); err != nil {
+		r.logger.Warn("cannot stream the wanted range", "downloadId", msg.DownloadID, "error", err)
+	}
+}
+
+// startStream starts uploading the wanted pieces of the task's torrent once
+// its metadata arrived.
+func (r *Runner) startStream(ctx context.Context, assign protocol.TaskAssign, state *activeTask) {
+	if r.cfg.Stream == nil {
+		return
+	}
+	uploadBaseURL, err := protocol.ResolveUploadBaseURL(assign, r.cfg.UpstreamURL)
+	if err != nil {
+		r.logger.Warn("cannot stream the task", "downloadId", assign.DownloadID, "error", err)
+		return
+	}
+	log := r.logger.With("downloadId", assign.DownloadID, "stream", true)
+	s := newStreamer(assign.DownloadID, r.cfg.Stream, pieceUploader(r.cfg.HTTPClient, uploadBaseURL, assign.UploadToken), log)
+	r.mu.Lock()
+	state.stream = s
+	want := state.want
+	state.want = nil
+	r.mu.Unlock()
+	if want == nil && assign.Stream != nil {
+		want = &streamWant{fileIdx: assign.Stream.FileIdx}
+	}
+	go s.run(ctx)
+	if want != nil {
+		if err := s.want(*want); err != nil {
+			log.Warn("cannot stream the wanted range", "error", err)
+		}
+	}
+}
+
 func (r *Runner) cancelTask(downloadID string, abort bool, reason string) {
 	r.mu.Lock()
 	state, ok := r.active[downloadID]
@@ -158,6 +223,10 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 	defer func() {
 		r.engine.Release(assign.Resource.SourceType, assign.DownloadID, taskDir, archived)
 	}()
+	// Streaming goes on while the files are archived and stops before the
+	// engine lets the torrent go.
+	streamCtx, stopStream := context.WithCancel(ctx)
+	defer stopStream()
 
 	r.logger.Info("starting task",
 		"downloadId", assign.DownloadID,
@@ -171,13 +240,23 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 		Dir:        taskDir,
 	}, engine.Callbacks{
 		OnMetadata: func(meta engine.Metadata) {
+			files := make([]protocol.TorrentFile, 0, len(meta.Files))
+			for _, f := range meta.Files {
+				files = append(files, protocol.TorrentFile{Index: f.Index, Path: f.Path, Offset: f.Offset, Length: f.Length})
+			}
 			r.emit(ctx, protocol.TaskMetadata{
-				Type:       protocol.TypeTaskMetadata,
-				DownloadID: assign.DownloadID,
-				InfoHash:   meta.InfoHash,
-				TotalBytes: meta.TotalBytes,
-				Name:       meta.Name,
+				Type:        protocol.TypeTaskMetadata,
+				DownloadID:  assign.DownloadID,
+				InfoHash:    meta.InfoHash,
+				TotalBytes:  meta.TotalBytes,
+				Name:        meta.Name,
+				PieceLength: meta.PieceLength,
+				PieceCount:  meta.PieceCount,
+				Files:       files,
 			})
+			if meta.PieceCount > 0 {
+				r.startStream(streamCtx, assign, state)
+			}
 		},
 		OnProgress: func(p engine.Progress) {
 			r.emit(ctx, protocol.TaskProgress{

@@ -20,6 +20,7 @@ type testHandler struct {
 	assigns  chan protocol.TaskAssign
 	cancels  chan protocol.TaskControl
 	aborts   chan protocol.TaskControl
+	wants    chan protocol.StreamWant
 }
 
 func newTestHandler() *testHandler {
@@ -28,6 +29,7 @@ func newTestHandler() *testHandler {
 		assigns:  make(chan protocol.TaskAssign, 8),
 		cancels:  make(chan protocol.TaskControl, 8),
 		aborts:   make(chan protocol.TaskControl, 8),
+		wants:    make(chan protocol.StreamWant, 8),
 	}
 }
 
@@ -38,6 +40,8 @@ func (h *testHandler) OnTaskAssign(_ context.Context, msg protocol.TaskAssign) {
 func (h *testHandler) OnTaskCancel(_ context.Context, msg protocol.TaskControl) {
 	h.cancels <- msg
 }
+func (h *testHandler) OnStreamWant(_ context.Context, msg protocol.StreamWant) { h.wants <- msg }
+
 func (h *testHandler) OnTaskAbort(_ context.Context, msg protocol.TaskControl) {
 	h.aborts <- msg
 }
@@ -99,6 +103,15 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 			Reason:     "quota exceeded",
 		})
 		_ = conn.Write(ctx, websocket.MessageText, abortMsg)
+
+		wantMsg, _ := json.Marshal(protocol.StreamWant{
+			Type:       protocol.TypeStreamWant,
+			DownloadID: "task-1",
+			FileIdx:    2,
+			Offset:     1 << 20,
+			Length:     32 << 20,
+		})
+		_ = conn.Write(ctx, websocket.MessageText, wantMsg)
 
 		for {
 			_, frame, err := conn.Read(ctx)
@@ -177,6 +190,15 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for task.abort")
+	}
+
+	select {
+	case w := <-h.wants:
+		if w != (protocol.StreamWant{Type: protocol.TypeStreamWant, DownloadID: "task-1", FileIdx: 2, Offset: 1 << 20, Length: 32 << 20}) {
+			t.Fatalf("unexpected stream.want: %+v", w)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for stream.want")
 	}
 
 	if err := client.SendJSON(ctx, protocol.TaskMetadata{

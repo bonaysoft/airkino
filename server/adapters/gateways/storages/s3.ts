@@ -92,6 +92,11 @@ export function createS3StorageGateway(
       return { etag: etag ? decodeXmlEntities(etag) : null }
     },
 
+    async createDownloadLink(config, input) {
+      const expiresIn = Math.max(60, Math.min(3600, Math.trunc(input.expiresInSeconds)))
+      return presignRequest(config, 'GET', buildS3Url(config, input.objectKey), expiresIn, now())
+    },
+
     async abortMultipartUpload(config, input) {
       const target = buildS3Url(config, input.objectKey)
       target.searchParams.set('uploadId', input.providerUploadId)

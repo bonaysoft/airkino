@@ -3,6 +3,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
 import type { Deps } from './deps'
+import { releaseDownloadStream } from './download-streams'
 import { hashSecret } from './identity'
 import { indexCompletedUpload } from './media-files'
 import { type DownloadRecord, type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
@@ -271,6 +272,7 @@ async function completeDownloadIfArchived(
     resultTargetFolder: bucket,
     completedAt: new Date(now).toISOString(),
   })
+  if (completed) await releaseDownloadStream(deps, completed)
   await settleRequestForDownload(deps, completed)
 }
 
