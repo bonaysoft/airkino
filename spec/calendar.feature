@@ -26,3 +26,10 @@ Feature: Calendar
     Given two users with different libraries
     When each opens the calendar
     Then each sees only entries from their own library
+
+  @calendar/unavailable-title @usecase
+  Scenario: A title the metadata provider cannot return does not break the calendar
+    Given a user whose library holds a title the metadata provider can no longer return
+    And other titles with release or air dates in the month
+    When they open the calendar for that month
+    Then the other titles appear on their dates and the unavailable title is left out

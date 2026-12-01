@@ -16,16 +16,36 @@ export async function listCalendarEntries(
 
   const source = await getActiveTmdbSource(deps, input.language)
   const range = { from: input.from, to: input.to }
-  const titles = await Promise.all(
-    rows.map(async (row): Promise<ScheduledTitle> => {
-      if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
-      return {
+  for (const row of rows) {
+    if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
+  }
+  // A title the provider can no longer return (removed upstream, or a transient failure)
+  // is left out, so one bad library item does not take down the whole calendar.
+  const settled = await Promise.allSettled(
+    rows.map(
+      async (row): Promise<ScheduledTitle> => ({
         mediaKey: row.mediaKey,
         kind: row.kind,
-        tmdbId: row.tmdbId,
-        schedule: await deps.mediaProvider.schedule(source, row.kind, row.tmdbId, range),
-      }
-    }),
+        tmdbId: row.tmdbId as number,
+        schedule: await deps.mediaProvider.schedule(source, row.kind, row.tmdbId as number, range),
+      }),
+    ),
   )
+  const titles = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+  const failures = settled.flatMap((result, index) =>
+    result.status === 'rejected' ? [{ mediaKey: rows[index].mediaKey, reason: result.reason as unknown }] : [],
+  )
+  if (failures.length > 0) {
+    console.warn(
+      JSON.stringify({
+        event: 'calendar.schedule.unavailable',
+        failed: failures.length,
+        total: rows.length,
+        mediaKeys: failures.slice(0, 20).map((failure) => failure.mediaKey),
+        errorClass: failures[0].reason instanceof Error ? failures[0].reason.name : 'UnknownError',
+      }),
+    )
+  }
+  if (titles.length === 0 && failures.length > 0) throw failures[0].reason
   return buildCalendarEntries(titles, range)
 }
