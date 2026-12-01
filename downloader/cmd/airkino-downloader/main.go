@@ -73,7 +73,6 @@ func main() {
 	})
 
 	taskRunner := runner.New(runner.Config{
-		UpstreamURL:   sessionURL,
 		DownloadDir:   downloadDir,
 		PartSizeBytes: partSizeBytes,
 		Logger:        logger,

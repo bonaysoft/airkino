@@ -77,8 +77,24 @@ describe('Google Drive storage gateway', () => {
         const headers = new Headers(init?.headers)
         expect(headers.get('Authorization')).toBe('Bearer ephemeral-token')
         expect(headers.get('X-Upload-Content-Length')).toBe('1000')
-        expect(JSON.parse(String(init?.body))).toEqual({ name: 'video.mp4', parents: ['folder_abc'] })
+        expect(JSON.parse(String(init?.body))).toEqual({ name: 'video.mp4', parents: ['folder_new_dl-1'] })
         return new Response(null, { status: 200, headers: { Location: resumableLocation } })
+      }
+      // The object key's folder does not exist yet: it is looked up, found missing and created.
+      if (url.startsWith('https://www.googleapis.com/drive/v3/files?') && init?.method === undefined) {
+        const query = new URL(url).searchParams.get('q')
+        expect(query).toBe(
+          "name = 'dl-1' and 'folder_abc' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        )
+        return new Response(JSON.stringify({ files: [] }), { status: 200 })
+      }
+      if (url.startsWith('https://www.googleapis.com/drive/v3/files?') && init?.method === 'POST') {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          name: 'dl-1',
+          mimeType: 'application/vnd.google-apps.folder',
+          parents: ['folder_abc'],
+        })
+        return new Response(JSON.stringify({ id: 'folder_new_dl-1' }), { status: 200 })
       }
       if (init?.method === 'DELETE' && url === resumableLocation) {
         return new Response(null, { status: 499 })

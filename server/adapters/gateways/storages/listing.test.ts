@@ -143,7 +143,7 @@ describe('ZPan listing and links', () => {
     if (name) {
       return Response.json({
         items:
-          name === 'A.mkv'
+          name === 'A.mkv' && (parent === 'airkino' || parent === 'airkino/Movies')
             ? [entry('obj-a', 'A.mkv', 0, 5)]
             : name === 'NoLink.mkv'
               ? [entry('obj-nolink', 'NoLink.mkv', 0, 1)]
@@ -175,13 +175,13 @@ describe('ZPan listing and links', () => {
     ).rejects.toThrow('ZPan object list response is invalid.')
   })
 
-  it('locates an upload as its file name in the storage folder and links it by path', async () => {
+  it('locates an upload at its object key and links it by path', async () => {
     const { fetchMock, calls } = fakeFetch(objects)
     const gateway = createZpanStorageGateway(fetchMock)
-    expect(await gateway.locateUpload(config, 'airkino/dl-1/A.mkv')).toBe('airkino/A.mkv')
-    expect(calls[0].url.searchParams.get('parent')).toBe('airkino')
+    expect(await gateway.locateUpload(config, 'airkino/Movies/A.mkv')).toBe('airkino/Movies/A.mkv')
+    expect(calls[0].url.searchParams.get('parent')).toBe('airkino/Movies')
     expect(calls[0].url.searchParams.get('name')).toBe('A.mkv')
-    expect(await gateway.locateUpload(config, 'airkino/dl-1/missing.mkv')).toBeNull()
+    expect(await gateway.locateUpload(config, 'airkino/Movies/missing.mkv')).toBeNull()
 
     expect(await gateway.createDownloadLink?.(config, { objectKey: 'airkino/A.mkv', expiresInSeconds: 60 })).toBe(
       'https://cdn.zpan.test/a',
@@ -278,7 +278,7 @@ describe('Google Drive listing', () => {
     const folder = 'application/vnd.google-apps.folder'
     if (q.startsWith("name = 'Movies'"))
       return Response.json({ files: [{ id: 'folder-movies', name: 'Movies', mimeType: folder }] })
-    if (q.startsWith("name = 'Nope'")) return Response.json({ files: [] })
+    if (q.startsWith("name = 'Nope'") || q.startsWith("name = 'dl-1'")) return Response.json({ files: [] })
     if (q.startsWith("name = 'A.mkv'"))
       return Response.json({ files: [{ id: 'file-a', name: 'A.mkv', mimeType: 'video/x-matroska' }] })
     if (q.startsWith("name = 'O\\'Brien.mkv'")) return Response.json({ files: [] })
@@ -323,10 +323,11 @@ describe('Google Drive listing', () => {
     )
   })
 
-  it('locates an upload as its file name in the target folder', async () => {
+  it('locates an upload at its object key', async () => {
     const { fetchMock } = fakeFetch(token, files)
     const gateway = createGoogleDriveStorageGateway(fetchMock)
-    expect(await gateway.locateUpload(config, 'dl-1/A.mkv')).toBe('A.mkv')
-    expect(await gateway.locateUpload(config, "dl-1/O'Brien.mkv")).toBeNull()
+    expect(await gateway.locateUpload(config, 'Movies/A.mkv')).toBe('Movies/A.mkv')
+    expect(await gateway.locateUpload(config, 'dl-1/A.mkv')).toBeNull()
+    expect(await gateway.locateUpload(config, "O'Brien.mkv")).toBeNull()
   })
 })

@@ -224,6 +224,21 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       },
       '/downloads/{downloadId}/suspension': managedSingletonPath('DownloadSuspension'),
       '/downloads/{downloadId}/cancellation': managedSingletonPath('DownloadCancellation', false),
+      '/downloads/{downloadId}/retries': {
+        post: {
+          ...managedDownloadOperation('createDownloadRetry', '200'),
+          description:
+            'Runs a failed or canceled release download again as a new Download with the same release, downloader and storage. The earlier Download is deleted and the request it fulfils moves to the new one.',
+          responses: {
+            '201': {
+              ...success('#/components/schemas/Download'),
+              description: 'The new Download',
+              headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+            },
+            ...errors,
+          },
+        },
+      },
       '/media-files': mediaFileCollectionPath(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
@@ -238,7 +253,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/storages/{storageId}/health': storageHealthPath(),
       '/downloaders/{downloaderId}/tokens': downloaderTokensPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
-      '/downloads/{downloadId}/uploads': downloadUploadsPath(),
+      '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
       '/downloads/{downloadId}/uploads/{uploadId}/part-grants': downloadUploadPartGrantsPath(),
       '/downloads/{downloadId}/uploads/{uploadId}/completion': downloadUploadCompletionPath(),
@@ -2801,28 +2816,65 @@ function schemas() {
         createdAt: { type: 'integer' },
         updatedAt: { type: 'integer' },
         parts: { type: 'array', items: { $ref: '#/components/schemas/DownloadUploadPartGrant' } },
+        uploadMode: {
+          type: 'string',
+          enum: ['content_range'],
+          description:
+            'Present when the storage takes the file as one resumable upload (Google Drive, OneDrive): the bytes are sent in order to `uploadUrl` with `Content-Range`, never in parallel.',
+        },
+        uploadUrl: { type: 'string', format: 'uri', description: 'The resumable upload URL, with `uploadMode`.' },
       },
     },
-    CreateDownloadUploadInput: {
+    DownloadManifestInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['fileName', 'totalBytes'],
+      required: ['files'],
+      description:
+        'Every file the agent downloaded. Airkino decides which of them are archived and where each one goes in the storage.',
       properties: {
-        fileName: { type: 'string', minLength: 1, maxLength: 512 },
-        contentType: { type: ['string', 'null'], maxLength: 255 },
-        totalBytes: { type: 'integer', minimum: 1 },
-        partSizeBytes: { type: 'integer', minimum: 1, maximum: 104857600 },
-        fileIdx: {
-          type: ['integer', 'null'],
-          minimum: 0,
-          description: "The file's position in its torrent's info dictionary (padding files included).",
+        files: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 10000,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['path', 'sizeBytes'],
+            properties: {
+              path: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 1024,
+                description: "The file's path inside the download, with `/` separators.",
+              },
+              sizeBytes: { type: 'integer', minimum: 1 },
+              fileIdx: {
+                type: ['integer', 'null'],
+                minimum: 0,
+                description: "The file's position in its torrent's info dictionary (padding files included).",
+              },
+            },
+          },
         },
-        fileCount: {
-          type: 'integer',
-          minimum: 1,
-          maximum: 10000,
+        partSizeBytes: { type: 'integer', minimum: 1, maximum: 104857600 },
+      },
+    },
+    DownloadManifest: {
+      type: 'object',
+      required: ['files'],
+      properties: {
+        files: {
+          type: 'array',
           description:
-            'How many files the download archives. The download completes once that many of its uploads are complete; omitted means one.',
+            'The files Airkino archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.',
+          items: {
+            type: 'object',
+            required: ['sourcePath', 'upload'],
+            properties: {
+              sourcePath: { type: 'string', description: 'The path the agent reported for the file.' },
+              upload: { $ref: '#/components/schemas/DownloadUploadSession' },
+            },
+          },
         },
       },
     },
@@ -3266,34 +3318,22 @@ function downloaderSessionPath() {
   }
 }
 
-function downloadUploadsPath() {
+function downloadManifestPath() {
   return {
-    post: {
-      operationId: 'createDownloadUpload',
-      summary: 'Create a multipart upload session for a download task',
+    put: {
+      operationId: 'putDownloadManifest',
+      summary: 'Report the files of a download and open an upload session for each one Airkino archives',
+      description:
+        'Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.',
       tags: ['downloads'],
       security: [{ uploadBearer: [] }],
-      parameters: [
-        ...parameters,
-        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
-        {
-          name: 'Idempotency-Key',
-          in: 'header',
-          required: false,
-          schema: { type: 'string', minLength: 1, maxLength: 200 },
-        },
-      ],
+      parameters: [...parameters, pathParameter('downloadId', { type: 'string', format: 'uuid' })],
       requestBody: {
         required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/CreateDownloadUploadInput' } } },
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloadManifestInput' } } },
       },
       responses: {
-        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders(true) },
-        '201': {
-          ...success('#/components/schemas/DownloadUploadSession'),
-          description: 'Upload session created',
-          headers: etagHeaders(true),
-        },
+        '200': success('#/components/schemas/DownloadManifest'),
         ...sessionErrors,
       },
     },

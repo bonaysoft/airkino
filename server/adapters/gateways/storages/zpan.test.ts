@@ -27,16 +27,28 @@ describe('ZPan storage gateway', () => {
   })
 
   it('creates multipart upload session, re-presigns parts, completes, and aborts', async () => {
+    const listedFolders: string[] = []
+    const createdFolders: string[] = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url)
       const method = init?.method ?? 'GET'
+      // The folders of the object key are looked up, found missing and created, parents first.
+      if (method === 'GET' && url.pathname === '/api/objects') {
+        listedFolders.push(`${url.searchParams.get('parent')}|${url.searchParams.get('name')}`)
+        return new Response(JSON.stringify({ items: [], nextPageToken: null }), { status: 200 })
+      }
+      if (method === 'POST' && url.pathname === '/api/objects' && JSON.parse(String(init?.body)).dirtype === 1) {
+        const folder = JSON.parse(String(init?.body)) as { name: string; parent: string }
+        createdFolders.push(`${folder.parent}|${folder.name}`)
+        return new Response(JSON.stringify({ id: `dir_${folder.name}`, name: folder.name }), { status: 201 })
+      }
       if (method === 'POST' && url.pathname === '/api/objects') {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>
         expect(body).toMatchObject({
           name: 'movie.mkv',
           size: 1024,
           type: 'video/x-matroska',
-          parent: 'media/movies',
+          parent: 'media/movies/dl-1',
           dirtype: 0,
           onConflict: 'replace',
         })
@@ -107,6 +119,8 @@ describe('ZPan storage gateway', () => {
       partSizeBytes: 512,
       contentType: 'video/x-matroska',
     })
+    expect(listedFolders).toEqual(['|media', 'media|movies', 'media/movies|dl-1'])
+    expect(createdFolders).toEqual(['|media', 'media|movies', 'media/movies|dl-1'])
     expect(created.instant).toBeUndefined()
     expect(created.partCount).toBe(2)
     expect(created.initialParts).toEqual([

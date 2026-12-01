@@ -150,6 +150,7 @@ function stubUpstreams(stored: Record<string, number> = {}) {
 
 function tmdb(url: URL): Response {
   const path = url.pathname.replace(/^\/3/u, '')
+  if (path.includes('/genre/')) return Response.json({ genres: [] })
   const routes: Record<string, unknown> = {
     '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
     '/tv/1399/external_ids': { id: 1399, imdb_id: 'tt0944947' },
@@ -273,13 +274,17 @@ async function archiveRelease(
   const download = (await created.json()) as { id: string }
   const assignment = JSON.parse(await assigned) as { uploadToken: string }
   const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
-  const sessionRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-    method: 'POST',
+  const manifestRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+    method: 'PUT',
     headers: auth,
-    body: JSON.stringify({ fileName: release.fileName, contentType: 'video/x-matroska', totalBytes: 6 }),
+    body: JSON.stringify({ files: [{ path: release.fileName, sizeBytes: 6 }] }),
   })
-  expect(sessionRes.status).toBe(201)
-  const session = (await sessionRes.json()) as { id: string; objectKey: string; parts: Array<{ url: string }> }
+  expect(manifestRes.status).toBe(200)
+  const {
+    files: [{ upload: session }],
+  } = (await manifestRes.json()) as {
+    files: Array<{ upload: { id: string; objectKey: string; parts: Array<{ url: string }> } }>
+  }
   const part = await fetch(session.parts[0].url, { method: 'PUT', body: 'abcdef' })
   const completion = await apiFetch(`/api/downloads/${download.id}/uploads/${session.id}/completion`, {
     method: 'PUT',

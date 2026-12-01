@@ -74,22 +74,15 @@ func TestResolveUploadBaseURL(t *testing.T) {
 	got, err := ResolveUploadBaseURL(TaskAssign{
 		DownloadID:    "dl-1",
 		UploadBaseURL: "https://airkino.test/api/downloads/dl-1/uploads/",
-	}, "wss://ignored.test/api/downloaders/a/session")
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got != "https://airkino.test/api/downloads/dl-1/uploads" {
 		t.Fatalf("got %q", got)
 	}
-
-	derived, err := ResolveUploadBaseURL(TaskAssign{
-		DownloadID: "dl-2",
-	}, "wss://airkino.test/api/downloaders/a/session")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if derived != "https://airkino.test/api/downloads/dl-2/uploads" {
-		t.Fatalf("got %q", derived)
+	if _, err := ResolveUploadBaseURL(TaskAssign{DownloadID: "dl-2"}); err == nil {
+		t.Fatal("expected a task without uploadBaseUrl to be rejected")
 	}
 }
 
@@ -114,14 +107,13 @@ func TestTaskAssignStrictJSONRoundTrip(t *testing.T) {
 		"downloadId":"11111111-1111-7111-8111-111111111111",
 		"storageId":"22222222-2222-7222-8222-222222222222",
 		"uploadToken":"airkino_upl_abc",
+		"manifestUrl":"https://airkino.test/api/downloads/11111111-1111-7111-8111-111111111111/manifest",
 		"uploadBaseUrl":"https://airkino.test/api/downloads/11111111-1111-7111-8111-111111111111/uploads",
 		"resource":{
 			"sourceType":"magnet",
 			"uri":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
-			"title":"Fight Club (1999)",
-			"targetFolder":"Movies"
+			"title":"Fight Club (1999)"
 		},
-		"mediaMeta":{"type":"movie","title":"Fight Club","year":1999},
 		"issuedAt":1700000000000
 	}`)
 	msgType, err := DecodeEnvelope(raw)
@@ -132,8 +124,8 @@ func TestTaskAssignStrictJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(raw, &assign); err != nil {
 		t.Fatalf("unmarshal TaskAssign: %v", err)
 	}
-	meta := assign.EffectiveMediaMeta()
-	if meta == nil || meta.Title != "Fight Club" || meta.Year != 1999 {
-		t.Fatalf("unexpected mediaMeta: %+v", meta)
+	if assign.ManifestURL != "https://airkino.test/api/downloads/11111111-1111-7111-8111-111111111111/manifest" ||
+		assign.Resource.Title != "Fight Club (1999)" {
+		t.Fatalf("unexpected task.assign: %+v", assign)
 	}
 }

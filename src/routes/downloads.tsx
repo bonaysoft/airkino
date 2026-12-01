@@ -8,6 +8,8 @@ import {
   Gauge,
   LoaderCircle,
   Play,
+  RotateCcw,
+  Trash2,
   UploadCloud,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -27,6 +29,8 @@ import {
   useClearCompletedDownloads,
   useDownloadOverview,
   useDownloadTasks,
+  useRemoveDownload,
+  useRetryDownload,
 } from '@/hooks/use-download-task-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
@@ -200,6 +204,23 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
   const status = getStatusMeta(task.status, t)
   const primaryProgress = getPrimaryProgress(task.status, progress)
   const stageMetric = getStageMetric(task, primaryProgress, t)
+  const ended = task.status === 'failed' || task.status === 'canceled'
+  const retry = useRetryDownload()
+  const remove = useRemoveDownload()
+
+  function handleRetry() {
+    retry.mutate(task.id, {
+      onSuccess: () => toast.success(t('downloadRetried')),
+      onError: (error) => toast.error(error instanceof Error ? error.message : t('downloadRetryFailed')),
+    })
+  }
+
+  function handleRemove() {
+    remove.mutate(task.id, {
+      onSuccess: () => toast.success(t('downloadRemoved')),
+      onError: (error) => toast.error(error instanceof Error ? error.message : t('downloadRemoveFailed')),
+    })
+  }
 
   return (
     <article className="group">
@@ -244,9 +265,48 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
             {t('play')}
           </Button>
         ) : null}
+        {ended ? (
+          <div className="absolute right-3 bottom-5 z-10 flex gap-2 sm:right-5">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="gap-1.5 rounded-full shadow-lg"
+              aria-label={t('removeDownloadTitle', { title: displayTitle })}
+              disabled={remove.isPending || retry.isPending}
+              onClick={handleRemove}
+            >
+              <Trash2 className="size-3.5" />
+              {t('remove')}
+            </Button>
+            {task.resourceKind === 'music_track' ? null : (
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5 rounded-full shadow-lg"
+                aria-label={t('retryDownloadTitle', { title: displayTitle })}
+                disabled={retry.isPending || remove.isPending}
+                onClick={handleRetry}
+              >
+                {retry.isPending ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="size-3.5" />
+                )}
+                {t('retry')}
+              </Button>
+            )}
+          </div>
+        ) : null}
         <div className="absolute inset-x-0 bottom-1.5 max-w-2xl p-4 text-white sm:p-5">
           <h2 className="line-clamp-2 text-balance font-semibold text-xl leading-tight drop-shadow">{displayTitle}</h2>
-          {overview ? <p className="mt-2 line-clamp-1 max-w-xl text-sm text-white/76 leading-5">{overview}</p> : null}
+          {ended && task.errorMessage ? (
+            <p className="mt-2 line-clamp-2 max-w-md text-red-100 text-sm leading-5" title={task.errorMessage}>
+              {task.errorMessage}
+            </p>
+          ) : overview ? (
+            <p className="mt-2 line-clamp-1 max-w-xl text-sm text-white/76 leading-5">{overview}</p>
+          ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-white/72 text-xs">
             {mediaMeta ? <span>{mediaMeta}</span> : null}
             {mediaMeta ? <span className="text-white/36">/</span> : null}

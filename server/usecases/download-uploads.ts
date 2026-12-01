@@ -1,15 +1,26 @@
+import { type ArchiveSubject, type DownloadedFile, planArchive } from '@server/domain/archive-layout'
 import type { ArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
+import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
+import { parseTmdbMediaKey } from '@shared/media-key'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { hashSecret } from './identity'
+import { getMediaDetails } from './media'
 import { indexCompletedUpload } from './media-files'
-import { type DownloadRecord, type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
+import {
+  type DownloadRecord,
+  type DownloadUploadPartRecord,
+  type DownloadUploadRecord,
+  StaleWriteError,
+  type StorageGateway,
+} from './ports'
 import { settleRequestForDownload } from './requests'
 import {
   IdempotencyConflictError,
+  NoArchivableFilesError,
   ResourceConflictError,
   ResourceNotFoundError,
   ResourceUnavailableError,
@@ -22,146 +33,171 @@ const MAX_INITIAL_GRANTS = 10
 const DEFAULT_GRANT_TTL_SECONDS = 900
 const UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000
 
-export interface CreateDownloadUploadInput {
+export interface DownloadManifestInput {
   downloadId: string
-  fileName: string
-  contentType?: string | null
-  totalBytes: number
+  /** Every file the agent downloaded; the server decides which are archived and where. */
+  files: DownloadedFile[]
   partSizeBytes?: number
-  /** The file's position in its torrent's info dictionary, when it comes from a torrent. */
-  fileIdx?: number | null
-  /** How many files the download archives; the download completes once that many uploads are complete. */
-  fileCount?: number
+}
+
+/** An archived file of the manifest: the agent's file and the upload session the server opened for it. */
+export interface DownloadManifestEntry {
+  sourcePath: string
+  upload: DownloadUploadSession
 }
 
 export function downloadUploadEtag(record: Pick<DownloadUploadRecord, 'id' | 'updatedAt'>): string {
   return `"download-upload-${record.id}-${record.updatedAt}"`
 }
 
-export async function createDownloadUpload(
+/**
+ * Takes the files a download's agent fetched, plans where each media file goes in the
+ * storage and opens an upload session for each. Submitting the same manifest again
+ * returns the sessions already open, so an agent that restarts resumes them.
+ */
+export async function submitDownloadManifest(
   deps: Deps,
   credentialsSecret: string,
   claims: DownloadUploadTokenClaims,
-  idempotencyKey: string | undefined,
-  input: CreateDownloadUploadInput,
-): Promise<{ session: DownloadUploadSession; replayed: boolean }> {
-  if (claims.downloadId !== input.downloadId) {
-    throw new UploadTokenScopeMismatchError()
-  }
+  input: DownloadManifestInput,
+): Promise<DownloadManifestEntry[]> {
+  if (claims.downloadId !== input.downloadId) throw new UploadTokenScopeMismatchError()
   const uploadsRepo = requireDownloadUploadsRepo(deps)
   const download = await deps.downloadsRepo.get(claims.userId, input.downloadId)
   if (!download) throw new ResourceNotFoundError('Download not found.')
-  if (download.storageId !== claims.storageId) {
-    throw new UploadTokenScopeMismatchError()
-  }
+  if (download.storageId !== claims.storageId) throw new UploadTokenScopeMismatchError()
   if (download.status === 'completed' || download.status === 'canceled' || download.status === 'failed') {
     throw new ResourceConflictError('Upload sessions cannot be created for terminal downloads.')
   }
 
-  const normalizedPartSize = normalizePartSize(input.partSizeBytes, input.totalBytes)
-  const requestHash = idempotencyKey
-    ? await hashSecret(
-        JSON.stringify({
-          fileName: input.fileName.trim(),
-          contentType: input.contentType?.trim() || null,
-          totalBytes: input.totalBytes,
-          partSizeBytes: normalizedPartSize,
-          fileIdx: input.fileIdx ?? null,
-          fileCount: input.fileCount ?? null,
-        }),
-      )
-    : null
-
-  if (idempotencyKey) {
-    const existing = await uploadsRepo.findByIdempotency(input.downloadId, idempotencyKey)
-    if (existing) {
-      if (existing.requestHash !== requestHash) throw new IdempotencyConflictError()
-      const { config } = await resolveStorageConfig(deps, credentialsSecret, existing.storageId)
-      const gateway = requireStorageGateway(deps, config.kind)
-      const parts =
-        existing.status === 'open'
-          ? await presignPartBatch(
-              gateway,
-              config,
-              existing,
-              range(1, Math.min(existing.partCount, MAX_INITIAL_GRANTS)),
-            )
-          : []
-      return { session: toSession(existing, parts), replayed: true }
-    }
-  }
+  const placements = planArchive(input.files, await archiveSubject(deps, download))
+  if (placements.length === 0) throw new NoArchivableFilesError()
 
   const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, claims.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
+  const prefix = config.prefix?.replace(/^\/+|\/+$/gu, '')
+  const entries: DownloadManifestEntry[] = []
+  let opened = 0
+  for (const placement of placements) {
+    const partSizeBytes = normalizePartSize(input.partSizeBytes, placement.sizeBytes)
+    const idempotencyKey = `manifest:${await hashSecret(placement.sourcePath)}`
+    const requestHash = await hashSecret(
+      JSON.stringify({ sizeBytes: placement.sizeBytes, fileIdx: placement.fileIdx, fileCount: placements.length }),
+    )
+    const existing = await uploadsRepo.findByIdempotency(download.id, idempotencyKey)
+    if (existing) {
+      if (existing.requestHash !== requestHash) throw new IdempotencyConflictError()
+      entries.push({ sourcePath: placement.sourcePath, upload: await resumeSession(gateway, config, existing) })
+      continue
+    }
 
-  const sanitizedFileName = sanitizeFileName(input.fileName)
-  const objectKey = buildObjectKey(config.prefix, input.downloadId, sanitizedFileName)
-  const createdUpload = await gateway.createMultipartUpload(config, {
-    objectKey,
-    fileName: sanitizedFileName,
-    totalBytes: input.totalBytes,
-    partSizeBytes: normalizedPartSize,
-    contentType: input.contentType?.trim() || null,
-  })
-  const effectivePartSize = createdUpload.partSizeBytes ?? normalizedPartSize
-  const partCount = createdUpload.partCount ?? Math.max(1, Math.ceil(input.totalBytes / effectivePartSize))
-
-  const now = Date.now()
-  const isInstant = createdUpload.instant === true
-  const record: DownloadUploadRecord = {
-    id: generateUuidV7(now),
-    downloadId: input.downloadId,
-    storageId: claims.storageId,
-    idempotencyKey: idempotencyKey ?? null,
-    requestHash,
-    objectKey,
-    fileName: sanitizedFileName,
-    contentType: input.contentType?.trim() || null,
-    fileIdx: input.fileIdx ?? null,
-    fileCount: input.fileCount ?? null,
-    totalBytes: input.totalBytes,
-    partSizeBytes: effectivePartSize,
-    partCount,
-    providerUploadId: createdUpload.providerUploadId,
-    status: isInstant ? 'completed' : 'open',
-    completedParts: [],
-    resultEtag: isInstant ? (createdUpload.resultEtag ?? null) : null,
-    expiresAt: createdUpload.expiresAt ?? now + UPLOAD_SESSION_TTL_MS,
-    completedAt: isInstant ? now : null,
-    canceledAt: null,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
+    const objectKey = [prefix, placement.path].filter(Boolean).join('/')
+    const created = await gateway.createMultipartUpload(config, {
+      objectKey,
+      fileName: placement.fileName,
+      totalBytes: placement.sizeBytes,
+      partSizeBytes,
+      contentType: placement.contentType,
+    })
+    const effectivePartSize = created.partSizeBytes ?? partSizeBytes
+    const now = Date.now()
+    const isInstant = created.instant === true
+    const record: DownloadUploadRecord = {
+      id: generateUuidV7(now),
+      downloadId: download.id,
+      storageId: claims.storageId,
+      idempotencyKey,
+      requestHash,
+      objectKey,
+      fileName: placement.fileName,
+      contentType: placement.contentType,
+      fileIdx: placement.fileIdx,
+      fileCount: placements.length,
+      totalBytes: placement.sizeBytes,
+      partSizeBytes: effectivePartSize,
+      partCount: created.partCount ?? Math.max(1, Math.ceil(placement.sizeBytes / effectivePartSize)),
+      providerUploadId: created.providerUploadId,
+      status: isInstant ? 'completed' : 'open',
+      completedParts: [],
+      resultEtag: isInstant ? (created.resultEtag ?? null) : null,
+      expiresAt: created.expiresAt ?? now + UPLOAD_SESSION_TTL_MS,
+      completedAt: isInstant ? now : null,
+      canceledAt: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    }
+    if (!(await uploadsRepo.create(record))) {
+      const raced = await uploadsRepo.findByIdempotency(download.id, idempotencyKey)
+      if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
+      entries.push({ sourcePath: placement.sourcePath, upload: await resumeSession(gateway, config, raced) })
+      continue
+    }
+    if (isInstant) {
+      await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, record))
+      entries.push({ sourcePath: placement.sourcePath, upload: toSession(record, []) })
+      continue
+    }
+    opened += 1
+    const parts = created.initialParts
+      ? created.initialParts.slice(0, MAX_INITIAL_GRANTS)
+      : await presignPartBatch(gateway, config, record, range(1, Math.min(record.partCount, MAX_INITIAL_GRANTS)))
+    entries.push({ sourcePath: placement.sourcePath, upload: toSession(record, parts, gateway) })
   }
 
-  const created = await uploadsRepo.create(record)
-  if (!created && idempotencyKey) {
-    const raced = await uploadsRepo.findByIdempotency(input.downloadId, idempotencyKey)
-    if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
-    const parts =
-      raced.status === 'open'
-        ? await presignPartBatch(gateway, config, raced, range(1, Math.min(raced.partCount, MAX_INITIAL_GRANTS)))
-        : []
-    return { session: toSession(raced, parts), replayed: true }
+  const current = (await deps.downloadsRepo.get(claims.userId, download.id)) ?? download
+  if (opened > 0) {
+    await deps.downloadsRepo.update(claims.userId, current.id, current.updatedAt, {
+      status: 'running',
+      stage: 'uploading',
+      totalBytes: placements.reduce((sum, placement) => sum + placement.sizeBytes, 0),
+      resultName: current.resultName ?? placements[0].fileName,
+    })
+  } else {
+    await completeDownloadIfArchived(deps, claims.userId, current, storage.bucket, Date.now())
   }
+  return entries
+}
 
-  if (isInstant) {
-    await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
-    await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, record))
-    return { session: toSession(record, []), replayed: false }
+/** The download's media, which lays its files out; a lookup that fails falls back to the release's title. */
+async function archiveSubject(deps: Deps, download: DownloadRecord): Promise<ArchiveSubject> {
+  const releaseTitle = download.spec.title ?? null
+  const fallbackTitle = releaseTitle || download.id
+  const type = parseAirkinoDownloadResourceType(download.spec.category)
+  const media = parseTmdbMediaKey(download.resourceKey)
+  if (media && (type === 'movie' || type === 'tv' || type === null)) {
+    const named = await getMediaDetails(deps, media.kind, media.tmdbId, 'US').then(
+      (details) => ({ title: details.englishTitle || details.title, year: Number(details.releaseYear) || null }),
+      () => ({ title: fallbackTitle, year: null }),
+    )
+    return media.kind === 'movie'
+      ? { kind: 'movie', tmdbId: media.tmdbId, ...named }
+      : { kind: 'series', tmdbId: media.tmdbId, releaseTitle, ...named }
   }
+  const directory = getAirkinoDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
+  if (type === 'music') {
+    return {
+      kind: 'files',
+      folder: [directory, download.spec.targetSubdirectory].filter(Boolean).join('/'),
+      accept: ['audio'],
+    }
+  }
+  const folder = `${directory}/${fallbackTitle}`
+  if (type === 'ebook') return { kind: 'files', folder, accept: ['book'] }
+  if (type === 'audiobook') return { kind: 'files', folder, accept: ['audio'] }
+  return { kind: 'files', folder, accept: ['video', 'audio', 'book'] }
+}
 
-  await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
-    status: 'running',
-    stage: 'uploading',
-    totalBytes: download.totalBytes ?? input.totalBytes,
-    resultName: download.resultName ?? sanitizedFileName,
-  })
-
-  const parts = createdUpload.initialParts
-    ? createdUpload.initialParts.slice(0, MAX_INITIAL_GRANTS)
-    : await presignPartBatch(gateway, config, record, range(1, Math.min(partCount, MAX_INITIAL_GRANTS)))
-  return { session: toSession(record, parts), replayed: false }
+async function resumeSession(
+  gateway: StorageGateway,
+  config: Parameters<StorageGateway['presignUploadPart']>[0],
+  upload: DownloadUploadRecord,
+): Promise<DownloadUploadSession> {
+  const parts =
+    upload.status === 'open'
+      ? await presignPartBatch(gateway, config, upload, range(1, Math.min(upload.partCount, MAX_INITIAL_GRANTS)))
+      : []
+  return toSession(upload, parts, gateway)
 }
 
 export async function getDownloadUpload(
@@ -357,20 +393,6 @@ function normalizePartSize(requested: number | undefined, totalBytes: number): n
   return Math.max(1, Math.min(MAX_PART_SIZE_BYTES, Math.trunc(requested)))
 }
 
-function sanitizeFileName(fileName: string): string {
-  const base = fileName
-    .trim()
-    .replaceAll('\\', '/')
-    .split('/')
-    .filter((segment) => segment && segment !== '.' && segment !== '..')
-    .pop()
-  return base || 'download.bin'
-}
-
-function buildObjectKey(prefix: string | null, downloadId: string, fileName: string): string {
-  return [prefix?.replace(/^\/+|\/+$/gu, ''), downloadId, fileName].filter(Boolean).join('/')
-}
-
 function range(start: number, end: number): number[] {
   const result: number[] = []
   for (let i = start; i <= end; i += 1) result.push(i)
@@ -403,7 +425,12 @@ function archivedFile(download: DownloadRecord, upload: DownloadUploadRecord): A
   }
 }
 
-function toSession(record: DownloadUploadRecord, parts?: DownloadUploadPartGrant[]): DownloadUploadSession {
+function toSession(
+  record: DownloadUploadRecord,
+  parts?: DownloadUploadPartGrant[],
+  gateway?: Pick<StorageGateway, 'uploadMode'>,
+): DownloadUploadSession {
+  const resumable = gateway?.uploadMode === 'content_range' && record.status === 'open'
   return {
     id: record.id,
     downloadId: record.downloadId,
@@ -423,5 +450,6 @@ function toSession(record: DownloadUploadRecord, parts?: DownloadUploadPartGrant
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     ...(parts ? { parts } : {}),
+    ...(resumable ? { uploadMode: 'content_range' as const, uploadUrl: record.providerUploadId } : {}),
   }
 }

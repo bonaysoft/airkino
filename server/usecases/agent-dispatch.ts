@@ -28,12 +28,12 @@ export async function dispatchToHub(
     downloadId: record.id,
     storageId: record.storageId,
     uploadToken,
+    manifestUrl: `${config.resourceUrl}/downloads/${record.id}/manifest`,
     uploadBaseUrl: `${config.resourceUrl}/downloads/${record.id}/uploads`,
     resource: {
       sourceType: record.spec.sourceType,
       uri: record.spec.uri,
       title: record.spec.title,
-      targetFolder: record.spec.targetFolder,
     },
     ...(stream ? { stream } : {}),
     issuedAt: Date.now(),

@@ -65,7 +65,7 @@ describe('DownloadersPage', () => {
     fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
     const form = (await screen.findByText(/Airkino Agent runs the Airkino downloader/)).closest('form')
     if (!form) throw new Error('Expected the downloader form.')
-    fireEvent.change(within(form).getByPlaceholderText('Optional, useful when you have several downloaders'), {
+    fireEvent.change(within(form).getByPlaceholderText('e.g. Home NAS'), {
       target: { value: 'Home NAS Agent' },
     })
     fireEvent.click(within(form).getByRole('button', { name: 'Add downloader' }))
@@ -126,5 +126,40 @@ describe('DownloadersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy command' }))
 
     expect(writeText).toHaveBeenCalledWith(expectedCommand)
+  })
+
+  it('edits a downloader by name and state only, and asks before deleting it', async () => {
+    let patched: unknown = null
+    let deleted = false
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: deleted ? [] : [agentSummary] })),
+      http.patch(`/api/downloaders/${agentSummary.id}`, async ({ request }) => {
+        patched = await request.json()
+        return HttpResponse.json({ ...agentSummary, enabled: false })
+      }),
+      http.delete(`/api/downloaders/${agentSummary.id}`, () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/admin/downloaders')
+
+    fireEvent.click(await screen.findByText('Home NAS Agent'))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
+    expect(within(sheet).queryByText(/target folder/i)).not.toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('switch', { name: 'Enabled' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patched).toEqual({ description: 'Home NAS Agent', enabled: false }))
+
+    fireEvent.click(await screen.findByText('Home NAS Agent'))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Edit downloader' })).getByRole('button', {
+        name: 'Delete downloader',
+      }),
+    )
+    expect(deleted).toBe(false)
+    const confirm = await screen.findByRole('dialog', { name: 'Delete this downloader?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete downloader' }))
+    await waitFor(() => expect(deleted).toBe(true))
   })
 })

@@ -36,6 +36,7 @@ export const AGENT_OPERATION_POLICIES = [
   policy('createDownloadSuspension', 'PUT', '/downloads/{downloadId}/suspension', agentScope.downloadsManage),
   policy('deleteDownloadSuspension', 'DELETE', '/downloads/{downloadId}/suspension', agentScope.downloadsManage),
   policy('createDownloadCancellation', 'PUT', '/downloads/{downloadId}/cancellation', agentScope.downloadsManage),
+  policy('createDownloadRetry', 'POST', '/downloads/{downloadId}/retries', agentScope.downloadsManage),
 ] as const
 
 export const AGENT_SCOPES = Object.freeze(Object.values(agentScope))

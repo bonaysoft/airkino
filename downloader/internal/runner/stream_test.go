@@ -133,7 +133,7 @@ func streamingRunner(t *testing.T, stream StreamEngine, server *pieceServer, bef
 		}
 		return nil, ctx.Err()
 	})
-	r := New(Config{UpstreamURL: "ws://airkino.test/api/downloaders/dl-1/session", DownloadDir: t.TempDir(), Stream: stream}, eng, &fakeUploader{})
+	r := New(Config{DownloadDir: t.TempDir(), Stream: stream}, eng, &fakeUploader{})
 	r.SetSender(&recordingSender{})
 	t.Cleanup(func() {
 		r.OnTaskCancel(context.Background(), protocol.TaskControl{DownloadID: "task-1"})

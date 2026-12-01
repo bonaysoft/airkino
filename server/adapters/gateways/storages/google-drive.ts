@@ -22,6 +22,7 @@ export function createGoogleDriveStorageGateway(
   now: () => Date = () => new Date(),
 ): StorageGateway {
   return {
+    uploadMode: 'content_range',
     async probe(config) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const base = apiBaseUrl(config)
@@ -64,10 +65,15 @@ export function createGoogleDriveStorageGateway(
     async createMultipartUpload(config, input) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const base = apiBaseUrl(config)
-      const folderId = targetFolderId(config)
+      const key = trimPath(input.objectKey)
+      const name = baseName(key)
+      const folder = await new DriveFiles(fetchImpl, base, accessToken).ensureFolder(
+        targetFolderId(config),
+        parentPath(key, name),
+      )
       const metadata: Record<string, unknown> = {
-        name: input.fileName,
-        ...(folderId && folderId !== 'root' ? { parents: [folderId] } : {}),
+        name,
+        ...(folder.id !== 'root' ? { parents: [folder.id] } : {}),
       }
 
       const response = await fetchImpl(`${base}/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true`, {
@@ -157,10 +163,7 @@ export function createGoogleDriveStorageGateway(
       const drive = new DriveFiles(fetchImpl, base, accessToken)
       const key = trimPath(input.objectKey)
       const name = baseName(key)
-      const folder = await drive.resolveFolder(
-        targetFolderId(config),
-        key.slice(0, Math.max(0, key.length - name.length - 1)),
-      )
+      const folder = await drive.resolveFolder(targetFolderId(config), parentPath(key, name))
       const result = await drive.list(
         `name = '${escapeQueryValue(name)}' and '${folder.id}' in parents and mimeType != '${FOLDER_MIME_TYPE}' and trashed = false`,
         null,
@@ -173,16 +176,19 @@ export function createGoogleDriveStorageGateway(
       }
     },
 
-    // A resumable upload is written as its file name in the target folder (see createMultipartUpload).
+    // A resumable upload is written at its object key under the target folder (see createMultipartUpload).
     async locateUpload(config, objectKey) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
-      const name = baseName(objectKey)
-      const result = await drive.list(
-        `name = '${escapeQueryValue(name)}' and '${targetFolderId(config)}' in parents and trashed = false`,
-        null,
-      )
-      return result.files.length > 0 ? name : null
+      const key = trimPath(objectKey)
+      const name = baseName(key)
+      const folder = await drive
+        .resolveFolder(targetFolderId(config), parentPath(key, name))
+        .catch((error: unknown) => {
+          if (error instanceof GoogleDriveStorageError && error.status === 404) return null
+          throw error
+        })
+      return folder && (await drive.findFile(folder.id, name)) ? key : null
     },
   }
 }
@@ -220,6 +226,44 @@ class DriveFiles {
     return { files: payload.files ?? [], nextPageToken: payload.nextPageToken ?? null }
   }
 
+  async findFile(folderId: string, name: string): Promise<DriveFile | null> {
+    const result = await this.list(
+      `name = '${escapeQueryValue(name)}' and '${folderId}' in parents and mimeType != '${FOLDER_MIME_TYPE}' and trashed = false`,
+      null,
+    )
+    return result.files[0] ?? null
+  }
+
+  /** Follows a path of folder names down from a folder, creating the folders that are missing. */
+  async ensureFolder(rootId: string, path: string): Promise<{ id: string }> {
+    let id = rootId
+    for (const name of path ? path.split('/') : []) {
+      const result = await this.list(
+        `name = '${escapeQueryValue(name)}' and '${id}' in parents and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
+        null,
+      )
+      id = result.files[0]?.id ?? (await this.createFolder(id, name))
+    }
+    return { id }
+  }
+
+  private async createFolder(parentId: string, name: string): Promise<string> {
+    const response = await this.fetchImpl(`${this.base}/drive/v3/files?fields=id&supportsAllDrives=true`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.accessToken}`, 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME_TYPE, parents: [parentId] }),
+    })
+    if (!response.ok) {
+      throw new GoogleDriveStorageError(
+        `Google Drive create folder failed with HTTP ${response.status}.`,
+        response.status,
+      )
+    }
+    const payload = (await response.json()) as { id?: string }
+    if (!payload.id) throw new GoogleDriveStorageError('Google Drive create folder response did not include an id.')
+    return payload.id
+  }
+
   /** Follows a path of folder names down from a folder. */
   async resolveFolder(rootId: string, path: string): Promise<{ id: string; path: string }> {
     let id = rootId
@@ -234,6 +278,11 @@ class DriveFiles {
     }
     return { id, path }
   }
+}
+
+/** The folder path of an object key, without the file name. */
+function parentPath(key: string, name: string): string {
+  return key.slice(0, Math.max(0, key.length - name.length - 1))
 }
 
 function escapeQueryValue(value: string): string {

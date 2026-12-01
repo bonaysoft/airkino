@@ -64,6 +64,13 @@ export function deleteDownloadTask(id: string): Promise<void> {
   return apiRequest(`/api/downloads/${encodeURIComponent(id)}`, 'Failed to remove the download.', { method: 'DELETE' })
 }
 
+/** Runs a failed or canceled download again; the API replaces it with a new download. */
+export function retryDownloadTask(id: string): Promise<unknown> {
+  return apiRequest(`/api/downloads/${encodeURIComponent(id)}/retries`, 'Failed to retry the download.', {
+    method: 'POST',
+  })
+}
+
 /** The video files of a download that can be played, with their stream links. */
 export async function listDownloadFiles(id: string): Promise<DownloadFile[]> {
   const result = await apiRequest<{ items: DownloadFile[] }>(

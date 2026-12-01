@@ -91,6 +91,15 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         .where(and(eq(requests.downloadId, downloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
     },
 
+    async moveDownload(fromDownloadId, toDownloadId, now) {
+      await db
+        .update(requests)
+        .set({ downloadId: toDownloadId, updatedAt: now })
+        .where(
+          and(eq(requests.downloadId, fromDownloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)),
+        )
+    },
+
     async withdraw(id, requestedByUserId, now) {
       const rows = await db
         .update(requests)

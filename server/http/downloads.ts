@@ -7,6 +7,7 @@ import {
   getDownload,
   listDownloads,
   resumeDownload,
+  retryDownload,
   suspendDownload,
 } from '@server/usecases/downloads'
 import { localDownloadSecret, prepareLocalDownload } from '@server/usecases/local-downloads'
@@ -172,6 +173,16 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     }
   })
 
+  routes.post('/downloads/:id/retries', async (c) => {
+    try {
+      const item = await retryDownload(c.get('deps'), c.env, c.get('principal').userId, c.req.param('id'))
+      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
+      return c.json(await representation(c, item), 201)
+    } catch (error) {
+      return resourceError(c, error)
+    }
+  })
+
   routes.get('/downloads/:id/cancellation', async (c) => {
     const item = await getDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
     if (!item) return problem(c, 404, 'not-found', 'Download not found')
@@ -245,7 +256,7 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     error: item.error
       ? item.status === 'submissionUnknown'
         ? 'The submission result is not confirmed. Check the remote client before creating another task.'
-        : 'The remote download could not be completed.'
+        : publicDownloadError(item.error)
       : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -255,6 +266,18 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
       downloader: `${base}/downloaders/${item.downloaderId}`,
     },
   }
+}
+
+/**
+ * The reason a download failed, as its owner may read it. Addresses are replaced, since a
+ * tracker or source URL can carry a private passkey.
+ */
+function publicDownloadError(error: string): string {
+  const redacted = error
+    .replace(/magnet:\?\S+/giu, '<magnet>')
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/giu, '<url>')
+    .trim()
+  return redacted.length > 300 ? `${redacted.slice(0, 299)}…` : redacted
 }
 
 function suspensionRepresentation(c: Context<AppEnv>, item: DownloadRecord) {

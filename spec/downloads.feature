@@ -30,13 +30,16 @@ Feature: Download monitoring
     Given a connected airkino_agent downloader and an enabled S3 storage
     When the user starts a download targeting that downloader and storage
     Then the agent receives a task assignment with a task-scoped upload token
-    And after creating an upload session, uploading parts directly to S3, renewing part grants, and completing the upload, the download finishes with the assembled object stored
+    When the agent reports the files it downloaded, a film with its sample and info file
+    Then Airkino opens one upload session, for the film, at Movies/<Title> (<Year>) [tmdbid-<id>]/<Title> (<Year>).<ext> under the storage prefix
+    And after uploading parts directly to S3, renewing part grants, and completing the upload, the download finishes with the assembled object stored
 
   @downloads/airkino-agent-season-pack-upload @api
   Scenario: An airkino_agent archives every episode of a season pack
     Given a connected airkino_agent downloader and an enabled S3 storage
-    When the agent opens one upload per episode of a two-episode season pack, each with its file index in the torrent and the pack's file count
-    Then the download stays running until both uploads complete
+    When the agent reports the files of a two-episode season pack, each with its file index in the torrent
+    Then Airkino opens one upload per episode, at Series/<Title> (<Year>) [tmdbid-<id>]/Season 01/<Title> (<Year>) - S01E0N.<ext>
+    And the download stays running until both uploads complete
     And then it is completed, with both episodes stored and each upload carrying its file index
 
   @downloads/submit-with-shared-downloader @api
@@ -69,3 +72,10 @@ Feature: Download monitoring
     Given a download that is being played while it downloads
     When it finishes downloading and is archived to the storage, or it is canceled
     Then its temporary pieces in the stream buffer are deleted, and playing the archived download again redirects to the storage
+
+  @downloads/retry-failed @web @usecase
+  Scenario: A failed download shows why and can run again
+    Given a download that failed while uploading to its storage
+    When the user opens the Downloads page
+    Then its card shows the reason it failed, with Retry and Remove
+    And Retry runs it again as a new download with the same release, downloader and storage, which takes over the request it fulfils, and the failed one is removed

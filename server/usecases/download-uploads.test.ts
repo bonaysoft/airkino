@@ -5,12 +5,12 @@ import type { Deps } from './deps'
 import {
   cancelDownloadUpload,
   completeDownloadUpload,
-  createDownloadUpload,
   createDownloadUploadPartGrants,
   getDownloadUpload,
+  submitDownloadManifest,
 } from './download-uploads'
 import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from './ports'
-import { IdempotencyConflictError, ResourceConflictError } from './resource-errors'
+import { IdempotencyConflictError, NoArchivableFilesError, ResourceConflictError } from './resource-errors'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -179,96 +179,137 @@ describe('download upload usecases', () => {
     userId: 'user-1',
     exp: Date.now() + 60_000,
   }
+  const movie = { path: 'movie.mkv', sizeBytes: 100, fileIdx: null }
+  // No media provider is wired, so the title lookup fails and the release title names the film.
+  const plannedKey = 'airkino/Movies/Movie [tmdbid-1]/Movie.mkv'
+
+  async function submitOne(
+    deps: Deps,
+    overrides: { sizeBytes?: number; partSizeBytes?: number; claims?: typeof claims } = {},
+  ) {
+    const [entry] = await submitDownloadManifest(deps, SECRET, overrides.claims ?? claims, {
+      downloadId: 'download-1',
+      files: [{ ...movie, sizeBytes: overrides.sizeBytes ?? 100 }],
+      partSizeBytes: overrides.partSizeBytes ?? 50,
+    })
+    return entry
+  }
 
   it('enforces upload token scope and completes multipart upload lifecycle', async () => {
     const { deps, getDownload, completedRequestDownloads } = await createUploadDeps()
 
-    await expect(
-      createDownloadUpload(deps, SECRET, { ...claims, downloadId: 'other-dl' }, undefined, {
-        downloadId: 'download-1',
-        fileName: 'movie.mkv',
-        totalBytes: 100,
-      }),
-    ).rejects.toBeInstanceOf(UploadTokenScopeMismatchError)
+    await expect(submitOne(deps, { claims: { ...claims, downloadId: 'other-dl' } })).rejects.toBeInstanceOf(
+      UploadTokenScopeMismatchError,
+    )
 
-    const created = await createDownloadUpload(deps, SECRET, claims, 'idem-1', {
-      downloadId: 'download-1',
-      fileName: 'movie.mkv',
-      totalBytes: 100,
-      partSizeBytes: 50,
-    })
-    expect(created.replayed).toBe(false)
-    expect(created.session.partCount).toBe(2)
-    expect(created.session.parts).toHaveLength(2)
+    const created = await submitOne(deps)
+    expect(created.sourcePath).toBe('movie.mkv')
+    expect(created.upload.partCount).toBe(2)
+    expect(created.upload.parts).toHaveLength(2)
+    expect(created.upload.objectKey).toBe(plannedKey)
 
-    const replayed = await createDownloadUpload(deps, SECRET, claims, 'idem-1', {
-      downloadId: 'download-1',
-      fileName: 'movie.mkv',
-      totalBytes: 100,
-      partSizeBytes: 50,
-    })
-    expect(replayed.replayed).toBe(true)
-    expect(replayed.session.id).toBe(created.session.id)
+    const replayed = await submitOne(deps)
+    expect(replayed.upload.id).toBe(created.upload.id)
 
-    await expect(
-      createDownloadUpload(deps, SECRET, claims, 'idem-1', {
-        downloadId: 'download-1',
-        fileName: 'different.mkv',
-        totalBytes: 100,
-        partSizeBytes: 50,
-      }),
-    ).rejects.toBeInstanceOf(IdempotencyConflictError)
+    await expect(submitOne(deps, { sizeBytes: 200 })).rejects.toBeInstanceOf(IdempotencyConflictError)
 
-    const grants = await createDownloadUploadPartGrants(deps, SECRET, claims, 'download-1', created.session.id, [2])
+    const grants = await createDownloadUploadPartGrants(deps, SECRET, claims, 'download-1', created.upload.id, [2])
     expect(grants.grants).toHaveLength(1)
     expect(grants.grants[0]?.partNumber).toBe(2)
 
-    const fetched = await getDownloadUpload(deps, claims, 'download-1', created.session.id)
-    expect(fetched.id).toBe(created.session.id)
+    const fetched = await getDownloadUpload(deps, claims, 'download-1', created.upload.id)
+    expect(fetched.id).toBe(created.upload.id)
 
-    const completed = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [
+    const completed = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
       { partNumber: 1, etag: '"e1"' },
       { partNumber: 2, etag: '"e2"' },
     ])
     expect(completed.created).toBe(true)
     expect(completed.session.status).toBe('completed')
     expect(getDownload().status).toBe('completed')
-    expect(getDownload().resultObjectId).toBe('airkino/download-1/movie.mkv')
+    expect(getDownload().resultObjectId).toBe(plannedKey)
     expect(completedRequestDownloads).toEqual(['download-1'])
 
-    const completedReplay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [
+    const completedReplay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
       { partNumber: 1, etag: '"e1"' },
       { partNumber: 2, etag: '"e2"' },
     ])
     expect(completedReplay.created).toBe(false)
 
-    await expect(cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id)).rejects.toBeInstanceOf(
+    await expect(cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id)).rejects.toBeInstanceOf(
       ResourceConflictError,
     )
   })
 
-  it('cancels an open upload session idempotently', async () => {
+  it('leaves junk files out and stores each kept file at its planned path under the prefix', async () => {
     const { deps, storageGateway } = await createUploadDeps()
-    const created = await createDownloadUpload(deps, SECRET, claims, undefined, {
+    const entries = await submitDownloadManifest(deps, SECRET, claims, {
       downloadId: 'download-1',
-      fileName: 'movie.mkv',
-      totalBytes: 100,
+      files: [
+        { path: 'Release/movie.mkv', sizeBytes: 100, fileIdx: 0 },
+        { path: 'Release/Sample/sample.mkv', sizeBytes: 10, fileIdx: 1 },
+        { path: 'Release/readme.nfo', sizeBytes: 1, fileIdx: 2 },
+        { path: 'Release/.hidden.mkv', sizeBytes: 5, fileIdx: 3 },
+      ],
       partSizeBytes: 50,
     })
 
-    const canceled = await cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id)
+    expect(entries.map((entry) => entry.sourcePath)).toEqual(['Release/movie.mkv'])
+    expect(entries[0]?.upload.objectKey).toBe(plannedKey)
+    expect(entries[0]?.upload.fileName).toBe('Movie.mkv')
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledTimes(1)
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ objectKey: plannedKey, fileName: 'Movie.mkv', totalBytes: 100 }),
+    )
+  })
+
+  it('rejects a manifest with no archivable file', async () => {
+    const { deps, storageGateway } = await createUploadDeps()
+    await expect(
+      submitDownloadManifest(deps, SECRET, claims, {
+        downloadId: 'download-1',
+        files: [
+          { path: 'Sample/sample.mkv', sizeBytes: 10, fileIdx: null },
+          { path: 'cover.jpg', sizeBytes: 1, fileIdx: null },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(NoArchivableFilesError)
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+  })
+
+  it('hands a resumable storage its upload URL so the agent sends the bytes in order', async () => {
+    const { deps, storageGateway } = await createUploadDeps()
+    Object.assign(storageGateway, { uploadMode: 'content_range' })
+
+    const created = await submitOne(deps)
+
+    expect(created.upload.uploadMode).toBe('content_range')
+    expect(created.upload.uploadUrl).toBe('provider-up-1')
+
+    const multipart = await createUploadDeps()
+    const plain = await submitOne(multipart.deps)
+    expect(plain.upload.uploadMode).toBeUndefined()
+    expect(plain.upload.uploadUrl).toBeUndefined()
+  })
+
+  it('cancels an open upload session idempotently', async () => {
+    const { deps, storageGateway } = await createUploadDeps()
+    const created = await submitOne(deps)
+
+    const canceled = await cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id)
     expect(canceled.created).toBe(true)
     expect(canceled.session.status).toBe('canceled')
     expect(storageGateway.abortMultipartUpload).toHaveBeenCalledOnce()
 
-    const replay = await cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id)
+    const replay = await cancelDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id)
     expect(replay.created).toBe(false)
 
     await expect(
-      createDownloadUploadPartGrants(deps, SECRET, claims, 'download-1', created.session.id, [1]),
+      createDownloadUploadPartGrants(deps, SECRET, claims, 'download-1', created.upload.id, [1]),
     ).rejects.toBeInstanceOf(ResourceConflictError)
     await expect(
-      completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [{ partNumber: 1, etag: '"e1"' }]),
+      completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [{ partNumber: 1, etag: '"e1"' }]),
     ).rejects.toBeInstanceOf(ResourceConflictError)
   })
 
@@ -281,11 +322,7 @@ describe('download upload usecases', () => {
       resultEtag: '"instant-etag"',
     } as never)
 
-    const { session } = await createDownloadUpload(deps, SECRET, claims, 'idem-instant', {
-      downloadId: 'download-1',
-      fileName: 'dup.mkv',
-      totalBytes: 128,
-    })
+    const { upload: session } = await submitOne(deps, { sizeBytes: 128, partSizeBytes: undefined })
     expect(session.status).toBe('completed')
     expect(session.resultEtag).toBe('"instant-etag"')
     expect(session.parts).toEqual([])

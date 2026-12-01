@@ -98,3 +98,39 @@ describe('playing a download', () => {
     expect(router.state.location.search).toBe('?play=Sintel&file=0')
   })
 })
+
+describe('a download that failed', () => {
+  it('shows why it failed and runs it again or removes it [spec: downloads/retry-failed]', async () => {
+    let retried: string | null = null
+    let removed: string | null = null
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({
+          items: [
+            download('Lost', {
+              status: 'failed',
+              stage: null,
+              error: 'upload: storage returned HTTP 503 for part 3',
+            }),
+          ],
+          pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+        }),
+      ),
+      http.post('/api/downloads/:id/retries', ({ params }) => {
+        retried = String(params.id)
+        return HttpResponse.json(download('Lost-retry', {}), { status: 201 })
+      }),
+      http.delete('/api/downloads/:id', ({ params }) => {
+        removed = String(params.id)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/downloads')
+
+    expect(await screen.findByText('upload: storage returned HTTP 503 for part 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry downloading Lost' }))
+    await waitFor(() => expect(retried).toBe('Lost'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the download of Lost' }))
+    await waitFor(() => expect(removed).toBe('Lost'))
+  })
+})

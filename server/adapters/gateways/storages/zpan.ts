@@ -37,9 +37,12 @@ export function createZpanStorageGateway(
 
     async createMultipartUpload(config, input) {
       const client = clientFor(config)
-      const parent = normalizeParent(config.prefix)
+      const key = trimPath(input.objectKey)
+      const name = baseName(key)
+      const parent = parentPath(key, name)
+      await ensureFolder(client, parent)
       const created = await client.createObjectUpload({
-        name: input.fileName,
+        name,
         size: input.totalBytes,
         type: input.contentType ?? undefined,
         parent,
@@ -121,9 +124,9 @@ export function createZpanStorageGateway(
       })
     },
 
-    // An upload is written as its file name in the storage's folder (see createMultipartUpload).
+    // An upload is written at its object key (see createMultipartUpload).
     async locateUpload(config, objectKey) {
-      const key = joinPath(normalizeParent(config.prefix), baseName(objectKey))
+      const key = trimPath(objectKey)
       return (await findFileId(clientFor(config), key)) ? key : null
     },
   }
@@ -134,9 +137,23 @@ export const zpanStorageGateway: StorageGateway = createZpanStorageGateway()
 async function findFileId(client: ZpanClient, key: string): Promise<string | null> {
   const path = trimPath(key)
   const name = baseName(path)
-  const parent = path.slice(0, Math.max(0, path.length - name.length - 1))
-  const result = await client.listObjects({ parent, name })
+  const result = await client.listObjects({ parent: parentPath(path, name), name })
   return result.items.find((item) => !item.isFolder)?.id ?? null
+}
+
+/** Creates the folders of `path` that are missing, parents first. */
+async function ensureFolder(client: ZpanClient, path: string): Promise<void> {
+  let parent = ''
+  for (const name of path ? path.split('/') : []) {
+    const existing = await client.listObjects({ parent, name })
+    if (!existing.items.some((item) => item.isFolder)) await client.createFolder(parent, name)
+    parent = joinPath(parent, name)
+  }
+}
+
+/** The folder path of an object key, without the file name. */
+function parentPath(key: string, name: string): string {
+  return key.slice(0, Math.max(0, key.length - name.length - 1))
 }
 
 async function presignParts(

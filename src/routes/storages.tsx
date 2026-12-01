@@ -10,12 +10,13 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, FolderSearch, LoaderCircle, Plus, RefreshCw, Star, Trash2 } from 'lucide-react'
+import { Activity, Database, FolderOpen, FolderSearch, LoaderCircle, Plus, RefreshCw, Star } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -244,7 +245,15 @@ export function StoragesPage() {
           <>
             <ToolbarText>{t('storagesDescription')}</ToolbarText>
             <ToolbarSpacer />
-            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+            <Button
+              type="button"
+              className="h-[34px] shrink-0 rounded-[10px]"
+              onClick={() => {
+                // The first storage is where every download goes, so it starts as the default.
+                setCreateForm({ ...createInitialForm('s3'), isDefault: items.length === 0 })
+                setCreateOpen(true)
+              }}
+            >
               <Plus data-icon="inline-start" />
               {t('addStorage')}
             </Button>
@@ -290,10 +299,12 @@ export function StoragesPage() {
                 onChange={setEditForm}
                 onSubmit={handleUpdate}
                 footerExtra={
-                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                    <Trash2 data-icon="inline-start" />
-                    {t('delete')}
-                  </Button>
+                  <ConfirmDeleteButton
+                    label={t('delete')}
+                    title={t('deleteConfirmTitle')}
+                    description={t('deleteStorageConfirmDescription', { name: editForm.name })}
+                    onConfirm={handleDeleteSelected}
+                  />
                 }
               />
             )}
@@ -343,47 +354,50 @@ export function StoragesPage() {
                             </Badge>
                           ) : null}
                         </CardTitle>
-                        <CardDescription className="truncate">{formatStorageSubtitle(item)}</CardDescription>
+                        <CardDescription className="truncate">{storageKindLabel(item.kind, t)}</CardDescription>
                       </div>
                     </div>
                     <CardAction className="flex items-center gap-2">
-                      <Badge variant={item.isEnabled ? 'outline' : 'secondary'}>
-                        {item.isEnabled ? t('enabled') : t('disabled')}
-                      </Badge>
+                      {item.isEnabled ? null : <Badge variant="secondary">{t('disabled')}</Badge>}
                       <StorageHealthBadge item={item} />
                     </CardAction>
                   </CardHeader>
-                  <CardContent className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
-                    <span className="truncate">{item.endpoint}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={checkingId === item.id}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        void handleHealthCheck(item.id)
-                      }}
-                    >
-                      {checkingId === item.id ? (
-                        <LoaderCircle data-icon="inline-start" className="animate-spin" />
-                      ) : (
-                        <RefreshCw data-icon="inline-start" />
-                      )}
-                      {t('checkConnection')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        setScanning(item)
-                      }}
-                    >
-                      <FolderSearch data-icon="inline-start" />
-                      {t('scanToJellyfin')}
-                    </Button>
+                  <CardContent className="flex flex-col gap-3">
+                    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
+                      <FolderOpen className="size-4 shrink-0" />
+                      <span className="min-w-0 truncate font-mono text-foreground">{formatStorageLocation(item)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={checkingId === item.id}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void handleHealthCheck(item.id)
+                        }}
+                      >
+                        {checkingId === item.id ? (
+                          <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                        ) : (
+                          <RefreshCw data-icon="inline-start" />
+                        )}
+                        {t('checkConnection')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setScanning(item)
+                        }}
+                      >
+                        <FolderSearch data-icon="inline-start" />
+                        {t('scanToJellyfin')}
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -581,15 +595,17 @@ function StorageForm({
         />
       </Field>
 
-      <Field label={t('endpoint')}>
-        <Input
-          type="url"
-          value={form.endpoint}
-          onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-          placeholder={DEFAULT_FORM_BY_KIND[form.kind].endpoint}
-          required={form.kind === 's3' || form.kind === 'zpan'}
-        />
-      </Field>
+      {form.kind === 's3' || form.kind === 'zpan' ? (
+        <Field label={t('endpoint')}>
+          <Input
+            type="url"
+            value={form.endpoint}
+            onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
+            placeholder={DEFAULT_FORM_BY_KIND[form.kind].endpoint}
+            required
+          />
+        </Field>
+      ) : null}
 
       {form.kind === 's3' ? (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -619,6 +635,7 @@ function StorageForm({
             onChange={(event) => onChange({ ...form, bucket: event.target.value })}
             placeholder="root"
           />
+          <FieldHint>{t('storageFolderIdHint')}</FieldHint>
         </Field>
       ) : null}
 
@@ -639,6 +656,7 @@ function StorageForm({
             onChange={(event) => onChange({ ...form, prefix: event.target.value })}
             placeholder="media/"
           />
+          <FieldHint>{t('storagePrefixHint')}</FieldHint>
         </Field>
       ) : null}
 
@@ -798,6 +816,18 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
   )
 }
 
+function FieldHint({ children }: { children: ReactNode }) {
+  return <p className="mt-1.5 text-muted-foreground text-xs">{children}</p>
+}
+
+function formatStorageLocation(item: StorageSummary): string {
+  const prefix = item.prefix ? `/${item.prefix.replace(/^\/+|\/+$/gu, '')}` : ''
+  if (item.kind === 's3') return `s3://${item.bucket}${prefix}`
+  if (item.kind === 'zpan') return `${item.endpoint.replace(/^https?:\/\//u, '')}${prefix || '/'}`
+  if (item.kind === 'google_drive') return `gdrive://${item.bucket || 'root'}${prefix}`
+  return `onedrive://${item.bucket}${prefix}`
+}
+
 function buildCredentialsPayload(form: StorageFormState): StorageCredentialsInput {
   if (form.kind === 's3') {
     return {
@@ -841,13 +871,6 @@ function buildCredentialsPatch(form: StorageFormState): Partial<StorageCredentia
     if (form.tenantId.trim()) patch.tenantId = form.tenantId.trim()
   }
   return Object.keys(patch).length > 0 ? patch : undefined
-}
-
-function formatStorageSubtitle(item: StorageSummary): string {
-  if (item.kind === 's3') return `S3 · ${item.bucket} (${item.region})`
-  if (item.kind === 'zpan') return `ZPan · ${item.prefix ? `/${item.prefix}` : '/'}`
-  if (item.kind === 'google_drive') return `Google Drive · ${item.bucket}`
-  return `OneDrive · ${item.bucket}${item.prefix ? `/${item.prefix}` : ''}`
 }
 
 function storageKindLabel(kind: StorageKind, t: (key: string) => string): string {

@@ -30,11 +30,12 @@ const archivePartSize = 64 << 10
 
 var testModTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// archivedUpload is one upload session the fake upload API received.
+// archivedUpload is one upload session the fake Airkino opened.
 type archivedUpload struct {
-	request   protocol.CreateUploadRequest
-	parts     map[int][]byte
-	completed bool
+	sourcePath string
+	totalBytes int64
+	parts      map[int][]byte
+	completed  bool
 }
 
 func (u *archivedUpload) bytes() []byte {
@@ -50,11 +51,12 @@ func (u *archivedUpload) bytes() []byte {
 	return out
 }
 
-// uploadAPI is Airkino's upload session API for one download, assembling the
-// parts it receives per session.
+// uploadAPI is Airkino for one download: it takes the manifest, archives the
+// .mkv files at a path of its own choosing, and assembles the parts it receives.
 type uploadAPI struct {
-	mu      sync.Mutex
-	uploads []*archivedUpload
+	mu       sync.Mutex
+	manifest []protocol.ManifestFile
+	uploads  []*archivedUpload
 	// openAtFirstCompletion is how many sessions were still open when the
 	// first one completed.
 	openAtFirstCompletion int
@@ -65,25 +67,36 @@ func (a *uploadAPI) handle(base string) http.HandlerFunc {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/downloads/dl/uploads":
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl/manifest":
 			if r.Header.Get("Authorization") != "Bearer tok" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			up := &archivedUpload{parts: map[int][]byte{}}
-			_ = json.NewDecoder(r.Body).Decode(&up.request)
-			a.uploads = append(a.uploads, up)
-			id := len(a.uploads)
-			count := int((up.request.TotalBytes + archivePartSize - 1) / archivePartSize)
-			grants := make([]protocol.UploadPartGrant, 0, count)
-			for n := 1; n <= count; n++ {
-				grants = append(grants, protocol.UploadPartGrant{PartNumber: n, URL: fmt.Sprintf("%s/s3/%d/%d", base, id, n), Method: http.MethodPut})
+			var req protocol.ManifestRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			a.manifest = req.Files
+			kept := make([]protocol.ManifestFile, 0, len(req.Files))
+			for _, f := range req.Files {
+				if strings.HasSuffix(f.Path, ".mkv") {
+					kept = append(kept, f)
+				}
 			}
-			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(protocol.UploadSession{
-				ID: strconv.Itoa(id), DownloadID: "dl", ObjectKey: up.request.FileName, FileName: up.request.FileName,
-				TotalBytes: up.request.TotalBytes, PartSizeBytes: archivePartSize, PartCount: count, Status: protocol.UploadStatusOpen, Parts: grants,
-			})
+			sort.Slice(kept, func(i, j int) bool { return kept[i].Path < kept[j].Path })
+			var resp protocol.ManifestResponse
+			for _, f := range kept {
+				a.uploads = append(a.uploads, &archivedUpload{sourcePath: f.Path, totalBytes: f.SizeBytes, parts: map[int][]byte{}})
+				id := len(a.uploads)
+				count := int((f.SizeBytes + archivePartSize - 1) / archivePartSize)
+				grants := make([]protocol.UploadPartGrant, 0, count)
+				for n := 1; n <= count; n++ {
+					grants = append(grants, protocol.UploadPartGrant{PartNumber: n, URL: fmt.Sprintf("%s/s3/%d/%d", base, id, n), Method: http.MethodPut})
+				}
+				resp.Files = append(resp.Files, protocol.ManifestEntry{SourcePath: f.Path, Upload: protocol.UploadSession{
+					ID: strconv.Itoa(id), DownloadID: "dl", ObjectKey: "Planned/" + filepath.Base(f.Path), FileName: filepath.Base(f.Path),
+					TotalBytes: f.SizeBytes, PartSizeBytes: archivePartSize, PartCount: count, Status: protocol.UploadStatusOpen, Parts: grants,
+				}})
+			}
+			_ = json.NewEncoder(w).Encode(resp)
 		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/s3/"):
 			var id, n int
 			_, _ = fmt.Sscanf(r.URL.Path, "/s3/%d/%d", &id, &n)
@@ -118,7 +131,7 @@ func newArchiveRunner(t *testing.T, router *engine.Router) (*Runner, *recordingS
 	t.Helper()
 	baseDir := t.TempDir()
 	sender := &recordingSender{}
-	r := New(Config{UpstreamURL: "ws://airkino.test/api/downloaders/dl-1/session", DownloadDir: baseDir, PartSizeBytes: archivePartSize},
+	r := New(Config{DownloadDir: baseDir, PartSizeBytes: archivePartSize},
 		router, uploader.New(uploader.Config{Concurrency: 2, PartSizeBytes: archivePartSize}))
 	r.SetSender(sender)
 	return r, sender, baseDir
@@ -145,7 +158,7 @@ func lastUploadProgress(sender *recordingSender) protocol.TaskProgress {
 }
 
 // TestRunnerArchivesHTTPDirectLink runs an http task through the real HTTP
-// engine, organizer and multipart uploader.
+// engine, the manifest and the multipart uploader.
 func TestRunnerArchivesHTTPDirectLink(t *testing.T) {
 	payload := bytes.Repeat([]byte("sintel open movie "), 20_000) // 360000 bytes -> 6 parts
 	api := &uploadAPI{}
@@ -162,9 +175,9 @@ func TestRunnerArchivesHTTPDirectLink(t *testing.T) {
 		Type:          protocol.TypeTaskAssign,
 		DownloadID:    "dl",
 		UploadToken:   "tok",
+		ManifestURL:   srv.URL + "/api/downloads/dl/manifest",
 		UploadBaseURL: srv.URL + "/api/downloads/dl/uploads",
 		Resource:      protocol.TaskResource{SourceType: protocol.SourceTypeHTTP, URI: srv.URL + "/media/Sintel.2010.1080p.mkv"},
-		MediaMeta:     &protocol.MediaMeta{Type: "movie", Title: "Sintel", Year: 2010},
 	})
 	r.Wait()
 
@@ -172,9 +185,12 @@ func TestRunnerArchivesHTTPDirectLink(t *testing.T) {
 	if len(api.uploads) != 1 {
 		t.Fatalf("uploads = %d", len(api.uploads))
 	}
-	up := api.uploads[0]
-	if up.request.FileName != "Sintel (2010).mkv" || up.request.FileIdx != nil || up.request.FileCount != 1 || !up.completed || !bytes.Equal(up.bytes(), payload) {
-		t.Fatalf("archived upload = %+v (completed=%v, %d bytes)", up.request, up.completed, len(up.bytes()))
+	if len(api.manifest) != 1 || api.manifest[0].Path != "Sintel.2010.1080p.mkv" || api.manifest[0].FileIdx != nil ||
+		api.manifest[0].SizeBytes != int64(len(payload)) {
+		t.Fatalf("manifest = %+v", api.manifest)
+	}
+	if up := api.uploads[0]; !up.completed || !bytes.Equal(up.bytes(), payload) {
+		t.Fatalf("archived upload = %s (completed=%v, %d bytes)", up.sourcePath, up.completed, len(up.bytes()))
 	}
 	if last := lastUploadProgress(sender); last.StorageUploadedBytes != int64(len(payload)) || last.TotalBytes != int64(len(payload)) {
 		t.Fatalf("final upload progress = %+v", last)
@@ -248,9 +264,9 @@ func TestRunnerArchivesEveryEpisodeOfASeasonPack(t *testing.T) {
 		Type:          protocol.TypeTaskAssign,
 		DownloadID:    "dl",
 		UploadToken:   "tok",
+		ManifestURL:   srv.URL + "/api/downloads/dl/manifest",
 		UploadBaseURL: srv.URL + "/api/downloads/dl/uploads",
 		Resource:      protocol.TaskResource{SourceType: protocol.SourceTypeTorrentURL, URI: srv.URL + "/pack.torrent"},
-		MediaMeta:     &protocol.MediaMeta{Type: "tv", Title: "Show", Year: 2020, Season: 1},
 	})
 	r.Wait()
 
@@ -261,13 +277,18 @@ func TestRunnerArchivesEveryEpisodeOfASeasonPack(t *testing.T) {
 	if api.openAtFirstCompletion != 1 {
 		t.Fatalf("every session must be open before the first completes; %d were open", api.openAtFirstCompletion)
 	}
+	if len(api.manifest) != len(episodes) {
+		t.Fatalf("every downloaded file must be reported, got %+v", api.manifest)
+	}
+	for _, f := range api.manifest {
+		name := strings.TrimPrefix(f.Path, "Show.S01.1080p/")
+		if name == f.Path || f.FileIdx == nil || *f.FileIdx != wantIdx[name] || f.SizeBytes != int64(len(episodes[name])) {
+			t.Fatalf("manifest file = %+v (fileIdx want %d)", f, wantIdx[name])
+		}
+	}
 	var total int64
 	for i, ep := range []string{"Show.S01E01.1080p.mkv", "Show.S01E02.1080p.mkv"} {
 		up := api.uploads[i]
-		wantName := fmt.Sprintf("Show (2020) - S01E%02d.mkv", i+1)
-		if up.request.FileName != wantName || up.request.FileIdx == nil || *up.request.FileIdx != wantIdx[ep] || up.request.FileCount != 2 {
-			t.Fatalf("upload %d = %+v (fileIdx want %d)", i, up.request, wantIdx[ep])
-		}
 		if !up.completed || !bytes.Equal(up.bytes(), episodes[ep]) {
 			t.Fatalf("%s was not archived intact (completed=%v)", ep, up.completed)
 		}

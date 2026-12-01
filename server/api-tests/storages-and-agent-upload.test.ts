@@ -682,38 +682,63 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(runningDownload.status).toBe('running')
 
     // 6. Task-scoped upload token is strictly rejected for another downloadId
-    const wrongScopeRes = await apiFetch(`/api/downloads/${crypto.randomUUID()}/uploads`, {
-      method: 'POST',
+    const wrongScopeRes = await apiFetch(`/api/downloads/${crypto.randomUUID()}/manifest`, {
+      method: 'PUT',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
-      body: JSON.stringify({ fileName: 'fight-club.mkv', totalBytes: 12, partSizeBytes: 6 }),
+      body: JSON.stringify({ files: [{ path: 'fight-club.mkv', sizeBytes: 12 }], partSizeBytes: 6 }),
     })
     expect(wrongScopeRes.status).toBe(403)
     expect(wrongScopeRes.headers.get('Content-Type')).toContain('application/problem+json')
 
-    // 7. Create upload session (2 parts of 6 bytes each)
-    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${assignMessage.uploadToken}`,
-        'Idempotency-Key': 'upload-session-1',
-      },
-      body: JSON.stringify({
-        fileName: 'fight-club.mkv',
-        contentType: 'video/x-matroska',
-        totalBytes: 12,
-        partSizeBytes: 6,
-      }),
+    // 7. Submit the manifest: the server keeps the film, leaves the junk out, and opens an upload
+    // session (2 parts of 6 bytes each) at the path it planned.
+    const manifestBody = JSON.stringify({
+      files: [
+        { path: 'fight-club.mkv', sizeBytes: 12 },
+        { path: 'Sample/sample.mkv', sizeBytes: 4 },
+        { path: 'fight-club.nfo', sizeBytes: 1 },
+      ],
+      partSizeBytes: 6,
     })
-    expect(uploadRes.status).toBe(201)
-    expect(uploadRes.headers.get('Location')).toContain(`/api/downloads/${download.id}/uploads/`)
-    expect(uploadRes.headers.get('ETag')).toBeTruthy()
-    expect(uploadRes.headers.get('Cache-Control')).toContain('no-transform')
-    const uploadSession = (await uploadRes.json()) as {
-      id: string
-      objectKey: string
-      partCount: number
-      parts: Array<{ partNumber: number; url: string; method: 'PUT' }>
+    const manifestRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+      body: manifestBody,
+    })
+    expect(manifestRes.status).toBe(200)
+    expect(manifestRes.headers.get('Cache-Control')).toContain('no-store')
+    const manifest = (await manifestRes.json()) as {
+      files: Array<{
+        sourcePath: string
+        upload: {
+          id: string
+          objectKey: string
+          partCount: number
+          parts: Array<{ partNumber: number; url: string; method: 'PUT' }>
+        }
+      }>
     }
+    expect(manifest.files.map((file) => file.sourcePath)).toEqual(['fight-club.mkv'])
+    const uploadSession = manifest.files[0]!.upload
+    // TMDB is not configured here, so the film is named by its release title.
+    expect(uploadSession.objectKey).toBe('downloads/Movies/Fight Club 1080p [tmdbid-550]/Fight Club 1080p.mkv')
+
+    // Replaying the manifest hands back the same session.
+    const replayRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+      body: manifestBody,
+    })
+    expect(replayRes.status).toBe(200)
+    expect(((await replayRes.json()) as typeof manifest).files[0]!.upload.id).toBe(uploadSession.id)
+
+    // A manifest with nothing worth archiving is a conflict.
+    const emptyRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+      body: JSON.stringify({ files: [{ path: 'fight-club.nfo', sizeBytes: 1 }] }),
+    })
+    expect(emptyRes.status).toBe(409)
     expect(uploadSession.partCount).toBe(2)
     expect(uploadSession.parts).toHaveLength(2)
 
@@ -762,12 +787,15 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       status: 'completed',
       result: {
         objectId: uploadSession.objectKey,
-        name: 'fight-club.mkv',
+        name: uploadSession.objectKey.split('/').pop(),
         targetFolder: 'media-bucket',
       },
     })
 
-    const storedBytes = mockS3.storedObjects.get(uploadSession.objectKey)
+    // The mock stores objects under their percent-encoded path.
+    const storedBytes = [...mockS3.storedObjects].find(
+      ([key]) => decodeURIComponent(key) === uploadSession.objectKey,
+    )?.[1]
     expect(storedBytes).toBeDefined()
     expect(new TextDecoder().decode(storedBytes)).toBe('hello world!')
 
@@ -853,36 +881,45 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const { uploadToken } = JSON.parse(await assignPromise) as { uploadToken: string }
     const agentHeaders = { Authorization: `Bearer ${uploadToken}` }
 
-    // The agent opens both episodes' sessions before either completes. File 1
-    // of the torrent is a padding or junk file, so the episodes are 0 and 2.
+    // The agent reports every file of the pack in one manifest. File 1 of the torrent is a
+    // padding or junk file, so the episodes are 0 and 2; the server archives only the episodes.
     const episodes = [
-      { fileName: 'Severance (2022) - S01E01.mkv', fileIdx: 0, body: 'episode-one!' },
-      { fileName: 'Severance (2022) - S01E02.mkv', fileIdx: 2, body: 'episode-two!' },
+      { path: 'Severance.S01.1080p/Severance.S01E01.mkv', fileIdx: 0, body: 'episode-one!' },
+      { path: 'Severance.S01.1080p/Severance.S01E02.mkv', fileIdx: 2, body: 'episode-two!' },
     ]
+    const planned = [
+      'Series/Severance S01 1080p [tmdbid-95396]/Season 01/Severance S01 1080p - S01E01.mkv',
+      'Series/Severance S01 1080p [tmdbid-95396]/Season 01/Severance S01 1080p - S01E02.mkv',
+    ].map((path) => `downloads/${path}`)
     type PackSession = {
       id: string
       objectKey: string
+      fileName: string
       fileIdx: number | null
       parts: Array<{ partNumber: number; url: string }>
     }
-    const sessions: PackSession[] = []
-    for (const episode of episodes) {
-      const res = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-        method: 'POST',
-        headers: { ...agentHeaders, 'Idempotency-Key': `pack-${episode.fileIdx}` },
-        body: JSON.stringify({
-          fileName: episode.fileName,
-          contentType: 'video/x-matroska',
-          totalBytes: episode.body.length,
-          partSizeBytes: episode.body.length,
-          fileIdx: episode.fileIdx,
-          fileCount: 2,
-        }),
-      })
-      expect(res.status).toBe(201)
-      const session = (await res.json()) as PackSession
-      expect(session.fileIdx).toBe(episode.fileIdx)
-      sessions.push(session)
+    const res = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
+      headers: agentHeaders,
+      body: JSON.stringify({
+        files: [
+          ...episodes.map((episode) => ({
+            path: episode.path,
+            sizeBytes: episode.body.length,
+            fileIdx: episode.fileIdx,
+          })),
+          { path: 'Severance.S01.1080p/padding.bin', sizeBytes: 3, fileIdx: 1 },
+        ],
+        partSizeBytes: 12,
+      }),
+    })
+    expect(res.status).toBe(200)
+    const manifest = (await res.json()) as { files: Array<{ sourcePath: string; upload: PackSession }> }
+    expect(manifest.files.map((file) => file.sourcePath)).toEqual(episodes.map((episode) => episode.path))
+    const sessions = manifest.files.map((file) => file.upload)
+    for (const [i, episode] of episodes.entries()) {
+      expect(sessions[i]!.fileIdx).toBe(episode.fileIdx)
+      expect(sessions[i]!.objectKey).toBe(planned[i])
     }
 
     const statusOf = async () =>
@@ -908,7 +945,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(await statusOf()).toMatchObject({
       status: 'completed',
       progress: { storageUploadedBytes: 24, totalBytes: 24 },
-      result: { objectId: sessions[0]!.objectKey, name: episodes[0]!.fileName },
+      result: { objectId: sessions[0]!.objectKey, name: sessions[0]!.fileName },
     })
     for (const [i, episode] of episodes.entries()) {
       // The mock stores objects under their percent-encoded path.
@@ -929,6 +966,8 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const mockPutOrigin = 'https://zpan-put.mock.test'
     const uploadedParts = new Map<string, Map<number, { body: Uint8Array; etag: string }>>()
     const storedFiles = new Map<string, Uint8Array>()
+    // Once ZPan already holds the file, it finalizes the object at once (instant upload).
+    let zpanHoldsFile = false
     const originalFetch = globalThis.fetch
 
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -942,8 +981,12 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
           return new Response(JSON.stringify({ items: [], nextPageToken: null }), { status: 200 })
         }
         if (request.method === 'POST' && url.pathname === '/api/objects') {
-          const body = (await request.json()) as { name: string; size: number; parent: string }
-          if (body.name === 'already-there.mkv') {
+          const body = (await request.json()) as { name: string; size: number; parent: string; dirtype?: number }
+          // The server creates the folders of the planned path first.
+          if (body.dirtype === 1) {
+            return new Response(JSON.stringify({ id: `zpan_dir_${body.name}`, name: body.name }), { status: 201 })
+          }
+          if (zpanHoldsFile) {
             return new Response(
               JSON.stringify({ id: 'zpan_instant_1', name: body.name, etag: '"zpan-instant-etag"' }),
               { status: 201 },
@@ -1116,18 +1159,25 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(assignRaw).not.toContain('zpan-api-key-v2')
     const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
 
-    // 4. Multipart direct upload via /api/downloads/{downloadId}/uploads
-    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-      method: 'POST',
+    // 4. Multipart direct upload via PUT /api/downloads/{downloadId}/manifest
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
       headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
-      body: JSON.stringify({ fileName: 'clip.mkv', contentType: 'video/x-matroska', totalBytes: 12, partSizeBytes: 6 }),
+      body: JSON.stringify({ files: [{ path: 'clip.mkv', sizeBytes: 12 }], partSizeBytes: 6 }),
     })
-    expect(uploadRes.status).toBe(201)
+    expect(uploadRes.status).toBe(200)
     const sessionRaw = await uploadRes.text()
     expect(sessionRaw).not.toContain('zpan-api-key-v2')
-    const uploadSession = JSON.parse(sessionRaw) as {
-      id: string
-      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    const {
+      files: [{ upload: uploadSession }],
+    } = JSON.parse(sessionRaw) as {
+      files: Array<{
+        upload: {
+          id: string
+          objectKey: string
+          parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+        }
+      }>
     }
     expect(uploadSession.parts).toHaveLength(2)
 
@@ -1158,7 +1208,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(await completeRes.json()).toMatchObject({ status: 'completed', resultEtag: '"zpan-done-12"' })
     expect(new TextDecoder().decode([...storedFiles.values()][0])).toBe('zpan-1zpan-2')
 
-    // 5. Instant upload (秒传) completes immediately on POST /uploads
+    // 5. Instant upload (秒传) completes immediately on PUT /manifest
     const assignPromise2 = nextWsMessage(ws)
     const dlRes2 = await apiFetch('/api/downloads', {
       method: 'POST',
@@ -1168,16 +1218,20 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     const download2 = (await dlRes2.json()) as { id: string }
     const assignMsg2 = JSON.parse(await assignPromise2) as { uploadToken: string }
-    const instantRes = await apiFetch(`/api/downloads/${download2.id}/uploads`, {
-      method: 'POST',
+    zpanHoldsFile = true
+    const instantRes = await apiFetch(`/api/downloads/${download2.id}/manifest`, {
+      method: 'PUT',
       headers: { Authorization: `Bearer ${assignMsg2.uploadToken}` },
-      body: JSON.stringify({ fileName: 'already-there.mkv', totalBytes: 12 }),
+      body: JSON.stringify({ files: [{ path: 'already-there.mkv', sizeBytes: 12 }] }),
     })
-    expect(instantRes.status).toBe(201)
+    expect(instantRes.status).toBe(200)
     expect(await instantRes.json()).toMatchObject({
-      status: 'completed',
-      resultEtag: '"zpan-instant-etag"',
-      parts: [],
+      files: [
+        {
+          sourcePath: 'already-there.mkv',
+          upload: { status: 'completed', resultEtag: '"zpan-instant-etag"', parts: [] },
+        },
+      ],
     })
     const finalDl2 = await apiFetch(`/api/downloads/${download2.id}`, { cookie })
     expect(await finalDl2.json()).toMatchObject({ status: 'completed' })
@@ -1191,6 +1245,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const mockTokenUrl = 'https://oauth2.mock.test/token'
     const resumableLocation = `${mockGdOrigin}/upload/drive/v3/files?uploadType=resumable&upload_id=gd_sess_1`
     const receivedRanges: string[] = []
+    const createdFolders: string[] = []
     const chunks: Uint8Array[] = []
     const originalFetch = globalThis.fetch
 
@@ -1208,6 +1263,16 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         if (request.method === 'GET' && url.pathname === '/drive/v3/about') {
           expect(request.headers.get('Authorization')).toBe('Bearer gd-short-access-token')
           return new Response(JSON.stringify({ user: { emailAddress: 'test@example.com' } }), { status: 200 })
+        }
+        // The folders of the planned path do not exist yet: none are listed, so each is created.
+        if (request.method === 'GET' && url.pathname === '/drive/v3/files') {
+          return new Response(JSON.stringify({ files: [] }), { status: 200 })
+        }
+        if (request.method === 'POST' && url.pathname === '/drive/v3/files') {
+          const folder = (await request.json()) as { name: string; mimeType: string }
+          expect(folder.mimeType).toBe('application/vnd.google-apps.folder')
+          createdFolders.push(folder.name)
+          return new Response(JSON.stringify({ id: `gd_dir_${folder.name}` }), { status: 200 })
         }
         if (request.method === 'POST' && url.pathname === '/upload/drive/v3/files') {
           expect(request.headers.get('Authorization')).toBe('Bearer gd-short-access-token')
@@ -1323,20 +1388,30 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(assignRaw).not.toContain('gd-short-access-token')
     const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
 
-    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-      method: 'POST',
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
       headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
-      body: JSON.stringify({ fileName: 'drive.mp4', contentType: 'video/mp4', totalBytes: 10, partSizeBytes: 6 }),
+      body: JSON.stringify({ files: [{ path: 'drive.mp4', sizeBytes: 10 }], partSizeBytes: 6 }),
     })
-    expect(uploadRes.status).toBe(201)
+    expect(uploadRes.status).toBe(200)
     const sessionRaw = await uploadRes.text()
     expect(sessionRaw).not.toContain('gd-secret-refresh-token')
     expect(sessionRaw).not.toContain('gd-short-access-token')
-    const uploadSession = JSON.parse(sessionRaw) as {
-      id: string
-      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    const {
+      files: [{ upload: uploadSession }],
+    } = JSON.parse(sessionRaw) as {
+      files: Array<{
+        upload: {
+          id: string
+          objectKey: string
+          parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+        }
+      }>
     }
     expect(uploadSession.parts).toHaveLength(2)
+    // TMDB is not configured, so the film's folders are named by its release title.
+    expect(uploadSession.objectKey).toBe('Movies/Drive Movie [tmdbid-550]/Drive Movie.mp4')
+    expect(createdFolders).toEqual(['Movies', 'Drive Movie [tmdbid-550]'])
     expect(uploadSession.parts[0]!.url).toBe(resumableLocation)
     expect(uploadSession.parts[0]!.headers?.['Content-Range']).toBe('bytes 0-5/10')
     expect(uploadSession.parts[1]!.headers?.['Content-Range']).toBe('bytes 6-9/10')
@@ -1515,18 +1590,25 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(assignRaw).not.toContain('od-short-access-token')
     const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
 
-    const uploadRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-      method: 'POST',
+    const uploadRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+      method: 'PUT',
       headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
-      body: JSON.stringify({ fileName: 'od.mkv', contentType: 'video/x-matroska', totalBytes: 10, partSizeBytes: 6 }),
+      body: JSON.stringify({ files: [{ path: 'od.mkv', sizeBytes: 10 }], partSizeBytes: 6 }),
     })
-    expect(uploadRes.status).toBe(201)
+    expect(uploadRes.status).toBe(200)
     const sessionRaw = await uploadRes.text()
     expect(sessionRaw).not.toContain('od-secret-refresh-token')
     expect(sessionRaw).not.toContain('od-short-access-token')
-    const uploadSession = JSON.parse(sessionRaw) as {
-      id: string
-      parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+    const {
+      files: [{ upload: uploadSession }],
+    } = JSON.parse(sessionRaw) as {
+      files: Array<{
+        upload: {
+          id: string
+          objectKey: string
+          parts: Array<{ partNumber: number; url: string; headers?: Record<string, string> }>
+        }
+      }>
     }
     expect(uploadSession.parts).toHaveLength(2)
     expect(uploadSession.parts[0]!.url).toBe(uploadUrl)

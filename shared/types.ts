@@ -947,6 +947,9 @@ export interface DownloadUploadSession {
   createdAt: number
   updatedAt: number
   parts?: DownloadUploadPartGrant[]
+  /** Set for a storage that takes the file as one resumable upload: send the bytes in order to `uploadUrl`. */
+  uploadMode?: 'content_range'
+  uploadUrl?: string
 }
 
 interface LocalDownloadBase {

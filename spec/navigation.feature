@@ -6,7 +6,7 @@ Feature: Navigation
     Given an authenticated administrator and an authenticated regular user
     When each of them opens the app on desktop and on a phone
     Then both see the Discover group (Home, Movies, Series, Animations, Music, Books) and the Mine group (Library, Calendar, Requests, Downloads)
-    And only the administrator sees the System group (Downloaders, Storages, Media sources, Indexers)
+    And only the administrator sees the System group (Media sources, Indexers, Downloaders, Storages)
 
   @navigation/discover-header @web
   Scenario: Browsing filters live in the page header
