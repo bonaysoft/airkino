@@ -64,7 +64,7 @@ function download(downloadedBytes: number, completed: boolean) {
     resourceKey: 'tmdb:movie:550',
     downloaderId: 'zpan-1',
     downloaderName: 'ZPan',
-    downloaderKind: 'zpan',
+    downloaderKind: 'airkino_agent',
     managementSupported: true,
     monitoringSupported: true,
     submissionRecoverySupported: true,

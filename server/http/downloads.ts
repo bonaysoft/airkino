@@ -196,9 +196,9 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 async function representation(c: Context<AppEnv>, item: DownloadRecord) {
   const base = `${new URL(c.req.url).origin}/api`
   const downloader = await c.get('deps').downloadersRepo.get(item.downloaderId)
-  const taskGateway = downloader ? c.get('deps').downloadTaskGateways[downloader.kind] : undefined
-  const monitoringSupported = typeof taskGateway?.get === 'function'
-  const managementSupported = typeof taskGateway?.setStatus === 'function'
+  const submissionRecoverySupported = downloader
+    ? c.get('deps').downloaderGateways[downloader.kind].supportsIdempotentSubmission === true
+    : false
   return {
     id: item.id,
     resourceRef: item.resourceRef,
@@ -209,17 +209,12 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     downloaderKind: downloader?.kind ?? null,
     storageId: item.storageId,
     infoHash: item.infoHash,
-    managementSupported,
-    monitoringSupported,
-    submissionRecoverySupported: downloader
-      ? c.get('deps').downloaderGateways[downloader.kind]?.supportsIdempotentSubmission === true
-      : false,
+    managementSupported: false,
+    monitoringSupported: false,
+    submissionRecoverySupported,
     pollingRequired:
-      !['completed', 'failed', 'canceled'].includes(item.status) &&
-      (['queued', 'resolving', 'waitingSource', 'submitting'].includes(item.status) ||
-        (item.status === 'submissionUnknown'
-          ? Boolean(downloader && c.get('deps').downloaderGateways[downloader.kind]?.supportsIdempotentSubmission)
-          : monitoringSupported)),
+      ['queued', 'resolving', 'waitingSource', 'submitting'].includes(item.status) ||
+      (item.status === 'submissionUnknown' && submissionRecoverySupported),
     sourceType: item.spec.sourceType,
     name: item.spec.title ?? item.resourceKey,
     targetFolder: item.spec.targetFolder ?? '',
@@ -257,12 +252,6 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     completedAt: item.completedAt,
     links: {
       self: `${base}/downloads/${item.id}`,
-      ...(managementSupported
-        ? {
-            suspension: `${base}/downloads/${item.id}/suspension`,
-            cancellation: `${base}/downloads/${item.id}/cancellation`,
-          }
-        : {}),
       downloader: `${base}/downloaders/${item.downloaderId}`,
     },
   }

@@ -1,14 +1,16 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { processDownloadReconciliation } from '@server/usecases/downloads'
 import { hashSecret } from '@server/usecases/identity'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
-const testEnv = { ...env, DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET }
+const testEnv = {
+  ...env,
+  CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef',
+  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+}
 
 type Session = { userId: string; cookie: string }
 type RequestBody = {
@@ -52,11 +54,64 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   return { userId, cookie: `__Host-airkino_session=${token}` }
 }
 
+/** Configures a default ZPan storage and an Airkino downloader, the setup a download needs. */
+async function configureDownloads(admin: Session) {
+  const storage = await api('/api/storages', admin, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'ZPan',
+      kind: 'zpan',
+      endpoint: 'https://zpan.test',
+      isDefault: true,
+      credentials: { apiKey: 'zpan-test' },
+    }),
+  })
+  expect(storage.status).toBe(201)
+  const downloader = await api('/api/downloaders', admin, {
+    method: 'POST',
+    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+  })
+  expect(downloader.status).toBe(201)
+  return { downloaderId: ((await downloader.json()) as { id: string }).id }
+}
+
+async function connectAgent(admin: Session, downloaderId: string) {
+  const issued = await api(`/api/downloaders/${downloaderId}/tokens`, admin, { method: 'POST' })
+  const { token } = (await issued.json()) as { token: string }
+  const session = await app.fetch(
+    new Request(`https://airkino.test/api/downloaders/${downloaderId}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+    }),
+    testEnv,
+  )
+  expect(session.status).toBe(101)
+  const ws = session.webSocket as WebSocket
+  ws.accept()
+  const welcome = nextWsMessage(ws)
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
+  await welcome
+  return ws
+}
+
+function nextWsMessage(ws: WebSocket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket message')), 5_000)
+    ws.addEventListener(
+      'message',
+      (event) => {
+        clearTimeout(timer)
+        resolve(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data as ArrayBuffer))
+      },
+      { once: true },
+    )
+  })
+}
+
 function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
-function upstream(zpanState: { value: 'downloading' | 'completed' }) {
+function upstream() {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
@@ -78,44 +133,21 @@ function upstream(zpanState: { value: 'downloading' | 'completed' }) {
         poster_path: null,
       })
     }
-    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks' && request.method === 'POST') {
-      return json({ id: 'zpan-request-task' })
-    }
-    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks/zpan-request-task') {
-      const done = zpanState.value === 'completed'
-      return json({
-        id: 'zpan-request-task',
-        spec: {
-          source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:feedface' },
-          destination: { name: 'Film 9001', folder: '/media/Movies' },
-          labels: { category: 'airkino:movie', tags: [] },
-        },
-        status: {
-          state: zpanState.value,
-          progress: {
-            download: { bytes: done ? 1_000 : 640, totalBytes: 1_000, bytesPerSecond: done ? 0 : 10 },
-            upload: { bytes: 0, totalBytes: 0, bytesPerSecond: 0 },
-          },
-          output: done ? { objectId: 'object-1' } : null,
-          runtime: {},
-          error: null,
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        },
-      })
+    // ZPan already holds the file, so it finalizes the object at once (instant upload).
+    if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'POST') {
+      return json({ id: 'object-1', name: 'Film 9001.mkv', etag: 'etag-1' })
     }
     return new Response(null, { status: 404 })
   }
 }
 
 describe('requests API', () => {
-  const zpanState = { value: 'downloading' as 'downloading' | 'completed' }
   let alice: Session
   let bob: Session
   let admin: Session
 
   beforeEach(async () => {
-    zpanState.value = 'downloading'
-    vi.stubGlobal('fetch', upstream(zpanState))
+    vi.stubGlobal('fetch', upstream())
     const now = new Date().toISOString()
     await env.DB.prepare(
       `INSERT INTO media_sources
@@ -216,15 +248,8 @@ describe('requests API', () => {
 
   it('a download started from an approved request completes it [spec: requests/fulfil]', async () => {
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9001' })).json()) as RequestBody
-    const downloaderId = crypto.randomUUID()
-    const now = new Date().toISOString()
-    await env.DB.prepare(
-      `INSERT INTO downloaders
-        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
-    )
-      .bind(downloaderId, now, now)
-      .run()
+    const { downloaderId } = await configureDownloads(admin)
+    const agent = await connectAgent(admin, downloaderId)
     const release = { title: 'Film.9001.2160p', magnetUrl: 'magnet:?xt=urn:btih:feedface' } as IndexerSearchItem
     const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:movie:9001', release)
     const otherRef = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:movie:1', release)
@@ -241,29 +266,27 @@ describe('requests API', () => {
 
     await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
     expect((await startDownload(otherRef.resourceRef, 'request-download-other')).status).toBe(409)
+    const assigned = nextWsMessage(agent)
     const started = await startDownload(ref.resourceRef, 'request-download')
     expect(started.status).toBe(201)
     const download = (await started.json()) as { id: string }
+    const { uploadToken } = JSON.parse(await assigned) as { uploadToken: string }
 
-    await processDownloadReconciliation(createDeps(testEnv), {
-      type: 'download_reconciliation',
-      userId: admin.userId,
-      downloadId: download.id,
-    })
     const inProgress = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
-    expect(inProgress).toMatchObject({
-      status: 'approved',
-      download: { id: download.id, status: 'running', downloadedBytes: 640, totalBytes: 1_000 },
-    })
+    expect(inProgress).toMatchObject({ status: 'approved', download: { id: download.id, status: 'submitted' } })
 
-    zpanState.value = 'completed'
-    await processDownloadReconciliation(createDeps(testEnv), {
-      type: 'download_reconciliation',
-      userId: admin.userId,
-      downloadId: download.id,
-    })
+    const uploaded = await app.fetch(
+      new Request(`https://airkino.test/api/downloads/${download.id}/uploads`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${uploadToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ fileName: 'Film 9001.mkv', totalBytes: 1_000, partSizeBytes: 1_000 }),
+      }),
+      testEnv,
+    )
+    expect(uploaded.status).toBe(201)
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
-    expect(done).toMatchObject({ status: 'completed', download: { status: 'completed' } })
+    expect(done).toMatchObject({ status: 'completed', download: { status: 'completed', totalBytes: 1_000 } })
+    agent.close(1000, 'done')
   })
 
   it('a season request refuses a release for another season [spec: requests/fulfil]', async () => {
@@ -271,15 +294,7 @@ describe('requests API', () => {
     expect(created.status).toBe(201)
     const asked = (await created.json()) as RequestBody
     await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
-    const downloaderId = crypto.randomUUID()
-    const now = new Date().toISOString()
-    await env.DB.prepare(
-      `INSERT INTO downloaders
-        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
-    )
-      .bind(downloaderId, now, now)
-      .run()
+    const { downloaderId } = await configureDownloads(admin)
     const startDownload = async (title: string, key: string) => {
       const release = { title, magnetUrl: 'magnet:?xt=urn:btih:feedface' } as IndexerSearchItem
       const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:tv:1399', release)

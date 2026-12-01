@@ -2124,7 +2124,7 @@ function schemas() {
         description: nullableString,
         kind: {
           type: 'string',
-          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+          enum: ['airkino_agent'],
         },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
         endpoint: { type: 'string' },
@@ -2147,7 +2147,7 @@ function schemas() {
         description: { type: 'string' },
         kind: {
           type: 'string',
-          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+          enum: ['airkino_agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMap,
@@ -2163,7 +2163,7 @@ function schemas() {
         description: { type: ['string', 'null'] },
         kind: {
           type: 'string',
-          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+          enum: ['airkino_agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMapPatch,
@@ -2294,7 +2294,7 @@ function schemas() {
         downloaderName: { type: 'string' },
         downloaderKind: {
           type: ['string', 'null'],
-          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud', null],
+          enum: ['airkino_agent', null],
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,

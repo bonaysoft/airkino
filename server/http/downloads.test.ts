@@ -20,9 +20,8 @@ describe('safe download representations', () => {
     }
     const deps = {
       downloadsRepo: { get: async () => record },
-      downloadersRepo: { get: async () => ({ kind: 'qbittorrent' }) },
-      downloaderGateways: { qbittorrent: { supportsIdempotentSubmission: false } },
-      downloadTaskGateways: {},
+      downloadersRepo: { get: async () => ({ kind: 'airkino_agent' }) },
+      downloaderGateways: { airkino_agent: { supportsIdempotentSubmission: true } },
     } as unknown as Deps
     const app = new Hono<AppEnv>()
     app.use('*', async (c, next) => {

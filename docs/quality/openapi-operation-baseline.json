@@ -16363,12 +16363,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "zpan",
-              "qbittorrent",
-              "transmission",
-              "aria2",
-              "airkino_agent",
-              "airkino_cloud"
+              "airkino_agent"
             ]
           },
           "supportedSourceTypes": {
@@ -16462,12 +16457,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "zpan",
-              "qbittorrent",
-              "transmission",
-              "aria2",
-              "airkino_agent",
-              "airkino_cloud"
+              "airkino_agent"
             ]
           },
           "endpoint": {
@@ -16504,12 +16494,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "zpan",
-              "qbittorrent",
-              "transmission",
-              "aria2",
-              "airkino_agent",
-              "airkino_cloud"
+              "airkino_agent"
             ]
           },
           "endpoint": {
@@ -16752,12 +16737,7 @@
               "null"
             ],
             "enum": [
-              "zpan",
-              "qbittorrent",
-              "transmission",
-              "aria2",
               "airkino_agent",
-              "airkino_cloud",
               null
             ]
           },

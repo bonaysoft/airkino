@@ -1,10 +1,4 @@
-import type {
-  DownloaderDetails,
-  DownloaderInput,
-  DownloaderKind,
-  DownloaderSummary,
-  DownloaderTokenCreated,
-} from '@shared/types'
+import type { DownloaderDetails, DownloaderInput, DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -13,15 +7,12 @@ import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import qbittorrentIcon from '@/assets/downloaders/qbittorrent.svg'
-import transmissionIcon from '@/assets/downloaders/transmission.svg'
 import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -40,29 +31,12 @@ import { cn } from '@/lib/utils'
 
 dayjs.extend(relativeTime)
 
-const downloaderKinds: DownloaderKind[] = ['airkino_agent', 'zpan', 'qbittorrent', 'transmission', 'aria2']
-
 type DownloaderFormState = {
   description: string
-  kind: DownloaderKind
-  endpoint: string
-  username: string
-  password: string
-  apiKey: string
-  secret: string
-  option: string
+  targetFolder: string
 }
 
-const initialForm: DownloaderFormState = {
-  description: '',
-  kind: 'zpan',
-  endpoint: 'https://drive.zpan.space',
-  username: '',
-  password: '',
-  apiKey: '',
-  secret: '',
-  option: '',
-}
+const initialForm: DownloaderFormState = { description: '', targetFolder: '' }
 
 export function DownloadersPage() {
   const { t } = useTranslation()
@@ -91,11 +65,13 @@ export function DownloadersPage() {
     event.preventDefault()
     setSaving(true)
     try {
-      await createDownloader(toDownloaderInput(createForm))
-      setCreateForm({ ...initialForm, kind: createForm.kind, endpoint: getDefaultEndpoint(createForm.kind) })
+      const created = await createDownloader(toDownloaderInput(createForm))
+      const token = await issueDownloaderToken(created.id)
+      setCreateForm(initialForm)
       await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
       setCreateOpen(false)
       toast.success(t('downloaderCreated'))
+      await openEdit(created, token)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderCreateFailed'))
     } finally {
@@ -108,11 +84,9 @@ export function DownloadersPage() {
     if (!selectedId) return
     setSaving(true)
     try {
-      const optionKey = getOptionKey(editForm.kind)
       const payload = await updateDownloader(selectedId, {
-        ...toDownloaderInput(editForm),
         description: editForm.description.trim() || null,
-        options: optionKey ? { [optionKey]: editForm.option || null } : {},
+        options: { targetFolder: editForm.targetFolder.trim() || null },
       })
       queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
         current.map((item) => (item.id === payload.id ? payload : item)),
@@ -178,9 +152,9 @@ export function DownloadersPage() {
     }
   }
 
-  async function openEdit(item: DownloaderSummary) {
+  async function openEdit(item: DownloaderSummary, token: DownloaderTokenCreated | null = null) {
     setSelectedId(item.id)
-    setIssuedToken(null)
+    setIssuedToken(token)
     setEditOpen(true)
     setEditing(true)
     setEditForm(fromSummary(item))
@@ -218,6 +192,7 @@ export function DownloadersPage() {
               <SheetDescription>{t('addDownloaderDescription')}</SheetDescription>
             </SheetHeader>
             <DownloaderForm
+              creating
               form={createForm}
               saving={saving}
               submitLabel={t('addDownloader')}
@@ -237,9 +212,7 @@ export function DownloadersPage() {
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
             <SheetHeader>
               <SheetTitle>{t('editDownloader')}</SheetTitle>
-              <SheetDescription>
-                {t('editDownloaderDescription')} {t('storedCredentialsHint')}
-              </SheetDescription>
+              <SheetDescription>{t('editDownloaderDescription')}</SheetDescription>
             </SheetHeader>
             {editing ? (
               <div className="flex flex-col gap-3 p-4">
@@ -256,7 +229,7 @@ export function DownloadersPage() {
                   onChange={setEditForm}
                   onSubmit={handleUpdate}
                 />
-                {editForm.kind === 'airkino_agent' && selectedId ? (
+                {selectedId ? (
                   <div className="flex flex-col gap-3 px-4 pb-4">
                     <Separator />
                     <div className="flex items-center justify-between gap-2">
@@ -380,12 +353,14 @@ export function DownloadersPage() {
 }
 
 function DownloaderForm({
+  creating = false,
   form,
   onChange,
   onSubmit,
   saving,
   submitLabel,
 }: {
+  creating?: boolean
   form: DownloaderFormState
   onChange: (form: DownloaderFormState) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -393,86 +368,20 @@ function DownloaderForm({
   submitLabel: string
 }) {
   const { t } = useTranslation()
-  const downloaderKindItems = downloaderKinds.map((kind) => ({ label: getDownloaderKindLabel(kind), value: kind }))
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4 p-4">
-      <Field label={t('downloaderKind')}>
-        <Select
-          items={downloaderKindItems}
-          value={form.kind}
-          onValueChange={(value) => {
-            const kind = (value || 'zpan') as DownloaderKind
-            onChange({ ...form, kind, endpoint: getDefaultEndpoint(kind), option: '' })
-          }}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {downloaderKinds.map((kind) => (
-                <SelectItem key={kind} value={kind}>
-                  {getDownloaderKindLabel(kind)}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-
-      {form.kind === 'airkino_agent' ? (
+      {creating ? (
         <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground text-xs">
           {t('airkinoAgentEndpointHint')}
         </div>
-      ) : (
-        <Field label={t('downloaderEndpoint')}>
-          <Input
-            value={form.endpoint}
-            onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-            placeholder={getEndpointPlaceholder(form.kind)}
-            required
-          />
-        </Field>
-      )}
-
-      {form.kind === 'qbittorrent' || form.kind === 'transmission' ? (
-        <>
-          <Field label={t('username')}>
-            <Input value={form.username} onChange={(event) => onChange({ ...form, username: event.target.value })} />
-          </Field>
-          <Field label={t('password')}>
-            <Input
-              type="password"
-              value={form.password}
-              onChange={(event) => onChange({ ...form, password: event.target.value })}
-            />
-          </Field>
-        </>
       ) : null}
 
-      {form.kind === 'zpan' ? (
-        <Field label={t('apiKey')}>
-          <Input
-            type="password"
-            value={form.apiKey}
-            onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
-          />
-        </Field>
-      ) : null}
-
-      {form.kind === 'aria2' ? (
-        <Field label={t('secret')}>
-          <Input
-            type="password"
-            value={form.secret}
-            onChange={(event) => onChange({ ...form, secret: event.target.value })}
-          />
-        </Field>
-      ) : null}
-
-      <Field label={getOptionLabel(form.kind, t)}>
-        <Input value={form.option} onChange={(event) => onChange({ ...form, option: event.target.value })} />
+      <Field label={t('targetFolder')}>
+        <Input
+          value={form.targetFolder}
+          onChange={(event) => onChange({ ...form, targetFolder: event.target.value })}
+        />
       </Field>
 
       <Field label={t('downloaderDescription')}>
@@ -507,7 +416,6 @@ function DownloaderCard({
   onHealthCheck: (id: string) => Promise<void>
 }) {
   const { t } = useTranslation()
-  const title = getDownloaderKindLabel(item.kind)
 
   return (
     <Card
@@ -517,10 +425,10 @@ function DownloaderCard({
       <CardHeader>
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <DownloaderIcon kind={item.kind} />
+            <Cpu />
           </div>
           <div className="min-w-0">
-            <CardTitle className="truncate">{title}</CardTitle>
+            <CardTitle className="truncate">Airkino Agent</CardTitle>
             <CardDescription className="line-clamp-2">
               {item.description || t('downloaderNoDescription')}
             </CardDescription>
@@ -533,9 +441,7 @@ function DownloaderCard({
       <CardContent className="flex flex-col gap-4">
         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
           <MapPin />
-          <span className="min-w-0 truncate font-mono text-foreground">
-            {item.kind === 'airkino_agent' ? `/api/downloaders/${item.id}/session` : item.endpoint}
-          </span>
+          <span className="min-w-0 truncate font-mono text-foreground">{`/api/downloaders/${item.id}/session`}</span>
         </div>
         <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
           <StatusBadge enabled={item.enabled} />
@@ -643,109 +549,23 @@ function EmptyDownloaders() {
 }
 
 function toDownloaderInput(form: DownloaderFormState): DownloaderInput {
-  const credentials: Record<string, string> = {}
-  const options: Record<string, string> = {}
-
-  if (form.kind === 'zpan' && form.apiKey) credentials.apiKey = form.apiKey
-  if ((form.kind === 'qbittorrent' || form.kind === 'transmission') && form.username) {
-    credentials.username = form.username
-  }
-  if ((form.kind === 'qbittorrent' || form.kind === 'transmission') && form.password) {
-    credentials.password = form.password
-  }
-  if (form.kind === 'aria2' && form.secret) credentials.secret = form.secret
-
-  if (form.kind === 'zpan' && form.option) options.targetFolder = form.option
-  if (form.kind === 'qbittorrent' && form.option) options.savePath = form.option
-  if (form.kind === 'transmission' && form.option) options.downloadDir = form.option
-  if (form.kind === 'aria2' && form.option) options.dir = form.option
-
+  const targetFolder = form.targetFolder.trim()
   return {
     description: form.description.trim() || undefined,
-    kind: form.kind,
-    endpoint: form.endpoint.trim(),
-    credentials,
-    options,
+    kind: 'airkino_agent',
+    endpoint: '',
+    credentials: {},
+    options: targetFolder ? { targetFolder } : {},
     enabled: true,
   }
 }
 
-function DownloaderIcon({ kind }: { kind: DownloaderKind }) {
-  if (kind === 'airkino_agent' || kind === 'airkino_cloud') return <Cpu />
-  if (kind === 'zpan') return <Cloud />
-
-  if (kind === 'qbittorrent') {
-    return <img src={qbittorrentIcon} alt="" className="size-6" />
-  }
-
-  if (kind === 'transmission') {
-    return <img src={transmissionIcon} alt="" className="size-6" />
-  }
-
-  return <span className="font-semibold text-[0.65rem] text-muted-foreground">aria2</span>
-}
-
 function fromSummary(item: DownloaderSummary): DownloaderFormState {
-  return {
-    ...initialForm,
-    description: item.description || '',
-    kind: item.kind,
-    endpoint: item.endpoint,
-  }
+  return { ...initialForm, description: item.description || '' }
 }
 
 function fromDetails(item: DownloaderDetails): DownloaderFormState {
-  return {
-    description: item.description || '',
-    kind: item.kind,
-    endpoint: item.endpoint,
-    username: '',
-    password: '',
-    apiKey: '',
-    secret: '',
-    option:
-      item.options.targetFolder ||
-      item.options.savePath ||
-      item.options.category ||
-      item.options.downloadDir ||
-      item.options.dir ||
-      '',
-  }
-}
-
-function getDownloaderKindLabel(kind: DownloaderKind) {
-  if (kind === 'airkino_agent') return 'Airkino Agent'
-  if (kind === 'airkino_cloud') return 'Airkino Cloud'
-  if (kind === 'zpan') return 'ZPan'
-  if (kind === 'qbittorrent') return 'qBittorrent'
-  if (kind === 'transmission') return 'Transmission'
-  return 'aria2'
-}
-
-function getOptionKey(kind: DownloaderKind): string | null {
-  if (kind === 'zpan') return 'targetFolder'
-  if (kind === 'qbittorrent') return 'savePath'
-  if (kind === 'transmission') return 'downloadDir'
-  if (kind === 'aria2') return 'dir'
-  if (kind === 'airkino_agent') return 'targetFolder'
-  return null
-}
-
-function getEndpointPlaceholder(kind: DownloaderKind) {
-  return getDefaultEndpoint(kind)
-}
-
-function getDefaultEndpoint(kind: DownloaderKind) {
-  if (kind === 'airkino_agent' || kind === 'airkino_cloud') return ''
-  if (kind === 'zpan') return 'https://drive.zpan.space'
-  if (kind === 'qbittorrent') return 'http://127.0.0.1:8080'
-  if (kind === 'transmission') return 'http://127.0.0.1:9091'
-  return 'http://127.0.0.1:6800/jsonrpc'
-}
-
-function getOptionLabel(kind: DownloaderKind, t: (key: string) => string) {
-  if (kind === 'zpan') return t('targetFolder')
-  return t('downloadDir')
+  return { description: item.description || '', targetFolder: item.options.targetFolder || '' }
 }
 
 function getHealthDetails(item: DownloaderSummary, t: (key: string, options?: Record<string, string>) => string) {

@@ -19,7 +19,7 @@ import {
   type ResolvedDownloadSource,
   StaleWriteError,
 } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { ResourceNotFoundError } from './resource-errors'
 
 export async function listDownloaders(deps: Deps): Promise<DownloaderSummary[]> {
   const records = await deps.downloadersRepo.list()
@@ -139,31 +139,20 @@ async function probeDownloader(
   deps: Deps,
   downloader: DownloaderRecord,
 ): Promise<{ status: 'online' | 'offline'; message: string }> {
-  if (downloader.kind === 'airkino_agent') {
-    if (!deps.downloaderHub) {
-      return { status: 'offline', message: 'Downloader hub is not configured.' }
-    }
-    try {
-      const hubStatus = await deps.downloaderHub.getStatus(downloader.id)
-      if (hubStatus.online) {
-        const version = hubStatus.agentVersion ? ` (${hubStatus.agentVersion})` : ''
-        return { status: 'online', message: `Agent connected${version}.` }
-      }
-      return { status: 'offline', message: 'No agent connected.' }
-    } catch (error) {
-      return {
-        status: 'offline',
-        message: error instanceof Error ? error.message : 'Agent hub check failed.',
-      }
-    }
+  if (!deps.downloaderHub) {
+    return { status: 'offline', message: 'Downloader hub is not configured.' }
   }
   try {
-    await deps.downloaderGateways[downloader.kind].probe(downloader.config)
-    return { status: 'online', message: 'Connection check succeeded.' }
+    const hubStatus = await deps.downloaderHub.getStatus(downloader.id)
+    if (hubStatus.online) {
+      const version = hubStatus.agentVersion ? ` (${hubStatus.agentVersion})` : ''
+      return { status: 'online', message: `Agent connected${version}.` }
+    }
+    return { status: 'offline', message: 'No agent connected.' }
   } catch (error) {
     return {
       status: 'offline',
-      message: error instanceof Error ? error.message : 'Connection check failed.',
+      message: error instanceof Error ? error.message : 'Agent hub check failed.',
     }
   }
 }
@@ -177,9 +166,6 @@ export async function issueDownloaderToken(
 ): Promise<DownloaderTokenCreated> {
   const current = await deps.downloadersRepo.get(downloaderId)
   if (!current) throw new ResourceNotFoundError('Downloader not found.')
-  if (current.kind !== 'airkino_agent') {
-    throw new ResourceConflictError('Tokens can only be issued for airkino_agent downloaders.')
-  }
   const token = `${AGENT_TOKEN_PREFIX}${randomBase64Url(32)}`
   const tokenPrefix = token.slice(0, AGENT_TOKEN_PREFIX.length + 6)
   const tokenHash = await hashSecret(token)

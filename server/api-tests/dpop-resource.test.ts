@@ -1,10 +1,8 @@
 import { env } from 'cloudflare:test'
 import { createIdentityRepo } from '@server/adapters/repos/identity'
 import { app } from '@server/app'
-import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { processDownloadReconciliation } from '@server/usecases/downloads'
 import type { IndexerSearchItem, LocalDownload } from '@shared/types'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { expect, it, vi } from 'vitest'
@@ -147,7 +145,7 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
     env.DB.prepare(
       `INSERT INTO downloaders
         (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'Owner ZPan', 'zpan', 'https://zpan.owner.test', '{}', '{}', 1, 'online', ?, ?)`,
+       VALUES (?, 'Owner Agent', 'airkino_agent', '', '{}', '{}', 1, 'online', ?, ?)`,
     ).bind(downloaderId, new Date().toISOString(), new Date().toISOString()),
     env.DB.prepare(
       `INSERT INTO downloads
@@ -204,10 +202,10 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   const mediaSourceId = crypto.randomUUID()
   const indexerId = crypto.randomUUID()
   const downloaderId = crypto.randomUUID()
+  const storageId = crypto.randomUUID()
   const agentUserId = crypto.randomUUID()
   const now = new Date().toISOString()
   let indexerSearchRequests = 0
-  const submitted: unknown[] = []
   fixture.setUpstreamFetch(async (request) => {
     const url = new URL(request.url)
     if (url.hostname === 'api.themoviedb.org' && url.pathname.includes('/genre/')) {
@@ -253,39 +251,12 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
         },
       ])
     }
-    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks') {
-      if (request.method === 'POST') {
-        submitted.push(await request.json())
-        return json({ id: 'zpan-task-123' })
-      }
-    }
     if (url.origin === 'https://tracker.test' && url.pathname === '/file') {
       return new Response(null, { status: 302, headers: { location: '/signed?passkey=private' } })
     }
     if (url.origin === 'https://tracker.test' && url.pathname === '/signed') {
       return new Response('d4:infod4:name4:testee', {
         headers: { 'content-type': 'application/x-bittorrent', 'set-cookie': 'private=secret' },
-      })
-    }
-    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks/zpan-task-123') {
-      return json({
-        id: 'zpan-task-123',
-        spec: {
-          source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:0123456789abcdef' },
-          destination: { name: 'Fight Club 1999', folder: '/media/Movies' },
-          labels: { category: 'airkino:movie', tags: [] },
-        },
-        status: {
-          state: 'completed',
-          progress: {
-            download: { bytes: 8_589_934_592, totalBytes: 8_589_934_592, bytesPerSecond: 0 },
-            upload: { bytes: 8_589_934_592, totalBytes: 8_589_934_592, bytesPerSecond: 0 },
-          },
-          output: { objectId: 'zpan-object-123' },
-          runtime: {},
-          error: null,
-          updatedAt: '2026-08-01T00:05:00.000Z',
-        },
       })
     }
     return new Response(null, { status: 404 })
@@ -310,8 +281,12 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
     env.DB.prepare(
       `INSERT INTO downloaders
         (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
+       VALUES (?, 'Agent', 'airkino_agent', '', '{"tokenHash":"agent-secret-hash"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
     ).bind(downloaderId, now, now),
+    env.DB.prepare(
+      `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_default, created_at, updated_at)
+       VALUES (?, 'Default', 's3', 'https://s3.test', 'media', 'encrypted', 1, ?, ?)`,
+    ).bind(storageId, Date.now(), Date.now()),
   ])
 
   const mediaResponse = await app.fetch(
@@ -340,8 +315,8 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   expect(destinations.items).toEqual([
     {
       id: downloaderId,
-      description: 'ZPan',
-      kind: 'zpan',
+      description: 'Agent',
+      kind: 'airkino_agent',
       enabled: true,
       healthStatus: 'online',
       supportedSourceTypes: expect.arrayContaining(['magnet']),
@@ -354,11 +329,11 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   )
   expect(downloaderDetail.status).toBe(200)
   const safeDownloader = await downloaderDetail.json()
-  expect(safeDownloader).toMatchObject({ id: downloaderId, kind: 'zpan', enabled: true })
+  expect(safeDownloader).toMatchObject({ id: downloaderId, kind: 'airkino_agent', enabled: true })
   expect(safeDownloader).not.toHaveProperty('credentials')
   expect(safeDownloader).not.toHaveProperty('configuredCredentials')
   expect(safeDownloader).not.toHaveProperty('endpoint')
-  expect(JSON.stringify(safeDownloader)).not.toContain('zpan-test')
+  expect(JSON.stringify(safeDownloader)).not.toContain('agent-secret-hash')
 
   const resultsResponse = await app.fetch(
     await fixture.signedRequest(
@@ -478,7 +453,6 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
     kind: 'magnet',
     href: 'magnet:?xt=urn:btih:0123456789abcdef',
   })
-  expect(submitted).toEqual([])
   const insufficientLocal = await app.fetch(
     await fixture.signedRequest('/api/downloads', ['downloads:read'], 'different-user', 'POST', {
       resourceRef: candidate.resourceRef,
@@ -512,7 +486,6 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   expect(content.headers.has('location')).toBe(false)
   expect(content.headers.has('set-cookie')).toBe(false)
   expect(await content.text()).toBe('d4:infod4:name4:testee')
-  expect(submitted).toEqual([])
 
   const taskResponse = await app.fetch(
     await fixture.signedRequest(
@@ -526,8 +499,8 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
     fixture.env,
   )
   expect(taskResponse.status).toBe(201)
-  const task = (await taskResponse.json()) as { id: string; status: string; externalTaskId: string }
-  expect(task).toMatchObject({ status: 'submitted', externalTaskId: 'zpan-task-123' })
+  const task = (await taskResponse.json()) as { id: string; status: string; storageId: string }
+  expect(task).toMatchObject({ status: 'submitted', storageId })
   const replayResponse = await app.fetch(
     await fixture.signedRequest(
       '/api/downloads',
@@ -554,37 +527,18 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   )
   expect(conflictResponse.status).toBe(409)
   expect(await conflictResponse.json()).toMatchObject({ type: expect.stringContaining('/idempotency-conflict') })
-  expect(submitted).toEqual([
-    expect.objectContaining({
-      source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:0123456789abcdef' },
-      targetFolder: '/media/Movies',
-      name: 'Fight.Club.1999.1080p.BluRay.x265.DTS',
-      category: 'airkino:movie',
-      tags: ['tmdbId=550'],
-    }),
-  ])
-
-  await expect(
-    processDownloadReconciliation(createDeps(fixture.env), {
-      type: 'download_reconciliation',
-      userId: agentUserId,
-      downloadId: task.id,
-    }),
-  ).resolves.toBeNull()
-
   const statusResponse = await app.fetch(
     await fixture.signedRequest(`/api/downloads/${task.id}`, ['downloads:read']),
     fixture.env,
   )
   expect(await statusResponse.json()).toMatchObject({
-    status: 'completed',
-    externalTaskId: 'zpan-task-123',
-    progress: {
-      downloadedBytes: 8_589_934_592,
-      storageUploadedBytes: 8_589_934_592,
-      totalBytes: 8_589_934_592,
-    },
-    result: { objectId: 'zpan-object-123', name: 'Fight Club 1999', targetFolder: '/media/Movies' },
+    status: 'submitted',
+    stage: 'downloading',
+    downloaderKind: 'airkino_agent',
+    targetFolder: '/media/Movies',
+    name: 'Fight.Club.1999.1080p.BluRay.x265.DTS',
+    category: 'airkino:movie',
+    tags: ['tmdbId=550'],
   })
 })
 

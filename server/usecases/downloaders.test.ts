@@ -17,9 +17,9 @@ import type { ConnectorHealthPatch, DownloaderRecord, IndexerRecord, ResolvedDow
 
 const downloader: DownloaderRecord = {
   id: 'dl-1',
-  description: 'ZPan',
-  kind: 'zpan',
-  config: { endpoint: 'http://zpan.local', credentials: {}, options: {} },
+  description: 'Agent',
+  kind: 'airkino_agent',
+  config: { endpoint: '', credentials: {}, options: {} },
   enabled: true,
   healthStatus: 'online',
   healthMessage: null,
@@ -76,7 +76,7 @@ it('keeps saved credentials private and applies nested Merge Patch without dropp
         return current
       },
     },
-    downloaderGateways: { zpan: { supportedSourceTypes: ['http'] } },
+    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['http'] } },
   } as unknown as Deps
   const detail = await getDownloader(deps, current.id)
   expect(detail).not.toHaveProperty('credentials')
@@ -94,13 +94,13 @@ it('applies downloader mutations against the latest record', async () => {
   const remove = vi.fn(async () => true)
   const deps = {
     downloadersRepo: { get: async () => downloader, update, delete: remove },
-    downloaderGateways: { zpan: { supportedSourceTypes: ['magnet'] } },
+    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
   } as never as Deps
-  const input = { kind: 'zpan' as const, endpoint: 'https://zpan.test', credentials: {}, options: {}, enabled: true }
+  const input = { kind: 'airkino_agent' as const, endpoint: '', credentials: {}, options: {}, enabled: true }
 
   await expect(updateDownloader(deps, 'dl-1', input)).resolves.toMatchObject({ id: 'dl-1' })
   await expect(deleteDownloader(deps, 'dl-1')).resolves.toBe(true)
-  expect(update).toHaveBeenCalledWith('dl-1', { ...input, description: 'ZPan' }, downloader.updatedAt)
+  expect(update).toHaveBeenCalledWith('dl-1', { ...input, description: 'Agent' }, downloader.updatedAt)
   expect(remove).toHaveBeenCalledWith('dl-1', downloader.updatedAt)
 })
 
@@ -112,20 +112,20 @@ it('shows administrators every downloader and other users only enabled choices w
       listEnabled: async () => [downloader],
       getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
     },
-    downloaderGateways: { zpan: { supportedSourceTypes: ['magnet', 'http'] } },
+    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'http'] } },
   } as never as Deps
   const choice = {
     id: 'dl-1',
-    description: 'ZPan',
-    kind: 'zpan',
+    description: 'Agent',
+    kind: 'airkino_agent',
     supportedSourceTypes: ['magnet', 'http'],
     enabled: true,
     healthStatus: 'online',
   }
 
   expect((await listDownloaders(deps)).map((item) => [item.id, item.endpoint])).toEqual([
-    ['dl-1', 'http://zpan.local'],
-    ['dl-2', 'http://zpan.local'],
+    ['dl-1', ''],
+    ['dl-2', ''],
   ])
   await expect(listDownloaderChoices(deps)).resolves.toEqual([choice])
   await expect(getDownloaderChoice(deps, 'dl-1')).resolves.toEqual(choice)
@@ -147,7 +147,7 @@ function createSubmitDeps(options: {
       listEnabled: async () => options.indexers ?? [indexer],
     },
     downloaderGateways: {
-      zpan: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], submit, probe: async () => {} },
+      airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], submit },
     },
     indexerGateways: {
       prowlarr: {
@@ -188,16 +188,13 @@ describe('submitDownload', () => {
     expect(submit).toHaveBeenCalledWith(downloader.config, httpInput)
   })
 
-  it('rejects HTTP files for torrent-only downloaders', async () => {
-    const torrentDownloader = { ...downloader, kind: 'qbittorrent' as const }
+  it('rejects sources the downloader does not support', async () => {
     const deps = {
-      downloadersRepo: { getEnabled: async () => torrentDownloader },
-      downloaderGateways: {
-        qbittorrent: { supportedSourceTypes: ['magnet', 'torrent_url'], submit: vi.fn(), probe: async () => {} },
-      },
+      downloadersRepo: { getEnabled: async () => downloader },
+      downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url'], submit: vi.fn() } },
     } as never as Deps
 
-    await expect(submitDownload(deps, httpInput)).rejects.toThrow('qbittorrent does not support HTTP file downloads.')
+    await expect(submitDownload(deps, httpInput)).rejects.toThrow('airkino_agent does not support HTTP file downloads.')
   })
 
   it('submits the original torrent url when no indexer serves it', async () => {
@@ -243,68 +240,9 @@ describe('submitDownload', () => {
   })
 })
 
-describe('checkDownloaderHealth', () => {
-  function createHealthDeps(probe: () => Promise<void>) {
-    const patches: ConnectorHealthPatch[] = []
-    const deps = {
-      downloadersRepo: {
-        get: async () => downloader,
-        setHealth: async (_id: string, patch: ConnectorHealthPatch) => {
-          patches.push(patch)
-          return {
-            ...downloader,
-            healthStatus: patch.status,
-            healthMessage: patch.message,
-            healthCheckedAt: patch.checkedAt,
-          }
-        },
-      },
-      downloaderGateways: {
-        zpan: {
-          supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
-          submit: async () => ({ externalTaskId: null }),
-          probe,
-        },
-      },
-    }
-    return { deps: deps as never as Deps, patches }
-  }
-
-  it('persists online status when the probe succeeds', async () => {
-    const { deps, patches } = createHealthDeps(async () => {})
-
-    const health = await checkDownloaderHealth(deps, 'dl-1')
-
-    expect(health?.status).toBe('online')
-    expect(patches[0]).toMatchObject({ status: 'online', message: 'Connection check succeeded.' })
-  })
-
-  it('persists offline status with the probe error message', async () => {
-    const { deps, patches } = createHealthDeps(async () => {
-      throw new Error('connect ECONNREFUSED')
-    })
-
-    const health = await checkDownloaderHealth(deps, 'dl-1')
-
-    expect(health?.status).toBe('offline')
-    expect(patches[0]).toMatchObject({ status: 'offline', message: 'connect ECONNREFUSED' })
-  })
-})
-
 describe('airkino_agent tokens, session authentication, and hub health', () => {
-  it('issues tokens only for airkino_agent downloaders', async () => {
-    const deps = { downloadersRepo: { get: async () => downloader } } as never as Deps
-    await expect(issueDownloaderToken(deps, downloader.id, 'https://airkino.test')).rejects.toThrow(
-      'Tokens can only be issued for airkino_agent downloaders.',
-    )
-  })
-
   it('issues a one-time agent token, authenticates sessions, and probes hub health', async () => {
-    let record: DownloaderRecord = {
-      ...downloader,
-      kind: 'airkino_agent',
-      config: { endpoint: '', credentials: {}, options: {} },
-    }
+    let record: DownloaderRecord = { ...downloader }
     const getStatus = vi
       .fn()
       .mockResolvedValueOnce({

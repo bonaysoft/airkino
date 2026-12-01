@@ -246,13 +246,50 @@ describe('admin-managed connectors', () => {
     expect((await request(`/api/media-sources/${item.id}`, { cookie })).status).toBe(404)
   })
 
+  it('lets an administrator add only the Airkino downloader and issues it an agent token [spec: downloads/only-airkino-downloader]', async () => {
+    const cookie = await setupAdmin()
+    for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'airkino_cloud']) {
+      const refused = await request('/api/downloaders', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({ kind, endpoint: 'http://127.0.0.1:8080', credentials: {}, options: {}, enabled: true }),
+      })
+      expect({ kind, status: refused.status }).toEqual({ kind, status: 422 })
+    }
+
+    const created = await request('/api/downloaders', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'Home agent',
+        kind: 'airkino_agent',
+        credentials: {},
+        options: {},
+        enabled: true,
+      }),
+    })
+    expect(created.status).toBe(201)
+    const downloader = (await created.json()) as { id: string; kind: string }
+    expect(downloader.kind).toBe('airkino_agent')
+
+    const issued = await request(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    expect(issued.status).toBe(201)
+    expect(await issued.json()).toMatchObject({
+      downloaderId: downloader.id,
+      token: expect.stringMatching(/^airkino_agt_/u),
+      sessionUrl: `wss://airkino.test/api/downloaders/${downloader.id}/session`,
+    })
+
+    const list = (await (await request('/api/downloaders', { cookie })).json()) as { items: Array<{ kind: string }> }
+    expect(list.items.map((item) => item.kind)).toEqual(['airkino_agent'])
+  })
+
   it('runs the downloader crud lifecycle as an administrator', async () => {
     const cookie = await setupAdmin()
     const input = {
-      description: 'My ZPan',
-      kind: 'zpan',
-      endpoint: 'http://zpan.local',
-      credentials: { apiKey: 'zpan-key' },
+      description: 'My agent',
+      kind: 'airkino_agent',
+      credentials: {},
       options: { targetFolder: '/media' },
       enabled: true,
     }

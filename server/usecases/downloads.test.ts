@@ -19,9 +19,11 @@ describe('unified download management', () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
     const f = submissionFixture(true)
-    f.deps.downloaderGateways.zpan.submit = async () => {
-      throw new DownloadSubmissionRejectedError('Rejected')
-    }
+    f.deps.downloaderHub = {
+      assignTask: async () => {
+        throw new DownloadSubmissionRejectedError('Rejected')
+      },
+    } as never as Deps['downloaderHub']
     await expect(
       createDownload(f.deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'rejected', {
         downloaderId: 'downloader-1',
@@ -53,33 +55,32 @@ describe('unified download management', () => {
       acquired: true,
       lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
     })
-    f.deps.downloaderGateways.zpan.submit = async () => {
+    f.deps.downloaderGateways.airkino_agent.submit = async () => {
       throw new Error('Still uncertain')
     }
     expect(await processDownloadReconciliation(f.deps, message)).toBeNull()
     expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({ status: 'submissionUnknown' })
-    f.deps.downloaderGateways.zpan.submit = async () => {
+    f.deps.downloaderGateways.airkino_agent.submit = async () => {
       throw new DownloadSubmissionRejectedError('Rejected by remote')
     }
     expect(await processDownloadReconciliation(f.deps, message)).toBeNull()
     expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({ status: 'failed' })
   })
 
-  it('queues persisted recovery candidates and deletes a terminal downstream task before its record', async () => {
+  it('queues persisted recovery candidates and deletes a terminal download record', async () => {
     const current = { ...download(), status: 'completed' as const }
-    const removeRemote = vi.fn(async () => undefined)
     const removeRecord = vi.fn(async () => true)
     const enqueue = vi.fn(async () => undefined)
-    const deps = managedDeps(current, { delete: removeRemote })
+    const deps = managedDeps(current)
     deps.downloadsRepo.delete = removeRecord
     deps.downloadsRepo.listReconciliationCandidates = async () => [current]
     deps.downloadReconciliationQueue = { enqueue }
     await recoverDownloadReconciliations(deps)
     expect(enqueue).toHaveBeenCalledWith({ userId: current.userId, downloadId: current.id })
     await deleteDownload(deps, current.userId, current.id)
-    expect(removeRemote).toHaveBeenCalledWith(expect.anything(), current.externalTaskId)
     expect(removeRecord).toHaveBeenCalledWith(current.userId, current.id, current.updatedAt)
   })
+
   it('recovers an uncertain submission using the original downstream idempotency key', async () => {
     const secret = 'download-recovery-test-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
@@ -125,19 +126,12 @@ describe('unified download management', () => {
     expect(f.keys).toEqual([first.id])
   })
 
-  it('submits a canonical release with only external ID tags', async () => {
+  it('records a canonical release with only external ID tags', async () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
-    const submissions: Array<{ tags?: string[] }> = []
     let stored: DownloadRecord | null = null
-    const downloader = {
-      id: 'downloader-1',
-      userId: 'user-1',
-      description: 'ZPan',
-      kind: 'zpan' as const,
-      config: { endpoint: 'https://zpan.test', credentials: {}, options: { targetFolder: '/media' } },
-    }
     const deps = {
+      ...agentDeps(),
       downloadsRepo: {
         findByIdempotency: async () => null,
         create: async (record: DownloadRecord) => {
@@ -149,24 +143,13 @@ describe('unified download management', () => {
           return stored
         },
       },
-      downloadersRepo: { getEnabled: async () => downloader },
-      downloaderGateways: {
-        zpan: {
-          supportedSourceTypes: ['magnet'],
-          submit: async (_config: unknown, input: { tags?: string[] }) => {
-            submissions.push(input)
-            return { externalTaskId: 'zpan-task-1' }
-          },
-        },
-      },
     } as never as Deps
 
     const created = await createDownload(deps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'request-1', {
-      downloaderId: downloader.id,
+      downloaderId: 'downloader-1',
       resourceRef: issued.resourceRef,
     })
 
-    expect(submissions).toEqual([expect.objectContaining({ tags: ['tmdbId=550', 'imdbId=137523'] })])
     expect(created.spec.tags).toEqual(['tmdbId=550', 'imdbId=137523'])
   })
 
@@ -176,6 +159,7 @@ describe('unified download management', () => {
     const attached: Array<[string, string]> = []
     const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550', seasonNumber: null }
     const deps = {
+      ...agentDeps(),
       requestsRepo: {
         get: async (id: string) => (id === request.id ? request : null),
         attachDownload: async (id: string, downloadId: string) => {
@@ -188,12 +172,6 @@ describe('unified download management', () => {
         create: async () => true,
         update: async (_userId: string, _id: string, _revision: string, patch: Partial<DownloadRecord>) =>
           ({ ...patch }) as DownloadRecord,
-      },
-      downloadersRepo: {
-        getEnabled: async () => ({ id: 'downloader-1', kind: 'zpan', config: { options: {} } }),
-      },
-      downloaderGateways: {
-        zpan: { supportedSourceTypes: ['magnet'], submit: async () => ({ externalTaskId: 'zpan-task-1' }) },
       },
     } as never as Deps
     const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef, requestId: request.id }
@@ -221,30 +199,6 @@ describe('unified download management', () => {
     ).rejects.toThrow('fulfilled with a release download')
   })
 
-  it('pauses a ZPan task without a caller-supplied revision', async () => {
-    const current = download()
-    const setStatus = vi.fn(async () => snapshot('paused'))
-    const deps = managedDeps(current, { setStatus })
-
-    await expect(suspendDownload(deps, current.userId, current.id)).resolves.toMatchObject({
-      status: 'paused',
-      suspensionCreatedAt: expect.any(String),
-    })
-    expect(setStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), current.externalTaskId, 'paused')
-  })
-
-  it('retries the local write after reconciliation changes the download revision', async () => {
-    const current = download()
-    const update = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...current, status: 'paused', updatedAt: '2026-08-05T00:02:00.000Z' })
-    const deps = managedDeps(current, { setStatus: async () => snapshot('paused') }, update)
-
-    await expect(suspendDownload(deps, current.userId, current.id)).resolves.toMatchObject({ status: 'paused' })
-    expect(update).toHaveBeenCalledTimes(2)
-  })
-
   it('rejects deletion until the download is terminal', async () => {
     const current = download()
     await expect(deleteDownload(managedDeps(current), current.userId, current.id)).rejects.toBeInstanceOf(
@@ -252,57 +206,36 @@ describe('unified download management', () => {
     )
   })
 
-  it('rejects management for a non-ZPan downloader', async () => {
+  it('rejects suspension because the Airkino downloader does not support it', async () => {
     const current = download()
-    await expect(
-      suspendDownload(managedDeps(current, {}, undefined, 'aria2'), current.userId, current.id),
-    ).rejects.toBeInstanceOf(DownloadManagementUnsupportedError)
-  })
-
-  it('completes the fulfilled request when reconciliation sees the download complete [spec: requests/fulfil]', async () => {
-    const current = download()
-    const completeForDownload = vi.fn(async () => undefined)
-    const deps = {
-      ...managedDeps(current, { get: async () => snapshot('completed') }),
-      requestsRepo: { completeForDownload },
-    } as never as Deps
-
-    await expect(
-      processDownloadReconciliation(deps, {
-        type: 'download_reconciliation',
-        userId: current.userId,
-        downloadId: current.id,
-      }),
-    ).resolves.toBeNull()
-    expect(completeForDownload).toHaveBeenCalledWith(current.id, expect.any(Number))
-  })
-
-  it('marks an active download failed when reconciliation confirms the downstream task is gone', async () => {
-    const current = download()
-    const update = vi.fn(async (_userId, _id, _revision, patch) => ({ ...current, ...patch }))
-    const deps = managedDeps(current, { get: async () => null }, update)
-
-    await expect(
-      processDownloadReconciliation(deps, {
-        type: 'download_reconciliation',
-        userId: current.userId,
-        downloadId: current.id,
-      }),
-    ).resolves.toBeNull()
-    expect(update).toHaveBeenCalledWith(
-      current.userId,
-      current.id,
-      current.updatedAt,
-      expect.objectContaining({ status: 'failed', completedAt: expect.any(String) }),
+    await expect(suspendDownload(managedDeps(current), current.userId, current.id)).rejects.toBeInstanceOf(
+      DownloadManagementUnsupportedError,
     )
   })
 })
+
+function agentDeps() {
+  const downloader = {
+    id: 'downloader-1',
+    description: 'Agent',
+    kind: 'airkino_agent' as const,
+    config: { endpoint: '', credentials: {}, options: { targetFolder: '/media' } },
+  }
+  return {
+    downloadersRepo: { get: async () => downloader, getEnabled: async () => downloader },
+    storagesRepo: { getEnabled: async () => ({ id: 'storage-1' }), getDefault: async () => ({ id: 'storage-1' }) },
+    indexersRepo: { listEnabled: async () => [] },
+    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'] } },
+    downloaderHub: { assignTask: async () => ({ delivered: true, queued: false }) },
+  }
+}
 
 function submissionFixture(recoverable: boolean) {
   let record: DownloadRecord | null = null
   let created = 0
   const keys: string[] = []
   const deps = {
+    ...agentDeps(),
     downloadsRepo: {
       findByIdempotency: async () => record,
       get: async () => record,
@@ -316,16 +249,20 @@ function submissionFixture(recoverable: boolean) {
         return record
       },
     },
-    downloadersRepo: { getEnabled: async () => ({ kind: 'zpan', config: { options: {} } }) },
     downloaderGateways: {
-      zpan: {
+      airkino_agent: {
         supportedSourceTypes: ['magnet'],
         supportsIdempotentSubmission: recoverable,
         submit: async (_config: unknown, _input: unknown, key: string) => {
           keys.push(key)
-          if (keys.length === 1) throw new DownloadSubmissionUnknownError('Uncertain upstream transport')
           return { externalTaskId: 'remote-task-1' }
         },
+      },
+    },
+    downloaderHub: {
+      assignTask: async (_downloaderId: string, task: { downloadId: string }) => {
+        keys.push(task.downloadId)
+        throw new DownloadSubmissionUnknownError('Uncertain upstream transport')
       },
     },
     dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
@@ -334,36 +271,9 @@ function submissionFixture(recoverable: boolean) {
   return { deps, keys, creations: () => created }
 }
 
-function managedDeps(
-  current: DownloadRecord,
-  gateway: Record<string, unknown> = {},
-  update:
-    | ((userId: string, id: string, revision: string, patch: Partial<DownloadRecord>) => Promise<DownloadRecord>)
-    | undefined = async (_userId: string, _id: string, _revision: string, patch: Partial<DownloadRecord>) => ({
-    ...current,
-    ...patch,
-    updatedAt: '2026-08-05T00:01:00.000Z',
-  }),
-  downloaderKind: 'zpan' | 'aria2' = 'zpan',
-): Deps {
+function managedDeps(current: DownloadRecord): Deps {
   return {
-    downloadsRepo: { get: async () => current, update: update as NonNullable<typeof update> },
-    downloadersRepo: {
-      get: async () => ({
-        id: current.downloaderId,
-        description: 'ZPan',
-        kind: downloaderKind,
-        config: { endpoint: 'https://zpan.test', credentials: {}, options: {} },
-      }),
-    },
-    downloadTaskGateways: { zpan: gateway },
-    dispatchLanesRepo: {
-      acquire: async (_key: string, _owner: string, acquiredAt: string) => ({
-        acquired: true,
-        lane: { key: 'lane', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: acquiredAt },
-      }),
-      release: async () => undefined,
-    },
+    downloadsRepo: { get: async () => current },
   } as never as Deps
 }
 
@@ -382,7 +292,7 @@ function download(): DownloadRecord {
     spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:test' },
     status: 'running',
     stage: 'downloading',
-    externalTaskId: 'zpan-task-1',
+    externalTaskId: null,
     downstreamStatus: 'running',
     downstreamRevision: null,
     downloadedBytes: 10,
@@ -400,29 +310,6 @@ function download(): DownloadRecord {
     createdAt: '2026-08-05T00:00:00.000Z',
     updatedAt: '2026-08-05T00:00:00.000Z',
     completedAt: null,
-  }
-}
-
-function snapshot(status: 'paused' | 'completed') {
-  return {
-    id: 'zpan-task-1',
-    downloaderId: 'downloader-1',
-    downloaderName: 'ZPan',
-    downloaderKind: 'zpan' as const,
-    sourceType: 'magnet' as const,
-    sourceUri: 'magnet:?xt=urn:btih:test',
-    name: 'Example',
-    targetFolder: '/media/Movies',
-    category: 'airkino:movie',
-    tags: [],
-    status,
-    stage: null,
-    downloadedBytes: 10,
-    storageUploadedBytes: 0,
-    totalBytes: 100,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    errorMessage: null,
   }
 }
 
@@ -551,19 +438,5 @@ describe('airkino_agent download dispatch and cancellation', () => {
       },
     )
     expect(unknownHub.status).toBe('submissionUnknown')
-
-    // Non-agent downloader with explicit unknown storageId throws not found
-    const zpanDownloader = { ...agentDownloader, id: 'downloader-zpan', kind: 'zpan' as const }
-    const zpanDeps = {
-      ...deps,
-      downloadersRepo: { get: async () => zpanDownloader, getEnabled: async () => zpanDownloader },
-    } as never as Deps
-    await expect(
-      createDownload(zpanDeps, testEnv(secret), { userId: 'user-1', isAdmin: false }, 'idem-agent-4', {
-        resourceRef,
-        downloaderId: zpanDownloader.id,
-        storageId: 'missing-storage',
-      }),
-    ).rejects.toThrow('Storage not found.')
   })
 })

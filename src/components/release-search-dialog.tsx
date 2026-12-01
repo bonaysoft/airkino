@@ -1159,7 +1159,7 @@ function ReleaseRow({
               )}
               {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
               {downloaders.flatMap((downloader) => {
-                if (downloader.kind === 'airkino_agent' && storages.length > 0) {
+                if (storages.length > 0) {
                   return storages.map((storage) => (
                     <DropdownMenuItem
                       key={`${downloader.id}:${storage.id}`}
@@ -1471,14 +1471,5 @@ function formatReleaseDate(value: string | null, language: string, t: (key: stri
 }
 
 function getDownloaderLabel(item: DownloaderChoice) {
-  const kind =
-    item.kind === 'zpan'
-      ? 'ZPan'
-      : item.kind === 'qbittorrent'
-        ? 'qBittorrent'
-        : item.kind === 'transmission'
-          ? 'Transmission'
-          : 'aria2'
-
-  return item.description ? `${kind} · ${item.description}` : kind
+  return item.description ? `Airkino Agent · ${item.description}` : 'Airkino Agent'
 }
