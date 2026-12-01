@@ -2620,6 +2620,7 @@ function schemas() {
         'objectKey',
         'fileName',
         'contentType',
+        'fileIdx',
         'totalBytes',
         'partSizeBytes',
         'partCount',
@@ -2638,6 +2639,11 @@ function schemas() {
         objectKey: { type: 'string' },
         fileName: { type: 'string' },
         contentType: nullableString,
+        fileIdx: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          description: "The file's position in its torrent's info dictionary, when it comes from a torrent.",
+        },
         totalBytes: { type: 'integer', minimum: 1 },
         partSizeBytes: { type: 'integer', minimum: 1 },
         partCount: { type: 'integer', minimum: 1 },
@@ -2660,6 +2666,18 @@ function schemas() {
         contentType: { type: ['string', 'null'], maxLength: 255 },
         totalBytes: { type: 'integer', minimum: 1 },
         partSizeBytes: { type: 'integer', minimum: 1, maximum: 104857600 },
+        fileIdx: {
+          type: ['integer', 'null'],
+          minimum: 0,
+          description: "The file's position in its torrent's info dictionary (padding files included).",
+        },
+        fileCount: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 10000,
+          description:
+            'How many files the download archives. The download completes once that many of its uploads are complete; omitted means one.',
+        },
       },
     },
     DownloadUploadPartGrantsInput: {

@@ -24,8 +24,37 @@ func (s *recordingSender) SendJSON(_ context.Context, msg any) error {
 	return nil
 }
 
+type release struct {
+	sourceType string
+	downloadID string
+	archived   bool
+}
+
 type fakeEngine struct {
-	fn func(ctx context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error)
+	fn       func(ctx context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error)
+	mu       *sync.Mutex
+	releases *[]release
+}
+
+func newFakeEngine(fn func(ctx context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error)) fakeEngine {
+	return fakeEngine{fn: fn, mu: &sync.Mutex{}, releases: &[]release{}}
+}
+
+func (f fakeEngine) Release(sourceType, downloadID, dir string, archived bool) {
+	f.mu.Lock()
+	*f.releases = append(*f.releases, release{sourceType: sourceType, downloadID: downloadID, archived: archived})
+	f.mu.Unlock()
+	_ = os.RemoveAll(dir)
+}
+
+func (f fakeEngine) released() map[string]release {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]release{}
+	for _, r := range *f.releases {
+		out[r.downloadID] = r
+	}
+	return out
 }
 
 func (f fakeEngine) Download(ctx context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error) {
@@ -33,13 +62,21 @@ func (f fakeEngine) Download(ctx context.Context, req engine.DownloadRequest, cb
 }
 
 type fakeUploader struct {
-	mu   sync.Mutex
-	reqs []uploader.UploadRequest
-	res  *uploader.UploadResult
-	err  error
+	mu       sync.Mutex
+	prepared int
+	reqs     []uploader.UploadRequest
+	res      *uploader.UploadResult
+	err      error
 }
 
-func (f *fakeUploader) Upload(_ context.Context, req uploader.UploadRequest) (*uploader.UploadResult, error) {
+func (f *fakeUploader) Prepare(context.Context, uploader.UploadRequest) (*uploader.PreparedUpload, error) {
+	f.mu.Lock()
+	f.prepared++
+	f.mu.Unlock()
+	return &uploader.PreparedUpload{}, nil
+}
+
+func (f *fakeUploader) Transfer(_ context.Context, req uploader.UploadRequest, _ *uploader.PreparedUpload) (*uploader.UploadResult, error) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
 	f.mu.Unlock()
@@ -61,8 +98,8 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 		},
 	}
 
-	eng := fakeEngine{
-		fn: func(_ context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error) {
+	eng := newFakeEngine(
+		func(_ context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error) {
 			if err := os.MkdirAll(req.Dir, 0o755); err != nil {
 				return nil, err
 			}
@@ -74,7 +111,6 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 			cb.OnMetadata(engine.Metadata{InfoHash: "abc123", TotalBytes: 100, Name: "Fight.Club.1999"})
 			cb.OnProgress(engine.Progress{DownloadedBytes: 100, TotalBytes: 100, DownloadBps: 500})
 			return &engine.DownloadResult{
-				GID:        "gid-1",
 				InfoHash:   "abc123",
 				TotalBytes: 100,
 				Files: []engine.DownloadedFile{
@@ -83,7 +119,7 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 				},
 			}, nil
 		},
-	}
+	)
 
 	r := New(Config{
 		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
@@ -118,6 +154,9 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(baseDir, "task-1")); !os.IsNotExist(err) {
 		t.Fatalf("expected task temp dir to be cleaned up, stat err = %v", err)
 	}
+	if got := eng.released()["task-1"]; got != (release{sourceType: protocol.SourceTypeMagnet, downloadID: "task-1", archived: true}) {
+		t.Fatalf("expected the archived task to be released as archived, got %+v", got)
+	}
 
 	var sawMetadata, sawDownloadProgress, sawUploadProgress bool
 	for _, m := range sender.msgs {
@@ -146,13 +185,13 @@ func TestRunnerHandlesCancelAndAbort(t *testing.T) {
 	sender := &recordingSender{}
 	started := make(chan struct{}, 2)
 
-	eng := fakeEngine{
-		fn: func(ctx context.Context, _ engine.DownloadRequest, _ engine.Callbacks) (*engine.DownloadResult, error) {
+	eng := newFakeEngine(
+		func(ctx context.Context, _ engine.DownloadRequest, _ engine.Callbacks) (*engine.DownloadResult, error) {
 			started <- struct{}{}
 			<-ctx.Done()
 			return nil, ctx.Err()
 		},
-	}
+	)
 
 	r := New(Config{
 		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
@@ -196,5 +235,11 @@ func TestRunnerHandlesCancelAndAbort(t *testing.T) {
 	}
 	if !sawCancel || !sawAbort {
 		t.Fatalf("expected both cancel and abort acknowledgments, got msgs=%+v", sender.msgs)
+	}
+	released := eng.released()
+	for _, id := range []string{"task-cancel", "task-abort"} {
+		if got, ok := released[id]; !ok || got.archived {
+			t.Fatalf("expected %s to be released unarchived, got %+v (released=%v)", id, got, ok)
+		}
 	}
 }

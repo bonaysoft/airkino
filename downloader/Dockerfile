@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=
 
 FROM alpine:3.21
 
-RUN apk add --no-cache aria2 ca-certificates tzdata \
+RUN apk add --no-cache ca-certificates tzdata \
   && addgroup -S airkino \
   && adduser -S -G airkino -h /data airkino \
   && mkdir -p /data/downloads \

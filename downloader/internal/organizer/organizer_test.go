@@ -83,3 +83,32 @@ func TestOrganizeFormatsMusicAndFallback(t *testing.T) {
 		t.Fatalf("unexpected fallback result: %+v", fallback)
 	}
 }
+
+func TestOrganizeKeepsEachEpisodeOfASeasonPackRequestedAsOneEpisode(t *testing.T) {
+	first, second := 0, 1
+	files := []engine.DownloadedFile{
+		{Path: "/data/pack/Show.S01E01.mkv", SizeBytes: 100, FileIndex: &first},
+		{Path: "/data/pack/Show.S01E02.mkv", SizeBytes: 90, FileIndex: &second},
+	}
+	got := Organize(files, &protocol.MediaMeta{Type: "tv", Title: "Show", Year: 2020, Season: 1, Episode: 2}, "")
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if got[0].RelativePath != "TV/Show (2020)/Season 01/Show (2020) - S01E01.mkv" || *got[0].FileIndex != 0 {
+		t.Fatalf("first = %+v", got[0])
+	}
+	if got[1].RelativePath != "TV/Show (2020)/Season 01/Show (2020) - S01E02.mkv" || *got[1].FileIndex != 1 {
+		t.Fatalf("second = %+v", got[1])
+	}
+}
+
+func TestOrganizeGivesFilesOfTheSamePathDistinctNames(t *testing.T) {
+	files := []engine.DownloadedFile{
+		{Path: "/data/m/Film.CD1.mkv", SizeBytes: 100},
+		{Path: "/data/m/Film.CD2.mkv", SizeBytes: 90},
+	}
+	got := Organize(files, &protocol.MediaMeta{Type: "movie", Title: "Film", Year: 2001}, "")
+	if got[0].RelativePath != "Movies/Film (2001)/Film (2001).mkv" || got[1].RelativePath != "Movies/Film (2001)/Film (2001) - pt2.mkv" || got[1].FileName != "Film (2001) - pt2.mkv" {
+		t.Fatalf("got %+v", got)
+	}
+}

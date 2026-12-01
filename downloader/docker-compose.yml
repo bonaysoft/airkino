@@ -8,6 +8,10 @@ services:
       AGENT_TOKEN: ${AGENT_TOKEN:?Set AGENT_TOKEN from Airkino Downloaders -> Airkino Agent}
       DOWNLOAD_DIR: /data/downloads
       UPLOAD_CONCURRENCY: 4
+      # Seeding after archive is off by default. Set either limit to seed;
+      # seeding stops at whichever limit is reached first.
+      AIRKINO_SEED_RATIO: ${AIRKINO_SEED_RATIO:-0}
+      AIRKINO_SEED_TIME: ${AIRKINO_SEED_TIME:-0}
     volumes:
       - airkino-downloader-data:/data/downloads
 

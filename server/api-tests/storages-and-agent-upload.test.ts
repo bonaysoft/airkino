@@ -774,6 +774,155 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
+  it('keeps a season pack running until every episode is archived, each with its file index [spec: downloads/airkino-agent-season-pack-upload]', async () => {
+    const { userId, cookie } = await createAuthedUser('agent-season-pack', 'admin')
+    const mockS3 = installMockS3()
+    const storage = (await (
+      await apiFetch('/api/storages', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({
+          name: 'Pack S3',
+          kind: 's3',
+          endpoint: MOCK_S3_ORIGIN,
+          bucket: 'pack-bucket',
+          region: 'us-east-1',
+          prefix: 'downloads',
+          isDefault: true,
+          credentials: { accessKeyId: 'AKIA_PACK', secretAccessKey: 'SECRET_PACK' },
+        }),
+      })
+    ).json()) as { id: string }
+    const downloader = (await (
+      await apiFetch('/api/downloaders', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({
+          description: 'Pack Agent',
+          kind: 'airkino_agent',
+          credentials: {},
+          options: {},
+          enabled: true,
+        }),
+      })
+    ).json()) as { id: string }
+    const tokenData = (await (
+      await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    ).json()) as { token: string }
+    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
+    })
+    const ws = wsRes.webSocket!
+    ws.accept()
+    const welcomePromise = nextWsMessage(ws)
+    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+    await welcomePromise
+
+    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:tv:95396', {
+      id: 'indexer-pack-1',
+      downloadTarget: null,
+      title: 'Severance S01 1080p',
+      fileName: 'Severance.S01.1080p',
+      indexer: 'mock',
+      size: 24,
+      seeders: 10,
+      leechers: 1,
+      files: 3,
+      protocol: 'torrent',
+      publishDate: '2026-11-30T00:00:00.000Z',
+      downloadUrl: null,
+      magnetUrl: 'magnet:?xt=urn:btih:89abcdef0123456789abcdef0123456789abcdef',
+      infoUrl: null,
+      infoHash: '89abcdef0123456789abcdef0123456789abcdef',
+      categories: ['TV/HD'],
+      categoryIds: [5040],
+      indexerFlags: [],
+      imdbId: null,
+      tmdbId: 95396,
+      tvdbId: null,
+    })
+    const assignPromise = nextWsMessage(ws)
+    const download = (await (
+      await apiFetch('/api/downloads', {
+        method: 'POST',
+        cookie,
+        headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+        body: JSON.stringify({ resourceRef, downloaderId: downloader.id, storageId: storage.id }),
+      })
+    ).json()) as { id: string }
+    const { uploadToken } = JSON.parse(await assignPromise) as { uploadToken: string }
+    const agentHeaders = { Authorization: `Bearer ${uploadToken}` }
+
+    // The agent opens both episodes' sessions before either completes. File 1
+    // of the torrent is a padding or junk file, so the episodes are 0 and 2.
+    const episodes = [
+      { fileName: 'Severance (2022) - S01E01.mkv', fileIdx: 0, body: 'episode-one!' },
+      { fileName: 'Severance (2022) - S01E02.mkv', fileIdx: 2, body: 'episode-two!' },
+    ]
+    type PackSession = {
+      id: string
+      objectKey: string
+      fileIdx: number | null
+      parts: Array<{ partNumber: number; url: string }>
+    }
+    const sessions: PackSession[] = []
+    for (const episode of episodes) {
+      const res = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+        method: 'POST',
+        headers: { ...agentHeaders, 'Idempotency-Key': `pack-${episode.fileIdx}` },
+        body: JSON.stringify({
+          fileName: episode.fileName,
+          contentType: 'video/x-matroska',
+          totalBytes: episode.body.length,
+          partSizeBytes: episode.body.length,
+          fileIdx: episode.fileIdx,
+          fileCount: 2,
+        }),
+      })
+      expect(res.status).toBe(201)
+      const session = (await res.json()) as PackSession
+      expect(session.fileIdx).toBe(episode.fileIdx)
+      sessions.push(session)
+    }
+
+    const statusOf = async () =>
+      (await (await apiFetch(`/api/downloads/${download.id}`, { cookie })).json()) as {
+        status: string
+        progress: { storageUploadedBytes: number; totalBytes: number | null }
+        result: { objectId: string; name: string } | null
+      }
+    for (const [i, episode] of episodes.entries()) {
+      const session = sessions[i]!
+      const put = await fetch(session.parts[0]!.url, { method: 'PUT', body: episode.body })
+      expect(put.status).toBe(200)
+      const complete = await apiFetch(`/api/downloads/${download.id}/uploads/${session.id}/completion`, {
+        method: 'PUT',
+        headers: agentHeaders,
+        body: JSON.stringify({ parts: [{ partNumber: 1, etag: put.headers.get('ETag')! }] }),
+      })
+      expect(complete.status).toBe(201)
+      expect(await complete.json()).toMatchObject({ status: 'completed', fileIdx: episode.fileIdx })
+      if (i === 0) expect((await statusOf()).status).not.toBe('completed')
+    }
+
+    expect(await statusOf()).toMatchObject({
+      status: 'completed',
+      progress: { storageUploadedBytes: 24, totalBytes: 24 },
+      result: { objectId: sessions[0]!.objectKey, name: episodes[0]!.fileName },
+    })
+    for (const [i, episode] of episodes.entries()) {
+      // The mock stores objects under their percent-encoded path.
+      const stored = [...mockS3.storedObjects].find(([key]) => decodeURIComponent(key) === sessions[i]!.objectKey)
+      expect(new TextDecoder().decode(stored?.[1])).toBe(episode.body)
+      const row = await env.DB.prepare('SELECT file_idx, file_count FROM download_uploads WHERE id = ?')
+        .bind(sessions[i]!.id)
+        .first<{ file_idx: number; file_count: number }>()
+      expect(row).toEqual({ file_idx: episode.fileIdx, file_count: 2 })
+    }
+
+    ws.close(1000, 'done')
+  })
+
   it('[spec: storages/zpan-direct-upload] configures ZPan storage, probes health, and completes multipart + instant direct uploads without exposing API key', async () => {
     const { userId, cookie } = await createAuthedUser('zpan-direct', 'admin')
     const mockZpanOrigin = 'https://zpan.mock.test'

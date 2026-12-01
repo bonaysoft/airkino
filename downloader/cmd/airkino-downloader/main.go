@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -44,39 +46,25 @@ func main() {
 	partSizeBytes := envInt64OrDefault("PART_SIZE_BYTES", 8*1024*1024)
 	progressInterval := envDurationOrDefault("PROGRESS_INTERVAL", 2*time.Second)
 	pingInterval := envDurationOrDefault("PING_INTERVAL", 25*time.Second)
+	seed, err := parseSeedPolicy(os.Args[1:], os.Getenv)
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	aria2RPCURL := strings.TrimSpace(os.Getenv("ARIA2_RPC_URL"))
-	aria2RPCSecret := strings.TrimSpace(os.Getenv("ARIA2_RPC_SECRET"))
-
-	var localAria2 *engine.LocalAria2
-	if aria2RPCURL == "" {
-		localAria2, err = engine.StartLocalAria2(ctx, engine.LocalAria2Config{
-			Binary:      envOrDefault("ARIA2C_BIN", "aria2c"),
-			DownloadDir: downloadDir,
-			RPCSecret:   aria2RPCSecret,
-			Logger:      logger,
-		})
-		if err != nil {
-			logger.Error("failed to start embedded aria2c", "error", err)
-			os.Exit(1)
-		}
-		defer localAria2.Close()
-		aria2RPCURL = localAria2.RPCURL
-		aria2RPCSecret = localAria2.RPCSecret
-	}
-
-	eng, err := engine.New(engine.Config{
-		RPCURL:           aria2RPCURL,
-		RPCSecret:        aria2RPCSecret,
-		ProgressInterval: progressInterval,
-	})
+	router, err := newEngines(downloadDir, seed, progressInterval, logger)
 	if err != nil {
-		logger.Error("failed to initialize aria2 engine", "error", err)
+		logger.Error("failed to start download engines", "error", err)
 		os.Exit(1)
 	}
+	defer func() {
+		if err := router.Close(); err != nil {
+			logger.Warn("download engines stopped with error", "error", err)
+		}
+	}()
 
 	up := uploader.New(uploader.Config{
 		Concurrency:      uploadConcurrency,
@@ -89,7 +77,7 @@ func main() {
 		DownloadDir:   downloadDir,
 		PartSizeBytes: partSizeBytes,
 		Logger:        logger,
-	}, eng, up)
+	}, router, up)
 
 	client, err := wsclient.New(wsclient.Config{
 		SessionURL:   sessionURL,
@@ -108,6 +96,8 @@ func main() {
 		"version", version,
 		"sessionUrl", sessionURL,
 		"downloadDir", downloadDir,
+		"seedRatio", seed.Ratio,
+		"seedTime", seed.Time,
 	)
 
 	if err := client.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
@@ -117,6 +107,53 @@ func main() {
 
 	taskRunner.Wait()
 	logger.Info("airkino-downloader stopped cleanly")
+}
+
+func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, logger *slog.Logger) (*engine.Router, error) {
+	torrentEngine, err := engine.NewTorrent(engine.TorrentConfig{
+		DownloadDir:      downloadDir,
+		Seed:             seed,
+		ProgressInterval: progressInterval,
+		Logger:           logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &engine.Router{
+		HTTP:    engine.NewHTTP(engine.HTTPConfig{ProgressInterval: progressInterval}),
+		Torrent: torrentEngine,
+	}, nil
+}
+
+// parseSeedPolicy reads how long torrents seed after they were archived from
+// the -seed-ratio and -seed-time flags, which default to AIRKINO_SEED_RATIO
+// and AIRKINO_SEED_TIME. Neither set means no seeding.
+func parseSeedPolicy(args []string, getenv func(string) string) (engine.SeedPolicy, error) {
+	var policy engine.SeedPolicy
+	if raw := strings.TrimSpace(getenv("AIRKINO_SEED_RATIO")); raw != "" {
+		ratio, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			return policy, fmt.Errorf("AIRKINO_SEED_RATIO: %w", err)
+		}
+		policy.Ratio = ratio
+	}
+	if raw := strings.TrimSpace(getenv("AIRKINO_SEED_TIME")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			return policy, fmt.Errorf("AIRKINO_SEED_TIME: %w", err)
+		}
+		policy.Time = d
+	}
+	flags := flag.NewFlagSet("airkino-downloader", flag.ContinueOnError)
+	flags.Float64Var(&policy.Ratio, "seed-ratio", policy.Ratio, "stop seeding an archived torrent once it uploaded this many times its size (0: no ratio limit) [AIRKINO_SEED_RATIO]")
+	flags.DurationVar(&policy.Time, "seed-time", policy.Time, "stop seeding an archived torrent after this long, e.g. 30m or 24h (0: no time limit) [AIRKINO_SEED_TIME]")
+	if err := flags.Parse(args); err != nil {
+		return policy, err
+	}
+	if policy.Ratio < 0 || policy.Time < 0 {
+		return policy, errors.New("seed ratio and seed time must not be negative")
+	}
+	return policy, nil
 }
 
 func envOrDefault(key, fallback string) string {

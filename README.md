@@ -21,7 +21,7 @@ Airkino is a self-hosted web app that unifies media **discovery**, **release sea
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Media bytes never transit Workers.
 
 - **Opt-in torrent search**: no indexer is enabled on a new instance; an administrator can turn on the built-in Knaben adapter (with a custom base URL) and degrade gracefully on upstream failures, or add Prowlarr for private or custom trackers.
-- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go + embedded `aria2c` worker over outbound WebSocket with zero inbound ports, organizes media into Emby/Plex-compatible names, and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants.
+- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports, organizes media into Emby/Plex-compatible names, and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants.
 - **Private and admin-managed**: identity comes exclusively from your external OIDC provider (no local passwords or self-registration), storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
 
 ## Screenshots
@@ -117,7 +117,7 @@ OIDC client setup, environment rules, and upgrade procedures are documented in [
 | Identity | External OIDC (Authorization Code + PKCE S256), opaque local sessions, RFC 9728 + DPoP Resource Server |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
-| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go + `aria2c`) · S3 / ZPan / Google Drive / OneDrive direct uploads |
+| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
 Architecture decisions and cross-repository contracts live in `docs/adr/`:

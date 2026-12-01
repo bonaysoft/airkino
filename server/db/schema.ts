@@ -601,6 +601,10 @@ export const downloadUploads = sqliteTable(
     objectKey: text('object_key').notNull(),
     fileName: text('file_name').notNull(),
     contentType: text('content_type'),
+    // The file's position in its torrent's info dictionary, when it comes from a torrent.
+    fileIdx: integer('file_idx'),
+    // How many files the download archives, as the agent declared; null means one.
+    fileCount: integer('file_count'),
     totalBytes: integer('total_bytes').notNull(),
     partSizeBytes: integer('part_size_bytes').notNull(),
     partCount: integer('part_count').notNull(),

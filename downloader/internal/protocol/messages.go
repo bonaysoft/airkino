@@ -151,6 +151,10 @@ type CreateUploadRequest struct {
 	ContentType   string `json:"contentType,omitempty"`
 	TotalBytes    int64  `json:"totalBytes"`
 	PartSizeBytes int64  `json:"partSizeBytes,omitempty"`
+	// FileIdx is the file's position in its torrent's info dictionary.
+	FileIdx *int `json:"fileIdx,omitempty"`
+	// FileCount is how many files the download archives (omitted: one).
+	FileCount int `json:"fileCount,omitempty"`
 }
 
 // UploadPartGrant represents a presigned upload grant for a single part or Content-Range chunk.

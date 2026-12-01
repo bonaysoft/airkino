@@ -27,6 +27,10 @@ export interface CreateDownloadUploadInput {
   contentType?: string | null
   totalBytes: number
   partSizeBytes?: number
+  /** The file's position in its torrent's info dictionary, when it comes from a torrent. */
+  fileIdx?: number | null
+  /** How many files the download archives; the download completes once that many uploads are complete. */
+  fileCount?: number
 }
 
 export function downloadUploadEtag(record: Pick<DownloadUploadRecord, 'id' | 'updatedAt'>): string {
@@ -61,6 +65,8 @@ export async function createDownloadUpload(
           contentType: input.contentType?.trim() || null,
           totalBytes: input.totalBytes,
           partSizeBytes: normalizedPartSize,
+          fileIdx: input.fileIdx ?? null,
+          fileCount: input.fileCount ?? null,
         }),
       )
     : null
@@ -110,6 +116,8 @@ export async function createDownloadUpload(
     objectKey,
     fileName: sanitizedFileName,
     contentType: input.contentType?.trim() || null,
+    fileIdx: input.fileIdx ?? null,
+    fileCount: input.fileCount ?? null,
     totalBytes: input.totalBytes,
     partSizeBytes: effectivePartSize,
     partCount,
@@ -137,20 +145,7 @@ export async function createDownloadUpload(
   }
 
   if (isInstant) {
-    const completed = await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
-      status: 'completed',
-      stage: 'uploading',
-      downloadedBytes: Math.max(download.downloadedBytes, input.totalBytes),
-      storageUploadedBytes: input.totalBytes,
-      totalBytes: input.totalBytes,
-      downloadBps: 0,
-      storageUploadBps: 0,
-      resultObjectId: objectKey,
-      resultName: sanitizedFileName,
-      resultTargetFolder: storage.bucket,
-      completedAt: new Date(now).toISOString(),
-    })
-    await settleRequestForDownload(deps, completed)
+    await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
     await indexCompletedUpload(deps, archivedFile(download, record))
     return { session: toSession(record, []), replayed: false }
   }
@@ -235,23 +230,48 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  const completed = await deps.downloadsRepo.update(claims.userId, download.id, download.updatedAt, {
-    status: 'completed',
-    stage: 'uploading',
-    downloadedBytes: Math.max(download.downloadedBytes, upload.totalBytes),
-    storageUploadedBytes: upload.totalBytes,
-    totalBytes: upload.totalBytes,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: upload.objectKey,
-    resultName: upload.fileName,
-    resultTargetFolder: storage.bucket,
-    completedAt: new Date(now).toISOString(),
-  })
-  await settleRequestForDownload(deps, completed)
+  await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
   await indexCompletedUpload(deps, archivedFile(download, updatedUpload))
 
   return { session: toSession(updatedUpload), created: true }
+}
+
+/**
+ * Completes the download once every file it archives is uploaded: as many
+ * uploads as the largest fileCount its uploads declared (one when none did).
+ * The download's result is its first archived file; its sizes cover them all.
+ */
+async function completeDownloadIfArchived(
+  deps: Deps,
+  userId: string,
+  download: DownloadRecord,
+  bucket: string,
+  now: number,
+): Promise<void> {
+  const uploads = await requireDownloadUploadsRepo(deps).listByDownload(download.id)
+  const live = uploads.filter((upload) => upload.status !== 'canceled')
+  const archived = live
+    .filter((upload) => upload.status === 'completed')
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+  const expected = Math.max(1, ...live.map((upload) => upload.fileCount ?? 1))
+  const [primary] = archived
+  if (!primary || archived.length < expected) return
+
+  const archivedBytes = archived.reduce((sum, upload) => sum + upload.totalBytes, 0)
+  const completed = await deps.downloadsRepo.update(userId, download.id, download.updatedAt, {
+    status: 'completed',
+    stage: 'uploading',
+    downloadedBytes: Math.max(download.downloadedBytes, archivedBytes),
+    storageUploadedBytes: archivedBytes,
+    totalBytes: archivedBytes,
+    downloadBps: 0,
+    storageUploadBps: 0,
+    resultObjectId: primary.objectKey,
+    resultName: primary.fileName,
+    resultTargetFolder: bucket,
+    completedAt: new Date(now).toISOString(),
+  })
+  await settleRequestForDownload(deps, completed)
 }
 
 export async function cancelDownloadUpload(
@@ -388,6 +408,7 @@ function toSession(record: DownloadUploadRecord, parts?: DownloadUploadPartGrant
     objectKey: record.objectKey,
     fileName: record.fileName,
     contentType: record.contentType,
+    fileIdx: record.fileIdx,
     totalBytes: record.totalBytes,
     partSizeBytes: record.partSizeBytes,
     partCount: record.partCount,

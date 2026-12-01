@@ -32,6 +32,13 @@ Feature: Download monitoring
     Then the agent receives a task assignment with a task-scoped upload token
     And after creating an upload session, uploading parts directly to S3, renewing part grants, and completing the upload, the download finishes with the assembled object stored
 
+  @downloads/airkino-agent-season-pack-upload @api
+  Scenario: An airkino_agent archives every episode of a season pack
+    Given a connected airkino_agent downloader and an enabled S3 storage
+    When the agent opens one upload per episode of a two-episode season pack, each with its file index in the torrent and the pack's file count
+    Then the download stays running until both uploads complete
+    And then it is completed, with both episodes stored and each upload carrying its file index
+
   @downloads/submit-with-shared-downloader @api
   Scenario: A regular user downloads without configuring anything
     Given an administrator has configured an enabled downloader and a default storage

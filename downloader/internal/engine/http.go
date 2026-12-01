@@ -1,0 +1,251 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Ported from zpan's httpdl downloader (cmd/pkg/downloaders/httpdl).
+
+const defaultHTTPFileName = "download"
+
+// HTTPConfig configures the HTTP engine.
+type HTTPConfig struct {
+	Client           *http.Client
+	ProgressInterval time.Duration
+	NowFn            func() time.Time
+}
+
+// HTTPEngine downloads a direct link into the task directory. A file left by
+// an earlier attempt is resumed with a Range request where the server allows.
+type HTTPEngine struct {
+	client           *http.Client
+	progressInterval time.Duration
+	nowFn            func() time.Time
+}
+
+// NewHTTP creates the HTTP engine.
+func NewHTTP(cfg HTTPConfig) *HTTPEngine {
+	client := cfg.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	interval := cfg.ProgressInterval
+	if interval <= 0 {
+		interval = defaultProgressInterval
+	}
+	nowFn := cfg.NowFn
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	return &HTTPEngine{client: client, progressInterval: interval, nowFn: nowFn}
+}
+
+// Download fetches req.URI into req.Dir.
+func (h *HTTPEngine) Download(ctx context.Context, req DownloadRequest, cb Callbacks) (*DownloadResult, error) {
+	source, err := httpURL(req.URI)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.Dir) == "" {
+		return nil, errors.New("download Dir is required")
+	}
+	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
+		return nil, fmt.Errorf("create task dir: %w", err)
+	}
+
+	existing, existingName := existingDownload(req.Dir)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, source.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if existing > 0 {
+		httpReq.Header.Set("Range", "bytes="+strconv.FormatInt(existing, 10)+"-")
+	}
+	resp, err := h.client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && existing > 0 {
+		return h.finish(filepath.Join(req.Dir, existingName), existing, cb)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("http source returned %s", resp.Status)
+	}
+
+	appendExisting := existing > 0 && resp.StatusCode == http.StatusPartialContent
+	name := existingName
+	if !appendExisting {
+		existing = 0
+		name = fileNameFor(resp, source)
+		// A resumable file of another name, or one the server would not resume,
+		// is replaced.
+		if err := clearDir(req.Dir); err != nil {
+			return nil, err
+		}
+	}
+	target := filepath.Join(req.Dir, name)
+	file, err := openOutputFile(target, appendExisting)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	var total int64
+	if resp.ContentLength > 0 {
+		total = resp.ContentLength + existing
+	}
+	if cb.OnMetadata != nil {
+		cb.OnMetadata(Metadata{TotalBytes: total, Name: name})
+	}
+
+	counter := &httpProgress{
+		cb:         cb,
+		total:      total,
+		downloaded: existing,
+		lastBytes:  existing,
+		lastAt:     h.nowFn(),
+		now:        h.nowFn,
+		throttle:   throttle{interval: h.progressInterval, now: h.nowFn},
+	}
+	if _, err := io.Copy(file, io.TeeReader(resp.Body, counter)); err != nil {
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	return h.finish(target, counter.downloaded, cb)
+}
+
+func (h *HTTPEngine) finish(target string, downloaded int64, cb Callbacks) (*DownloadResult, error) {
+	info, err := os.Stat(target)
+	if err != nil {
+		return nil, err
+	}
+	if cb.OnProgress != nil {
+		cb.OnProgress(Progress{DownloadedBytes: max(downloaded, info.Size()), TotalBytes: info.Size()})
+	}
+	return &DownloadResult{
+		TotalBytes: info.Size(),
+		Files:      []DownloadedFile{{Path: target, SizeBytes: info.Size()}},
+	}, nil
+}
+
+// Release removes the task directory.
+func (h *HTTPEngine) Release(_ string, dir string, _ bool) {
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// Close implements Engine; the HTTP engine holds nothing between tasks.
+func (h *HTTPEngine) Close() error { return nil }
+
+type httpProgress struct {
+	cb         Callbacks
+	total      int64
+	downloaded int64
+	lastBytes  int64
+	lastAt     time.Time
+	now        func() time.Time
+	throttle   throttle
+}
+
+func (w *httpProgress) Write(data []byte) (int, error) {
+	w.downloaded += int64(len(data))
+	if w.cb.OnProgress == nil || !w.throttle.due() {
+		return len(data), nil
+	}
+	now := w.now()
+	var bps int64
+	if elapsed := now.Sub(w.lastAt).Seconds(); elapsed > 0 {
+		bps = int64(float64(w.downloaded-w.lastBytes) / elapsed)
+	}
+	w.lastBytes, w.lastAt = w.downloaded, now
+	w.cb.OnProgress(Progress{DownloadedBytes: w.downloaded, TotalBytes: w.total, DownloadBps: bps})
+	return len(data), nil
+}
+
+func httpURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, err
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return nil, fmt.Errorf("unsupported http source url: %s", raw)
+	}
+	return parsed, nil
+}
+
+// fileNameFor names the download after the response's Content-Disposition,
+// else the last segment of the URL path.
+func fileNameFor(resp *http.Response, source *url.URL) string {
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil {
+		if name := safeFileName(params["filename"]); name != "" {
+			return name
+		}
+	}
+	final := source
+	if resp.Request != nil && resp.Request.URL != nil {
+		final = resp.Request.URL
+	}
+	if name := safeFileName(path.Base(final.Path)); name != "" {
+		return name
+	}
+	return defaultHTTPFileName
+}
+
+func safeFileName(name string) string {
+	name = strings.TrimSpace(filepath.Base(strings.ReplaceAll(name, "\\", "/")))
+	if name == "" || name == "." || name == ".." || name == "/" || strings.ContainsRune(name, 0) {
+		return ""
+	}
+	return name
+}
+
+// existingDownload is the size and name of the file an earlier attempt left
+// in the task directory, if it left exactly one.
+func existingDownload(dir string) (int64, string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || !entries[0].Type().IsRegular() {
+		return 0, ""
+	}
+	info, err := entries[0].Info()
+	if err != nil {
+		return 0, ""
+	}
+	return info.Size(), entries[0].Name()
+}
+
+func clearDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func openOutputFile(target string, appendExisting bool) (*os.File, error) {
+	if appendExisting {
+		return os.OpenFile(target, os.O_WRONLY|os.O_APPEND, 0o644)
+	}
+	return os.Create(target)
+}
