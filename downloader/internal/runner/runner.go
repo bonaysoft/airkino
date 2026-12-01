@@ -253,7 +253,7 @@ func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, upload
 			"downloadId", assign.DownloadID,
 			"relativePath", f.RelativePath,
 			"sizeBytes", f.SizeBytes,
-			"fileIdx", f.FileIndex,
+			"fileIdx", fileIdxAttr(f.FileIndex),
 		)
 		base := doneBytes
 		reqs[i].OnProgress = func(uploadedBytes, _, uploadBps int64) {
@@ -327,4 +327,12 @@ func (r *Runner) emit(ctx context.Context, msg any) {
 	if err := sender.SendJSON(ctx, msg); err != nil {
 		r.logger.Warn("failed to send hub event", "error", err)
 	}
+}
+
+// fileIdxAttr logs a file index, or "none" for a file not from a torrent.
+func fileIdxAttr(index *int) any {
+	if index == nil {
+		return "none"
+	}
+	return *index
 }
