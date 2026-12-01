@@ -14,10 +14,9 @@ import type {
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import { saveLibraryState, setWatchedState } from './library'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import {
-  type ActiveMediaSource,
   type ConnectorRecord,
   type ConnectorSyncJobRecord,
   type ImportedLibraryEntry,
@@ -25,6 +24,7 @@ import {
   type MusicConnectorModule,
   type MusicConnectorSession,
   type MusicReleaseMetadata,
+  type SourceTarget,
   StaleWriteError,
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -366,7 +366,7 @@ export class ConnectorSyncIdempotencyConflictError extends Error {}
 export class ConnectorSyncQueueError extends Error {}
 
 async function syncDoubanConnector(deps: Deps, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
-  const tmdb = await getActiveTmdbSource(deps)
+  const tmdb = await resolveSourceTarget(deps, 'tmdb')
   const entries = await deps.libraryImporters.douban.fetchEntries(connector.externalAccountId)
   return importLibraryEntries(deps, connector.userId, entries, tmdb)
 }
@@ -549,7 +549,7 @@ async function importLibraryEntries(
   deps: Deps,
   userId: string,
   entries: ImportedLibraryEntry[],
-  tmdb: ActiveMediaSource,
+  tmdb: SourceTarget,
 ): Promise<LibraryImportSyncResult> {
   const result: LibraryImportSyncResult = {
     capability: 'library.import',
@@ -580,7 +580,7 @@ async function importLibraryEntries(
 async function matchImportedEntry(
   deps: Deps,
   entry: ImportedLibraryEntry,
-  tmdb: ActiveMediaSource,
+  tmdb: SourceTarget,
 ): Promise<MediaSearchItem | null> {
   for (const query of [entry.title, ...entry.aliases].filter(Boolean)) {
     const match = chooseBestMatch(entry, query, await deps.mediaProvider.search(tmdb, query))

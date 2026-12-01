@@ -1,6 +1,6 @@
 import { Scalar } from '@scalar/hono-api-reference'
 import { readOpenApiConfig } from '@server/config'
-import { getActiveTmdbSource } from '@server/usecases/media-sources'
+import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogPage } from './catalog-representations'
@@ -32,7 +32,7 @@ export function registerResourceApiRoutes(routes: Hono<AppEnv>) {
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     const input = parsed.data
     const kind = input.types === 'movie' ? 'movie' : input.types === 'series' ? 'tv' : undefined
-    const source = await getActiveTmdbSource(c.get('deps'), input.language)
+    const source = await resolveSourceTarget(c.get('deps'), 'tmdb', input.language)
     const result = await c.get('deps').mediaProvider.searchPage(source, { query: input.q, page: input.page, kind })
     return c.json(catalogPage(c, result, input.pageSize, kind !== undefined))
   })

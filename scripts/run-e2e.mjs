@@ -23,7 +23,8 @@ const e2eVars = {
   CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
   MUSIC_AUTO_TAGGING_ENABLED: 'true',
   DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
-  AIRKINO_CLOUD_TMDB_BASE_URL: `http://outside.localtest.me:${outsidePort}/tmdb`,
+  // The specs serve the cloud metadata mirror (/v1/providers, /v1/tmdb/...) on the outside port.
+  AIRKINO_CLOUD_METADATA_URL: `http://outside.localtest.me:${outsidePort}`,
 }
 
 try {

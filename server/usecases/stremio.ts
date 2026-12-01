@@ -36,7 +36,7 @@ import {
 } from './download-streams'
 import { hashSecret } from './identity'
 import { searchIndexers } from './indexers'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 import type { DownloadRecord, DownloadStatus } from './ports'
 
 /** How many releases a title offers to stream while downloading. */
@@ -182,7 +182,7 @@ async function liveStreams(
   title: StremioTitleId,
   links: StreamLinks,
 ): Promise<StremioStream[]> {
-  const source = await getActiveTmdbSource(deps)
+  const source = await resolveSourceTarget(deps, 'tmdb')
   const found = await deps.mediaProvider.findByImdbId(source, title.imdbId)
   if (!found || found.kind !== (title.type === 'movie' ? 'movie' : 'tv')) return []
   const releases = await searchIndexers(deps, {

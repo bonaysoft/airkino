@@ -40,7 +40,6 @@ import type {
   MediaSeasonDetails,
   MediaSourceInput,
   MediaSourceKind,
-  MediaSourceMode,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicAvailabilityReason,
@@ -770,50 +769,61 @@ export interface MusicDownloadKeysRepo {
   revoke(id: string, revokedAt: string): Promise<void>
 }
 
-/** Resolved credentials/locale of the enabled media metadata source. */
-export interface ActiveMediaSource {
-  mode?: MediaSourceMode
-  baseUrl?: string
-  apiKey?: string
+/** A metadata provider whose API Airkino reads: directly, or through the Airkino cloud mirror. */
+export type MetadataProviderId = 'tmdb' | 'musicbrainz' | 'coverartarchive'
+
+/**
+ * Where to send one provider's API requests. The base URL is either the provider's own API
+ * or the cloud mirror of it; adapters read both the same way and never know which one it is.
+ */
+export interface SourceTarget {
+  baseUrl: string
+  /** The provider's own credentials, present only when the admin brought them. */
+  auth?: { apiKey: string }
   language: string
 }
 
-export interface MediaSourceProbeTarget {
-  mode: MediaSourceMode
-  baseUrl: string
-  apiKey?: string
+/** Where the Airkino cloud metadata mirror is, when this instance uses one. */
+export interface MetadataCloud {
+  /** The base URL the cloud mirrors this provider's API at, or undefined when it does not. */
+  baseUrl(provider: MetadataProviderId): string | undefined
+  /** The providers the cloud says it mirrors; empty when it cannot be reached. */
+  providers(): Promise<MetadataProviderId[]>
+}
+
+/** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
+export interface MusicSourceTargets {
+  musicbrainz: SourceTarget
+  coverArt: SourceTarget
 }
 
 export interface MediaProvider {
-  search(source: ActiveMediaSource, query: string): Promise<MediaSearchItem[]>
-  searchPage(
-    source: ActiveMediaSource,
-    input: { query: string; page: number; kind?: MediaKind },
-  ): Promise<MediaDiscoverPage>
+  search(source: SourceTarget, query: string): Promise<MediaSearchItem[]>
+  searchPage(source: SourceTarget, input: { query: string; page: number; kind?: MediaKind }): Promise<MediaDiscoverPage>
   chartPage(
-    source: ActiveMediaSource,
+    source: SourceTarget,
     input: { chart: 'trending' | 'popular'; kind?: MediaKind; period?: 'day' | 'week'; page: number },
   ): Promise<MediaChartPage>
-  trending(source: ActiveMediaSource): Promise<MediaSearchItem[]>
-  popular(source: ActiveMediaSource, kind: MediaKind): Promise<MediaSearchItem[]>
-  discover(source: ActiveMediaSource, input: Omit<MediaDiscoverInput, 'language'>): Promise<MediaDiscoverPage>
-  genres(source: ActiveMediaSource, kind: MediaKind): Promise<MediaGenre[]>
-  summary(source: ActiveMediaSource, kind: MediaKind, id: number): Promise<MediaSearchItem>
-  details(source: ActiveMediaSource, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
-  season(source: ActiveMediaSource, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
-  personCredits(source: ActiveMediaSource, id: number): Promise<MediaPersonCredits>
+  trending(source: SourceTarget): Promise<MediaSearchItem[]>
+  popular(source: SourceTarget, kind: MediaKind): Promise<MediaSearchItem[]>
+  discover(source: SourceTarget, input: Omit<MediaDiscoverInput, 'language'>): Promise<MediaDiscoverPage>
+  genres(source: SourceTarget, kind: MediaKind): Promise<MediaGenre[]>
+  summary(source: SourceTarget, kind: MediaKind, id: number): Promise<MediaSearchItem>
+  details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
+  season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
+  personCredits(source: SourceTarget, id: number): Promise<MediaPersonCredits>
   watchClickouts(kind: MediaKind, id: number, watchRegion: string): Promise<Record<string, string>>
   /**
    * A title's dated releases (films) or episodes (series). For a series only the
    * seasons that can overlap `range` are read; events are not filtered by it.
    */
-  schedule(source: ActiveMediaSource, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
+  schedule(source: SourceTarget, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
   /** The title's IMDb id, or null when TMDB knows none. */
-  imdbId(source: ActiveMediaSource, kind: MediaKind, id: number): Promise<string | null>
+  imdbId(source: SourceTarget, kind: MediaKind, id: number): Promise<string | null>
   /** The film or series TMDB knows by this IMDb id, or null when it knows none. */
-  findByImdbId(source: ActiveMediaSource, imdbId: string): Promise<ImdbTitle | null>
+  findByImdbId(source: SourceTarget, imdbId: string): Promise<ImdbTitle | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
-  probe(target: MediaSourceProbeTarget): Promise<void>
+  probe(target: SourceTarget): Promise<void>
 }
 
 export class BookProviderError extends Error {
@@ -856,11 +866,18 @@ export interface MusicSearchInput {
 }
 
 export interface MusicProvider {
-  search(input: MusicSearchInput): Promise<ResourcePage<MusicAlbumSearchItem>>
-  discover(input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
-  details(mediaKey: string): Promise<MusicAlbumDetails>
-  editions(mediaKey: string, page: number, pageSize: number): Promise<ResourcePage<MusicReleaseSummary>>
-  recording(mediaKey: string): Promise<MusicRecordingDetails>
+  search(source: MusicSourceTargets, input: MusicSearchInput): Promise<ResourcePage<MusicAlbumSearchItem>>
+  discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
+  details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
+  editions(
+    source: MusicSourceTargets,
+    mediaKey: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ResourcePage<MusicReleaseSummary>>
+  recording(source: MusicSourceTargets, mediaKey: string): Promise<MusicRecordingDetails>
+  /** Throws when MusicBrainz is unreachable through this target. */
+  probe(target: SourceTarget): Promise<void>
 }
 
 export interface ImportedLibraryEntry {
@@ -1431,10 +1448,10 @@ export type MediaServerTitle =
 /** The built-in Jellyfin server's libraries. */
 export interface MediaServerCatalog {
   /** Adds a file whose title is known, with its metadata from TMDB. */
-  addKnownFile(source: ActiveMediaSource, title: MediaServerTitle, file: MediaServerFile): Promise<void>
+  addKnownFile(source: SourceTarget, title: MediaServerTitle, file: MediaServerFile): Promise<void>
   /** Identifies a file by its path, searching TMDB, and adds it. */
   addScannedFile(
-    source: ActiveMediaSource,
+    source: SourceTarget,
     collectionType: StorageScanCollectionType,
     file: MediaServerFile,
   ): Promise<'added' | 'updated' | 'ignored'>

@@ -84,7 +84,7 @@ async function depsWith(
     storagesRepo: { getEnabled: async (id: string) => (id === storage.id ? storage : null) },
     storageGateways: { s3: { listFiles } },
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://tmdb-proxy.example.test/3',
+    metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
     mediaServerCatalog: { addScannedFile },
     storageScansRepo: scans.repo,
     storageScanQueue: { enqueue },
@@ -153,13 +153,17 @@ describe('storage scans', () => {
       lastError: 'Movies/Bad.mkv: no match',
     })
     expect(scans.rows.get(scan.id)?.finishedAt).not.toBeNull()
-    expect(addScannedFile).toHaveBeenCalledWith(expect.objectContaining({ mode: 'managed' }), 'tvshows', {
-      storageId: 'storage-1',
-      key: 'Movies/A.mkv',
-      path: 'Movies/A.mkv',
-      name: 'A.mkv',
-      sizeBytes: 10,
-    })
+    expect(addScannedFile).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl: 'https://tmdb-proxy.example.test/3' }),
+      'tvshows',
+      {
+        storageId: 'storage-1',
+        key: 'Movies/A.mkv',
+        path: 'Movies/A.mkv',
+        name: 'A.mkv',
+        sizeBytes: 10,
+      },
+    )
     expect(await processStorageScan(deps, SECRET, scan.id, now)).toBe(false)
   })
 

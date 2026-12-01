@@ -1,7 +1,7 @@
 import type { MusicCollectionDetails, MusicFavoriteTrackInput } from '@shared/types'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { removeFavoriteSong, setFavoriteSong } from './music-library'
+import { removeFavoriteSong, saveMusicAlbum, setFavoriteSong } from './music-library'
 import type { MusicCollectionRecord, MusicTrackInput } from './ports'
 
 const track: MusicFavoriteTrackInput = {
@@ -118,5 +118,28 @@ describe('Favorite Songs', () => {
     await removeFavoriteSong(fixture.deps, 'user-1', track.mediaKey)
     await removeFavoriteSong(fixture.deps, 'user-1', track.mediaKey)
     expect(fixture.getTracks()).toEqual([])
+  })
+})
+
+describe('saving a music album', () => {
+  it('reads the album through the resolved MusicBrainz and Cover Art Archive targets', async () => {
+    const details = vi.fn(async () => {
+      throw new Error('stop after the read')
+    })
+    const deps = {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      musicProvider: { details },
+    } as never as Deps
+
+    await expect(saveMusicAlbum(deps, 'user-1', 'musicbrainz:release-group:album')).rejects.toThrow(
+      'stop after the read',
+    )
+    expect(details).toHaveBeenCalledWith(
+      {
+        musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
+        coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+      },
+      'musicbrainz:release-group:album',
+    )
   })
 })

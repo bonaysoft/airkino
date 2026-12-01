@@ -4,6 +4,7 @@ import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
+import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -46,7 +47,7 @@ import { type TraceContext, traceCarrier } from './observability/trace'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
-import { getActiveTmdbSource } from './usecases/media-sources'
+import { resolveSourceTarget } from './usecases/media-sources'
 import { ResourceUnavailableError } from './usecases/resource-errors'
 import type { StorageScanMessage } from './usecases/storage-scans'
 
@@ -122,7 +123,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
-    tmdbManagedBaseUrl: config.tmdbManagedBaseUrl,
+    metadataCloud: createMetadataCloud(config.metadataCloud ?? {}),
     downloaderGateways,
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
@@ -158,8 +159,8 @@ export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
 // skips person details and TMDB-based plugins.
 async function jellyfinTmdbClient(deps: ReturnType<typeof createDeps>, cache: MemoryCache): Promise<TmdbClient> {
   try {
-    const source = await getActiveTmdbSource(deps)
-    return new TmdbClient({ apiKey: source.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+    const source = await resolveSourceTarget(deps, 'tmdb')
+    return new TmdbClient({ apiKey: source.auth?.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
   } catch (error) {
     if (error instanceof ResourceUnavailableError) return new TmdbClient({ cache })
     throw error

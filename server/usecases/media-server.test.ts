@@ -73,7 +73,7 @@ async function depsWith(input: { gateway?: Partial<StorageGateway>; uncatalogued
     storagesRepo: { getEnabled: async (id: string) => (id === storage.id ? storage : null) },
     storageGateways: { s3: gateway },
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://tmdb-proxy.example.test/3',
+    metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
     mediaServerCatalog: catalog,
   } as unknown as Deps
   return { deps, catalog, gateway }
@@ -101,7 +101,7 @@ describe('Jellyfin catalog of archived files', () => {
       'library/dl-1/Fight Club.mkv',
     )
     expect(catalog.addKnownFile).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: 'managed' }),
+      expect.objectContaining({ baseUrl: 'https://tmdb-proxy.example.test/3' }),
       { kind: 'movie', tmdbId: 550 },
       {
         storageId: 'storage-1',

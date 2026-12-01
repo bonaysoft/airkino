@@ -1,5 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { ActiveMediaSource, ImdbTitle, MediaProvider } from '@server/usecases/ports'
+import type { ImdbTitle, MediaProvider, SourceTarget } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
@@ -206,19 +206,10 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
 const DEFAULT_WATCH_REGION = 'US'
 
-interface TmdbClientTarget {
-  baseUrl: string
-  apiKey?: string
-}
+type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'>
 
-function toTarget(input: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>): TmdbClientTarget {
-  if (typeof input === 'string') {
-    return { baseUrl: TMDB_API_BASE, apiKey: input }
-  }
-  return {
-    baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE),
-    apiKey: input.apiKey,
-  }
+function toTarget(input: TmdbClientTarget): TmdbClientTarget {
+  return { baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE), auth: input.auth }
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -263,7 +254,7 @@ async function readCatalogPage(
 }
 
 export function searchCatalogPage(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   language: string,
   input: { query: string; page: number; kind?: MediaKind },
 ) {
@@ -279,7 +270,7 @@ export function searchCatalogPage(
 }
 
 export function readChartPage(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   language: string,
   input: { chart: 'trending' | 'popular'; kind?: MediaKind; period?: 'day' | 'week'; page: number },
 ) {
@@ -295,7 +286,7 @@ export function readChartPage(
 }
 
 export async function searchMedia(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   query: string,
   language: string,
 ): Promise<MediaSearchItem[]> {
@@ -317,10 +308,7 @@ export async function searchMedia(
     .filter((item): item is MediaSearchItem => item !== null)
 }
 
-export async function getTrendingMedia(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
-  language: string,
-): Promise<MediaSearchItem[]> {
+export async function getTrendingMedia(source: TmdbClientTarget, language: string): Promise<MediaSearchItem[]> {
   const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/trending/all/day`)
   url.searchParams.set('language', language)
@@ -338,7 +326,7 @@ export async function getTrendingMedia(
 }
 
 export async function getPopularMedia(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   kind: MediaKind,
   language: string,
 ): Promise<MediaSearchItem[]> {
@@ -355,7 +343,7 @@ export async function getPopularMedia(
 }
 
 export async function getMediaSummary(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   kind: MediaKind,
   id: number,
   language: string,
@@ -375,10 +363,7 @@ export async function getMediaSummary(
   return item
 }
 
-export async function discoverMedia(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
-  input: MediaDiscoverInput,
-): Promise<MediaDiscoverPage> {
+export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscoverInput): Promise<MediaDiscoverPage> {
   const target = toTarget(source)
   const endpoint = input.kind === 'movie' ? 'movie' : 'tv'
   const url = new URL(`${target.baseUrl}/discover/${endpoint}`)
@@ -398,7 +383,7 @@ export async function discoverMedia(
 }
 
 export async function listMediaGenres(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   kind: MediaKind,
   language: string,
 ): Promise<MediaGenre[]> {
@@ -415,7 +400,7 @@ export async function listMediaGenres(
 }
 
 export async function getMediaDetails(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   kind: MediaKind,
   id: number,
   language: string,
@@ -447,11 +432,7 @@ export async function getMediaDetails(
   return toMediaDetails(kind, payload, genres, watchRegion)
 }
 
-export async function getImdbId(
-  source: Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
-  kind: MediaKind,
-  id: number,
-): Promise<string | null> {
+export async function getImdbId(source: TmdbClientTarget, kind: MediaKind, id: number): Promise<string | null> {
   const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/${kind === 'movie' ? 'movie' : 'tv'}/${id}/external_ids`)
   const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
@@ -473,10 +454,7 @@ interface TmdbFindResult {
  * The film or series TMDB knows by an IMDb id, titled in English, since that is
  * what release names use.
  */
-export async function findByImdbId(
-  source: Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
-  imdbId: string,
-): Promise<ImdbTitle | null> {
+export async function findByImdbId(source: TmdbClientTarget, imdbId: string): Promise<ImdbTitle | null> {
   const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/find/${encodeURIComponent(imdbId)}`)
   url.searchParams.set('external_source', 'imdb_id')
@@ -507,7 +485,7 @@ export async function findByImdbId(
 }
 
 export async function getSeasonDetails(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   seriesId: number,
   seasonNumber: number,
   language: string,
@@ -522,7 +500,7 @@ export async function getSeasonDetails(
 }
 
 export async function getPersonCredits(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   id: number,
   language: string,
 ): Promise<MediaPersonCredits> {
@@ -592,7 +570,7 @@ export async function getWatchClickouts(kind: MediaKind, id: number, region: str
 }
 
 export async function getMediaSchedule(
-  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  source: TmdbClientTarget,
   kind: MediaKind,
   id: number,
   range: CalendarRange,
@@ -701,7 +679,7 @@ async function readScheduledEpisodes(
 async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(target.apiKey, edgeCacheTtl))
+    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey, edgeCacheTtl))
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
@@ -1082,15 +1060,8 @@ export const tmdbMediaProvider: MediaProvider = {
   imdbId: (source, kind, id) => getImdbId(source, kind, id),
   findByImdbId: (source, imdbId) => findByImdbId(source, imdbId),
   async probe(target) {
-    if (target.mode === 'custom' && !target.apiKey) {
-      throw new Error('TMDB API key is missing.')
-    }
-    if (target.mode === 'managed' && !target.baseUrl) {
-      throw new Error('Managed TMDB endpoint is not configured.')
-    }
-
-    const baseUrl = normalizeBaseUrl(target.baseUrl || TMDB_API_BASE)
-    const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(target.apiKey))
+    const { baseUrl, auth } = toTarget(target)
+    const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(auth?.apiKey))
     if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   },
 }

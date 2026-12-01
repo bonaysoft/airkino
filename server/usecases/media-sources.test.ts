@@ -1,16 +1,20 @@
+import type { MediaSourceKind } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
+  COVER_ART_ARCHIVE_DIRECT_BASE,
   checkMediaSourceHealth,
   createMediaSource,
   deleteMediaSource,
-  getActiveTmdbSource,
   getAppRuntimeConfig,
   getMediaSourceHealth,
+  MUSICBRAINZ_DIRECT_API_BASE,
+  resolveMusicTargets,
+  resolveSourceTarget,
   TMDB_DIRECT_API_BASE,
   updateMediaSource,
 } from './media-sources'
-import type { MediaSourceRecord } from './ports'
+import type { MediaSourceRecord, MetadataCloud, MetadataProviderId } from './ports'
 
 function sourceRecord(overrides: Partial<MediaSourceRecord> = {}): MediaSourceRecord {
   return {
@@ -29,111 +33,129 @@ function sourceRecord(overrides: Partial<MediaSourceRecord> = {}): MediaSourceRe
   }
 }
 
-describe('getActiveTmdbSource', () => {
-  function depsWith(record: MediaSourceRecord | null, tmdbManagedBaseUrl?: string): Deps {
-    return {
-      mediaSourcesRepo: { findEnabled: async () => record },
-      tmdbManagedBaseUrl,
-    } as never as Deps
+function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive']): MetadataCloud {
+  return {
+    baseUrl: (provider) => `https://metadata.airkino.test/v1/${provider}`,
+    providers: async () => providers,
   }
+}
 
-  it('fails when no source is configured and no managed endpoint exists', async () => {
-    await expect(getActiveTmdbSource(depsWith(null))).rejects.toThrow('TMDB media source is not configured.')
-  })
+function depsWith(records: Partial<Record<MediaSourceKind, MediaSourceRecord>>, metadataCloud?: MetadataCloud): Deps {
+  return {
+    mediaSourcesRepo: { findEnabled: async (kind: MediaSourceKind) => records[kind] ?? null },
+    metadataCloud,
+  } as never as Deps
+}
 
-  it('defaults to managed mode when no source row exists and managed endpoint is configured', async () => {
-    await expect(getActiveTmdbSource(depsWith(null, 'https://cloud.airkino.test/tmdb/3'), 'en-US')).resolves.toEqual({
-      mode: 'managed',
-      baseUrl: 'https://cloud.airkino.test/tmdb/3',
-      language: 'en-US',
-    })
-  })
-
-  it('fails when a managed source is selected without a configured managed endpoint', async () => {
-    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
-    await expect(getActiveTmdbSource(depsWith(managedRecord))).rejects.toThrow(
-      'Managed TMDB source is not available yet.',
+describe('resolveSourceTarget', () => {
+  it('fails for TMDB when no source is configured and the cloud does not mirror it', async () => {
+    await expect(resolveSourceTarget(depsWith({}), 'tmdb')).rejects.toThrow('TMDB media source is not configured.')
+    await expect(resolveSourceTarget(depsWith({}, cloud(['musicbrainz'])), 'tmdb')).rejects.toThrow(
+      'TMDB media source is not configured.',
     )
   })
 
-  it('uses the managed endpoint when managed mode is active and configured', async () => {
-    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed', language: 'en-US' } })
-    await expect(getActiveTmdbSource(depsWith(managedRecord, 'https://cloud.airkino.test/tmdb/3'))).resolves.toEqual({
-      mode: 'managed',
-      baseUrl: 'https://cloud.airkino.test/tmdb/3',
-      language: 'en-US',
+  it('reads the cloud mirror without credentials when no source row exists and the cloud lists the provider', async () => {
+    await expect(resolveSourceTarget(depsWith({}, cloud()), 'tmdb', 'fr-FR')).resolves.toEqual({
+      baseUrl: 'https://metadata.airkino.test/v1/tmdb',
+      language: 'fr-FR',
+    })
+  })
+
+  it('fails when the official mode is selected but no cloud is configured', async () => {
+    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
+    await expect(resolveSourceTarget(depsWith({ tmdb: managedRecord }), 'tmdb')).rejects.toThrow(
+      'The official TMDB source is not available.',
+    )
+  })
+
+  it('reads the cloud mirror of the provider in the official mode', async () => {
+    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed', language: 'zh-CN' } })
+    await expect(resolveSourceTarget(depsWith({ tmdb: managedRecord }, cloud()), 'tmdb')).resolves.toEqual({
+      baseUrl: 'https://metadata.airkino.test/v1/tmdb',
+      language: 'zh-CN',
     })
   })
 
   it('fails when custom mode has no api key', async () => {
     await expect(
-      getActiveTmdbSource(depsWith(sourceRecord({ credentials: {}, options: { mode: 'custom' } }))),
+      resolveSourceTarget(depsWith({ tmdb: sourceRecord({ credentials: {}, options: { mode: 'custom' } }) }), 'tmdb'),
     ).rejects.toThrow('TMDB API key is missing.')
   })
 
-  it('resolves language by request > source option > default in custom mode', async () => {
-    const record = sourceRecord({ options: { mode: 'custom', language: 'en-US' } })
-
-    expect(await getActiveTmdbSource(depsWith(record), 'fr-FR')).toEqual({
-      mode: 'custom',
+  it('reads TMDB itself with the admin key in custom mode, even when the cloud mirrors it', async () => {
+    const record = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
+    expect(await resolveSourceTarget(depsWith({ tmdb: record }, cloud()), 'tmdb')).toEqual({
       baseUrl: TMDB_DIRECT_API_BASE,
-      apiKey: 'tmdb-key',
-      language: 'fr-FR',
-    })
-    expect(await getActiveTmdbSource(depsWith(record))).toEqual({
-      mode: 'custom',
-      baseUrl: TMDB_DIRECT_API_BASE,
-      apiKey: 'tmdb-key',
-      language: 'en-US',
-    })
-    expect(await getActiveTmdbSource(depsWith(sourceRecord()))).toEqual({
-      mode: 'custom',
-      baseUrl: TMDB_DIRECT_API_BASE,
-      apiKey: 'tmdb-key',
+      auth: { apiKey: 'tmdb-key' },
       language: 'zh-CN',
+    })
+  })
+
+  it('resolves language by request > source option > en-US', async () => {
+    const record = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
+    expect((await resolveSourceTarget(depsWith({ tmdb: record }), 'tmdb', 'fr-FR')).language).toBe('fr-FR')
+    expect((await resolveSourceTarget(depsWith({ tmdb: record }), 'tmdb')).language).toBe('zh-CN')
+    expect((await resolveSourceTarget(depsWith({ tmdb: sourceRecord() }), 'tmdb')).language).toBe('en-US')
+  })
+
+  it('reads MusicBrainz and Cover Art Archive directly without a source or a cloud listing', async () => {
+    await expect(resolveMusicTargets(depsWith({}))).resolves.toEqual({
+      musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
+      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
+    })
+    await expect(resolveMusicTargets(depsWith({}, cloud(['tmdb'])))).resolves.toMatchObject({
+      musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE },
+      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE },
+    })
+  })
+
+  it('reads music through the cloud by default when the cloud mirrors MusicBrainz and Cover Art Archive', async () => {
+    await expect(resolveMusicTargets(depsWith({}, cloud()))).resolves.toMatchObject({
+      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz' },
+      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive' },
+    })
+  })
+
+  it('follows the MusicBrainz source mode for both music providers', async () => {
+    const official = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'managed' } })
+    await expect(resolveMusicTargets(depsWith({ musicbrainz: official }, cloud()))).resolves.toEqual({
+      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+    })
+    const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
+    await expect(resolveMusicTargets(depsWith({ musicbrainz: own }, cloud()))).resolves.toEqual({
+      musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
+      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
     })
   })
 })
 
 describe('getAppRuntimeConfig', () => {
-  it('reports managed mode and availability when no TMDB source exists', async () => {
-    await expect(
-      getAppRuntimeConfig({ mediaSourcesRepo: { findEnabled: async () => null } } as never as Deps),
-    ).resolves.toEqual({
-      tmdb: {
-        mode: 'managed',
-        managedAvailable: false,
-        configured: false,
-        language: 'zh-CN',
-      },
+  it('offers the official mode only for providers the cloud lists', async () => {
+    await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
+      tmdb: { mode: 'managed', managedAvailable: false, configured: false, language: 'en-US' },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
     })
-
-    await expect(
-      getAppRuntimeConfig({
-        mediaSourcesRepo: { findEnabled: async () => null },
-        tmdbManagedBaseUrl: 'https://cloud.airkino.test/tmdb/3',
-      } as never as Deps),
-    ).resolves.toEqual({
-      tmdb: {
-        mode: 'managed',
-        managedAvailable: true,
-        configured: true,
-        language: 'zh-CN',
-      },
+    await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb'])))).resolves.toEqual({
+      tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+    })
+    // MusicBrainz covers come from Cover Art Archive, so the cloud must mirror both.
+    await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb', 'musicbrainz'])))).resolves.toMatchObject({
+      musicbrainz: { managedAvailable: false },
+    })
+    await expect(getAppRuntimeConfig(depsWith({}, cloud()))).resolves.toMatchObject({
+      musicbrainz: { mode: 'managed', managedAvailable: true, configured: true },
     })
   })
 
-  it('reports custom mode readiness from the enabled TMDB record', async () => {
-    const record = sourceRecord({ options: { mode: 'custom', language: 'en-US' } })
-    await expect(
-      getAppRuntimeConfig({ mediaSourcesRepo: { findEnabled: async () => record } } as never as Deps),
-    ).resolves.toEqual({
-      tmdb: {
-        mode: 'custom',
-        managedAvailable: false,
-        configured: true,
-        language: 'en-US',
-      },
+  it('reports custom mode readiness from the enabled records', async () => {
+    const tmdb = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
+    const musicbrainz = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
+    await expect(getAppRuntimeConfig(depsWith({ tmdb, musicbrainz }))).resolves.toEqual({
+      tmdb: { mode: 'custom', managedAvailable: false, configured: true, language: 'zh-CN' },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
     })
   })
 })
@@ -180,7 +202,11 @@ it('applies media-source create and update mutations with resolved mode', async 
 })
 
 describe('checkMediaSourceHealth', () => {
-  function createDeps(probe: (target: unknown) => Promise<void>, record = sourceRecord(), tmdbManagedBaseUrl?: string) {
+  function createDeps(
+    probe: (target: unknown) => Promise<void>,
+    record = sourceRecord(),
+    metadataCloud?: MetadataCloud,
+  ) {
     return {
       mediaSourcesRepo: {
         get: async () => record,
@@ -194,8 +220,9 @@ describe('checkMediaSourceHealth', () => {
           healthCheckedAt: patch.checkedAt,
         }),
       },
-      tmdbManagedBaseUrl,
+      metadataCloud,
       mediaProvider: { probe },
+      musicProvider: { probe },
     } as never as Deps
   }
 
@@ -204,10 +231,26 @@ describe('checkMediaSourceHealth', () => {
     const health = await checkMediaSourceHealth(createDeps(probe), 'media-source-1')
     expect(health?.status).toBe('online')
     expect(probe).toHaveBeenCalledWith({
-      mode: 'custom',
       baseUrl: TMDB_DIRECT_API_BASE,
-      apiKey: 'tmdb-key',
+      auth: { apiKey: 'tmdb-key' },
+      language: 'en-US',
     })
+  })
+
+  it('probes the cloud mirror of an official MusicBrainz source', async () => {
+    const probe = vi.fn(async () => {})
+    const record = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'managed' } })
+    const health = await checkMediaSourceHealth(createDeps(probe, record, cloud()), 'media-source-1')
+    expect(health?.status).toBe('online')
+    expect(probe).toHaveBeenCalledWith({ baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' })
+  })
+
+  it('reports an official source offline when no cloud is configured', async () => {
+    const probe = vi.fn(async () => {})
+    const record = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
+    const health = await checkMediaSourceHealth(createDeps(probe, record), 'media-source-1')
+    expect(health).toMatchObject({ status: 'offline' })
+    expect(probe).not.toHaveBeenCalled()
   })
 
   it('reports offline with the probe error message', async () => {

@@ -1,4 +1,9 @@
-import { type MusicProvider, MusicProviderError } from '@server/usecases/ports'
+import {
+  type MusicProvider,
+  MusicProviderError,
+  type MusicSourceTargets,
+  type SourceTarget,
+} from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
   MusicAlbumDetails,
@@ -128,9 +133,9 @@ interface ListenBrainzTopRecording {
   listen_count?: number
 }
 
-const MUSICBRAINZ_API_BASE = 'https://musicbrainz.org/ws/2'
 const LISTENBRAINZ_API_BASE = 'https://api.listenbrainz.org/1'
-const COVER_ART_ARCHIVE_BASE = 'https://coverartarchive.org'
+// Image URLs the browser loads; the cover lookups themselves go to the configured target.
+const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
 const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -138,20 +143,23 @@ const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 let nextMusicBrainzRequestAt = 0
 let musicBrainzQueue = Promise.resolve()
 
-export async function searchMusicAlbums(input: {
-  q?: string
-  query?: string
-  artist?: string
-  title?: string
-  tag?: string
-  releaseType?: string
-  year?: string
-  limit?: number
-  page?: number
-}): Promise<ResourcePage<MusicAlbumSearchItem>> {
+export async function searchMusicAlbums(
+  targets: MusicSourceTargets,
+  input: {
+    q?: string
+    query?: string
+    artist?: string
+    title?: string
+    tag?: string
+    releaseType?: string
+    year?: string
+    limit?: number
+    page?: number
+  },
+): Promise<ResourcePage<MusicAlbumSearchItem>> {
   const page = input.page ?? 1
   const pageSize = input.limit ?? 20
-  const url = new URL(`${MUSICBRAINZ_API_BASE}/release-group`)
+  const url = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
   url.searchParams.set('fmt', 'json')
   url.searchParams.set('inc', 'artist-credits+releases')
   url.searchParams.set('limit', String(pageSize))
@@ -159,31 +167,39 @@ export async function searchMusicAlbums(input: {
   url.searchParams.set('query', buildReleaseGroupSearchQuery(input))
 
   const payload = (await fetchMusicBrainzJson(url)) as MusicBrainzSearchResponse
-  const results = (await Promise.all((payload['release-groups'] ?? []).map(toMusicAlbumSearchItemWithCover))).filter(
-    (item): item is MusicAlbumSearchItem => item !== null,
-  )
+  const results = (
+    await Promise.all((payload['release-groups'] ?? []).map((group) => toMusicAlbumSearchItemWithCover(targets, group)))
+  ).filter((item): item is MusicAlbumSearchItem => item !== null)
   return toResourcePage(results, page, pageSize)
 }
 
 async function toMusicAlbumSearchItemWithCover(
+  targets: MusicSourceTargets,
   releaseGroup: MusicBrainzReleaseGroup,
 ): Promise<MusicAlbumSearchItem | null> {
-  const coverArt = await getReleaseGroupSearchCoverArt(releaseGroup)
+  const coverArt = await getReleaseGroupSearchCoverArt(targets.coverArt, releaseGroup)
   return toMusicAlbumSearchItem(releaseGroup, coverArt)
 }
 
-async function getReleaseGroupSearchCoverArt(releaseGroup: MusicBrainzReleaseGroup): Promise<MusicCoverArt> {
+async function getReleaseGroupSearchCoverArt(
+  target: SourceTarget,
+  releaseGroup: MusicBrainzReleaseGroup,
+): Promise<MusicCoverArt> {
   const preferredRelease = selectPreferredRelease(releaseGroup.releases ?? [])
   const [releaseCoverArt, releaseGroupCoverArt] = await Promise.all([
-    getCoverArtOrEmpty('release', preferredRelease?.id ?? ''),
-    getCoverArtOrEmpty('release-group', releaseGroup.id ?? ''),
+    getCoverArtOrEmpty(target, 'release', preferredRelease?.id ?? ''),
+    getCoverArtOrEmpty(target, 'release-group', releaseGroup.id ?? ''),
   ])
   return mergeCoverArt(releaseCoverArt, releaseGroupCoverArt)
 }
 
-async function getCoverArtOrEmpty(kind: 'release' | 'release-group', mbid: string): Promise<MusicCoverArt> {
+async function getCoverArtOrEmpty(
+  target: SourceTarget,
+  kind: 'release' | 'release-group',
+  mbid: string,
+): Promise<MusicCoverArt> {
   try {
-    return await getCoverArt(kind, mbid)
+    return await getCoverArt(target, kind, mbid)
   } catch (error) {
     if (error instanceof MusicProviderError && error.code === 'COVER_ART_ARCHIVE_REQUEST_FAILED') {
       return emptyCoverArt()
@@ -192,9 +208,12 @@ async function getCoverArtOrEmpty(kind: 'release' | 'release-group', mbid: strin
   }
 }
 
-export async function discoverMusicAlbums(input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>> {
+export async function discoverMusicAlbums(
+  targets: MusicSourceTargets,
+  input: MusicDiscoveryInput,
+): Promise<ResourcePage<MusicSearchItem>> {
   if (input.mode === 'genre') {
-    return searchMusicAlbums({
+    return searchMusicAlbums(targets, {
       tag: input.genre,
       releaseType: input.releaseType,
       year: input.year,
@@ -235,21 +254,24 @@ export async function discoverMusicAlbums(input: MusicDiscoveryInput): Promise<R
   return toResourcePage(results, input.page, input.pageSize)
 }
 
-export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbumDetails> {
+export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails> {
   const parts = parseMusicBrainzAlbumMediaKey(mediaKey)
   if (!parts) {
     throw new MusicProviderError('Unsupported music media key.', 400, 'INVALID_MUSIC_MEDIA_KEY')
   }
 
   if (parts.resourceType === 'release') {
-    const release = await lookupRelease(parts.id)
-    return detailsFromRelease(mediaKey, release)
+    const release = await lookupRelease(targets.musicbrainz, parts.id)
+    return detailsFromRelease(targets.coverArt, mediaKey, release)
   }
 
-  const releaseGroup = await lookupReleaseGroup(parts.id)
+  const releaseGroup = await lookupReleaseGroup(targets.musicbrainz, parts.id)
   const preferredRelease = selectPreferredRelease(releaseGroup.releases ?? [])
   if (!preferredRelease?.id) {
-    const summary = toMusicAlbumSearchItem(releaseGroup, await getCoverArt('release-group', releaseGroup.id ?? ''))
+    const summary = toMusicAlbumSearchItem(
+      releaseGroup,
+      await getCoverArt(targets.coverArt, 'release-group', releaseGroup.id ?? ''),
+    )
     if (!summary) throw new MusicProviderError('MusicBrainz album response is invalid.', 502, 'MUSIC_PROVIDER_FAILED')
     return {
       ...summary,
@@ -264,12 +286,12 @@ export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbum
     }
   }
 
-  const release = await lookupRelease(preferredRelease.id)
-  return detailsFromRelease(mediaKey, release, releaseGroup)
+  const release = await lookupRelease(targets.musicbrainz, preferredRelease.id)
+  return detailsFromRelease(targets.coverArt, mediaKey, release, releaseGroup)
 }
 
-async function lookupReleaseGroup(mbid: string): Promise<MusicBrainzReleaseGroup> {
-  const url = new URL(`${MUSICBRAINZ_API_BASE}/release-group/${mbid}`)
+async function lookupReleaseGroup(target: SourceTarget, mbid: string): Promise<MusicBrainzReleaseGroup> {
+  const url = new URL(`${target.baseUrl}/release-group/${mbid}`)
   url.searchParams.set('fmt', 'json')
   url.searchParams.set('inc', 'artist-credits+releases')
 
@@ -284,8 +306,8 @@ async function lookupReleaseGroup(mbid: string): Promise<MusicBrainzReleaseGroup
   return payload
 }
 
-async function lookupRelease(mbid: string): Promise<MusicBrainzRelease> {
-  const url = new URL(`${MUSICBRAINZ_API_BASE}/release/${mbid}`)
+async function lookupRelease(target: SourceTarget, mbid: string): Promise<MusicBrainzRelease> {
+  const url = new URL(`${target.baseUrl}/release/${mbid}`)
   url.searchParams.set('fmt', 'json')
   url.searchParams.set('inc', 'artist-credits+release-groups+media+recordings+isrcs+aliases')
 
@@ -301,6 +323,7 @@ async function lookupRelease(mbid: string): Promise<MusicBrainzRelease> {
 }
 
 async function detailsFromRelease(
+  coverArtTarget: SourceTarget,
   detailMediaKey: string,
   release: MusicBrainzRelease,
   releaseGroupOverride?: MusicBrainzReleaseGroup,
@@ -315,8 +338,8 @@ async function detailsFromRelease(
   }
 
   const [releaseCoverArt, releaseGroupCoverArt] = await Promise.all([
-    getCoverArt('release', release.id ?? ''),
-    getCoverArt('release-group', releaseGroup.id),
+    getCoverArt(coverArtTarget, 'release', release.id ?? ''),
+    getCoverArt(coverArtTarget, 'release-group', releaseGroup.id),
   ])
   const searchItem = toMusicAlbumSearchItem(releaseGroup, releaseGroupCoverArt)
   if (!searchItem) {
@@ -442,13 +465,17 @@ async function enqueueMusicBrainzRequest<T>(request: () => Promise<T>): Promise<
   return run
 }
 
-async function getCoverArt(kind: 'release' | 'release-group', mbid: string): Promise<MusicCoverArt> {
+async function getCoverArt(
+  target: SourceTarget,
+  kind: 'release' | 'release-group',
+  mbid: string,
+): Promise<MusicCoverArt> {
   const empty = emptyCoverArt()
   if (!MBID_PATTERN.test(mbid)) return empty
 
   let response: Response
   try {
-    response = await fetch(`${COVER_ART_ARCHIVE_BASE}/${kind}/${mbid}`, {
+    response = await fetch(`${target.baseUrl}/${kind}/${mbid}`, {
       headers: {
         Accept: 'application/json',
         'User-Agent': MUSICBRAINZ_USER_AGENT,
@@ -604,7 +631,7 @@ function getListenBrainzCoverArt(release: ListenBrainzTopRelease): MusicCoverArt
   if (!release.caa_id || !release.caa_release_mbid || !MBID_PATTERN.test(release.caa_release_mbid)) {
     return emptyCoverArt()
   }
-  const base = `${COVER_ART_ARCHIVE_BASE}/release/${release.caa_release_mbid}/${release.caa_id}`
+  const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release/${release.caa_release_mbid}/${release.caa_id}`
   return {
     frontUrl: `${base}.jpg`,
     frontThumbnailUrl: `${base}-250.jpg`,
@@ -786,14 +813,14 @@ function mergeCoverArt(primary: MusicCoverArt, secondary: MusicCoverArt): MusicC
 }
 
 export const musicBrainzMusicProvider: MusicProvider = {
-  search: (input) => searchMusicAlbums({ ...input, limit: input.pageSize, tag: input.genre }),
-  discover: (input) => discoverMusicAlbums(input),
-  details: (mediaKey) => getMusicAlbumDetails(mediaKey),
-  async editions(mediaKey, page, pageSize) {
+  search: (targets, input) => searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }),
+  discover: (targets, input) => discoverMusicAlbums(targets, input),
+  details: (targets, mediaKey) => getMusicAlbumDetails(targets, mediaKey),
+  async editions(targets, mediaKey, page, pageSize) {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType !== 'release-group')
       throw new MusicProviderError('An album identifier is required.', 400, 'INVALID_ALBUM_ID')
-    const url = new URL(`${MUSICBRAINZ_API_BASE}/release`)
+    const url = new URL(`${targets.musicbrainz.baseUrl}/release`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('release-group', key.mbid)
     url.searchParams.set('inc', 'media')
@@ -812,11 +839,11 @@ export const musicBrainzMusicProvider: MusicProvider = {
       .filter((item): item is MusicReleaseSummary => item !== null)
     return toResourcePage(results, page, pageSize, payload['release-count'])
   },
-  async recording(mediaKey): Promise<MusicRecordingDetails> {
+  async recording(targets, mediaKey): Promise<MusicRecordingDetails> {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType !== 'recording')
       throw new MusicProviderError('A recording identifier is required.', 400, 'INVALID_RECORDING_ID')
-    const url = new URL(`${MUSICBRAINZ_API_BASE}/recording/${key.mbid}`)
+    const url = new URL(`${targets.musicbrainz.baseUrl}/recording/${key.mbid}`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('inc', 'artist-credits+releases+isrcs')
     const payload = (await fetchMusicBrainzJson(url)) as {
@@ -841,5 +868,13 @@ export const musicBrainzMusicProvider: MusicProvider = {
           : [],
       ),
     }
+  },
+  async probe(target) {
+    // A cheap read every MusicBrainz API answers: one release group of a well-known artist search.
+    const url = new URL(`${target.baseUrl}/release-group`)
+    url.searchParams.set('fmt', 'json')
+    url.searchParams.set('limit', '1')
+    url.searchParams.set('query', 'releasegroup:"Kind of Blue"')
+    await fetchMusicBrainzJson(url)
   },
 }

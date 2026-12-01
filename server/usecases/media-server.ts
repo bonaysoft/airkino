@@ -1,5 +1,5 @@
 import type { Deps } from './deps'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 import type { MediaFileRecord, MediaServerTitle } from './ports'
 import { ResourceConflictError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
@@ -35,7 +35,7 @@ export async function catalogArchivedFile(
   const { config } = await resolveStorageConfig(deps, credentialsSecret, record.storageId)
   const key = await requireStorageGateway(deps, config.kind).locateUpload(config, record.objectKey)
   if (!key) return false
-  await deps.mediaServerCatalog.addKnownFile(await getActiveTmdbSource(deps), title, {
+  await deps.mediaServerCatalog.addKnownFile(await resolveSourceTarget(deps, 'tmdb'), title, {
     storageId: record.storageId,
     key,
     path: record.objectKey,

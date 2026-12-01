@@ -1,8 +1,8 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { StorageScanCollectionType } from '@shared/types'
 import type { Deps } from './deps'
-import { getActiveTmdbSource } from './media-sources'
-import type { ActiveMediaSource, StorageScanPatch, StorageScanRecord, StoredFilePage } from './ports'
+import { resolveSourceTarget } from './media-sources'
+import type { SourceTarget, StorageScanPatch, StorageScanRecord, StoredFilePage } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
 import { requireStorageGateway } from './stored-files'
@@ -77,9 +77,9 @@ export async function processStorageScan(
   if (!running) return false
 
   let page: StoredFilePage
-  let source: ActiveMediaSource
+  let source: SourceTarget
   try {
-    source = await getActiveTmdbSource(deps)
+    source = await resolveSourceTarget(deps, 'tmdb')
     const { config } = await resolveStorageConfig(deps, credentialsSecret, scan.storageId)
     page = await requireStorageGateway(deps, config.kind).listFiles(config, { path: scan.path, cursor: scan.cursor })
   } catch (error) {

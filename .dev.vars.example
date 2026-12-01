@@ -17,6 +17,10 @@ DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secre
 # Streams MP3/FLAC files through Airkino only when standard music tags need to be added or corrected.
 MUSIC_AUTO_TAGGING_ENABLED=false
 
+# The Airkino cloud metadata mirror (origin only). Providers it lists in /v1/providers can run in
+# the official mode (Admin -> Media sources); leave it empty to read every provider directly.
+AIRKINO_CLOUD_METADATA_URL=https://airkino-metadata.saltbo.workers.dev
+
 # Optional: how many streams one user can have downloading for Stremio at once (default 2).
 # STREMIO_LIVE_STREAM_LIMIT=2
 #
@@ -27,5 +31,5 @@ MUSIC_AUTO_TAGGING_ENABLED=false
 # OIDC_CLIENT_SECRET, OIDC_TOKEN_ENDPOINT_AUTH_METHOD, and
 # OIDC_LEGACY_BINDINGS_JSON. Do not add them to a normal public-client setup.
 #
-# TMDB and Prowlarr are configured inside the app (Admin -> Media sources / Indexers),
-# not via environment variables.
+# Each metadata provider's mode, and the TMDB key for your own configuration, are set inside
+# the app (Admin -> Media sources), not via environment variables.

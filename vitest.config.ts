@@ -63,6 +63,8 @@ export default defineConfig({
                 OIDC_CLIENT_ID: 'airkino-test-client',
                 OIDC_ADMIN_SUBJECTS: 'admin-subject',
                 OIDC_LEGACY_BINDINGS_JSON: '[]',
+                // No metadata cloud unless a test configures one: never read the production mirror.
+                AIRKINO_CLOUD_METADATA_URL: '',
               },
             },
           })),

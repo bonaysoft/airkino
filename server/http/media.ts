@@ -7,7 +7,7 @@ import {
   getWatchClickouts,
   listMediaGenres,
 } from '@server/usecases/media'
-import { getActiveTmdbSource } from '@server/usecases/media-sources'
+import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
@@ -85,7 +85,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
         return problem(c, 422, 'validation-error', 'Keyword search cannot be combined with browse filters')
       }
       if (q) {
-        const source = await getActiveTmdbSource(c.get('deps'), input.language)
+        const source = await resolveSourceTarget(c.get('deps'), 'tmdb', input.language)
         return c.json(
           catalogPage(
             c,

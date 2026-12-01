@@ -2026,7 +2026,7 @@ function schemas() {
     AppRuntimeConfig: {
       type: 'object',
       additionalProperties: false,
-      required: ['tmdb'],
+      required: ['tmdb', 'musicbrainz'],
       properties: {
         tmdb: {
           type: 'object',
@@ -2037,6 +2037,16 @@ function schemas() {
             managedAvailable: { type: 'boolean' },
             configured: { type: 'boolean' },
             language: { type: 'string' },
+          },
+        },
+        musicbrainz: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['mode', 'managedAvailable', 'configured'],
+          properties: {
+            mode: { type: 'string', enum: ['managed', 'custom'] },
+            managedAvailable: { type: 'boolean' },
+            configured: { type: 'boolean' },
           },
         },
       },
@@ -2119,7 +2129,7 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', const: 'tmdb' },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         enabled: { type: 'boolean' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
@@ -2138,7 +2148,7 @@ function schemas() {
       required: ['kind', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', const: 'tmdb' },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         credentials: stringMap,
         options: stringMap,
@@ -2151,7 +2161,7 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', const: 'tmdb' },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         credentials: stringMapPatch,
         options: stringMapPatch,

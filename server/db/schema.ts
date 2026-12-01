@@ -196,21 +196,28 @@ export const indexers = sqliteTable(
   (table) => [check('indexers_kind_check', sql`${table.kind} IN ('prowlarr', 'knaben')`)],
 )
 
-export const mediaSources = sqliteTable('media_sources', {
-  id: text('id').primaryKey(),
-  description: text('description'),
-  kind: text('kind', { enum: ['tmdb'] }).notNull(),
-  credentialsJson: text('credentials_json').notNull().default('{}'),
-  optionsJson: text('options_json').notNull().default('{}'),
-  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-  healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-    .notNull()
-    .default('unknown'),
-  healthMessage: text('health_message'),
-  healthCheckedAt: text('health_checked_at'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-})
+export const mediaSources = sqliteTable(
+  'media_sources',
+  {
+    id: text('id').primaryKey(),
+    description: text('description'),
+    kind: text('kind', { enum: ['tmdb', 'musicbrainz'] }).notNull(),
+    credentialsJson: text('credentials_json').notNull().default('{}'),
+    optionsJson: text('options_json').notNull().default('{}'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
+      .notNull()
+      .default('unknown'),
+    healthMessage: text('health_message'),
+    healthCheckedAt: text('health_checked_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check('media_sources_kind_check', sql`${table.kind} IN ('tmdb', 'musicbrainz')`),
+    check('media_sources_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
+  ],
+)
 
 export const library = sqliteTable(
   'library',

@@ -3,7 +3,7 @@ import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import type { RequestKind, RequestStatus } from '@shared/types'
 import type { Deps } from './deps'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import type { RequestDisplay, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
@@ -171,7 +171,7 @@ async function describeItem(
   if (kind === 'movie' || kind === 'tv') {
     const tmdb = parseTmdbMediaKey(mediaKey)
     if (!tmdb) throw new RequestItemInvalidError('This item cannot be requested.')
-    const source = await getActiveTmdbSource(deps, language)
+    const source = await resolveSourceTarget(deps, 'tmdb', language)
     const summary = await deps.mediaProvider.summary(source, tmdb.kind, tmdb.tmdbId)
     if (seasonNumber === undefined) {
       return { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl }
@@ -191,7 +191,7 @@ async function describeItem(
       imageUrl: book.coverUrl,
     }
   }
-  const album = await deps.musicProvider.details(mediaKey)
+  const album = await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)
   return {
     title: album.title,
     year: album.releaseYear,

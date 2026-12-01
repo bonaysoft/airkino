@@ -1,9 +1,12 @@
-import type {
-  AppRuntimeConfig,
-  MediaSourceDetails,
-  MediaSourceInput,
-  MediaSourceMode,
-  MediaSourceSummary,
+import {
+  type AppRuntimeConfig,
+  DEFAULT_METADATA_LANGUAGE,
+  MEDIA_SOURCE_KINDS,
+  type MediaSourceDetails,
+  type MediaSourceInput,
+  type MediaSourceKind,
+  type MediaSourceMode,
+  type MediaSourceSummary,
 } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -40,6 +43,7 @@ import { cn } from '@/lib/utils'
 dayjs.extend(relativeTime)
 
 type MediaSourceFormState = {
+  kind: MediaSourceKind
   description: string
   mode: MediaSourceMode
   apiKey: string
@@ -47,12 +51,22 @@ type MediaSourceFormState = {
   enabled: boolean
 }
 
-const initialForm: MediaSourceFormState = {
-  description: 'TMDB',
-  mode: 'managed',
-  apiKey: '',
-  language: 'zh-CN',
-  enabled: true,
+const PROVIDER_NAMES: Record<MediaSourceKind, string> = { tmdb: 'TMDB', musicbrainz: 'MusicBrainz' }
+
+function initialForm(kind: MediaSourceKind, managedAvailable: boolean): MediaSourceFormState {
+  return {
+    kind,
+    description: PROVIDER_NAMES[kind],
+    mode: managedAvailable ? 'managed' : 'custom',
+    apiKey: '',
+    language: DEFAULT_METADATA_LANGUAGE,
+    enabled: true,
+  }
+}
+
+/** The cloud lists this provider, so it can run in the official mode. */
+function isManagedAvailable(config: AppRuntimeConfig | undefined, kind: MediaSourceKind): boolean {
+  return config?.[kind].managedAvailable ?? false
 }
 
 export function MediaSourcesPage() {
@@ -62,15 +76,14 @@ export function MediaSourcesPage() {
   const runtimeConfig = useAppRuntimeConfig()
   const items = mediaSources.data ?? []
   const loading = mediaSources.isLoading
-  const managedAvailable = runtimeConfig.data?.tmdb.managedAvailable ?? false
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
-  const [createForm, setCreateForm] = useState<MediaSourceFormState>(initialForm)
-  const [editForm, setEditForm] = useState<MediaSourceFormState>(initialForm)
+  const [createForm, setCreateForm] = useState<MediaSourceFormState>(() => initialForm('tmdb', false))
+  const [editForm, setEditForm] = useState<MediaSourceFormState>(() => initialForm('tmdb', false))
 
   useEffect(() => {
     if (mediaSources.error) {
@@ -83,7 +96,6 @@ export function MediaSourcesPage() {
     setSaving(true)
     try {
       await createMediaSource(toMediaSourceInput(createForm))
-      setCreateForm(initialForm)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.mediaSources }),
         queryClient.invalidateQueries({ queryKey: queryKeys.appConfig }),
@@ -180,7 +192,14 @@ export function MediaSourcesPage() {
           <>
             <ToolbarText>{t('mediaSourcesDescription')}</ToolbarText>
             <ToolbarSpacer />
-            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+            <Button
+              type="button"
+              className="h-[34px] shrink-0 rounded-[10px]"
+              onClick={() => {
+                setCreateForm(initialForm('tmdb', isManagedAvailable(runtimeConfig.data, 'tmdb')))
+                setCreateOpen(true)
+              }}
+            >
               <Plus data-icon="inline-start" />
               {t('addMediaSource')}
             </Button>
@@ -188,7 +207,13 @@ export function MediaSourcesPage() {
         }
       />
       <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-        {runtimeConfig.data ? <TmdbRuntimeStatusCard config={runtimeConfig.data} /> : null}
+        {runtimeConfig.data ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {MEDIA_SOURCE_KINDS.map((kind) => (
+              <RuntimeStatusCard key={kind} kind={kind} config={runtimeConfig.data} />
+            ))}
+          </div>
+        ) : null}
 
         <Sheet open={createOpen} onOpenChange={setCreateOpen}>
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
@@ -198,7 +223,8 @@ export function MediaSourcesPage() {
             </SheetHeader>
             <MediaSourceForm
               form={createForm}
-              managedAvailable={managedAvailable}
+              config={runtimeConfig.data}
+              creating
               saving={saving}
               submitLabel={t('addMediaSource')}
               onChange={setCreateForm}
@@ -229,7 +255,7 @@ export function MediaSourcesPage() {
               <>
                 <MediaSourceForm
                   form={editForm}
-                  managedAvailable={managedAvailable}
+                  config={runtimeConfig.data}
                   saving={saving}
                   submitLabel={t('save')}
                   onChange={setEditForm}
@@ -269,28 +295,29 @@ export function MediaSourcesPage() {
   )
 }
 
-function TmdbRuntimeStatusCard({ config }: { config: AppRuntimeConfig }) {
+function RuntimeStatusCard({ kind, config }: { kind: MediaSourceKind; config: AppRuntimeConfig }) {
   const { t } = useTranslation()
-  const isManaged = config.tmdb.mode === 'managed'
+  const status = config[kind]
+  const isManaged = status.mode === 'managed'
 
   return (
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           {isManaged ? <Cloud className="size-4" /> : <KeyRound className="size-4" />}
-          {t('tmdbRuntimeTitle')}
+          {t('metadataRuntimeTitle', { provider: PROVIDER_NAMES[kind] })}
         </CardTitle>
-        <CardDescription>{isManaged ? t('tmdbModeManaged') : t('tmdbModeCustom')}</CardDescription>
+        <CardDescription>{isManaged ? t('metadataModeManaged') : t('metadataModeCustom')}</CardDescription>
         <CardAction>
-          <Badge variant={config.tmdb.configured ? 'outline' : 'secondary'}>
-            {config.tmdb.configured ? t('tmdbStatusReady') : t('tmdbStatusUnavailable')}
+          <Badge variant={status.configured ? 'outline' : 'secondary'}>
+            {status.configured ? t('tmdbStatusReady') : t('tmdbStatusUnavailable')}
           </Badge>
         </CardAction>
       </CardHeader>
-      {isManaged && !config.tmdb.managedAvailable ? (
+      {isManaged && !status.managedAvailable ? (
         <CardContent>
           <Alert>
-            <AlertDescription>{t('tmdbManagedUnavailable')}</AlertDescription>
+            <AlertDescription>{t('metadataManagedUnavailable')}</AlertDescription>
           </Alert>
         </CardContent>
       ) : null}
@@ -300,54 +327,91 @@ function TmdbRuntimeStatusCard({ config }: { config: AppRuntimeConfig }) {
 
 function MediaSourceForm({
   form,
-  managedAvailable,
+  config,
+  creating = false,
   onChange,
   onSubmit,
   saving,
   submitLabel,
 }: {
   form: MediaSourceFormState
-  managedAvailable: boolean
+  config: AppRuntimeConfig | undefined
+  creating?: boolean
   onChange: (form: MediaSourceFormState) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   saving: boolean
   submitLabel: string
 }) {
   const { t } = useTranslation()
+  const managedAvailable = isManagedAvailable(config, form.kind)
+  const kindItems = MEDIA_SOURCE_KINDS.map((kind) => ({ label: PROVIDER_NAMES[kind], value: kind }))
   const modeItems = [
-    { label: t('tmdbModeManaged'), value: 'managed' },
-    { label: t('tmdbModeCustom'), value: 'custom' },
+    ...(managedAvailable ? [{ label: t('metadataModeManaged'), value: 'managed' }] : []),
+    { label: t('metadataModeCustom'), value: 'custom' },
   ]
   const languageItems = [
-    { label: '中文', value: 'zh-CN' },
     { label: 'English', value: 'en-US' },
+    { label: '中文', value: 'zh-CN' },
   ]
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4 p-4">
       <Field label={t('mediaSourceKind')}>
-        <Input value="TMDB" disabled />
+        {creating ? (
+          <Select
+            items={kindItems}
+            value={form.kind}
+            onValueChange={(value) => {
+              const kind = value === 'musicbrainz' ? 'musicbrainz' : 'tmdb'
+              onChange({ ...initialForm(kind, isManagedAvailable(config, kind)), enabled: form.enabled })
+            }}
+          >
+            <SelectTrigger aria-label={t('mediaSourceKind')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {kindItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        ) : (
+          <Input value={PROVIDER_NAMES[form.kind]} disabled />
+        )}
       </Field>
       <Field label={t('mediaSourceMode')}>
         <Select
           items={modeItems}
           value={form.mode}
-          onValueChange={(mode) => onChange({ ...form, mode: mode === 'custom' ? 'custom' : 'managed' })}
+          onValueChange={(mode) => onChange({ ...form, mode: mode === 'managed' ? 'managed' : 'custom' })}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label={t('mediaSourceMode')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="managed">{t('tmdbModeManaged')}</SelectItem>
-              <SelectItem value="custom">{t('tmdbModeCustom')}</SelectItem>
+              {modeItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectGroup>
           </SelectContent>
         </Select>
       </Field>
       {form.mode === 'managed' ? (
         <Alert>
-          <AlertDescription>{managedAvailable ? t('tmdbManagedReady') : t('tmdbManagedUnavailable')}</AlertDescription>
+          <AlertDescription>
+            {managedAvailable ? t('metadataManagedReady') : t('metadataManagedUnavailable')}
+          </AlertDescription>
+        </Alert>
+      ) : form.kind === 'musicbrainz' ? (
+        <Alert>
+          <AlertDescription>{t('musicbrainzCustomHint')}</AlertDescription>
         </Alert>
       ) : (
         <Field label={t('apiKey')}>
@@ -362,23 +426,28 @@ function MediaSourceForm({
       <Field label={t('mediaSourceDescription')}>
         <Input value={form.description} onChange={(event) => onChange({ ...form, description: event.target.value })} />
       </Field>
-      <Field label={t('defaultLanguage')}>
-        <Select
-          items={languageItems}
-          value={form.language}
-          onValueChange={(language) => onChange({ ...form, language: language || 'zh-CN' })}
-        >
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="zh-CN">中文</SelectItem>
-              <SelectItem value="en-US">English</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
+      {form.kind === 'tmdb' ? (
+        <Field label={t('defaultLanguage')}>
+          <Select
+            items={languageItems}
+            value={form.language}
+            onValueChange={(language) => onChange({ ...form, language: language || DEFAULT_METADATA_LANGUAGE })}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {languageItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : null}
       <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
         <span className="font-medium text-sm">{t('mediaSourceEnabled')}</span>
         <Switch checked={form.enabled} onCheckedChange={(enabled) => onChange({ ...form, enabled })} />
@@ -410,8 +479,10 @@ function MediaSourceCard({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Database className="size-5" />
-          TMDB
-          <Badge variant="outline">{item.mode === 'managed' ? t('tmdbModeManaged') : t('tmdbModeCustom')}</Badge>
+          {PROVIDER_NAMES[item.kind]}
+          <Badge variant="outline">
+            {item.mode === 'managed' ? t('metadataModeManaged') : t('metadataModeCustom')}
+          </Badge>
         </CardTitle>
         <CardDescription>{item.description || t('mediaSourceNoDescription')}</CardDescription>
         <CardAction>
@@ -481,33 +552,32 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function toMediaSourceInput(form: MediaSourceFormState): MediaSourceInput {
   return {
     description: form.description,
-    kind: 'tmdb',
+    kind: form.kind,
     mode: form.mode,
-    credentials: form.mode === 'custom' ? { apiKey: form.apiKey } : {},
-    options: {
-      mode: form.mode,
-      language: form.language,
-    },
+    credentials: form.mode === 'custom' && form.kind === 'tmdb' ? { apiKey: form.apiKey } : {},
+    options: form.kind === 'tmdb' ? { mode: form.mode, language: form.language } : { mode: form.mode },
     enabled: form.enabled,
   }
 }
 
 function fromSummary(item: MediaSourceSummary): MediaSourceFormState {
   return {
+    kind: item.kind,
     description: item.description || '',
     mode: item.mode,
     apiKey: '',
-    language: 'zh-CN',
+    language: DEFAULT_METADATA_LANGUAGE,
     enabled: item.enabled,
   }
 }
 
 function fromDetails(item: MediaSourceDetails): MediaSourceFormState {
   return {
+    kind: item.kind,
     description: item.description || '',
     mode: item.mode,
     apiKey: item.credentials.apiKey || '',
-    language: item.options.language || 'zh-CN',
+    language: item.options.language || DEFAULT_METADATA_LANGUAGE,
     enabled: item.enabled,
   }
 }

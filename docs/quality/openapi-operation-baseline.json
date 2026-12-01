@@ -17006,7 +17006,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "tmdb"
+          "tmdb",
+          "musicbrainz"
         ],
         "properties": {
           "tmdb": {
@@ -17034,6 +17035,30 @@
               },
               "language": {
                 "type": "string"
+              }
+            }
+          },
+          "musicbrainz": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "managedAvailable",
+              "configured"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "managed",
+                  "custom"
+                ]
+              },
+              "managedAvailable": {
+                "type": "boolean"
+              },
+              "configured": {
+                "type": "boolean"
               }
             }
           }
@@ -17292,7 +17317,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "tmdb"
+            "enum": [
+              "tmdb",
+              "musicbrainz"
+            ]
           },
           "mode": {
             "type": "string",
@@ -17377,7 +17405,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "tmdb"
+            "enum": [
+              "tmdb",
+              "musicbrainz"
+            ]
           },
           "mode": {
             "type": "string",
@@ -17416,7 +17447,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "tmdb"
+            "enum": [
+              "tmdb",
+              "musicbrainz"
+            ]
           },
           "mode": {
             "type": "string",

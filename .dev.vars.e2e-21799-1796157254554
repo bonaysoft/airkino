@@ -1,0 +1,10 @@
+PUBLIC_APP_ORIGIN=http://localhost:59152
+OIDC_ISSUER=http://localhost:59153
+OIDC_CLIENT_ID=airkino-e2e-client
+OIDC_CLIENT_SECRET=
+OIDC_ADMIN_SUBJECTS=e2e-admin
+OIDC_LEGACY_BINDINGS_JSON=[]
+CONNECTOR_CREDENTIALS_SECRET=e2e-independent-connector-secret-32-chars
+MUSIC_AUTO_TAGGING_ENABLED=true
+DOWNLOAD_RESOURCE_REF_SECRET=e2e-download-resource-ref-secret
+AIRKINO_CLOUD_METADATA_URL=http://outside.localtest.me:59154

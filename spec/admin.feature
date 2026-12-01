@@ -40,3 +40,22 @@ Feature: Admin connectors
     Given an authenticated administrator
     When they read runtime configuration and switch TMDB between managed and custom modes
     Then runtime configuration reports the active mode and readiness, and custom mode connects directly to TMDB
+
+  @admin/metadata-source-modes @api
+  Scenario: Each metadata provider reads the Airkino cloud in the official mode and the provider itself in the custom mode
+    Given an authenticated administrator and an Airkino cloud that lists the providers it mirrors
+    When they choose the official mode for TMDB or MusicBrainz
+    Then searches and details for that provider, and album covers for MusicBrainz, are read from the cloud without credentials
+    And when they choose the custom mode, TMDB is read directly with their own key and MusicBrainz and Cover Art Archive are read directly without one
+
+  @admin/metadata-source-official-only-listed @web
+  Scenario: The official mode is offered only for providers the cloud lists
+    Given an authenticated administrator on the media sources page
+    When the Airkino cloud does not list a provider
+    Then that provider offers only the custom mode
+
+  @admin/metadata-source-legacy-variable @api
+  Scenario: A deployment that sets only the deprecated TMDB mirror variable keeps working
+    Given a deployment with AIRKINO_CLOUD_TMDB_BASE_URL set and AIRKINO_CLOUD_METADATA_URL unset
+    When anyone reads TMDB metadata
+    Then it is read from that mirror and a deprecation warning is logged

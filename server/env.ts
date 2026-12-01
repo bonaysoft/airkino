@@ -6,9 +6,10 @@ export type Env = Cloudflare.Env & {
   OIDC_CLIENT_SECRET?: string
   OIDC_TOKEN_ENDPOINT_AUTH_METHOD?: string
   OIDC_LEGACY_BINDINGS_JSON?: string
+  /** @deprecated Replaced by AIRKINO_CLOUD_METADATA_URL; still read for one release. */
   AIRKINO_CLOUD_TMDB_BASE_URL?: string
   /** How many streams one user can have downloading for Stremio at once; 2 when unset. */
   STREMIO_LIVE_STREAM_LIMIT?: string
-  /** @deprecated Renamed to AIRKINO_CLOUD_TMDB_BASE_URL; still read for one release. */
+  /** @deprecated Replaced by AIRKINO_CLOUD_METADATA_URL; still read for one release. */
   ZME_CLOUD_TMDB_BASE_URL?: string
 }

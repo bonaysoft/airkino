@@ -301,6 +301,7 @@ describe('catalog resources and parent relationships', () => {
     const { request, deps } = fixture()
     const response = await request('/api/catalog/albums?genre=jazz&year=2024&releaseType=ep&pageSize=30')
     expect(deps.musicProvider.search.mock.calls[0]).toEqual([
+      expect.objectContaining({ musicbrainz: expect.objectContaining({ baseUrl: 'https://musicbrainz.org/ws/2' }) }),
       expect.objectContaining({ genre: 'jazz', year: '2024', releaseType: 'ep', pageSize: 30 }),
     ])
     expect(await response.json()).toMatchObject({ pagination: { page: 1, pageSize: 30 } })

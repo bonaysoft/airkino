@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { resolveMusicTargets } from '@server/usecases/media-sources'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails } from '@shared/types'
@@ -43,7 +44,14 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/albums', zValidator('query', albumQuery), async (c) => {
     try {
       const input = c.req.valid('query')
-      return c.json(catalogPage(c, await c.get('deps').musicProvider.search(input), input.pageSize, false))
+      return c.json(
+        catalogPage(
+          c,
+          await c.get('deps').musicProvider.search(await resolveMusicTargets(c.get('deps')), input),
+          input.pageSize,
+          false,
+        ),
+      )
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -54,7 +62,9 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
       return c.json(
         albumRepresentation(
           c,
-          await c.get('deps').musicProvider.details(c.req.valid('param').mediaKey),
+          await c
+            .get('deps')
+            .musicProvider.details(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey),
           c.req.valid('param').mediaKey,
         ),
       )
@@ -67,7 +77,9 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     try {
       const { page, pageSize } = c.req.valid('query')
       const albumKey = c.req.valid('param').mediaKey
-      const result = await c.get('deps').musicProvider.editions(albumKey, page, pageSize)
+      const result = await c
+        .get('deps')
+        .musicProvider.editions(await resolveMusicTargets(c.get('deps')), albumKey, page, pageSize)
       setPageLinks(c, { page, pageSize }, result.totalResults)
       return c.json(
         pageRepresentation(
@@ -94,7 +106,9 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
       return c.json(
         albumRepresentation(
           c,
-          await c.get('deps').musicProvider.details(c.req.valid('param').mediaKey),
+          await c
+            .get('deps')
+            .musicProvider.details(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey),
           c.req.valid('param').mediaKey,
         ),
       )
@@ -106,7 +120,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/album-editions/:mediaKey/discs', zValidator('param', editionParams), async (c) => {
     try {
       const key = c.req.valid('param').mediaKey
-      const item = await c.get('deps').musicProvider.details(key)
+      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), key)
       return c.json({ items: item.media.map((disc) => discRepresentation(c, key, disc)) })
     } catch (error) {
       return musicProviderErrorResponse(c, error)
@@ -116,7 +130,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/album-editions/:mediaKey/discs/:discNumber', zValidator('param', discParams), async (c) => {
     try {
       const { mediaKey, discNumber } = c.req.valid('param')
-      const item = await c.get('deps').musicProvider.details(mediaKey)
+      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
       const disc = item.media.find((value) => value.position === discNumber)
       return disc ? c.json(discRepresentation(c, mediaKey, disc)) : problem(c, 404, 'not-found', 'Disc not found')
     } catch (error) {
@@ -127,7 +141,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/album-editions/:mediaKey/discs/:discNumber/tracks', zValidator('param', discParams), async (c) => {
     try {
       const { mediaKey, discNumber } = c.req.valid('param')
-      const item = await c.get('deps').musicProvider.details(mediaKey)
+      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
       const disc = item.media.find((value) => value.position === discNumber)
       if (!disc) return problem(c, 404, 'not-found', 'Disc not found')
       return c.json({ items: disc.tracks.map((track) => trackRepresentation(c, mediaKey, discNumber, track)) })
@@ -142,7 +156,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       try {
         const { mediaKey, discNumber, trackNumber } = c.req.valid('param')
-        const item = await c.get('deps').musicProvider.details(mediaKey)
+        const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
         const track = item.media
           .find((value) => value.position === discNumber)
           ?.tracks.find((value) => value.position === trackNumber)
@@ -160,7 +174,9 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     zValidator('param', z.object({ mediaKey: keySchema('recording') })),
     async (c) => {
       try {
-        const item = await c.get('deps').musicProvider.recording(c.req.valid('param').mediaKey)
+        const item = await c
+          .get('deps')
+          .musicProvider.recording(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey)
         return c.json({
           ...item,
           links: { self: catalogHref(c, `/recordings/${encodeURIComponent(item.mediaKey)}`) },

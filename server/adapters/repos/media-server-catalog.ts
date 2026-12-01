@@ -1,7 +1,7 @@
 import { createDefaultPluginRegistry, MediaCatalog, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
 import { jfLibraries, jfMediaFiles, mediaFiles } from '@server/db/schema'
-import type { ActiveMediaSource, MediaServerCatalog } from '@server/usecases/ports'
+import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
 import { and, asc, eq, isNotNull, isNull, or } from 'drizzle-orm'
 import { toMediaFileRecord } from './media-files'
@@ -25,8 +25,13 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
   const plugins = createDefaultPluginRegistry({ cache })
   let librariesReady: Promise<void> | null = null
 
-  const catalogFor = (source: ActiveMediaSource) => {
-    const tmdb = new TmdbClient({ apiKey: source.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+  const catalogFor = (source: SourceTarget) => {
+    const tmdb = new TmdbClient({
+      apiKey: source.auth?.apiKey,
+      baseUrl: source.baseUrl,
+      language: source.language,
+      cache,
+    })
     return { tmdb, catalog: new MediaCatalog(db, tmdb, plugins) }
   }
 

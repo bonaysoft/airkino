@@ -1,7 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { deleteLibraryState, saveLibraryState, setWatchedState } from './library'
+import { deleteLibraryState, listLibrary, saveLibraryState, setWatchedState } from './library'
 import type { LibraryRecord } from './ports'
+
+describe('library pages', () => {
+  it('resolves the TMDB source in the requested language before reading a film page', async () => {
+    const findEnabled = vi.fn(async () => null)
+    const deps = {
+      mediaSourcesRepo: { findEnabled },
+      metadataCloud: { baseUrl: () => 'https://metadata.airkino.test/v1/tmdb', providers: async () => ['tmdb'] },
+      libraryRepo: { listPage: async () => ({ rows: [], total: 0 }) },
+    } as never as Deps
+
+    await expect(
+      listLibrary(deps, 'user-1', { kind: 'movie', status: 'all', page: 1, pageSize: 20, language: 'zh-CN' }),
+    ).resolves.toEqual({ items: [], page: 1, pageSize: 20, totalResults: 0, totalPages: 1 })
+    expect(findEnabled).toHaveBeenCalledWith('tmdb')
+  })
+})
 
 describe('library resource state identity', () => {
   it('rejects malformed media keys at the state boundary', async () => {
