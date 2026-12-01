@@ -104,8 +104,9 @@ function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
 /**
  * Where to send one provider's API requests. The official (managed) mode reads the Airkino
  * cloud mirror at `{cloud}/v1/{provider}` without credentials; the custom mode reads the
- * provider's own API with the admin's credentials. Without a configured source a provider
- * the cloud mirrors runs official, and one that needs no credentials runs custom.
+ * provider's own API with the admin's credentials. Without a configured source, TMDB, which
+ * has no keyless custom mode, runs official whenever a cloud is configured, and MusicBrainz
+ * runs official only when the cloud lists it, so an unreachable cloud leaves it on its own API.
  */
 export async function resolveSourceTarget(
   deps: Deps,
@@ -129,9 +130,11 @@ export async function resolveMusicTargets(deps: Deps): Promise<MusicSourceTarget
 }
 
 async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSourceMode> {
-  if (await isManagedAvailable(deps, kind)) return 'managed'
-  if (!NEEDS_CREDENTIALS[kind]) return 'custom'
-  throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
+  if (NEEDS_CREDENTIALS[kind]) {
+    if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'managed'
+    throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
+  }
+  return (await isManagedAvailable(deps, kind)) ? 'managed' : 'custom'
 }
 
 function targetFor(

@@ -48,15 +48,12 @@ function depsWith(records: Partial<Record<MediaSourceKind, MediaSourceRecord>>, 
 }
 
 describe('resolveSourceTarget', () => {
-  it('fails for TMDB when no source is configured and the cloud does not mirror it', async () => {
+  it('fails for TMDB when no source and no cloud are configured', async () => {
     await expect(resolveSourceTarget(depsWith({}), 'tmdb')).rejects.toThrow('TMDB media source is not configured.')
-    await expect(resolveSourceTarget(depsWith({}, cloud(['musicbrainz'])), 'tmdb')).rejects.toThrow(
-      'TMDB media source is not configured.',
-    )
   })
 
-  it('reads the cloud mirror without credentials when no source row exists and the cloud lists the provider', async () => {
-    await expect(resolveSourceTarget(depsWith({}, cloud()), 'tmdb', 'fr-FR')).resolves.toEqual({
+  it('reads the TMDB cloud mirror without a source row, even while the cloud listing cannot be read', async () => {
+    await expect(resolveSourceTarget(depsWith({}, cloud([])), 'tmdb', 'fr-FR')).resolves.toEqual({
       baseUrl: 'https://metadata.airkino.test/v1/tmdb',
       language: 'fr-FR',
     })
