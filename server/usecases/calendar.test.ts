@@ -40,6 +40,21 @@ describe('calendar entries', () => {
     expect(calls).toEqual([{ userId: 'user-1' }])
   })
 
+  it('leaves out a title the provider cannot return and keeps the rest [spec: calendar/unavailable-title]', async () => {
+    const { deps } = depsWith([record('tmdb:tv:404', 'tv', 404), record('tmdb:movie:2', 'movie', 2)], {
+      'movie:2': schedule({ title: 'Film', releases: [{ date: '2026-12-02', release: 'theatrical' }] }),
+    })
+
+    const entries = await listCalendarEntries(deps, 'user-1', december)
+
+    expect(entries.map((entry) => entry.id)).toEqual(['tmdb:movie:2:theatrical'])
+  })
+
+  it('fails when the provider returns none of the titles', async () => {
+    const { deps } = depsWith([record('tmdb:tv:404', 'tv', 404)], {})
+    await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('No schedule for tv:404')
+  })
+
   it('rejects a film or series row without its TMDB id', async () => {
     const { deps } = depsWith([record('tmdb:tv:3', 'tv', null)], {})
     await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('missing tmdb_id')
