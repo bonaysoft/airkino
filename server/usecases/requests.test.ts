@@ -94,6 +94,13 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         }
       }
     },
+    async moveDownload(fromDownloadId, toDownloadId, now) {
+      for (const row of rows.values()) {
+        if (!row.deleted && row.downloadId === fromDownloadId && row.status === 'approved') {
+          Object.assign(row, { downloadId: toDownloadId, updatedAt: now })
+        }
+      }
+    },
     async withdraw(id, requestedByUserId, now) {
       const row = live(id)
       if (!row || row.requestedByUserId !== requestedByUserId || row.status !== 'pending') return false

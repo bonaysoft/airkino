@@ -325,13 +325,15 @@ describe('streaming a download while it downloads', () => {
     expect(await storedPieces(downloadId)).toHaveLength(LAYOUT.pieceCount)
 
     const auth = { Authorization: `Bearer ${uploadToken}` }
-    const session = (await (
-      await apiFetch(`/api/downloads/${downloadId}/uploads`, {
-        method: 'POST',
-        headers: auth,
-        body: JSON.stringify({ fileName: 'Sintel (2010).mp4', contentType: 'video/mp4', totalBytes: 60, fileIdx: 1 }),
-      })
-    ).json()) as { id: string; objectKey: string }
+    const manifest = await apiFetch(`/api/downloads/${downloadId}/manifest`, {
+      method: 'PUT',
+      headers: auth,
+      body: JSON.stringify({ files: [{ path: 'Sintel (2010).mp4', sizeBytes: 60, fileIdx: 1 }] }),
+    })
+    expect(manifest.status).toBe(200)
+    const {
+      files: [{ upload: session }],
+    } = (await manifest.json()) as { files: Array<{ upload: { id: string; objectKey: string } }> }
     const completion = await apiFetch(`/api/downloads/${downloadId}/uploads/${session.id}/completion`, {
       method: 'PUT',
       headers: auth,

@@ -1,13 +1,14 @@
-import type { DownloaderDetails, DownloaderInput, DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
+import type { DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Cloud, Copy, Cpu, KeyRound, LoaderCircle, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Cloud, Copy, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,13 +17,13 @@ import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
 import {
   checkDownloaderHealth,
   createDownloader,
   deleteDownloader,
-  getDownloader,
   issueDownloaderToken,
   updateDownloader,
 } from '@/lib/api'
@@ -32,11 +33,11 @@ import { cn } from '@/lib/utils'
 dayjs.extend(relativeTime)
 
 type DownloaderFormState = {
-  description: string
-  targetFolder: string
+  name: string
+  enabled: boolean
 }
 
-const initialForm: DownloaderFormState = { description: '', targetFolder: '' }
+const initialForm: DownloaderFormState = { name: '', enabled: true }
 
 export function DownloadersPage() {
   const { t } = useTranslation()
@@ -46,11 +47,9 @@ export function DownloadersPage() {
   const loading = downloaders.isLoading
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<DownloaderSummary | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
-  const [issuingTokenId, setIssuingTokenId] = useState<string | null>(null)
+  const [issuingToken, setIssuingToken] = useState(false)
   const [issuedToken, setIssuedToken] = useState<DownloaderTokenCreated | null>(null)
   const [createForm, setCreateForm] = useState<DownloaderFormState>(initialForm)
   const [editForm, setEditForm] = useState<DownloaderFormState>(initialForm)
@@ -61,17 +60,36 @@ export function DownloadersPage() {
     }
   }, [downloaders.error, t])
 
+  function replaceItem(next: DownloaderSummary) {
+    queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
+      current.map((item) => (item.id === next.id ? next : item)),
+    )
+  }
+
+  function openEdit(item: DownloaderSummary, token: DownloaderTokenCreated | null = null) {
+    setSelected(item)
+    setIssuedToken(token)
+    setEditForm({ name: item.description ?? '', enabled: item.enabled })
+  }
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSaving(true)
     try {
-      const created = await createDownloader(toDownloaderInput(createForm))
+      const created = await createDownloader({
+        description: createForm.name.trim() || undefined,
+        kind: 'airkino_agent',
+        endpoint: '',
+        credentials: {},
+        options: {},
+        enabled: true,
+      })
       const token = await issueDownloaderToken(created.id)
       setCreateForm(initialForm)
       await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
       setCreateOpen(false)
       toast.success(t('downloaderCreated'))
-      await openEdit(created, token)
+      openEdit(created, token)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderCreateFailed'))
     } finally {
@@ -81,17 +99,15 @@ export function DownloadersPage() {
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedId) return
+    if (!selected) return
     setSaving(true)
     try {
-      const payload = await updateDownloader(selectedId, {
-        description: editForm.description.trim() || null,
-        options: { targetFolder: editForm.targetFolder.trim() || null },
+      const payload = await updateDownloader(selected.id, {
+        description: editForm.name.trim() || null,
+        enabled: editForm.enabled,
       })
-      queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
-        current.map((item) => (item.id === payload.id ? payload : item)),
-      )
-      setEditOpen(false)
+      replaceItem(payload)
+      setSelected(null)
       toast.success(t('downloaderUpdated'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderUpdateFailed'))
@@ -100,37 +116,29 @@ export function DownloadersPage() {
     }
   }
 
-  async function handleDeleteSelected() {
-    if (!selectedId) return
+  async function handleDelete(id: string) {
     try {
-      await deleteDownloader(selectedId)
+      await deleteDownloader(id)
       queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
-        current.filter((item) => item.id !== selectedId),
+        current.filter((item) => item.id !== id),
       )
-      setEditOpen(false)
-      setSelectedId(null)
+      setSelected(null)
       toast.success(t('downloaderDeleted'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderDeleteFailed'))
     }
   }
 
-  async function handleHealthCheck(id: string) {
-    setCheckingId(id)
+  async function handleHealthCheck(item: DownloaderSummary) {
+    setCheckingId(item.id)
     try {
-      const payload = await checkDownloaderHealth(id)
-      queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
-        current.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                healthStatus: payload.status,
-                healthMessage: payload.message,
-                healthCheckedAt: payload.checkedAt,
-              }
-            : item,
-        ),
-      )
+      const payload = await checkDownloaderHealth(item.id)
+      replaceItem({
+        ...item,
+        healthStatus: payload.status,
+        healthMessage: payload.message,
+        healthCheckedAt: payload.checkedAt,
+      })
       toast.success(t('downloaderHealthChecked'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderHealthCheckFailed'))
@@ -140,31 +148,14 @@ export function DownloadersPage() {
   }
 
   async function handleIssueToken(id: string) {
-    setIssuingTokenId(id)
+    setIssuingToken(true)
     try {
-      const created = await issueDownloaderToken(id)
-      setIssuedToken(created)
+      setIssuedToken(await issueDownloaderToken(id))
       toast.success(t('agentTokenIssued'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('agentTokenIssueFailed'))
     } finally {
-      setIssuingTokenId(null)
-    }
-  }
-
-  async function openEdit(item: DownloaderSummary, token: DownloaderTokenCreated | null = null) {
-    setSelectedId(item.id)
-    setIssuedToken(token)
-    setEditOpen(true)
-    setEditing(true)
-    setEditForm(fromSummary(item))
-    try {
-      const payload = await getDownloader(item.id)
-      setEditForm(fromDetails(payload))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('downloadersLoadFailed'))
-    } finally {
-      setEditing(false)
+      setIssuingToken(false)
     }
   }
 
@@ -191,157 +182,102 @@ export function DownloadersPage() {
               <SheetTitle>{t('addDownloader')}</SheetTitle>
               <SheetDescription>{t('addDownloaderDescription')}</SheetDescription>
             </SheetHeader>
-            <DownloaderForm
-              creating
-              form={createForm}
-              saving={saving}
-              submitLabel={t('addDownloader')}
-              onChange={setCreateForm}
-              onSubmit={handleCreate}
-            />
+            <form onSubmit={handleCreate} className="flex flex-col gap-4 p-4">
+              <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground text-xs">
+                {t('airkinoAgentEndpointHint')}
+              </div>
+              <Field label={t('downloaderName')}>
+                <Input
+                  value={createForm.name}
+                  onChange={(event) => setCreateForm({ ...createForm, name: event.target.value })}
+                  placeholder={t('downloaderNamePlaceholder')}
+                />
+              </Field>
+              <Button type="submit" disabled={saving}>
+                {saving ? (
+                  <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                ) : (
+                  <Plus data-icon="inline-start" />
+                )}
+                {t('addDownloader')}
+              </Button>
+            </form>
           </SheetContent>
         </Sheet>
 
-        <Sheet
-          open={editOpen}
-          onOpenChange={(open) => {
-            setEditOpen(open)
-            if (!open) setSelectedId(null)
-          }}
-        >
+        <Sheet open={selected !== null} onOpenChange={(open) => (open ? null : setSelected(null))}>
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
             <SheetHeader>
               <SheetTitle>{t('editDownloader')}</SheetTitle>
               <SheetDescription>{t('editDownloaderDescription')}</SheetDescription>
             </SheetHeader>
-            {editing ? (
-              <div className="flex flex-col gap-3 p-4">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-2/3" />
-              </div>
-            ) : (
-              <>
-                <DownloaderForm
-                  form={editForm}
-                  saving={saving}
-                  submitLabel={t('save')}
-                  onChange={setEditForm}
-                  onSubmit={handleUpdate}
-                />
-                {selectedId ? (
-                  <div className="flex flex-col gap-3 px-4 pb-4">
-                    <Separator />
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="font-medium text-sm">{t('agentToken')}</div>
-                        <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={issuingTokenId === selectedId}
-                        onClick={() => void handleIssueToken(selectedId)}
-                      >
-                        {issuingTokenId === selectedId ? (
-                          <LoaderCircle data-icon="inline-start" className="animate-spin" />
-                        ) : (
-                          <KeyRound data-icon="inline-start" />
-                        )}
-                        {t('issueAgentToken')}
-                      </Button>
+            {selected ? (
+              <div className="flex flex-col gap-5 p-4">
+                <form onSubmit={handleUpdate} className="flex flex-col gap-4">
+                  <Field label={t('downloaderName')}>
+                    <Input
+                      value={editForm.name}
+                      onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                      placeholder={t('downloaderNamePlaceholder')}
+                    />
+                  </Field>
+                  <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <div>
+                      <label htmlFor="downloader-enabled" className="font-medium text-sm">
+                        {t('enabled')}
+                      </label>
+                      <div className="text-muted-foreground text-xs">{t('downloaderEnabledHint')}</div>
                     </div>
-                    {issuedToken && issuedToken.downloaderId === selectedId ? (
-                      <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
-                        <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
-                        <div className="flex items-center gap-2">
-                          <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
-                            {issuedToken.token}
-                          </code>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(issuedToken.token)
-                              toast.success(t('copied'))
-                            }}
-                          >
-                            <Copy className="size-3.5" />
-                          </Button>
-                        </div>
-                        <div className="text-muted-foreground">
-                          WSS: <code className="font-mono text-foreground">{issuedToken.sessionUrl}</code>
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
-                          <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const command = buildAgentDockerRunCommand(
-                              issuedToken && issuedToken.downloaderId === selectedId
-                                ? issuedToken.sessionUrl
-                                : defaultAgentSessionUrl(selectedId),
-                              issuedToken && issuedToken.downloaderId === selectedId
-                                ? issuedToken.token
-                                : '<AGENT_TOKEN>',
-                            )
-                            void navigator.clipboard?.writeText(command)
-                            toast.success(t('copied'))
-                          }}
-                        >
-                          <Copy data-icon="inline-start" className="size-3.5" />
-                          {t('copyDockerCommand')}
-                        </Button>
-                      </div>
-                      <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
-                        <code>
-                          {buildAgentDockerRunCommand(
-                            issuedToken && issuedToken.downloaderId === selectedId
-                              ? issuedToken.sessionUrl
-                              : defaultAgentSessionUrl(selectedId),
-                            issuedToken && issuedToken.downloaderId === selectedId
-                              ? issuedToken.token
-                              : '<AGENT_TOKEN>',
-                          )}
-                        </code>
-                      </pre>
-                    </div>
+                    <Switch
+                      id="downloader-enabled"
+                      checked={editForm.enabled}
+                      onCheckedChange={(checked) => setEditForm({ ...editForm, enabled: checked })}
+                    />
                   </div>
-                ) : null}
-                <div className="px-4 pb-4">
-                  <Separator className="mb-4" />
-                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                    <Trash2 data-icon="inline-start" />
-                    {t('deleteDownloader')}
+                  <Button type="submit" disabled={saving} className="self-end">
+                    {saving ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
+                    {t('save')}
                   </Button>
+                </form>
+                <Separator />
+                <AgentConnection
+                  downloaderId={selected.id}
+                  issuedToken={issuedToken?.downloaderId === selected.id ? issuedToken : null}
+                  issuing={issuingToken}
+                  onIssue={() => void handleIssueToken(selected.id)}
+                />
+                <Separator />
+                <div className="flex flex-col gap-2">
+                  <div className="font-medium text-sm">{t('dangerZone')}</div>
+                  <div className="text-muted-foreground text-xs">{t('deleteDownloaderHint')}</div>
+                  <div>
+                    <ConfirmDeleteButton
+                      label={t('deleteDownloader')}
+                      title={t('deleteDownloaderConfirmTitle')}
+                      description={t('deleteDownloaderConfirmDescription', {
+                        name: selected.description || 'Airkino Agent',
+                      })}
+                      onConfirm={() => handleDelete(selected.id)}
+                    />
+                  </div>
                 </div>
-              </>
-            )}
+              </div>
+            ) : null}
           </SheetContent>
         </Sheet>
 
         {loading ? <DownloadersSkeleton /> : null}
-        {!loading && items.length === 0 ? <EmptyDownloaders /> : null}
+        {!loading && items.length === 0 ? <EmptyDownloaders onAdd={() => setCreateOpen(true)} /> : null}
         {!loading && items.length > 0 ? (
           <TooltipProvider>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {items.map((item) => (
                 <DownloaderCard
                   key={item.id}
                   item={item}
                   checking={checkingId === item.id}
-                  onEdit={openEdit}
-                  onHealthCheck={handleHealthCheck}
+                  onEdit={() => openEdit(item)}
+                  onHealthCheck={() => void handleHealthCheck(item)}
                 />
               ))}
             </div>
@@ -352,55 +288,82 @@ export function DownloadersPage() {
   )
 }
 
-function DownloaderForm({
-  creating = false,
-  form,
-  onChange,
-  onSubmit,
-  saving,
-  submitLabel,
+function AgentConnection({
+  downloaderId,
+  issuedToken,
+  issuing,
+  onIssue,
 }: {
-  creating?: boolean
-  form: DownloaderFormState
-  onChange: (form: DownloaderFormState) => void
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  saving: boolean
-  submitLabel: string
+  downloaderId: string
+  issuedToken: DownloaderTokenCreated | null
+  issuing: boolean
+  onIssue: () => void
 }) {
   const { t } = useTranslation()
+  const command = buildAgentDockerRunCommand(
+    issuedToken?.sessionUrl ?? defaultAgentSessionUrl(downloaderId),
+    issuedToken?.token ?? '<AGENT_TOKEN>',
+  )
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 p-4">
-      {creating ? (
-        <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground text-xs">
-          {t('airkinoAgentEndpointHint')}
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="font-medium text-sm">{t('agentToken')}</div>
+          <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
+        </div>
+        <Button type="button" variant="outline" size="sm" disabled={issuing} onClick={onIssue}>
+          {issuing ? (
+            <LoaderCircle data-icon="inline-start" className="animate-spin" />
+          ) : (
+            <KeyRound data-icon="inline-start" />
+          )}
+          {t('issueAgentToken')}
+        </Button>
+      </div>
+      {issuedToken ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
+          <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
+              {issuedToken.token}
+            </code>
+            <CopyButton value={issuedToken.token} label={t('copy')} />
+          </div>
         </div>
       ) : null}
+      <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
+            <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
+          </div>
+          <CopyButton value={command} label={t('copyDockerCommand')} withLabel />
+        </div>
+        <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
+          <code>{command}</code>
+        </pre>
+      </div>
+    </div>
+  )
+}
 
-      <Field label={t('targetFolder')}>
-        <Input
-          value={form.targetFolder}
-          onChange={(event) => onChange({ ...form, targetFolder: event.target.value })}
-        />
-      </Field>
-
-      <Field label={t('downloaderDescription')}>
-        <Input
-          value={form.description}
-          onChange={(event) => onChange({ ...form, description: event.target.value })}
-          placeholder={t('downloaderDescriptionPlaceholder')}
-        />
-      </Field>
-
-      <Button type="submit" disabled={saving}>
-        {saving ? (
-          <LoaderCircle data-icon="inline-start" className="animate-spin" />
-        ) : (
-          <Plus data-icon="inline-start" />
-        )}
-        {submitLabel}
-      </Button>
-    </form>
+function CopyButton({ value, label, withLabel = false }: { value: string; label: string; withLabel?: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={withLabel ? 'outline' : 'ghost'}
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value)
+        toast.success(t('copied'))
+      }}
+    >
+      <Copy data-icon={withLabel ? 'inline-start' : undefined} className="size-3.5" />
+      {withLabel ? label : null}
+    </Button>
   )
 }
 
@@ -412,15 +375,15 @@ function DownloaderCard({
 }: {
   checking: boolean
   item: DownloaderSummary
-  onEdit: (item: DownloaderSummary) => Promise<void>
-  onHealthCheck: (id: string) => Promise<void>
+  onEdit: () => void
+  onHealthCheck: () => void
 }) {
   const { t } = useTranslation()
 
   return (
     <Card
       className="w-full cursor-pointer transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      onClick={() => void onEdit(item)}
+      onClick={onEdit}
     >
       <CardHeader>
         <div className="flex min-w-0 items-start gap-3">
@@ -428,57 +391,41 @@ function DownloaderCard({
             <Cpu />
           </div>
           <div className="min-w-0">
-            <CardTitle className="truncate">Airkino Agent</CardTitle>
-            <CardDescription className="line-clamp-2">
-              {item.description || t('downloaderNoDescription')}
+            <CardTitle className="truncate">{item.description || 'Airkino Agent'}</CardTitle>
+            <CardDescription className="truncate">
+              {t('downloaderAddedAt', { time: dayjs(item.createdAt).fromNow() })}
             </CardDescription>
           </div>
         </div>
-        <CardAction>
+        <CardAction className="flex items-center gap-2">
+          {item.enabled ? null : <Badge variant="secondary">{t('disabled')}</Badge>}
           <HealthBadge item={item} />
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
-          <MapPin />
-          <span className="min-w-0 truncate font-mono text-foreground">{`/api/downloaders/${item.id}/session`}</span>
-        </div>
-        <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
-          <StatusBadge enabled={item.enabled} />
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void onHealthCheck(item.id)
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  disabled={checking}
-                />
-              }
-            >
-              {checking ? (
-                <LoaderCircle data-icon="inline-start" className="animate-spin" />
-              ) : (
-                <RefreshCw data-icon="inline-start" />
-              )}
-              {t('checkConnection')}
-            </TooltipTrigger>
-            <TooltipContent>{getHealthDetails(item, t)}</TooltipContent>
-          </Tooltip>
-        </div>
+      <CardContent className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-muted-foreground text-xs">{getHealthDetails(item, t)}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={(event) => {
+            event.stopPropagation()
+            onHealthCheck()
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+          disabled={checking}
+        >
+          {checking ? (
+            <LoaderCircle data-icon="inline-start" className="animate-spin" />
+          ) : (
+            <RefreshCw data-icon="inline-start" />
+          )}
+          {t('checkConnection')}
+        </Button>
       </CardContent>
     </Card>
   )
-}
-
-function StatusBadge({ enabled }: { enabled: boolean }) {
-  const { t } = useTranslation()
-  return <Badge variant={enabled ? 'outline' : 'secondary'}>{enabled ? t('enabled') : t('disabled')}</Badge>
 }
 
 function HealthBadge({ item }: { item: DownloaderSummary }) {
@@ -497,7 +444,10 @@ function HealthBadge({ item }: { item: DownloaderSummary }) {
         render={
           <Badge
             variant={item.healthStatus === 'online' ? 'outline' : 'secondary'}
-            className={cn(item.healthStatus === 'offline' && 'text-destructive')}
+            className={cn(
+              item.healthStatus === 'online' && 'text-emerald-600 dark:text-emerald-400',
+              item.healthStatus === 'offline' && 'text-destructive',
+            )}
           />
         }
       >
@@ -509,9 +459,9 @@ function HealthBadge({ item }: { item: DownloaderSummary }) {
   )
 }
 
-function Field({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
+function Field({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <div className={className}>
+    <div>
       <span className="mb-1.5 block font-medium text-muted-foreground text-xs uppercase tracking-[0.08em]">
         {label}
       </span>
@@ -532,7 +482,7 @@ function DownloadersSkeleton() {
   )
 }
 
-function EmptyDownloaders() {
+function EmptyDownloaders({ onAdd }: { onAdd: () => void }) {
   const { t } = useTranslation()
 
   return (
@@ -544,28 +494,12 @@ function EmptyDownloaders() {
         <EmptyTitle>{t('noDownloaders')}</EmptyTitle>
         <EmptyDescription>{t('noDownloadersDescription')}</EmptyDescription>
       </EmptyHeader>
+      <Button type="button" variant="outline" onClick={onAdd}>
+        <Plus data-icon="inline-start" />
+        {t('addDownloader')}
+      </Button>
     </Empty>
   )
-}
-
-function toDownloaderInput(form: DownloaderFormState): DownloaderInput {
-  const targetFolder = form.targetFolder.trim()
-  return {
-    description: form.description.trim() || undefined,
-    kind: 'airkino_agent',
-    endpoint: '',
-    credentials: {},
-    options: targetFolder ? { targetFolder } : {},
-    enabled: true,
-  }
-}
-
-function fromSummary(item: DownloaderSummary): DownloaderFormState {
-  return { ...initialForm, description: item.description || '' }
-}
-
-function fromDetails(item: DownloaderDetails): DownloaderFormState {
-  return { description: item.description || '', targetFolder: item.options.targetFolder || '' }
 }
 
 function getHealthDetails(item: DownloaderSummary, t: (key: string, options?: Record<string, string>) => string) {

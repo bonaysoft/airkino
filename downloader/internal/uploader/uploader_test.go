@@ -41,24 +41,23 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		// Create upload session: return initial grants for parts 1..2 only; part 3 and 4 require renewal.
-		case r.Method == http.MethodPost && r.URL.Path == "/api/downloads/dl-1/uploads":
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-1/manifest":
 			if r.Header.Get("Authorization") != "Bearer tok-1" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			var req protocol.CreateUploadRequest
+			var req protocol.ManifestRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(protocol.UploadSession{
+			_ = writeManifest(w, protocol.UploadSession{
 				ID:            "up-1",
 				DownloadID:    "dl-1",
 				StorageID:     "st-1",
 				ObjectKey:     "downloads/dl-1/movie.mkv",
-				FileName:      req.FileName,
-				TotalBytes:    req.TotalBytes,
+				FileName:      req.Files[0].Path,
+				TotalBytes:    req.Files[0].SizeBytes,
 				PartSizeBytes: 16,
 				PartCount:     4,
 				Status:        protocol.UploadStatusOpen,
@@ -132,12 +131,10 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 		SleepFn:       func(context.Context, time.Duration) error { return nil },
 	})
 
-	res, err := u.Upload(context.Background(), UploadRequest{
+	res, err := upload(u, UploadRequest{
 		UploadBaseURL: srv.URL + "/api/downloads/dl-1/uploads",
 		UploadToken:   "tok-1",
 		FilePath:      filePath,
-		FileName:      "movie.mkv",
-		ContentType:   "video/x-matroska",
 	})
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
@@ -180,9 +177,8 @@ func TestUploaderSingleURLContentRangeMode(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/downloads/dl-cr/uploads":
-			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(protocol.UploadSession{
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-cr/manifest":
+			_ = writeManifest(w, protocol.UploadSession{
 				ID:            "up-cr",
 				DownloadID:    "dl-cr",
 				ObjectKey:     "gdrive/episode.mp4",
@@ -218,12 +214,10 @@ func TestUploaderSingleURLContentRangeMode(t *testing.T) {
 	defer srv.Close()
 
 	u := New(Config{PartSizeBytes: 8})
-	res, err := u.Upload(context.Background(), UploadRequest{
+	res, err := upload(u, UploadRequest{
 		UploadBaseURL: srv.URL + "/api/downloads/dl-cr/uploads",
 		UploadToken:   "tok-cr",
 		FilePath:      filePath,
-		FileName:      "episode.mp4",
-		ContentType:   "video/mp4",
 	})
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
@@ -249,11 +243,12 @@ func TestUploaderSkipsOnInstantUploadHit(t *testing.T) {
 
 	var putOrCompleteCalled atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/api/downloads/dl-instant/uploads" {
+		if r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-instant/manifest" {
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(protocol.UploadSession{
+			_ = writeManifest(w, protocol.UploadSession{
 				ID:            "up-instant",
 				ObjectKey:     "zpan/instant.mkv",
+				TotalBytes:    15,
 				Status:        protocol.UploadStatusCompleted,
 				InstantUpload: true,
 				ResultETag:    `"instant-etag"`,
@@ -266,11 +261,10 @@ func TestUploaderSkipsOnInstantUploadHit(t *testing.T) {
 	defer srv.Close()
 
 	u := New(Config{})
-	res, err := u.Upload(context.Background(), UploadRequest{
+	res, err := upload(u, UploadRequest{
 		UploadBaseURL: srv.URL + "/api/downloads/dl-instant/uploads",
 		UploadToken:   "tok-instant",
 		FilePath:      filePath,
-		FileName:      "instant.mkv",
 	})
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
@@ -281,4 +275,165 @@ func TestUploaderSkipsOnInstantUploadHit(t *testing.T) {
 	if putOrCompleteCalled.Load() {
 		t.Fatal("expected no part PUT or completion calls on instant upload hit")
 	}
+}
+
+func TestUploaderContentRangeResumesFromCommittedOffsetAfterServerError(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "movie.mp4")
+	payload := []byte("0123456789abcdefghij") // 20 bytes -> chunks of 8
+	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	var receivedRanges []string
+	var committed []byte
+	failedOnce := false
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-r/manifest":
+			_ = writeManifest(w, protocol.UploadSession{
+				ID: "up-r", DownloadID: "dl-r", ObjectKey: "dl-r/movie.mp4", TotalBytes: int64(len(payload)),
+				PartSizeBytes: 8, PartCount: 3, Status: protocol.UploadStatusOpen,
+				UploadMode: protocol.UploadModeContentRange, UploadURL: srv.URL + "/resumable",
+			})
+		case r.Method == http.MethodPut && r.URL.Path == "/resumable":
+			contentRange := r.Header.Get("Content-Range")
+			receivedRanges = append(receivedRanges, contentRange)
+			if strings.HasPrefix(contentRange, "bytes */") {
+				w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", len(committed)-1))
+				w.WriteHeader(http.StatusPermanentRedirect)
+				return
+			}
+			chunk, _ := io.ReadAll(r.Body)
+			if contentRange == "bytes 8-15/20" && !failedOnce {
+				// The storage keeps half of the chunk, then fails.
+				failedOnce = true
+				committed = append(committed, chunk[:4]...)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			committed = append(committed, chunk...)
+			if len(committed) < len(payload) {
+				w.WriteHeader(http.StatusPermanentRedirect)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-r/uploads/up-r/completion":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(protocol.UploadSession{ID: "up-r", ObjectKey: "dl-r/movie.mp4", Status: protocol.UploadStatusCompleted})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	u := New(Config{PartSizeBytes: 8, SleepFn: func(context.Context, time.Duration) error { return nil }})
+	if _, err := upload(u, UploadRequest{
+		UploadBaseURL: srv.URL + "/api/downloads/dl-r/uploads",
+		UploadToken:   "tok",
+		FilePath:      filePath,
+	}); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	want := []string{"bytes 0-7/20", "bytes 8-15/20", "bytes */20", "bytes 12-19/20"}
+	if strings.Join(receivedRanges, ",") != strings.Join(want, ",") {
+		t.Fatalf("Content-Range headers = %v, want %v", receivedRanges, want)
+	}
+	if !bytes.Equal(committed, payload) {
+		t.Fatalf("committed bytes = %q, want %q", committed, payload)
+	}
+}
+
+func TestUploaderContentRangeResumesFromOneDriveExpectedRanges(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "movie.mp4")
+	payload := []byte("0123456789abcdefghij")
+	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	var requests []string
+	var committed []byte
+	failedOnce := false
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-o/manifest":
+			_ = writeManifest(w, protocol.UploadSession{
+				ID: "up-o", DownloadID: "dl-o", ObjectKey: "dl-o/movie.mp4", TotalBytes: int64(len(payload)),
+				PartSizeBytes: 8, PartCount: 3, Status: protocol.UploadStatusOpen,
+				UploadMode: protocol.UploadModeContentRange, UploadURL: srv.URL + "/session",
+			})
+		case r.URL.Path == "/session" && r.Method == http.MethodGet:
+			requests = append(requests, "GET")
+			_ = json.NewEncoder(w).Encode(map[string]any{"nextExpectedRanges": []string{fmt.Sprintf("%d-", len(committed))}})
+		case r.URL.Path == "/session" && r.Method == http.MethodPut:
+			contentRange := r.Header.Get("Content-Range")
+			requests = append(requests, contentRange)
+			if strings.HasPrefix(contentRange, "bytes */") {
+				w.WriteHeader(http.StatusBadRequest) // OneDrive has no such status query.
+				return
+			}
+			chunk, _ := io.ReadAll(r.Body)
+			if contentRange == "bytes 8-15/20" && !failedOnce {
+				failedOnce = true
+				committed = append(committed, chunk[:4]...)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			committed = append(committed, chunk...)
+			if len(committed) < len(payload) {
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-o/uploads/up-o/completion":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(protocol.UploadSession{ID: "up-o", ObjectKey: "dl-o/movie.mp4", Status: protocol.UploadStatusCompleted})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	u := New(Config{PartSizeBytes: 8, SleepFn: func(context.Context, time.Duration) error { return nil }})
+	if _, err := upload(u, UploadRequest{
+		UploadBaseURL: srv.URL + "/api/downloads/dl-o/uploads",
+		UploadToken:   "tok",
+		FilePath:      filePath,
+	}); err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	want := []string{"bytes 0-7/20", "bytes 8-15/20", "bytes */20", "GET", "bytes 12-19/20"}
+	if strings.Join(requests, ",") != strings.Join(want, ",") {
+		t.Fatalf("requests = %v, want %v", requests, want)
+	}
+	if !bytes.Equal(committed, payload) {
+		t.Fatalf("committed bytes = %q, want %q", committed, payload)
+	}
+}
+
+// upload sends a file the way the runner does: Airkino answers a one-file
+// manifest with the file's upload session, which the bytes then go to.
+func upload(u *Uploader, req UploadRequest) (*UploadResult, error) {
+	info, err := os.Stat(req.FilePath)
+	if err != nil {
+		return nil, err
+	}
+	manifestURL := strings.TrimSuffix(req.UploadBaseURL, "/uploads") + "/manifest"
+	entries, err := u.SubmitManifest(context.Background(), manifestURL, req.UploadToken, []protocol.ManifestFile{
+		{Path: filepath.Base(req.FilePath), SizeBytes: info.Size()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return u.Transfer(context.Background(), req, &entries[0].Upload)
+}
+
+// writeManifest answers a manifest with the one upload session Airkino opened.
+func writeManifest(w http.ResponseWriter, session protocol.UploadSession) error {
+	return json.NewEncoder(w).Encode(protocol.ManifestResponse{
+		Files: []protocol.ManifestEntry{{SourcePath: session.FileName, Upload: session}},
+	})
 }

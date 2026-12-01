@@ -134,8 +134,14 @@ function upstream() {
       })
     }
     // ZPan already holds the file, so it finalizes the object at once (instant upload).
+    // The film's folders do not exist yet, so ZPan lists none and the server creates them.
+    if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'GET') {
+      return json({ items: [], nextPageToken: null })
+    }
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'POST') {
-      return json({ id: 'object-1', name: 'Film 9001.mkv', etag: 'etag-1' })
+      const body = (await request.json()) as { name: string; dirtype?: number }
+      if (body.dirtype === 1) return json({ id: `folder-${body.name}`, name: body.name })
+      return json({ id: 'object-1', name: body.name, etag: 'etag-1' })
     }
     return new Response(null, { status: 404 })
   }
@@ -276,14 +282,14 @@ describe('requests API', () => {
     expect(inProgress).toMatchObject({ status: 'approved', download: { id: download.id, status: 'submitted' } })
 
     const uploaded = await app.fetch(
-      new Request(`https://airkino.test/api/downloads/${download.id}/uploads`, {
-        method: 'POST',
+      new Request(`https://airkino.test/api/downloads/${download.id}/manifest`, {
+        method: 'PUT',
         headers: { Authorization: `Bearer ${uploadToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ fileName: 'Film 9001.mkv', totalBytes: 1_000, partSizeBytes: 1_000 }),
+        body: JSON.stringify({ files: [{ path: 'Film 9001.mkv', sizeBytes: 1_000 }], partSizeBytes: 1_000 }),
       }),
       testEnv,
     )
-    expect(uploaded.status).toBe(201)
+    expect(uploaded.status).toBe(200)
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed', download: { status: 'completed', totalBytes: 1_000 } })
     agent.close(1000, 'done')

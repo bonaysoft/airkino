@@ -9,15 +9,13 @@ Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://
 - **Built-in download engines**: Magnet and Torrent URL downloads run on an embedded BitTorrent engine ([anacrolix/torrent](https://github.com/anacrolix/torrent), including BEP 19 web seeds), and HTTP direct links on a resumable HTTP engine. Both report metadata (`infoHash`, `totalBytes`) and throttled progress, and clean up on `task.cancel` / `task.abort`. No external `aria2c` or other daemon is needed.
 - **Streaming while downloading**: when a player waits at a position of a torrent file, Airkino sends `stream.want`; the agent raises the priority of the pieces from there on and uploads each verified piece to Airkino's stream buffer as it completes.
 - **Optional seeding**: by default a torrent stops and its files are removed as soon as it is archived. Set `AIRKINO_SEED_RATIO` and/or `AIRKINO_SEED_TIME` to keep seeding until either limit is reached.
-- **Media organizer**: filters out non-media junk files (`.nfo`, `.txt`, posters, samples) and formats Emby/Plex-compatible relative paths (`Movies/...`, `TV/.../Season XX/...`, `Music/...`).
-- **Every media file archived**: each video or audio file of a download is uploaded, so every episode of a season pack lands in storage. Each upload reports its file index in the torrent (`fileIdx`) and the download's file count (`fileCount`); Airkino completes the download once all of them are archived.
+- **Airkino decides the layout**: when a download finishes, the agent reports every file it fetched to `manifestUrl`. Airkino keeps the media files, chooses each one's storage path, and answers with an upload session per file; the agent sends each file's bytes to its session ([ADR 0005](../docs/adr/0005-airkino-decides-storage-layout.md)).
 - **Concurrent multipart direct uploader**: streams slices via `io.SectionReader` with retry, `part-grants` renewal, instant-upload skip, and both per-part presigned PUT (S3/ZPan) and single-URL `Content-Range` PUT (Google Drive/OneDrive).
 
 ## Quick Start
 
-1. In Airkino, go to **Downloaders** -> **Add downloader** -> choose **Airkino Agent** and save.
-2. Open the new **Airkino Agent** card and click **Issue token** to obtain your `UPSTREAM_URL` and one-time `AGENT_TOKEN`.
-3. Run the container (or use [docker-compose.yml](./docker-compose.yml)):
+1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it issues its one-time `AGENT_TOKEN` and shows the `docker run` command with its `UPSTREAM_URL`. **Issue token** on the downloader issues a new one and revokes the old.
+2. Run the container (or use [docker-compose.yml](./docker-compose.yml)):
 
 ```bash
 docker run -d \

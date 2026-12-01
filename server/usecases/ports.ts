@@ -201,6 +201,8 @@ export interface RequestsRepo {
   attachDownload(id: string, downloadId: string, now: number): Promise<boolean>
   /** Completes the approved request fulfilled by this download, if any. */
   completeForDownload(downloadId: string, now: number): Promise<void>
+  /** Moves the approved request fulfilled by one download to the download that retries it. */
+  moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
   /** Withdraws the requester's own pending request. */
   withdraw(id: string, requestedByUserId: string, now: number): Promise<boolean>
 }
@@ -1111,6 +1113,11 @@ export interface PresignUploadPartInput {
 }
 
 export interface StorageGateway {
+  /**
+   * `content_range` for a storage whose upload is one resumable URL that takes the bytes in
+   * order (Google Drive, OneDrive); its parts must not be sent in parallel. Multipart otherwise.
+   */
+  readonly uploadMode?: 'content_range'
   probe(config: StorageConfig): Promise<void>
   createMultipartUpload(config: StorageConfig, input: CreateMultipartUploadInput): Promise<CreateMultipartUploadResult>
   presignUploadPart(config: StorageConfig, input: PresignUploadPartInput): Promise<DownloadUploadPartGrant>
@@ -1229,12 +1236,14 @@ export interface AgentTaskAssignment {
   downloadId: string
   storageId: string
   uploadToken: string
+  /** Where the agent reports the files it downloaded; the reply holds an upload session per file to archive. */
+  manifestUrl: string
+  /** The download's upload sessions, which the agent drives by id under this URL. */
   uploadBaseUrl: string
   resource: {
     sourceType: CreateDownloadInput['sourceType']
     uri: string
     title?: string
-    targetFolder?: string
   }
   /** A task started to be streamed: the agent fetches this file's beginning first. */
   stream?: { fileIdx: number }

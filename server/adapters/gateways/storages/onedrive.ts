@@ -22,6 +22,7 @@ export function createOneDriveStorageGateway(
   now: () => Date = () => new Date(),
 ): StorageGateway {
   return {
+    uploadMode: 'content_range',
     async probe(config) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const base = graphBaseUrl(config)

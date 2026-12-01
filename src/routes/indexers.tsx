@@ -8,12 +8,13 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, LoaderCircle, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Database, LoaderCircle, MapPin, Plus, RefreshCw } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -240,10 +241,12 @@ export function IndexersPage() {
                 {!editForm.builtIn ? (
                   <div className="px-4 pb-4">
                     <Separator className="mb-4" />
-                    <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                      <Trash2 data-icon="inline-start" />
-                      {t('deleteIndexer')}
-                    </Button>
+                    <ConfirmDeleteButton
+                      label={t('deleteIndexer')}
+                      title={t('deleteConfirmTitle')}
+                      description={t('deleteIndexerConfirmDescription')}
+                      onConfirm={handleDeleteSelected}
+                    />
                   </div>
                 ) : null}
               </>

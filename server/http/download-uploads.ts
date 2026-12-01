@@ -6,10 +6,10 @@ import {
 import {
   cancelDownloadUpload,
   completeDownloadUpload,
-  createDownloadUpload,
   createDownloadUploadPartGrants,
   downloadUploadEtag,
   getDownloadUpload,
+  submitDownloadManifest,
 } from '@server/usecases/download-uploads'
 import { IdempotencyConflictError } from '@server/usecases/resource-errors'
 import type { Context, Hono } from 'hono'
@@ -20,19 +20,26 @@ import { problem } from './protocol'
 const downloadIdParamSchema = z.object({ downloadId: z.string().uuid() })
 const uploadParamsSchema = z.object({ downloadId: z.string().uuid(), uploadId: z.string().uuid() })
 
-const createUploadSchema = z
+const manifestSchema = z
   .object({
-    fileName: z.string().trim().min(1).max(512),
-    contentType: z.string().trim().max(255).nullable().optional(),
-    totalBytes: z.number().int().positive(),
+    files: z
+      .array(
+        z
+          .object({
+            path: z.string().trim().min(1).max(1024),
+            sizeBytes: z.number().int().positive(),
+            fileIdx: z.number().int().min(0).nullable().optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(10_000),
     partSizeBytes: z
       .number()
       .int()
       .positive()
       .max(100 * 1024 * 1024)
       .optional(),
-    fileIdx: z.number().int().min(0).nullable().optional(),
-    fileCount: z.number().int().positive().max(10_000).optional(),
   })
   .strict()
 
@@ -58,7 +65,7 @@ const completionSchema = z
   .strict()
 
 export function registerDownloadUploadRoutes(routes: Hono<AppEnv>) {
-  routes.post('/downloads/:downloadId/uploads', async (c) => {
+  routes.put('/downloads/:downloadId/manifest', async (c) => {
     const params = downloadIdParamSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 422, 'validation-error', 'Invalid downloadId')
 
@@ -67,29 +74,17 @@ export function registerDownloadUploadRoutes(routes: Hono<AppEnv>) {
 
     const body = await safeJson(c)
     if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
-    const parsed = createUploadSchema.safeParse(body)
+    const parsed = manifestSchema.safeParse(body)
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
 
-    const idempotencyKey = c.req.header('Idempotency-Key')?.trim() || undefined
-    if (idempotencyKey && idempotencyKey.length > 200) {
-      return problem(c, 422, 'validation-error', 'Idempotency-Key is too long')
-    }
-
     try {
-      const { session, replayed } = await createDownloadUpload(
-        c.get('deps'),
-        credentialsSecret(c),
-        auth,
-        idempotencyKey,
-        {
-          downloadId: params.data.downloadId,
-          ...parsed.data,
-        },
-      )
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${params.data.downloadId}/uploads/${session.id}`)
-      c.header('ETag', downloadUploadEtag(session))
-      c.header('Cache-Control', 'no-transform')
-      return c.json(session, replayed ? 200 : 201)
+      const files = await submitDownloadManifest(c.get('deps'), credentialsSecret(c), auth, {
+        downloadId: params.data.downloadId,
+        files: parsed.data.files.map((file) => ({ ...file, fileIdx: file.fileIdx ?? null })),
+        partSizeBytes: parsed.data.partSizeBytes,
+      })
+      c.header('Cache-Control', 'private, no-store')
+      return c.json({ files })
     } catch (error) {
       return mapUploadError(c, error)
     }

@@ -1,7 +1,7 @@
 import type { DownloadPage, DownloadTaskStatus } from '@shared/types'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { deleteDownloadTask, listDownloadFiles, listDownloadTasks } from '@/lib/api'
+import { deleteDownloadTask, listDownloadFiles, listDownloadTasks, retryDownloadTask } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export type DownloadStatusFilter = 'all' | DownloadTaskStatus
@@ -100,6 +100,24 @@ export function useClearCompletedDownloads() {
         }
       }
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
+  })
+}
+
+/** Runs a failed or canceled download again. */
+export function useRetryDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => retryDownloadTask(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
+  })
+}
+
+/** Removes a finished, failed or canceled download from the list. */
+export function useRemoveDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteDownloadTask(id),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
   })
 }

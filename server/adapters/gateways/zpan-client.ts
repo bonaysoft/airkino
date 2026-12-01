@@ -117,6 +117,16 @@ export class ZpanClient {
     return expectObjectMatter(payload)
   }
 
+  /** Creates a folder named `name` in `parent`. */
+  async createFolder(parent: string, name: string): Promise<void> {
+    await this.objectRequest(
+      'POST',
+      '/api/objects',
+      { name, type: 'folder', size: 0, parent, dirtype: 1 },
+      'ZPan create folder failed',
+    )
+  }
+
   async presignObjectUploadParts(
     objectId: string,
     uploadSessionId: string,

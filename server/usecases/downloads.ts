@@ -99,7 +99,7 @@ export async function createDownload(
     title: resolvedInput.title,
     category: resolvedInput.category,
     tags: resolvedInput.tags,
-    targetFolder: downloadTargetFolder(downloader.config.options.targetFolder, resolvedInput.category),
+    targetFolder: getAirkinoDownloadResourceDirectory(resolvedInput.category) ?? '',
   }
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes(spec.sourceType)) {
     throw new ResourceConflictError('The selected downloader does not support this resource.')
@@ -143,6 +143,65 @@ export async function createDownload(
     return raced
   }
   if (input.requestId) await attachRequestDownload(deps, input.requestId, record.id)
+  return submitDownloadRecord(deps, env, record)
+}
+
+/**
+ * Runs a failed or canceled release download again. It starts as a new download with the
+ * same release, downloader and storage, so nothing of the earlier attempt (its upload
+ * sessions or its stream buffer) is replayed; the request it fulfils moves to it and the
+ * earlier download is deleted.
+ */
+export async function retryDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
+  const current = await ownedDownload(deps, userId, id)
+  if (current.status !== 'failed' && current.status !== 'canceled') {
+    throw new ResourceConflictError('Only a failed or canceled download can be retried.')
+  }
+  if (current.resourceKind !== 'release') {
+    throw new ResourceConflictError('Only a release download can be retried; download the track again instead.')
+  }
+  if (!(await deps.downloadersRepo.getEnabled(current.downloaderId))) {
+    throw new ResourceConflictError('The download’s downloader is no longer available.')
+  }
+  if (current.storageId && !(await deps.storagesRepo?.getEnabled(current.storageId))) {
+    throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
+  }
+  const now = new Date().toISOString()
+  const retryId = crypto.randomUUID()
+  const record: DownloadRecord = {
+    ...current,
+    id: retryId,
+    idempotencyKey: `${current.idempotencyKey}:retry:${retryId}`,
+    infoHash: null,
+    status: 'submitting',
+    stage: null,
+    externalTaskId: null,
+    downstreamStatus: null,
+    downstreamRevision: null,
+    downloadedBytes: 0,
+    storageUploadedBytes: 0,
+    totalBytes: null,
+    downloadBps: 0,
+    storageUploadBps: 0,
+    resultObjectId: null,
+    resultName: null,
+    resultTargetFolder: null,
+    error: null,
+    suspensionCreatedAt: null,
+    cancellationCreatedAt: null,
+    legacyDownloadRecordId: null,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+  }
+  if (!(await deps.downloadsRepo.create(record))) throw new StaleWriteError()
+  await deps.requestsRepo.moveDownload(current.id, record.id, Date.now())
+  await deps.downloadsRepo.delete(userId, current.id, current.updatedAt)
+  return submitDownloadRecord(deps, env, record)
+}
+
+async function submitDownloadRecord(deps: Deps, env: Env, record: DownloadRecord): Promise<DownloadRecord> {
+  const userId = record.userId
   try {
     await dispatchToHub(deps, env, record)
     return (
@@ -154,7 +213,7 @@ export async function createDownload(
   } catch (error) {
     if (
       error instanceof DownloadSubmissionUnknownError ||
-      (release && !(error instanceof DownloadSubmissionRejectedError))
+      (record.resourceKind === 'release' && !(error instanceof DownloadSubmissionRejectedError))
     ) {
       const unknown = await markSubmissionUnknown(deps, record, error)
       await deps.downloadReconciliationQueue?.enqueue({ userId, downloadId: record.id }, 30)
@@ -317,8 +376,4 @@ function requiredResourceRefSecret(value: string | undefined): string {
 
 function downloadTags(tags: readonly string[]): string[] {
   return [...tags]
-}
-
-function downloadTargetFolder(root: string | undefined, category: string | undefined): string {
-  return [root?.replace(/[\\/]+$/, ''), getAirkinoDownloadResourceDirectory(category)].filter(Boolean).join('/')
 }

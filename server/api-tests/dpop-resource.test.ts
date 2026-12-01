@@ -535,7 +535,8 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
     status: 'submitted',
     stage: 'downloading',
     downloaderKind: 'airkino_agent',
-    targetFolder: '/media/Movies',
+    // A target folder left on the downloader from before is ignored: the storage decides where files go.
+    targetFolder: 'Movies',
     name: 'Fight.Club.1999.1080p.BluRay.x265.DTS',
     category: 'airkino:movie',
     tags: ['tmdbId=550'],

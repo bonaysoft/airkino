@@ -63,10 +63,10 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupSystem',
     adminOnly: true,
     items: [
-      { labelKey: 'downloaders', icon: Server, to: '/admin/downloaders' },
-      { labelKey: 'storages', icon: HardDrive, to: '/admin/storages' },
       { labelKey: 'mediaSources', icon: Database, to: '/admin/media-sources' },
       { labelKey: 'indexers', icon: Search, to: '/admin/indexers' },
+      { labelKey: 'downloaders', icon: Server, to: '/admin/downloaders' },
+      { labelKey: 'storages', icon: HardDrive, to: '/admin/storages' },
     ],
   },
 ]

@@ -243,7 +243,6 @@ export async function dispatchMusicDownloadRecord(
     })
     const download = await deps.downloadsRepo.get(canonicalDownload.userId, canonicalDownload.id)
     if (download) {
-      const downloader = await deps.downloadersRepo.getEnabled(download.downloaderId)
       const updated = await deps.downloadsRepo.update(download.userId, download.id, download.updatedAt, {
         status: 'submitted',
         externalTaskId: result.externalTaskId ?? null,
@@ -253,11 +252,7 @@ export async function dispatchMusicDownloadRecord(
           title: filename,
           category: 'airkino:music',
           targetSubdirectory,
-          targetFolder: [
-            downloader?.config.options.targetFolder?.replace(/[\\/]+$/, ''),
-            getAirkinoDownloadResourceDirectory('airkino:music'),
-            targetSubdirectory,
-          ]
+          targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
             .filter(Boolean)
             .join('/'),
           tags: emptyDownloadTags(),

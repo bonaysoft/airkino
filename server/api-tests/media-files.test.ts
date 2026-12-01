@@ -75,6 +75,12 @@ function stubUpstreams() {
       tmdbRequests.push(url.pathname)
       if (url.pathname === '/3/movie/550/external_ids') return Response.json({ id: 550, imdb_id: 'tt0137523' })
       if (url.pathname === '/3/tv/1399/external_ids') return Response.json({ id: 1399, imdb_id: 'tt0944947' })
+      if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
+      if (url.pathname === '/3/movie/550')
+        return Response.json({ id: 550, title: 'Fight Club', release_date: '1999-10-15' })
+      if (url.pathname === '/3/tv/1399') {
+        return Response.json({ id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17' })
+      }
       return new Response('not found', { status: 404 })
     }
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
@@ -217,23 +223,23 @@ async function archiveRelease(
   })
 
   const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
-  const sessions: Array<{ id: string; objectKey: string; parts: Array<{ url: string }> }> = []
   // Each file's torrent index skips one slot, as a padding file between episodes would.
-  for (const [i, fileName] of release.files.entries()) {
-    const res = await apiFetch(`/api/downloads/${download.id}/uploads`, {
-      method: 'POST',
-      headers: auth,
-      body: JSON.stringify({
-        fileName,
-        contentType: 'video/x-matroska',
-        totalBytes: 6,
-        fileIdx: i * 2,
-        fileCount: release.files.length,
-      }),
-    })
-    expect(res.status).toBe(201)
-    sessions.push((await res.json()) as (typeof sessions)[number])
+  const res = await apiFetch(`/api/downloads/${download.id}/manifest`, {
+    method: 'PUT',
+    headers: auth,
+    body: JSON.stringify({
+      files: release.files.map((path, i) => ({ path, sizeBytes: 6, fileIdx: i * 2 })),
+    }),
+  })
+  expect(res.status).toBe(200)
+  const manifest = (await res.json()) as {
+    files: Array<{ sourcePath: string; upload: { id: string; objectKey: string; parts: Array<{ url: string }> } }>
   }
+  const sessions = release.files.map((path) => {
+    const entry = manifest.files.find((file) => file.sourcePath === path)
+    if (!entry) throw new Error(`manifest left out ${path}`)
+    return entry.upload
+  })
   for (const session of sessions) {
     const part = await fetch(session.parts[0].url, { method: 'PUT', body: 'abcdef' })
     const completion = await apiFetch(`/api/downloads/${download.id}/uploads/${session.id}/completion`, {
@@ -289,7 +295,7 @@ describe('media index', () => {
         seasonNumber: null,
         episodeNumber: null,
         storageId: instance.storage.id,
-        objectKey: movie.objectKeys[0],
+        objectKey: 'library/Movies/Fight Club (1999) [tmdbid-550]/Fight Club (1999).mkv',
         fileName: 'Fight Club (1999).mkv',
         sizeBytes: 6,
         quality: { resolution: '2160p', source: 'remux' },
@@ -310,7 +316,7 @@ describe('media index', () => {
         episodeNumber: 2,
         storageId: instance.storage.id,
         objectKey: series.objectKeys[1],
-        fileName: 'Game of Thrones - S01E02.mkv',
+        fileName: 'Game of Thrones (2011) - S01E02.mkv',
         quality: { resolution: '1080p', source: 'webdl' },
         infoHash: SERIES_HASH,
         fileIdx: 2,

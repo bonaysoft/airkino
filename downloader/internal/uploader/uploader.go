@@ -3,8 +3,6 @@ package uploader
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,22 +40,12 @@ type Config struct {
 	SleepFn          func(ctx context.Context, d time.Duration) error
 }
 
-// UploadRequest describes a single file to upload through Airkino's canonical upload session API.
+// UploadRequest describes a file to send to an upload session Airkino opened for it.
 type UploadRequest struct {
-	UploadBaseURL  string
-	UploadToken    string
-	FilePath       string
-	FileName       string
-	ContentType    string
-	PartSizeBytes  int64
-	IdempotencyKey string
-	// FileIdx is the file's position in its torrent, reported to Airkino; nil
-	// when the file does not come from a torrent.
-	FileIdx *int
-	// FileCount is how many files the download archives; Airkino completes the
-	// download once that many uploads are complete. 0 means one.
-	FileCount  int
-	OnProgress func(uploadedBytes, totalBytes, uploadBps int64)
+	UploadBaseURL string
+	UploadToken   string
+	FilePath      string
+	OnProgress    func(uploadedBytes, totalBytes, uploadBps int64)
 }
 
 // UploadResult summarizes a completed or instant-upload-skipped upload session.
@@ -114,72 +102,68 @@ func New(cfg Config) *Uploader {
 	}
 }
 
-// Upload creates an upload session, streams all parts directly to storage, and completes the session.
-// If the server indicates an instant-upload hit, part uploads and completion are skipped.
-// PreparedUpload is an upload session created for a file whose bytes have
-// not been sent yet.
-type PreparedUpload struct {
-	session    *protocol.UploadSession
-	totalBytes int64
-	partSize   int64
-}
-
-// Upload creates the file's upload session, sends its bytes and completes it.
-func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (*UploadResult, error) {
-	prepared, err := u.Prepare(ctx, req)
+// SubmitManifest reports the files a task downloaded to Airkino, which answers
+// with the files it archives and the upload session it opened for each, at the
+// storage path it chose. Submitting the same files again returns the same
+// sessions, so a restarted task resumes them.
+func (u *Uploader) SubmitManifest(ctx context.Context, manifestURL, token string, files []protocol.ManifestFile) ([]protocol.ManifestEntry, error) {
+	if strings.TrimSpace(manifestURL) == "" {
+		return nil, errors.New("manifestUrl is required")
+	}
+	if strings.TrimSpace(token) == "" {
+		return nil, errors.New("UploadToken is required")
+	}
+	body, err := json.Marshal(protocol.ManifestRequest{Files: files, PartSizeBytes: u.cfg.PartSizeBytes})
 	if err != nil {
 		return nil, err
 	}
-	return u.Transfer(ctx, req, prepared)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPut, manifestURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := u.http.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("submit manifest: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, readAPIError("submit manifest", resp)
+	}
+	var manifest protocol.ManifestResponse
+	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
+		return nil, fmt.Errorf("decode manifest: %w", err)
+	}
+	if len(manifest.Files) == 0 {
+		return nil, errors.New("airkino archives none of the downloaded files")
+	}
+	return manifest.Files, nil
 }
 
-// Prepare creates the file's upload session without sending its bytes, so a
-// download of several files can open every session before any completes.
-func (u *Uploader) Prepare(ctx context.Context, req UploadRequest) (*PreparedUpload, error) {
+// Transfer sends the file's bytes to its upload session and completes it.
+func (u *Uploader) Transfer(ctx context.Context, req UploadRequest, session *protocol.UploadSession) (*UploadResult, error) {
 	if strings.TrimSpace(req.UploadBaseURL) == "" {
 		return nil, errors.New("UploadBaseURL is required")
 	}
 	if strings.TrimSpace(req.UploadToken) == "" {
 		return nil, errors.New("UploadToken is required")
 	}
-	info, err := os.Stat(req.FilePath)
-	if err != nil {
-		return nil, fmt.Errorf("stat upload file: %w", err)
-	}
-	totalBytes := info.Size()
-	if totalBytes <= 0 {
-		return nil, fmt.Errorf("upload file %q is empty", req.FilePath)
-	}
-
-	partSize := req.PartSizeBytes
-	if partSize <= 0 {
-		partSize = u.cfg.PartSizeBytes
-	}
-	if partSize > totalBytes {
-		partSize = totalBytes
-	}
-
-	idempotencyKey := req.IdempotencyKey
-	if idempotencyKey == "" {
-		sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%d", req.UploadBaseURL, req.FileName, totalBytes)))
-		idempotencyKey = "airkino-" + hex.EncodeToString(sum[:16])
-	}
-
-	session, err := u.createSession(ctx, req, totalBytes, partSize, idempotencyKey)
-	if err != nil {
-		return nil, err
-	}
-	return &PreparedUpload{session: session, totalBytes: totalBytes, partSize: partSize}, nil
-}
-
-// Transfer sends the bytes of a prepared upload and completes its session.
-func (u *Uploader) Transfer(ctx context.Context, req UploadRequest, prepared *PreparedUpload) (*UploadResult, error) {
-	session, totalBytes, partSize := prepared.session, prepared.totalBytes, prepared.partSize
 	file, err := os.Open(req.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("open upload file: %w", err)
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat upload file: %w", err)
+	}
+	totalBytes := info.Size()
+	if totalBytes != session.TotalBytes {
+		return nil, fmt.Errorf("upload file %q has %d bytes, its session expects %d", req.FilePath, totalBytes, session.TotalBytes)
+	}
+	partSize := u.cfg.PartSizeBytes
 
 	// Instant upload hit: skip part uploads and completion.
 	if session.IsInstantUpload() {
@@ -254,30 +238,137 @@ func (u *Uploader) uploadContentRangeSequential(
 	session *protocol.UploadSession,
 	tracker *progressTracker,
 ) ([]protocol.CompletedPart, error) {
-	completed := make([]protocol.CompletedPart, 0, partCount)
-	for partNum := 1; partNum <= partCount; partNum++ {
-		offset := int64(partNum-1) * partSize
+	// A resumable upload (Google Drive, OneDrive) keeps what it has received.
+	// When a chunk fails, the upload asks the storage how far it got and goes
+	// on from there instead of sending the chunk blindly again, as the storage
+	// may already have committed part of it.
+	var offset int64
+	var finalETag string
+	failures := 0
+	maxFailures := u.cfg.MaxRetries * 2
+	backoff := u.cfg.RetryBackoff
+	for offset < totalBytes {
 		length := min(partSize, totalBytes-offset)
-		contentRange := fmt.Sprintf("bytes %d-%d/%d", offset, offset+length-1, totalBytes)
-
 		grant := protocol.UploadPartGrant{
-			PartNumber:   partNum,
+			PartNumber:   int(offset/partSize) + 1,
 			URL:          session.UploadURL,
 			Method:       http.MethodPut,
-			ContentRange: contentRange,
+			ContentRange: fmt.Sprintf("bytes %d-%d/%d", offset, offset+length-1, totalBytes),
 			Mode:         protocol.UploadModeContentRange,
 		}
-		etag, err := u.putPartWithRetry(ctx, file, offset, length, totalBytes, grant, nil)
-		if err != nil {
-			return nil, fmt.Errorf("upload content-range chunk %d/%d: %w", partNum, partCount, err)
+		etag, err := u.putPartAttempts(ctx, 0, file, offset, length, totalBytes, grant, nil)
+		if err == nil {
+			finalETag = etag
+			tracker.Add(length)
+			offset += length
+			failures = 0
+			backoff = u.cfg.RetryBackoff
+			continue
 		}
-		tracker.Add(length)
-		completed = append(completed, protocol.CompletedPart{
-			PartNumber: partNum,
-			ETag:       etag,
-		})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		failures++
+		if failures > maxFailures {
+			return nil, fmt.Errorf("upload content-range bytes %d-%d/%d: %w", offset, offset+length-1, totalBytes, err)
+		}
+		if sleepErr := u.sleep(ctx, backoff); sleepErr != nil {
+			return nil, sleepErr
+		}
+		backoff *= 2
+		committed, done, qerr := u.queryResumableOffset(ctx, session.UploadURL, totalBytes)
+		if qerr != nil {
+			continue
+		}
+		if done {
+			committed = totalBytes
+		}
+		if committed > offset {
+			tracker.Add(committed - offset)
+		}
+		offset = committed
+	}
+	completed := make([]protocol.CompletedPart, 0, partCount)
+	for partNum := 1; partNum <= partCount; partNum++ {
+		etag := fmt.Sprintf(`"part-%d"`, partNum)
+		if partNum == partCount && finalETag != "" {
+			etag = finalETag
+		}
+		completed = append(completed, protocol.CompletedPart{PartNumber: partNum, ETag: etag})
 	}
 	return completed, nil
+}
+
+// queryResumableOffset asks a resumable upload session how many bytes it has
+// committed. done reports that the storage already has the whole file. Google
+// Drive answers a `PUT` with `Content-Range: bytes */total`; OneDrive answers a
+// `GET` of the session with the ranges it still expects.
+func (u *Uploader) queryResumableOffset(ctx context.Context, uploadURL string, totalBytes int64) (int64, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, http.NoBody)
+	if err != nil {
+		return 0, false, err
+	}
+	req.ContentLength = 0
+	req.Header.Set("Content-Range", fmt.Sprintf("bytes */%d", totalBytes))
+	resp, err := u.http.Do(req)
+	if err != nil {
+		return 0, false, err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusCreated:
+		return totalBytes, true, nil
+	case http.StatusPermanentRedirect:
+		return parseCommittedRange(resp.Header.Get("Range")), false, nil
+	}
+	return u.queryExpectedRanges(ctx, uploadURL)
+}
+
+// queryExpectedRanges reads a OneDrive upload session's nextExpectedRanges,
+// such as ["26-"], into the offset of the first byte it still needs.
+func (u *Uploader) queryExpectedRanges(ctx context.Context, uploadURL string) (int64, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uploadURL, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	resp, err := u.http.Do(req)
+	if err != nil {
+		return 0, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, false, fmt.Errorf("resumable upload status returned HTTP %d", resp.StatusCode)
+	}
+	var status struct {
+		NextExpectedRanges []string `json:"nextExpectedRanges"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&status); err != nil {
+		return 0, false, fmt.Errorf("decode resumable upload status: %w", err)
+	}
+	if len(status.NextExpectedRanges) == 0 {
+		return 0, false, errors.New("resumable upload status has no expected ranges")
+	}
+	start, _, _ := strings.Cut(status.NextExpectedRanges[0], "-")
+	var offset int64
+	if _, err := fmt.Sscanf(start, "%d", &offset); err != nil {
+		return 0, false, fmt.Errorf("parse expected range %q: %w", status.NextExpectedRanges[0], err)
+	}
+	return offset, false, nil
+}
+
+// parseCommittedRange reads a "bytes=0-N" Range header into the next offset, N+1.
+func parseCommittedRange(header string) int64 {
+	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(header), "bytes="))
+	_, end, ok := strings.Cut(value, "-")
+	if !ok {
+		return 0
+	}
+	var last int64
+	if _, err := fmt.Sscanf(end, "%d", &last); err != nil {
+		return 0
+	}
+	return last + 1
 }
 
 func (u *Uploader) uploadMultipartConcurrent(
@@ -370,10 +461,23 @@ func (u *Uploader) putPartWithRetry(
 	grant protocol.UploadPartGrant,
 	renewFn func(context.Context) (protocol.UploadPartGrant, error),
 ) (string, error) {
+	return u.putPartAttempts(ctx, u.cfg.MaxRetries, file, offset, length, totalBytes, grant, renewFn)
+}
+
+func (u *Uploader) putPartAttempts(
+	ctx context.Context,
+	maxRetries int,
+	file *os.File,
+	offset int64,
+	length int64,
+	totalBytes int64,
+	grant protocol.UploadPartGrant,
+	renewFn func(context.Context) (protocol.UploadPartGrant, error),
+) (string, error) {
 	currentGrant := grant
 	backoff := u.cfg.RetryBackoff
 
-	for attempt := 0; attempt <= u.cfg.MaxRetries; attempt++ {
+	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -418,7 +522,7 @@ func (u *Uploader) putPartWithRetry(
 
 			// Expired presigned URL: renew grant and retry.
 			if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) &&
-				renewFn != nil && attempt < u.cfg.MaxRetries {
+				renewFn != nil && attempt < maxRetries {
 				renewed, rerr := renewFn(ctx)
 				if rerr != nil {
 					return "", fmt.Errorf("renew expired part %d grant after HTTP %d: %w", currentGrant.PartNumber, resp.StatusCode, rerr)
@@ -435,7 +539,7 @@ func (u *Uploader) putPartWithRetry(
 			err = fmt.Errorf("storage returned HTTP %d for part %d", resp.StatusCode, currentGrant.PartNumber)
 		}
 
-		if attempt == u.cfg.MaxRetries {
+		if attempt == maxRetries {
 			return "", err
 		}
 		if sleepErr := u.sleep(ctx, backoff); sleepErr != nil {
@@ -444,49 +548,6 @@ func (u *Uploader) putPartWithRetry(
 		backoff *= 2
 	}
 	return "", errors.New("exhausted part upload retries")
-}
-
-func (u *Uploader) createSession(
-	ctx context.Context,
-	req UploadRequest,
-	totalBytes int64,
-	partSize int64,
-	idempotencyKey string,
-) (*protocol.UploadSession, error) {
-	body, err := json.Marshal(protocol.CreateUploadRequest{
-		FileName:      req.FileName,
-		ContentType:   req.ContentType,
-		TotalBytes:    totalBytes,
-		PartSizeBytes: partSize,
-		FileIdx:       req.FileIdx,
-		FileCount:     req.FileCount,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, req.UploadBaseURL, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Authorization", "Bearer "+req.UploadToken)
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Idempotency-Key", idempotencyKey)
-
-	resp, err := u.http.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("create upload session: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return nil, readAPIError("create upload session", resp)
-	}
-	var session protocol.UploadSession
-	if err := json.NewDecoder(resp.Body).Decode(&session); err != nil {
-		return nil, fmt.Errorf("decode upload session: %w", err)
-	}
-	return &session, nil
 }
 
 func (u *Uploader) fetchPartGrants(

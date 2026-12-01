@@ -9,6 +9,7 @@ import {
   deleteDownload,
   processDownloadReconciliation,
   recoverDownloadReconciliations,
+  retryDownload,
   suspendDownload,
 } from './downloads'
 import { type DownloadRecord, DownloadSubmissionRejectedError, DownloadSubmissionUnknownError } from './ports'
@@ -187,6 +188,88 @@ describe('unified download management', () => {
     ).rejects.toThrow('fulfilled with a release download')
   })
 
+  it('retries a failed download as a new download that takes over its request [spec: downloads/retry-failed]', async () => {
+    const failed: DownloadRecord = {
+      ...download(),
+      storageId: 'storage-1',
+      status: 'failed',
+      stage: 'uploading',
+      error: 'upload: storage returned HTTP 503 for part 3',
+      completedAt: '2026-08-05T00:10:00.000Z',
+    }
+    const records = new Map([[failed.id, failed]])
+    const moved: Array<[string, string]> = []
+    const dispatched: string[] = []
+    const deps = {
+      ...agentDeps(),
+      downloadsRepo: {
+        get: async (_userId: string, id: string) => records.get(id) ?? null,
+        create: async (record: DownloadRecord) => {
+          records.set(record.id, record)
+          return true
+        },
+        update: async (_userId: string, id: string, _revision: string, patch: Partial<DownloadRecord>) => {
+          const next = { ...(records.get(id) as DownloadRecord), ...patch }
+          records.set(id, next)
+          return next
+        },
+        delete: async (_userId: string, id: string) => records.delete(id),
+      },
+      requestsRepo: {
+        moveDownload: async (from: string, to: string) => {
+          moved.push([from, to])
+        },
+      },
+      downloaderHub: {
+        assignTask: async (_downloaderId: string, task: { downloadId: string }) => {
+          dispatched.push(task.downloadId)
+          return { delivered: true, queued: false }
+        },
+      },
+    } as never as Deps
+    const env = testEnv('download-retry-test-secret')
+
+    const retried = await retryDownload(deps, env, failed.userId, failed.id)
+
+    expect(retried.id).not.toBe(failed.id)
+    expect(retried).toMatchObject({
+      status: 'submitted',
+      stage: 'downloading',
+      error: null,
+      completedAt: null,
+      downloadedBytes: 0,
+      spec: failed.spec,
+      storageId: 'storage-1',
+    })
+    expect(records.has(failed.id)).toBe(false)
+    expect(moved).toEqual([[failed.id, retried.id]])
+    expect(dispatched).toEqual([retried.id])
+
+    await expect(retryDownload(deps, env, failed.userId, retried.id)).rejects.toThrow('Only a failed or canceled')
+  })
+
+  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/retry-failed]', async () => {
+    const failed: DownloadRecord = { ...download(), storageId: 'storage-1', status: 'failed' }
+    const env = testEnv('download-retry-test-secret')
+    const depsWith = (overrides: object) =>
+      ({ ...agentDeps(), downloadsRepo: { get: async () => failed }, ...overrides }) as never as Deps
+
+    await expect(
+      retryDownload(
+        { ...agentDeps(), downloadsRepo: { get: async () => ({ ...failed, resourceKind: 'music_track' }) } } as never,
+        env,
+        failed.userId,
+        failed.id,
+      ),
+    ).rejects.toThrow('Only a release download can be retried')
+    await expect(
+      retryDownload(depsWith({ downloadersRepo: { getEnabled: async () => null } }), env, failed.userId, failed.id),
+    ).rejects.toThrow('no longer available')
+    await expect(
+      retryDownload(depsWith({ storagesRepo: { getEnabled: async () => null } }), env, failed.userId, failed.id),
+    ).rejects.toThrow('An enabled storage is required')
+  })
+
   it('rejects deletion until the download is terminal', async () => {
     const current = download()
     await expect(deleteDownload(managedDeps(current), current.userId, current.id)).rejects.toBeInstanceOf(
@@ -207,7 +290,7 @@ function agentDeps() {
     id: 'downloader-1',
     description: 'Agent',
     kind: 'airkino_agent' as const,
-    config: { endpoint: '', credentials: {}, options: { targetFolder: '/media' } },
+    config: { endpoint: '', credentials: {}, options: {} },
   }
   return {
     downloadersRepo: { get: async () => downloader, getEnabled: async () => downloader },

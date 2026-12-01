@@ -8,12 +8,13 @@ import type {
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Cloud, Database, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, Cloud, Database, KeyRound, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -236,10 +237,12 @@ export function MediaSourcesPage() {
                 />
                 <div className="px-4 pb-4">
                   <Separator className="mb-4" />
-                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                    <Trash2 data-icon="inline-start" />
-                    {t('deleteMediaSource')}
-                  </Button>
+                  <ConfirmDeleteButton
+                    label={t('deleteMediaSource')}
+                    title={t('deleteConfirmTitle')}
+                    description={t('deleteMediaSourceConfirmDescription')}
+                    onConfirm={handleDeleteSelected}
+                  />
                 </div>
               </>
             )}

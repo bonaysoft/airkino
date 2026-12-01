@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -61,22 +62,29 @@ func (f fakeEngine) Download(ctx context.Context, req engine.DownloadRequest, cb
 	return f.fn(ctx, req, cb)
 }
 
+// fakeUploader is Airkino keeping the .mkv files of a manifest.
 type fakeUploader struct {
 	mu       sync.Mutex
-	prepared int
+	manifest []protocol.ManifestFile
 	reqs     []uploader.UploadRequest
 	res      *uploader.UploadResult
 	err      error
 }
 
-func (f *fakeUploader) Prepare(context.Context, uploader.UploadRequest) (*uploader.PreparedUpload, error) {
+func (f *fakeUploader) SubmitManifest(_ context.Context, _, _ string, files []protocol.ManifestFile) ([]protocol.ManifestEntry, error) {
 	f.mu.Lock()
-	f.prepared++
-	f.mu.Unlock()
-	return &uploader.PreparedUpload{}, nil
+	defer f.mu.Unlock()
+	f.manifest = files
+	var entries []protocol.ManifestEntry
+	for _, file := range files {
+		if strings.HasSuffix(file.Path, ".mkv") {
+			entries = append(entries, protocol.ManifestEntry{SourcePath: file.Path, Upload: protocol.UploadSession{TotalBytes: file.SizeBytes}})
+		}
+	}
+	return entries, nil
 }
 
-func (f *fakeUploader) Transfer(_ context.Context, req uploader.UploadRequest, _ *uploader.PreparedUpload) (*uploader.UploadResult, error) {
+func (f *fakeUploader) Transfer(_ context.Context, req uploader.UploadRequest, _ *protocol.UploadSession) (*uploader.UploadResult, error) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
 	f.mu.Unlock()
@@ -86,7 +94,7 @@ func (f *fakeUploader) Transfer(_ context.Context, req uploader.UploadRequest, _
 	return f.res, f.err
 }
 
-func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
+func TestRunnerFullTaskFlowDownloadReportUploadAndCleanup(t *testing.T) {
 	baseDir := t.TempDir()
 	sender := &recordingSender{}
 	up := &fakeUploader{
@@ -122,7 +130,6 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 	)
 
 	r := New(Config{
-		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
 		DownloadDir: baseDir,
 	}, eng, up)
 	r.SetSender(sender)
@@ -132,15 +139,11 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 		DownloadID:    "task-1",
 		StorageID:     "st-1",
 		UploadToken:   "airkino_upl_abc",
+		ManifestURL:   "https://airkino.test/api/downloads/task-1/manifest",
 		UploadBaseURL: "https://airkino.test/api/downloads/task-1/uploads",
 		Resource: protocol.TaskResource{
 			SourceType: protocol.SourceTypeMagnet,
 			URI:        "magnet:?xt=urn:btih:abc123",
-		},
-		MediaMeta: &protocol.MediaMeta{
-			Type:  "movie",
-			Title: "Fight Club",
-			Year:  1999,
 		},
 	})
 	r.Wait()
@@ -148,8 +151,11 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 	if len(up.reqs) != 1 {
 		t.Fatalf("expected 1 upload request, got %d", len(up.reqs))
 	}
-	if up.reqs[0].FileName != "Fight Club (1999).mkv" {
-		t.Fatalf("expected organized fileName %q, got %q", "Fight Club (1999).mkv", up.reqs[0].FileName)
+	if len(up.manifest) != 2 || up.manifest[0].Path != "README.txt" || up.manifest[1].Path != "Fight.Club.1999.1080p.mkv" {
+		t.Fatalf("every downloaded file must be reported by its path in the task, got %+v", up.manifest)
+	}
+	if filepath.Base(up.reqs[0].FilePath) != "Fight.Club.1999.1080p.mkv" {
+		t.Fatalf("expected the archived file to be uploaded, got %q", up.reqs[0].FilePath)
 	}
 	if _, err := os.Stat(filepath.Join(baseDir, "task-1")); !os.IsNotExist(err) {
 		t.Fatalf("expected task temp dir to be cleaned up, stat err = %v", err)
@@ -194,7 +200,6 @@ func TestRunnerHandlesCancelAndAbort(t *testing.T) {
 	)
 
 	r := New(Config{
-		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
 		DownloadDir: baseDir,
 	}, eng, &fakeUploader{})
 	r.SetSender(sender)

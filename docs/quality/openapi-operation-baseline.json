@@ -9078,6 +9078,99 @@
         }
       }
     },
+    "/downloads/{downloadId}/retries": {
+      "post": {
+        "operationId": "createDownloadRetry",
+        "summary": "createDownloadRetry",
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          },
+          {
+            "oidcDpop": [
+              "downloads:manage"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new Download",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "description": "Runs a failed or canceled release download again as a new Download with the same release, downloader and storage. The earlier Download is deleted and the request it fulfils moves to the new one."
+      }
+    },
     "/media-files": {
       "get": {
         "operationId": "listMediaFiles",
@@ -10994,10 +11087,11 @@
         }
       }
     },
-    "/downloads/{downloadId}/uploads": {
-      "post": {
-        "operationId": "createDownloadUpload",
-        "summary": "Create a multipart upload session for a download task",
+    "/downloads/{downloadId}/manifest": {
+      "put": {
+        "operationId": "putDownloadManifest",
+        "summary": "Report the files of a download and open an upload session for each one Airkino archives",
+        "description": "Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.",
         "tags": [
           "downloads"
         ],
@@ -11021,16 +11115,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
           }
         ],
         "requestBody": {
@@ -11038,7 +11122,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateDownloadUploadInput"
+                "$ref": "#/components/schemas/DownloadManifestInput"
               }
             }
           }
@@ -11052,48 +11136,12 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              },
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
-              },
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DownloadUploadSession"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Upload session created",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              },
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
-              },
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DownloadUploadSession"
+                  "$ref": "#/components/schemas/DownloadManifest"
                 }
               }
             }
@@ -19289,51 +19337,94 @@
             "items": {
               "$ref": "#/components/schemas/DownloadUploadPartGrant"
             }
+          },
+          "uploadMode": {
+            "type": "string",
+            "enum": [
+              "content_range"
+            ],
+            "description": "Present when the storage takes the file as one resumable upload (Google Drive, OneDrive): the bytes are sent in order to `uploadUrl` with `Content-Range`, never in parallel."
+          },
+          "uploadUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The resumable upload URL, with `uploadMode`."
           }
         }
       },
-      "CreateDownloadUploadInput": {
+      "DownloadManifestInput": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "fileName",
-          "totalBytes"
+          "files"
         ],
+        "description": "Every file the agent downloaded. Airkino decides which of them are archived and where each one goes in the storage.",
         "properties": {
-          "fileName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512
-          },
-          "contentType": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 255
-          },
-          "totalBytes": {
-            "type": "integer",
-            "minimum": 1
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "sizeBytes"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The file's path inside the download, with `/` separators."
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "fileIdx": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "The file's position in its torrent's info dictionary (padding files included)."
+                }
+              }
+            }
           },
           "partSizeBytes": {
             "type": "integer",
             "minimum": 1,
             "maximum": 104857600
-          },
-          "fileIdx": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0,
-            "description": "The file's position in its torrent's info dictionary (padding files included)."
-          },
-          "fileCount": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10000,
-            "description": "How many files the download archives. The download completes once that many of its uploads are complete; omitted means one."
+          }
+        }
+      },
+      "DownloadManifest": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "The files Airkino archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.",
+            "items": {
+              "type": "object",
+              "required": [
+                "sourcePath",
+                "upload"
+              ],
+              "properties": {
+                "sourcePath": {
+                  "type": "string",
+                  "description": "The path the agent reported for the file."
+                },
+                "upload": {
+                  "$ref": "#/components/schemas/DownloadUploadSession"
+                }
+              }
+            }
           }
         }
       },

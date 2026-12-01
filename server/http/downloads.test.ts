@@ -43,6 +43,7 @@ describe('safe download representations', () => {
     expect(body).not.toHaveProperty('sourceUri')
     expect(JSON.stringify(body)).not.toContain('private-tracker')
     expect(JSON.stringify(body)).not.toContain('passkey')
+    expect(body).toHaveProperty('error', 'Upstream failed: <url>')
     expect(body).toMatchObject({
       monitoringSupported: false,
       pollingRequired: false,
