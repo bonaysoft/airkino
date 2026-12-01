@@ -105,6 +105,38 @@ export function createS3StorageGateway(
         throw new S3StorageError(`S3 AbortMultipartUpload failed with HTTP ${response.status}.`, response.status)
       }
     },
+
+    async listFiles(config, input) {
+      const target = buildS3Url(config, null)
+      target.searchParams.set('list-type', '2')
+      const prefix = input.path.replace(/^\/+|\/+$/gu, '')
+      if (prefix) target.searchParams.set('prefix', `${prefix}/`)
+      if (input.cursor) target.searchParams.set('continuation-token', input.cursor)
+      // A page stays within what one queue invocation can identify and add.
+      target.searchParams.set('max-keys', '200')
+      const response = await signedFetch(fetchImpl, config, 'GET', target, {}, '', now())
+      const body = await response.text()
+      if (!response.ok) {
+        throw new S3StorageError(`S3 ListObjectsV2 failed with HTTP ${response.status}.`, response.status)
+      }
+      const files = [...body.matchAll(/<Contents>([\s\S]*?)<\/Contents>/gu)]
+        .map((match) => {
+          const key = decodeXmlEntities(extractXmlTag(match[1], 'Key') ?? '')
+          return { key, name: key.split('/').pop() ?? key, sizeBytes: Number(extractXmlTag(match[1], 'Size')) }
+        })
+        .filter((file) => file.name !== '')
+      const next = extractXmlTag(body, 'NextContinuationToken')
+      return { files, cursor: extractXmlTag(body, 'IsTruncated') === 'true' && next ? decodeXmlEntities(next) : null }
+    },
+
+    async locateUpload(config, objectKey) {
+      const response = await signedFetch(fetchImpl, config, 'HEAD', buildS3Url(config, objectKey), {}, '', now())
+      if (response.status === 404) return null
+      if (!response.ok) {
+        throw new S3StorageError(`S3 HeadObject failed with HTTP ${response.status}.`, response.status)
+      }
+      return objectKey
+    },
   }
 }
 

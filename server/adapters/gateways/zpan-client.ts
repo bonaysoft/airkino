@@ -6,6 +6,20 @@ export interface ZpanCreateObjectUploadInput {
   onConflict?: 'fail' | 'rename' | 'replace'
 }
 
+export interface ZpanObjectEntry {
+  id: string
+  name: string
+  /** The parent folder path relative to the workspace root; empty for the root. */
+  parent: string
+  size: number
+  isFolder: boolean
+}
+
+export interface ZpanObjectPage {
+  items: ZpanObjectEntry[]
+  nextPageToken: string | null
+}
+
 export interface ZpanUploadPartGrant {
   partNumber: number
   url: string
@@ -61,6 +75,29 @@ export class ZpanClient {
 
   async probeStorage(): Promise<void> {
     await this.objectRequest('GET', '/api/objects?pageSize=1', undefined, 'ZPan storage probe failed')
+  }
+
+  /** One page of the live entries in a folder, or only the one named `name`. */
+  async listObjects(input: { parent: string; name?: string; pageToken?: string | null }): Promise<ZpanObjectPage> {
+    const params = new URLSearchParams({ parent: input.parent, pageSize: '100' })
+    if (input.name) params.set('name', input.name)
+    if (input.pageToken) params.set('pageToken', input.pageToken)
+    const payload = await this.objectRequest('GET', `/api/objects?${params}`, undefined, 'ZPan list objects failed')
+    return expectObjectPage(payload)
+  }
+
+  /** A short-lived download link for a file. */
+  async getObjectDownloadUrl(objectId: string): Promise<string> {
+    const payload = await this.objectRequest(
+      'GET',
+      `/api/objects/${encodeURIComponent(objectId)}`,
+      undefined,
+      'ZPan get object failed',
+    )
+    if (!isRecord(payload) || typeof payload.downloadUrl !== 'string' || !payload.downloadUrl) {
+      throw new Error('ZPan object response did not include a downloadUrl.')
+    }
+    return payload.downloadUrl
   }
 
   async createObjectUpload(input: ZpanCreateObjectUploadInput): Promise<ZpanObjectMatter> {
@@ -152,6 +189,23 @@ export class ZpanClient {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function expectObjectPage(value: unknown): ZpanObjectPage {
+  if (!isRecord(value) || !Array.isArray(value.items)) throw new Error('ZPan object list response is invalid.')
+  const items = value.items.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') {
+      throw new Error('ZPan object list response is invalid.')
+    }
+    return {
+      id: item.id,
+      name: item.name,
+      parent: typeof item.parent === 'string' ? item.parent : '',
+      size: typeof item.size === 'number' ? item.size : 0,
+      isFolder: typeof item.dirtype === 'number' && item.dirtype > 0,
+    }
+  })
+  return { items, nextPageToken: typeof value.nextPageToken === 'string' ? value.nextPageToken : null }
 }
 
 function expectObjectMatter(value: unknown): ZpanObjectMatter {

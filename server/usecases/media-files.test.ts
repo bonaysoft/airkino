@@ -55,6 +55,7 @@ describe('media index', () => {
     const { deps, created } = depsWith([], { 'tv:1399': 'tt0944947' })
     await indexCompletedUpload(
       deps,
+      'credentials-secret',
       archived({
         mediaKey: 'tmdb:tv:1399',
         fileName: 'Show - S02E03.mkv',
@@ -80,7 +81,7 @@ describe('media index', () => {
   it('leaves the upload unindexed, without failing it, when TMDB cannot be reached', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { deps, created } = depsWith([], {})
-    await expect(indexCompletedUpload(deps, archived({}))).resolves.toBeUndefined()
+    await expect(indexCompletedUpload(deps, 'credentials-secret', archived({}))).resolves.toBeUndefined()
     expect(created).toEqual([])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('media_file.index.deferred'))
   })

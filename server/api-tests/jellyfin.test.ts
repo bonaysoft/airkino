@@ -1,0 +1,559 @@
+import { createExecutionContext, env } from 'cloudflare:test'
+import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
+import { hashSecret } from '@server/usecases/identity'
+import { processStorageScan } from '@server/usecases/storage-scans'
+import worker from '@server/worker'
+import type { CreatedAppPassword, StorageScan } from '@shared/types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
+const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
+const MOCK_S3_ORIGIN = 'https://s3.jellyfin.test'
+const SERVER = 'https://airkino.test/jellyfin'
+const TICKS_PER_MINUTE = 60 * 10_000_000
+
+const testEnv = {
+  ...env,
+  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
+  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
+  const headers = new Headers(init?.headers)
+  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
+  if (init?.cookie) headers.set('cookie', init.cookie)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+}
+
+/** A Jellyfin client talking to the server address `https://airkino.test/jellyfin` through the Worker entry. */
+function jellyfinClient(deviceId: string) {
+  const authorization = (token?: string) =>
+    `MediaBrowser Client="Infuse", Device="${deviceId}", DeviceId="${deviceId}", Version="8.0"${token ? `, Token="${token}"` : ''}`
+  let token: string | undefined
+  const request = (path: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers)
+    headers.set('X-Emby-Authorization', authorization(token))
+    if (init?.body) headers.set('content-type', 'application/json')
+    return worker.fetch(
+      new Request(`${SERVER}${path}`, { ...init, headers, redirect: 'manual' }),
+      testEnv,
+      createExecutionContext(),
+    )
+  }
+  return {
+    request,
+    async signIn(username: string, password: string) {
+      const res = await request('/Users/AuthenticateByName', {
+        method: 'POST',
+        body: JSON.stringify({ Username: username, Pw: password }),
+      })
+      if (res.status === 200) {
+        const body = (await res.json()) as { AccessToken: string; User: { Id: string } }
+        token = body.AccessToken
+        return { status: res.status, userId: body.User.Id }
+      }
+      return { status: res.status, userId: null }
+    },
+  }
+}
+
+async function signIn(label: string, role: 'admin' | 'user') {
+  const userId = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users
+        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    ).bind(
+      userId,
+      label,
+      `${label}@airkino.test`,
+      role,
+      'https://issuer.airkino.test',
+      `subject-${userId}`,
+      now,
+      Date.now(),
+      Date.now(),
+    ),
+    env.DB.prepare(
+      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      await hashSecret(token),
+      userId,
+      new Date(Date.now() + 3_600_000).toISOString(),
+      now,
+      now,
+    ),
+  ])
+  return { userId, name: label, cookie: `__Host-airkino_session=${token}` }
+}
+
+async function createAppPassword(cookie: string) {
+  const res = await apiFetch('/api/app-passwords', {
+    method: 'POST',
+    cookie,
+    body: JSON.stringify({ name: 'Living room TV' }),
+  })
+  expect(res.status).toBe(201)
+  return (await res.json()) as CreatedAppPassword
+}
+
+/**
+ * TMDB and a mock S3 bucket holding `stored` objects (key → size). S3 multipart uploads add
+ * to the bucket, as an Airkino downloader's archive does.
+ */
+function stubUpstreams(stored: Record<string, number> = {}) {
+  const objects = new Map(Object.entries(stored))
+  const uploads = new Map<string, string>()
+  const originalFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const url = new URL(request.url)
+    if (url.hostname === 'api.themoviedb.org') return tmdb(url)
+    if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
+    const key = decodeURIComponent(url.pathname.replace(/^\/media\/?/u, ''))
+    if (request.method === 'GET' && url.searchParams.get('list-type') === '2') {
+      const prefix = url.searchParams.get('prefix') ?? ''
+      const contents = [...objects]
+        .filter(([objectKey]) => objectKey.startsWith(prefix))
+        .map(([objectKey, size]) => `<Contents><Key>${objectKey}</Key><Size>${size}</Size></Contents>`)
+      return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${contents.join('')}</ListBucketResult>`)
+    }
+    if (request.method === 'HEAD') return new Response(null, { status: objects.has(key) ? 200 : 404 })
+    if (request.method === 'POST' && url.searchParams.has('uploads')) {
+      const uploadId = `up-${crypto.randomUUID()}`
+      uploads.set(uploadId, key)
+      return new Response(
+        `<InitiateMultipartUploadResult><UploadId>${uploadId}</UploadId></InitiateMultipartUploadResult>`,
+      )
+    }
+    if (request.method === 'PUT' && url.searchParams.has('partNumber')) {
+      return new Response(null, { headers: { ETag: `"part-${url.searchParams.get('partNumber')}"` } })
+    }
+    if (request.method === 'POST' && url.searchParams.has('uploadId')) {
+      objects.set(uploads.get(url.searchParams.get('uploadId') ?? '') ?? key, 6)
+      return new Response(
+        '<CompleteMultipartUploadResult><ETag>&quot;done&quot;</ETag></CompleteMultipartUploadResult>',
+      )
+    }
+    return new Response('Unhandled mock S3 route', { status: 404 })
+  })
+}
+
+function tmdb(url: URL): Response {
+  const path = url.pathname.replace(/^\/3/u, '')
+  const routes: Record<string, unknown> = {
+    '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
+    '/tv/1399/external_ids': { id: 1399, imdb_id: 'tt0944947' },
+    '/movie/550': { id: 550, title: 'Fight Club', release_date: '1999-10-15', runtime: 139, poster_path: '/fc.jpg' },
+    '/tv/1399': { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17', poster_path: '/got.jpg' },
+    '/tv/1399/season/1/episode/1': { season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 },
+    '/search/movie': { results: [{ id: 27205 }] },
+    '/movie/27205': { id: 27205, title: 'Inception', release_date: '2010-07-16', runtime: 148 },
+  }
+  return path in routes ? Response.json(routes[path]) : new Response('not found', { status: 404 })
+}
+
+function nextWsMessage(ws: WebSocket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket message')), 5_000)
+    ws.addEventListener(
+      'message',
+      (event) => {
+        clearTimeout(timer)
+        resolve(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data as ArrayBuffer))
+      },
+      { once: true },
+    )
+  })
+}
+
+/** An administrator configures TMDB, a default S3 storage and a connected Airkino downloader. */
+async function configureInstance() {
+  const admin = await signIn(`admin-${crypto.randomUUID().slice(0, 8)}`, 'admin')
+  const source = await apiFetch('/api/media-sources', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      description: 'TMDB',
+      kind: 'tmdb',
+      mode: 'custom',
+      credentials: { apiKey: 'tmdb-token' },
+      options: { language: 'en-US' },
+      enabled: true,
+    }),
+  })
+  expect(source.status).toBe(201)
+  const storageRes = await apiFetch('/api/storages', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      name: 'Media S3',
+      kind: 's3',
+      endpoint: MOCK_S3_ORIGIN,
+      bucket: 'media',
+      prefix: 'library',
+      isDefault: true,
+      credentials: { accessKeyId: 'AKIA_JELLYFIN', secretAccessKey: 'SECRET_JELLYFIN' },
+    }),
+  })
+  expect(storageRes.status).toBe(201)
+  const storage = (await storageRes.json()) as { id: string }
+  return { admin, storage }
+}
+
+async function connectDownloader(cookie: string) {
+  const downloaderRes = await apiFetch('/api/downloaders', {
+    method: 'POST',
+    cookie,
+    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+  })
+  expect(downloaderRes.status).toBe(201)
+  const downloader = (await downloaderRes.json()) as { id: string }
+  const { token } = (await (
+    await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+  ).json()) as { token: string }
+  const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+    headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+  })
+  expect(wsRes.status).toBe(101)
+  const ws = wsRes.webSocket as WebSocket
+  ws.accept()
+  const welcome = nextWsMessage(ws)
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+  await welcome
+  return { downloader, ws }
+}
+
+/** The Airkino downloader downloads a release and archives `fileName` to the storage. */
+async function archiveRelease(
+  instance: Awaited<ReturnType<typeof configureInstance>> & Awaited<ReturnType<typeof connectDownloader>>,
+  release: { mediaKey: string; title: string; infoHash: string; fileName: string },
+) {
+  const { userId, cookie } = instance.admin
+  const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, release.mediaKey, {
+    id: `item-${release.infoHash}`,
+    downloadTarget: null,
+    title: release.title,
+    fileName: null,
+    indexer: 'mock',
+    size: 6,
+    seeders: 10,
+    leechers: 1,
+    files: 1,
+    protocol: 'torrent',
+    publishDate: '2026-11-30T00:00:00.000Z',
+    downloadUrl: null,
+    magnetUrl: `magnet:?xt=urn:btih:${release.infoHash}`,
+    infoUrl: null,
+    infoHash: release.infoHash,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+  })
+  const assigned = nextWsMessage(instance.ws)
+  const created = await apiFetch('/api/downloads', {
+    method: 'POST',
+    cookie,
+    headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+    body: JSON.stringify({ resourceRef, downloaderId: instance.downloader.id, storageId: instance.storage.id }),
+  })
+  expect(created.status).toBe(201)
+  const download = (await created.json()) as { id: string }
+  const assignment = JSON.parse(await assigned) as { uploadToken: string }
+  const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
+  const sessionRes = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ fileName: release.fileName, contentType: 'video/x-matroska', totalBytes: 6 }),
+  })
+  expect(sessionRes.status).toBe(201)
+  const session = (await sessionRes.json()) as { id: string; objectKey: string; parts: Array<{ url: string }> }
+  const part = await fetch(session.parts[0].url, { method: 'PUT', body: 'abcdef' })
+  const completion = await apiFetch(`/api/downloads/${download.id}/uploads/${session.id}/completion`, {
+    method: 'PUT',
+    headers: auth,
+    body: JSON.stringify({ parts: [{ partNumber: 1, etag: part.headers.get('ETag') }] }),
+  })
+  expect(completion.status).toBe(201)
+  return session.objectKey
+}
+
+interface JellyfinItem {
+  Id: string
+  Name: string
+  Type: string
+  ProviderIds: Record<string, string>
+  UserData?: { PlaybackPositionTicks: number }
+}
+
+async function listItems(client: ReturnType<typeof jellyfinClient>, userId: string, types: string) {
+  const res = await client.request(`/Users/${userId}/Items?Recursive=true&IncludeItemTypes=${types}`)
+  expect(res.status).toBe(200)
+  return ((await res.json()) as { Items: JellyfinItem[] }).Items
+}
+
+/** PlaybackInfo, then the stream request a client makes from it, joined to the server address. */
+async function play(client: ReturnType<typeof jellyfinClient>, itemId: string) {
+  const info = await client.request(`/Items/${itemId}/PlaybackInfo`, { method: 'POST', body: '{}' })
+  expect(info.status).toBe(200)
+  const { MediaSources } = (await info.json()) as { MediaSources: Array<{ DirectStreamUrl: string }> }
+  expect(MediaSources[0].DirectStreamUrl).toMatch(/^\/Videos\//u)
+  return client.request(MediaSources[0].DirectStreamUrl)
+}
+
+describe('built-in Jellyfin server', () => {
+  it('signs a client in with an app password until it is revoked [spec: jellyfin/app-password]', async () => {
+    const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    const appPassword = await createAppPassword(person.cookie)
+    expect(appPassword.password).toMatch(/^[a-z]{4}(?:-[a-z]{4}){4}$/u)
+
+    const listed = await apiFetch('/api/app-passwords', { cookie: person.cookie })
+    expect(((await listed.json()) as { items: unknown[] }).items).toEqual([
+      { id: appPassword.id, name: 'Living room TV', lastUsedAt: null, createdAt: appPassword.createdAt },
+    ])
+
+    const client = jellyfinClient('tv-1')
+    expect((await client.signIn(person.name, 'wrong-password')).status).toBe(401)
+    expect((await client.signIn('someone-else', appPassword.password)).status).toBe(401)
+    const signedIn = await client.signIn(person.name.toUpperCase(), appPassword.password)
+    expect(signedIn).toEqual({ status: 200, userId: person.userId })
+    expect((await client.request('/Users/Me')).status).toBe(200)
+
+    const revoked = await apiFetch(`/api/app-passwords/${appPassword.id}`, { method: 'DELETE', cookie: person.cookie })
+    expect(revoked.status).toBe(204)
+    expect((await client.request('/Users/Me')).status).toBe(401)
+    expect((await jellyfinClient('tv-2').signIn(person.name, appPassword.password)).status).toBe(401)
+  })
+
+  it('shows and plays an archived film and episode without a scan [spec: jellyfin/archived-visible-without-scan]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    const movieKey = await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:movie:550',
+        title: 'Fight.Club.1999.1080p',
+        infoHash: '1'.repeat(40),
+        fileName: 'Fight Club (1999).mkv',
+      },
+    )
+    const episodeKey = await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:tv:1399',
+        title: 'Game.of.Thrones.S01E01.1080p',
+        infoHash: '2'.repeat(40),
+        fileName: 'Game of Thrones - S01E01.mkv',
+      },
+    )
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('phone')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const items = await listItems(client, userId as string, 'Movie,Episode')
+    const movie = items.find((item) => item.Type === 'Movie')
+    const episode = items.find((item) => item.Type === 'Episode')
+    expect(movie).toMatchObject({ Name: 'Fight Club', ProviderIds: { Tmdb: '550' } })
+    expect(episode).toMatchObject({ Name: 'Winter Is Coming' })
+
+    for (const [item, key] of [
+      [movie, movieKey],
+      [episode, episodeKey],
+    ] as const) {
+      const stream = await play(client, item?.Id as string)
+      expect(stream.status).toBe(302)
+      const location = new URL(stream.headers.get('Location') ?? '')
+      expect(location.origin).toBe(MOCK_S3_ORIGIN)
+      expect(decodeURIComponent(location.pathname)).toBe(`/media/${key}`)
+      expect(location.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/u)
+    }
+
+    const started = await client.request('/Sessions/Playing', {
+      method: 'POST',
+      body: JSON.stringify({ ItemId: movie?.Id, PositionTicks: 0 }),
+    })
+    expect(started.status).toBe(204)
+  })
+
+  it('resumes a title on another client where the first stopped [spec: jellyfin/progress-sync]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:movie:550',
+        title: 'Fight.Club.1999.1080p',
+        infoHash: '3'.repeat(40),
+        fileName: 'Fight Club.mkv',
+      },
+    )
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const phone = jellyfinClient('phone')
+    const { userId } = await phone.signIn(instance.admin.name, appPassword.password)
+    const [movie] = await listItems(phone, userId as string, 'Movie')
+    const halfway = 70 * TICKS_PER_MINUTE
+
+    for (const [path, ticks] of [
+      ['/Sessions/Playing', 0],
+      ['/Sessions/Playing/Progress', halfway],
+      ['/Sessions/Playing/Stopped', halfway],
+    ] as const) {
+      const res = await phone.request(path, {
+        method: 'POST',
+        body: JSON.stringify({ ItemId: movie.Id, PositionTicks: ticks }),
+      })
+      expect(res.status).toBe(204)
+    }
+
+    const tv = jellyfinClient('tv')
+    await tv.signIn(instance.admin.name, appPassword.password)
+    const resume = await tv.request(`/Users/${userId}/Items/Resume`)
+    expect(resume.status).toBe(200)
+    const { Items } = (await resume.json()) as { Items: JellyfinItem[] }
+    expect(Items).toEqual([
+      expect.objectContaining({ Id: movie.Id, UserData: expect.objectContaining({ PlaybackPositionTicks: halfway }) }),
+    ])
+  })
+
+  it('identifies the films a storage already holds when an administrator scans it [spec: jellyfin/scan-existing-files]', async () => {
+    stubUpstreams({
+      'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
+      'Uploads/Movies/Inception (2010)/movie.nfo': 10,
+      'Elsewhere/Other (2001).mkv': 4_000,
+    })
+    const instance = await configureInstance()
+
+    const created = await apiFetch('/api/storage-scans', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ storageId: instance.storage.id, path: '/Uploads/Movies/', collectionType: 'movies' }),
+    })
+    expect(created.status).toBe(201)
+    const scan = (await created.json()) as StorageScan
+    expect(scan).toMatchObject({ path: 'Uploads/Movies', status: 'queued' })
+    while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
+      // One page per call, as the queue consumer does.
+    }
+    const finished = (await (
+      await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
+    ).json()) as StorageScan
+    expect(finished).toMatchObject({ status: 'completed', addedCount: 1, failedCount: 0 })
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('tablet')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const movies = await listItems(client, userId as string, 'Movie')
+    const inception = movies.find((item) => item.ProviderIds.Tmdb === '27205')
+    expect(inception).toMatchObject({ Name: 'Inception' })
+    expect(movies.some((item) => item.Name.startsWith('Other'))).toBe(false)
+
+    const stream = await play(client, inception?.Id as string)
+    expect(stream.status).toBe(302)
+    expect(decodeURIComponent(new URL(stream.headers.get('Location') ?? '').pathname)).toBe(
+      '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
+    )
+  })
+
+  it('plays a Google Drive file through the Worker, answering a range request with 206', async () => {
+    const DRIVE = 'https://drive.jellyfin.test'
+    const FOLDER = 'application/vnd.google-apps.folder'
+    const driveRequests: Array<{ url: URL; authorization: string | null; range: string | null }> = []
+    const originalFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const url = new URL(request.url)
+      if (url.hostname === 'api.themoviedb.org') return tmdb(url)
+      if (url.origin !== DRIVE) return originalFetch(input, init)
+      if (url.pathname === '/token') return Response.json({ access_token: 'drive-access-token' })
+      if (url.pathname === '/drive/v3/files/file-inception') {
+        driveRequests.push({
+          url,
+          authorization: request.headers.get('Authorization'),
+          range: request.headers.get('Range'),
+        })
+        return new Response('abcd', {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 0-3/4000', 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes' },
+        })
+      }
+      const q = url.searchParams.get('q') ?? ''
+      if (q.startsWith("name = 'Movies'"))
+        return Response.json({ files: [{ id: 'folder-movies', name: 'Movies', mimeType: FOLDER }] })
+      if (q === "'folder-movies' in parents and trashed = false" || q.startsWith("name = 'Inception (2010).mkv'")) {
+        return Response.json({
+          files: [{ id: 'file-inception', name: 'Inception (2010).mkv', mimeType: 'video/x-matroska', size: '4000' }],
+        })
+      }
+      return Response.json({ files: [] })
+    })
+    const instance = await configureInstance()
+    const storageRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({
+        name: 'Drive',
+        kind: 'google_drive',
+        endpoint: DRIVE,
+        bucket: 'folder-root',
+        isDefault: false,
+        credentials: {
+          clientId: 'id',
+          clientSecret: 'secret',
+          refreshToken: 'refresh',
+          tokenEndpoint: `${DRIVE}/token`,
+        },
+      }),
+    })
+    expect(storageRes.status).toBe(201)
+    const drive = (await storageRes.json()) as { id: string }
+    const created = await apiFetch('/api/storage-scans', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
+    })
+    const scan = (await created.json()) as StorageScan
+    while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
+      // One page per call, as the queue consumer does.
+    }
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('drive-tv')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const inception = (await listItems(client, userId as string, 'Movie')).find(
+      (item) => item.ProviderIds.Tmdb === '27205',
+    )
+    const info = await client.request(`/Items/${inception?.Id}/PlaybackInfo`, { method: 'POST', body: '{}' })
+    const { MediaSources } = (await info.json()) as { MediaSources: Array<{ DirectStreamUrl: string }> }
+    const stream = await client.request(MediaSources[0].DirectStreamUrl, { headers: { Range: 'bytes=0-3' } })
+
+    expect(stream.status).toBe(206)
+    expect(stream.headers.get('Content-Range')).toBe('bytes 0-3/4000')
+    expect(await stream.text()).toBe('abcd')
+    expect(driveRequests).toEqual([
+      expect.objectContaining({ authorization: 'Bearer drive-access-token', range: 'bytes=0-3' }),
+    ])
+    expect(driveRequests[0].url.searchParams.get('alt')).toBe('media')
+  })
+
+  it('leaves the SPA and /api to their own handlers', async () => {
+    const health = await worker.fetch(new Request('https://airkino.test/api/health'), testEnv, createExecutionContext())
+    expect(await health.json()).toEqual({ ok: true, name: 'airkino' })
+    const info = await jellyfinClient('probe').request('/System/Info/Public')
+    expect(info.status).toBe(200)
+    expect(await info.json()).toMatchObject({ ServerName: 'Airkino', LocalAddress: SERVER })
+  })
+})

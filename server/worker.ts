@@ -1,7 +1,8 @@
 import { app } from '@server/app'
-import { createDeps } from '@server/composition'
+import { createDeps, storageCredentialsSecret } from '@server/composition'
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import type { Env } from '@server/env'
+import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
 import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
 import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@server/usecases/connector-auth'
@@ -22,8 +23,17 @@ import {
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
 import { backfillMediaFiles } from '@server/usecases/media-files'
+import { backfillMediaServerCatalog } from '@server/usecases/media-server'
+import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 
 export { DownloaderHub }
+
+type QueueMessage =
+  | DownloadDispatchMessage
+  | ConnectorSyncMessage
+  | DownloadReconciliationMessage
+  | ConnectorLoginPollMessage
+  | StorageScanMessage
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -36,18 +46,14 @@ export default {
     ) {
       return app.fetch(request, env, ctx)
     }
+    if (isJellyfinPath(url.pathname)) return jellyfinApp.fetch(request, env, ctx)
 
     return env.ASSETS.fetch(request)
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(runScheduled(env))
   },
-  async queue(
-    batch: MessageBatch<
-      DownloadDispatchMessage | ConnectorSyncMessage | DownloadReconciliationMessage | ConnectorLoginPollMessage
-    >,
-    env: Env,
-  ): Promise<void> {
+  async queue(batch: MessageBatch<QueueMessage>, env: Env): Promise<void> {
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
       const tracedDeps = createDeps(env, trace)
@@ -59,6 +65,25 @@ export default {
             delay,
           )
         message.ack()
+        continue
+      }
+      if ('type' in message.body && message.body.type === 'storage_scan') {
+        try {
+          const more = await processStorageScan(tracedDeps, storageCredentialsSecret(env), message.body.scanId)
+          if (more) await tracedDeps.storageScanQueue.enqueue({ scanId: message.body.scanId })
+          message.ack()
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: 'storage.scan.failed',
+              scanId: message.body.scanId,
+              errorClass: error instanceof Error ? error.name : 'UnknownError',
+              traceId: trace.traceId,
+              spanId: trace.spanId,
+            }),
+          )
+          message.retry({ delaySeconds: 60 })
+        }
         continue
       }
       if (isDownloadReconciliationMessage(message.body)) {
@@ -132,16 +157,14 @@ async function runScheduled(env: Env): Promise<void> {
   await recoverDownloadReconciliations(deps)
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
   await backfillMediaFiles(deps)
+  await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
+  await recoverStorageScans(deps)
 }
 
-function isConnectorSyncMessage(
-  message: DownloadDispatchMessage | ConnectorSyncMessage | DownloadReconciliationMessage | ConnectorLoginPollMessage,
-): message is ConnectorSyncMessage {
+function isConnectorSyncMessage(message: QueueMessage): message is ConnectorSyncMessage {
   return 'type' in message && message.type === 'connector_sync'
 }
 
-function isDownloadReconciliationMessage(
-  message: DownloadDispatchMessage | ConnectorSyncMessage | DownloadReconciliationMessage | ConnectorLoginPollMessage,
-): message is DownloadReconciliationMessage {
+function isDownloadReconciliationMessage(message: QueueMessage): message is DownloadReconciliationMessage {
   return 'type' in message && message.type === 'download_reconciliation'
 }

@@ -16,6 +16,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.5.0
         version: 1.5.0(@types/react@19.2.16)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@bonaysoft/airfin-core':
+        specifier: 0.1.2
+        version: 0.1.2(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)
       '@fontsource-variable/geist':
         specifier: ^5.2.9
         version: 5.2.9
@@ -414,6 +417,12 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@bonaysoft/airfin-core@0.1.2':
+    resolution: {integrity: sha512-J2f4H4D2FvG3wpGlONCCyV8lrrlGvgzxviBplszStawHABsTkhgMz8atDFOidH+AoIRPVu58yAHn3xVCAl+yyg==, tarball: https://npm.pkg.github.com/download/@bonaysoft/airfin-core/0.1.2/76e25d94512d98880c887c44adfd5bc94f221181}
+    peerDependencies:
+      drizzle-orm: ^0.44.0 || ^0.45.0
+      hono: ^4.7.10
 
   '@borewit/text-codec@0.2.2':
     resolution: {integrity: sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ==}
@@ -4498,6 +4507,11 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.4.16':
     optional: true
+
+  '@bonaysoft/airfin-core@0.1.2(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)':
+    dependencies:
+      drizzle-orm: 0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2)
+      hono: 4.12.23
 
   '@borewit/text-codec@0.2.2': {}
 

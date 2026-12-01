@@ -1,5 +1,6 @@
 import type { StorageConfig, StorageGateway } from '@server/usecases/ports'
 import type { DownloadUploadPartGrant } from '@shared/types'
+import { joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
 const DEFAULT_TENANT_ID = 'common'
@@ -104,7 +105,63 @@ export function createOneDriveStorageGateway(
         )
       }
     },
+
+    async createDownloadLink(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
+      const payload = await graphJson<{ '@microsoft.graph.downloadUrl'?: string }>(
+        fetchImpl,
+        accessToken,
+        `${drive}/root:/${encodeGraphItemPath(input.objectKey)}?$select=id,@microsoft.graph.downloadUrl`,
+        'OneDrive get item',
+      )
+      const url = payload['@microsoft.graph.downloadUrl']
+      if (!url) throw new OneDriveStorageError('OneDrive item response did not include a download URL.')
+      return url
+    },
+
+    async listFiles(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
+      return walkFolders(trimPath(input.path), input.cursor, async (folder, page) => {
+        const children = folder ? `root:/${encodeGraphItemPath(folder)}:/children` : 'root/children'
+        const url = page ?? `${drive}/${children}?$select=id,name,size,folder,file&$top=200`
+        const payload = await graphJson<{
+          value?: Array<{ id: string; name: string; size?: number; folder?: unknown }>
+          '@odata.nextLink'?: string
+        }>(fetchImpl, accessToken, url, 'OneDrive list children')
+        const items = payload.value ?? []
+        return {
+          files: items
+            .filter((item) => !item.folder)
+            .map((item) => ({ key: joinPath(folder, item.name), name: item.name, sizeBytes: item.size ?? 0 })),
+          folders: items.filter((item) => item.folder).map((item) => joinPath(folder, item.name)),
+          next: payload['@odata.nextLink'] ?? null,
+        }
+      })
+    },
+
+    async locateUpload(config, objectKey) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
+      const response = await fetchImpl(`${drive}/root:/${encodeGraphItemPath(objectKey)}?$select=id`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (response.status === 404) return null
+      if (!response.ok) {
+        throw new OneDriveStorageError(`OneDrive get item failed with HTTP ${response.status}.`, response.status)
+      }
+      return objectKey
+    },
   }
+}
+
+async function graphJson<T>(fetchImpl: typeof fetch, accessToken: string, url: string, operation: string): Promise<T> {
+  const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (!response.ok) {
+    throw new OneDriveStorageError(`${operation} failed with HTTP ${response.status}.`, response.status)
+  }
+  return (await response.json()) as T
 }
 
 export const oneDriveStorageGateway: StorageGateway = createOneDriveStorageGateway()

@@ -1,14 +1,16 @@
 import {
   STORAGE_KINDS,
+  STORAGE_SCAN_COLLECTION_TYPES,
   type StorageCredentialsInput,
   type StorageInput,
   type StorageKind,
+  type StorageScanCollectionType,
   type StorageSummary,
 } from '@shared/types'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, LoaderCircle, Plus, RefreshCw, Star, Trash2 } from 'lucide-react'
+import { Activity, Database, FolderSearch, LoaderCircle, Plus, RefreshCw, Star, Trash2 } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +19,14 @@ import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/compo
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,7 +35,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useStorages } from '@/hooks/use-storage-queries'
-import { checkStorageHealth, createStorage, deleteStorage, getStorage, updateStorage } from '@/lib/api'
+import {
+  checkStorageHealth,
+  createStorage,
+  createStorageScan,
+  deleteStorage,
+  getStorage,
+  listStorageScans,
+  updateStorage,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
@@ -92,6 +110,7 @@ export function StoragesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEtag, setSelectedEtag] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
+  const [scanning, setScanning] = useState<StorageSummary | null>(null)
   const [createForm, setCreateForm] = useState<StorageFormState>(() => createInitialForm('s3'))
   const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
 
@@ -353,14 +372,145 @@ export function StoragesPage() {
                       )}
                       {t('checkConnection')}
                     </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setScanning(item)
+                      }}
+                    >
+                      <FolderSearch data-icon="inline-start" />
+                      {t('scanToJellyfin')}
+                    </Button>
                   </CardContent>
                 </Card>
               ))}
             </div>
           </TooltipProvider>
         )}
+        <StorageScanDialog storage={scanning} onClose={() => setScanning(null)} />
+        <StorageScans storages={items} />
       </main>
     </>
+  )
+}
+
+function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | null; onClose: () => void }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [path, setPath] = useState('')
+  const [collectionType, setCollectionType] = useState<StorageScanCollectionType>('movies')
+
+  useEffect(() => {
+    if (storage) {
+      setPath('')
+      setCollectionType('movies')
+    }
+  }, [storage])
+
+  const start = useMutation({
+    mutationFn: () => createStorageScan({ storageId: storage?.id ?? '', path, collectionType }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.storageScans })
+      toast.success(t('storageScanStarted'))
+      onClose()
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('storageScanFailed')),
+  })
+
+  return (
+    <Dialog open={storage !== null} onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('scanToJellyfin')}</DialogTitle>
+          <DialogDescription>{t('storageScanDescription', { name: storage?.name ?? '' })}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            start.mutate()
+          }}
+        >
+          <Field label={t('storageScanPath')}>
+            <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="Movies" />
+          </Field>
+          <Field label={t('storageScanCollectionType')}>
+            <Select
+              value={collectionType}
+              onValueChange={(value) => setCollectionType(value as StorageScanCollectionType)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue>{t(`storageScan_${collectionType}`)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {STORAGE_SCAN_COLLECTION_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {t(`storageScan_${type}`)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <DialogFooter>
+            <Button type="submit" disabled={start.isPending}>
+              {start.isPending ? <LoaderCircle className="animate-spin" /> : <FolderSearch />}
+              {t('startScan')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StorageScans({ storages }: { storages: StorageSummary[] }) {
+  const { t } = useTranslation()
+  const scans = useQuery({
+    queryKey: queryKeys.storageScans,
+    queryFn: () => listStorageScans({ page: 1, pageSize: 10 }),
+    refetchInterval: (query) =>
+      query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ? 3000 : false,
+  })
+  if (!scans.data?.length) return null
+  const storageName = (id: string) => storages.find((storage) => storage.id === id)?.name ?? id
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('storageScans')}</CardTitle>
+        <CardDescription>{t('storageScansDescription')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid gap-2">
+          {scans.data.map((scan) => (
+            <li key={scan.id} className="grid gap-1 rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{storageName(scan.storageId)}</span>
+                <span className="truncate font-mono text-muted-foreground">/{scan.path}</span>
+                <Badge variant="outline">{t(`storageScan_${scan.collectionType}`)}</Badge>
+                <Badge variant={scan.status === 'failed' ? 'destructive' : 'secondary'}>
+                  {t(`storageScanStatus_${scan.status}`)}
+                </Badge>
+                <span className="ml-auto text-muted-foreground text-xs">{dayjs(scan.createdAt).fromNow()}</span>
+              </div>
+              <div className="text-muted-foreground text-xs">
+                {t('storageScanCounts', {
+                  added: scan.addedCount,
+                  updated: scan.updatedCount,
+                  failed: scan.failedCount,
+                })}
+              </div>
+              {scan.lastError ? <div className="truncate text-destructive text-xs">{scan.lastError}</div> : null}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   )
 }
 

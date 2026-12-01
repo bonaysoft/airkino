@@ -131,16 +131,17 @@ describe('opening a stream', () => {
       credentialsEncrypted: await encryptConnectorPayload(secret, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
       options: {},
     }
+    const locateUpload = async (_config: unknown, objectKey: string) => objectKey
     const deps = {
       ...f.deps,
       storagesRepo: { getEnabled: async () => storage },
-      storageGateways: { s3: {} },
+      storageGateways: { s3: { locateUpload } },
     } as unknown as Deps
     await expect(
       openDownloadStream(deps, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
     ).rejects.toMatchObject({ reason: 'link-unsupported' })
     const createDownloadLink = vi.fn(async () => 'https://s3.example.test/media/signed')
-    const linked = { ...deps, storageGateways: { s3: { createDownloadLink } } } as unknown as Deps
+    const linked = { ...deps, storageGateways: { s3: { locateUpload, createDownloadLink } } } as unknown as Deps
     expect(
       await openDownloadStream(linked, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
     ).toEqual({ kind: 'redirect', location: 'https://s3.example.test/media/signed' })
@@ -148,6 +149,84 @@ describe('opening a stream', () => {
       objectKey: 'library/download-1/Sintel (2010).mp4',
       expiresInSeconds: 3600,
     })
+  })
+
+  it('links an archived file where its storage keeps it, and says when it is gone', async () => {
+    const f = fixture({ download: { status: 'completed' } })
+    f.uploads.push(upload())
+    const storage = {
+      id: 'storage-1',
+      kind: 'zpan',
+      endpoint: 'https://zpan.example.test',
+      bucket: 'default',
+      region: 'auto',
+      prefix: 'library',
+      credentialsEncrypted: await encryptConnectorPayload(secret, { apiKey: 'zpan-key' }),
+      options: {},
+    }
+    const createDownloadLink = vi.fn(async () => 'https://cdn.zpan.test/signed')
+    const located = {
+      ...f.deps,
+      storagesRepo: { getEnabled: async () => storage },
+      storageGateways: { zpan: { locateUpload: async () => 'library/Sintel (2010).mp4', createDownloadLink } },
+    } as unknown as Deps
+    expect(
+      await openDownloadStream(located, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+    ).toEqual({
+      kind: 'redirect',
+      location: 'https://cdn.zpan.test/signed',
+    })
+    expect(createDownloadLink).toHaveBeenCalledWith(expect.anything(), {
+      objectKey: 'library/Sintel (2010).mp4',
+      expiresInSeconds: 3600,
+    })
+    const gone = {
+      ...located,
+      storageGateways: { zpan: { locateUpload: async () => null, createDownloadLink } },
+    } as unknown as Deps
+    await expect(
+      openDownloadStream(gone, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+    ).rejects.toMatchObject({ reason: 'file-not-found' })
+  })
+
+  it('reads an archived file through the Worker on a storage without links, passing the range on', async () => {
+    const f = fixture({ download: { status: 'completed' } })
+    f.uploads.push(upload())
+    const storage = {
+      id: 'storage-1',
+      kind: 'google_drive',
+      endpoint: 'https://drive.example.test',
+      bucket: 'folder-1',
+      region: 'auto',
+      prefix: null,
+      credentialsEncrypted: await encryptConnectorPayload(secret, {
+        clientId: 'id',
+        clientSecret: 's',
+        refreshToken: 'r',
+      }),
+      options: {},
+    }
+    const request = { url: 'https://drive.example.test/file?alt=media', headers: { Authorization: 'Bearer t' } }
+    const proxied = new Response('abcd', { status: 206 })
+    const proxyFetch = vi.fn(async () => proxied)
+    const deps = {
+      ...f.deps,
+      storagesRepo: { getEnabled: async () => storage },
+      storageGateways: {
+        google_drive: { locateUpload: async () => 'Sintel (2010).mp4', createDownloadRequest: async () => request },
+      },
+      storedFileProxy: { fetch: proxyFetch },
+    } as unknown as Deps
+    expect(
+      await openDownloadStream(deps, secret, {
+        userId: 'user-1',
+        downloadId: 'download-1',
+        fileIdx: 1,
+        range: 'bytes=0-3',
+        method: 'GET',
+      }),
+    ).toEqual({ kind: 'proxied', response: proxied })
+    expect(proxyFetch).toHaveBeenCalledWith(request, { method: 'GET', range: 'bytes=0-3' })
   })
 
   it('lists the video files of a running torrent and of an archived download', async () => {

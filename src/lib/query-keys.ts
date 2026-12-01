@@ -22,6 +22,8 @@ export const queryKeys = {
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   storages: ['storages'] as const,
+  storageScans: ['storage-scans'] as const,
+  appPasswords: ['app-passwords'] as const,
   storageChoices: ['storages', 'choices'] as const,
   downloadTasksRoot: ['downloads'] as const,
   downloadTasks: (status: string) => ['downloads', status] as const,

@@ -1,6 +1,7 @@
 import { ZpanClient, type ZpanUploadPartGrant } from '@server/adapters/gateways/zpan-client'
 import type { StorageConfig, StorageGateway } from '@server/usecases/ports'
 import type { DownloadUploadPartGrant } from '@shared/types'
+import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRANT_TTL_MS = 15 * 60 * 1000
 
@@ -98,10 +99,45 @@ export function createZpanStorageGateway(
       if (ref.instant || !ref.sessionId) return
       await clientFor(config).abortObjectUpload(ref.objectId, ref.sessionId)
     },
+
+    async createDownloadLink(config, input) {
+      const client = clientFor(config)
+      const id = await findFileId(client, input.objectKey)
+      if (!id) throw new ZpanStorageError(`ZPan file not found: ${input.objectKey}`)
+      return client.getObjectDownloadUrl(id)
+    },
+
+    async listFiles(config, input) {
+      const client = clientFor(config)
+      return walkFolders(trimPath(input.path), input.cursor, async (parent, page) => {
+        const result = await client.listObjects({ parent, pageToken: page })
+        return {
+          files: result.items
+            .filter((item) => !item.isFolder)
+            .map((item) => ({ key: joinPath(parent, item.name), name: item.name, sizeBytes: item.size })),
+          folders: result.items.filter((item) => item.isFolder).map((item) => joinPath(parent, item.name)),
+          next: result.nextPageToken,
+        }
+      })
+    },
+
+    // An upload is written as its file name in the storage's folder (see createMultipartUpload).
+    async locateUpload(config, objectKey) {
+      const key = joinPath(normalizeParent(config.prefix), baseName(objectKey))
+      return (await findFileId(clientFor(config), key)) ? key : null
+    },
   }
 }
 
 export const zpanStorageGateway: StorageGateway = createZpanStorageGateway()
+
+async function findFileId(client: ZpanClient, key: string): Promise<string | null> {
+  const path = trimPath(key)
+  const name = baseName(path)
+  const parent = path.slice(0, Math.max(0, path.length - name.length - 1))
+  const result = await client.listObjects({ parent, name })
+  return result.items.find((item) => !item.isFolder)?.id ?? null
+}
 
 async function presignParts(
   client: ZpanClient,

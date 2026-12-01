@@ -47,7 +47,7 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
           .offset((input.page - 1) * input.pageSize),
         db.select({ total: count() }).from(mediaFiles).where(where),
       ])
-      return { items: rows.map(toRecord), total: totals[0]?.total ?? 0 }
+      return { items: rows.map(toMediaFileRecord), total: totals[0]?.total ?? 0 }
     },
 
     async listUnindexedArchivedFiles(limit) {
@@ -105,7 +105,7 @@ function filters(query: MediaFileQuery): SQL[] {
   return conditions
 }
 
-function toRecord(row: MediaFileRow): MediaFileRecord {
+export function toMediaFileRecord(row: MediaFileRow): MediaFileRecord {
   return {
     id: row.id,
     tmdbId: row.tmdbId,

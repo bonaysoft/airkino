@@ -68,10 +68,16 @@ export function registerDownloadStreamRoutes(routes: Hono<AppEnv>) {
         userId: c.get('principal').userId,
         ...params.data,
         range: c.req.header('Range'),
+        method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
       })
       if (stream.kind === 'redirect') {
         c.header('Cache-Control', 'private, no-store')
         return c.redirect(stream.location, 302)
+      }
+      if (stream.kind === 'proxied') {
+        const headers = new Headers(stream.response.headers)
+        headers.set('Cache-Control', 'private, no-store')
+        return new Response(stream.response.body, { status: stream.response.status, headers })
       }
       c.executionCtx.waitUntil(stream.done)
       const headers: Record<string, string> = {

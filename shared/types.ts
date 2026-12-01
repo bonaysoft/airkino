@@ -1194,3 +1194,41 @@ export interface MediaFile {
   downloadId: string | null
   createdAt: string
 }
+
+/** A password a person creates to sign in to the built-in Jellyfin server from a Jellyfin client. */
+export interface AppPassword {
+  id: string
+  name: string
+  /** When a client last signed in with it; null when none has yet. */
+  lastUsedAt: string | null
+  createdAt: string
+}
+
+/** An app password as it is created: the only time its secret is returned. */
+export interface CreatedAppPassword extends AppPassword {
+  password: string
+}
+
+/** Which kind of media a storage scan expects to find in the scanned folder. */
+export const STORAGE_SCAN_COLLECTION_TYPES = ['movies', 'tvshows'] as const
+export type StorageScanCollectionType = (typeof STORAGE_SCAN_COLLECTION_TYPES)[number]
+
+export const STORAGE_SCAN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const
+export type StorageScanStatus = (typeof STORAGE_SCAN_STATUSES)[number]
+
+/** A scan of a storage folder that adds the videos found in it to the Jellyfin libraries. */
+export interface StorageScan {
+  id: string
+  storageId: string
+  /** The scanned folder, relative to the storage root; empty for the whole storage. */
+  path: string
+  collectionType: StorageScanCollectionType
+  status: StorageScanStatus
+  addedCount: number
+  updatedCount: number
+  failedCount: number
+  /** Why the scan failed, or the last file that could not be added. */
+  lastError: string | null
+  createdAt: string
+  finishedAt: string | null
+}
