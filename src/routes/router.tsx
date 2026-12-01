@@ -4,6 +4,7 @@ import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
 import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
 import { AuthGate } from '@/routes/auth-gate'
+import { CalendarPage } from '@/routes/calendar'
 import { DownloadsPage } from '@/routes/downloads'
 import { IndexersPage } from '@/routes/indexers'
 import { LibraryBooksPage, LibraryMediaPage } from '@/routes/library'
@@ -131,6 +132,11 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'library/music/albums/:collectionId',
             element: <MusicCollectionDetailPage />,
+          },
+          {
+            path: 'calendar',
+            handle: pageHeaderRoute,
+            element: <CalendarPage />,
           },
           {
             path: 'downloads',

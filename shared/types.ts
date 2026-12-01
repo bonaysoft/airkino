@@ -1070,3 +1070,48 @@ export interface CreateDownloadResult {
   downloadRecordId?: string
   externalTaskId?: string | null
 }
+
+/** How the calendar groups a library title: films, live-action series, or animated series. */
+export type CalendarEntryKind = 'movie' | 'series' | 'animation'
+
+/** A film release event; TMDB's theatrical (limited or wide), digital, and physical release types. */
+export type CalendarMovieRelease = 'theatrical' | 'digital' | 'physical'
+
+interface CalendarEntryBase {
+  /** Stable within a response: the title's media key, the date, and the event. */
+  id: string
+  /** The local calendar day, YYYY-MM-DD. */
+  date: string
+  kind: CalendarEntryKind
+  mediaKey: string
+  tmdbId: number
+  title: string
+  posterUrl: string | null
+}
+
+export interface CalendarReleaseEntry extends CalendarEntryBase {
+  type: 'release'
+  kind: 'movie'
+  release: CalendarMovieRelease
+}
+
+export interface CalendarEpisodeEntry extends CalendarEntryBase {
+  type: 'episode'
+  kind: 'series' | 'animation'
+  seasonNumber: number
+  episodeNumber: number
+  episodeTitle: string | null
+  seasonFinale: boolean
+}
+
+export type CalendarEntry = CalendarReleaseEntry | CalendarEpisodeEntry
+
+export interface CalendarRange {
+  /** First day, inclusive, YYYY-MM-DD. */
+  from: string
+  /** Last day, inclusive, YYYY-MM-DD. */
+  to: string
+}
+
+/** The longest range one calendar request may cover, in days. */
+export const CALENDAR_MAX_RANGE_DAYS = 62

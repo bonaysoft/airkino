@@ -145,3 +145,147 @@ describe('TMDB request boundaries', () => {
     )
   })
 })
+
+describe('TMDB release schedule', () => {
+  const source = { apiKey: 'tmdb-key', language: 'zh-CN' }
+  const december = { from: '2026-12-01', to: '2026-12-31' }
+
+  it('reads the earliest theatrical, digital and physical release in the default region', async () => {
+    const fetch = vi.fn(async (_input: string | URL, _init?: RequestInit) =>
+      Response.json({
+        id: 101,
+        title: '沙丘3',
+        poster_path: '/dune.jpg',
+        release_date: '2026-12-10',
+        release_dates: {
+          results: [
+            { iso_3166_1: 'CN', release_dates: [{ type: 3, release_date: '2026-12-01T00:00:00.000Z' }] },
+            {
+              iso_3166_1: 'US',
+              release_dates: [
+                { type: 1, release_date: '2026-11-20T00:00:00.000Z' },
+                { type: 3, release_date: '2026-12-18T00:00:00.000Z' },
+                { type: 2, release_date: '2026-12-11T00:00:00.000Z' },
+                { type: 4, release_date: '2027-01-30T00:00:00.000Z' },
+                { type: 5 },
+                { type: 6, release_date: '2027-03-01T00:00:00.000Z' },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(tmdbMediaProvider.schedule(source, 'movie', 101, december)).resolves.toEqual({
+      title: '沙丘3',
+      posterUrl: 'https://image.tmdb.org/t/p/w154/dune.jpg',
+      animation: false,
+      releases: [
+        { date: '2026-12-11', release: 'theatrical' },
+        { date: '2027-01-30', release: 'digital' },
+      ],
+      episodes: [],
+    })
+    const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit & { cf?: unknown }]
+    expect(url.toString()).toBe(
+      'https://api.themoviedb.org/3/movie/101?language=zh-CN&append_to_response=release_dates',
+    )
+    expect(init.cf).toEqual({ cacheTtl: 21600, cacheEverything: true })
+  })
+
+  it('places a film without regional dates on its primary release date', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ id: 102, title: 'Indie', poster_path: null, release_date: '2026-12-05' })),
+    )
+    await expect(tmdbMediaProvider.schedule(source, 'movie', 102, december)).resolves.toMatchObject({
+      posterUrl: null,
+      releases: [{ date: '2026-12-05', release: 'theatrical' }],
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ id: 103, title: 'Undated' })),
+    )
+    await expect(tmdbMediaProvider.schedule(source, 'movie', 103, december)).resolves.toMatchObject({ releases: [] })
+  })
+
+  it('reads only the seasons that can overlap the range, with finales and animation marked', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (!url.searchParams.has('append_to_response')) {
+        return Response.json({
+          id: 201,
+          name: '辛普森一家',
+          poster_path: '/simpsons.jpg',
+          genres: [{ id: 16, name: '动画' }, { id: 35 }],
+          seasons: [
+            { season_number: 0, air_date: '2000-01-01' },
+            { season_number: 36, air_date: '2025-09-28' },
+            { season_number: 38, air_date: null },
+            { season_number: 37, air_date: '2026-09-27' },
+            { season_number: 35, air_date: '2024-09-29' },
+          ],
+        })
+      }
+      expect(url.searchParams.get('append_to_response')).toBe('season/37')
+      return Response.json({
+        'season/37': {
+          episodes: [
+            { episode_number: 9, air_date: '2026-11-29', name: 'Before' },
+            { episode_number: 10, air_date: '2026-12-15', name: ' ' },
+            { episode_number: 11, air_date: '2026-12-22', name: 'Finale', episode_type: 'finale' },
+            { episode_number: 12, air_date: null },
+          ],
+        },
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(tmdbMediaProvider.schedule(source, 'tv', 201, december)).resolves.toEqual({
+      title: '辛普森一家',
+      posterUrl: 'https://image.tmdb.org/t/p/w154/simpsons.jpg',
+      animation: true,
+      releases: [],
+      episodes: [
+        { date: '2026-11-29', seasonNumber: 37, episodeNumber: 9, episodeTitle: 'Before', seasonFinale: false },
+        { date: '2026-12-15', seasonNumber: 37, episodeNumber: 10, episodeTitle: null, seasonFinale: false },
+        { date: '2026-12-22', seasonNumber: 37, episodeNumber: 11, episodeTitle: 'Finale', seasonFinale: true },
+      ],
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips the season request when no season overlaps and rejects incomplete responses', async () => {
+    const ended = vi.fn(async () =>
+      Response.json({ id: 202, name: 'Upcoming', seasons: [{ season_number: 1, air_date: '2027-03-01' }] }),
+    )
+    vi.stubGlobal('fetch', ended)
+    await expect(tmdbMediaProvider.schedule(source, 'tv', 202, december)).resolves.toMatchObject({
+      animation: false,
+      episodes: [],
+    })
+    expect(ended).toHaveBeenCalledTimes(1)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) =>
+        new URL(input.toString()).searchParams.has('append_to_response')
+          ? Response.json({})
+          : Response.json({ id: 203, name: 'Broken', seasons: [{ season_number: 1, air_date: '2026-10-01' }] }),
+      ),
+    )
+    await expect(tmdbMediaProvider.schedule(source, 'tv', 203, december)).rejects.toThrow(
+      'TMDB response is missing season 1.',
+    )
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ id: 204 })),
+    )
+    await expect(tmdbMediaProvider.schedule(source, 'tv', 204, december)).rejects.toThrow(
+      'TMDB schedule response is missing the title.',
+    )
+  })
+})

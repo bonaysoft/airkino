@@ -1,5 +1,17 @@
 import type { LucideIcon } from 'lucide-react'
-import { Bookmark, BookOpen, Database, Disc3, DownloadCloud, Film, Home, Search, Sparkles, Tv } from 'lucide-react'
+import {
+  Bookmark,
+  BookOpen,
+  CalendarDays,
+  Database,
+  Disc3,
+  DownloadCloud,
+  Film,
+  Home,
+  Search,
+  Sparkles,
+  Tv,
+} from 'lucide-react'
 
 export interface NavigationItem {
   labelKey: string
@@ -36,6 +48,7 @@ export const navigationGroups: NavigationGroup[] = [
     adminOnly: false,
     items: [
       { labelKey: 'library', icon: Bookmark, to: '/library/media', matchPrefix: '/library' },
+      { labelKey: 'calendar', icon: CalendarDays, to: '/calendar' },
       { labelKey: 'downloads', icon: DownloadCloud, to: '/downloads' },
     ],
   },

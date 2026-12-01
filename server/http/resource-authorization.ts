@@ -19,6 +19,7 @@ export const AGENT_OPERATION_POLICIES = [
   ...catalogOperations.map(([path, operationId]) => policy(operationId, 'GET', path, agentScope.mediaRead)),
   policy('listLibraryResources', 'GET', '/library/items', agentScope.libraryRead),
   policy('listLibraryStates', 'GET', '/library/states', agentScope.libraryRead),
+  policy('listCalendarEntries', 'GET', '/library/calendar-entries', agentScope.libraryRead),
   policy('listMusicCollections', 'GET', '/library/music/collections', agentScope.libraryRead),
   policy('getMusicCollection', 'GET', '/library/music/collections/{id}', agentScope.libraryRead),
   policy('getFavoriteMusicCollection', 'GET', '/library/music/favorites', agentScope.libraryRead),

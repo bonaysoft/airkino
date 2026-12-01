@@ -1,6 +1,9 @@
+import type { MediaSchedule } from '@server/domain/calendar'
 import type { ActiveMediaSource, MediaProvider } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
+  CalendarMovieRelease,
+  CalendarRange,
   MediaChartPage,
   MediaCredit,
   MediaDetails,
@@ -48,7 +51,7 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
   homepage?: string | null
   status?: string | null
   tagline?: string | null
-  genres?: Array<{ name?: string }>
+  genres?: Array<{ id?: number; name?: string }>
   runtime?: number | null
   episode_run_time?: number[]
   original_language?: string
@@ -131,6 +134,7 @@ interface TmdbEpisode {
   still_path?: string | null
   air_date?: string | null
   episode_number?: number
+  episode_type?: string
   runtime?: number | null
   vote_average?: number
 }
@@ -196,6 +200,8 @@ interface TmdbGenreResponse {
 export const TMDB_API_BASE = 'https://api.themoviedb.org/3'
 const SUMMARY_EDGE_CACHE_TTL_SECONDS = 3600
 const GENRES_EDGE_CACHE_TTL_SECONDS = 86400
+const SCHEDULE_EDGE_CACHE_TTL_SECONDS = 6 * 3600
+const ANIMATION_GENRE_ID = 16
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
 const DEFAULT_WATCH_REGION = 'US'
@@ -524,6 +530,113 @@ export async function getWatchClickouts(kind: MediaKind, id: number, region: str
   } catch {
     return {}
   }
+}
+
+export async function getMediaSchedule(
+  source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  kind: MediaKind,
+  id: number,
+  range: CalendarRange,
+  language: string,
+): Promise<MediaSchedule> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/${kind}/${id}`)
+  url.searchParams.set('language', language)
+  if (kind === 'movie') url.searchParams.set('append_to_response', 'release_dates')
+
+  const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as TmdbDetailsResponse
+  const title = kind === 'movie' ? payload.title : payload.name
+  if (!title) throw new ResourceUpstreamError('TMDB schedule response is missing the title.')
+  const heading = { title, posterUrl: payload.poster_path ? `${TMDB_IMAGE_BASE}/w154${payload.poster_path}` : null }
+
+  if (kind === 'movie') return { ...heading, animation: false, releases: toMovieReleases(payload), episodes: [] }
+
+  return {
+    ...heading,
+    animation: (payload.genres ?? []).some((genre) => genre.id === ANIMATION_GENRE_ID),
+    releases: [],
+    episodes: await readScheduledEpisodes(target, id, seasonsOverlapping(payload.seasons ?? [], range), language),
+  }
+}
+
+const MOVIE_RELEASE_TYPES: Record<number, CalendarMovieRelease> = {
+  2: 'theatrical',
+  3: 'theatrical',
+  4: 'digital',
+  5: 'physical',
+}
+
+/**
+ * The earliest theatrical, digital and physical release in the default region.
+ * A film TMDB has no regional dates for is placed on its primary release date.
+ */
+function toMovieReleases(payload: TmdbDetailsResponse): MediaSchedule['releases'] {
+  const region = payload.release_dates?.results?.find((item) => item.iso_3166_1 === DEFAULT_WATCH_REGION)
+  if (!region) {
+    return payload.release_date ? [{ date: payload.release_date.slice(0, 10), release: 'theatrical' }] : []
+  }
+
+  const earliest = new Map<CalendarMovieRelease, string>()
+  for (const item of region.release_dates ?? []) {
+    const release = item.type === undefined ? undefined : MOVIE_RELEASE_TYPES[item.type]
+    if (!release || !item.release_date) continue
+    const date = item.release_date.slice(0, 10)
+    const current = earliest.get(release)
+    if (!current || date < current) earliest.set(release, date)
+  }
+  return [...earliest].map(([release, date]) => ({ date, release }))
+}
+
+/**
+ * The regular seasons whose episodes can fall in the range: a season runs from
+ * its first air date until the next dated season starts. Specials are left out.
+ */
+export function seasonsOverlapping(seasons: TmdbSeason[], range: CalendarRange): number[] {
+  const dated = seasons
+    .filter((season): season is TmdbSeason & { season_number: number; air_date: string } =>
+      Boolean(season.season_number && season.season_number > 0 && season.air_date),
+    )
+    .sort((a, b) => a.season_number - b.season_number)
+  return dated
+    .filter((season, index) => {
+      const next = dated[index + 1]
+      return season.air_date <= range.to && (!next || next.air_date >= range.from)
+    })
+    .map((season) => season.season_number)
+}
+
+async function readScheduledEpisodes(
+  target: TmdbClientTarget,
+  seriesId: number,
+  seasonNumbers: number[],
+  language: string,
+): Promise<MediaSchedule['episodes']> {
+  if (seasonNumbers.length === 0) return []
+  const url = new URL(`${target.baseUrl}/tv/${seriesId}`)
+  url.searchParams.set('language', language)
+  url.searchParams.set('append_to_response', seasonNumbers.map((number) => `season/${number}`).join(','))
+
+  const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as Record<
+    string,
+    TmdbSeasonDetailsResponse | undefined
+  >
+  return seasonNumbers.flatMap((seasonNumber) => {
+    const season = payload[`season/${seasonNumber}`]
+    if (!season) throw new ResourceUpstreamError(`TMDB response is missing season ${seasonNumber}.`)
+    return (season.episodes ?? []).flatMap((episode) =>
+      episode.air_date && episode.episode_number
+        ? [
+            {
+              date: episode.air_date.slice(0, 10),
+              seasonNumber,
+              episodeNumber: episode.episode_number,
+              episodeTitle: episode.name?.trim() || null,
+              seasonFinale: episode.episode_type === 'finale',
+            },
+          ]
+        : [],
+    )
+  })
 }
 
 async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {
@@ -906,6 +1019,7 @@ export const tmdbMediaProvider: MediaProvider = {
   season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
   personCredits: (source, id) => getPersonCredits(source, id, source.language),
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
+  schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),
   async probe(target) {
     if (target.mode === 'custom' && !target.apiKey) {
       throw new Error('TMDB API key is missing.')

@@ -1,4 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
+import { calendarRangeDays } from '@server/domain/calendar'
+import { listCalendarEntries } from '@server/usecases/calendar'
 import {
   deleteLibraryState,
   listLibrary,
@@ -8,6 +10,7 @@ import {
 } from '@server/usecases/library'
 import type { LibraryRecord } from '@server/usecases/ports'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
+import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
@@ -22,6 +25,19 @@ const libraryQuerySchema = z.object({
   status: z.enum(['all', 'unwatched', 'watched']).default('all'),
 })
 
+const calendarDate = z.iso.date()
+const calendarQuerySchema = z
+  .object({
+    from: calendarDate,
+    to: calendarDate,
+    language: z.string().trim().min(2).optional(),
+  })
+  .refine((value) => value.from <= value.to, { path: ['to'], message: 'to must not be before from' })
+  .refine((value) => calendarRangeDays(value) <= CALENDAR_MAX_RANGE_DAYS, {
+    path: ['to'],
+    message: `The range may cover at most ${CALENDAR_MAX_RANGE_DAYS} days`,
+  })
+
 const libraryResourceStateSchema = z.object({
   status: z.enum(['saved', 'watched']).default('saved'),
 })
@@ -30,6 +46,11 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
     const page = await listLibrary(c.get('deps'), c.get('user').id, c.req.valid('query'))
     setPageLinks(c, c.req.valid('query'), page.totalResults)
     return c.json(pageRepresentation(page.items, page.page, page.pageSize, page.totalResults, page.totalPages))
+  })
+
+  routes.get('/library/calendar-entries', zValidator('query', calendarQuerySchema), async (c) => {
+    const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'))
+    return c.json({ items })
   })
 
   routes.get('/library/states', async (c) => {
