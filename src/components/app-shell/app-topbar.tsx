@@ -1,15 +1,12 @@
 import type { MediaSearchItem } from '@shared/types'
-import { ArrowLeft, Search } from 'lucide-react'
-import type { FormEvent } from 'react'
-import { useId, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
+import { GlobalSearchForm } from '@/components/app-shell/global-search'
 import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
 import type { TopbarBackMode, TopbarOverride } from '@/components/app-shell/types'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { getRouteMedia, type RouteMedia } from '@/lib/routes'
-import { cn } from '@/lib/utils'
 
 interface TopbarCopy {
   title: string
@@ -27,16 +24,6 @@ export function AppTopbar({ override }: { override: TopbarOverride | null }) {
   const isDetailPage = Boolean(getRouteMedia(location.pathname)) || isResourceDetailPath(location.pathname)
   const showBackButton = isDetailPage || Boolean(pageCopy.backTo)
   const hideSearch = override?.pathname === location.pathname && override.hideSearch
-  const [searchValue, setSearchValue] = useState('')
-
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const query = searchValue.trim()
-    if (!query) return
-
-    navigate(`${getSearchPath(location.pathname)}?q=${encodeURIComponent(query)}`)
-  }
-
   function handleBack() {
     if (pageCopy.backMode === 'history') {
       navigate(-1)
@@ -76,11 +63,7 @@ export function AppTopbar({ override }: { override: TopbarOverride | null }) {
           <div className="flex shrink-0 items-center gap-2">
             {override?.pathname === location.pathname ? override.actions : null}
             {!hideSearch ? (
-              <TopbarSearchForm
-                value={searchValue}
-                onValueChange={setSearchValue}
-                onSubmit={handleSearch}
-                placeholder={t('searchPlaceholder')}
+              <GlobalSearchForm
                 className="hidden w-[min(36vw,420px)] md:block"
                 inputClassName="h-10 rounded-full bg-background/80 pl-9 shadow-sm"
               />
@@ -89,57 +72,13 @@ export function AppTopbar({ override }: { override: TopbarOverride | null }) {
           </div>
         </div>
         {!hideSearch ? (
-          <TopbarSearchForm
-            value={searchValue}
-            onValueChange={setSearchValue}
-            onSubmit={handleSearch}
-            placeholder={t('searchPlaceholder')}
+          <GlobalSearchForm
             className="w-full min-w-0 md:hidden"
             inputClassName="h-11 rounded-full bg-background pl-9 shadow-sm"
           />
         ) : null}
       </div>
     </header>
-  )
-}
-
-function TopbarSearchForm({
-  className,
-  inputClassName,
-  onSubmit,
-  onValueChange,
-  placeholder,
-  value,
-}: {
-  className: string
-  inputClassName: string
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  onValueChange: (value: string) => void
-  placeholder: string
-  value: string
-}) {
-  const inputId = useId()
-
-  return (
-    <search aria-label={placeholder} className={cn('relative block', className)}>
-      <form onSubmit={onSubmit}>
-        <label htmlFor={inputId} className="sr-only">
-          {placeholder}
-        </label>
-        <Search
-          aria-hidden="true"
-          className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 size-4 text-muted-foreground"
-        />
-        <Input
-          id={inputId}
-          type="search"
-          value={value}
-          onChange={(event) => onValueChange(event.target.value)}
-          placeholder={placeholder}
-          className={inputClassName}
-        />
-      </form>
-    </search>
   )
 }
 
@@ -154,80 +93,16 @@ function getTopbarCopy(pathname: string, state: unknown, t: (key: string) => str
         : `${routeMedia.kind === 'movie' ? t('movie') : t('tv')} / TMDB ${routeMedia.id}`,
     }
   }
-  if (pathname === '/movies') {
-    return {
-      title: t('movies'),
-      subtitle: t('moviesSubtitle'),
-    }
-  }
-  if (pathname === '/series') {
-    return {
-      title: t('series'),
-      subtitle: t('seriesSubtitle'),
-    }
-  }
-  if (pathname === '/animations') {
-    return {
-      title: t('animations'),
-      subtitle: t('animationsSubtitle'),
-    }
-  }
-  if (pathname === '/music') {
-    return {
-      title: t('music'),
-      subtitle: t('musicSubtitle'),
-    }
-  }
-  if (pathname === '/books') {
-    return {
-      title: t('books'),
-      subtitle: t('booksSubtitle'),
-    }
-  }
-  if (pathname.startsWith('/library')) {
-    return {
-      title: t('myLibrary'),
-      subtitle: pathname.startsWith('/library/music')
-        ? t('libraryMusicSubtitle')
-        : pathname.startsWith('/library/books')
-          ? t('libraryBooksSubtitle')
-          : t('libraryMediaSubtitle'),
-    }
-  }
-  if (pathname === '/downloads') {
-    return {
-      title: t('downloads'),
-      subtitle: t('downloadsSubtitle'),
-    }
-  }
   if (pathname === '/settings') {
     return {
       title: t('settings'),
       subtitle: t('settingsSubtitle'),
     }
   }
-  if (pathname === '/admin/media-sources') {
-    return {
-      title: t('mediaSources'),
-      subtitle: t('mediaSourcesSubtitle'),
-    }
-  }
-  if (pathname === '/admin/indexers') {
-    return {
-      title: t('indexers'),
-      subtitle: t('indexersSubtitle'),
-    }
-  }
   return {
     title: t('discover'),
     subtitle: t('discoverSubtitle'),
   }
-}
-
-function getSearchPath(pathname: string) {
-  if (pathname.startsWith('/music')) return '/music'
-  if (pathname.startsWith('/books')) return '/books'
-  return '/'
 }
 
 function isResourceDetailPath(pathname: string) {

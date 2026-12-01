@@ -13,6 +13,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -175,93 +176,102 @@ export function IndexersPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <div className="flex items-center justify-end">
-        <Button type="button" onClick={() => setCreateOpen(true)}>
-          <Plus data-icon="inline-start" />
-          {t('addIndexer')}
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title={t('indexers')}
+        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
+        toolbar={
+          <>
+            <ToolbarText>{t('indexersDescription')}</ToolbarText>
+            <ToolbarSpacer />
+            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+              <Plus data-icon="inline-start" />
+              {t('addIndexer')}
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('addIndexer')}</SheetTitle>
+              <SheetDescription>{t('addIndexerDescription')}</SheetDescription>
+            </SheetHeader>
+            <IndexerForm
+              form={createForm}
+              saving={saving}
+              allowKindChange
+              submitLabel={t('addIndexer')}
+              onChange={setCreateForm}
+              onSubmit={handleCreate}
+            />
+          </SheetContent>
+        </Sheet>
 
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('addIndexer')}</SheetTitle>
-            <SheetDescription>{t('addIndexerDescription')}</SheetDescription>
-          </SheetHeader>
-          <IndexerForm
-            form={createForm}
-            saving={saving}
-            allowKindChange
-            submitLabel={t('addIndexer')}
-            onChange={setCreateForm}
-            onSubmit={handleCreate}
-          />
-        </SheetContent>
-      </Sheet>
+        <Sheet
+          open={editOpen}
+          onOpenChange={(open) => {
+            setEditOpen(open)
+            if (!open) setSelectedId(null)
+          }}
+        >
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('editIndexer')}</SheetTitle>
+              <SheetDescription>{t('editIndexerDescription')}</SheetDescription>
+            </SheetHeader>
+            {editing ? (
+              <div className="flex flex-col gap-3 p-4">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-2/3" />
+              </div>
+            ) : (
+              <>
+                <IndexerForm
+                  form={editForm}
+                  saving={saving}
+                  allowKindChange={false}
+                  submitLabel={t('save')}
+                  onChange={setEditForm}
+                  onSubmit={handleUpdate}
+                />
+                {!editForm.builtIn ? (
+                  <div className="px-4 pb-4">
+                    <Separator className="mb-4" />
+                    <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
+                      <Trash2 data-icon="inline-start" />
+                      {t('deleteIndexer')}
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
 
-      <Sheet
-        open={editOpen}
-        onOpenChange={(open) => {
-          setEditOpen(open)
-          if (!open) setSelectedId(null)
-        }}
-      >
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('editIndexer')}</SheetTitle>
-            <SheetDescription>{t('editIndexerDescription')}</SheetDescription>
-          </SheetHeader>
-          {editing ? (
-            <div className="flex flex-col gap-3 p-4">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-2/3" />
+        {loading ? <IndexersSkeleton /> : null}
+        {!loading && items.length === 0 ? <EmptyIndexers /> : null}
+        {!loading && items.length > 0 ? (
+          <TooltipProvider>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {items.map((item) => (
+                <IndexerCard
+                  key={item.id}
+                  item={item}
+                  checking={checkingId === item.id}
+                  toggling={togglingId === item.id}
+                  onEdit={openEdit}
+                  onHealthCheck={handleHealthCheck}
+                  onToggleEnabled={handleToggleEnabled}
+                />
+              ))}
             </div>
-          ) : (
-            <>
-              <IndexerForm
-                form={editForm}
-                saving={saving}
-                allowKindChange={false}
-                submitLabel={t('save')}
-                onChange={setEditForm}
-                onSubmit={handleUpdate}
-              />
-              {!editForm.builtIn ? (
-                <div className="px-4 pb-4">
-                  <Separator className="mb-4" />
-                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                    <Trash2 data-icon="inline-start" />
-                    {t('deleteIndexer')}
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
-
-      {loading ? <IndexersSkeleton /> : null}
-      {!loading && items.length === 0 ? <EmptyIndexers /> : null}
-      {!loading && items.length > 0 ? (
-        <TooltipProvider>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {items.map((item) => (
-              <IndexerCard
-                key={item.id}
-                item={item}
-                checking={checkingId === item.id}
-                toggling={togglingId === item.id}
-                onEdit={openEdit}
-                onHealthCheck={handleHealthCheck}
-                onToggleEnabled={handleToggleEnabled}
-              />
-            ))}
-          </div>
-        </TooltipProvider>
-      ) : null}
-    </main>
+          </TooltipProvider>
+        ) : null}
+      </main>
+    </>
   )
 }
 

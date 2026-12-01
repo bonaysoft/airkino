@@ -1,12 +1,17 @@
-import type { DownloadTaskStatus } from '@shared/types'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { listDownloadTasks } from '@/lib/api'
+import type { DownloadPage, DownloadTaskStatus } from '@shared/types'
+import { useInfiniteQuery, useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { deleteDownloadTask, listDownloadTasks } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-type StatusFilter = 'all' | DownloadTaskStatus
+export type DownloadStatusFilter = 'all' | DownloadTaskStatus
+export const downloadStatusFilters = ['all', 'running', 'paused', 'completed', 'failed', 'canceled'] as const
 const pageSize = 20
+const pollIntervalMs = 5_000
+/** The API's largest page; the running page also carries the live speed. */
+const maxPageSize = 50
 
-export function useDownloadTasks(status: StatusFilter) {
+export function useDownloadTasks(status: DownloadStatusFilter) {
   return useInfiniteQuery({
     queryKey: queryKeys.downloadTasks(status),
     queryFn: async ({ pageParam }) =>
@@ -18,8 +23,83 @@ export function useDownloadTasks(status: StatusFilter) {
     },
     refetchInterval: (query) => {
       const pages = query.state.data?.pages
-      return pages?.some((page) => page.items.some((item) => item.pollingRequired)) ? 5_000 : false
+      return pages?.some((page) => page.items.some((item) => item.pollingRequired)) ? pollIntervalMs : false
     },
     refetchOnWindowFocus: true,
+  })
+}
+
+export type DownloadStatusFilterOption = (typeof downloadStatusFilters)[number]
+
+export interface DownloadOverview {
+  /** Loaded counts; a status is absent until its count arrives. */
+  counts: Partial<Record<DownloadStatusFilterOption, number>>
+  activeCount: number | null
+  downloadBps: number | null
+}
+
+/**
+ * Per-status task counts plus the running count and combined speed. They refresh
+ * with the task list below them, and poll on their own only while the list does
+ * not poll but a running task still needs it (for example under another filter).
+ */
+export function useDownloadOverview(list: { polling: boolean; updatedAt: number }): DownloadOverview {
+  const queryClient = useQueryClient()
+  const runningPage = queryClient.getQueryData<DownloadPage>(queryKeys.downloadOverview('running'))
+  const runningNeedsPolling = Boolean(runningPage?.items.some((task) => task.pollingRequired))
+  const results = useQueries({
+    queries: downloadStatusFilters.map((status) => ({
+      queryKey: queryKeys.downloadOverview(status),
+      queryFn: () =>
+        listDownloadTasks({
+          status: status === 'all' ? undefined : status,
+          page: 1,
+          pageSize: status === 'running' ? maxPageSize : 1,
+        }),
+      refetchInterval: !list.polling && runningNeedsPolling ? pollIntervalMs : (false as const),
+      refetchOnWindowFocus: true,
+    })),
+  })
+
+  const lastListUpdate = useRef(list.updatedAt)
+  useEffect(() => {
+    const previous = lastListUpdate.current
+    lastListUpdate.current = list.updatedAt
+    // The first list load arrives alongside the overview's own first load.
+    if (previous === 0 || list.updatedAt === previous) return
+    void queryClient.invalidateQueries({ queryKey: queryKeys.downloadOverviewRoot })
+  }, [list.updatedAt, queryClient])
+
+  const counts: DownloadOverview['counts'] = {}
+  downloadStatusFilters.forEach((status, index) => {
+    const total = results[index]?.data?.total
+    if (total !== undefined) counts[status] = total
+  })
+  const running = results[downloadStatusFilters.indexOf('running')]?.data
+
+  return {
+    counts,
+    activeCount: running ? running.total : null,
+    downloadBps: running ? running.items.reduce((sum, task) => sum + task.downloadBps, 0) : null,
+  }
+}
+
+/** Removes every completed task, page by page, then refreshes the download views. */
+export function useClearCompletedDownloads() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async () => {
+      let removed = 0
+      for (;;) {
+        const page = await listDownloadTasks({ status: 'completed', page: 1, pageSize: maxPageSize })
+        if (page.items.length === 0) return removed
+        for (const task of page.items) {
+          await deleteDownloadTask(task.id)
+          removed += 1
+        }
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
   })
 }

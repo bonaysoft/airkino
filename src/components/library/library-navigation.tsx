@@ -1,35 +1,63 @@
+import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
-import { cn } from '@/lib/utils'
+import { PageHeader, PageHeaderCount, SegmentedLinks, ToolbarSpacer } from '@/components/app-shell/page-header'
+import { useLibrary } from '@/contexts/library'
+import { listMusicCollections } from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
 
-export function MusicLibraryNavigation({ kind, count }: { kind: 'playlist' | 'album'; count: number }) {
+export type LibrarySection = 'media' | 'music' | 'books'
+
+/** The library page header: switches collections by address and hosts each collection's controls. */
+export function LibraryHeader({
+  section,
+  count,
+  controls,
+}: {
+  section: LibrarySection
+  count: number
+  controls?: ReactNode
+}) {
   const { t } = useTranslation()
+  const counts = useLibrarySectionCounts()
 
   return (
-    <div className="mb-5 flex min-h-12 items-center justify-between gap-4 border-b pb-3">
-      <nav className="flex min-w-0 items-center gap-1" aria-label={t('musicLibrarySections')}>
-        <Link
-          to="/library/music/playlists"
-          aria-current={kind === 'playlist' ? 'page' : undefined}
-          className={cn(
-            'flex min-h-10 items-center rounded-lg px-3 font-medium text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            kind === 'playlist' && 'bg-primary/10 text-primary',
-          )}
-        >
-          {t('playlists')}
-        </Link>
-        <Link
-          to="/library/music/albums"
-          aria-current={kind === 'album' ? 'page' : undefined}
-          className={cn(
-            'flex min-h-10 items-center rounded-lg px-3 font-medium text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            kind === 'album' && 'bg-primary/10 text-primary',
-          )}
-        >
-          {t('albums')}
-        </Link>
-      </nav>
-      <span className="shrink-0 text-muted-foreground text-sm tabular-nums">{t('collectionCount', { count })}</span>
-    </div>
+    <PageHeader
+      title={t('library')}
+      meta={<PageHeaderCount label={t('resultCount', { count })}>{count}</PageHeaderCount>}
+      toolbar={
+        <>
+          <SegmentedLinks
+            label={t('librarySections')}
+            items={[
+              { to: '/library/media', label: t('filmAndTv'), active: section === 'media', count: counts.media },
+              { to: '/library/music', label: t('music'), active: section === 'music', count: counts.music },
+              { to: '/library/books', label: t('books'), active: section === 'books', count: counts.books },
+            ]}
+          />
+          <ToolbarSpacer />
+          {controls}
+        </>
+      }
+    />
   )
+}
+
+function useLibrarySectionCounts() {
+  const { items } = useLibrary()
+  const playlists = useMusicCollections('playlist')
+  const albums = useMusicCollections('album')
+
+  return {
+    media: items.filter((item) => (item.kind === 'movie' || item.kind === 'tv') && item.savedAt).length,
+    music: (playlists.data?.length ?? 0) + (albums.data?.length ?? 0),
+    books: items.filter((item) => item.kind === 'book' && item.savedAt).length,
+  }
+}
+
+export function useMusicCollections(kind: 'playlist' | 'album') {
+  return useQuery({
+    queryKey: queryKeys.music.library(kind),
+    queryFn: async () => (await listMusicCollections(kind)).items,
+  })
 }

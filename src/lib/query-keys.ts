@@ -21,6 +21,8 @@ export const queryKeys = {
   storages: ['storages'] as const,
   downloadTasksRoot: ['downloads'] as const,
   downloadTasks: (status: string) => ['downloads', status] as const,
+  downloadOverviewRoot: ['downloads', 'overview'] as const,
+  downloadOverview: (status: string) => ['downloads', 'overview', status] as const,
   appConfig: ['app-config'] as const,
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,

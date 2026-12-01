@@ -1,12 +1,10 @@
 import type { MediaDiscoverSort, MediaKind, MediaSearchItem } from '@shared/types'
-import { SlidersHorizontal } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useOutletContext, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import type { AppOutletContext } from '@/components/app-shell/types'
-import { DiscoverFilterBar, FilterBar, MediaWall } from '@/components/media/media-components'
-import { Button } from '@/components/ui/button'
+import { PageHeader, PageHeaderCount } from '@/components/app-shell/page-header'
+import { FilterBar, MediaDiscoverToolbar, MediaWall } from '@/components/media/media-components'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDiscoverMedia, useMediaGenres, useMediaSearch } from '@/hooks/use-media-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -22,13 +20,11 @@ import { DiscoverPage } from '@/routes/discover'
 type MediaWorkspaceMode = 'discover' | MediaKind | 'animation'
 
 const ANIMATION_GENRE_ID = 16
+const discoverFilterParams = ['sort', 'genre', 'country', 'year', 'rating']
 
 export function MediaWorkspace({ mode }: { mode: MediaWorkspaceMode }) {
   const { i18n, t } = useTranslation()
-  const location = useLocation()
-  const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const searchQuery = searchParams.get('q')?.trim() ?? ''
   const tmdbLanguage = getTmdbLanguage(i18n.language)
@@ -65,41 +61,14 @@ export function MediaWorkspace({ mode }: { mode: MediaWorkspaceMode }) {
         searchSort,
       )
     : media
-  const totalResults = discover.data?.pages[0]?.totalResults ?? 0
+  const totalResults = discover.data?.pages[0]?.totalResults
+  const hasFilters = discoverFilterParams.some((key) => searchParams.has(key))
   const error = hasSearched ? search.error : discover.error
 
   useEffect(() => {
     if (!error) return
     toast.error(error instanceof Error ? error.message : hasSearched ? t('searchFailed') : t('mediaLoadFailed'))
   }, [error, hasSearched, t])
-
-  useEffect(() => {
-    if (mode === 'discover' || hasSearched) {
-      setTopbarOverride(null)
-      return
-    }
-
-    setTopbarOverride({
-      pathname: location.pathname,
-      title: getWorkspaceTitle(mode, t),
-      subtitle: getWorkspaceSubtitle(mode, t),
-      actions: (
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-lg"
-          className="rounded-full md:hidden"
-          onClick={() => setMobileFiltersOpen(true)}
-          aria-label={t('filters')}
-          title={t('filters')}
-        >
-          <SlidersHorizontal />
-        </Button>
-      ),
-    })
-
-    return () => setTopbarOverride(null)
-  }, [hasSearched, location.pathname, mode, setTopbarOverride, t])
 
   useEffect(() => {
     const target = loadMoreRef.current
@@ -119,7 +88,12 @@ export function MediaWorkspace({ mode }: { mode: MediaWorkspaceMode }) {
   }, [discover.fetchNextPage, discover.hasNextPage, discover.isFetchingNextPage, hasSearched])
 
   if (mode === 'discover' && !hasSearched) {
-    return <DiscoverPage />
+    return (
+      <>
+        <PageHeader title={t('discover')} />
+        <DiscoverPage />
+      </>
+    )
   }
 
   function updateFilter(key: string, value: string | undefined) {
@@ -134,57 +108,68 @@ export function MediaWorkspace({ mode }: { mode: MediaWorkspaceMode }) {
   function resetFilters() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
-      next.delete('sort')
-      next.delete('genre')
-      next.delete('country')
-      next.delete('year')
-      next.delete('rating')
+      for (const key of discoverFilterParams) next.delete(key)
       return next
     })
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      {hasSearched ? (
-        <div className="mb-5 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-          <FilterBar mode={mode} resultCount={visibleMedia.length} compact />
-          <ResourceSearchSortSelect
-            value={searchSort}
-            onChange={(value) => updateFilter('sort', value === 'best' ? undefined : value)}
-          />
-        </div>
-      ) : (
-        <DiscoverFilterBar
-          kind={mediaKind}
-          genres={genres.data ?? []}
-          genresLoading={genres.isLoading}
-          totalResults={totalResults}
-          sortBy={sortBy}
-          genreId={genreId}
-          originCountry={originCountry}
-          year={year}
-          ratingGte={ratingGte}
-          mobileFiltersOpen={mobileFiltersOpen}
-          onSortByChange={(value) => updateFilter('sort', value === 'popularity.desc' ? undefined : value)}
-          onGenreIdChange={(value) => updateFilter('genre', value ? String(value) : undefined)}
-          onOriginCountryChange={(value) => updateFilter('country', value)}
-          onYearChange={(value) => updateFilter('year', value || undefined)}
-          onRatingGteChange={(value) => updateFilter('rating', value ? String(value) : undefined)}
-          onMobileFiltersOpenChange={setMobileFiltersOpen}
-          onReset={resetFilters}
-        />
-      )}
-      <MediaWall items={visibleMedia} loading={hasSearched ? search.isLoading : discover.isLoading} />
-      {!hasSearched ? (
-        <div ref={loadMoreRef} className="mt-8 flex min-h-10 items-center justify-center text-muted-foreground text-sm">
-          {discover.isFetchingNextPage
-            ? t('loadingMore')
-            : discover.hasNextPage
-              ? t('scrollToLoadMore')
-              : t('noMoreMedia')}
-        </div>
-      ) : null}
-    </div>
+    <>
+      <PageHeader
+        title={getWorkspaceTitle(mode, t)}
+        meta={
+          !hasSearched && totalResults !== undefined ? (
+            <PageHeaderCount label={t('resultCount', { count: totalResults })}>
+              {totalResults.toLocaleString(i18n.language)}
+            </PageHeaderCount>
+          ) : null
+        }
+        toolbar={
+          hasSearched ? null : (
+            <MediaDiscoverToolbar
+              kind={mediaKind}
+              genres={genres.data ?? []}
+              sortBy={sortBy}
+              genreId={genreId}
+              originCountry={originCountry}
+              year={year}
+              ratingGte={ratingGte}
+              canReset={hasFilters}
+              onSortByChange={(value) => updateFilter('sort', value === 'popularity.desc' ? undefined : value)}
+              onGenreIdChange={(value) => updateFilter('genre', value ? String(value) : undefined)}
+              onOriginCountryChange={(value) => updateFilter('country', value)}
+              onYearChange={(value) => updateFilter('year', value || undefined)}
+              onRatingGteChange={(value) => updateFilter('rating', value ? String(value) : undefined)}
+              onReset={resetFilters}
+            />
+          )
+        }
+      />
+      <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        {hasSearched ? (
+          <div className="mb-5 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
+            <FilterBar mode={mode} resultCount={visibleMedia.length} compact />
+            <ResourceSearchSortSelect
+              value={searchSort}
+              onChange={(value) => updateFilter('sort', value === 'best' ? undefined : value)}
+            />
+          </div>
+        ) : null}
+        <MediaWall items={visibleMedia} loading={hasSearched ? search.isLoading : discover.isLoading} />
+        {!hasSearched ? (
+          <div
+            ref={loadMoreRef}
+            className="mt-8 flex min-h-10 items-center justify-center text-muted-foreground text-sm"
+          >
+            {discover.isFetchingNextPage
+              ? t('loadingMore')
+              : discover.hasNextPage
+                ? t('scrollToLoadMore')
+                : t('noMoreMedia')}
+          </div>
+        ) : null}
+      </div>
+    </>
   )
 }
 
@@ -248,16 +233,11 @@ function getMediaKind(mode: MediaWorkspaceMode): MediaKind {
   return 'tv'
 }
 
-function getWorkspaceTitle(mode: Exclude<MediaWorkspaceMode, 'discover'>, t: (key: string) => string) {
+function getWorkspaceTitle(mode: MediaWorkspaceMode, t: (key: string) => string) {
+  if (mode === 'discover') return t('discover')
   if (mode === 'movie') return t('movies')
   if (mode === 'animation') return t('animations')
   return t('series')
-}
-
-function getWorkspaceSubtitle(mode: Exclude<MediaWorkspaceMode, 'discover'>, t: (key: string) => string) {
-  if (mode === 'movie') return t('moviesSubtitle')
-  if (mode === 'animation') return t('animationsSubtitle')
-  return t('seriesSubtitle')
 }
 
 function getNumberParam(value: string | null): number | undefined {

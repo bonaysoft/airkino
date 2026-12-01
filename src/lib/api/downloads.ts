@@ -56,3 +56,7 @@ export function createDownload(input: {
   if (input.downloaderId !== undefined) init.headers = { 'Idempotency-Key': crypto.randomUUID() }
   return apiRequest('/api/downloads', 'Failed to submit download.', init)
 }
+
+export function deleteDownloadTask(id: string): Promise<void> {
+  return apiRequest(`/api/downloads/${encodeURIComponent(id)}`, 'Failed to remove the download.', { method: 'DELETE' })
+}

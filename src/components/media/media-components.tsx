@@ -4,13 +4,11 @@ import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { ToolbarSelect, ToolbarSpacer } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
@@ -116,209 +114,95 @@ export function FilterBar({
   )
 }
 
-export function DiscoverFilterBar({
+const currentYear = new Date().getFullYear()
+const yearOptions = Array.from({ length: currentYear - 1899 }, (_, index) => String(currentYear - index))
+
+/** The browse filters of a movie, series or animation page, laid out for the page header toolbar. */
+export function MediaDiscoverToolbar({
   kind,
   genres,
-  genresLoading,
-  totalResults,
   sortBy,
   genreId,
   originCountry,
   year,
   ratingGte,
-  mobileFiltersOpen,
+  canReset,
   onSortByChange,
   onGenreIdChange,
   onOriginCountryChange,
   onYearChange,
   onRatingGteChange,
-  onMobileFiltersOpenChange,
   onReset,
 }: {
   kind: MediaKind
   genres: MediaGenre[]
-  genresLoading: boolean
-  totalResults: number
   sortBy: MediaDiscoverSort
   genreId?: number
   originCountry?: string
   year: string
   ratingGte?: number
-  mobileFiltersOpen: boolean
+  canReset: boolean
   onSortByChange: (value: MediaDiscoverSort) => void
   onGenreIdChange: (value: number | undefined) => void
   onOriginCountryChange: (value: string | undefined) => void
   onYearChange: (value: string) => void
   onRatingGteChange: (value: number | undefined) => void
-  onMobileFiltersOpenChange: (open: boolean) => void
   onReset: () => void
 }) {
   const { t } = useTranslation()
-  const hasFilters =
-    sortBy !== 'popularity.desc' ||
-    genreId !== undefined ||
-    originCountry !== undefined ||
-    year.length > 0 ||
-    ratingGte !== undefined
-  const sortOptions = getSortOptions(kind, t)
   const genreOptions = [
-    { label: t('allGenres'), value: 'all' },
+    { label: t('all'), value: 'all' },
     ...genres.map((genre) => ({ label: genre.name, value: String(genre.id) })),
   ]
-  const countryOptions = getCountryOptions(t)
   const ratingOptions = [
-    { label: t('anyRating'), value: 'all' },
-    { label: '5+', value: '5' },
-    { label: '6+', value: '6' },
-    { label: '7+', value: '7' },
-    { label: '8+', value: '8' },
+    { label: t('anyValue'), value: 'all' },
+    ...['5', '6', '7', '8'].map((value) => ({ label: `${value}+`, value })),
   ]
-  const filterControls = (yearId: string) => (
-    <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.1fr_1fr_1fr_0.75fr_0.85fr]">
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('sort')}</span>
-        <Select
-          items={sortOptions}
-          value={sortBy}
-          onValueChange={(value) => onSortByChange((value || 'popularity.desc') as MediaDiscoverSort)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {sortOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('genre')}</span>
-        <Select
-          items={genreOptions}
-          value={genreId ? String(genreId) : 'all'}
-          onValueChange={(value) => onGenreIdChange(value && value !== 'all' ? Number(value) : undefined)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder={genresLoading ? t('loadingGenres') : t('allGenres')} />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              <SelectItem value="all">{t('allGenres')}</SelectItem>
-              {genres.map((genre) => (
-                <SelectItem key={genre.id} value={String(genre.id)}>
-                  {genre.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('country')}</span>
-        <Select
-          items={countryOptions}
-          value={originCountry ?? 'all'}
-          onValueChange={(value) => onOriginCountryChange(value && value !== 'all' ? value : undefined)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {countryOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="min-w-0">
-        <label htmlFor={yearId} className="mb-1 block font-medium text-muted-foreground text-xs">
-          {t('year')}
-        </label>
-        <Input
-          id={yearId}
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder="2026"
-          value={year}
-          onChange={(event) => onYearChange(event.target.value.replace(/\D/g, '').slice(0, 4))}
-        />
-      </div>
-      <div className="min-w-0">
-        <span className="mb-1 block font-medium text-muted-foreground text-xs">{t('minimumRating')}</span>
-        <Select
-          items={ratingOptions}
-          value={ratingGte ? String(ratingGte) : 'all'}
-          onValueChange={(value) => onRatingGteChange(value && value !== 'all' ? Number(value) : undefined)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              <SelectItem value="all">{t('anyRating')}</SelectItem>
-              <SelectItem value="5">5+</SelectItem>
-              <SelectItem value="6">6+</SelectItem>
-              <SelectItem value="7">7+</SelectItem>
-              <SelectItem value="8">8+</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-  )
 
   return (
     <>
-      <div className="mb-5 hidden border-b pb-4 md:block">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <Badge variant="secondary" className="h-8 rounded-full px-3 font-semibold">
-            {totalResults > 0 ? `${totalResults} ${t('results')}` : t('tmdbDiscovery')}
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="h-9 shrink-0 rounded-full"
-            disabled={!hasFilters}
-            onClick={onReset}
-          >
-            <RotateCcw data-icon="inline-start" />
-            {t('resetFilters')}
-          </Button>
-        </div>
-        {filterControls('media-discover-year')}
-      </div>
-      <Sheet open={mobileFiltersOpen} onOpenChange={onMobileFiltersOpenChange}>
-        <SheetContent side="bottom" className="max-h-[86dvh] overflow-y-auto rounded-t-xl">
-          <SheetHeader>
-            <SheetTitle>{t('filters')}</SheetTitle>
-            <SheetDescription>
-              {totalResults > 0 ? `${totalResults} ${t('results')}` : t('tmdbDiscovery')}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="px-4 pb-4">
-            {filterControls('media-discover-year-mobile')}
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <Button type="button" variant="outline" disabled={!hasFilters} onClick={onReset}>
-                <RotateCcw data-icon="inline-start" />
-                {t('resetFilters')}
-              </Button>
-              <Button type="button" onClick={() => onMobileFiltersOpenChange(false)}>
-                {t('save')}
-              </Button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
+      <ToolbarSelect
+        label={t('sort')}
+        value={sortBy}
+        options={getSortOptions(kind, t)}
+        onValueChange={onSortByChange}
+        changed={sortBy !== 'popularity.desc'}
+      />
+      <ToolbarSelect
+        label={t('genre')}
+        value={genreId ? String(genreId) : 'all'}
+        options={genreOptions}
+        onValueChange={(value) => onGenreIdChange(value === 'all' ? undefined : Number(value))}
+        changed={genreId !== undefined}
+      />
+      <ToolbarSelect
+        label={t('country')}
+        value={originCountry ?? 'all'}
+        options={getCountryOptions(t)}
+        onValueChange={(value) => onOriginCountryChange(value === 'all' ? undefined : value)}
+        changed={originCountry !== undefined}
+      />
+      <ToolbarSelect
+        label={t('year')}
+        value={year || 'all'}
+        options={[{ label: t('all'), value: 'all' }, ...yearOptions.map((value) => ({ label: value, value }))]}
+        onValueChange={(value) => onYearChange(value === 'all' ? '' : value)}
+        changed={year.length > 0}
+      />
+      <ToolbarSelect
+        label={t('rating')}
+        value={ratingGte ? String(ratingGte) : 'all'}
+        options={ratingOptions}
+        onValueChange={(value) => onRatingGteChange(value === 'all' ? undefined : Number(value))}
+        changed={ratingGte !== undefined}
+      />
+      <ToolbarSpacer />
+      {canReset ? (
+        <Button type="button" variant="link" className="h-[34px] shrink-0 gap-1.5 px-1" onClick={onReset}>
+          <RotateCcw data-icon="inline-start" />
+          {t('resetFilters')}
+        </Button>
+      ) : null}
     </>
   )
 }
@@ -336,7 +220,7 @@ function getSortOptions(kind: MediaKind, t: ReturnType<typeof useTranslation>['t
 
 function getCountryOptions(t: ReturnType<typeof useTranslation>['t']) {
   return [
-    { label: t('allCountries'), value: 'all' },
+    { label: t('all'), value: 'all' },
     { label: t('countryCN'), value: 'CN' },
     { label: t('countryDE'), value: 'DE' },
     { label: t('countryFR'), value: 'FR' },

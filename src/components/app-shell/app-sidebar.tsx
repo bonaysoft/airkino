@@ -1,17 +1,8 @@
-import {
-  Bookmark,
-  BookOpen,
-  Clapperboard,
-  Database,
-  Disc3,
-  DownloadCloud,
-  Film,
-  Home,
-  Sparkles,
-  Tv,
-} from 'lucide-react'
+import { Clapperboard } from 'lucide-react'
+import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, useLocation } from 'react-router'
+import { isNavigationItemActive, visibleNavigationGroups } from '@/components/app-shell/navigation'
 import { UserPanel } from '@/components/app-shell/user-panel'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -21,56 +12,21 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   Sidebar as SidebarRoot,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/contexts/auth'
 import { cn } from '@/lib/utils'
 
 export function AppSidebar() {
-  const { t } = useTranslation()
-  const { isAdmin } = useAuth()
-
   return (
     <div className="hidden lg:block">
       <SidebarRoot collapsible="offcanvas" className="dark border-sidebar-border border-r">
         <SidebarHeader className="p-5">
-          <Link to="/" className="flex items-center gap-3">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-sidebar-primary/30">
-              <Clapperboard className="size-5" />
-            </span>
-            <div>
-              <div className="font-semibold text-xl">ZME</div>
-              <div className="text-muted-foreground text-xs">{t('privateDesk')}</div>
-            </div>
-          </Link>
+          <AppBrand />
         </SidebarHeader>
 
         <SidebarContent className="px-3">
-          <SidebarMenu>
-            <SidebarLink icon={Home} label={t('discover')} to="/" />
-            <SidebarLink icon={Film} label={t('movies')} to="/movies" />
-            <SidebarLink icon={Tv} label={t('series')} to="/series" />
-            <SidebarLink icon={Sparkles} label={t('animations')} to="/animations" />
-            <SidebarLink icon={Disc3} label={t('music')} to="/music" />
-            <SidebarLink icon={BookOpen} label={t('books')} to="/books" />
-            <LibrarySidebarMenu />
-            <SidebarLink icon={DownloadCloud} label={t('downloads')} to="/downloads" />
-            {isAdmin ? (
-              <>
-                <SidebarMenuItem className="py-2">
-                  <Separator className="bg-sidebar-border" />
-                  <div className="px-2 pt-3 font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                    {t('admin')}
-                  </div>
-                </SidebarMenuItem>
-                <SidebarLink icon={Database} label={t('mediaSources')} to="/admin/media-sources" />
-                <SidebarLink icon={Database} label={t('indexers')} to="/admin/indexers" />
-              </>
-            ) : null}
-          </SidebarMenu>
+          <AppNavigationMenu />
         </SidebarContent>
 
         <SidebarFooter className="mt-auto p-3">
@@ -81,65 +37,68 @@ export function AppSidebar() {
   )
 }
 
-function LibrarySidebarMenu() {
+export function AppBrand({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
-  const location = useLocation()
-  const sections = [
-    { icon: Clapperboard, label: t('filmAndTv'), to: '/library/media' },
-    { icon: BookOpen, label: t('books'), to: '/library/books' },
-    { icon: Disc3, label: t('music'), to: '/library/music' },
-  ]
 
   return (
-    <SidebarMenuItem>
-      <div className="flex h-10 items-center gap-2 px-2 font-medium text-sidebar-foreground/72 text-sm">
-        <Bookmark className="size-4 shrink-0" />
-        <span>{t('myLibrary')}</span>
-      </div>
-      <SidebarMenuSub className="py-1">
-        {sections.map(({ icon: Icon, label, to }) => (
-          <SidebarMenuSubItem key={to}>
-            <SidebarMenuSubButton
-              render={<NavLink to={to} />}
-              isActive={location.pathname === to || location.pathname.startsWith(`${to}/`)}
-              className="relative h-10 rounded-md text-sidebar-foreground/68 before:absolute before:-left-[11px] before:h-5 before:w-0.5 before:rounded-full before:bg-transparent data-active:bg-transparent data-active:font-semibold data-active:text-sidebar-foreground data-active:before:bg-sidebar-primary data-active:[&>svg]:text-sidebar-primary [&>svg]:text-sidebar-foreground/55"
-            >
-              <Icon />
-              <span>{label}</span>
-            </SidebarMenuSubButton>
-          </SidebarMenuSubItem>
-        ))}
-      </SidebarMenuSub>
-    </SidebarMenuItem>
+    <Link to="/" className="flex items-center gap-3" onClick={onNavigate}>
+      <span className="flex size-11 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-sidebar-primary/30">
+        <Clapperboard className="size-5" />
+      </span>
+      <span>
+        <span className="block font-semibold text-sidebar-foreground text-xl">ZME</span>
+        <span className="block text-muted-foreground text-xs">{t('privateDesk')}</span>
+      </span>
+    </Link>
   )
 }
 
-function SidebarLink({
-  icon: Icon,
-  label,
-  to,
-  muted,
-}: {
-  icon: typeof Home
-  label: string
-  to: string
-  muted?: boolean
-}) {
-  const location = useLocation()
-  const isActive = !muted && (location.pathname === to || (to !== '/' && location.pathname.startsWith(`${to}/`)))
+/** The grouped app menu, shared by the desktop sidebar and the phone drawer. */
+export function AppNavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  const { isAdmin } = useAuth()
+  const { pathname } = useLocation()
 
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        render={<NavLink to={to} />}
-        isActive={isActive}
-        size="lg"
-        tooltip={label}
-        className={cn('h-11 rounded-xl', muted && 'opacity-55')}
-      >
-        <Icon />
-        <span>{label}</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <SidebarMenu aria-label={t('mainNavigation')}>
+      {visibleNavigationGroups(isAdmin).map((group, index) => (
+        <Fragment key={group.id}>
+          <SidebarMenuItem className={cn('py-2', index === 0 && 'pt-0')}>
+            {index > 0 ? <Separator className="bg-sidebar-border" /> : null}
+            <div
+              className={cn(
+                'flex items-center gap-1.5 px-2 font-medium text-muted-foreground text-xs uppercase tracking-wide',
+                index > 0 && 'pt-3',
+              )}
+            >
+              <span data-nav-group-label>{t(group.labelKey)}</span>
+              {group.adminOnly ? (
+                <span className="rounded-[5px] bg-sidebar-primary/25 px-1.5 py-px text-[10px] text-sidebar-foreground/80 normal-case tracking-normal">
+                  {t('adminBadge')}
+                </span>
+              ) : null}
+            </div>
+          </SidebarMenuItem>
+          {group.items.map((item) => {
+            const label = t(item.labelKey)
+            const Icon = item.icon
+            return (
+              <SidebarMenuItem key={item.to}>
+                <SidebarMenuButton
+                  render={<NavLink to={item.to} onClick={onNavigate} />}
+                  isActive={isNavigationItemActive(item, pathname)}
+                  size="lg"
+                  tooltip={label}
+                  className="h-11 rounded-xl"
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </Fragment>
+      ))}
+    </SidebarMenu>
   )
 }
