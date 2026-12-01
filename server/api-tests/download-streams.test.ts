@@ -94,6 +94,8 @@ function stubS3() {
         '<CompleteMultipartUploadResult><ETag>&quot;done&quot;</ETag></CompleteMultipartUploadResult>',
       )
     }
+    // The archived object exists once its upload completed.
+    if (request.method === 'HEAD') return new Response(null, { status: 200 })
     return new Response('Unhandled mock S3 route', { status: 404 })
   })
 }

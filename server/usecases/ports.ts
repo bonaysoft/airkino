@@ -1121,6 +1121,12 @@ export interface StorageGateway {
    */
   createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
   /**
+   * The authorized request the Worker makes to read the stored object on a player's behalf.
+   * Only for a storage that cannot hand out links (Google Drive): its credentials never leave
+   * the Worker.
+   */
+  createDownloadRequest?(config: StorageConfig, input: { objectKey: string }): Promise<StoredFileRequest>
+  /**
    * Lists the files under a folder and its subfolders, one page at a time. Paths and keys are
    * from the storage root: the bucket, the drive, or the configured Google Drive folder.
    */
@@ -1139,6 +1145,17 @@ export interface StoredFile {
   key: string
   name: string
   sizeBytes: number
+}
+
+/** An authorized request for a stored file's bytes. */
+export interface StoredFileRequest {
+  url: string
+  headers: Record<string, string>
+}
+
+/** Reads a stored file through the Worker, forwarding a player's range request. */
+export interface StoredFileProxy {
+  fetch(request: StoredFileRequest, input: { method: 'GET' | 'HEAD'; range?: string }): Promise<Response>
 }
 
 export interface StoredFilePage {

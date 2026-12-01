@@ -99,4 +99,40 @@ describe('Jellyfin host adapters', () => {
     expect(await provider?.readSmallFile('Movies/A.srt')).toContain('hi')
     await expect(provider?.readSmallFile('Movies/B.srt')).rejects.toThrow('failed with HTTP 404')
   })
+
+  it('proxies playback and small files for a storage without links', async () => {
+    const { deps } = await fakeDeps()
+    const request = (key: string) => ({ url: `https://drive.test/${key}`, headers: { Authorization: 'Bearer drive' } })
+    const drive = {
+      ...deps,
+      storagesRepo: {
+        getEnabled: async () => ({
+          ...(await deps.storagesRepo?.getEnabled('storage-1')),
+          kind: 'google_drive',
+          credentialsEncrypted: await encryptConnectorPayload(SECRET, {
+            clientId: 'id',
+            clientSecret: 'secret',
+            refreshToken: 'refresh',
+          }),
+        }),
+      },
+      storageGateways: {
+        google_drive: {
+          createDownloadRequest: async (_c: unknown, input: { objectKey: string }) => request(input.objectKey),
+        },
+      },
+    } as unknown as Deps
+    const provider = createJellyfinStorageRegistry(drive, SECRET).get('storage-1')
+    expect(await provider?.getPlayTarget('Movies/A.mkv')).toEqual({
+      mode: 'proxy',
+      url: 'https://drive.test/Movies/A.mkv',
+      headers: { Authorization: 'Bearer drive' },
+    })
+    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) => new Response('subtitle'))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await provider?.readSmallFile('Movies/A.srt')).toBe('subtitle')
+    expect(fetchMock).toHaveBeenCalledWith('https://drive.test/Movies/A.srt', {
+      headers: { Authorization: 'Bearer drive' },
+    })
+  })
 })

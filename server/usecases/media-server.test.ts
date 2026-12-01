@@ -6,7 +6,7 @@ import {
   catalogArchivedFile,
   catalogIndexedFile,
   mediaServerTitle,
-  storedFileDownloadLink,
+  storedFilePlayback,
 } from './media-server'
 import type { MediaFileRecord, MediaServerCatalog, StorageGateway, StorageRecord } from './ports'
 import { ResourceConflictError, ResourceUnavailableError } from './resource-errors'
@@ -143,19 +143,27 @@ describe('Jellyfin catalog of archived files', () => {
     expect(catalog.listUncataloguedFiles).toHaveBeenCalledWith(25)
   })
 
-  it('hands out a playback link, and refuses for a storage that has none', async () => {
+  it('plays a file from a storage link, through the Worker without one, and refuses with neither', async () => {
     const { deps, gateway } = await depsWith()
-    expect(await storedFileDownloadLink(deps, SECRET, 'storage-1', 'a/b.mkv')).toBe('https://s3.example.test/signed')
+    expect(await storedFilePlayback(deps, SECRET, 'storage-1', 'a/b.mkv')).toEqual({
+      kind: 'redirect',
+      location: 'https://s3.example.test/signed',
+    })
     expect(gateway.createDownloadLink).toHaveBeenCalledWith(expect.anything(), {
       objectKey: 'a/b.mkv',
       expiresInSeconds: 3600,
     })
+    const request = { url: 'https://drive.example.test/file', headers: { Authorization: 'Bearer t' } }
+    const proxied = await depsWith({
+      gateway: { createDownloadLink: undefined, createDownloadRequest: vi.fn(async () => request) },
+    })
+    expect(await storedFilePlayback(proxied.deps, SECRET, 'storage-1', 'a/b.mkv')).toEqual({ kind: 'proxy', request })
     const linkless = await depsWith({ gateway: { createDownloadLink: undefined } })
-    await expect(storedFileDownloadLink(linkless.deps, SECRET, 'storage-1', 'a/b.mkv')).rejects.toBeInstanceOf(
+    await expect(storedFilePlayback(linkless.deps, SECRET, 'storage-1', 'a/b.mkv')).rejects.toBeInstanceOf(
       ResourceConflictError,
     )
     const noGateways = { ...linkless.deps, storageGateways: undefined } as Deps
-    await expect(storedFileDownloadLink(noGateways, SECRET, 'storage-1', 'a')).rejects.toBeInstanceOf(
+    await expect(storedFilePlayback(noGateways, SECRET, 'storage-1', 'a')).rejects.toBeInstanceOf(
       ResourceUnavailableError,
     )
   })

@@ -150,8 +150,30 @@ export function createGoogleDriveStorageGateway(
       })
     },
 
+    // Google Drive has no signed download links: the Worker reads the file with the access token.
+    async createDownloadRequest(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const base = apiBaseUrl(config)
+      const drive = new DriveFiles(fetchImpl, base, accessToken)
+      const key = trimPath(input.objectKey)
+      const name = baseName(key)
+      const folder = await drive.resolveFolder(
+        targetFolderId(config),
+        key.slice(0, Math.max(0, key.length - name.length - 1)),
+      )
+      const result = await drive.list(
+        `name = '${escapeQueryValue(name)}' and '${folder.id}' in parents and mimeType != '${FOLDER_MIME_TYPE}' and trashed = false`,
+        null,
+      )
+      const file = result.files[0]
+      if (!file) throw new GoogleDriveStorageError(`Google Drive file not found: ${key}`, 404)
+      return {
+        url: `${base}/drive/v3/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`,
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    },
+
     // A resumable upload is written as its file name in the target folder (see createMultipartUpload).
-    // Google Drive has no signed download links, so this storage has no createDownloadLink.
     async locateUpload(config, objectKey) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)

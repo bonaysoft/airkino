@@ -27,6 +27,7 @@ import type { DownloaderRecord, DownloadRecord } from './ports'
 import type { RequestActor } from './requests'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
+import { requireStorageGateway, storedFileAccess } from './stored-files'
 
 const MiB = 1024 * 1024
 
@@ -37,8 +38,6 @@ export const STREAM_PIECE_WAIT_MS = 60_000
 /** How long a response waits for a new torrent's metadata. */
 export const STREAM_LAYOUT_WAIT_MS = 60_000
 const STREAM_LAYOUT_POLL_MS = 1_000
-/** How long a link to an archived file stays valid. */
-const ARCHIVED_LINK_TTL_SECONDS = 3_600
 
 const ACTIVE_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['submitting', 'submitted', 'running']
 
@@ -139,6 +138,8 @@ export async function listStreamableFiles(deps: Deps, userId: string, downloadId
 
 export type DownloadStream =
   | { kind: 'redirect'; location: string }
+  /** An archived file on a storage without links, read through the Worker. */
+  | { kind: 'proxied'; response: Response }
   | {
       kind: 'bytes'
       size: number
@@ -153,16 +154,23 @@ export type DownloadStream =
 /**
  * Opens bytes of a download's file for a player. A running torrent download is
  * read from the stream buffer, waiting for pieces as the agent uploads them; an
- * archived one is a redirect to a short-lived link of its archived file.
+ * archived one is a redirect to a short-lived link of its archived file, or, on a
+ * storage without links, its bytes read through the Worker.
  */
 export async function openDownloadStream(
   deps: Deps,
   credentialsSecret: string,
-  input: { userId: string; downloadId: string; fileIdx: number; range?: string },
+  input: { userId: string; downloadId: string; fileIdx: number; range?: string; method?: 'GET' | 'HEAD' },
   timing: StreamTiming = {},
 ): Promise<DownloadStream> {
   const download = await ownedDownload(deps, input.userId, input.downloadId)
-  if (download.status === 'completed') return archivedFileLink(deps, credentialsSecret, download, input.fileIdx)
+  if (download.status === 'completed') {
+    return archivedFileStream(deps, credentialsSecret, download, {
+      fileIdx: input.fileIdx,
+      range: input.range,
+      method: input.method ?? 'GET',
+    })
+  }
   if (!ACTIVE_STATUSES.includes(download.status) || download.spec.sourceType === 'http') {
     throw new DownloadStreamError('not-streamable', 'Only a running torrent download streams.')
   }
@@ -301,25 +309,25 @@ async function waitForLayout(deps: Deps, download: DownloadRecord, timing: Strea
   }
 }
 
-async function archivedFileLink(
+async function archivedFileStream(
   deps: Deps,
   credentialsSecret: string,
   download: DownloadRecord,
-  fileIdx: number,
+  input: { fileIdx: number; range?: string; method: 'GET' | 'HEAD' },
 ): Promise<DownloadStream> {
   const uploads = (await deps.downloadUploadsRepo?.listByDownload(download.id)) ?? []
-  const upload = uploads.find((candidate) => candidate.status === 'completed' && candidate.fileIdx === fileIdx)
+  const upload = uploads.find((candidate) => candidate.status === 'completed' && candidate.fileIdx === input.fileIdx)
   if (!upload) throw new DownloadStreamError('file-not-found', 'The download has no such archived file.')
   const { config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
-  const gateway = deps.storageGateways?.[config.kind]
-  if (!gateway?.createDownloadLink) {
-    throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
-  }
-  const location = await gateway.createDownloadLink(config, {
-    objectKey: upload.objectKey,
-    expiresInSeconds: ARCHIVED_LINK_TTL_SECONDS,
-  })
-  return { kind: 'redirect', location }
+  const gateway = requireStorageGateway(deps, config.kind)
+  // ZPan and Google Drive keep an upload somewhere other than its objectKey.
+  const key = await gateway.locateUpload(config, upload.objectKey)
+  if (!key) throw new DownloadStreamError('file-not-found', 'The archived file is no longer in its storage.')
+  const access = await storedFileAccess(gateway, config, key)
+  if (!access) throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
+  if (access.kind === 'redirect') return { kind: 'redirect', location: access.location }
+  const response = await deps.storedFileProxy.fetch(access.request, { method: input.method, range: input.range })
+  return { kind: 'proxied', response }
 }
 
 // ─── Starting a stream ──────────────────────────────────────────────────────

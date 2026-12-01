@@ -1,11 +1,11 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { StorageScanCollectionType } from '@shared/types'
 import type { Deps } from './deps'
-import { requireStorageGateway } from './media-server'
 import { getActiveTmdbSource } from './media-sources'
 import type { ActiveMediaSource, StorageScanPatch, StorageScanRecord, StoredFilePage } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
+import { requireStorageGateway } from './stored-files'
 
 /** The queue message that has one page of a scan processed. */
 export interface StorageScanMessage {

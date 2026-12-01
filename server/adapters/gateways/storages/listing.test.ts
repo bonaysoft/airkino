@@ -310,11 +310,23 @@ describe('Google Drive listing', () => {
     )
   })
 
-  it('locates an upload as its file name in the target folder, and hands out no links', async () => {
+  it('reads a file by path with an authorized request instead of a link', async () => {
+    const { fetchMock } = fakeFetch(token, files)
+    const gateway = createGoogleDriveStorageGateway(fetchMock)
+    expect(gateway.createDownloadLink).toBeUndefined()
+    expect(await gateway.createDownloadRequest?.(config, { objectKey: '/Movies/A.mkv' })).toEqual({
+      url: 'https://drive.example.test/drive/v3/files/file-a?alt=media&supportsAllDrives=true',
+      headers: { Authorization: 'Bearer access-token' },
+    })
+    await expect(gateway.createDownloadRequest?.(config, { objectKey: "O'Brien.mkv" })).rejects.toThrow(
+      "Google Drive file not found: O'Brien.mkv",
+    )
+  })
+
+  it('locates an upload as its file name in the target folder', async () => {
     const { fetchMock } = fakeFetch(token, files)
     const gateway = createGoogleDriveStorageGateway(fetchMock)
     expect(await gateway.locateUpload(config, 'dl-1/A.mkv')).toBe('A.mkv')
     expect(await gateway.locateUpload(config, "dl-1/O'Brien.mkv")).toBeNull()
-    expect(gateway.createDownloadLink).toBeUndefined()
   })
 })

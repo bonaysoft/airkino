@@ -1,13 +1,12 @@
 import type { Deps } from './deps'
 import { getActiveTmdbSource } from './media-sources'
-import type { MediaFileRecord, MediaServerTitle, StorageGateway } from './ports'
-import { ResourceConflictError, ResourceUnavailableError } from './resource-errors'
+import type { MediaFileRecord, MediaServerTitle } from './ports'
+import { ResourceConflictError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
+import { requireStorageGateway, type StoredFileAccess, storedFileAccess } from './stored-files'
 
 /** How many uncatalogued archived files one scheduled run adds to the Jellyfin libraries. */
 const CATALOG_BACKFILL_LIMIT = 25
-/** How long a playback link lasts; players request a new one through Jellyfin each time they open a file. */
-const PLAYBACK_LINK_TTL_SECONDS = 3600
 
 /** The Jellyfin title an indexed file plays as, or null for a series file whose episode is unknown. */
 export function mediaServerTitle(record: MediaFileRecord): MediaServerTitle | null {
@@ -92,23 +91,15 @@ export async function backfillMediaServerCatalog(
   return { added, failed }
 }
 
-/** A short-lived link a Jellyfin client is redirected to, to play a stored file. */
-export async function storedFileDownloadLink(
+/** How a Jellyfin client plays a stored file: a redirect to a storage link, or through the Worker. */
+export async function storedFilePlayback(
   deps: Deps,
   credentialsSecret: string,
   storageId: string,
   key: string,
-): Promise<string> {
+): Promise<StoredFileAccess> {
   const { config } = await resolveStorageConfig(deps, credentialsSecret, storageId)
-  const gateway = requireStorageGateway(deps, config.kind)
-  if (!gateway.createDownloadLink) {
-    throw new ResourceConflictError(`A ${config.kind} storage cannot hand out playback links.`)
-  }
-  return gateway.createDownloadLink(config, { objectKey: key, expiresInSeconds: PLAYBACK_LINK_TTL_SECONDS })
-}
-
-export function requireStorageGateway(deps: Deps, kind: keyof NonNullable<Deps['storageGateways']>): StorageGateway {
-  const gateway = deps.storageGateways?.[kind]
-  if (!gateway) throw new ResourceUnavailableError('Storage gateway is not configured.')
-  return gateway
+  const access = await storedFileAccess(requireStorageGateway(deps, config.kind), config, key)
+  if (!access) throw new ResourceConflictError(`A ${config.kind} storage cannot be played from.`)
+  return access
 }

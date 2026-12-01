@@ -1,11 +1,11 @@
-import type { AuthAdapter, JellyfinClientInfo, JellyfinUser, StorageRegistry } from '@bonaysoft/airfin-core'
+import type { AuthAdapter, JellyfinClientInfo, JellyfinUser, PlayTarget, StorageRegistry } from '@bonaysoft/airfin-core'
 import {
   resolveAppPasswordSession,
   signInWithAppPassword,
   signOutAppPasswordSession,
 } from '@server/usecases/app-passwords'
 import type { Deps } from '@server/usecases/deps'
-import { storedFileDownloadLink } from '@server/usecases/media-server'
+import { storedFilePlayback } from '@server/usecases/media-server'
 import type { MediaServerUser } from '@server/usecases/ports'
 
 /** Jellyfin clients sign in with an Airkino username and one of that person's app passwords. */
@@ -33,20 +33,25 @@ export function createJellyfinAuth(deps: Deps): AuthAdapter {
 }
 
 /**
- * Plays a library file by redirecting the client to a short-lived link from the file's
- * storage. A file's remote id is its key in that storage.
+ * Plays a library file by redirecting the client to a short-lived link from the file's storage,
+ * or, for a storage without links, by streaming it through the Worker (the core forwards Range).
+ * A file's remote id is its key in that storage.
  */
 export function createJellyfinStorageRegistry(deps: Deps, credentialsSecret: string): StorageRegistry {
   return {
     get(storageId) {
-      const link = (key: string) => storedFileDownloadLink(deps, credentialsSecret, storageId, key)
+      const playTarget = async (key: string): Promise<PlayTarget> => {
+        const access = await storedFilePlayback(deps, credentialsSecret, storageId, key)
+        return access.kind === 'redirect'
+          ? { mode: 'redirect', url: access.location }
+          : { mode: 'proxy', url: access.request.url, headers: access.request.headers }
+      }
       return {
         storageId,
-        async getPlayTarget(key) {
-          return { mode: 'redirect', url: await link(key) }
-        },
+        getPlayTarget: playTarget,
         async readSmallFile(key) {
-          const response = await fetch(await link(key))
+          const target = await playTarget(key)
+          const response = await fetch(target.url, target.mode === 'proxy' ? { headers: target.headers } : undefined)
           if (!response.ok)
             throw new Error(`Reading ${key} from storage ${storageId} failed with HTTP ${response.status}.`)
           return response.text()

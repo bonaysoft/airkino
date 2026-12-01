@@ -6,6 +6,7 @@ import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
+import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
@@ -113,6 +114,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     storageGateways,
+    storedFileProxy,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     indexersRepo: createIndexersRepo(db),

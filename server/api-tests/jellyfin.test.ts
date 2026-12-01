@@ -468,6 +468,87 @@ describe('built-in Jellyfin server', () => {
     )
   })
 
+  it('plays a Google Drive file through the Worker, answering a range request with 206', async () => {
+    const DRIVE = 'https://drive.jellyfin.test'
+    const FOLDER = 'application/vnd.google-apps.folder'
+    const driveRequests: Array<{ url: URL; authorization: string | null; range: string | null }> = []
+    const originalFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const url = new URL(request.url)
+      if (url.hostname === 'api.themoviedb.org') return tmdb(url)
+      if (url.origin !== DRIVE) return originalFetch(input, init)
+      if (url.pathname === '/token') return Response.json({ access_token: 'drive-access-token' })
+      if (url.pathname === '/drive/v3/files/file-inception') {
+        driveRequests.push({
+          url,
+          authorization: request.headers.get('Authorization'),
+          range: request.headers.get('Range'),
+        })
+        return new Response('abcd', {
+          status: 206,
+          headers: { 'Content-Range': 'bytes 0-3/4000', 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes' },
+        })
+      }
+      const q = url.searchParams.get('q') ?? ''
+      if (q.startsWith("name = 'Movies'"))
+        return Response.json({ files: [{ id: 'folder-movies', name: 'Movies', mimeType: FOLDER }] })
+      if (q === "'folder-movies' in parents and trashed = false" || q.startsWith("name = 'Inception (2010).mkv'")) {
+        return Response.json({
+          files: [{ id: 'file-inception', name: 'Inception (2010).mkv', mimeType: 'video/x-matroska', size: '4000' }],
+        })
+      }
+      return Response.json({ files: [] })
+    })
+    const instance = await configureInstance()
+    const storageRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({
+        name: 'Drive',
+        kind: 'google_drive',
+        endpoint: DRIVE,
+        bucket: 'folder-root',
+        isDefault: false,
+        credentials: {
+          clientId: 'id',
+          clientSecret: 'secret',
+          refreshToken: 'refresh',
+          tokenEndpoint: `${DRIVE}/token`,
+        },
+      }),
+    })
+    expect(storageRes.status).toBe(201)
+    const drive = (await storageRes.json()) as { id: string }
+    const created = await apiFetch('/api/storage-scans', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
+    })
+    const scan = (await created.json()) as StorageScan
+    while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
+      // One page per call, as the queue consumer does.
+    }
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('drive-tv')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const inception = (await listItems(client, userId as string, 'Movie')).find(
+      (item) => item.ProviderIds.Tmdb === '27205',
+    )
+    const info = await client.request(`/Items/${inception?.Id}/PlaybackInfo`, { method: 'POST', body: '{}' })
+    const { MediaSources } = (await info.json()) as { MediaSources: Array<{ DirectStreamUrl: string }> }
+    const stream = await client.request(MediaSources[0].DirectStreamUrl, { headers: { Range: 'bytes=0-3' } })
+
+    expect(stream.status).toBe(206)
+    expect(stream.headers.get('Content-Range')).toBe('bytes 0-3/4000')
+    expect(await stream.text()).toBe('abcd')
+    expect(driveRequests).toEqual([
+      expect.objectContaining({ authorization: 'Bearer drive-access-token', range: 'bytes=0-3' }),
+    ])
+    expect(driveRequests[0].url.searchParams.get('alt')).toBe('media')
+  })
+
   it('leaves the SPA and /api to their own handlers', async () => {
     const health = await worker.fetch(new Request('https://airkino.test/api/health'), testEnv, createExecutionContext())
     expect(await health.json()).toEqual({ ok: true, name: 'airkino' })
