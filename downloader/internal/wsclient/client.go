@@ -37,6 +37,29 @@ type Handler interface {
 // (HTTP 401 or 403), so reconnecting with them is pointless.
 var ErrSessionRefused = errors.New("session refused")
 
+// RefusedError is a session the instance refused with HTTP Status (401 or
+// 403). It matches ErrSessionRefused.
+type RefusedError struct {
+	URL    string
+	Status int
+}
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("dial %s (status %d): %v", e.URL, e.Status, ErrSessionRefused)
+}
+
+// Is makes errors.Is(err, ErrSessionRefused) hold.
+func (e *RefusedError) Is(target error) bool { return target == ErrSessionRefused }
+
+// RefusedStatus returns the HTTP status of a refused session, or 0.
+func RefusedStatus(err error) int {
+	var refused *RefusedError
+	if errors.As(err, &refused) {
+		return refused.Status
+	}
+	return 0
+}
+
 // Config configures the pure-outbound WebSocket client.
 type Config struct {
 	SessionURL string
@@ -199,7 +222,7 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 	if err != nil {
 		if resp != nil {
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-				return false, fmt.Errorf("dial %s (status %d): %w", c.cfg.SessionURL, resp.StatusCode, ErrSessionRefused)
+				return false, &RefusedError{URL: c.cfg.SessionURL, Status: resp.StatusCode}
 			}
 			return false, fmt.Errorf("dial %s (status %d): %w", c.cfg.SessionURL, resp.StatusCode, err)
 		}

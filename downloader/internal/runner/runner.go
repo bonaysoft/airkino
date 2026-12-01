@@ -36,7 +36,13 @@ type DirectUploader interface {
 
 // Config configures the task runner.
 type Config struct {
-	DownloadDir   string
+	// DownloadDir holds a working directory per task. A node serving several
+	// instances gives each runner its own.
+	DownloadDir string
+	// Scope names the instance this runner serves within the shared engines,
+	// so two instances' tasks never share an engine entry even when their
+	// download ids collide. Empty uses the download id as is.
+	Scope         string
 	PartSizeBytes int64
 	Logger        *slog.Logger
 	// Stream is the BitTorrent engine's streaming side; nil streams nothing.
@@ -179,7 +185,7 @@ func (r *Runner) startStream(ctx context.Context, assign protocol.TaskAssign, st
 		return
 	}
 	log := r.logger.With("downloadId", assign.DownloadID, "stream", true)
-	s := newStreamer(assign.DownloadID, r.cfg.Stream, pieceUploader(r.cfg.HTTPClient, uploadBaseURL, assign.UploadToken), log)
+	s := newStreamer(r.engineID(assign.DownloadID), r.cfg.Stream, pieceUploader(r.cfg.HTTPClient, uploadBaseURL, assign.UploadToken), log)
 	r.mu.Lock()
 	state.stream = s
 	want := state.want
@@ -215,11 +221,20 @@ func (r *Runner) cancelTask(downloadID string, abort bool, reason string) {
 	}
 }
 
+// engineID is the task's key in the engines shared by every runner.
+func (r *Runner) engineID(downloadID string) string {
+	if r.cfg.Scope == "" {
+		return downloadID
+	}
+	return r.cfg.Scope + "/" + downloadID
+}
+
 func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state *activeTask) {
 	taskDir := filepath.Join(r.cfg.DownloadDir, assign.DownloadID)
+	engineID := r.engineID(assign.DownloadID)
 	archived := false
 	defer func() {
-		r.engine.Release(assign.Resource.SourceType, assign.DownloadID, taskDir, archived)
+		r.engine.Release(assign.Resource.SourceType, engineID, taskDir, archived)
 	}()
 	// Streaming goes on while the files are archived and stops before the
 	// engine lets the torrent go.
@@ -232,7 +247,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 	)
 
 	dlResult, err := r.engine.Download(ctx, engine.DownloadRequest{
-		DownloadID: assign.DownloadID,
+		DownloadID: engineID,
 		SourceType: assign.Resource.SourceType,
 		URI:        assign.Resource.URI,
 		Dir:        taskDir,

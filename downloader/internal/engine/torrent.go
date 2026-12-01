@@ -188,6 +188,12 @@ func (e *TorrentEngine) add(ctx context.Context, req DownloadRequest) (*torrentE
 	if err != nil {
 		return nil, err
 	}
+	// The client holds a torrent once. Another task of it, from this or
+	// another instance, would download into that task's directory and drop
+	// the torrent under it when released.
+	if _, held := e.client.Torrent(spec.InfoHash); held {
+		return nil, fmt.Errorf("torrent %s is already held by another task on this node", spec.InfoHash.HexString())
+	}
 	files := storage.NewFileOpts(storage.NewFileClientOpts{
 		ClientBaseDir:   req.Dir,
 		PieceCompletion: sharedCompletion{e.completion},

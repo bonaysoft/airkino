@@ -7,13 +7,16 @@ const featureFiles = files(join(root, 'spec')).filter((path) => extname(path) ==
 const testFiles = ['server', 'shared', 'src', 'e2e']
   .flatMap((directory) => files(join(root, directory)))
   .filter((path) => /\.(?:test|spec)\.(?:ts|tsx)$/.test(path))
+// The download node's Go tests prove scenarios too, with `[spec: id]` in a
+// comment or a subtest name.
+const goTestFiles = files(join(root, 'downloader')).filter((path) => path.endsWith('_test.go'))
 const changedProfiles = productionProfiles()
 
 const scenarios = new Set(
   featureFiles.flatMap((path) => [...readFileSync(path, 'utf8').matchAll(/@([a-z][a-z0-9-]*\/[a-z0-9-]+)/g)].map((match) => match[1] as string)),
 )
 const references = new Set(
-  testFiles.flatMap((path) =>
+  [...testFiles, ...goTestFiles].flatMap((path) =>
     [...readFileSync(path, 'utf8').matchAll(/\[spec:\s*([^\]]+)\]/g)].flatMap((match) =>
       (match[1] as string).split(',').map((value) => value.trim()),
     ),
@@ -31,6 +34,10 @@ for (const path of testFiles) {
   if (/\b(?:it|test|describe)\.(?:skip|only)\s*\(/.test(source) || /\b(?:fit|fdescribe)\s*\(/.test(source)) {
     fail(`Focused or skipped test found in ${relative(root, path)}`)
   }
+}
+
+for (const path of goTestFiles) {
+  if (/\bt\.Skip(?:f|Now)?\s*\(/.test(readFileSync(path, 'utf8'))) fail(`Skipped test found in ${relative(root, path)}`)
 }
 
 const inventory = readFileSync(join(root, 'docs/quality/oidc-resource-verification.md'), 'utf8')
@@ -68,7 +75,7 @@ const playwrightReport = argument('--playwright-report')
 if (playwrightReport) verifyPlaywrightReport(playwrightReport)
 
 console.log(
-  `Quality inventory verified: ${scenarios.size} scenarios, ${references.size} traced IDs, ${testFiles.length} native test files; changed production profiles ${[...changedProfiles].sort().join(', ')}.`,
+  `Quality inventory verified: ${scenarios.size} scenarios, ${references.size} traced IDs, ${testFiles.length} native test files, ${goTestFiles.length} Go test files; changed production profiles ${[...changedProfiles].sort().join(', ')}.`,
 )
 
 function verifyVitestReport(reportPath: string) {

@@ -29,6 +29,8 @@ A node that is already running joins without a restart:
 docker exec airkino-downloader airkino-downloader join https://<your-airkino-host> akj_...
 ```
 
+One node can join several instances, one downloader on each: run the join again with another instance's token, or list several tokens in `AIRKINO_JOIN`. The node keeps one session per attachment, each reconnecting on its own, and picks up an attachment that `airkino-downloader join` saved while it runs. Each attachment has its own working directory under `DOWNLOAD_DIR`, so two instances never share a task or a file, and each task uploads only to the storage of the instance that assigned it.
+
 The node keeps its key and attachments in `STATE_DIR`, so that directory must persist. A node that loses it has to join again with a new code. Joining a downloader again, from this node or another, replaces the key bound to it and closes the old key's session.
 
 ## Upgrading an agent set up with an agent token
@@ -44,7 +46,7 @@ Mount a volume at `/data` before updating, as [docker-compose.yml](./docker-comp
 | `AIRKINO_JOIN` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
 | `STATE_DIR` | No | `/data/state` | Holds the node key (`node.key`, PKCS#8 PEM) and `attachments.json`. |
 | `UPSTREAM_URL`, `AGENT_TOKEN`, `DOWNLOADER_ID` | No | — | The settings of an agent configured before join codes, read only to [move it to a node key](#upgrading-an-agent-set-up-with-an-agent-token). |
-| `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads (cleaned after upload or cancel). |
+| `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads, one subdirectory per attachment (cleaned after upload or cancel). |
 | `AIRKINO_SEED_RATIO` | No | `0` (no ratio limit) | Keep seeding an archived torrent until it has uploaded this many times its size, e.g. `1.5`. Flag: `-seed-ratio`. |
 | `AIRKINO_SEED_TIME` | No | `0` (no time limit) | Keep seeding an archived torrent for this long, e.g. `30m` or `24h`. Flag: `-seed-time`. |
 | `UPLOAD_CONCURRENCY` | No | `4` | Concurrent multipart upload workers. |
@@ -53,7 +55,7 @@ Mount a volume at `/data` before updating, as [docker-compose.yml](./docker-comp
 | `PING_INTERVAL` | No | `25s` | WebSocket `ping` keepalive interval. |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error`. |
 
-The node is named after its host name, which `docker run --hostname` sets. This version serves one attachment, the first in `attachments.json`. When an instance refuses the node's session, the node drops that attachment and waits for another join.
+The node is named after its host name, which `docker run --hostname` sets. When an instance refuses the node's session with `401` or `403`, the node drops that attachment and logs it; its other attachments keep running.
 
 When neither seeding limit is set, the agent does not seed. When one is set, seeding stops at that limit; when both are set, it stops at whichever is reached first. A flag overrides its environment variable. Files of a seeding torrent stay in `DOWNLOAD_DIR` until seeding stops, and are removed when the agent shuts down.
 

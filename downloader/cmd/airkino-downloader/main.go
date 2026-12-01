@@ -17,9 +17,8 @@ import (
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/runner"
+	"github.com/bonaysoft/airkino/downloader/internal/sessions"
 	"github.com/bonaysoft/airkino/downloader/internal/uploader"
-	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
 )
 
 var version = "0.1.0"
@@ -113,13 +112,29 @@ func runNode(logger *slog.Logger) int {
 		ProgressInterval: progressInterval,
 	})
 
-	taskRunner := runner.New(runner.Config{
+	// The legacy agent token was exchanged above, before any session starts:
+	// a legacy agent runs as an attachment with source "legacy", on its key.
+	manager, err := sessions.New(sessions.Config{
+		Key:           key,
+		Attachments:   attachments,
 		DownloadDir:   downloadDir,
 		PartSizeBytes: partSizeBytes,
-		Logger:        logger,
+		Engine:        router,
 		Stream:        torrentEngine,
-	}, router, up)
-	defer taskRunner.Wait()
+		Uploader:      up,
+		AgentVersion:  version,
+		PingInterval:  pingInterval,
+		Logger:        logger,
+		OnRevoked: func(attachment node.Attachment, status int) {
+			// The cloud channel (ADR 0007, Contract 3) reports this as
+			// attachment.revoked for a cloud attachment.
+			logger.Warn("attachment revoked", "instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "source", attachment.Source, "status", status)
+		},
+	})
+	if err != nil {
+		logger.Error("failed to start sessions", "error", err)
+		return 1
+	}
 
 	logger.Info("starting airkino-downloader (pure outbound mode, no inbound HTTP ports)",
 		"version", version,
@@ -130,108 +145,15 @@ func runNode(logger *slog.Logger) int {
 		"seedTime", seed.Time,
 	)
 
-	for {
-		session, err := nextSession(ctx, key, attachments, logger)
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				break
-			}
-			logger.Error("no session to run", "error", err)
-			return 1
-		}
-		client, err := wsclient.New(wsclient.Config{
-			SessionURL:   session.url,
-			Authorize:    session.authorize,
-			AgentVersion: version,
-			PingInterval: pingInterval,
-			Logger:       logger,
-		}, taskRunner)
-		if err != nil {
-			logger.Error("failed to initialize wsclient", "error", err)
-			return 1
-		}
-		taskRunner.SetSender(client)
-		logger.Info("connecting", "sessionUrl", session.url, "source", session.source)
-
-		err = client.Run(ctx)
-		if errors.Is(err, context.Canceled) {
-			break
-		}
-		if errors.Is(err, wsclient.ErrSessionRefused) {
-			// ADR 0007: an attachment whose session is refused is dropped.
-			logger.Error("the instance refused this node; dropping the attachment",
-				"instance", session.instanceURL, "downloaderId", session.downloaderID)
-			if err := attachments.Remove(session.downloaderID); err != nil {
-				logger.Error("failed to drop the attachment", "error", err)
-				return 1
-			}
-			continue
-		}
-		logger.Error("wsclient exited with error", "error", err)
+	if err := manager.Run(ctx); err != nil {
+		logger.Error("sessions stopped with error", "error", err)
 		return 1
 	}
-
 	logger.Info("airkino-downloader stopped cleanly")
 	return 0
 }
 
-const (
-	defaultStateDir    = "/data/state"
-	attachmentPollTime = 2 * time.Second
-)
-
-type session struct {
-	url          string
-	source       string
-	instanceURL  string
-	downloaderID string
-	authorize    func(ctx context.Context) (http.Header, error)
-}
-
-// nextSession picks the session to run: the saved attachment, else it waits
-// until `airkino-downloader join` saves one. This version serves one attachment.
-func nextSession(ctx context.Context, key *node.Key, attachments *node.Attachments, logger *slog.Logger) (*session, error) {
-	waiting := false
-	for {
-		items, err := attachments.List()
-		if err != nil {
-			return nil, err
-		}
-		if len(items) > 0 {
-			if len(items) > 1 {
-				logger.Warn("this node serves one attachment; the others wait", "attachments", len(items))
-			}
-			return attachmentSession(key, items[0]), nil
-		}
-		if !waiting {
-			logger.Info("not joined to any instance yet; waiting for `airkino-downloader join` or AIRKINO_JOIN")
-			waiting = true
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(attachmentPollTime):
-		}
-	}
-}
-
-func attachmentSession(key *node.Key, attachment node.Attachment) *session {
-	return &session{
-		url:          attachment.SessionURL,
-		source:       attachment.Source,
-		instanceURL:  attachment.InstanceURL,
-		downloaderID: attachment.DownloaderID,
-		authorize: func(context.Context) (http.Header, error) {
-			proof, err := key.Proof(http.MethodGet, attachment.SessionURL, time.Now())
-			if err != nil {
-				return nil, err
-			}
-			header := http.Header{}
-			header.Set("DPoP", proof)
-			return header, nil
-		},
-	}
-}
+const defaultStateDir = "/data/state"
 
 // migrateLegacyAgent exchanges the agent token of an agent configured before
 // node keys for this node's key, once: with an attachment for the token's
