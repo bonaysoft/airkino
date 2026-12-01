@@ -397,6 +397,7 @@ function archivedFile(download: DownloadRecord, upload: DownloadUploadRecord): A
     fileName: upload.fileName,
     contentType: upload.contentType,
     sizeBytes: upload.totalBytes,
+    fileIdx: upload.fileIdx,
   }
 }
 

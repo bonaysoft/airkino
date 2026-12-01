@@ -35,7 +35,7 @@ export async function indexArchivedFile(
     fileName: file.fileName,
     sizeBytes: file.sizeBytes,
     infoHash: file.infoHash,
-    fileIdx: null,
+    fileIdx: file.fileIdx,
     downloadId: file.downloadId,
     createdAt: now,
     updatedAt: now,

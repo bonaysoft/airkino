@@ -12,6 +12,7 @@ function file(overrides: Partial<ArchivedFile>): ArchivedFile {
     fileName: 'Fight Club (1999).mkv',
     contentType: 'video/x-matroska',
     sizeBytes: 10,
+    fileIdx: null,
     ...overrides,
   }
 }

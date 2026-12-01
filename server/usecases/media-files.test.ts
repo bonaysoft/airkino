@@ -17,6 +17,7 @@ function archived(overrides: Partial<ArchivedFile>): ArchivedFile {
     fileName: 'Film.mkv',
     contentType: 'video/x-matroska',
     sizeBytes: 10,
+    fileIdx: null,
     ...overrides,
   }
 }
@@ -54,7 +55,12 @@ describe('media index', () => {
     const { deps, created } = depsWith([], { 'tv:1399': 'tt0944947' })
     await indexCompletedUpload(
       deps,
-      archived({ mediaKey: 'tmdb:tv:1399', fileName: 'Show - S02E03.mkv', objectKey: 'k/Show - S02E03.mkv' }),
+      archived({
+        mediaKey: 'tmdb:tv:1399',
+        fileName: 'Show - S02E03.mkv',
+        objectKey: 'k/Show - S02E03.mkv',
+        fileIdx: 4,
+      }),
     )
     expect(created).toEqual([
       expect.objectContaining({
@@ -65,7 +71,7 @@ describe('media index', () => {
         episodeNumber: 3,
         objectKey: 'k/Show - S02E03.mkv',
         infoHash: 'abc',
-        fileIdx: null,
+        fileIdx: 4,
         downloadId: 'download-1',
       }),
     ])

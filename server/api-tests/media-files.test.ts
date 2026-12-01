@@ -218,11 +218,18 @@ async function archiveRelease(
 
   const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
   const sessions: Array<{ id: string; objectKey: string; parts: Array<{ url: string }> }> = []
-  for (const fileName of release.files) {
+  // Each file's torrent index skips one slot, as a padding file between episodes would.
+  for (const [i, fileName] of release.files.entries()) {
     const res = await apiFetch(`/api/downloads/${download.id}/uploads`, {
       method: 'POST',
       headers: auth,
-      body: JSON.stringify({ fileName, contentType: 'video/x-matroska', totalBytes: 6 }),
+      body: JSON.stringify({
+        fileName,
+        contentType: 'video/x-matroska',
+        totalBytes: 6,
+        fileIdx: i * 2,
+        fileCount: release.files.length,
+      }),
     })
     expect(res.status).toBe(201)
     sessions.push((await res.json()) as (typeof sessions)[number])
@@ -287,6 +294,7 @@ describe('media index', () => {
         sizeBytes: 6,
         quality: { resolution: '2160p', source: 'remux' },
         infoHash: MOVIE_HASH,
+        fileIdx: 0,
         downloadId: movie.downloadId,
       }),
     ])
@@ -305,11 +313,12 @@ describe('media index', () => {
         fileName: 'Game of Thrones - S01E02.mkv',
         quality: { resolution: '1080p', source: 'webdl' },
         infoHash: SERIES_HASH,
+        fileIdx: 2,
         downloadId: series.downloadId,
       }),
     ])
     const episodeOne = await queryIndex(cookie, 'tmdbId=1399&mediaType=series&seasonNumber=1&episodeNumber=1')
-    expect(episodeOne.map((file) => file.objectKey)).toEqual([series.objectKeys[0]])
+    expect(episodeOne.map((file) => [file.objectKey, file.fileIdx])).toEqual([[series.objectKeys[0], 0]])
     expect(await queryIndex(cookie, 'tmdbId=1399&mediaType=movie')).toEqual([])
     instance.ws.close(1000, 'done')
   })
@@ -335,6 +344,7 @@ describe('media index', () => {
         imdbId: 'tt0137523',
         objectKey: movie.objectKeys[0],
         quality: { resolution: '1080p', source: 'bluray' },
+        fileIdx: 0,
         downloadId: movie.downloadId,
       }),
     ])
