@@ -75,6 +75,28 @@ jobs:
       - name: Build
         run: pnpm build
 
+  downloader:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: downloader
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: downloader/go.mod
+          cache-dependency-path: downloader/go.sum
+
+      - name: Format
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
   e2e:
     runs-on: ubuntu-latest
     env:

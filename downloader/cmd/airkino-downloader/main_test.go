@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
+	"github.com/bonaysoft/airkino/downloader/internal/sessions"
 )
 
 func env(values map[string]string) func(string) string {
@@ -88,27 +88,17 @@ func TestJoinFromEnvJoinsEachNewInstanceOnce(t *testing.T) {
 		t.Fatalf("joins = %d, want 1 (an instance already joined is skipped)", joins)
 	}
 
-	session, err := nextSession(context.Background(), key, attachments, logger)
-	if err != nil {
-		t.Fatal(err)
+	saved, ok, err := attachments.ForInstance(srv.URL)
+	if err != nil || !ok {
+		t.Fatalf("attachment = %v, %v", ok, err)
 	}
-	if session.downloaderID != "dl-1" || session.url != "ws://"+strings.TrimPrefix(srv.URL, "http://")+"/api/downloaders/dl-1/session" {
-		t.Fatalf("session = %+v, want the saved attachment", session)
+	target := sessions.AttachmentTarget(key, saved)
+	if saved.DownloaderID != "dl-1" || target.SessionURL != "ws://"+strings.TrimPrefix(srv.URL, "http://")+"/api/downloaders/dl-1/session" {
+		t.Fatalf("session = %+v, want the saved attachment", target)
 	}
-	header, err := session.authorize(context.Background())
+	header, err := target.Authorize(context.Background())
 	if err != nil || header.Get("DPoP") == "" || header.Get("Authorization") != "" {
 		t.Fatalf("authorize = %v, %v", header, err)
-	}
-}
-
-func TestNextSessionWaitsWithoutAnAttachment(t *testing.T) {
-	stateDir := t.TempDir()
-	key, _ := node.LoadOrCreateKey(stateDir)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := nextSession(ctx, key, node.OpenAttachments(stateDir), logger); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("nextSession without any attachment = %v, want to wait until canceled", err)
 	}
 }
 
@@ -163,13 +153,10 @@ func TestMigrateLegacyAgentExchangesTheTokenForTheKeyOnce(t *testing.T) {
 		t.Fatalf("attachment = %+v ok=%v err=%v, want a legacy attachment for dl-1", saved, ok, err)
 	}
 
-	session, err := nextSession(context.Background(), key, attachments, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	header, err := session.authorize(context.Background())
+	target := sessions.AttachmentTarget(key, saved)
+	header, err := target.Authorize(context.Background())
 	if err != nil || header.Get("DPoP") == "" || header.Get("Authorization") != "" {
-		t.Fatalf("session %s authorize = %v, %v; want a key proof and no agent token", session.url, header, err)
+		t.Fatalf("session %s authorize = %v, %v; want a key proof and no agent token", target.SessionURL, header, err)
 	}
 }
 

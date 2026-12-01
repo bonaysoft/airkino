@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -325,6 +326,33 @@ func TestTorrentCanceledDownloadIsReleasedUnarchived(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("a canceled task never seeds: %v", err)
 	}
+}
+
+func TestTorrentHeldByAnotherTaskIsRefused(t *testing.T) {
+	sw := newSwarm(t)
+	e := newTestEngine(t, SeedPolicy{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	firstDir := filepath.Join(t.TempDir(), "a")
+	go func() {
+		// No peer is added, so the first task holds the torrent until canceled.
+		_, _ = e.Download(ctx, DownloadRequest{DownloadID: "instance-a/task", SourceType: "magnet", URI: sw.magnet, Dir: firstDir}, Callbacks{})
+	}()
+	for {
+		e.mu.Lock()
+		held := e.tasks["instance-a/task"]
+		e.mu.Unlock()
+		if held != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, err := e.Download(ctx, DownloadRequest{DownloadID: "instance-b/task", SourceType: "magnet", URI: sw.magnet, Dir: filepath.Join(t.TempDir(), "b")}, Callbacks{})
+	if err == nil || !strings.Contains(err.Error(), "already held by another task") {
+		t.Fatalf("err = %v, want the second task refused", err)
+	}
+	cancel()
+	e.Release("instance-a/task", firstDir, false)
 }
 
 func TestTorrentSeedsArchivedTorrentUntilPolicyIsReached(t *testing.T) {

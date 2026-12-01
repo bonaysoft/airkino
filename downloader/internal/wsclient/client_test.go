@@ -329,8 +329,8 @@ func TestClientStopsWhenTheSessionIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
-		if err := client.Run(context.Background()); !errors.Is(err, ErrSessionRefused) {
-			t.Fatalf("status %d: Run error = %v, want ErrSessionRefused", status, err)
+		if err := client.Run(context.Background()); !errors.Is(err, ErrSessionRefused) || RefusedStatus(err) != status {
+			t.Fatalf("status %d: Run error = %v, want ErrSessionRefused with its status", status, err)
 		}
 		srv.Close()
 	}
@@ -345,5 +345,11 @@ func TestNewRequiresAuthorize(t *testing.T) {
 func bearer(token string) func(context.Context) (http.Header, error) {
 	return func(context.Context) (http.Header, error) {
 		return http.Header{"Authorization": []string{"Bearer " + token}}, nil
+	}
+}
+
+func TestRefusedStatusIsZeroForOtherErrors(t *testing.T) {
+	if got := RefusedStatus(errors.New("dial failed")); got != 0 {
+		t.Fatalf("RefusedStatus = %d", got)
 	}
 }

@@ -34,3 +34,9 @@ Feature: Download nodes
     Given a signed-in administrator
     When they try to issue an agent token for a downloader
     Then no such operation exists and a join code is offered instead
+
+  @nodes/many-instances @e2e
+  Scenario: One node serves two instances at once
+    Given one node process joined to two Airkino instances
+    When each instance assigns it a download
+    Then both downloads run at the same time and each finishes on its own instance and storage

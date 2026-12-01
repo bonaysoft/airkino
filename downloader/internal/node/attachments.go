@@ -98,6 +98,27 @@ func (a *Attachments) Remove(downloaderID string) error {
 	return a.write(kept)
 }
 
+// Drop forgets the attachment if attachments.json still holds it as given: an
+// attachment saved since for the same instance, by a new join, is kept.
+func (a *Attachments) Drop(attachment Attachment) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	items, err := a.read()
+	if err != nil {
+		return err
+	}
+	kept := items[:0]
+	for _, item := range items {
+		if sameInstance(item.InstanceURL, attachment.InstanceURL) &&
+			item.DownloaderID == attachment.DownloaderID &&
+			item.SessionURL == attachment.SessionURL {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	return a.write(kept)
+}
+
 func (a *Attachments) read() ([]Attachment, error) {
 	data, err := os.ReadFile(a.path)
 	if errors.Is(err, fs.ErrNotExist) {

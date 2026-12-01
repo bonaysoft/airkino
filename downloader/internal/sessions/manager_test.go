@@ -1,0 +1,516 @@
+package sessions_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/node"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/sessions"
+	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
+)
+
+// The download id both fake hubs assign: two instances may use the same id,
+// and their tasks must still not meet.
+const sharedDownloadID = "dl-shared"
+
+// fakeHub is one Airkino instance: the join endpoint, the downloader session,
+// the task's source file, the manifest and upload endpoints, and a storage.
+type fakeHub struct {
+	t            *testing.T
+	name         string
+	downloaderID string
+	thumbprint   string
+	content      []byte
+	// refuse answers the session with this status instead of upgrading.
+	refuse int
+	// sourceGate, when set, holds the source download until it is closed.
+	sourceGate <-chan struct{}
+	onSource   func()
+	onManifest func(h *fakeHub)
+	srv        *httptest.Server
+
+	mu         sync.Mutex
+	sessions   int
+	open       int
+	stored     map[string][]byte
+	completed  chan struct{}
+	frames     []string
+	foreignIDs []string
+}
+
+func newFakeHub(t *testing.T, name, downloaderID string, key *node.Key) *fakeHub {
+	t.Helper()
+	h := &fakeHub{
+		t:            t,
+		name:         name,
+		downloaderID: downloaderID,
+		thumbprint:   key.Thumbprint(),
+		content:      bytes.Repeat([]byte(name+" movie bytes\n"), 4096),
+		stored:       map[string][]byte{},
+		completed:    make(chan struct{}),
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/downloaders/joins", h.join)
+	mux.HandleFunc("GET /api/downloaders/{id}/session", h.session)
+	mux.HandleFunc("GET /source/movie.mkv", h.source)
+	mux.HandleFunc("PUT /api/downloads/{id}/manifest", h.manifest)
+	mux.HandleFunc("PUT /storage/{key...}", h.storage)
+	mux.HandleFunc("PUT /api/downloads/{id}/uploads/{upload}/completion", h.completion)
+	h.srv = httptest.NewServer(mux)
+	t.Cleanup(h.srv.Close)
+	return h
+}
+
+func (h *fakeHub) sessionURL() string {
+	return "ws" + strings.TrimPrefix(h.srv.URL, "http") + "/api/downloaders/" + h.downloaderID + "/session"
+}
+
+func (h *fakeHub) attachment() node.Attachment {
+	return node.Attachment{InstanceURL: h.srv.URL, DownloaderID: h.downloaderID, SessionURL: h.sessionURL(), JoinedAt: time.Now().UTC(), Source: node.SourceManual}
+}
+
+func (h *fakeHub) join(w http.ResponseWriter, r *http.Request) {
+	if proofThumbprint(r.Header.Get("DPoP")) != h.thumbprint {
+		http.Error(w, "invalid-node-proof", http.StatusUnauthorized)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(map[string]string{"downloaderId": h.downloaderID, "sessionUrl": h.sessionURL(), "nodeKeyThumbprint": h.thumbprint})
+}
+
+func (h *fakeHub) session(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	h.sessions++
+	h.mu.Unlock()
+	if h.refuse != 0 {
+		http.Error(w, "refused", h.refuse)
+		return
+	}
+	if r.PathValue("id") != h.downloaderID || proofThumbprint(r.Header.Get("DPoP")) != h.thumbprint {
+		http.Error(w, "invalid-node-proof", http.StatusUnauthorized)
+		return
+	}
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	h.mu.Lock()
+	h.open++
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.open--
+		h.mu.Unlock()
+	}()
+	ctx := r.Context()
+	if _, _, err := conn.Read(ctx); err != nil { // worker.hello
+		return
+	}
+	send := func(msg any) {
+		data, _ := json.Marshal(msg)
+		_ = conn.Write(ctx, websocket.MessageText, data)
+	}
+	send(protocol.HubWelcome{Type: protocol.TypeHubWelcome, DownloaderID: h.downloaderID, ServerTime: time.Now().UnixMilli()})
+	base := h.srv.URL + "/api/downloads/" + sharedDownloadID
+	send(protocol.TaskAssign{
+		Type:          protocol.TypeTaskAssign,
+		DownloadID:    sharedDownloadID,
+		UploadToken:   "upload-token-" + h.name,
+		ManifestURL:   base + "/manifest",
+		UploadBaseURL: base + "/uploads",
+		Resource:      protocol.TaskResource{SourceType: protocol.SourceTypeHTTP, URI: h.srv.URL + "/source/movie.mkv"},
+	})
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		h.record(data)
+	}
+}
+
+func (h *fakeHub) record(data []byte) {
+	if string(data) == "ping" || string(data) == "pong" {
+		return
+	}
+	var frame struct {
+		Type       string `json:"type"`
+		DownloadID string `json:"downloadId"`
+	}
+	_ = json.Unmarshal(data, &frame)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.frames = append(h.frames, frame.Type)
+	if frame.DownloadID != "" && frame.DownloadID != sharedDownloadID {
+		h.foreignIDs = append(h.foreignIDs, frame.DownloadID)
+	}
+}
+
+func (h *fakeHub) source(w http.ResponseWriter, r *http.Request) {
+	if h.onSource != nil {
+		h.onSource()
+	}
+	if h.sourceGate != nil {
+		select {
+		case <-h.sourceGate:
+		case <-r.Context().Done():
+			return
+		case <-time.After(10 * time.Second):
+			http.Error(w, "the other instance's download never started", http.StatusGatewayTimeout)
+			return
+		}
+	}
+	w.Header().Set("Content-Length", fmt.Sprint(len(h.content)))
+	_, _ = w.Write(h.content)
+}
+
+func (h *fakeHub) manifest(w http.ResponseWriter, r *http.Request) {
+	if !h.authorized(r) {
+		return
+	}
+	var req protocol.ManifestRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if h.onManifest != nil {
+		h.onManifest(h)
+	}
+	files := make([]protocol.ManifestEntry, 0, len(req.Files))
+	for _, f := range req.Files {
+		objectKey := h.name + "/" + f.Path
+		files = append(files, protocol.ManifestEntry{SourcePath: f.Path, Upload: protocol.UploadSession{
+			ID: "up-" + h.name, DownloadID: sharedDownloadID, ObjectKey: objectKey, TotalBytes: f.SizeBytes,
+			PartSizeBytes: f.SizeBytes, PartCount: 1, Status: protocol.UploadStatusOpen, UploadMode: protocol.UploadModeMultipart,
+			Parts: []protocol.UploadPartGrant{{PartNumber: 1, URL: h.srv.URL + "/storage/" + objectKey, Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}},
+		}})
+	}
+	_ = json.NewEncoder(w).Encode(protocol.ManifestResponse{Files: files})
+}
+
+func (h *fakeHub) storage(w http.ResponseWriter, r *http.Request) {
+	data, _ := io.ReadAll(r.Body)
+	h.mu.Lock()
+	h.stored[r.PathValue("key")] = data
+	h.mu.Unlock()
+	w.Header().Set("ETag", `"etag"`)
+}
+
+func (h *fakeHub) completion(w http.ResponseWriter, r *http.Request) {
+	if !h.authorized(r) {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(protocol.UploadSession{ID: r.PathValue("upload"), Status: protocol.UploadStatusCompleted})
+	close(h.completed)
+}
+
+// authorized accepts only this instance's upload token, so a task that used
+// another instance's URLs or token fails.
+func (h *fakeHub) authorized(r *http.Request) bool {
+	return r.Header.Get("Authorization") == "Bearer upload-token-"+h.name && r.PathValue("id") == sharedDownloadID
+}
+
+func (h *fakeHub) storedObjects() map[string][]byte {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make(map[string][]byte, len(h.stored))
+	for k, v := range h.stored {
+		out[k] = v
+	}
+	return out
+}
+
+func (h *fakeHub) counts() (sessions, open int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.sessions, h.open
+}
+
+// proofThumbprint is the RFC 7638 thumbprint of a DPoP proof's jwk.
+func proofThumbprint(proof string) string {
+	header, _, _ := strings.Cut(proof, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(header)
+	if err != nil {
+		return ""
+	}
+	var h struct {
+		JWK node.PublicJWK `json:"jwk"`
+	}
+	if json.Unmarshal(raw, &h) != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(`{"crv":"` + h.JWK.Crv + `","kty":"` + h.JWK.Kty + `","x":"` + h.JWK.X + `"}`))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+type nodeUnderTest struct {
+	key         *node.Key
+	stateDir    string
+	downloadDir string
+	attachments *node.Attachments
+	revoked     chan revocation
+}
+
+type revocation struct {
+	attachment node.Attachment
+	status     int
+}
+
+func newNode(t *testing.T) *nodeUnderTest {
+	t.Helper()
+	stateDir := t.TempDir()
+	key, err := node.LoadOrCreateKey(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &nodeUnderTest{key: key, stateDir: stateDir, downloadDir: t.TempDir(), attachments: node.OpenAttachments(stateDir), revoked: make(chan revocation, 4)}
+}
+
+// run starts the node's sessions as `airkino-downloader` does, with a real
+// HTTP engine and uploader, and stops them when the test ends.
+func (n *nodeUnderTest) run(t *testing.T) *sessions.Manager {
+	t.Helper()
+	manager, err := sessions.New(sessions.Config{
+		Key:           n.key,
+		Attachments:   n.attachments,
+		DownloadDir:   n.downloadDir,
+		PartSizeBytes: 8 << 20,
+		Engine:        &engine.Router{HTTP: engine.NewHTTP(engine.HTTPConfig{ProgressInterval: 10 * time.Millisecond})},
+		Uploader:      uploader.New(uploader.Config{Concurrency: 2, ProgressInterval: 10 * time.Millisecond}),
+		AgentVersion:  "test",
+		PollInterval:  20 * time.Millisecond,
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		OnRevoked: func(attachment node.Attachment, status int) {
+			n.revoked <- revocation{attachment, status}
+		},
+		Client: func(cfg *wsclient.Config) {
+			cfg.InitialBackoff = 10 * time.Millisecond
+			cfg.MaxBackoff = 50 * time.Millisecond
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = manager.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Error("the sessions did not stop")
+		}
+	})
+	return manager
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting until %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func waitClosed(t *testing.T, what string, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(15 * time.Second):
+		t.Fatalf("timed out waiting until %s", what)
+	}
+}
+
+// [spec: nodes/many-instances]
+func TestOneNodeServesTwoInstancesAtOnce(t *testing.T) {
+	n := newNode(t)
+	hubA := newFakeHub(t, "alpha", "dl-a", n.key)
+	hubB := newFakeHub(t, "beta", "dl-b", n.key)
+
+	// Each source is held until both instances' downloads have started, so
+	// the downloads can only finish if they run at the same time.
+	bothStarted := make(chan struct{})
+	var started sync.WaitGroup
+	started.Add(2)
+	go func() { started.Wait(); close(bothStarted) }()
+	var taskDirs sync.Map
+	for _, h := range []*fakeHub{hubA, hubB} {
+		h.sourceGate = bothStarted
+		h.onSource = started.Done
+		h.onManifest = func(h *fakeHub) {
+			dir := filepath.Join(n.downloadDir, sessions.AttachmentKey(h.srv.URL, h.downloaderID), sharedDownloadID)
+			_, err := os.Stat(filepath.Join(dir, "movie.mkv"))
+			taskDirs.Store(h.name, err)
+		}
+	}
+
+	// Joined to the first instance before the node starts.
+	first, err := node.Join(context.Background(), nil, n.key, hubA.srv.URL, "akj_alpha", node.NodeInfo{NodeName: "test"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.attachments.Save(first); err != nil {
+		t.Fatal(err)
+	}
+	manager := n.run(t)
+	waitFor(t, "the first instance's session is open", func() bool { _, open := hubA.counts(); return open == 1 })
+
+	// `airkino-downloader join` in another process saves the second one; the
+	// running node picks it up without a restart.
+	second, err := node.Join(context.Background(), nil, n.key, hubB.srv.URL, "akj_beta", node.NodeInfo{NodeName: "test"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := node.OpenAttachments(n.stateDir).Save(second); err != nil {
+		t.Fatal(err)
+	}
+
+	waitClosed(t, "the first instance's download is archived", hubA.completed)
+	waitClosed(t, "the second instance's download is archived", hubB.completed)
+	if got := len(manager.Running()); got != 2 {
+		t.Fatalf("running sessions = %d, want 2", got)
+	}
+
+	for _, h := range []*fakeHub{hubA, hubB} {
+		objects := h.storedObjects()
+		if len(objects) != 1 || !bytes.Equal(objects[h.name+"/movie.mkv"], h.content) {
+			t.Errorf("%s storage = %d objects, want only its own file with its own bytes", h.name, len(objects))
+		}
+		if err, _ := taskDirs.Load(h.name); err != nil {
+			t.Errorf("%s task was not in its attachment's working directory: %v", h.name, err)
+		}
+		h.mu.Lock()
+		if len(h.foreignIDs) > 0 {
+			t.Errorf("%s received frames for other downloads: %v", h.name, h.foreignIDs)
+		}
+		h.mu.Unlock()
+		if sessions, _ := h.counts(); sessions != 1 {
+			t.Errorf("%s sessions = %d, want one that stayed open", h.name, sessions)
+		}
+	}
+	waitFor(t, "both task directories are cleaned", func() bool {
+		for _, h := range []*fakeHub{hubA, hubB} {
+			if _, err := os.Stat(filepath.Join(n.downloadDir, sessions.AttachmentKey(h.srv.URL, h.downloaderID), sharedDownloadID)); err == nil {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func TestRefusedAttachmentIsDroppedAndReported(t *testing.T) {
+	n := newNode(t)
+	refused := newFakeHub(t, "refused", "dl-r", n.key)
+	refused.refuse = http.StatusForbidden
+	kept := newFakeHub(t, "kept", "dl-k", n.key)
+	for _, h := range []*fakeHub{refused, kept} {
+		if err := n.attachments.Save(h.attachment()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n.run(t)
+
+	select {
+	case got := <-n.revoked:
+		if got.status != http.StatusForbidden || got.attachment.DownloaderID != "dl-r" {
+			t.Fatalf("revoked = %+v", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refused attachment was not reported")
+	}
+	waitFor(t, "the refused attachment is dropped", func() bool {
+		_, ok, _ := n.attachments.ForInstance(refused.srv.URL)
+		return !ok
+	})
+	if _, ok, _ := n.attachments.ForInstance(kept.srv.URL); !ok {
+		t.Fatal("the other instance's attachment was dropped too")
+	}
+	waitClosed(t, "the other instance's download is archived", kept.completed)
+	time.Sleep(100 * time.Millisecond)
+	if sessions, _ := refused.counts(); sessions != 1 {
+		t.Fatalf("refused instance saw %d session requests, want 1 (no retry)", sessions)
+	}
+	select {
+	case got := <-n.revoked:
+		t.Fatalf("reported twice: %+v", got)
+	default:
+	}
+}
+
+func TestRemovedAttachmentStopsItsSession(t *testing.T) {
+	n := newNode(t)
+	h := newFakeHub(t, "gone", "dl-g", n.key)
+	h.sourceGate = make(chan struct{}) // the task stays running
+	if err := n.attachments.Save(h.attachment()); err != nil {
+		t.Fatal(err)
+	}
+	manager := n.run(t)
+	waitFor(t, "the session is open", func() bool { _, open := h.counts(); return open == 1 })
+
+	if err := node.OpenAttachments(n.stateDir).Remove("dl-g"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the session is closed", func() bool { _, open := h.counts(); return open == 0 && len(manager.Running()) == 0 })
+}
+
+// A legacy agent, once its token was exchanged, is an attachment like any
+// other: its session proves the node key and carries no agent token.
+func TestLegacyAttachmentConnectsWithTheNodeKey(t *testing.T) {
+	n := newNode(t)
+	h := newFakeHub(t, "legacy", "dl-l", n.key)
+	var bearer sync.Map
+	next := h.srv.Config.Handler
+	h.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer airkino_agt") {
+			bearer.Store(auth, true)
+		}
+		next.ServeHTTP(w, r)
+	})
+	attachment := h.attachment()
+	attachment.Source = node.SourceLegacy
+	if err := n.attachments.Save(attachment); err != nil {
+		t.Fatal(err)
+	}
+	n.run(t)
+	waitClosed(t, "the legacy attachment's download is archived", h.completed)
+	bearer.Range(func(k, _ any) bool {
+		t.Errorf("a request carried an agent token: %v", k)
+		return true
+	})
+}
+
+func TestAttachmentKeyIsAPlainDirectoryName(t *testing.T) {
+	for _, tc := range []struct{ instance, id, want string }{
+		{"https://airkino.example", "0190-ab", "airkino.example_0190-ab"},
+		{"http://127.0.0.1:8787/", "d1", "127.0.0.1-8787_d1"},
+		{"https://host/sub/path", "../x", "host-sub-path_-x"},
+	} {
+		if got := sessions.AttachmentKey(tc.instance, tc.id); got != tc.want {
+			t.Errorf("AttachmentKey(%q, %q) = %q, want %q", tc.instance, tc.id, got, tc.want)
+		}
+	}
+}

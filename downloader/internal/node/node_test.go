@@ -119,6 +119,33 @@ func TestAttachmentsSaveOnePerInstanceAndRemove(t *testing.T) {
 	}
 }
 
+func TestAttachmentsDropKeepsAnAttachmentSavedSince(t *testing.T) {
+	store := OpenAttachments(t.TempDir())
+	old := Attachment{InstanceURL: "https://a.example", DownloaderID: "d1", SessionURL: "wss://a.example/d1", Source: SourceManual}
+	other := Attachment{InstanceURL: "https://b.example", DownloaderID: "d1", SessionURL: "wss://b.example/d1", Source: SourceManual}
+	for _, item := range []Attachment{old, other} {
+		if err := store.Save(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rejoined := Attachment{InstanceURL: "https://a.example", DownloaderID: "d2", SessionURL: "wss://a.example/d2", Source: SourceManual}
+	if err := store.Save(rejoined); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Drop(old); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := store.List(); len(items) != 2 {
+		t.Fatalf("attachments = %+v, want the rejoined one and the other instance's kept", items)
+	}
+	if err := store.Drop(rejoined); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := store.List(); len(items) != 1 || items[0].InstanceURL != "https://b.example" {
+		t.Fatalf("attachments = %+v, want only the other instance's, though it has the same downloader id", items)
+	}
+}
+
 func TestParseJoinToken(t *testing.T) {
 	instance, code, err := ParseJoinToken(" https://airkino.example/#akj_code ")
 	if err != nil || instance != "https://airkino.example" || code != "akj_code" {

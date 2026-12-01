@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,5 +247,27 @@ func TestRunnerHandlesCancelAndAbort(t *testing.T) {
 		if got, ok := released[id]; !ok || got.archived {
 			t.Fatalf("expected %s to be released unarchived, got %+v (released=%v)", id, got, ok)
 		}
+	}
+}
+
+func TestRunnerScopesItsTasksInTheSharedEngines(t *testing.T) {
+	baseDir := t.TempDir()
+	var seen engine.DownloadRequest
+	eng := newFakeEngine(func(_ context.Context, req engine.DownloadRequest, _ engine.Callbacks) (*engine.DownloadResult, error) {
+		seen = req
+		return nil, errors.New("source gone")
+	})
+	r := New(Config{DownloadDir: baseDir, Scope: "airkino.example_d1"}, eng, &fakeUploader{})
+	r.SetSender(&recordingSender{})
+	r.OnTaskAssign(context.Background(), protocol.TaskAssign{
+		Type: protocol.TypeTaskAssign, DownloadID: "task-1",
+		Resource: protocol.TaskResource{SourceType: protocol.SourceTypeHTTP, URI: "https://example.com/a"},
+	})
+	r.Wait()
+	if seen.DownloadID != "airkino.example_d1/task-1" || seen.Dir != filepath.Join(baseDir, "task-1") {
+		t.Fatalf("engine request = %+v, want the scoped id in this runner's directory", seen)
+	}
+	if _, ok := eng.released()["airkino.example_d1/task-1"]; !ok {
+		t.Fatalf("released = %v, want the scoped id", eng.released())
 	}
 }
