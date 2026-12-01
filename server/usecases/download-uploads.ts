@@ -147,7 +147,7 @@ export async function createDownloadUpload(
 
   if (isInstant) {
     await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
-    await indexCompletedUpload(deps, archivedFile(download, record))
+    await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, record))
     return { session: toSession(record, []), replayed: false }
   }
 
@@ -232,7 +232,7 @@ export async function completeDownloadUpload(
   if (!updatedUpload) throw new StaleWriteError()
 
   await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
-  await indexCompletedUpload(deps, archivedFile(download, updatedUpload))
+  await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, updatedUpload))
 
   return { session: toSession(updatedUpload), created: true }
 }

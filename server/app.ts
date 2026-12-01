@@ -1,6 +1,7 @@
 import { readConfig } from '@server/config'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
+import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerConnectorRoutes } from './http/connectors'
@@ -24,6 +25,7 @@ import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundary
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
+import { registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerTorrentRoutes } from './http/torrents'
 import { StaleWriteError } from './usecases/ports'
@@ -81,6 +83,8 @@ registerDownloadRoutes(routes)
 registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
 registerMediaFileRoutes(routes)
+registerAppPasswordRoutes(routes)
+registerStorageScanRoutes(routes)
 
 app.route('/api', routes)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))

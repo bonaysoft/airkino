@@ -62,6 +62,8 @@ import type {
   ResourcePage,
   StorageCredentialsInput,
   StorageKind,
+  StorageScanCollectionType,
+  StorageScanStatus,
 } from '@shared/types'
 
 /** Parsed connection settings for an external service configured by the user. */
@@ -1118,6 +1120,31 @@ export interface StorageGateway {
    * Absent for a storage that cannot hand out one.
    */
   createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
+  /**
+   * Lists the files under a folder and its subfolders, one page at a time. Paths and keys are
+   * from the storage root: the bucket, the drive, or the configured Google Drive folder.
+   */
+  listFiles(config: StorageConfig, input: { path: string; cursor: string | null }): Promise<StoredFilePage>
+  /**
+   * The key of the file an upload to `objectKey` wrote, or null when it is no longer there.
+   * ZPan and Google Drive write an upload as its file name in the storage folder, so for them
+   * the key differs from the upload's objectKey.
+   */
+  locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
+}
+
+/** A file in a storage, as a listing reports it. */
+export interface StoredFile {
+  /** Path from the storage root, `/`-separated; the objectKey createDownloadLink takes. */
+  key: string
+  name: string
+  sizeBytes: number
+}
+
+export interface StoredFilePage {
+  files: StoredFile[]
+  /** Where the next page starts; null after the last page. */
+  cursor: string | null
 }
 
 export interface DownloadUploadPartRecord {
@@ -1275,4 +1302,118 @@ export interface MediaFilesRepo {
   list(query: MediaFileQuery & { page: number; pageSize: number }): Promise<{ items: MediaFileRecord[]; total: number }>
   /** Completed uploads of TMDB film and series downloads that have no index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
+}
+
+/** A person as the built-in Jellyfin server sees them. */
+export interface MediaServerUser {
+  id: string
+  name: string
+  role: 'admin' | 'user'
+}
+
+export interface AppPasswordRecord {
+  id: string
+  userId: string
+  name: string
+  lastUsedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** The Jellyfin client a session was opened from, as it describes itself. */
+export interface AppPasswordClient {
+  client: string | null
+  device: string | null
+  deviceId: string | null
+  version: string | null
+}
+
+export interface AppPasswordsRepo {
+  create(record: AppPasswordRecord, secretHash: string): Promise<void>
+  listForUser(userId: string): Promise<AppPasswordRecord[]>
+  /** Revokes a live password and with it every session opened with it. False when there is none. */
+  delete(userId: string, id: string, now: number): Promise<boolean>
+  /** The live password with this secret, and its owner when the owner is not disabled. */
+  findBySecret(secretHash: string): Promise<{ password: AppPasswordRecord; user: MediaServerUser } | null>
+  /** Opens a session for a password and records that the password was used. */
+  createSession(input: {
+    id: string
+    appPasswordId: string
+    tokenHash: string
+    client: AppPasswordClient
+    now: number
+  }): Promise<void>
+  /** The owner of a session that is open, whose password is live and whose owner is not disabled. */
+  findSessionUser(tokenHash: string): Promise<MediaServerUser | null>
+  revokeSession(tokenHash: string, now: number): Promise<void>
+  getUser(userId: string): Promise<MediaServerUser | null>
+  listUsers(): Promise<MediaServerUser[]>
+}
+
+/** A file to add to the Jellyfin libraries. */
+export interface MediaServerFile {
+  storageId: string
+  /** The file's key in its storage (see StoredFile.key), which playback links it by. */
+  key: string
+  /**
+   * The path the library records: the index's objectKey for an archived file, the key for a
+   * scanned one. A scan identifies the file by its folder and file names.
+   */
+  path: string
+  name: string
+  sizeBytes: number
+}
+
+export type MediaServerTitle =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
+
+/** The built-in Jellyfin server's libraries. */
+export interface MediaServerCatalog {
+  /** Adds a file whose title is known, with its metadata from TMDB. */
+  addKnownFile(source: ActiveMediaSource, title: MediaServerTitle, file: MediaServerFile): Promise<void>
+  /** Identifies a file by its path, searching TMDB, and adds it. */
+  addScannedFile(
+    source: ActiveMediaSource,
+    collectionType: StorageScanCollectionType,
+    file: MediaServerFile,
+  ): Promise<'added' | 'updated' | 'ignored'>
+  /** Indexed archived files the libraries do not hold yet, oldest first. */
+  listUncataloguedFiles(limit: number): Promise<MediaFileRecord[]>
+}
+
+export interface StorageScanRecord {
+  id: string
+  storageId: string
+  requestedByUserId: string | null
+  path: string
+  collectionType: StorageScanCollectionType
+  status: StorageScanStatus
+  cursor: string | null
+  addedCount: number
+  updatedCount: number
+  failedCount: number
+  lastError: string | null
+  finishedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type StorageScanPatch = Pick<
+  StorageScanRecord,
+  'status' | 'cursor' | 'addedCount' | 'updatedCount' | 'failedCount' | 'lastError' | 'finishedAt' | 'updatedAt'
+>
+
+export interface StorageScansRepo {
+  create(record: StorageScanRecord): Promise<void>
+  get(id: string): Promise<StorageScanRecord | null>
+  list(input: { page: number; pageSize: number }): Promise<{ items: StorageScanRecord[]; total: number }>
+  /** Writes the patch when the scan is unchanged since `expectedUpdatedAt`; null when it changed. */
+  update(id: string, expectedUpdatedAt: number, patch: StorageScanPatch): Promise<StorageScanRecord | null>
+  /** Queued or running scans last changed before `before`, oldest first. */
+  listStalled(before: number, limit: number): Promise<StorageScanRecord[]>
+}
+
+export interface StorageScanQueue {
+  enqueue(input: { scanId: string }): Promise<void>
 }

@@ -1,6 +1,7 @@
 import type { DownloaderKind, IndexerKind, StorageKind } from '@shared/types'
 import type { DpopTokenValidator, IdentityRepo, OidcClient } from './identity'
 import type {
+  AppPasswordsRepo,
   BookProvider,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
@@ -22,6 +23,7 @@ import type {
   LibraryRepo,
   MediaFilesRepo,
   MediaProvider,
+  MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
   MusicCollectionsRepo,
@@ -30,6 +32,8 @@ import type {
   MusicProvider,
   RequestsRepo,
   StorageGateway,
+  StorageScanQueue,
+  StorageScansRepo,
   StoragesRepo,
   StreamBuffer,
   TorrentSnapshotsRepo,
@@ -59,6 +63,10 @@ export interface Deps {
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo
   mediaFilesRepo: MediaFilesRepo
+  mediaServerCatalog: MediaServerCatalog
+  appPasswordsRepo: AppPasswordsRepo
+  storageScansRepo: StorageScansRepo
+  storageScanQueue: StorageScanQueue
   storageGateways?: Record<StorageKind, StorageGateway>
   downloaderHub?: DownloaderHubGateway
   streamBuffer: StreamBuffer

@@ -1,6 +1,6 @@
-import type { ConnectorSummary } from '@shared/types'
+import type { ConnectorSummary, CreatedAppPassword } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, Plug, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import { Copy, KeyRound, LoaderCircle, Plug, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,13 +20,23 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/auth'
 import { musicConnectorUiModules } from '@/features/music-connectors/registry'
-import { deleteConnector, listConnectors, saveDoubanConnector, syncConnector, updateConnector } from '@/lib/api'
+import {
+  createAppPassword,
+  deleteAppPassword,
+  deleteConnector,
+  listAppPasswords,
+  listConnectors,
+  saveDoubanConnector,
+  syncConnector,
+  updateConnector,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export function SettingsPage() {
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
       <ProfileSettings />
+      <JellyfinSettings />
       <ConnectorSettings />
     </main>
   )
@@ -48,6 +58,131 @@ function ProfileSettings() {
           <div className="mt-1 text-muted-foreground text-sm">{user.email ?? user.subject}</div>
           <div className="mt-1 text-muted-foreground text-xs">{user.issuer}</div>
         </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function JellyfinSettings() {
+  const { user } = useAuth()
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [name, setName] = useState('')
+  const [created, setCreated] = useState<CreatedAppPassword | null>(null)
+  const serverAddress = `${window.location.origin}/jellyfin`
+  const appPasswords = useQuery({ queryKey: queryKeys.appPasswords, queryFn: listAppPasswords })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.appPasswords })
+
+  const create = useMutation({
+    mutationFn: () => createAppPassword(name.trim()),
+    onSuccess: async (result) => {
+      setCreated(result)
+      setName('')
+      await refresh()
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('appPasswordCreateFailed')),
+  })
+
+  const revoke = useMutation({
+    mutationFn: deleteAppPassword,
+    onSuccess: async () => {
+      await refresh()
+      toast.success(t('appPasswordRevoked'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('appPasswordRevokeFailed')),
+  })
+
+  async function copy(value: string) {
+    await navigator.clipboard.writeText(value)
+    toast.success(t('copied'))
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('jellyfin')}</CardTitle>
+        <CardDescription>{t('jellyfinDescription')}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-2">
+          <div className="min-w-0">
+            <div className="text-muted-foreground text-xs">{t('jellyfinServerAddress')}</div>
+            <div className="flex items-center gap-1">
+              <span className="truncate font-mono">{serverAddress}</span>
+              <Button variant="ghost" size="icon-sm" aria-label={t('copy')} onClick={() => void copy(serverAddress)}>
+                <Copy />
+              </Button>
+            </div>
+          </div>
+          <div className="min-w-0">
+            <div className="text-muted-foreground text-xs">{t('jellyfinUsername')}</div>
+            <div className="truncate py-1 font-mono">{user.name}</div>
+          </div>
+        </div>
+        {created ? (
+          <div className="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+            <div className="font-medium">{t('appPasswordCreated', { name: created.name })}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="rounded bg-background px-2 py-1 font-mono text-base">{created.password}</code>
+              <Button variant="outline" size="sm" onClick={() => void copy(created.password)}>
+                <Copy />
+                {t('copy')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setCreated(null)}>
+                {t('done')}
+              </Button>
+            </div>
+            <div className="text-muted-foreground text-xs">{t('appPasswordShownOnce')}</div>
+          </div>
+        ) : null}
+        <form
+          className="flex flex-col gap-2 sm:flex-row"
+          onSubmit={(event) => {
+            event.preventDefault()
+            create.mutate()
+          }}
+        >
+          <Input
+            aria-label={t('appPasswordName')}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t('appPasswordNamePlaceholder')}
+            maxLength={100}
+          />
+          <Button type="submit" disabled={!name.trim() || create.isPending}>
+            {create.isPending ? <LoaderCircle className="animate-spin" /> : <Plus />}
+            {t('generateAppPassword')}
+          </Button>
+        </form>
+        {appPasswords.data?.length ? (
+          <ul className="grid gap-2">
+            {appPasswords.data.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
+                <KeyRound className="size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{item.name}</div>
+                  <div className="text-muted-foreground text-xs">
+                    {t('appPasswordCreatedAt', { date: new Date(item.createdAt).toLocaleString() })} ·{' '}
+                    {item.lastUsedAt
+                      ? t('appPasswordLastUsed', { date: new Date(item.lastUsedAt).toLocaleString() })
+                      : t('appPasswordNeverUsed')}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => revoke.mutate(item.id)}
+                  disabled={revoke.isPending && revoke.variables === item.id}
+                >
+                  <Trash2 />
+                  {t('revoke')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="text-muted-foreground text-sm">{t('noAppPasswords')}</div>
+        )}
       </CardContent>
     </Card>
   )

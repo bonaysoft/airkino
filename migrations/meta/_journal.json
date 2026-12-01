@@ -267,6 +267,13 @@
       "when": 1796102725288,
       "tag": "20261201052525_lethal_vertigo",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796106930500,
+      "tag": "20261201063530_add_jellyfin",
+      "breakpoints": true
     }
   ]
 }

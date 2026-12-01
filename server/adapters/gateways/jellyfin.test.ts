@@ -1,0 +1,102 @@
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { Deps } from '@server/usecases/deps'
+import { hashSecret } from '@server/usecases/identity'
+import type { AppPasswordsRepo, MediaServerUser } from '@server/usecases/ports'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createJellyfinAuth, createJellyfinStorageRegistry } from './jellyfin'
+
+const SECRET = '0123456789abcdef0123456789abcdef'
+const admin: MediaServerUser = { id: 'user-1', name: 'Ada', role: 'admin' }
+const viewer: MediaServerUser = { id: 'user-2', name: 'Bo', role: 'user' }
+
+afterEach(() => vi.unstubAllGlobals())
+
+async function fakeDeps() {
+  const secretHash = await hashSecret('abcd-efgh-ijkl-mnop-qrst')
+  const tokens = new Set<string>()
+  const repo: Partial<AppPasswordsRepo> = {
+    findBySecret: async (hash) =>
+      hash === secretHash
+        ? {
+            password: { id: 'p1', userId: admin.id, name: 'TV', lastUsedAt: null, createdAt: 1, updatedAt: 1 },
+            user: admin,
+          }
+        : null,
+    createSession: vi.fn(async (input) => {
+      tokens.add(input.tokenHash)
+    }),
+    findSessionUser: async (tokenHash) => (tokens.has(tokenHash) ? admin : null),
+    revokeSession: async (tokenHash) => {
+      tokens.delete(tokenHash)
+    },
+    getUser: async (id) => [admin, viewer].find((user) => user.id === id) ?? null,
+    listUsers: async () => [admin, viewer],
+  }
+  const storage = {
+    id: 'storage-1',
+    kind: 's3',
+    endpoint: 'https://s3.example.test',
+    bucket: 'media',
+    region: 'auto',
+    prefix: null,
+    credentialsEncrypted: await encryptConnectorPayload(SECRET, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
+    options: { forcePathStyle: true },
+  }
+  const deps = {
+    appPasswordsRepo: repo,
+    storagesRepo: { getEnabled: async () => storage },
+    storageGateways: {
+      s3: {
+        createDownloadLink: async (_c: unknown, input: { objectKey: string }) => `https://cdn.test/${input.objectKey}`,
+      },
+    },
+  } as unknown as Deps
+  return { deps, repo }
+}
+
+describe('Jellyfin host adapters', () => {
+  it('signs clients in with app passwords and maps people to Jellyfin users', async () => {
+    const { deps, repo } = await fakeDeps()
+    const auth = createJellyfinAuth(deps)
+    const signedIn = await auth.authenticateByName({
+      username: 'ada',
+      password: 'abcd-efgh-ijkl-mnop-qrst',
+      client: { client: 'Infuse', deviceId: 'tv' },
+    })
+    expect(signedIn?.user).toEqual({ id: 'user-1', name: 'Ada', isAdmin: true, allowedLibraryIds: null })
+    expect(repo.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ client: { client: 'Infuse', device: null, deviceId: 'tv', version: null } }),
+    )
+    expect(await auth.authenticateByName({ username: 'ada', password: 'wrong', client: {} })).toBeNull()
+
+    const accessToken = signedIn?.accessToken ?? ''
+    expect((await auth.authenticateToken(accessToken, {}))?.id).toBe('user-1')
+    await auth.logout?.(accessToken)
+    expect(await auth.authenticateToken(accessToken, {})).toBeNull()
+
+    expect(await auth.getUser('user-2')).toEqual({ id: 'user-2', name: 'Bo', isAdmin: false, allowedLibraryIds: null })
+    expect(await auth.getUser('missing')).toBeNull()
+    expect((await auth.listUsers()).map((user) => user.name)).toEqual(['Ada', 'Bo'])
+  })
+
+  it('redirects playback to the storage link and reads small files through it', async () => {
+    const { deps } = await fakeDeps()
+    const provider = createJellyfinStorageRegistry(deps, SECRET).get('storage-1')
+    expect(provider?.storageId).toBe('storage-1')
+    expect(await provider?.getPlayTarget('Movies/A.mkv')).toEqual({
+      mode: 'redirect',
+      url: 'https://cdn.test/Movies/A.mkv',
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) =>
+        input.endsWith('A.srt')
+          ? new Response('1\n00:00:01,000 --> 00:00:02,000\nhi')
+          : new Response(null, { status: 404 }),
+      ),
+    )
+    expect(await provider?.readSmallFile('Movies/A.srt')).toContain('hi')
+    await expect(provider?.readSmallFile('Movies/B.srt')).rejects.toThrow('failed with HTTP 404')
+  })
+})

@@ -1,6 +1,7 @@
 import { type ArchivedFile, placeArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Deps } from './deps'
+import { catalogIndexedFile } from './media-server'
 import { getActiveTmdbSource } from './media-sources'
 import type { MediaFileRecord } from './ports'
 
@@ -45,12 +46,14 @@ export async function indexArchivedFile(
 }
 
 /**
- * Indexes a file as its upload completes. A failure (such as TMDB being unreachable) does
- * not fail the upload: the file stays unindexed and the scheduled backfill indexes it later.
+ * Indexes a file as its upload completes, then adds it to the Jellyfin libraries. A failure
+ * (such as TMDB being unreachable) does not fail the upload: the scheduled backfills index and
+ * add the file later.
  */
-export async function indexCompletedUpload(deps: Deps, file: ArchivedFile): Promise<void> {
+export async function indexCompletedUpload(deps: Deps, credentialsSecret: string, file: ArchivedFile): Promise<void> {
+  let record: MediaFileRecord | null
   try {
-    await indexArchivedFile(deps, file)
+    record = await indexArchivedFile(deps, file)
   } catch (error) {
     console.warn(
       JSON.stringify({
@@ -59,7 +62,9 @@ export async function indexCompletedUpload(deps: Deps, file: ArchivedFile): Prom
         errorClass: error instanceof Error ? error.name : 'UnknownError',
       }),
     )
+    return
   }
+  if (record) await catalogIndexedFile(deps, credentialsSecret, record)
 }
 
 /**

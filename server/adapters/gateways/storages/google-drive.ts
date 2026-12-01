@@ -1,5 +1,6 @@
 import type { StorageConfig, StorageGateway } from '@server/usecases/ports'
 import type { DownloadUploadPartGrant } from '@shared/types'
+import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_API_ENDPOINT = 'https://www.googleapis.com'
 const DEFAULT_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
@@ -124,7 +125,97 @@ export function createGoogleDriveStorageGateway(
         )
       }
     },
+
+    async listFiles(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
+      const root = input.cursor
+        ? { id: '', path: '' }
+        : await drive.resolveFolder(targetFolderId(config), trimPath(input.path))
+      return walkFolders(root, input.cursor, async (folder, page) => {
+        const result = await drive.list(`'${folder.id}' in parents and trashed = false`, page)
+        return {
+          files: result.files
+            .filter((file) => file.mimeType !== FOLDER_MIME_TYPE)
+            .map((file) => ({
+              key: joinPath(folder.path, file.name),
+              name: file.name,
+              sizeBytes: Number(file.size ?? 0),
+            })),
+          folders: result.files
+            .filter((file) => file.mimeType === FOLDER_MIME_TYPE)
+            .map((file) => ({ id: file.id, path: joinPath(folder.path, file.name) })),
+          next: result.nextPageToken,
+        }
+      })
+    },
+
+    // A resumable upload is written as its file name in the target folder (see createMultipartUpload).
+    // Google Drive has no signed download links, so this storage has no createDownloadLink.
+    async locateUpload(config, objectKey) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
+      const name = baseName(objectKey)
+      const result = await drive.list(
+        `name = '${escapeQueryValue(name)}' and '${targetFolderId(config)}' in parents and trashed = false`,
+        null,
+      )
+      return result.files.length > 0 ? name : null
+    },
   }
+}
+
+interface DriveFile {
+  id: string
+  name: string
+  mimeType: string
+  size?: string
+}
+
+class DriveFiles {
+  constructor(
+    private readonly fetchImpl: typeof fetch,
+    private readonly base: string,
+    private readonly accessToken: string,
+  ) {}
+
+  async list(query: string, pageToken: string | null) {
+    const params = new URLSearchParams({
+      q: query,
+      fields: 'nextPageToken,files(id,name,mimeType,size)',
+      pageSize: '200',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    })
+    if (pageToken) params.set('pageToken', pageToken)
+    const response = await this.fetchImpl(`${this.base}/drive/v3/files?${params}`, {
+      headers: { Authorization: `Bearer ${this.accessToken}` },
+    })
+    if (!response.ok) {
+      throw new GoogleDriveStorageError(`Google Drive list files failed with HTTP ${response.status}.`, response.status)
+    }
+    const payload = (await response.json()) as { files?: DriveFile[]; nextPageToken?: string }
+    return { files: payload.files ?? [], nextPageToken: payload.nextPageToken ?? null }
+  }
+
+  /** Follows a path of folder names down from a folder. */
+  async resolveFolder(rootId: string, path: string): Promise<{ id: string; path: string }> {
+    let id = rootId
+    for (const name of path ? path.split('/') : []) {
+      const result = await this.list(
+        `name = '${escapeQueryValue(name)}' and '${id}' in parents and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
+        null,
+      )
+      const folder = result.files[0]
+      if (!folder) throw new GoogleDriveStorageError(`Google Drive folder not found: ${path}`, 404)
+      id = folder.id
+    }
+    return { id, path }
+  }
+}
+
+function escapeQueryValue(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")
 }
 
 export const googleDriveStorageGateway: StorageGateway = createGoogleDriveStorageGateway()

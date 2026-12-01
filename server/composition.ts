@@ -1,7 +1,9 @@
+import { type JellyfinDeps, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
+import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
@@ -10,6 +12,7 @@ import { createMusicConnectorRegistry } from './adapters/music-connectors/regist
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
+import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
 import { createConnectorsRepo } from './adapters/repos/connectors'
@@ -25,19 +28,25 @@ import {
   createMediaSubscriptionsRepo,
 } from './adapters/repos/media-downloads'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
+import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createRequestsRepo } from './adapters/repos/requests'
+import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
-import { readConfig } from './config'
+import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
+import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env } from './env'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
+import { getActiveTmdbSource } from './usecases/media-sources'
+import { ResourceUnavailableError } from './usecases/resource-errors'
+import type { StorageScanMessage } from './usecases/storage-scans'
 
 export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
@@ -94,6 +103,15 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),
+    mediaServerCatalog: createMediaServerCatalog(db),
+    appPasswordsRepo: createAppPasswordsRepo(db),
+    storageScansRepo: createStorageScansRepo(db),
+    storageScanQueue: {
+      async enqueue(input) {
+        const message: StorageScanMessage = { type: 'storage_scan', ...input, ...traceCarrier(trace) }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
+      },
+    },
     storageGateways,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
@@ -109,4 +127,44 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     libraryImporters: { douban: doubanLibraryImporter },
     musicConnectors: createMusicConnectorRegistry(),
   }
+}
+
+/** The secret storage credentials are encrypted with. */
+export function storageCredentialsSecret(env: Env): string {
+  const secret = env.CONNECTOR_CREDENTIALS_SECRET?.trim() ?? ''
+  validateConnectorCredentialsSecret(secret)
+  return secret
+}
+
+/** What the built-in Jellyfin server needs for one request. */
+export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
+  const deps = createDeps(env)
+  const cache = new MemoryCache()
+  return {
+    db: createDb(env),
+    auth: createJellyfinAuth(deps),
+    storage: createJellyfinStorageRegistry(deps, storageCredentialsSecret(env)),
+    cache,
+    tmdb: await jellyfinTmdbClient(deps, cache),
+    server: { id: await jellyfinServerId(env), name: 'Airkino', language: 'zh-CN' },
+  }
+}
+
+// TMDB is optional to the Jellyfin server: without a source it serves the libraries and only
+// skips person details and TMDB-based plugins.
+async function jellyfinTmdbClient(deps: ReturnType<typeof createDeps>, cache: MemoryCache): Promise<TmdbClient> {
+  try {
+    const source = await getActiveTmdbSource(deps)
+    return new TmdbClient({ apiKey: source.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+  } catch (error) {
+    if (error instanceof ResourceUnavailableError) return new TmdbClient({ cache })
+    throw error
+  }
+}
+
+/** A stable Jellyfin server id for this instance, derived from its origin. */
+async function jellyfinServerId(env: Env): Promise<string> {
+  const { appOrigin } = readResourceConfig(env)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(appOrigin)))
+  return [...digest.slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }

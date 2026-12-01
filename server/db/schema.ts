@@ -6,6 +6,8 @@ import {
   MEDIA_FILE_MEDIA_TYPES,
   REQUEST_STATUSES,
   STORAGE_KINDS,
+  STORAGE_SCAN_COLLECTION_TYPES,
+  STORAGE_SCAN_STATUSES,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
@@ -718,6 +720,115 @@ export const mediaFiles = sqliteTable(
     index('media_files_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
   ],
 )
+
+/** Passwords a person creates to sign in to the built-in Jellyfin server from a Jellyfin client. */
+export const appPasswords = sqliteTable(
+  'app_passwords',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    // SHA-256 of the high-entropy secret, which is shown once and never stored.
+    secretHash: text('secret_hash').notNull(),
+    lastUsedAt: integer('last_used_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves the sign-in lookup by secret; a revoked (deleted) password no longer matches.
+    uniqueIndex('app_passwords_secret_live_idx').on(table.secretHash).where(sql`${table.deletedAt} IS NULL`),
+    // Serves appPasswordsRepo.listForUser, newest first.
+    index('app_passwords_user_created_live_idx')
+      .on(table.userId, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
+
+/** Jellyfin client sessions opened with an app password; they end when the password is revoked. */
+export const appPasswordSessions = sqliteTable(
+  'app_password_sessions',
+  {
+    id: text('id').primaryKey(),
+    appPasswordId: text('app_password_id')
+      .notNull()
+      .references(() => appPasswords.id, { onDelete: 'cascade' }),
+    // SHA-256 of the access token the client sends on every request.
+    tokenHash: text('token_hash').notNull(),
+    // Display-only client details ({ client, device, deviceId, version }).
+    clientJson: text('client_json').notNull(),
+    // Set when the client signs out.
+    revokedAt: integer('revoked_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves the per-request token lookup.
+    uniqueIndex('app_password_sessions_token_live_idx').on(table.tokenHash).where(sql`${table.deletedAt} IS NULL`),
+    // Serves the app_password_id foreign key when a password is deleted for good.
+    index('app_password_sessions_password_idx').on(table.appPasswordId),
+  ],
+)
+
+/** Scans of a storage folder that add the videos found there to the Jellyfin libraries. */
+export const storageScans = sqliteTable(
+  'storage_scans',
+  {
+    id: text('id').primaryKey(),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'restrict' }),
+    requestedByUserId: text('requested_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    path: text('path').notNull(),
+    collectionType: text('collection_type', { enum: STORAGE_SCAN_COLLECTION_TYPES }).notNull(),
+    status: text('status', { enum: STORAGE_SCAN_STATUSES }).notNull(),
+    // Where the next page of the listing starts; null before the first page and after the last.
+    cursor: text('cursor'),
+    addedCount: integer('added_count').notNull().default(0),
+    updatedCount: integer('updated_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    lastError: text('last_error'),
+    finishedAt: integer('finished_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('storage_scans_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
+    check('storage_scans_status_check', sql`${table.status} IN ('queued', 'running', 'completed', 'failed')`),
+    // Serves storageScansRepo.list, newest first.
+    index('storage_scans_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+    // Serves storageScansRepo.listStalled.
+    index('storage_scans_unfinished_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.status} IN ('queued', 'running') AND ${table.deletedAt} IS NULL`),
+    // Serves the storage_id foreign key.
+    index('storage_scans_storage_idx').on(table.storageId),
+    // Serves the requested_by_user_id foreign key.
+    index('storage_scans_requester_idx').on(table.requestedByUserId),
+  ],
+)
+
+// The built-in Jellyfin server's own tables (jf_ prefix), owned by @bonaysoft/airfin-core and kept
+// in its schema. They are re-exported here so drizzle-kit generates their migrations.
+export {
+  customListItems as jfCustomListItems,
+  customLists as jfCustomLists,
+  libraries as jfLibraries,
+  liveTvChannels as jfLiveTvChannels,
+  liveTvPrograms as jfLiveTvPrograms,
+  liveTvSources as jfLiveTvSources,
+  mediaFiles as jfMediaFiles,
+  mediaItems as jfMediaItems,
+  mediaSubtitles as jfMediaSubtitles,
+  playbackHistory as jfPlaybackHistory,
+  plugins as jfPlugins,
+  userPlayback as jfUserPlayback,
+  userPreferences as jfUserPreferences,
+} from '@bonaysoft/airfin-core/schema'
 
 export type User = typeof user.$inferSelect
 export type RequestRow = typeof requests.$inferSelect
