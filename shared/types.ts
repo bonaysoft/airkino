@@ -776,20 +776,30 @@ export interface IndexerInput {
   enabled: boolean
 }
 
-export type MediaSourceKind = 'tmdb'
+/** The metadata providers an admin configures as a media source. */
+export const MEDIA_SOURCE_KINDS = ['tmdb', 'musicbrainz'] as const
+export type MediaSourceKind = (typeof MEDIA_SOURCE_KINDS)[number]
+
+/** The language metadata is read in when neither the request nor the source names one. */
+export const DEFAULT_METADATA_LANGUAGE = 'en-US'
 
 export const MEDIA_SOURCE_MODES = ['managed', 'custom'] as const
 export type MediaSourceMode = (typeof MEDIA_SOURCE_MODES)[number]
 
-export interface TmdbRuntimeConfig {
+export interface TmdbRuntimeConfig extends MetadataSourceRuntimeConfig {
+  language: string
+}
+
+export interface MetadataSourceRuntimeConfig {
   mode: MediaSourceMode
+  /** The Airkino cloud mirrors this provider, so the official mode can be chosen. */
   managedAvailable: boolean
   configured: boolean
-  language: string
 }
 
 export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
+  musicbrainz: MetadataSourceRuntimeConfig
 }
 
 export interface MediaSourceSummary {

@@ -24,9 +24,16 @@ export interface ResourceConfig {
   resourceUrl: string
 }
 
+export interface MetadataCloudConfig {
+  /** AIRKINO_CLOUD_METADATA_URL: the cloud origin; each provider is mirrored under /v1/{provider}. */
+  origin?: string
+  /** A deprecated TMDB-only mirror base URL, read only while AIRKINO_CLOUD_METADATA_URL is unset. */
+  legacyTmdbBaseUrl?: string
+}
+
 export interface AppConfig extends ResourceConfig {
   downloadResourceRefSecret?: string
-  tmdbManagedBaseUrl?: string
+  metadataCloud?: MetadataCloudConfig
   oidc: {
     issuer: string
     clientId: string
@@ -78,14 +85,12 @@ export function readConfig(env: Env): AppConfig {
       }),
   )
   const legacyBindings = parseLegacyBindings(env.OIDC_LEGACY_BINDINGS_JSON, issuer)
-  const tmdbManagedBaseUrl = parseOptionalBaseUrl(
-    ...readRenamedVar(env, 'AIRKINO_CLOUD_TMDB_BASE_URL', 'ZME_CLOUD_TMDB_BASE_URL'),
-  )
+  const metadataCloud = readMetadataCloudConfig(env)
   return {
     appOrigin,
     resourceUrl,
     downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
-    tmdbManagedBaseUrl,
+    metadataCloud,
     oidc: {
       issuer,
       clientId,
@@ -103,24 +108,32 @@ export function principalKey(issuer: string, subject: string): string {
   return `${issuer}|${subject}`
 }
 
-// Variables renamed from the former ZME_* prefix. The old name is still read, with a
+export function readMetadataCloudConfig(
+  env: Pick<Env, 'AIRKINO_CLOUD_METADATA_URL' | 'AIRKINO_CLOUD_TMDB_BASE_URL' | 'ZME_CLOUD_TMDB_BASE_URL'>,
+): MetadataCloudConfig {
+  const value = env.AIRKINO_CLOUD_METADATA_URL?.trim()
+  if (value) return { origin: parseOrigin(value, 'AIRKINO_CLOUD_METADATA_URL') }
+  for (const legacyName of DEPRECATED_TMDB_BASE_URL_VARS) {
+    const legacyValue = env[legacyName]?.trim()
+    if (!legacyValue) continue
+    warnDeprecatedOnce(
+      legacyName,
+      `${legacyName} is deprecated and will stop being read in the next release; set AIRKINO_CLOUD_METADATA_URL to the cloud origin instead.`,
+    )
+    return { legacyTmdbBaseUrl: parseOptionalBaseUrl(legacyValue, legacyName) }
+  }
+  return {}
+}
+
+// TMDB-only mirror variables replaced by AIRKINO_CLOUD_METADATA_URL. They are still read, with a
 // deprecation warning once per isolate, for one release; remove the fallback after that.
+const DEPRECATED_TMDB_BASE_URL_VARS = ['AIRKINO_CLOUD_TMDB_BASE_URL', 'ZME_CLOUD_TMDB_BASE_URL'] as const
 const warnedLegacyVars = new Set<string>()
 
-function readRenamedVar(
-  env: Env,
-  name: 'AIRKINO_CLOUD_TMDB_BASE_URL',
-  legacyName: 'ZME_CLOUD_TMDB_BASE_URL',
-): [value: string | undefined, name: string] {
-  const value = env[name]?.trim()
-  if (value) return [value, name]
-  const legacyValue = env[legacyName]?.trim()
-  if (!legacyValue) return [undefined, name]
-  if (!warnedLegacyVars.has(legacyName)) {
-    warnedLegacyVars.add(legacyName)
-    console.warn(`${legacyName} is deprecated and will stop being read in the next release; rename it to ${name}.`)
-  }
-  return [legacyValue, legacyName]
+function warnDeprecatedOnce(name: string, message: string) {
+  if (warnedLegacyVars.has(name)) return
+  warnedLegacyVars.add(name)
+  console.warn(message)
 }
 
 function required(value: string | undefined, name: string): string {

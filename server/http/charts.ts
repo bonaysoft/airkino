@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { chartDefinitions } from '@server/usecases/charts'
-import { getActiveTmdbSource } from '@server/usecases/media-sources'
+import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
 import type { BookSearchItem, MediaSearchItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -40,7 +40,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     try {
       const deps = c.get('deps')
       if (chart.source === 'tmdb') {
-        const source = await getActiveTmdbSource(deps, input.language)
+        const source = await resolveSourceTarget(deps, 'tmdb', input.language)
         const chartPage = await deps.mediaProvider.chartPage(source, {
           chart: chart.id === 'screen-trending' ? 'trending' : 'popular',
           kind: chart.id === 'movies-popular' ? 'movie' : chart.id === 'series-popular' ? 'tv' : undefined,
@@ -58,7 +58,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
           pageSize: input.pageSize,
         })
       } else {
-        result = await deps.musicProvider.discover({
+        result = await deps.musicProvider.discover(await resolveMusicTargets(deps), {
           mode: 'popular',
           range: period === 'all' ? 'all_time' : (period as 'week' | 'month' | 'year'),
           chartType: chart.id === 'recordings-popular' ? 'tracks' : 'albums',

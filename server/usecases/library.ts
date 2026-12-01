@@ -9,8 +9,8 @@ import type {
   LibraryStateItem,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { getActiveTmdbSource } from './media-sources'
-import type { ActiveMediaSource, LibraryRecord } from './ports'
+import { resolveSourceTarget } from './media-sources'
+import type { LibraryRecord, SourceTarget } from './ports'
 
 export async function listLibrary(
   deps: Deps,
@@ -29,7 +29,7 @@ export async function listLibrary(
 
   const page = Math.max(1, input.page)
   const pageSize = Math.min(60, Math.max(1, input.pageSize))
-  const source = await getActiveTmdbSource(deps, input.language)
+  const source = await resolveSourceTarget(deps, 'tmdb', input.language)
 
   const { rows, total } = await deps.libraryRepo.listPage(
     userId,
@@ -147,11 +147,7 @@ export async function setWatchedState(
   return record
 }
 
-async function toLibraryMediaItem(
-  deps: Deps,
-  row: LibraryRecord,
-  source: ActiveMediaSource,
-): Promise<LibraryMediaItem> {
+async function toLibraryMediaItem(deps: Deps, row: LibraryRecord, source: SourceTarget): Promise<LibraryMediaItem> {
   if (row.kind !== 'movie' && row.kind !== 'tv') throw new Error(`Unsupported TMDB library kind: ${row.kind}`)
   if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
 

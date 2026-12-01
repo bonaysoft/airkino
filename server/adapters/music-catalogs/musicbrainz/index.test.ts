@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { discoverMusicAlbums, getMusicAlbumDetails, searchMusicAlbums } from '.'
 
+const directMusic = {
+  musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
+  coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+}
 const releaseGroupMbid = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
 const releaseMbid = '59211ea4-fb59-49dd-a69e-83d1666a1aa5'
 const recordingMbid = '8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042'
@@ -33,7 +37,7 @@ describe('music provider', () => {
     )
     vi.stubGlobal('fetch', fetch)
 
-    const page = await searchMusicAlbums({ artist: 'John Coltrane', title: 'Blue Train' })
+    const page = await searchMusicAlbums(directMusic, { artist: 'John Coltrane', title: 'Blue Train' })
 
     expect(page.results).toEqual([
       {
@@ -86,7 +90,7 @@ describe('music provider', () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse({ 'release-groups': [] }))
     vi.stubGlobal('fetch', fetch)
 
-    await searchMusicAlbums({ q: 'Blue Train Miles Davis' })
+    await searchMusicAlbums(directMusic, { q: 'Blue Train Miles Davis' })
 
     expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe('primarytype:album AND Blue Train Miles Davis')
   })
@@ -95,7 +99,7 @@ describe('music provider', () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse({ 'release-groups': [] }))
     vi.stubGlobal('fetch', fetch)
 
-    await searchMusicAlbums({ tag: 'jazz', releaseType: 'album', year: '2024' })
+    await searchMusicAlbums(directMusic, { tag: 'jazz', releaseType: 'album', year: '2024' })
 
     expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe(
       'primarytype:album AND tag:jazz AND firstreleasedate:2024',
@@ -147,7 +151,7 @@ describe('music provider', () => {
       }),
     )
 
-    const page = await discoverMusicAlbums({
+    const page = await discoverMusicAlbums(directMusic, {
       mode: 'genre',
       genre: 'jazz',
       range: 'week',
@@ -180,7 +184,7 @@ describe('music provider', () => {
       ),
     )
 
-    const page = await discoverMusicAlbums({
+    const page = await discoverMusicAlbums(directMusic, {
       mode: 'popular',
       range: 'all_time',
       chartType: 'albums',
@@ -222,7 +226,7 @@ describe('music provider', () => {
       ),
     )
 
-    const page = await discoverMusicAlbums({
+    const page = await discoverMusicAlbums(directMusic, {
       mode: 'popular',
       range: 'week',
       chartType: 'tracks',
@@ -246,7 +250,7 @@ describe('music provider', () => {
   it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch())
 
-    const item = await getMusicAlbumDetails(`musicbrainz:release:${releaseMbid}`)
+    const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
 
     expect(item.detailMediaKey).toBe(`musicbrainz:release:${releaseMbid}`)
     expect(item.releaseMbid).toBe(releaseMbid)
@@ -306,7 +310,7 @@ describe('music provider', () => {
   it('loads release group details through a deterministic preferred release', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch())
 
-    const item = await getMusicAlbumDetails(`musicbrainz:release-group:${releaseGroupMbid}`)
+    const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release-group:${releaseGroupMbid}`)
 
     expect(item.detailMediaKey).toBe(`musicbrainz:release-group:${releaseGroupMbid}`)
     expect(item.releaseMbid).toBe(releaseMbid)
@@ -316,7 +320,7 @@ describe('music provider', () => {
   it('normalizes missing cover art to null fields', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch({ missingCoverArt: true }))
 
-    const item = await getMusicAlbumDetails(`musicbrainz:release:${releaseMbid}`)
+    const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
 
     expect(item.coverArt).toEqual({
       frontUrl: null,
@@ -329,23 +333,45 @@ describe('music provider', () => {
   it('fails fast when Cover Art Archive returns a non-404 error', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch({ coverArtStatus: 500 }))
 
-    await expect(getMusicAlbumDetails(`musicbrainz:release:${releaseMbid}`)).rejects.toMatchObject({
+    await expect(getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)).rejects.toMatchObject({
       message: 'Cover Art Archive request failed: 500',
       status: 502,
       code: 'COVER_ART_ARCHIVE_REQUEST_FAILED',
     })
   })
 
-  it('fails fast for unsupported music media keys', async () => {
-    await expect(getMusicAlbumDetails('musicbrainz:recording:8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042')).rejects.toThrow(
-      'Unsupported music media key.',
+  it('reads MusicBrainz and Cover Art Archive through the targets it is given, such as the cloud mirror', async () => {
+    const fetch = vi.fn(async (input: URL | string) => {
+      const url = new URL(input.toString())
+      if (url.pathname.startsWith('/v1/coverartarchive/')) return jsonResponse({}, 404)
+      return jsonResponse({ 'release-groups': [{ id: releaseGroupMbid, title: 'Kind of Blue', releases: [] }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    await searchMusicAlbums(
+      {
+        musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+        coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+      },
+      { title: 'Kind of Blue' },
     )
+
+    const urls = fetch.mock.calls.map(([input]) => new URL(input.toString()))
+    expect(urls.map((url) => url.origin)).toEqual(urls.map(() => 'https://metadata.airkino.test'))
+    expect(urls[0].pathname).toBe('/v1/musicbrainz/release-group')
+    expect(urls.slice(1).map((url) => url.pathname)).toContain(`/v1/coverartarchive/release-group/${releaseGroupMbid}`)
+  })
+
+  it('fails fast for unsupported music media keys', async () => {
+    await expect(
+      getMusicAlbumDetails(directMusic, 'musicbrainz:recording:8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042'),
+    ).rejects.toThrow('Unsupported music media key.')
   })
 
   it('returns clear provider errors for MusicBrainz failures', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'nope' }, 502)))
 
-    await expect(searchMusicAlbums({ title: 'Blue Train' })).rejects.toMatchObject({
+    await expect(searchMusicAlbums(directMusic, { title: 'Blue Train' })).rejects.toMatchObject({
       message: 'MusicBrainz request failed: 502',
       status: 502,
       code: 'MUSICBRAINZ_REQUEST_FAILED',

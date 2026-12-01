@@ -1,7 +1,7 @@
 import { buildCalendarEntries, type ScheduledTitle } from '@server/domain/calendar'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
 import type { Deps } from './deps'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 
 /** The release and air dates of the user's own film and series library in the range. */
 export async function listCalendarEntries(
@@ -14,7 +14,7 @@ export async function listCalendarEntries(
   )
   if (rows.length === 0) return []
 
-  const source = await getActiveTmdbSource(deps, input.language)
+  const source = await resolveSourceTarget(deps, 'tmdb', input.language)
   const range = { from: input.from, to: input.to }
   for (const row of rows) {
     if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)

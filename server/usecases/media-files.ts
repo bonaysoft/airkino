@@ -2,7 +2,7 @@ import { type ArchivedFile, placeArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
-import { getActiveTmdbSource } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 import type { MediaFileRecord } from './ports'
 
 /** How many unindexed uploads one backfill run reads, and how many of them it indexes. */
@@ -21,7 +21,7 @@ export async function indexArchivedFile(
 ): Promise<MediaFileRecord | null> {
   const placement = placeArchivedFile(file)
   if (!placement) return null
-  const source = await getActiveTmdbSource(deps)
+  const source = await resolveSourceTarget(deps, 'tmdb')
   const imdbId = await deps.mediaProvider.imdbId(
     source,
     placement.mediaType === 'movie' ? 'movie' : 'tv',

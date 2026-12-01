@@ -69,7 +69,7 @@ function fixture(
     stremioTokensRepo: tokensRepo(),
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://tmdb.airkino.test',
+    metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       findByImdbId: vi.fn(async () =>
         input.found === undefined

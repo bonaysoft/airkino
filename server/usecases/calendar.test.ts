@@ -93,7 +93,7 @@ function depsWith(rows: LibraryRecord[], schedules: Record<string, MediaSchedule
       },
     },
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://cloud.airkino.test/tmdb/3',
+    metadataCloud: { baseUrl: () => 'https://cloud.airkino.test/tmdb/3', providers: async () => ['tmdb'] },
     mediaProvider: {
       schedule: async (source: { language: string }, kind: MediaKind, id: number, range: CalendarRange) => {
         calls.push({ language: source.language, kind, id, range })

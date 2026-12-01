@@ -148,7 +148,7 @@ function createDeps() {
     bookProvider,
     musicProvider,
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://tmdb.managed.test',
+    metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },
   } as unknown as Deps
   return { deps, requestsRepo, mediaProvider, bookProvider, musicProvider }
 }

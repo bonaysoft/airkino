@@ -6,6 +6,8 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 [vars]
 PUBLIC_APP_ORIGIN = "https://airkino.tftt.cc"
 MUSIC_AUTO_TAGGING_ENABLED = "true"
+# The Airkino cloud metadata mirror (origin only); providers it lists can run in the official mode.
+AIRKINO_CLOUD_METADATA_URL = "https://airkino-metadata.saltbo.workers.dev"
 
 [assets]
 binding = "ASSETS"

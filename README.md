@@ -38,7 +38,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 
 - **Node.js ≥ 24** and **pnpm 10**
 - An external **OIDC provider** (Authorization Code + PKCE S256)
-- A **TMDB API key** for `custom` mode (or a managed proxy URL via `AIRKINO_CLOUD_TMDB_BASE_URL`)
+- A **TMDB API key** for the custom mode, unless the Airkino cloud at `AIRKINO_CLOUD_METADATA_URL` serves TMDB
 - **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airkino downloader
 
 ### 1. Run Airkino locally
@@ -73,7 +73,7 @@ Airkino serves its public Scalar API reference at [http://localhost:7171/api/doc
 
 Sign in through your external OIDC provider (initial administrator access is granted solely by `OIDC_ADMIN_SUBJECTS`). Then open the Admin pages:
 
-1. **Media sources**: keep `managed` mode when `AIRKINO_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
+1. **Media sources**: for TMDB and MusicBrainz, keep the official mode for providers the Airkino cloud at `AIRKINO_CLOUD_METADATA_URL` lists, or choose your own configuration (your TMDB API key; MusicBrainz needs none). See [ADR 0006](docs/adr/0006-metadata-sources-through-the-airkino-cloud.md).
 2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
 4. **Downloaders**: add an **Airkino Agent**; saving it issues its token. Start the container on your NAS or server (no inbound ports required):

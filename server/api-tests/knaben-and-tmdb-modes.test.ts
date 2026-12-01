@@ -8,13 +8,14 @@ const KNABEN_OPT_IN_MIGRATION = '20261201051910_keep_builtin_knaben_on_existing_
 
 afterEach(() => vi.unstubAllGlobals())
 
-function request(path: string, init?: RequestInit & { cookie?: string }) {
+function request(path: string, init?: RequestInit & { cookie?: string; env?: Record<string, string> }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
     ...env,
     DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
+    ...init?.env,
   })
 }
 
@@ -221,8 +222,9 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         mode: 'managed',
         managedAvailable: false,
         configured: false,
-        language: 'zh-CN',
+        language: 'en-US',
       },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
     // 2. Create a TMDB source in managed mode: health probe reports offline since airkino-cloud is not configured yet.
@@ -246,7 +248,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(managedHealth.status).toBe(200)
     expect(await managedHealth.json()).toMatchObject({
       status: 'offline',
-      message: 'Managed TMDB endpoint is not configured.',
+      message: 'The official TMDB source is not available. Switch it to your own configuration.',
     })
 
     // 3. Switch the TMDB source to custom mode with a user-provided API key.
@@ -271,6 +273,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         configured: true,
         language: 'en-US',
       },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
     // 4. Catalog search in custom mode calls api.themoviedb.org/3 with Bearer token.
@@ -302,5 +305,157 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(await search.json()).toMatchObject({
       items: [expect.objectContaining({ id: 438631, title: 'Dune' })],
     })
+  })
+
+  it('reads TMDB through the cloud mirror when the official mode is chosen, and only offers it for listed providers [spec: admin/metadata-source-modes]', async () => {
+    const cookie = await setupAdmin()
+    const cloudEnv = { AIRKINO_CLOUD_METADATA_URL: 'https://metadata-tmdb.airkino.test' }
+    const upstream: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = new URL(input.toString())
+        upstream.push(url.href)
+        expect(new Headers(init?.headers).get('Authorization')).toBeNull()
+        if (url.pathname === '/v1/providers') {
+          return Response.json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        }
+        if (url.pathname.startsWith('/v1/tmdb/genre/')) return Response.json({ genres: [] })
+        if (url.pathname === '/v1/tmdb/search/movie') {
+          return Response.json({
+            page: 1,
+            total_pages: 1,
+            total_results: 1,
+            results: [{ id: 603, media_type: 'movie', title: 'The Matrix', release_date: '1999-03-30' }],
+          })
+        }
+        if (url.pathname === '/v1/tmdb/movie/603') {
+          return Response.json({
+            id: 603,
+            title: 'The Matrix',
+            original_title: 'The Matrix',
+            release_date: '1999-03-30',
+          })
+        }
+        return new Response('unexpected', { status: 404 })
+      }),
+    )
+
+    // The cloud lists TMDB but not MusicBrainz, so only TMDB offers the official mode.
+    const config = await request('/api/config', { cookie, env: cloudEnv })
+    expect(await config.json()).toEqual({
+      tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
+      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+    })
+
+    const created = await request('/api/media-sources', {
+      method: 'POST',
+      cookie,
+      env: cloudEnv,
+      body: JSON.stringify({ kind: 'tmdb', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+    })
+    expect(created.status).toBe(201)
+
+    const search = await request('/api/catalog/movies?q=Matrix', { cookie, env: cloudEnv })
+    expect(search.status).toBe(200)
+    expect(await search.json()).toMatchObject({ items: [expect.objectContaining({ id: 603, title: 'The Matrix' })] })
+    const detail = await request('/api/catalog/movies/603', { cookie, env: cloudEnv })
+    expect(detail.status).toBe(200)
+    const tmdbReads = upstream.filter((url) => !url.endsWith('/v1/providers'))
+    expect(tmdbReads.length).toBeGreaterThan(0)
+    for (const url of tmdbReads) expect(url).toMatch(/^https:\/\/metadata-tmdb\.airkino\.test\/v1\/tmdb\//)
+    expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
+  })
+
+  it('reads MusicBrainz and covers through the cloud in the official mode and directly in the custom mode [spec: admin/metadata-source-modes]', async () => {
+    const cookie = await setupAdmin()
+    const cloudEnv = { AIRKINO_CLOUD_METADATA_URL: 'https://metadata-music.airkino.test' }
+    const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
+    const upstream: URL[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        upstream.push(url)
+        if (url.pathname === '/v1/providers') {
+          return Response.json({
+            providers: ['tmdb', 'musicbrainz', 'coverartarchive'].map((id) => ({ id, basePath: `/v1/${id}` })),
+          })
+        }
+        if (url.pathname.endsWith('/release-group')) {
+          return Response.json({ 'release-groups': [{ id: releaseGroup, title: 'Kind of Blue', releases: [] }] })
+        }
+        if (url.pathname.includes(`/release-group/${releaseGroup}`)) {
+          return Response.json({
+            images: [{ front: true, image: 'https://coverartarchive.org/x.jpg', thumbnails: {} }],
+          })
+        }
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const config = await request('/api/config', { cookie, env: cloudEnv })
+    expect(await config.json()).toMatchObject({ musicbrainz: { mode: 'managed', managedAvailable: true } })
+
+    const created = await request('/api/media-sources', {
+      method: 'POST',
+      cookie,
+      env: cloudEnv,
+      body: JSON.stringify({ kind: 'musicbrainz', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+    })
+    expect(created.status).toBe(201)
+    const source = (await created.json()) as { id: string; kind: string; mode: string }
+    expect(source).toMatchObject({ kind: 'musicbrainz', mode: 'managed' })
+
+    const official = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
+    expect(official.status).toBe(200)
+    const officialReads = upstream.filter((url) => url.pathname !== '/v1/providers')
+    expect(officialReads.map((url) => url.origin)).toEqual(
+      officialReads.map(() => 'https://metadata-music.airkino.test'),
+    )
+    expect(officialReads.map((url) => url.pathname)).toEqual(
+      expect.arrayContaining(['/v1/musicbrainz/release-group', `/v1/coverartarchive/release-group/${releaseGroup}`]),
+    )
+
+    const switched = await request(`/api/media-sources/${source.id}`, {
+      method: 'PATCH',
+      cookie,
+      env: cloudEnv,
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: JSON.stringify({ mode: 'custom' }),
+    })
+    expect(switched.status).toBe(200)
+    upstream.length = 0
+    const own = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
+    expect(own.status).toBe(200)
+    const hosts = new Set(upstream.map((url) => url.hostname))
+    expect(hosts).toEqual(new Set(['musicbrainz.org', 'coverartarchive.org']))
+  })
+
+  it('keeps a deployment with only the deprecated AIRKINO_CLOUD_TMDB_BASE_URL working [spec: admin/metadata-source-legacy-variable]', async () => {
+    const cookie = await setupAdmin()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const legacyEnv = { AIRKINO_CLOUD_TMDB_BASE_URL: 'https://legacy-cloud.airkino.test/tmdb/3' }
+    const upstream: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        upstream.push(input.toString())
+        if (input.toString().includes('/genre/')) return Response.json({ genres: [] })
+        return Response.json({ page: 1, total_pages: 1, total_results: 1, results: [{ id: 603, title: 'The Matrix' }] })
+      }),
+    )
+
+    const config = await request('/api/config', { cookie, env: legacyEnv })
+    expect(await config.json()).toMatchObject({ tmdb: { mode: 'managed', managedAvailable: true, configured: true } })
+    const search = await request('/api/catalog/movies?q=Matrix', { cookie, env: legacyEnv })
+    expect(search.status).toBe(200)
+    expect(upstream.length).toBeGreaterThan(0)
+    for (const url of upstream) expect(url.startsWith('https://legacy-cloud.airkino.test/tmdb/3/')).toBe(true)
+    // The warning is logged once per isolate; another test in this isolate may have logged it first.
+    if (warn.mock.calls.length > 0) {
+      expect(String(warn.mock.calls[0]?.[0])).toContain('AIRKINO_CLOUD_TMDB_BASE_URL is deprecated')
+    }
+    warn.mockRestore()
   })
 })

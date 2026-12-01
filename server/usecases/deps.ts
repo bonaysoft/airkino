@@ -26,6 +26,7 @@ import type {
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
+  MetadataCloud,
   MusicCollectionsRepo,
   MusicConnectorModule,
   MusicDownloadKeysRepo,
@@ -77,7 +78,8 @@ export interface Deps {
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
   mediaSourcesRepo: MediaSourcesRepo
-  tmdbManagedBaseUrl?: string
+  /** The Airkino cloud metadata mirror; absent when this instance reads every provider directly. */
+  metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>
   mediaProvider: MediaProvider

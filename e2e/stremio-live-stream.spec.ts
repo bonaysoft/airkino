@@ -160,8 +160,8 @@ interface OutsideServices {
 }
 
 /**
- * The indexer, TMDB and S3, on the port the e2e runner reserved for them, since
- * the Worker reads TMDB's address from its configuration. Served on a public-DNS
+ * The indexer, the Airkino cloud TMDB mirror and S3, on the port the e2e runner reserved
+ * for them, since the Worker reads the cloud's address from its configuration. Served on a public-DNS
  * name for loopback, since the Worker only fetches public names.
  */
 async function startOutsideServices(video: Video, seeder: Seeder): Promise<OutsideServices> {
@@ -211,14 +211,17 @@ async function startOutsideServices(video: Video, seeder: Seeder): Promise<Outsi
         ],
       })
     }
-    if (url.pathname === `/tmdb/find/${IMDB_ID}`) {
+    if (url.pathname === '/v1/providers') {
+      return json(200, { providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+    }
+    if (url.pathname === `/v1/tmdb/find/${IMDB_ID}`) {
       return json(200, {
         movie_results: [{ id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01' }],
         tv_results: [],
       })
     }
-    if (url.pathname === `/tmdb/movie/${TMDB_ID}/external_ids`) return json(200, { imdb_id: IMDB_ID })
-    if (url.pathname === `/tmdb/movie/${TMDB_ID}`) {
+    if (url.pathname === `/v1/tmdb/movie/${TMDB_ID}/external_ids`) return json(200, { imdb_id: IMDB_ID })
+    if (url.pathname === `/v1/tmdb/movie/${TMDB_ID}`) {
       return json(200, { id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01', runtime: 5 })
     }
     if (!url.pathname.startsWith('/s3')) return json(404, {})

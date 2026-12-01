@@ -6,6 +6,10 @@ import { tmdbMediaProvider } from './tmdb'
 const albumId = '12345678-1234-4234-8234-123456789abc'
 const editionId = '22345678-1234-4234-8234-123456789abc'
 const recordingId = '32345678-1234-4234-8234-123456789abc'
+const directMusic = {
+  musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
+  coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+}
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
 describe('catalog provider boundaries', () => {
@@ -19,7 +23,9 @@ describe('catalog provider boundaries', () => {
         return json({ id: albumId, title: 'Unreleased album', 'artist-credit': [], releases: [] })
       }),
     )
-    await expect(musicBrainzMusicProvider.details(`musicbrainz:release-group:${albumId}`)).resolves.toMatchObject({
+    await expect(
+      musicBrainzMusicProvider.details(directMusic, `musicbrainz:release-group:${albumId}`),
+    ).resolves.toMatchObject({
       mediaKey: `musicbrainz:release-group:${albumId}`,
       title: 'Unreleased album',
       preferredRelease: null,
@@ -47,7 +53,7 @@ describe('catalog provider boundaries', () => {
       }),
     )
     const page = await tmdbMediaProvider.chartPage(
-      { apiKey: 'fixture', language: 'en-US' },
+      { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'fixture' }, language: 'en-US' },
       { chart: 'trending', period: 'week', page: 2 },
     )
     expect(page.results).toHaveLength(1)
@@ -57,7 +63,7 @@ describe('catalog provider boundaries', () => {
       requests.some((url) => url.pathname === '/3/trending/all/week' && url.searchParams.get('page') === '2'),
     ).toBe(true)
     await tmdbMediaProvider.searchPage(
-      { apiKey: 'fixture', language: 'en-US' },
+      { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'fixture' }, language: 'en-US' },
       { query: 'A movie', page: 2, kind: 'movie' },
     )
     expect(
@@ -111,7 +117,7 @@ describe('catalog provider boundaries', () => {
         throw new Error(`Unexpected catalog URL: ${input}`)
       }),
     )
-    const editions = await musicBrainzMusicProvider.editions(`musicbrainz:release-group:${albumId}`, 2, 20)
+    const editions = await musicBrainzMusicProvider.editions(directMusic, `musicbrainz:release-group:${albumId}`, 2, 20)
     expect(editions).toMatchObject({
       page: 2,
       totalResults: 21,
@@ -120,7 +126,7 @@ describe('catalog provider boundaries', () => {
     })
     expect(requests[0].searchParams.get('release-group')).toBe(albumId)
     expect(requests[0].searchParams.get('offset')).toBe('20')
-    const recording = await musicBrainzMusicProvider.recording(`musicbrainz:recording:${recordingId}`)
+    const recording = await musicBrainzMusicProvider.recording(directMusic, `musicbrainz:recording:${recordingId}`)
     expect(recording).toMatchObject({
       mediaKey: `musicbrainz:recording:${recordingId}`,
       durationMs: 123,

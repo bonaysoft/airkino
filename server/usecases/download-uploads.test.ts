@@ -339,7 +339,7 @@ describe('download upload usecases', () => {
     const { deps } = await createUploadDeps()
     Object.assign(deps, {
       mediaSourcesRepo: { findEnabled: async () => null },
-      tmdbManagedBaseUrl: 'https://tmdb.example.test',
+      metadataCloud: { baseUrl: () => 'https://tmdb.example.test', providers: async () => ['tmdb'] },
       mediaProvider: { details: async () => ({ title: '寻龙记', englishTitle: 'Sintel', releaseYear: '2010' }) },
     })
 

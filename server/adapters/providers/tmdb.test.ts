@@ -9,7 +9,7 @@ describe('TMDB request boundaries', () => {
       Response.json(input.toString().includes('/movie/550/') ? { imdb_id: 'tt0137523' } : { imdb_id: '' }),
     )
     vi.stubGlobal('fetch', fetch)
-    const source = { apiKey: 'tmdb-key', language: 'en-US' }
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' }
 
     await expect(tmdbMediaProvider.imdbId(source, 'movie', 550)).resolves.toBe('tt0137523')
     await expect(tmdbMediaProvider.imdbId(source, 'tv', 1399)).resolves.toBeNull()
@@ -39,7 +39,7 @@ describe('TMDB request boundaries', () => {
       return Response.json(answers[id])
     })
     vi.stubGlobal('fetch', fetch)
-    const source = { apiKey: 'tmdb-key', language: 'zh-CN' }
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
 
     await expect(tmdbMediaProvider.findByImdbId(source, 'tt1727587')).resolves.toEqual({
       kind: 'movie',
@@ -77,19 +77,24 @@ describe('TMDB request boundaries', () => {
     })
     vi.stubGlobal('fetch', fetch)
 
-    await expect(tmdbMediaProvider.search({ apiKey: 'tmdb-key', language: 'en-US' }, 'Dune')).resolves.toEqual([])
+    await expect(
+      tmdbMediaProvider.search(
+        { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' },
+        'Dune',
+      ),
+    ).resolves.toEqual([])
     expect(fetch).toHaveBeenCalledTimes(3)
     for (const [, init] of fetch.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
-  it('applies a timeout signal to health probes in custom and managed modes', async () => {
+  it('applies a timeout signal to health probes of TMDB itself and of the cloud mirror', async () => {
     const fetch = vi.fn(async () => Response.json({}))
     vi.stubGlobal('fetch', fetch)
 
     await tmdbMediaProvider.probe({
-      mode: 'custom',
       baseUrl: 'https://api.themoviedb.org/3',
-      apiKey: 'tmdb-key',
+      auth: { apiKey: 'tmdb-key' },
+      language: 'en-US',
     })
     expect(fetch).toHaveBeenCalledWith(
       'https://api.themoviedb.org/3/configuration',
@@ -99,17 +104,10 @@ describe('TMDB request boundaries', () => {
       }),
     )
 
-    await tmdbMediaProvider.probe({
-      mode: 'managed',
-      baseUrl: 'https://cloud.airkino.test/tmdb/3',
-    })
+    await tmdbMediaProvider.probe({ baseUrl: 'https://cloud.airkino.test/v1/tmdb', language: 'en-US' })
     const [managedUrl, managedInit] = fetch.mock.calls[1] as unknown as [string, RequestInit]
-    expect(managedUrl).toBe('https://cloud.airkino.test/tmdb/3/configuration')
+    expect(managedUrl).toBe('https://cloud.airkino.test/v1/tmdb/configuration')
     expect((managedInit.headers as Record<string, string>).Authorization).toBeUndefined()
-
-    await expect(tmdbMediaProvider.probe({ mode: 'managed', baseUrl: '' })).rejects.toThrow(
-      'Managed TMDB endpoint is not configured.',
-    )
   })
 
   it('routes managed mode metadata requests to the configured airkino-cloud base URL without Authorization header', async () => {
@@ -120,10 +118,7 @@ describe('TMDB request boundaries', () => {
     vi.stubGlobal('fetch', fetch)
 
     await expect(
-      tmdbMediaProvider.search(
-        { mode: 'managed', baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' },
-        'Dune',
-      ),
+      tmdbMediaProvider.search({ baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }, 'Dune'),
     ).resolves.toEqual([])
     expect(fetch).toHaveBeenCalledTimes(3)
     for (const [url, init] of fetch.mock.calls as unknown as Array<[URL, RequestInit]>) {
@@ -137,9 +132,12 @@ describe('TMDB request boundaries', () => {
       'fetch',
       vi.fn(async () => new Response(null, { status: 503 })),
     )
-    await expect(tmdbMediaProvider.search({ apiKey: 'tmdb-key', language: 'en-US' }, 'Dune')).rejects.toThrow(
-      'TMDB request failed: 503',
-    )
+    await expect(
+      tmdbMediaProvider.search(
+        { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' },
+        'Dune',
+      ),
+    ).rejects.toThrow('TMDB request failed: 503')
   })
 
   it('projects a distinct English translation from movie details', async () => {
@@ -160,7 +158,12 @@ describe('TMDB request boundaries', () => {
     )
 
     await expect(
-      tmdbMediaProvider.details({ apiKey: 'tmdb-key', language: 'zh-CN' }, 'movie', 1, 'US'),
+      tmdbMediaProvider.details(
+        { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' },
+        'movie',
+        1,
+        'US',
+      ),
     ).resolves.toMatchObject({
       originalTitle: '原始标题',
       englishTitle: 'English Title',
@@ -189,7 +192,7 @@ describe('TMDB request boundaries', () => {
     })
     vi.stubGlobal('fetch', fetch)
 
-    const managed = { mode: 'managed' as const, baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }
+    const managed = { baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }
     await expect(
       tmdbMediaProvider.searchPage(managed, { query: 'Answer', page: 1, kind: 'movie' }),
     ).resolves.toMatchObject({
@@ -206,14 +209,11 @@ describe('TMDB request boundaries', () => {
     await expect(tmdbMediaProvider.personCredits(managed, 7)).resolves.toMatchObject({
       person: { id: 7, name: 'Actor Name' },
     })
-    await expect(tmdbMediaProvider.probe({ mode: 'custom', baseUrl: 'https://api.themoviedb.org/3' })).rejects.toThrow(
-      'TMDB API key is missing.',
-    )
   })
 })
 
 describe('TMDB release schedule', () => {
-  const source = { apiKey: 'tmdb-key', language: 'zh-CN' }
+  const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
   const december = { from: '2026-12-01', to: '2026-12-31' }
 
   it('reads the earliest theatrical, digital and physical release in the default region', async () => {

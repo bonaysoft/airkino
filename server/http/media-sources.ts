@@ -8,7 +8,7 @@ import {
   listMediaSources,
   updateMediaSource,
 } from '@server/usecases/media-sources'
-import { MEDIA_SOURCE_MODES } from '@shared/types'
+import { MEDIA_SOURCE_KINDS, MEDIA_SOURCE_MODES } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -17,7 +17,7 @@ import { idParamsSchema } from './schemas'
 
 const mediaSourceSchema = z.object({
   description: z.string().trim().optional(),
-  kind: z.enum(['tmdb']),
+  kind: z.enum(MEDIA_SOURCE_KINDS),
   mode: z.enum(MEDIA_SOURCE_MODES).optional(),
   credentials: z.record(z.string(), z.string()),
   options: z.record(z.string(), z.string()),

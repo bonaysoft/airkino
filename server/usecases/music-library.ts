@@ -6,6 +6,7 @@ import type {
   MusicReleaseKind,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { resolveMusicTargets } from './media-sources'
 import { getMusicCollectionWithSubscription } from './media-subscriptions'
 import type { MusicTrackInput } from './ports'
 
@@ -88,7 +89,7 @@ export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: s
 }
 
 export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: string): Promise<MusicCollectionDetails> {
-  const album = await deps.musicProvider.details(mediaKey)
+  const album = await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)
   const now = new Date().toISOString()
   const collection = await deps.musicCollectionsRepo.upsert(userId, {
     connectorId: null,

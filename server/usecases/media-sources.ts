@@ -1,18 +1,29 @@
 import { patchStringMap } from '@server/domain/connection-patch'
-import type {
-  AppRuntimeConfig,
-  ConnectionPatch,
-  MediaSourceDetails,
-  MediaSourceHealth,
-  MediaSourceInput,
-  MediaSourceMode,
-  MediaSourceSummary,
+import {
+  type AppRuntimeConfig,
+  type ConnectionPatch,
+  DEFAULT_METADATA_LANGUAGE,
+  type MediaSourceDetails,
+  type MediaSourceHealth,
+  type MediaSourceInput,
+  type MediaSourceKind,
+  type MediaSourceMode,
+  type MediaSourceSummary,
+  type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { type ActiveMediaSource, type MediaSourceRecord, StaleWriteError } from './ports'
+import {
+  type MediaSourceRecord,
+  type MetadataProviderId,
+  type MusicSourceTargets,
+  type SourceTarget,
+  StaleWriteError,
+} from './ports'
 import { ResourceUnavailableError } from './resource-errors'
 
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
+export const MUSICBRAINZ_DIRECT_API_BASE = 'https://musicbrainz.org/ws/2'
+export const COVER_ART_ARCHIVE_DIRECT_BASE = 'https://coverartarchive.org'
 
 export async function listMediaSources(deps: Deps): Promise<MediaSourceSummary[]> {
   return (await deps.mediaSourcesRepo.list()).map(toSummary)
@@ -68,71 +79,123 @@ export async function deleteMediaSource(deps: Deps, id: string): Promise<boolean
   return deleted
 }
 
-export async function getActiveTmdbSource(deps: Deps, requestedLanguage?: string): Promise<ActiveMediaSource> {
-  const record = await deps.mediaSourcesRepo.findEnabled('tmdb')
-  if (!record) {
-    if (deps.tmdbManagedBaseUrl) {
-      return {
-        mode: 'managed',
-        baseUrl: deps.tmdbManagedBaseUrl,
-        language: requestedLanguage || 'zh-CN',
-      }
-    }
-    throw new ResourceUnavailableError('TMDB media source is not configured.')
+/** Each media source kind, the providers its mode governs, and the provider's own API. */
+const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly MetadataProviderId[]> = {
+  tmdb: ['tmdb'],
+  // Covers come from Cover Art Archive, which keys them by MusicBrainz ids.
+  musicbrainz: ['musicbrainz', 'coverartarchive'],
+}
+
+const DIRECT_API_BASE: Record<MetadataProviderId, string> = {
+  tmdb: TMDB_DIRECT_API_BASE,
+  musicbrainz: MUSICBRAINZ_DIRECT_API_BASE,
+  coverartarchive: COVER_ART_ARCHIVE_DIRECT_BASE,
+}
+
+/** Providers that need the admin's own credentials when read directly. */
+const NEEDS_CREDENTIALS: Record<MediaSourceKind, boolean> = { tmdb: true, musicbrainz: false }
+
+const PROVIDER_NAMES: Record<MediaSourceKind, string> = { tmdb: 'TMDB', musicbrainz: 'MusicBrainz' }
+
+function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
+  return provider === 'coverartarchive' ? 'musicbrainz' : provider
+}
+
+/**
+ * Where to send one provider's API requests. The official (managed) mode reads the Airkino
+ * cloud mirror at `{cloud}/v1/{provider}` without credentials; the custom mode reads the
+ * provider's own API with the admin's credentials. Without a configured source, TMDB, which
+ * has no keyless custom mode, runs official whenever a cloud is configured, and MusicBrainz
+ * runs official only when the cloud lists it, so an unreachable cloud leaves it on its own API.
+ */
+export async function resolveSourceTarget(
+  deps: Deps,
+  provider: MetadataProviderId,
+  requestedLanguage?: string,
+): Promise<SourceTarget> {
+  const kind = sourceKindOf(provider)
+  const record = await deps.mediaSourcesRepo.findEnabled(kind)
+  const language = requestedLanguage || record?.options.language || DEFAULT_METADATA_LANGUAGE
+  const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind)
+  return targetFor(deps, kind, provider, mode, record?.credentials ?? {}, language)
+}
+
+/** The MusicBrainz and Cover Art Archive targets music catalog requests use. */
+export async function resolveMusicTargets(deps: Deps): Promise<MusicSourceTargets> {
+  const [musicbrainz, coverArt] = await Promise.all([
+    resolveSourceTarget(deps, 'musicbrainz'),
+    resolveSourceTarget(deps, 'coverartarchive'),
+  ])
+  return { musicbrainz, coverArt }
+}
+
+async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSourceMode> {
+  if (NEEDS_CREDENTIALS[kind]) {
+    if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'managed'
+    throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
   }
+  return (await isManagedAvailable(deps, kind)) ? 'managed' : 'custom'
+}
 
-  const mode = resolveMediaSourceMode(record)
-  const language = requestedLanguage || record.options.language || 'zh-CN'
-
+function targetFor(
+  deps: Deps,
+  kind: MediaSourceKind,
+  provider: MetadataProviderId,
+  mode: MediaSourceMode,
+  credentials: Record<string, string>,
+  language: string,
+): SourceTarget {
   if (mode === 'managed') {
-    if (!deps.tmdbManagedBaseUrl) {
+    const baseUrl = deps.metadataCloud?.baseUrl(provider)
+    if (!baseUrl) {
       throw new ResourceUnavailableError(
-        'Managed TMDB source is not available yet. Switch to custom mode with your own TMDB API key.',
+        `The official ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
       )
     }
-    return {
-      mode: 'managed',
-      baseUrl: deps.tmdbManagedBaseUrl,
-      language,
-    }
+    return { baseUrl, language }
   }
+  if (!NEEDS_CREDENTIALS[kind]) return { baseUrl: DIRECT_API_BASE[provider], language }
+  const apiKey = credentials.apiKey?.trim()
+  if (!apiKey) throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} API key is missing.`)
+  return { baseUrl: DIRECT_API_BASE[provider], auth: { apiKey }, language }
+}
 
-  const apiKey = record.credentials.apiKey?.trim()
-  if (!apiKey) throw new ResourceUnavailableError('TMDB API key is missing.')
-
-  return {
-    mode: 'custom',
-    baseUrl: TMDB_DIRECT_API_BASE,
-    apiKey,
-    language,
-  }
+/** The cloud mirrors every provider this source kind governs. */
+async function isManagedAvailable(deps: Deps, kind: MediaSourceKind): Promise<boolean> {
+  const cloud = deps.metadataCloud
+  if (!cloud) return false
+  const listed = new Set(await cloud.providers())
+  return SOURCE_PROVIDERS[kind].every((provider) => listed.has(provider) && cloud.baseUrl(provider))
 }
 
 export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig> {
-  const record = await deps.mediaSourcesRepo.findEnabled('tmdb')
-  const managedAvailable = Boolean(deps.tmdbManagedBaseUrl)
-
-  if (!record) {
-    return {
-      tmdb: {
-        mode: 'managed',
-        managedAvailable,
-        configured: managedAvailable,
-        language: 'zh-CN',
-      },
-    }
-  }
-
-  const mode = resolveMediaSourceMode(record)
-  const configured = mode === 'managed' ? managedAvailable : Boolean(record.credentials.apiKey?.trim())
+  const [tmdb, musicbrainz] = await Promise.all([runtimeConfigFor(deps, 'tmdb'), runtimeConfigFor(deps, 'musicbrainz')])
   return {
-    tmdb: {
-      mode,
-      managedAvailable,
-      configured,
-      language: record.options.language || 'zh-CN',
+    tmdb,
+    musicbrainz: {
+      mode: musicbrainz.mode,
+      managedAvailable: musicbrainz.managedAvailable,
+      configured: musicbrainz.configured,
     },
   }
+}
+
+async function runtimeConfigFor(deps: Deps, kind: MediaSourceKind): Promise<TmdbRuntimeConfig> {
+  const [record, managedAvailable] = await Promise.all([
+    deps.mediaSourcesRepo.findEnabled(kind),
+    isManagedAvailable(deps, kind),
+  ])
+  const language = record?.options.language || DEFAULT_METADATA_LANGUAGE
+  if (!record) {
+    const mode = managedAvailable || NEEDS_CREDENTIALS[kind] ? 'managed' : 'custom'
+    return { mode, managedAvailable, configured: mode === 'custom' || managedAvailable, language }
+  }
+  const mode = resolveMediaSourceMode(record)
+  const configured =
+    mode === 'managed'
+      ? Boolean(deps.metadataCloud?.baseUrl(SOURCE_PROVIDERS[kind][0]))
+      : !NEEDS_CREDENTIALS[kind] || Boolean(record.credentials.apiKey?.trim())
+  return { mode, managedAvailable, configured, language }
 }
 
 export async function checkMediaSourceHealth(deps: Deps, id: string): Promise<MediaSourceHealth | null> {
@@ -156,12 +219,16 @@ async function probeMediaSource(
   record: MediaSourceRecord,
 ): Promise<{ status: 'online' | 'offline'; message: string }> {
   try {
-    const mode = resolveMediaSourceMode(record)
-    await deps.mediaProvider.probe({
-      mode,
-      baseUrl: mode === 'managed' ? (deps.tmdbManagedBaseUrl ?? '') : TMDB_DIRECT_API_BASE,
-      apiKey: mode === 'custom' ? record.credentials.apiKey?.trim() || undefined : undefined,
-    })
+    const target = targetFor(
+      deps,
+      record.kind,
+      record.kind,
+      resolveMediaSourceMode(record),
+      record.credentials,
+      record.options.language || DEFAULT_METADATA_LANGUAGE,
+    )
+    if (record.kind === 'musicbrainz') await deps.musicProvider.probe(target)
+    else await deps.mediaProvider.probe(target)
     return { status: 'online', message: 'Connection check succeeded.' }
   } catch (error) {
     return {

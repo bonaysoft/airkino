@@ -38,7 +38,7 @@ function depsWith(unindexed: ArchivedFile[], imdbIds: Record<string, string | nu
   const deps = {
     mediaFilesRepo: repo,
     mediaSourcesRepo: { findEnabled: async () => null },
-    tmdbManagedBaseUrl: 'https://tmdb.managed.test',
+    metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       imdbId: vi.fn(async (_source: unknown, kind: string, id: number) => {
         const key = `${kind}:${id}`
