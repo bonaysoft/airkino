@@ -6,5 +6,7 @@ export type Env = Cloudflare.Env & {
   OIDC_CLIENT_SECRET?: string
   OIDC_TOKEN_ENDPOINT_AUTH_METHOD?: string
   OIDC_LEGACY_BINDINGS_JSON?: string
+  AIRKINO_CLOUD_TMDB_BASE_URL?: string
+  /** @deprecated Renamed to AIRKINO_CLOUD_TMDB_BASE_URL; still read for one release. */
   ZME_CLOUD_TMDB_BASE_URL?: string
 }

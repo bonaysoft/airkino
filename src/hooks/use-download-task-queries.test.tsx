@@ -72,7 +72,7 @@ function task(status: DownloadSummary['status']): DownloadSummary {
     sourceType: 'magnet',
     name: 'Example',
     targetFolder: '/media',
-    category: 'zme:movie',
+    category: 'airkino:movie',
     tags: [],
     status,
     downloadedBytes: 0,

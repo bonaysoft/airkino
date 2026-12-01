@@ -19,7 +19,7 @@ export default defineConfig(() => {
       emptyOutDir: true,
     },
     environments: {
-      zme: {
+      airkino: {
         resolve: {
           conditions: ['browser', 'workerd', 'worker', 'module', 'development|production'],
           mainFields: ['browser', 'module', 'jsnext:main', 'jsnext'],
@@ -40,7 +40,7 @@ export default defineConfig(() => {
                   vars: {
                     PUBLIC_APP_ORIGIN: e2eAppOrigin,
                     OIDC_ISSUER: e2eOidcIssuer,
-                    OIDC_CLIENT_ID: 'zme-e2e-client',
+                    OIDC_CLIENT_ID: 'airkino-e2e-client',
                     OIDC_ADMIN_SUBJECTS: 'e2e-admin',
                     OIDC_LEGACY_BINDINGS_JSON: '[]',
                     CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',

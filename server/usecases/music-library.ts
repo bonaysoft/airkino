@@ -39,7 +39,7 @@ export async function removeMusicCollection(deps: Deps, userId: string, id: stri
 }
 
 export async function getFavoriteSongs(deps: Deps, userId: string): Promise<MusicCollectionDetails | null> {
-  const collection = await deps.musicCollectionsRepo.find(userId, 'zme', 'favorite-songs')
+  const collection = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
   return collection ? getMusicCollectionWithSubscription(deps, userId, collection.id) : null
 }
 
@@ -49,7 +49,7 @@ export async function setFavoriteSong(
   track: MusicFavoriteTrackInput,
   selected: boolean,
 ): Promise<MusicCollectionDetails | null> {
-  const existing = await deps.musicCollectionsRepo.find(userId, 'zme', 'favorite-songs')
+  const existing = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
   if (!existing && !selected) return null
   const now = new Date().toISOString()
   const collection =
@@ -57,7 +57,7 @@ export async function setFavoriteSong(
     (await deps.musicCollectionsRepo.upsert(userId, {
       connectorId: null,
       kind: 'favorites',
-      provider: 'zme',
+      provider: 'airkino',
       externalId: 'favorite-songs',
       title: 'Favorite Songs',
       description: null,

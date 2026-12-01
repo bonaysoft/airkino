@@ -1159,7 +1159,7 @@ function ReleaseRow({
               )}
               {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
               {downloaders.flatMap((downloader) => {
-                if (downloader.kind === 'zme_agent' && storages.length > 0) {
+                if (downloader.kind === 'airkino_agent' && storages.length > 0) {
                   return storages.map((storage) => (
                     <DropdownMenuItem
                       key={`${downloader.id}:${storage.id}`}

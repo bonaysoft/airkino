@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/saltbo/zme/downloader/internal/engine"
-	"github.com/saltbo/zme/downloader/internal/protocol"
-	"github.com/saltbo/zme/downloader/internal/uploader"
+	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/uploader"
 )
 
 type recordingSender struct {
@@ -86,7 +86,7 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 	}
 
 	r := New(Config{
-		UpstreamURL: "wss://zme.test/api/downloaders/dl-1/session",
+		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
 		DownloadDir: baseDir,
 	}, eng, up)
 	r.SetSender(sender)
@@ -95,8 +95,8 @@ func TestRunnerFullTaskFlowDownloadOrganizeUploadAndCleanup(t *testing.T) {
 		Type:          protocol.TypeTaskAssign,
 		DownloadID:    "task-1",
 		StorageID:     "st-1",
-		UploadToken:   "zme_upl_abc",
-		UploadBaseURL: "https://zme.test/api/downloads/task-1/uploads",
+		UploadToken:   "airkino_upl_abc",
+		UploadBaseURL: "https://airkino.test/api/downloads/task-1/uploads",
 		Resource: protocol.TaskResource{
 			SourceType: protocol.SourceTypeMagnet,
 			URI:        "magnet:?xt=urn:btih:abc123",
@@ -155,7 +155,7 @@ func TestRunnerHandlesCancelAndAbort(t *testing.T) {
 	}
 
 	r := New(Config{
-		UpstreamURL: "wss://zme.test/api/downloaders/dl-1/session",
+		UpstreamURL: "wss://airkino.test/api/downloaders/dl-1/session",
 		DownloadDir: baseDir,
 	}, eng, &fakeUploader{})
 	r.SetSender(sender)

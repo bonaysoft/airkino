@@ -2,7 +2,7 @@
 //
 // zpan no longer publishes a downloader-scoped spec; it serves one document at
 // /api/openapi.json covering its entire API (objects, auth, organizations, ...).
-// ZME only talks to the download-task and SSE-events endpoints, so we filter the
+// Airkino only talks to the download-task and SSE-events endpoints, so we filter the
 // document down to those tags and prune unreferenced schemas before handing it to
 // openapi-ts — otherwise the generated client would carry an unrelated authentication
 // surface. Run via `pnpm openapi:zpan` (puts node_modules/.bin on PATH).

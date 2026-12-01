@@ -29,7 +29,7 @@ const tags = {
 
 const MAX_WEBDAV_METADATA_PREFIX_BYTES = 128 * 1024
 
-const directory = await mkdtemp(path.join(tmpdir(), 'zme-music-tags-'))
+const directory = await mkdtemp(path.join(tmpdir(), 'airkino-music-tags-'))
 try {
   const coverPath = path.join(directory, 'cover.jpg')
   run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', coverPath, '-y'])

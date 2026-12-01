@@ -54,7 +54,7 @@ export function MediaRail({
           </Link>
         ) : null}
       </div>
-      <div className="zme-x-scroll -mx-4 flex gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="airkino-x-scroll -mx-4 flex gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         {loading
           ? mediaSkeletonKeys.map((key) => (
               <div key={`${title}-${key}`} className="w-[150px] shrink-0 sm:w-[190px] md:w-[210px] 2xl:w-[230px]">

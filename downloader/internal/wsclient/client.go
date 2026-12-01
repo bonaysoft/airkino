@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/coder/websocket"
-	"github.com/saltbo/zme/downloader/internal/protocol"
 )
 
 const (
@@ -52,7 +52,7 @@ type Config struct {
 	JitterFn func() float64
 }
 
-// Client maintains a persistent outbound WSS session to ZME DownloaderHub.
+// Client maintains a persistent outbound WSS session to Airkino DownloaderHub.
 type Client struct {
 	cfg     Config
 	handler Handler

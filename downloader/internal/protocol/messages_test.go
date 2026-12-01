@@ -15,19 +15,19 @@ func TestResolveSessionURL(t *testing.T) {
 	}{
 		{
 			name:     "full wss session url",
-			upstream: "wss://zme.example.com/api/downloaders/dl-123/session",
-			want:     "wss://zme.example.com/api/downloaders/dl-123/session",
+			upstream: "wss://airkino.example.com/api/downloaders/dl-123/session",
+			want:     "wss://airkino.example.com/api/downloaders/dl-123/session",
 		},
 		{
 			name:     "full https session url converts to wss",
-			upstream: "https://zme.example.com/api/downloaders/dl-123/session/",
-			want:     "wss://zme.example.com/api/downloaders/dl-123/session",
+			upstream: "https://airkino.example.com/api/downloaders/dl-123/session/",
+			want:     "wss://airkino.example.com/api/downloaders/dl-123/session",
 		},
 		{
 			name:         "base https url with downloader id",
-			upstream:     "https://zme.example.com",
+			upstream:     "https://airkino.example.com",
 			downloaderID: "dl-123",
-			want:         "wss://zme.example.com/api/downloaders/dl-123/session",
+			want:         "wss://airkino.example.com/api/downloaders/dl-123/session",
 		},
 		{
 			name:         "base http url with downloader id converts to ws",
@@ -37,7 +37,7 @@ func TestResolveSessionURL(t *testing.T) {
 		},
 		{
 			name:     "base url without downloader id fails",
-			upstream: "https://zme.example.com",
+			upstream: "https://airkino.example.com",
 			wantErr:  true,
 		},
 		{
@@ -46,7 +46,7 @@ func TestResolveSessionURL(t *testing.T) {
 		},
 		{
 			name:     "invalid scheme fails",
-			upstream: "ftp://zme.example.com/api/downloaders/dl-123/session",
+			upstream: "ftp://airkino.example.com/api/downloaders/dl-123/session",
 			wantErr:  true,
 		},
 	}
@@ -73,22 +73,22 @@ func TestResolveSessionURL(t *testing.T) {
 func TestResolveUploadBaseURL(t *testing.T) {
 	got, err := ResolveUploadBaseURL(TaskAssign{
 		DownloadID:    "dl-1",
-		UploadBaseURL: "https://zme.test/api/downloads/dl-1/uploads/",
+		UploadBaseURL: "https://airkino.test/api/downloads/dl-1/uploads/",
 	}, "wss://ignored.test/api/downloaders/a/session")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "https://zme.test/api/downloads/dl-1/uploads" {
+	if got != "https://airkino.test/api/downloads/dl-1/uploads" {
 		t.Fatalf("got %q", got)
 	}
 
 	derived, err := ResolveUploadBaseURL(TaskAssign{
 		DownloadID: "dl-2",
-	}, "wss://zme.test/api/downloaders/a/session")
+	}, "wss://airkino.test/api/downloaders/a/session")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if derived != "https://zme.test/api/downloads/dl-2/uploads" {
+	if derived != "https://airkino.test/api/downloads/dl-2/uploads" {
 		t.Fatalf("got %q", derived)
 	}
 }
@@ -113,8 +113,8 @@ func TestTaskAssignStrictJSONRoundTrip(t *testing.T) {
 		"type":"task.assign",
 		"downloadId":"11111111-1111-7111-8111-111111111111",
 		"storageId":"22222222-2222-7222-8222-222222222222",
-		"uploadToken":"zme_upl_abc",
-		"uploadBaseUrl":"https://zme.test/api/downloads/11111111-1111-7111-8111-111111111111/uploads",
+		"uploadToken":"airkino_upl_abc",
+		"uploadBaseUrl":"https://airkino.test/api/downloads/11111111-1111-7111-8111-111111111111/uploads",
 		"resource":{
 			"sourceType":"magnet",
 			"uri":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",

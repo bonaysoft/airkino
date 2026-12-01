@@ -19,7 +19,7 @@ export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser
       HttpResponse.json({
         user: {
           id: `${role}-1`,
-          issuer: 'https://issuer.zme.test',
+          issuer: 'https://issuer.airkino.test',
           subject: `${role}-subject`,
           name: role === 'admin' ? 'Test Admin' : 'Test User',
           email: null,

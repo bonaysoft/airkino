@@ -86,7 +86,7 @@ describe('external OIDC identity orchestration', () => {
       repo,
       oidc,
       config({ legacyBindings: new Map([['https://identity.example|subject-1', 'old-user-1']]) }),
-      new URL(`https://zme.example/auth/callback?code=code&state=${login.state}`),
+      new URL(`https://airkino.example/auth/callback?code=code&state=${login.state}`),
       login.state,
       now,
     )
@@ -100,9 +100,9 @@ describe('external OIDC identity orchestration', () => {
 
   it('consumes a login transaction once and refuses a replay', async () => {
     const login = await beginOidcLogin(repo, oidc, '/', now)
-    await completeOidcLogin(repo, oidc, config(), new URL('https://zme.example/auth/callback'), login.state, now)
+    await completeOidcLogin(repo, oidc, config(), new URL('https://airkino.example/auth/callback'), login.state, now)
     await expect(
-      completeOidcLogin(repo, oidc, config(), new URL('https://zme.example/auth/callback'), login.state, now),
+      completeOidcLogin(repo, oidc, config(), new URL('https://airkino.example/auth/callback'), login.state, now),
     ).rejects.toThrow(/missing, expired, or already used/)
   })
 
@@ -127,13 +127,13 @@ describe('external OIDC identity orchestration', () => {
 
 function config(oidcOverride: Partial<AppConfig['oidc']> = {}): AppConfig {
   return {
-    appOrigin: 'https://zme.example',
-    resourceUrl: 'https://zme.example/api',
+    appOrigin: 'https://airkino.example',
+    resourceUrl: 'https://airkino.example/api',
     oidc: {
       issuer: profile.issuer,
-      clientId: 'zme',
+      clientId: 'airkino',
       tokenEndpointAuthMethod: 'none',
-      redirectUri: 'https://zme.example/auth/callback',
+      redirectUri: 'https://airkino.example/auth/callback',
       allowedAlgorithms: ['ES256'],
       adminSubjects: new Set(['https://identity.example|subject-1']),
       legacyBindings: new Map(),

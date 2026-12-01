@@ -4,7 +4,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
 const port = Number(process.env.FAKE_OIDC_PORT ?? 7180)
 const issuer = `http://localhost:${port}`
-const clientId = 'zme-e2e-client'
+const clientId = 'airkino-e2e-client'
 const appOrigin = process.env.FAKE_OIDC_APP_ORIGIN ?? 'http://localhost:7171'
 const redirectUri = `${appOrigin}/auth/callback`
 const codes = new Map()

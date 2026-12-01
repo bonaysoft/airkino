@@ -3,15 +3,15 @@ import { CALENDAR_MAX_RANGE_DAYS, REQUEST_STATUSES } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 import {
+  AIRKINO_RESOURCE_DESCRIPTION,
+  AIRKINO_RESOURCE_NAME,
   agentScopeForOperation,
   agentScopeForRequest,
-  ZME_RESOURCE_DESCRIPTION,
-  ZME_RESOURCE_NAME,
 } from './resource-authorization'
 
 const resourceInfo = {
-  title: ZME_RESOURCE_NAME,
-  description: ZME_RESOURCE_DESCRIPTION,
+  title: AIRKINO_RESOURCE_NAME,
+  description: AIRKINO_RESOURCE_DESCRIPTION,
 }
 const secured = (operationId: string) => [{ oidcSession: [] }, { oidcDpop: [agentScopeForOperation(operationId)] }]
 const traceParameters = [
@@ -170,7 +170,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'getLocalDownloadContent',
           summary: 'Read a file using a temporary local download capability',
           description:
-            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send ZME credentials to any other origin. Magnet sources have no file content.',
+            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send Airkino credentials to any other origin. Magnet sources have no file content.',
           tags: ['downloads'],
           security: [],
           parameters: [...parameters, pathParameter('downloadId', { type: 'string', minLength: 1 })],
@@ -219,7 +219,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         oidcSession: {
           type: 'apiKey',
           in: 'cookie',
-          name: '__Host-zme_session',
+          name: '__Host-airkino_session',
           description: 'Secure local session established by external OIDC.',
         },
         oidcDpop: {
@@ -236,7 +236,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           type: 'http',
           scheme: 'bearer',
           description:
-            'Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for zme_agent sessions.',
+            'Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for airkino_agent sessions.',
         },
         uploadBearer: {
           type: 'http',
@@ -491,11 +491,11 @@ function sessionApiPaths() {
         headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
       }
     }
-    if (policy === 'admin') operation['x-zme-local-role'] = 'admin'
+    if (policy === 'admin') operation['x-airkino-local-role'] = 'admin'
     if (operationId === 'listAlbums') {
       operation.description =
         'At least one of q, artist, title, genre, or year is required. Returns albums, independently of their release editions.'
-      operation['x-zme-query-constraint'] = { atLeastOne: ['q', 'artist', 'title', 'genre', 'year'] }
+      operation['x-airkino-query-constraint'] = { atLeastOne: ['q', 'artist', 'title', 'genre', 'year'] }
     }
     if (operationId === 'listBooks')
       operation.description = 'Provide exactly one of q or subject. Returns book works, not ISBN editions.'
@@ -947,7 +947,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       required: ['ok', 'name'],
-      properties: { ok: { type: 'boolean', const: true }, name: { type: 'string', const: 'zme' } },
+      properties: { ok: { type: 'boolean', const: true }, name: { type: 'string', const: 'airkino' } },
     },
     ...catalogSchemas(),
     OpenApiDocument: {
@@ -2116,7 +2116,10 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
+        kind: {
+          type: 'string',
+          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+        },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
         endpoint: { type: 'string' },
         enabled: { type: 'boolean' },
@@ -2136,7 +2139,10 @@ function schemas() {
       required: ['kind', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
+        kind: {
+          type: 'string',
+          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+        },
         endpoint: { type: 'string' },
         credentials: stringMap,
         options: stringMap,
@@ -2149,7 +2155,10 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud'] },
+        kind: {
+          type: 'string',
+          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud'],
+        },
         endpoint: { type: 'string' },
         credentials: stringMapPatch,
         options: stringMapPatch,
@@ -2171,7 +2180,7 @@ function schemas() {
           type: 'string',
           format: 'uuid',
           description:
-            'Optional target storage ID. Required or resolved from default storage for zme_agent downloaders.',
+            'Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders.',
         },
         requestId: {
           type: 'string',
@@ -2183,7 +2192,7 @@ function schemas() {
     },
     LocalDownload: {
       description:
-        'Temporary local handoff. expiresAt limits ZME metadata and file access; it does not expire the underlying magnet URI.',
+        'Temporary local handoff. expiresAt limits Airkino metadata and file access; it does not expire the underlying magnet URI.',
       oneOf: [
         {
           type: 'object',
@@ -2279,14 +2288,14 @@ function schemas() {
         downloaderName: { type: 'string' },
         downloaderKind: {
           type: ['string', 'null'],
-          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'zme_agent', 'zme_cloud', null],
+          enum: ['zpan', 'qbittorrent', 'transmission', 'aria2', 'airkino_agent', 'airkino_cloud', null],
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,
         managementSupported: { type: 'boolean' },
         monitoringSupported: {
           type: 'boolean',
-          description: 'Whether ZME can read progress and completion from this remote client.',
+          description: 'Whether Airkino can read progress and completion from this remote client.',
         },
         submissionRecoverySupported: {
           type: 'boolean',
@@ -2750,7 +2759,7 @@ function storageCollectionPath() {
       summary: 'Create a storage',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
-      'x-zme-local-role': 'admin',
+      'x-airkino-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -2787,7 +2796,7 @@ function storageItemPath() {
       summary: 'Update a storage with merge-patch and If-Match',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
-      'x-zme-local-role': 'admin',
+      'x-airkino-local-role': 'admin',
       parameters: [
         ...parameters,
         pathParameter('storageId', { type: 'string', format: 'uuid' }),
@@ -2810,7 +2819,7 @@ function storageItemPath() {
       summary: 'Soft-delete a storage',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
-      'x-zme-local-role': 'admin',
+      'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: {
         '204': { description: 'Storage deleted', headers: headers() },
@@ -2828,7 +2837,7 @@ function storageHealthPath() {
       summary: 'Probe a storage connection',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
-      'x-zme-local-role': 'admin',
+      'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageHealth'), ...sessionErrors },
     },
@@ -2839,10 +2848,10 @@ function downloaderTokensPath() {
   return {
     post: {
       operationId: 'createDownloaderToken',
-      summary: 'Issue a one-time agent token for a zme_agent downloader',
+      summary: 'Issue a one-time agent token for an airkino_agent downloader',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
-      'x-zme-local-role': 'admin',
+      'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '201': {
@@ -2860,7 +2869,7 @@ function downloaderSessionPath() {
   return {
     get: {
       operationId: 'getDownloaderSession',
-      summary: 'Connect a zme_agent WebSocket session to DownloaderHub',
+      summary: 'Connect an airkino_agent WebSocket session to DownloaderHub',
       tags: ['configuration'],
       security: [{ agentBearer: [] }],
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],

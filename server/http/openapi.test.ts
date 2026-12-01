@@ -5,13 +5,13 @@ import { openapiDocument } from './openapi'
 import { AGENT_OPERATION_POLICIES, AGENT_SCOPES, agentScopeForRequest } from './resource-authorization'
 
 const config: AppConfig = {
-  appOrigin: 'https://zme.example',
-  resourceUrl: 'https://zme.example/api',
+  appOrigin: 'https://airkino.example',
+  resourceUrl: 'https://airkino.example/api',
   oidc: {
     issuer: 'https://identity.example/tenant',
-    clientId: 'zme',
+    clientId: 'airkino',
     tokenEndpointAuthMethod: 'none',
-    redirectUri: 'https://zme.example/auth/callback',
+    redirectUri: 'https://airkino.example/auth/callback',
     allowedAlgorithms: ['ES256'],
     adminSubjects: new Set(['https://identity.example/tenant|admin']),
     legacyBindings: new Map(),
@@ -155,7 +155,7 @@ describe('DPoP resource OpenAPI contract', () => {
     expect(document.components.responses.PublicBadRequest.headers).not.toHaveProperty('API-Version')
     expect(document.components.responses.PublicInternalError.headers).not.toHaveProperty('API-Version')
     expect(paths['/catalog/albums'].get.description).toMatch(/at least one of q, artist, title, genre, or year/i)
-    expect(paths['/catalog/albums'].get['x-zme-query-constraint']).toEqual({
+    expect(paths['/catalog/albums'].get['x-airkino-query-constraint']).toEqual({
       atLeastOne: ['q', 'artist', 'title', 'genre', 'year'],
     })
     expect(parameter(paths['/catalog/movies'].get, 'year').schema.maximum).toBe(new Date().getUTCFullYear() + 2)
@@ -215,7 +215,7 @@ describe('DPoP resource OpenAPI contract', () => {
 interface Operation {
   operationId: string
   description?: string
-  'x-zme-query-constraint'?: { atLeastOne: string[] }
+  'x-airkino-query-constraint'?: { atLeastOne: string[] }
   tags?: string[]
   security?: Array<Record<string, string[]>>
   parameters: object[]

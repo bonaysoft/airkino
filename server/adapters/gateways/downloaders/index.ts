@@ -1,9 +1,9 @@
 import type { DownloaderGateway, DownloadTaskGateway } from '@server/usecases/ports'
 import type { DownloaderKind } from '@shared/types'
+import { airkinoAgentDownloaderGateway, airkinoCloudDownloaderGateway } from './airkino-agent'
 import { aria2DownloaderGateway } from './aria2'
 import { qbittorrentDownloaderGateway } from './qbittorrent'
 import { transmissionDownloaderGateway } from './transmission'
-import { zmeAgentDownloaderGateway, zmeCloudDownloaderGateway } from './zme-agent'
 import { zpanDownloaderGateway, zpanDownloadTaskGateway } from './zpan'
 
 export const downloaderGateways: Record<DownloaderKind, DownloaderGateway> = {
@@ -11,8 +11,8 @@ export const downloaderGateways: Record<DownloaderKind, DownloaderGateway> = {
   qbittorrent: qbittorrentDownloaderGateway,
   transmission: transmissionDownloaderGateway,
   aria2: aria2DownloaderGateway,
-  zme_agent: zmeAgentDownloaderGateway,
-  zme_cloud: zmeCloudDownloaderGateway,
+  airkino_agent: airkinoAgentDownloaderGateway,
+  airkino_cloud: airkinoCloudDownloaderGateway,
 }
 
 /** Downloaders that expose remote task listing/streaming. */

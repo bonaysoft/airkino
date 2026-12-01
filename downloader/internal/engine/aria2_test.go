@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/saltbo/zme/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
 func TestEngineMagnetFollowsMetadataThrottlesProgressAndCompletes(t *testing.T) {

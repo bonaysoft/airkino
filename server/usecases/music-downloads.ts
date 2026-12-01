@@ -5,7 +5,7 @@ import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
   DEFAULT_MUSIC_DOWNLOAD_QUALITY,
-  getZmeDownloadResourceDirectory,
+  getAirkinoDownloadResourceDirectory,
 } from '@shared/download-metadata'
 import type { CreateDownloadResult, MusicDownloadQuality, MusicTrackDownloadInput } from '@shared/types'
 import type { Deps } from './deps'
@@ -228,7 +228,7 @@ export async function dispatchMusicDownloadRecord(
       sourceType: 'http',
       uri: downloadUrl.toString(),
       title: filename,
-      category: 'zme:music',
+      category: 'airkino:music',
       targetSubdirectory,
       tags: emptyDownloadTags(),
     })
@@ -251,11 +251,11 @@ export async function dispatchMusicDownloadRecord(
           sourceType: 'http',
           uri: downloadUrl.toString(),
           title: filename,
-          category: 'zme:music',
+          category: 'airkino:music',
           targetSubdirectory,
           targetFolder: [
             downloader?.config.options.targetFolder?.replace(/[\\/]+$/, ''),
-            getZmeDownloadResourceDirectory('zme:music'),
+            getAirkinoDownloadResourceDirectory('airkino:music'),
             targetSubdirectory,
           ]
             .filter(Boolean)
@@ -297,7 +297,7 @@ async function ensureCanonicalDownload(
       sourceType: 'http',
       uri: `internal:music-track:${track.id}`,
       title: track.title,
-      category: 'zme:music',
+      category: 'airkino:music',
       tags: emptyDownloadTags(),
     },
     status: 'resolving',

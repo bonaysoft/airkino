@@ -15,16 +15,16 @@ const env = {
       },
     },
   ),
-  PUBLIC_APP_ORIGIN: 'https://zme.test',
-  OIDC_ISSUER: 'https://issuer.zme.test',
-  OIDC_CLIENT_ID: 'zme-test-client',
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  OIDC_ISSUER: 'https://issuer.airkino.test',
+  OIDC_CLIENT_ID: 'airkino-test-client',
   OIDC_ADMIN_SUBJECTS: 'admin-subject',
   OIDC_LEGACY_BINDINGS_JSON: '[]',
 } as unknown as Env
 
 function request(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
 }
 
 describe('http wiring', () => {
@@ -35,21 +35,21 @@ describe('http wiring', () => {
     '/api/docs',
   ])('serves %s without OIDC configuration, credentials, or application dependencies', async (path) => {
     const publicEnv = {
-      PUBLIC_APP_ORIGIN: 'https://zme.test',
+      PUBLIC_APP_ORIGIN: 'https://airkino.test',
       get DB() {
         throw new Error('Public service metadata must not initialize the database.')
       },
     } as unknown as Env
-    const response = await app.fetch(new Request(`https://zme.test${path}`), publicEnv)
+    const response = await app.fetch(new Request(`https://airkino.test${path}`), publicEnv)
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('link')).toContain('<https://zme.test/api/openapi.json>; rel="service-desc"')
+    expect(response.headers.get('link')).toContain('<https://airkino.test/api/openapi.json>; rel="service-desc"')
     expect(response.headers.has('www-authenticate')).toBe(false)
     expect(response.headers.has('location')).toBe(false)
     if (path === '/api/docs') {
       expect(response.headers.get('content-type')).toContain('text/html')
       const html = await response.text()
-      expect(html).toContain('<title>ZME API</title>')
+      expect(html).toContain('<title>Airkino API</title>')
       expect(html).toContain('/api/openapi.json')
       expect(html).toContain('createApiReference')
     } else {
@@ -67,8 +67,8 @@ describe('http wiring', () => {
 
   it('documents configured OIDC discovery without requiring client or administrator settings', async () => {
     const response = await app.fetch(
-      new Request('https://zme.test/api/openapi.json', {
-        headers: { Authorization: 'Bearer invalid', Cookie: '__Host-zme_session=invalid' },
+      new Request('https://airkino.test/api/openapi.json', {
+        headers: { Authorization: 'Bearer invalid', Cookie: '__Host-airkino_session=invalid' },
       }),
       { PUBLIC_APP_ORIGIN: env.PUBLIC_APP_ORIGIN, OIDC_ISSUER: env.OIDC_ISSUER } as Env,
     )
@@ -77,7 +77,7 @@ describe('http wiring', () => {
     const document = (await response.json()) as ReturnType<typeof openapiDocument>
     expect(document.components.securitySchemes.oidcDpop).toMatchObject({
       type: 'openIdConnect',
-      openIdConnectUrl: 'https://issuer.zme.test/.well-known/openid-configuration',
+      openIdConnectUrl: 'https://issuer.airkino.test/.well-known/openid-configuration',
     })
   })
 
@@ -87,8 +87,8 @@ describe('http wiring', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('application/json')
     expect(await response.json()).toEqual({
-      resource: 'https://zme.test/api',
-      authorization_servers: ['https://issuer.zme.test'],
+      resource: 'https://airkino.test/api',
+      authorization_servers: ['https://issuer.airkino.test'],
       scopes_supported: [
         'media:read',
         'library:read',
@@ -99,7 +99,7 @@ describe('http wiring', () => {
         'downloads:manage',
       ],
       bearer_methods_supported: [],
-      resource_name: 'ZME Private Media Library',
+      resource_name: 'Airkino Private Media Library',
       dpop_signing_alg_values_supported: [
         'RS256',
         'RS384',
@@ -119,14 +119,14 @@ describe('http wiring', () => {
   it('serves the health check without authentication', async () => {
     const response = await request('/api/health')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true, name: 'zme' })
+    expect(await response.json()).toEqual({ ok: true, name: 'airkino' })
   })
 
   it('uses authentication rather than a protocol version header for protected routes', async () => {
-    const response = await app.fetch(new Request('https://zme.test/api/library'), env)
+    const response = await app.fetch(new Request('https://airkino.test/api/library'), env)
     expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({
-      type: 'https://zme.test/problems/authentication-required',
+      type: 'https://airkino.test/problems/authentication-required',
       status: 401,
     })
   })
@@ -136,7 +136,7 @@ describe('http wiring', () => {
     expect(response.status).toBe(422)
     expect(response.headers.get('content-type')).toContain('application/problem+json')
     expect(await response.json()).toMatchObject({
-      type: 'https://zme.test/problems/validation-error',
+      type: 'https://airkino.test/problems/validation-error',
       status: 422,
       errors: expect.any(Array),
     })

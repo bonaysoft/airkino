@@ -35,14 +35,14 @@ describe('torrent serialization', () => {
     const app = new Hono<AppEnv>()
     registerTorrentRoutes(app)
     const env = {
-      PUBLIC_APP_ORIGIN: 'https://zme.test',
+      PUBLIC_APP_ORIGIN: 'https://airkino.test',
       OIDC_ISSUER: 'https://id.test',
       OIDC_CLIENT_ID: 'test',
       OIDC_ADMIN_SUBJECTS: 'admin',
     } as Env
     const response = await app.request('/torrents?mediaKey=openlibrary%3Awork%3AOL1W&q=Book', undefined, env)
     expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({ status: 422, type: 'https://zme.test/problems/validation-error' })
+    expect(await response.json()).toMatchObject({ status: 422, type: 'https://airkino.test/problems/validation-error' })
   })
 
   it('omits the indexer and resource reference from the default compact view', async () => {

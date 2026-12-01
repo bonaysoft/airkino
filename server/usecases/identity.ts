@@ -185,7 +185,7 @@ export async function endLocalSession(repo: IdentityRepo, token: string): Promis
 export function safeReturnTo(value: string | null): string {
   if (!value) return '/'
   if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/auth/')) return '/'
-  const url = new URL(value, 'https://zme.invalid')
+  const url = new URL(value, 'https://airkino.invalid')
   return `${url.pathname}${url.search}${url.hash}`
 }
 

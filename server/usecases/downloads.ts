@@ -2,7 +2,7 @@ import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { issueDownloadUploadToken } from '@server/security/download-upload-token'
-import { DEFAULT_MUSIC_DOWNLOAD_QUALITY, getZmeDownloadResourceDirectory } from '@shared/download-metadata'
+import { DEFAULT_MUSIC_DOWNLOAD_QUALITY, getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
 import type { DownloadTaskSummary } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveDownloadSource, submitDownload } from './downloaders'
@@ -44,6 +44,8 @@ export interface DownloadReconciliationMessage {
   traceparent?: string
 }
 
+const AGENT_STORAGE_REQUIRED = 'An enabled storage is required for airkino_agent downloads.'
+
 export async function createDownload(
   deps: Deps,
   env: Env,
@@ -62,13 +64,11 @@ export async function createDownload(
   const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
   if (!downloader) throw new ResourceNotFoundError('Downloader not found.')
   let targetStorageId: string | null = input.storageId ?? null
-  if (downloader.kind === 'zme_agent') {
+  if (downloader.kind === 'airkino_agent') {
     const storage = input.storageId
       ? await deps.storagesRepo?.getEnabled(input.storageId)
       : await deps.storagesRepo?.getDefault()
-    if (!storage) {
-      throw new ResourceConflictError('An enabled storage is required for zme_agent downloads.')
-    }
+    if (!storage) throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
     targetStorageId = storage.id
   } else if (input.storageId) {
     const storage = await deps.storagesRepo?.getEnabled(input.storageId)
@@ -103,7 +103,7 @@ export async function createDownload(
         sourceType: 'http' as const,
         uri: `internal:music-track:${track?.id}`,
         title: track?.title,
-        category: 'zme:music',
+        category: 'airkino:music',
         tags: downloadTags([]),
       }
   const resolvedInput = { ...unresolvedSpec, ...(await resolveDownloadSource(deps, unresolvedSpec)) }
@@ -158,10 +158,8 @@ export async function createDownload(
   }
   if (input.requestId) await attachRequestDownload(deps, input.requestId, record.id)
   try {
-    if (downloader.kind === 'zme_agent') {
-      if (!targetStorageId) {
-        throw new ResourceConflictError('An enabled storage is required for zme_agent downloads.')
-      }
+    if (downloader.kind === 'airkino_agent') {
+      if (!targetStorageId) throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
       if (!deps.downloaderHub) {
         throw new ResourceUpstreamError('Downloader hub is not configured.')
       }
@@ -410,7 +408,7 @@ export async function cancelDownload(deps: Deps, userId: string, id: string): Pr
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
   const downloader = await deps.downloadersRepo.get(current.downloaderId)
-  if (downloader?.kind === 'zme_agent') {
+  if (downloader?.kind === 'airkino_agent') {
     await deps.downloaderHub?.cancelTask(downloader.id, current.id, 'Canceled by user.')
     const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
       status: 'canceled',
@@ -524,5 +522,5 @@ function downloadTags(tags: readonly string[]): string[] {
 }
 
 function downloadTargetFolder(root: string | undefined, category: string | undefined): string {
-  return [root?.replace(/[\\/]+$/, ''), getZmeDownloadResourceDirectory(category)].filter(Boolean).join('/')
+  return [root?.replace(/[\\/]+$/, ''), getAirkinoDownloadResourceDirectory(category)].filter(Boolean).join('/')
 }

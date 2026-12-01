@@ -54,7 +54,7 @@ describe('resource release search inputs', () => {
     expect(input.aliases).toEqual(['Matilda, or, The Child Genius'])
     expect(input.item).toMatchObject({
       title: 'Matilda',
-      downloadCategory: 'zme:ebook',
+      downloadCategory: 'airkino:ebook',
     })
   })
 
@@ -71,7 +71,7 @@ describe('resource release search inputs', () => {
     expect(input.formats).toEqual(['audiobook', 'm4b', 'm4a', 'mp3'])
     expect(input.item).toMatchObject({
       title: 'Matilda',
-      downloadCategory: 'zme:audiobook',
+      downloadCategory: 'airkino:audiobook',
     })
   })
 })

@@ -11,11 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/saltbo/zme/downloader/internal/engine"
-	"github.com/saltbo/zme/downloader/internal/protocol"
-	"github.com/saltbo/zme/downloader/internal/runner"
-	"github.com/saltbo/zme/downloader/internal/uploader"
-	"github.com/saltbo/zme/downloader/internal/wsclient"
+	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/runner"
+	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
 )
 
 var version = "0.1.0"
@@ -104,7 +104,7 @@ func main() {
 	}
 	taskRunner.SetSender(client)
 
-	logger.Info("starting zme-downloader (pure outbound mode, no inbound HTTP ports)",
+	logger.Info("starting airkino-downloader (pure outbound mode, no inbound HTTP ports)",
 		"version", version,
 		"sessionUrl", sessionURL,
 		"downloadDir", downloadDir,
@@ -116,7 +116,7 @@ func main() {
 	}
 
 	taskRunner.Wait()
-	logger.Info("zme-downloader stopped cleanly")
+	logger.Info("airkino-downloader stopped cleanly")
 }
 
 func envOrDefault(key, fallback string) string {

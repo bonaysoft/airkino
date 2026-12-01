@@ -16,7 +16,7 @@ export function LoginPage() {
             <Clapperboard className="size-5" />
           </span>
           <div>
-            <h1 className="font-semibold text-xl">ZME</h1>
+            <h1 className="font-semibold text-xl">Airkino</h1>
             <p className="text-muted-foreground text-sm">Sign in through the configured identity provider.</p>
           </div>
         </div>

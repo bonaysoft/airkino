@@ -58,9 +58,9 @@ export default defineConfig({
               d1Databases: ['DB', 'MIGRATION_DB'],
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
-                PUBLIC_APP_ORIGIN: 'https://zme.test',
-                OIDC_ISSUER: 'https://issuer.zme.test',
-                OIDC_CLIENT_ID: 'zme-test-client',
+                PUBLIC_APP_ORIGIN: 'https://airkino.test',
+                OIDC_ISSUER: 'https://issuer.airkino.test',
+                OIDC_CLIENT_ID: 'airkino-test-client',
                 OIDC_ADMIN_SUBJECTS: 'admin-subject',
                 OIDC_LEGACY_BINDINGS_JSON: '[]',
               },

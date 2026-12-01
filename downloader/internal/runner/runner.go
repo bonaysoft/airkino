@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/saltbo/zme/downloader/internal/engine"
-	"github.com/saltbo/zme/downloader/internal/organizer"
-	"github.com/saltbo/zme/downloader/internal/protocol"
-	"github.com/saltbo/zme/downloader/internal/uploader"
+	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/organizer"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/uploader"
 )
 
 // Sender sends protocol messages back to DownloaderHub.
@@ -204,7 +204,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 	}
 
 	// Upload primary media file(s) in order; subtitles follow.
-	// Note: ZME marks the download completed when PUT .../completion succeeds on the primary media upload.
+	// Note: Airkino marks the download completed when PUT .../completion succeeds on the primary media upload.
 	primary := organized[0]
 	r.logger.Info("uploading organized media",
 		"downloadId", assign.DownloadID,

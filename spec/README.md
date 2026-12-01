@@ -5,6 +5,12 @@ source of truth for **what the product does**, independent of implementation.
 There is **no Cucumber runner** — the `.feature` files are documentation, and tests
 trace back to scenarios by id.
 
+## Positioning
+
+Airkino is a self-hosted, cloud-native private cinema hub that runs on Cloudflare Workers. It is for individuals and small households who keep their media in their own cloud drives. It lets them discover movies and series, find releases from indexers they choose, download them with their own Airkino downloader, stream while downloading, archive the finished files to their own storage (Google Drive, OneDrive, S3, R2, ZPan), and play them in Jellyfin clients and Stremio through a built-in Jellyfin API and Stremio addon.
+
+It deliberately does not ship or enable any torrent site by default, does not host or proxy third-party content for others, does not drive external downloaders such as qBittorrent or Transmission, and does not bundle a web media player beyond basic in-browser playback.
+
 ## Convention
 
 - One `.feature` file per capability (`auth.feature`, `library.feature`, …).

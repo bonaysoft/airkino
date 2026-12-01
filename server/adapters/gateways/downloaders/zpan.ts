@@ -12,7 +12,7 @@ import type {
   DownloadTaskOwner,
   ListDownloadTasksInput,
 } from '@server/usecases/ports'
-import { normalizeZmeDownloadCategory } from '@shared/download-metadata'
+import { normalizeAirkinoDownloadCategory } from '@shared/download-metadata'
 import type { DownloaderKind, DownloadTaskPage, DownloadTaskStatus, DownloadTaskSummary } from '@shared/types'
 import { getTypedDownloadDirectory } from './shared'
 
@@ -31,7 +31,7 @@ export const zpanDownloaderGateway: DownloaderGateway = {
         source: { type: input.sourceType, uri: input.uri },
         targetFolder: getTypedDownloadDirectory(config.options.targetFolder, input.category, input.targetSubdirectory),
         name: input.title,
-        category: normalizeZmeDownloadCategory(input.category),
+        category: normalizeAirkinoDownloadCategory(input.category),
         tags: input.tags,
       },
       idempotencyKey,

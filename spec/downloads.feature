@@ -31,15 +31,15 @@ Feature: Download monitoring
     When one upstream event stream disconnects
     Then its connection is retried independently while other downloaders continue updating
 
-  @downloads/zme-agent-session-health @api
-  Scenario: A zme_agent connects over WebSocket Hibernation and reflects live health
-    Given a user creates a zme_agent downloader and issues a one-time agent token
+  @downloads/airkino-agent-session-health @api
+  Scenario: An airkino_agent connects over WebSocket Hibernation and reflects live health
+    Given a user creates an airkino_agent downloader and issues a one-time agent token
     When the agent opens a WebSocket session using the token and sends a ping and hello frame
     Then the hub auto-responds with pong and the downloader health check reports online while connected
 
-  @downloads/zme-agent-multipart-upload @api
-  Scenario: A zme_agent completes a download by uploading parts directly to S3 storage
-    Given a connected zme_agent downloader and an enabled S3 storage
+  @downloads/airkino-agent-multipart-upload @api
+  Scenario: An airkino_agent completes a download by uploading parts directly to S3 storage
+    Given a connected airkino_agent downloader and an enabled S3 storage
     When the user starts a download targeting that downloader and storage
     Then the agent receives a task assignment with a task-scoped upload token
     And after creating an upload session, uploading parts directly to S3, renewing part grants, and completing the upload, the download finishes with the assembled object stored

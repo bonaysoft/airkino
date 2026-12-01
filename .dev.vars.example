@@ -1,11 +1,11 @@
 # Copy to .dev.vars for local development. Also the source of binding/var names
 # for `wrangler types` (pnpm cf-typegen), so keep the keys here in sync.
 
-# Required external OIDC relying-party configuration. ZME derives the callback,
+# Required external OIDC relying-party configuration. Airkino derives the callback,
 # logout, and resource-server URLs from PUBLIC_APP_ORIGIN.
 PUBLIC_APP_ORIGIN=http://localhost:7171
 OIDC_ISSUER=https://identity.example/tenant
-OIDC_CLIENT_ID=zme-local
+OIDC_CLIENT_ID=airkino-local
 OIDC_ADMIN_SUBJECTS=local-admin-subject
 
 # Required for encrypting third-party connector sessions at rest.
@@ -14,7 +14,7 @@ CONNECTOR_CREDENTIALS_SECRET=replace-with-an-independent-32-character-secret
 # Required for one-hour, user-bound encrypted release candidate references.
 DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
 
-# Streams MP3/FLAC files through ZME only when standard music tags need to be added or corrected.
+# Streams MP3/FLAC files through Airkino only when standard music tags need to be added or corrected.
 MUSIC_AUTO_TAGGING_ENABLED=false
 
 # Optional local browser fixture subject:

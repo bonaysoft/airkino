@@ -21,11 +21,11 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
       const url = new URL(request.url)
       if (url.pathname === '/.well-known/openid-configuration') {
         return json({
-          issuer: 'https://issuer.zme.test',
-          authorization_endpoint: 'https://issuer.zme.test/authorize',
-          token_endpoint: 'https://issuer.zme.test/token',
-          jwks_uri: 'https://issuer.zme.test/jwks',
-          end_session_endpoint: 'https://issuer.zme.test/logout',
+          issuer: 'https://issuer.airkino.test',
+          authorization_endpoint: 'https://issuer.airkino.test/authorize',
+          token_endpoint: 'https://issuer.airkino.test/token',
+          jwks_uri: 'https://issuer.airkino.test/jwks',
+          end_session_endpoint: 'https://issuer.airkino.test/logout',
           code_challenge_methods_supported: ['S256'],
           id_token_signing_alg_values_supported: ['ES256'],
         })
@@ -42,8 +42,8 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
           email: 'admin@idp.test',
         })
           .setProtectedHeader({ alg: 'ES256', kid: 'issuer-key-1', typ: 'JWT' })
-          .setIssuer('https://issuer.zme.test')
-          .setAudience('zme-test-client')
+          .setIssuer('https://issuer.airkino.test')
+          .setAudience('airkino-test-client')
           .setSubject('admin-subject')
           .setIssuedAt(now)
           .setExpirationTime(now + 300)
@@ -66,7 +66,7 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
   expect(expectedNonce).not.toBe('')
   expect(authorization.searchParams.get('code_challenge_method')).toBe('S256')
   const state = authorization.searchParams.get('state') ?? ''
-  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-zme_oidc_state')
+  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-airkino_oidc_state')
 
   const callback = await request(`/auth/callback?code=valid-code&state=${encodeURIComponent(state)}`, {
     headers: { cookie: stateCookie },
@@ -74,7 +74,7 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
   expect(callback.status).toBe(302)
   expect(callback.headers.get('location')).toBe('/library')
   expect(tokenRequests).toBe(1)
-  const sessionCookie = cookiePair(callback.headers.get('set-cookie'), '__Host-zme_session')
+  const sessionCookie = cookiePair(callback.headers.get('set-cookie'), '__Host-airkino_session')
   expect(callback.headers.get('set-cookie')).toContain('HttpOnly')
   expect(callback.headers.get('set-cookie')).toContain('Secure')
   expect(callback.headers.get('set-cookie')).toContain('SameSite=Lax')
@@ -82,7 +82,7 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
   const session = await request('/auth/session', { headers: { cookie: sessionCookie } })
   expect(await session.json()).toMatchObject({
     user: {
-      issuer: 'https://issuer.zme.test',
+      issuer: 'https://issuer.airkino.test',
       subject: 'admin-subject',
       name: 'Admin from IdP',
       email: 'admin@idp.test',
@@ -92,9 +92,9 @@ it('completes browser OIDC login, establishes a secure local session, and logs o
 
   const logout = await request('/auth/logout', {
     method: 'POST',
-    headers: { cookie: sessionCookie, origin: 'https://zme.test' },
+    headers: { cookie: sessionCookie, origin: 'https://airkino.test' },
   })
-  expect(await logout.json()).toEqual({ redirectTo: 'https://zme.test/login' })
+  expect(await logout.json()).toEqual({ redirectTo: 'https://airkino.test/login' })
   expect(providerLogoutRequests).toBe(0)
   expect(await (await request('/auth/session', { headers: { cookie: sessionCookie } })).json()).toEqual({ user: null })
 
@@ -107,7 +107,7 @@ it('keeps equal email addresses as separate issuer/subject projections [spec: au
   const now = new Date().toISOString()
   const first = await repo.resolveUser(
     {
-      issuer: 'https://issuer.zme.test',
+      issuer: 'https://issuer.airkino.test',
       subject: 'subject-one',
       name: 'First',
       email: 'same@example.test',
@@ -120,7 +120,7 @@ it('keeps equal email addresses as separate issuer/subject projections [spec: au
   )
   const second = await repo.resolveUser(
     {
-      issuer: 'https://issuer.zme.test',
+      issuer: 'https://issuer.airkino.test',
       subject: 'subject-two',
       name: 'Second',
       email: 'same@example.test',
@@ -145,10 +145,10 @@ it('maps an OAuth token endpoint rejection to a login failure [spec: auth/reject
       const url = new URL(input instanceof Request ? input.url : input)
       if (url.pathname === '/.well-known/openid-configuration') {
         return json({
-          issuer: 'https://issuer.zme.test',
-          authorization_endpoint: 'https://issuer.zme.test/authorize',
-          token_endpoint: 'https://issuer.zme.test/token',
-          jwks_uri: 'https://issuer.zme.test/jwks',
+          issuer: 'https://issuer.airkino.test',
+          authorization_endpoint: 'https://issuer.airkino.test/authorize',
+          token_endpoint: 'https://issuer.airkino.test/token',
+          jwks_uri: 'https://issuer.airkino.test/jwks',
           code_challenge_methods_supported: ['S256'],
           id_token_signing_alg_values_supported: ['ES256'],
         })
@@ -163,7 +163,7 @@ it('maps an OAuth token endpoint rejection to a login failure [spec: auth/reject
   const login = await request('/auth/login')
   const authorization = new URL(login.headers.get('location') ?? '')
   const state = authorization.searchParams.get('state') ?? ''
-  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-zme_oidc_state')
+  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-airkino_oidc_state')
 
   const callback = await request(`/auth/callback?code=rejected-code&state=${encodeURIComponent(state)}`, {
     headers: { cookie: stateCookie },
@@ -180,7 +180,7 @@ it('locally revokes an existing application session', async () => {
   const now = new Date().toISOString()
   const user = await repo.resolveUser(
     {
-      issuer: 'https://issuer.zme.test',
+      issuer: 'https://issuer.airkino.test',
       subject: 'legacy-session-subject',
       name: 'Existing User',
       email: null,
@@ -201,10 +201,10 @@ it('locally revokes an existing application session', async () => {
 
   const logout = await request('/auth/logout', {
     method: 'POST',
-    headers: { cookie: `__Host-zme_session=${sessionToken}`, origin: 'https://zme.test' },
+    headers: { cookie: `__Host-airkino_session=${sessionToken}`, origin: 'https://airkino.test' },
   })
 
-  expect(await logout.json()).toEqual({ redirectTo: 'https://zme.test/login' })
+  expect(await logout.json()).toEqual({ redirectTo: 'https://airkino.test/login' })
   expect(
     await env.DB.prepare("SELECT COUNT(*) AS total FROM application_sessions WHERE id = 'legacy-session'").first(),
   ).toEqual({
@@ -213,7 +213,7 @@ it('locally revokes an existing application session', async () => {
 })
 
 function request(path: string, init?: RequestInit) {
-  return app.fetch(new Request(`https://zme.test${path}`, init), env)
+  return app.fetch(new Request(`https://airkino.test${path}`, init), env)
 }
 
 function cookiePair(header: string | null, name?: string) {

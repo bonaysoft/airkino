@@ -29,7 +29,7 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
     supportedLanguages.find((language) => language.value === currentLanguage)?.label ?? currentLanguage
 
   async function handleLanguageChange(language: string) {
-    window.localStorage.setItem('zme.language', language)
+    window.localStorage.setItem('airkino.language', language)
     await i18n.changeLanguage(language)
   }
 

@@ -9,7 +9,7 @@ import { buildAgentDockerRunCommand } from './downloaders'
 const agentSummary: DownloaderSummary = {
   id: '11111111-1111-7111-8111-111111111111',
   description: 'Home NAS Agent',
-  kind: 'zme_agent',
+  kind: 'airkino_agent',
   supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
   endpoint: '',
   enabled: true,
@@ -36,14 +36,14 @@ describe('DownloadersPage', () => {
     expect(await screen.findByDisplayValue('https://drive.zpan.space')).toBeInTheDocument()
   })
 
-  it('displays and copies a docker run command for zme_agent with issued UPSTREAM_URL and AGENT_TOKEN', async () => {
+  it('displays and copies a docker run command for airkino_agent with issued UPSTREAM_URL and AGENT_TOKEN', async () => {
     const details: DownloaderDetails = { ...agentSummary, options: {}, configuredCredentials: [] }
     const issued: DownloaderTokenCreated = {
       id: 'tok-1',
       downloaderId: agentSummary.id,
-      token: 'zme_agt_secret_token_value',
-      tokenPrefix: 'zme_agt_sec',
-      sessionUrl: `wss://zme.example.com/api/downloaders/${agentSummary.id}/session`,
+      token: 'airkino_agt_secret_token_value',
+      tokenPrefix: 'airkino_agt_sec',
+      sessionUrl: `wss://airkino.example.com/api/downloaders/${agentSummary.id}/session`,
       createdAt: '2026-11-30T00:00:00.000Z',
     }
     server.use(
@@ -69,13 +69,13 @@ describe('DownloadersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Issue token' }))
 
     const expectedCommand = buildAgentDockerRunCommand(
-      `wss://zme.example.com/api/downloaders/${agentSummary.id}/session`,
-      'zme_agt_secret_token_value',
+      `wss://airkino.example.com/api/downloaders/${agentSummary.id}/session`,
+      'airkino_agt_secret_token_value',
     )
 
     await waitFor(() => {
-      expect(screen.getAllByText(/zme_agt_secret_token_value/).length).toBeGreaterThanOrEqual(2)
-      expect(screen.getByText(/UPSTREAM_URL='wss:\/\/zme\.example\.com/)).toBeInTheDocument()
+      expect(screen.getAllByText(/airkino_agt_secret_token_value/).length).toBeGreaterThanOrEqual(2)
+      expect(screen.getByText(/UPSTREAM_URL='wss:\/\/airkino\.example\.com/)).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy command' }))

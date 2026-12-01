@@ -50,7 +50,7 @@ test('active downloads poll REST and stop after reaching a terminal state [spec:
 })
 
 async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('zme.language', 'en-US'))
+  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
   await page.goto('/login')
   await page.getByRole('link', { name: 'Continue with identity provider' }).click()
   await expect(page).not.toHaveURL(/\/login/)
@@ -72,7 +72,7 @@ function download(downloadedBytes: number, completed: boolean) {
     sourceType: 'magnet',
     name: 'Live Fixture',
     targetFolder: '/media/Movies',
-    category: 'zme:movie',
+    category: 'airkino:movie',
     tags: ['mediaKey=tmdb:movie:550'],
     status: completed ? 'completed' : 'running',
     stage: completed ? null : 'downloading',

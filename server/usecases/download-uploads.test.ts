@@ -26,7 +26,7 @@ async function createUploadDeps() {
     endpoint: 'https://s3.example.test',
     bucket: 'media',
     region: 'auto',
-    prefix: 'zme',
+    prefix: 'airkino',
     credentialsEncrypted,
     options: { forcePathStyle: true },
     isDefault: true,
@@ -231,7 +231,7 @@ describe('download upload usecases', () => {
     expect(completed.created).toBe(true)
     expect(completed.session.status).toBe('completed')
     expect(getDownload().status).toBe('completed')
-    expect(getDownload().resultObjectId).toBe('zme/download-1/movie.mkv')
+    expect(getDownload().resultObjectId).toBe('airkino/download-1/movie.mkv')
     expect(completedRequestDownloads).toEqual(['download-1'])
 
     const completedReplay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.session.id, [

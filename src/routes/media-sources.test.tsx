@@ -37,7 +37,7 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     expect(await screen.findByText('Custom TMDB')).toBeInTheDocument()
-    expect(screen.getByText(/zme-cloud/i)).toBeInTheDocument()
+    expect(screen.getByText(/airkino-cloud/i)).toBeInTheDocument()
   })
 
   it('opens the create flow from the header primary action [spec: navigation/admin-actions]', async () => {

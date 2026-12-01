@@ -7,15 +7,15 @@ import type { AppEnv } from './context'
 import { requireAuthMiddleware } from './middleware'
 
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://zme.test',
-  OIDC_ISSUER: 'https://issuer.zme.test',
-  OIDC_CLIENT_ID: 'zme-client',
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  OIDC_ISSUER: 'https://issuer.airkino.test',
+  OIDC_CLIENT_ID: 'airkino-client',
   OIDC_ADMIN_SUBJECTS: 'admin-subject',
 } as unknown as Env
 
 const user: AuthenticatedUser = {
   id: 'user-1',
-  issuer: 'https://issuer.zme.test',
+  issuer: 'https://issuer.airkino.test',
   subject: 'subject-1',
   name: 'User',
   email: null,
@@ -60,7 +60,7 @@ function middlewareApp(deps: Deps) {
   app.onError(() => new Response(null, { status: 500 }))
   return {
     request(path: string, init: RequestInit) {
-      return app.fetch(new Request(`https://zme.test${path}`, init), env)
+      return app.fetch(new Request(`https://airkino.test${path}`, init), env)
     },
   }
 }

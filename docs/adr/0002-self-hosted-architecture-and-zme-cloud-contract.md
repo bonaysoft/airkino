@@ -1,5 +1,7 @@
 # ADR 0002: Self-hosted direct-upload architecture and zme-cloud integration contract
 
+> The project was renamed from ZME to Airkino after this decision was recorded; the text below keeps the original name.
+
 - Status: accepted
 - Date: 2026-11-30
 - Decision owners: ZME maintainers

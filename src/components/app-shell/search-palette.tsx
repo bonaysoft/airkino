@@ -181,7 +181,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         <Kbd className="hidden sm:inline-flex">esc</Kbd>
       </div>
 
-      <fieldset className="zme-x-scroll flex gap-1.5 overflow-x-auto border-b px-3.5 py-2.5">
+      <fieldset className="airkino-x-scroll flex gap-1.5 overflow-x-auto border-b px-3.5 py-2.5">
         <legend className="sr-only">{t('searchScopes')}</legend>
         {SCOPES.map((option) => {
           const active = option === scope

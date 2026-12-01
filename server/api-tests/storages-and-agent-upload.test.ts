@@ -20,7 +20,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), testEnv())
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv())
 }
 
 async function createAuthedUser(label: string, role: 'admin' | 'user') {
@@ -35,9 +35,9 @@ async function createAuthedUser(label: string, role: 'admin' | 'user') {
     ).bind(
       userId,
       `User ${label}`,
-      `${label}@zme.test`,
+      `${label}@airkino.test`,
       role,
-      'https://issuer.zme.test',
+      'https://issuer.airkino.test',
       `subject-${userId}`,
       now,
       Date.now(),
@@ -55,7 +55,7 @@ async function createAuthedUser(label: string, role: 'admin' | 'user') {
       now,
     ),
   ])
-  return { userId, cookie: `__Host-zme_session=${sessionToken}` }
+  return { userId, cookie: `__Host-airkino_session=${sessionToken}` }
 }
 
 function installMockS3() {
@@ -206,7 +206,7 @@ function torrentRef(userId: string) {
   })
 }
 
-/** An administrator configures a default S3 storage and a connected zme_agent downloader. */
+/** An administrator configures a default S3 storage and a connected airkino_agent downloader. */
 async function configureSharedAgent() {
   const admin = await createAuthedUser('shared-admin', 'admin')
   const storageRes = await apiFetch('/api/storages', {
@@ -228,7 +228,7 @@ async function configureSharedAgent() {
     cookie: admin.cookie,
     body: JSON.stringify({
       description: 'Shared Agent',
-      kind: 'zme_agent',
+      kind: 'airkino_agent',
       credentials: {},
       options: {},
       enabled: true,
@@ -251,7 +251,7 @@ async function configureSharedAgent() {
   return { admin, storage, downloader, ws }
 }
 
-describe('storages and zme_agent upload end-to-end slice', () => {
+describe('storages and airkino_agent upload end-to-end slice', () => {
   it('creates, reads, merge-patches with If-Match, probes health, and soft-deletes S3 storages [spec: storages/crud-and-health]', async () => {
     const { cookie } = await createAuthedUser('storage-owner', 'admin')
     const mockS3 = installMockS3()
@@ -265,7 +265,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
         endpoint: MOCK_S3_ORIGIN,
         bucket: 'media-bucket',
         region: 'us-east-1',
-        prefix: 'zme',
+        prefix: 'airkino',
         isDefault: true,
         credentials: {
           accessKeyId: 'AKIA_SUPER_SECRET_ID',
@@ -274,7 +274,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       }),
     })
     expect(createdResponse.status).toBe(201)
-    expect(createdResponse.headers.get('Location')).toMatch(/^https:\/\/zme\.test\/api\/storages\/[0-9a-f-]+$/u)
+    expect(createdResponse.headers.get('Location')).toMatch(/^https:\/\/airkino\.test\/api\/storages\/[0-9a-f-]+$/u)
     const initialEtag = createdResponse.headers.get('ETag')
     expect(initialEtag).toBeTruthy()
     expect(createdResponse.headers.get('Cache-Control')).toContain('no-transform')
@@ -372,7 +372,107 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     expect(typeof tombstone?.deleted_at).toBe('number')
   })
 
-  it('connects a zme_agent over DownloaderHub WebSocket Hibernation and reflects live health [spec: downloads/zme-agent-session-health]', async () => {
+  it('keeps a zme_agent downloader registered before the rename connected and receiving tasks after the rename migration [spec: downloads/airkino-agent-session-health]', async () => {
+    const { userId, cookie } = await createAuthedUser('agent-renamed', 'admin')
+    installMockS3()
+    const storageRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Renamed S3',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'media-bucket',
+        region: 'us-east-1',
+        isDefault: true,
+        credentials: { accessKeyId: 'AKIA_RENAMED', secretAccessKey: 'SECRET_RENAMED' },
+      }),
+    })
+    expect(storageRes.status).toBe(201)
+    const storage = (await storageRes.json()) as { id: string }
+
+    // A downloader and token issued before the rename, as they sit in D1.
+    const downloaderId = crypto.randomUUID()
+    const legacyToken = 'zme_agt_legacy-token-issued-before-the-rename'
+    await env.DB.prepare(
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'Legacy Agent', 'zme_agent', '', ?, '{}', 1, 'unknown', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`,
+    )
+      .bind(
+        downloaderId,
+        JSON.stringify({
+          tokenHash: await hashSecret(legacyToken),
+          tokenPrefix: legacyToken.slice(0, 14),
+          tokenIssuedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      )
+      .run()
+
+    const renameMigration = env.TEST_MIGRATIONS.find((migration) =>
+      migration.name.endsWith('_rename_zme_to_airkino.sql'),
+    )
+    expect(renameMigration).toBeTruthy()
+    await env.DB.batch(renameMigration!.queries.map((query) => env.DB.prepare(query)))
+
+    const migrated = await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })
+    expect(migrated.status).toBe(200)
+    expect(await migrated.json()).toMatchObject({ id: downloaderId, kind: 'airkino_agent' })
+
+    const wsRes = await apiFetch(`/api/downloaders/${downloaderId}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${legacyToken}` },
+    })
+    expect(wsRes.status).toBe(101)
+    const ws = wsRes.webSocket!
+    ws.accept()
+    const welcomePromise = nextWsMessage(ws)
+    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.9.0' }))
+    expect(JSON.parse(await welcomePromise)).toMatchObject({ type: 'hub.welcome', downloaderId })
+
+    const health = await apiFetch(`/api/downloaders/${downloaderId}/health`, { cookie })
+    expect(await health.json()).toMatchObject({ status: 'online', message: 'Agent connected (1.9.0).' })
+
+    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
+      id: 'indexer-item-renamed',
+      downloadTarget: null,
+      title: 'Fight Club 1080p',
+      fileName: 'fight-club.mkv',
+      indexer: 'mock',
+      size: 12,
+      seeders: 10,
+      leechers: 1,
+      files: 1,
+      protocol: 'torrent',
+      publishDate: '2026-11-30T00:00:00.000Z',
+      downloadUrl: null,
+      magnetUrl: 'magnet:?xt=urn:btih:89abcdef0123456789abcdef0123456789abcdef',
+      infoUrl: null,
+      infoHash: '89abcdef0123456789abcdef0123456789abcdef',
+      categories: ['Movies/HD'],
+      categoryIds: [2040],
+      indexerFlags: [],
+      imdbId: null,
+      tmdbId: 550,
+      tvdbId: null,
+    })
+    const assignPromise = nextWsMessage(ws)
+    const createDlRes = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef, downloaderId, storageId: storage.id }),
+    })
+    expect(createDlRes.status).toBe(201)
+    const download = (await createDlRes.json()) as { id: string }
+    expect(JSON.parse(await assignPromise)).toMatchObject({
+      type: 'task.assign',
+      downloadId: download.id,
+      storageId: storage.id,
+    })
+
+    ws.close(1000, 'bye')
+  })
+
+  it('connects an airkino_agent over DownloaderHub WebSocket Hibernation and reflects live health [spec: downloads/airkino-agent-session-health]', async () => {
     const { cookie } = await createAuthedUser('agent-health', 'admin')
 
     const createdDownloaderRes = await apiFetch('/api/downloaders', {
@@ -380,7 +480,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'Home Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -398,8 +498,8 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
     expect(tokenRes.status).toBe(201)
     const tokenData = (await tokenRes.json()) as { token: string; sessionUrl: string }
-    expect(tokenData.token).toMatch(/^zme_agt_/u)
-    expect(tokenData.sessionUrl).toBe(`wss://zme.test/api/downloaders/${downloader.id}/session`)
+    expect(tokenData.token).toMatch(/^airkino_agt_/u)
+    expect(tokenData.sessionUrl).toBe(`wss://airkino.test/api/downloaders/${downloader.id}/session`)
 
     // Invalid token is rejected with 401 + WWW-Authenticate
     const unauthorizedWs = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
@@ -448,7 +548,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     expect(backOffline.status).toBe('offline')
   })
 
-  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/zme-agent-multipart-upload]', async () => {
+  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/airkino-agent-multipart-upload]', async () => {
     const { userId, cookie } = await createAuthedUser('agent-upload', 'admin')
     const mockS3 = installMockS3()
 
@@ -470,13 +570,13 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     expect(storageRes.status).toBe(201)
     const storage = (await storageRes.json()) as { id: string }
 
-    // 2. Create zme_agent downloader, issue token, connect WS
+    // 2. Create airkino_agent downloader, issue token, connect WS
     const downloaderRes = await apiFetch('/api/downloaders', {
       method: 'POST',
       cookie,
       body: JSON.stringify({
         description: 'Edge Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -498,7 +598,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
     await welcomePromise
 
-    // 3. Create download targeting zme_agent + S3 storage
+    // 3. Create download targeting airkino_agent + S3 storage
     const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
       id: 'indexer-item-1',
       downloadTarget: null,
@@ -551,7 +651,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     expect(assignMessage.type).toBe('task.assign')
     expect(assignMessage.downloadId).toBe(download.id)
     expect(assignMessage.storageId).toBe(storage.id)
-    expect(assignMessage.uploadToken).toMatch(/^zme_upl_/u)
+    expect(assignMessage.uploadToken).toMatch(/^airkino_upl_/u)
 
     // 5. Agent reports task.metadata (infoHash + totalBytes) and task.progress
     ws.send(
@@ -813,7 +913,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'ZPan Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1020,7 +1120,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'GD Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1182,7 +1282,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
         kind: 'onedrive',
         endpoint: mockGraphOrigin,
         bucket: 'me/drive',
-        prefix: 'zme',
+        prefix: 'airkino',
         credentials: {
           clientId: 'od-client-id',
           clientSecret: 'od-client-secret',
@@ -1212,7 +1312,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'OD Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1329,7 +1429,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       {
         id: downloader.id,
         description: 'Shared Agent',
-        kind: 'zme_agent',
+        kind: 'airkino_agent',
         supportedSourceTypes: expect.any(Array),
         enabled: true,
         healthStatus: 'unknown',
@@ -1426,7 +1526,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
       [
         'POST',
         '/api/downloaders',
-        { body: JSON.stringify({ kind: 'zme_agent', credentials: {}, options: {}, enabled: true }) },
+        { body: JSON.stringify({ kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }) },
       ],
       ['PATCH', `/api/downloaders/${downloader.id}`, { headers: mergePatch, body: JSON.stringify({ enabled: false }) }],
       ['DELETE', `/api/downloaders/${downloader.id}`],

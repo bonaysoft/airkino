@@ -24,7 +24,7 @@ export function MobileHeader() {
           <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <Clapperboard className="size-4" />
           </span>
-          ZME
+          Airkino
           <Menu className="size-4 text-muted-foreground" />
         </Button>
       </div>

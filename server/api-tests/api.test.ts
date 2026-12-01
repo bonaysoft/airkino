@@ -9,7 +9,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
     ...env,
     DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
   })
@@ -23,13 +23,21 @@ async function setupAdmin(): Promise<string> {
       `INSERT INTO users
         (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
-    ).bind('admin-user', 'admin@zme.test', 'https://issuer.zme.test', 'admin-subject', now, Date.now(), Date.now()),
+    ).bind(
+      'admin-user',
+      'admin@airkino.test',
+      'https://issuer.airkino.test',
+      'admin-subject',
+      now,
+      Date.now(),
+      Date.now(),
+    ),
     env.DB.prepare(
       `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
        VALUES (?, ?, 'admin-user', ?, ?, ?)`,
     ).bind(crypto.randomUUID(), await hashSecret(token), new Date(Date.now() + 3_600_000).toISOString(), now, now),
   ])
-  return `__Host-zme_session=${token}`
+  return `__Host-airkino_session=${token}`
 }
 
 describe('external identity boundary', () => {
@@ -175,7 +183,7 @@ describe('admin-managed connectors', () => {
       env.DB.prepare(
         `INSERT INTO users
           (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-         VALUES ('other-user', 'Other', 'user', 0, 'https://issuer.zme.test', 'other-subject', ?, ?, ?)`,
+         VALUES ('other-user', 'Other', 'user', 0, 'https://issuer.airkino.test', 'other-subject', ?, ?, ?)`,
       ).bind(now, Date.now(), Date.now()),
       env.DB.prepare(
         `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
@@ -189,7 +197,7 @@ describe('admin-managed connectors', () => {
       ),
     ])
     const crossOwner = await request(`/api/connector-sync-jobs/${job.id}`, {
-      cookie: `__Host-zme_session=${otherToken}`,
+      cookie: `__Host-airkino_session=${otherToken}`,
     })
     expect(crossOwner.status).toBe(404)
     expect(crossOwner.headers.get('content-type')).toContain('application/problem+json')

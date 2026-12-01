@@ -31,7 +31,7 @@ const downloaderSchema = z
     enabled: z.boolean(),
   })
   .superRefine((value, ctx) => {
-    if (value.kind === 'zme_agent' || value.kind === 'zme_cloud') {
+    if (value.kind === 'airkino_agent' || value.kind === 'airkino_cloud') {
       if (value.endpoint && !isValidUrl(value.endpoint)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'Invalid URL' })
       }
@@ -61,13 +61,13 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
     const authHeader = c.req.header('Authorization') ?? ''
     const match = authHeader.match(/^Bearer\s+(.+)$/iu)
     if (!match?.[1]) {
-      c.header('WWW-Authenticate', 'Bearer realm="zme-agent"')
+      c.header('WWW-Authenticate', 'Bearer realm="airkino-agent"')
       return problem(c, 401, 'authentication-required', 'Agent bearer token is required')
     }
 
     const session = await authenticateDownloaderSession(c.get('deps'), params.data.downloaderId, match[1])
     if (!session) {
-      c.header('WWW-Authenticate', 'Bearer realm="zme-agent", error="invalid_token"')
+      c.header('WWW-Authenticate', 'Bearer realm="airkino-agent", error="invalid_token"')
       return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
     }
 
@@ -81,7 +81,7 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
 
     const stub = c.env.DOWNLOADER_HUB.get(c.env.DOWNLOADER_HUB.idFromName(session.downloaderId))
     const headers = new Headers(c.req.raw.headers)
-    headers.set('X-Zme-Downloader-Id', session.downloaderId)
+    headers.set('X-Airkino-Downloader-Id', session.downloaderId)
     return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
   })
 }

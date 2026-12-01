@@ -50,41 +50,41 @@ a:focus-visible {
   overflow: hidden;
 }
 
-.zme-x-scroll {
+.airkino-x-scroll {
   scrollbar-color: transparent transparent;
   scrollbar-width: thin;
 }
 
-.zme-x-scroll:hover,
-.zme-x-scroll:focus-within,
-.zme-x-scroll:active {
+.airkino-x-scroll:hover,
+.airkino-x-scroll:focus-within,
+.airkino-x-scroll:active {
   scrollbar-color: rgb(139 92 246 / 0.28) transparent;
 }
 
-.zme-x-scroll::-webkit-scrollbar {
+.airkino-x-scroll::-webkit-scrollbar {
   height: 8px;
 }
 
-.zme-x-scroll::-webkit-scrollbar-track {
+.airkino-x-scroll::-webkit-scrollbar-track {
   border-radius: 999px;
   background: transparent;
 }
 
-.zme-x-scroll::-webkit-scrollbar-thumb {
+.airkino-x-scroll::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
   background: transparent;
   background-clip: content-box;
 }
 
-.zme-x-scroll:hover::-webkit-scrollbar-thumb,
-.zme-x-scroll:focus-within::-webkit-scrollbar-thumb,
-.zme-x-scroll:active::-webkit-scrollbar-thumb {
+.airkino-x-scroll:hover::-webkit-scrollbar-thumb,
+.airkino-x-scroll:focus-within::-webkit-scrollbar-thumb,
+.airkino-x-scroll:active::-webkit-scrollbar-thumb {
   background: rgb(139 92 246 / 0.3);
   background-clip: content-box;
 }
 
-.zme-x-scroll::-webkit-scrollbar-thumb:hover {
+.airkino-x-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(139 92 246 / 0.44);
   background-clip: content-box;
 }

@@ -42,9 +42,9 @@ describe('getActiveTmdbSource', () => {
   })
 
   it('defaults to managed mode when no source row exists and managed endpoint is configured', async () => {
-    await expect(getActiveTmdbSource(depsWith(null, 'https://cloud.zme.test/tmdb/3'), 'en-US')).resolves.toEqual({
+    await expect(getActiveTmdbSource(depsWith(null, 'https://cloud.airkino.test/tmdb/3'), 'en-US')).resolves.toEqual({
       mode: 'managed',
-      baseUrl: 'https://cloud.zme.test/tmdb/3',
+      baseUrl: 'https://cloud.airkino.test/tmdb/3',
       language: 'en-US',
     })
   })
@@ -58,9 +58,9 @@ describe('getActiveTmdbSource', () => {
 
   it('uses the managed endpoint when managed mode is active and configured', async () => {
     const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed', language: 'en-US' } })
-    await expect(getActiveTmdbSource(depsWith(managedRecord, 'https://cloud.zme.test/tmdb/3'))).resolves.toEqual({
+    await expect(getActiveTmdbSource(depsWith(managedRecord, 'https://cloud.airkino.test/tmdb/3'))).resolves.toEqual({
       mode: 'managed',
-      baseUrl: 'https://cloud.zme.test/tmdb/3',
+      baseUrl: 'https://cloud.airkino.test/tmdb/3',
       language: 'en-US',
     })
   })
@@ -111,7 +111,7 @@ describe('getAppRuntimeConfig', () => {
     await expect(
       getAppRuntimeConfig({
         mediaSourcesRepo: { findEnabled: async () => null },
-        tmdbManagedBaseUrl: 'https://cloud.zme.test/tmdb/3',
+        tmdbManagedBaseUrl: 'https://cloud.airkino.test/tmdb/3',
       } as never as Deps),
     ).resolves.toEqual({
       tmdb: {

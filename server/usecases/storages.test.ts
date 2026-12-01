@@ -131,13 +131,13 @@ describe('storages usecases', () => {
       endpoint: 'https://s3.example.test/',
       bucket: 'media',
       region: 'us-east-1',
-      prefix: '/zme/',
+      prefix: '/airkino/',
       isDefault: true,
       credentials: { accessKeyId: 'AKIA_TEST', secretAccessKey: 'SECRET_TEST' },
     })
 
     expect(created.endpoint).toBe('https://s3.example.test')
-    expect(created.prefix).toBe('zme')
+    expect(created.prefix).toBe('airkino')
     expect(created.credentialsConfigured).toBe(true)
     expect(JSON.stringify(created)).not.toContain('AKIA_TEST')
     expect(JSON.stringify(created)).not.toContain('SECRET_TEST')

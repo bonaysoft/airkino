@@ -25,7 +25,7 @@ export async function weapiRequest<T>(path: string, data: Record<string, unknown
       'Content-Type': 'application/x-www-form-urlencoded',
       Cookie: cookies.join('; '),
       Referer: NETEASE_BASE,
-      'User-Agent': 'Mozilla/5.0 ZME/0.0.1',
+      'User-Agent': 'Mozilla/5.0 Airkino/0.0.1',
     },
     body: new URLSearchParams(payload),
   })

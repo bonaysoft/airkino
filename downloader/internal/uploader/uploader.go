@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/saltbo/zme/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
 const (
@@ -42,7 +42,7 @@ type Config struct {
 	SleepFn          func(ctx context.Context, d time.Duration) error
 }
 
-// UploadRequest describes a single file to upload through ZME's canonical upload session API.
+// UploadRequest describes a single file to upload through Airkino's canonical upload session API.
 type UploadRequest struct {
 	UploadBaseURL  string
 	UploadToken    string
@@ -143,7 +143,7 @@ func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (*UploadResult
 	idempotencyKey := req.IdempotencyKey
 	if idempotencyKey == "" {
 		sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%d", req.UploadBaseURL, req.FileName, totalBytes)))
-		idempotencyKey = "zme-" + hex.EncodeToString(sum[:16])
+		idempotencyKey = "airkino-" + hex.EncodeToString(sum[:16])
 	}
 
 	session, err := u.createSession(ctx, req, totalBytes, partSize, idempotencyKey)

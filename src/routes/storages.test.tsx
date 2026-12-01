@@ -13,7 +13,7 @@ const sampleStorages: StorageSummary[] = [
     name: 'Primary S3',
     kind: 's3',
     endpoint: 'https://s3.example.test',
-    bucket: 'zme-media',
+    bucket: 'airkino-media',
     region: 'us-east-1',
     prefix: 'downloads',
     forcePathStyle: true,
@@ -69,7 +69,7 @@ const sampleStorages: StorageSummary[] = [
     endpoint: 'https://graph.microsoft.com',
     bucket: 'me/drive',
     region: 'auto',
-    prefix: 'zme',
+    prefix: 'airkino',
     forcePathStyle: true,
     isDefault: false,
     isEnabled: true,
@@ -110,13 +110,13 @@ describe('StoragesPage', () => {
     expect(within(header).getByRole('button', { name: 'Add storage' })).toBeInTheDocument()
     expect(await screen.findByText('Primary S3')).toBeInTheDocument()
     expect(within(header).getByText('4')).toBeInTheDocument()
-    expect(screen.getByText('S3 · zme-media (us-east-1)')).toBeInTheDocument()
+    expect(screen.getByText('S3 · airkino-media (us-east-1)')).toBeInTheDocument()
     expect(screen.getByText('Personal ZPan')).toBeInTheDocument()
     expect(screen.getByText('ZPan · /movies')).toBeInTheDocument()
     expect(screen.getByText('Archive GDrive')).toBeInTheDocument()
     expect(screen.getByText('Google Drive · folder_root')).toBeInTheDocument()
     expect(screen.getByText('Media OneDrive')).toBeInTheDocument()
-    expect(screen.getByText('OneDrive · me/drive/zme')).toBeInTheDocument()
+    expect(screen.getByText('OneDrive · me/drive/airkino')).toBeInTheDocument()
 
     const checkButtons = screen.getAllByRole('button', { name: /check connection|测试连接/i })
     fireEvent.click(checkButtons[1]!)

@@ -11,8 +11,8 @@ import type { Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AppEnv } from './context'
 
-export const SESSION_COOKIE = '__Host-zme_session'
-export const OIDC_STATE_COOKIE = '__Host-zme_oidc_state'
+export const SESSION_COOKIE = '__Host-airkino_session'
+export const OIDC_STATE_COOKIE = '__Host-airkino_oidc_state'
 
 export function registerIdentityRoutes(app: Hono<AppEnv>) {
   app.get('/auth/login', async (c) => {

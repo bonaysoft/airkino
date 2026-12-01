@@ -1,15 +1,15 @@
 services:
-  zme-downloader:
-    image: ghcr.io/saltbo/zme-downloader:latest
-    container_name: zme-downloader
+  airkino-downloader:
+    image: ghcr.io/bonaysoft/airkino-agent:latest
+    container_name: airkino-downloader
     restart: unless-stopped
     environment:
-      UPSTREAM_URL: ${UPSTREAM_URL:?Set UPSTREAM_URL from ZME Downloaders -> ZME Agent}
-      AGENT_TOKEN: ${AGENT_TOKEN:?Set AGENT_TOKEN from ZME Downloaders -> ZME Agent}
+      UPSTREAM_URL: ${UPSTREAM_URL:?Set UPSTREAM_URL from Airkino Downloaders -> Airkino Agent}
+      AGENT_TOKEN: ${AGENT_TOKEN:?Set AGENT_TOKEN from Airkino Downloaders -> Airkino Agent}
       DOWNLOAD_DIR: /data/downloads
       UPLOAD_CONCURRENCY: 4
     volumes:
-      - zme-downloader-data:/data/downloads
+      - airkino-downloader-data:/data/downloads
 
 volumes:
-  zme-downloader-data:
+  airkino-downloader-data:

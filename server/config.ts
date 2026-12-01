@@ -78,7 +78,9 @@ export function readConfig(env: Env): AppConfig {
       }),
   )
   const legacyBindings = parseLegacyBindings(env.OIDC_LEGACY_BINDINGS_JSON, issuer)
-  const tmdbManagedBaseUrl = parseOptionalBaseUrl(env.ZME_CLOUD_TMDB_BASE_URL, 'ZME_CLOUD_TMDB_BASE_URL')
+  const tmdbManagedBaseUrl = parseOptionalBaseUrl(
+    ...readRenamedVar(env, 'AIRKINO_CLOUD_TMDB_BASE_URL', 'ZME_CLOUD_TMDB_BASE_URL'),
+  )
   return {
     appOrigin,
     resourceUrl,
@@ -99,6 +101,26 @@ export function readConfig(env: Env): AppConfig {
 
 export function principalKey(issuer: string, subject: string): string {
   return `${issuer}|${subject}`
+}
+
+// Variables renamed from the former ZME_* prefix. The old name is still read, with a
+// deprecation warning once per isolate, for one release; remove the fallback after that.
+const warnedLegacyVars = new Set<string>()
+
+function readRenamedVar(
+  env: Env,
+  name: 'AIRKINO_CLOUD_TMDB_BASE_URL',
+  legacyName: 'ZME_CLOUD_TMDB_BASE_URL',
+): [value: string | undefined, name: string] {
+  const value = env[name]?.trim()
+  if (value) return [value, name]
+  const legacyValue = env[legacyName]?.trim()
+  if (!legacyValue) return [undefined, name]
+  if (!warnedLegacyVars.has(legacyName)) {
+    warnedLegacyVars.add(legacyName)
+    console.warn(`${legacyName} is deprecated and will stop being read in the next release; rename it to ${name}.`)
+  }
+  return [legacyValue, legacyName]
 }
 
 function required(value: string | undefined, name: string): string {

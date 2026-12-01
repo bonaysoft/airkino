@@ -20,7 +20,7 @@ import {
 const secret = 'music-download-test-secret-at-least-32-characters'
 const env = {
   CONNECTOR_CREDENTIALS_SECRET: secret,
-  PUBLIC_APP_ORIGIN: 'https://zme.test',
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
 } as never as Env
 
 function canonicalDownloadsRepo() {
@@ -336,7 +336,7 @@ describe('music downloads', () => {
       tags: [],
     })
     const url = new URL(submitted?.uri ?? '')
-    expect(url.origin).toBe('https://zme.test')
+    expect(url.origin).toBe('https://airkino.test')
     expect(url.pathname).toBe('/api/music/tracks/track-1/content')
     expect(url.searchParams.get('key')).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(url.searchParams.has('apiVersion')).toBe(false)

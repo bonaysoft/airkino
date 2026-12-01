@@ -1,4 +1,4 @@
-"""Hand a ZME local download source to the current device's system association."""
+"""Hand an Airkino local download source to the current device's system association."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError("ZME file responses must not redirect to another source.")
+        raise ValueError("Airkino file responses must not redirect to another source.")
 
 
 def system_open(value):
@@ -44,7 +44,7 @@ def handoff(source, origin, directory, save_only=False):
         or not parsed.path.startswith("/api/downloads/")
         or not parsed.path.endswith("/content")
     ):
-        raise ValueError("File source must be the returned ZME content URL.")
+        raise ValueError("File source must be the returned Airkino content URL.")
     filename = source["filename"]
     if not filename or filename in (".", "..") or any(c in filename for c in ('/', '\\', '\0', '\r', '\n')):
         raise ValueError("Invalid local filename.")
@@ -53,9 +53,9 @@ def handoff(source, origin, directory, save_only=False):
 
     directory.mkdir(parents=True, exist_ok=True)
     # A private subdirectory preserves the suggested filename without overwriting existing downloads.
-    path = Path(tempfile.mkdtemp(prefix="zme-", dir=directory)) / filename
+    path = Path(tempfile.mkdtemp(prefix="airkino-", dir=directory)) / filename
     try:
-        request = Request(uri, headers={"User-Agent": "ZME-Local-Download/1.0"})
+        request = Request(uri, headers={"User-Agent": "Airkino-Local-Download/1.0"})
         with build_opener(NoRedirect).open(request, timeout=60) as response, path.open("xb") as output:
             while chunk := response.read(64 * 1024):
                 output.write(chunk)
@@ -71,7 +71,7 @@ def handoff(source, origin, directory, save_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="JSON resource returned by createDownload")
-    parser.add_argument("--origin", required=True, help="Discovered ZME origin")
+    parser.add_argument("--origin", required=True, help="Discovered Airkino origin")
     parser.add_argument("--directory", type=Path, default=Path.home() / "Downloads")
     parser.add_argument("--save-only", action="store_true")
     args = parser.parse_args()
