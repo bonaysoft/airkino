@@ -3,6 +3,7 @@ package wsclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,7 +136,7 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 	h := newTestHandler()
 	client, err := New(Config{
 		SessionURL:     wsURL,
-		AgentToken:     "airkino_agt_secret",
+		Authorize:      bearer("airkino_agt_secret"),
 		AgentVersion:   "1.0.0",
 		PingInterval:   30 * time.Millisecond,
 		PongTimeout:    500 * time.Millisecond,
@@ -258,12 +259,16 @@ func TestClientExponentialBackoffReconnect(t *testing.T) {
 
 	var sleepMu sync.Mutex
 	var sleeps []time.Duration
+	var authorizations atomic.Int32
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/downloaders/dl-reconnect/session"
 	h := newTestHandler()
 	client, err := New(Config{
-		SessionURL:     wsURL,
-		AgentToken:     "airkino_agt_reconnect",
+		SessionURL: wsURL,
+		Authorize: func(context.Context) (http.Header, error) {
+			authorizations.Add(1)
+			return http.Header{"Dpop": []string{"proof"}}, nil
+		},
 		InitialBackoff: 100 * time.Millisecond,
 		MaxBackoff:     500 * time.Millisecond,
 		JitterFn:       func() float64 { return 1.0 },
@@ -302,5 +307,43 @@ func TestClientExponentialBackoffReconnect(t *testing.T) {
 	}
 	if sleeps[0] != 100*time.Millisecond || sleeps[1] != 200*time.Millisecond {
 		t.Fatalf("expected exponential backoff [100ms, 200ms], got %v", sleeps)
+	}
+	if got := authorizations.Load(); got < 3 {
+		t.Fatalf("Authorize calls = %d, want one per dial (>= 3)", got)
+	}
+}
+
+func TestClientStopsWhenTheSessionIsRefused(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		client, err := New(Config{
+			SessionURL: "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/downloaders/dl/session",
+			Authorize:  bearer("revoked"),
+			SleepFn: func(context.Context, time.Duration) error {
+				t.Fatal("a refused session must not be retried")
+				return nil
+			},
+		}, newTestHandler())
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if err := client.Run(context.Background()); !errors.Is(err, ErrSessionRefused) {
+			t.Fatalf("status %d: Run error = %v, want ErrSessionRefused", status, err)
+		}
+		srv.Close()
+	}
+}
+
+func TestNewRequiresAuthorize(t *testing.T) {
+	if _, err := New(Config{SessionURL: "ws://x"}, newTestHandler()); err == nil {
+		t.Fatal("New without Authorize succeeded")
+	}
+}
+
+func bearer(token string) func(context.Context) (http.Header, error) {
+	return func(context.Context) (http.Header, error) {
+		return http.Header{"Authorization": []string{"Bearer " + token}}, nil
 	}
 }

@@ -33,10 +33,16 @@ type Handler interface {
 	OnStreamWant(ctx context.Context, msg protocol.StreamWant)
 }
 
+// ErrSessionRefused reports that the instance refused the session's credentials
+// (HTTP 401 or 403), so reconnecting with them is pointless.
+var ErrSessionRefused = errors.New("session refused")
+
 // Config configures the pure-outbound WebSocket client.
 type Config struct {
-	SessionURL     string
-	AgentToken     string
+	SessionURL string
+	// Authorize returns the headers that authenticate one session request. It is
+	// called for every dial, so a DPoP proof is fresh on every reconnect.
+	Authorize      func(ctx context.Context) (http.Header, error)
 	AgentVersion   string
 	Capabilities   []string
 	HTTPClient     *http.Client
@@ -69,8 +75,8 @@ func New(cfg Config, handler Handler) (*Client, error) {
 	if cfg.SessionURL == "" {
 		return nil, errors.New("SessionURL is required")
 	}
-	if cfg.AgentToken == "" {
-		return nil, errors.New("AgentToken is required")
+	if cfg.Authorize == nil {
+		return nil, errors.New("Authorize is required")
 	}
 	if handler == nil {
 		return nil, errors.New("handler is required")
@@ -132,6 +138,9 @@ func (c *Client) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, ErrSessionRefused) {
+			return err
+		}
 
 		if welcomed {
 			backoff = c.cfg.InitialBackoff
@@ -177,16 +186,21 @@ func (c *Client) writeText(ctx context.Context, payload []byte) error {
 }
 
 func (c *Client) runOnce(ctx context.Context) (bool, error) {
+	header, err := c.cfg.Authorize(ctx)
+	if err != nil {
+		return false, fmt.Errorf("authorize session: %w", err)
+	}
 	dialOpts := &websocket.DialOptions{
 		HTTPClient: c.cfg.HTTPClient,
-		HTTPHeader: http.Header{
-			"Authorization": []string{"Bearer " + c.cfg.AgentToken},
-		},
+		HTTPHeader: header,
 	}
 
 	conn, resp, err := websocket.Dial(ctx, c.cfg.SessionURL, dialOpts)
 	if err != nil {
 		if resp != nil {
+			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+				return false, fmt.Errorf("dial %s (status %d): %w", c.cfg.SessionURL, resp.StatusCode, ErrSessionRefused)
+			}
 			return false, fmt.Errorf("dial %s (status %d): %w", c.cfg.SessionURL, resp.StatusCode, err)
 		}
 		return false, fmt.Errorf("dial %s: %w", c.cfg.SessionURL, err)

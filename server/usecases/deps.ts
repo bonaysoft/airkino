@@ -31,6 +31,7 @@ import type {
   MusicConnectorModule,
   MusicDownloadKeysRepo,
   MusicProvider,
+  NodeProofVerifier,
   RequestsRepo,
   StorageGateway,
   StorageScanQueue,
@@ -48,6 +49,7 @@ export interface Deps {
   identityRepo: IdentityRepo
   oidcClient: OidcClient
   dpopTokenValidator: DpopTokenValidator
+  nodeProofVerifier: NodeProofVerifier
   libraryRepo: LibraryRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo

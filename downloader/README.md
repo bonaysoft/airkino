@@ -4,7 +4,7 @@ Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://
 
 ## Highlights
 
-- **Zero inbound ports**: connects outbound over WSS (`GET /api/downloaders/{downloaderId}/session`) with `ping`/`pong` keepalive and exponential backoff reconnect — works behind home NAS/NAT without port forwarding.
+- **Zero inbound ports**: connects outbound over WSS (`GET /api/downloaders/{downloaderId}/session`), authenticated by a DPoP proof from the node key on every connect, with `ping`/`pong` keepalive and exponential backoff reconnect — works behind home NAS/NAT without port forwarding.
 - **Zero storage credentials**: receives task-scoped short-lived upload tokens and presigned URLs from Airkino, never stores S3 or cloud-drive secrets.
 - **Built-in download engines**: Magnet and Torrent URL downloads run on an embedded BitTorrent engine ([anacrolix/torrent](https://github.com/anacrolix/torrent), including BEP 19 web seeds), and HTTP direct links on a resumable HTTP engine. Both report metadata (`infoHash`, `totalBytes`) and throttled progress, and clean up on `task.cancel` / `task.abort`. No external `aria2c` or other daemon is needed.
 - **Streaming while downloading**: when a player waits at a position of a torrent file, Airkino sends `stream.want`; the agent raises the priority of the pieces from there on and uploads each verified piece to Airkino's stream buffer as it completes.
@@ -14,26 +14,30 @@ Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://
 
 ## Quick Start
 
-1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it issues its one-time `AGENT_TOKEN` and shows the `docker run` command with its `UPSTREAM_URL`. **Issue token** on the downloader issues a new one and revokes the old.
-2. Run the container (or use [docker-compose.yml](./docker-compose.yml)):
+A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-join-instances-and-charter-licensing.md)). Airkino stores the node's public key, never a secret it issued.
+
+1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it shows the downloader's **join token**, `<instance-url>#<join-code>`, which works once within 24 hours. **New join code** on the downloader issues another and makes unused ones stop working.
+2. Start the node with the join token in `AIRKINO_JOIN`, using [docker-compose.yml](./docker-compose.yml):
 
 ```bash
-docker run -d \
-  --name airkino-downloader \
-  --restart unless-stopped \
-  -e UPSTREAM_URL="wss://<your-airkino-host>/api/downloaders/<downloader-id>/session" \
-  -e AGENT_TOKEN="<your-agent-token>" \
-  -v airkino-downloader-data:/data/downloads \
-  ghcr.io/bonaysoft/airkino-agent:latest
+AIRKINO_JOIN='https://<your-airkino-host>#akj_...' docker compose up -d
 ```
+
+A node that is already running joins without a restart:
+
+```bash
+docker exec airkino-downloader airkino-downloader join https://<your-airkino-host> akj_...
+```
+
+The node keeps its key and attachments in `STATE_DIR`, so that directory must persist. A node that loses it has to join again with a new code. Joining a downloader again, from this node or another, replaces the key bound to it and closes the old key's session.
 
 ## Environment Variables
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `UPSTREAM_URL` | Yes | — | Full WSS session URL (`wss://<host>/api/downloaders/<id>/session`) or Airkino base URL when `DOWNLOADER_ID` is set. |
-| `AGENT_TOKEN` | Yes | — | One-time bearer token issued from Airkino's Airkino Agent page. |
-| `DOWNLOADER_ID` | No | — | Required only if `UPSTREAM_URL` is a base URL without `/api/downloaders/{id}/session`. |
+| `AIRKINO_JOIN` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
+| `STATE_DIR` | No | `/data/state` | Holds the node key (`node.key`, PKCS#8 PEM) and `attachments.json`. |
+| `UPSTREAM_URL`, `AGENT_TOKEN`, `DOWNLOADER_ID` | No | — | The session URL and bearer token of an agent configured before join codes. Used only while the node has not joined any instance. |
 | `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads (cleaned after upload or cancel). |
 | `AIRKINO_SEED_RATIO` | No | `0` (no ratio limit) | Keep seeding an archived torrent until it has uploaded this many times its size, e.g. `1.5`. Flag: `-seed-ratio`. |
 | `AIRKINO_SEED_TIME` | No | `0` (no time limit) | Keep seeding an archived torrent for this long, e.g. `30m` or `24h`. Flag: `-seed-time`. |
@@ -42,6 +46,8 @@ docker run -d \
 | `PROGRESS_INTERVAL` | No | `2s` | Minimum interval between `task.progress` updates. |
 | `PING_INTERVAL` | No | `25s` | WebSocket `ping` keepalive interval. |
 | `LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, or `error`. |
+
+The node is named after its host name, which `docker run --hostname` sets. This version serves one attachment, the first in `attachments.json`. When an instance refuses the node's session, the node drops that attachment and waits for another join.
 
 When neither seeding limit is set, the agent does not seed. When one is set, seeding stops at that limit; when both are set, it stops at whichever is reached first. A flag overrides its environment variable. Files of a seeding torrent stay in `DOWNLOAD_DIR` until seeding stops, and are removed when the agent shuts down.
 

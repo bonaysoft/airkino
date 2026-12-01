@@ -77,6 +77,10 @@ export function createDownloaderHubGateway(namespace: DurableObjectNamespace): D
     async releaseStream(downloaderId, downloadId) {
       await post(hub(namespace, downloaderId), '/stream/release', { downloadId })
     },
+
+    async closeSessions(downloaderId, keyThumbprint) {
+      await post(hub(namespace, downloaderId), '/close', { keyThumbprint })
+    },
   }
 }
 

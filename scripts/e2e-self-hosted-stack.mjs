@@ -268,7 +268,7 @@ async function main() {
   assert(storageHealth.status === 200 && storageHealth.body.status === 'online', `MinIO storage health check failed: ${JSON.stringify(storageHealth.body)}`)
   log(`Created and verified S3 storage (${storageId}, online).`)
 
-  // 8. Create airkino_agent downloader and issue one-time agent token.
+  // 8. Create airkino_agent downloader and issue a one-time join code.
   const createDownloaderRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/downloaders', {
     description: 'Docker E2E Airkino Agent',
     kind: 'airkino_agent',
@@ -279,13 +279,13 @@ async function main() {
   assert(createDownloaderRes.status === 201, `POST /api/downloaders failed: ${createDownloaderRes.status}`)
   const downloaderId = createDownloaderRes.body.id
 
-  const tokenRes = await apiJson(appOrigin, cookieHeader, 'POST', `/api/downloaders/${downloaderId}/tokens`)
-  assert(tokenRes.status === 201, `POST /api/downloaders/${downloaderId}/tokens failed: ${tokenRes.status}`)
-  const { token: agentToken, sessionUrl } = tokenRes.body
-  assert(agentToken && sessionUrl, `Expected agent token and sessionUrl, got ${JSON.stringify(tokenRes.body)}`)
-  log(`Created airkino_agent downloader (${downloaderId}) and issued token.`)
+  const joinCodeRes = await apiJson(appOrigin, cookieHeader, 'POST', `/api/downloaders/${downloaderId}/join-codes`)
+  assert(joinCodeRes.status === 201, `POST /api/downloaders/${downloaderId}/join-codes failed: ${joinCodeRes.status}`)
+  const { joinCode, instanceUrl } = joinCodeRes.body
+  assert(joinCode && instanceUrl, `Expected joinCode and instanceUrl, got ${JSON.stringify(joinCodeRes.body)}`)
+  log(`Created airkino_agent downloader (${downloaderId}) and issued a join code.`)
 
-  // 9. Start real downloader/ Docker container connecting outbound to Airkino DownloaderHub DO.
+  // 9. Start real downloader/ Docker container, which joins with the join token and dials DownloaderHub DO.
   log(`Starting real downloader/ container (${downloaderContainer})...`)
   runSync('docker', [
     'run',
@@ -297,9 +297,7 @@ async function main() {
     '--add-host=minio.localtest.me:host-gateway',
     '--add-host=source.localtest.me:host-gateway',
     '-e',
-    `UPSTREAM_URL=${sessionUrl}`,
-    '-e',
-    `AGENT_TOKEN=${agentToken}`,
+    `AIRKINO_JOIN=${instanceUrl}#${joinCode}`,
     '-e',
     `PART_SIZE_BYTES=${PART_SIZE_BYTES}`,
     '-e',

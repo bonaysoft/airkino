@@ -7,10 +7,11 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
-// The real chain: the Airkino Worker with local D1 and R2, and the real agent
-// built from downloader/. The torrent is a video generated here, seeded from
-// loopback by downloader/internal/e2eseeder at a limited rate, so nothing
-// leaves the machine and the part the player seeks to is not downloaded yet.
+// The real chain: the Airkino Worker with local D1 and R2, and the real node
+// built from downloader/, joined with a join code. The torrent is a video
+// generated here, seeded from loopback by downloader/internal/e2eseeder at a
+// limited rate, so nothing leaves the machine and the part the player seeks
+// to is not downloaded yet.
 // Also stood in for: the indexer that lists the torrent, and an S3 storage
 // that accepts the archive upload but never finishes it, so the download keeps
 // running.
@@ -58,11 +59,11 @@ test('a user plays a download while it downloads and seeks to a part not downloa
     })
     expect(downloader.status()).toBe(201)
     const downloaderId = (await downloader.json()).id as string
-    const token = await api.post(`/api/downloaders/${downloaderId}/tokens`)
-    expect(token.status()).toBe(201)
-    const { token: agentToken, sessionUrl } = await token.json()
+    const joinCode = await api.post(`/api/downloaders/${downloaderId}/join-codes`)
+    expect(joinCode.status()).toBe(201)
+    const { instanceUrl, joinCode: code } = await joinCode.json()
 
-    agent = startAgent(workDir, sessionUrl, agentToken, agentLog)
+    agent = startAgent(workDir, `${instanceUrl}#${code}`, agentLog)
     await expect
       .poll(async () => (await (await api.get(`/api/downloaders/${downloaderId}/health`)).json()).status, {
         timeout: 60_000,
@@ -82,7 +83,7 @@ test('a user plays a download while it downloads and seeks to a part not downloa
     const downloadId = (await created.json()).id as string
 
     await page.goto('/downloads')
-    await page.getByRole('button', { name: /^Play / }).click()
+    await page.getByRole('button', { name: 'Play Airkino Stream E2E 240p' }).click()
     const player = page.locator('video')
     await expect(player).toBeVisible()
     await player.evaluate((element: HTMLVideoElement) => {

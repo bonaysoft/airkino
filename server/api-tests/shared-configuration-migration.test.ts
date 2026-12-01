@@ -103,7 +103,12 @@ it('keeps every per-user storage and downloader, their references, and the earli
     dispatch: 'downloader-b',
   })
 
-  // Everything is usable as shared configuration through the production repositories.
+  // Everything is usable as shared configuration through the production repositories,
+  // which also read the node columns a later, additive migration adds to downloaders.
+  await applyD1Migrations(
+    db,
+    migrations.filter((migration) => migration.name === '20261201224658_add_downloader_node_join.sql'),
+  )
   const migratedDb = createDb({ DB: db } as never)
   const downloaders = createDownloadersRepo(migratedDb)
   const storages = createStoragesRepo(migratedDb)

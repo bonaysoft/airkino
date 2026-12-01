@@ -1,5 +1,5 @@
 // What the streaming e2e specs share: signing in, a generated video, a
-// loopback seeder for it, and the real agent built from downloader/.
+// loopback seeder for it, and the real node built from downloader/.
 
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { statSync } from 'node:fs'
@@ -17,12 +17,13 @@ export async function signIn(page: Page) {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
-export function startAgent(workDir: string, sessionUrl: string, agentToken: string, log: string[]): ChildProcess {
+/** Starts the real node built from downloader/, joining with the join token on its first start. */
+export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {
   const child = spawn(goBuild(workDir, './cmd/airkino-downloader'), [], {
     env: {
       ...process.env,
-      UPSTREAM_URL: sessionUrl,
-      AGENT_TOKEN: agentToken,
+      AIRKINO_JOIN: joinToken,
+      STATE_DIR: join(workDir, 'state'),
       DOWNLOAD_DIR: join(workDir, 'downloads'),
       LOG_LEVEL: 'info',
     },

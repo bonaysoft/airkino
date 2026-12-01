@@ -8,6 +8,9 @@ import type {
   DownloaderDetails,
   DownloaderHealth,
   DownloaderInput,
+  DownloaderJoinCode,
+  DownloaderJoinInput,
+  DownloaderJoinResult,
   DownloaderSummary,
   DownloaderTokenCreated,
 } from '@shared/types'
@@ -16,6 +19,8 @@ import { hashSecret } from './identity'
 import {
   type DownloaderRecord,
   DownloadSubmissionRejectedError,
+  InvalidNodeProofError,
+  type NodeProof,
   type ResolvedDownloadSource,
   StaleWriteError,
 } from './ports'
@@ -63,6 +68,7 @@ export async function updateDownloader(
   }
   const record = await deps.downloadersRepo.update(id, merged, current.updatedAt)
   if (!record) throw new StaleWriteError()
+  if (current.enabled && !record.enabled) await deps.downloaderHub?.closeSessions(id)
   return toSummary(deps, record)
 }
 
@@ -71,6 +77,7 @@ export async function deleteDownloader(deps: Deps, id: string): Promise<boolean>
   if (!current) return false
   const deleted = await deps.downloadersRepo.delete(id, current.updatedAt)
   if (!deleted && (await deps.downloadersRepo.get(id))) throw new StaleWriteError()
+  if (deleted) await deps.downloaderHub?.closeSessions(id)
   return deleted
 }
 
@@ -189,7 +196,7 @@ export async function issueDownloaderToken(
   )
   if (!updated) throw new StaleWriteError()
 
-  const wsOrigin = origin.replace(/^http:/u, 'ws:').replace(/^https:/u, 'wss:')
+  const wsOrigin = toWebSocketOrigin(origin)
   return {
     id: generateUuidV7(),
     downloaderId,
@@ -214,6 +221,118 @@ export async function authenticateDownloaderSession(
   const providedHash = await hashSecret(token)
   if (!timingSafeEqualHex(storedHash, providedHash)) return null
   return { downloaderId: record.id }
+}
+
+const JOIN_CODE_PREFIX = 'akj_'
+const JOIN_CODE_TTL_MS = 24 * 60 * 60 * 1000
+/** The replay store's issuer for proofs by node keys. */
+const NODE_PROOF_ISSUER = 'airkino-node'
+/** How long a proof's jti is remembered (ADR 0007). */
+const NODE_PROOF_REPLAY_SECONDS = 300
+
+export class InvalidJoinCodeError extends Error {}
+export class DownloaderDisabledError extends Error {}
+
+/** Issues a one-time join code for the downloader and revokes its unused ones. */
+export async function issueDownloaderJoinCode(
+  deps: Deps,
+  downloaderId: string,
+  instanceUrl: string,
+  now = Date.now(),
+): Promise<DownloaderJoinCode> {
+  const current = await deps.downloadersRepo.get(downloaderId)
+  if (!current) throw new ResourceNotFoundError('Downloader not found.')
+  const joinCode = `${JOIN_CODE_PREFIX}${randomBase64Url(32)}`
+  const expiresAt = now + JOIN_CODE_TTL_MS
+  await deps.downloadersRepo.issueJoinCode({
+    id: generateUuidV7(),
+    downloaderId,
+    codeHash: await hashSecret(joinCode),
+    expiresAt,
+    now,
+  })
+  return { joinCode, instanceUrl, expiresAt: new Date(expiresAt).toISOString() }
+}
+
+/**
+ * Binds the proving node key to the join code's downloader and consumes the
+ * code. A key already bound there is replaced, and its sessions are closed.
+ */
+export async function joinDownloader(
+  deps: Deps,
+  input: DownloaderJoinInput,
+  request: { method: string; url: string; proof: string | undefined },
+  now = Date.now(),
+): Promise<DownloaderJoinResult> {
+  const proof = await verifyNodeProof(deps, request, now)
+  if (proof.publicKey.x !== input.nodePublicKey.x) {
+    throw new InvalidNodeProofError('The node public key is not the key that signed the proof.')
+  }
+  const code = await deps.downloadersRepo.findJoinCode(await hashSecret(input.joinCode), now)
+  if (!code) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  const downloader = await deps.downloadersRepo.get(code.downloaderId)
+  if (!downloader) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
+
+  const bound = await deps.downloadersRepo.bindNode({
+    joinCodeId: code.id,
+    downloaderId: downloader.id,
+    node: {
+      publicKey: proof.publicKey,
+      keyThumbprint: proof.keyThumbprint,
+      nodeName: input.nodeName?.trim() || null,
+      agentVersion: input.agentVersion?.trim() || null,
+      joinedAt: new Date(now).toISOString(),
+    },
+    now,
+  })
+  if (!bound) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  const previous = downloader.node?.keyThumbprint
+  if (previous && previous !== proof.keyThumbprint) await deps.downloaderHub?.closeSessions(downloader.id, previous)
+
+  const origin = new URL(request.url).origin
+  return {
+    downloaderId: downloader.id,
+    sessionUrl: `${toWebSocketOrigin(origin)}/api/downloaders/${downloader.id}/session`,
+    nodeKeyThumbprint: proof.keyThumbprint,
+  }
+}
+
+/**
+ * Authenticates a session request by a DPoP proof from the key bound to the
+ * enabled downloader. Returns null for any other key or downloader.
+ */
+export async function authenticateNodeSession(
+  deps: Deps,
+  downloaderId: string,
+  request: { method: string; url: string; proof: string | undefined },
+  now = Date.now(),
+): Promise<{ downloaderId: string; keyThumbprint: string } | null> {
+  const proof = await verifyNodeProof(deps, request, now)
+  const record = await deps.downloadersRepo.get(downloaderId)
+  if (!record?.enabled || record.node?.keyThumbprint !== proof.keyThumbprint) return null
+  return { downloaderId: record.id, keyThumbprint: proof.keyThumbprint }
+}
+
+async function verifyNodeProof(
+  deps: Deps,
+  request: { method: string; url: string; proof: string | undefined },
+  now: number,
+): Promise<NodeProof> {
+  const proof = await deps.nodeProofVerifier.verify(request.proof, request)
+  const accepted = await deps.identityRepo.recordDpopProof(
+    NODE_PROOF_ISSUER,
+    proof.jti,
+    proof.keyThumbprint,
+    new Date((proof.iat + NODE_PROOF_REPLAY_SECONDS) * 1000).toISOString(),
+    new Date(now).toISOString(),
+  )
+  if (!accepted) throw new InvalidNodeProofError('The DPoP proof was already used.')
+  return proof
+}
+
+function toWebSocketOrigin(origin: string): string {
+  return origin.replace(/^http:/u, 'ws:').replace(/^https:/u, 'wss:')
 }
 
 function randomBase64Url(byteLength: number): string {
@@ -244,6 +363,15 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
     healthStatus: record.healthStatus,
     healthMessage: record.healthMessage,
     healthCheckedAt: record.healthCheckedAt,
+    node: record.node
+      ? {
+          keyThumbprint: record.node.keyThumbprint,
+          nodeName: record.node.nodeName,
+          joinedAt: record.node.joinedAt,
+          agentVersion: record.node.agentVersion,
+        }
+      : null,
+    usesLegacyToken: !record.node && Boolean(record.config.credentials.tokenHash),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }

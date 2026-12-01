@@ -1,0 +1,237 @@
+package node
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestLoadOrCreateKeyPersistsOnePKCS8Key(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	first, err := LoadOrCreateKey(dir)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "node.key"))
+	if err != nil {
+		t.Fatalf("stat: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("node.key mode = %v, want 0600", info.Mode().Perm())
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "node.key"))
+	if block, _ := pem.Decode(data); block == nil || block.Type != "PRIVATE KEY" {
+		t.Fatalf("node.key is not a PKCS#8 PEM: %q", data)
+	}
+	second, err := LoadOrCreateKey(dir)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if first.Thumbprint() != second.Thumbprint() {
+		t.Fatal("a restart changed the node key")
+	}
+}
+
+func TestLoadOrCreateKeyRejectsAFileThatIsNotAKey(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "node.key"), []byte("garbage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadOrCreateKey(dir); err == nil {
+		t.Fatal("a garbage node.key loaded")
+	}
+}
+
+func TestThumbprintFollowsRFC7638(t *testing.T) {
+	key := testKey(t)
+	jwk := key.PublicJWK()
+	if jwk.Kty != "OKP" || jwk.Crv != "Ed25519" || len(jwk.X) != 43 {
+		t.Fatalf("unexpected JWK %+v", jwk)
+	}
+	sum := sha256.Sum256([]byte(`{"crv":"Ed25519","kty":"OKP","x":"` + jwk.X + `"}`))
+	if want := base64.RawURLEncoding.EncodeToString(sum[:]); key.Thumbprint() != want {
+		t.Fatalf("thumbprint = %s, want %s", key.Thumbprint(), want)
+	}
+}
+
+func TestProofIsASignedDPoPJWTForTheHTTPFormOfTheURL(t *testing.T) {
+	key := testKey(t)
+	now := time.Unix(1_800_000_000, 0)
+	proof, err := key.Proof("get", "wss://airkino.example/api/downloaders/d/session?x=1#f", now)
+	if err != nil {
+		t.Fatalf("Proof: %v", err)
+	}
+	header, claims := verifyProof(t, key, proof)
+	if header["typ"] != "dpop+jwt" || header["alg"] != "EdDSA" {
+		t.Fatalf("header = %v", header)
+	}
+	if jwk := header["jwk"].(map[string]any); jwk["x"] != key.PublicJWK().X || jwk["d"] != nil {
+		t.Fatalf("header jwk = %v", jwk)
+	}
+	if claims["htm"] != "GET" || claims["htu"] != "https://airkino.example/api/downloaders/d/session" || claims["iat"] != float64(now.Unix()) {
+		t.Fatalf("claims = %v", claims)
+	}
+	again, _ := key.Proof("GET", "ws://localhost:8787/s", now)
+	_, againClaims := verifyProof(t, key, again)
+	if againClaims["htu"] != "http://localhost:8787/s" || againClaims["jti"] == claims["jti"] {
+		t.Fatalf("second proof claims = %v", againClaims)
+	}
+	if _, err := key.Proof("GET", "ftp://x/y", now); err == nil {
+		t.Fatal("a proof for an ftp URL was signed")
+	}
+}
+
+func TestAttachmentsSaveOnePerInstanceAndRemove(t *testing.T) {
+	store := OpenAttachments(filepath.Join(t.TempDir(), "state"))
+	if items, err := store.List(); err != nil || len(items) != 0 {
+		t.Fatalf("empty store = %v, %v", items, err)
+	}
+	a := Attachment{InstanceURL: "https://a.example", DownloaderID: "d1", SessionURL: "wss://a.example/s", Source: SourceManual}
+	b := Attachment{InstanceURL: "https://b.example", DownloaderID: "d2", SessionURL: "wss://b.example/s", Source: SourceManual}
+	for _, item := range []Attachment{a, b, {InstanceURL: "https://A.example/", DownloaderID: "d3", Source: SourceManual}} {
+		if err := store.Save(item); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+	items, _ := store.List()
+	if len(items) != 2 || items[0].DownloaderID != "d2" || items[1].DownloaderID != "d3" {
+		t.Fatalf("attachments = %+v", items)
+	}
+	if got, ok, _ := store.ForInstance("https://a.example"); !ok || got.DownloaderID != "d3" {
+		t.Fatalf("ForInstance = %+v, %v", got, ok)
+	}
+	if err := store.Remove("d3"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, ok, _ := store.ForInstance("https://a.example"); ok {
+		t.Fatal("a removed attachment is still there")
+	}
+}
+
+func TestParseJoinToken(t *testing.T) {
+	instance, code, err := ParseJoinToken(" https://airkino.example/#akj_code ")
+	if err != nil || instance != "https://airkino.example" || code != "akj_code" {
+		t.Fatalf("ParseJoinToken = %q, %q, %v", instance, code, err)
+	}
+	for _, bad := range []string{"https://airkino.example", "https://airkino.example#", "ftp://x#c", "#c"} {
+		if _, _, err := ParseJoinToken(bad); err == nil {
+			t.Fatalf("ParseJoinToken(%q) succeeded", bad)
+		} else if strings.Contains(err.Error(), "#c") {
+			t.Fatalf("the join code leaked into the error: %v", err)
+		}
+	}
+}
+
+func TestJoinPostsTheKeyWithAProofAndReturnsTheAttachment(t *testing.T) {
+	key := testKey(t)
+	now := time.Now()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/downloaders/joins" {
+			http.NotFound(w, r)
+			return
+		}
+		_, claims := verifyProof(t, key, r.Header.Get("DPoP"))
+		if claims["htm"] != "POST" || claims["htu"] != "http://"+r.Host+"/api/downloaders/joins" {
+			t.Errorf("proof claims = %v", claims)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"downloaderId":      "dl-1",
+			"sessionUrl":        "ws://" + r.Host + "/api/downloaders/dl-1/session",
+			"nodeKeyThumbprint": key.Thumbprint(),
+		})
+	}))
+	defer srv.Close()
+
+	attachment, err := Join(context.Background(), srv.Client(), key, srv.URL+"/", "akj_code", NodeInfo{NodeName: "nas", AgentVersion: "0.3.0", Platform: "linux/amd64"}, now)
+	if err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	if attachment.InstanceURL != srv.URL || attachment.DownloaderID != "dl-1" || attachment.Source != SourceManual || !attachment.JoinedAt.Equal(now.UTC()) {
+		t.Fatalf("attachment = %+v", attachment)
+	}
+	if body["joinCode"] != "akj_code" || body["nodeName"] != "nas" || body["agentVersion"] != "0.3.0" || body["platform"] != "linux/amd64" {
+		t.Fatalf("body = %v", body)
+	}
+	if jwk := body["nodePublicKey"].(map[string]any); jwk["x"] != key.PublicJWK().X || jwk["kty"] != "OKP" {
+		t.Fatalf("nodePublicKey = %v", jwk)
+	}
+}
+
+func TestJoinReportsTheRefusal(t *testing.T) {
+	key := testKey(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"type":"https://airkino.example/problems/invalid-join-code","detail":"The join code is unknown, used or expired."}`))
+	}))
+	defer srv.Close()
+	_, err := Join(context.Background(), srv.Client(), key, srv.URL, "akj_used", NodeInfo{}, time.Now())
+	var refused *JoinError
+	if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized || !strings.HasSuffix(refused.Type, "/invalid-join-code") {
+		t.Fatalf("Join error = %v", err)
+	}
+}
+
+func TestJoinRefusesAResponseBindingAnotherKey(t *testing.T) {
+	key := testKey(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"downloaderId":"d","sessionUrl":"ws://x/s","nodeKeyThumbprint":"other"}`))
+	}))
+	defer srv.Close()
+	if _, err := Join(context.Background(), srv.Client(), key, srv.URL, "akj", NodeInfo{}, time.Now()); err == nil {
+		t.Fatal("a join binding another key succeeded")
+	}
+}
+
+func testKey(t *testing.T) *Key {
+	t.Helper()
+	key, err := LoadOrCreateKey(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// verifyProof checks the proof's signature by the key and returns its header and claims.
+func verifyProof(t *testing.T, key *Key, proof string) (map[string]any, map[string]any) {
+	t.Helper()
+	parts := strings.Split(proof, ".")
+	if len(parts) != 3 {
+		t.Fatalf("proof %q is not a JWS", proof)
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := key.private.Public().(ed25519.PublicKey)
+	if !ed25519.Verify(public, []byte(parts[0]+"."+parts[1]), signature) {
+		t.Fatal("the proof signature does not verify with the node key")
+	}
+	decode := func(segment string) map[string]any {
+		data, err := base64.RawURLEncoding.DecodeString(segment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(data, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	return decode(parts[0]), decode(parts[1])
+}

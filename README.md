@@ -76,15 +76,14 @@ Sign in through your external OIDC provider (initial administrator access is gra
 1. **Media sources**: for TMDB and MusicBrainz, keep the official mode for providers the Airkino cloud at `AIRKINO_CLOUD_METADATA_URL` lists, or choose your own configuration (your TMDB API key; MusicBrainz needs none). See [ADR 0006](docs/adr/0006-metadata-sources-through-the-airkino-cloud.md).
 2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
-4. **Downloaders**: add an **Airkino Agent**; saving it issues its token. Start the container on your NAS or server (no inbound ports required):
+4. **Downloaders**: add a downloader; saving it shows its join token, which works once within 24 hours. Start a download node with it on your NAS or server (no inbound ports required):
 
 ```bash
 docker run -d \
   --name airkino-downloader \
   --restart unless-stopped \
-  -e UPSTREAM_URL="wss://<your-airkino-host>/api/downloaders/<downloader-id>/session" \
-  -e AGENT_TOKEN="<your-agent-token>" \
-  -v airkino-downloader-data:/data/downloads \
+  -e AIRKINO_JOIN='https://<your-airkino-host>#<join-code>' \
+  -v airkino-downloader-data:/data \
   ghcr.io/bonaysoft/airkino-agent:latest
 ```
 

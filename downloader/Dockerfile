@@ -15,7 +15,7 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \
   && addgroup -S airkino \
   && adduser -S -G airkino -h /data airkino \
-  && mkdir -p /data/downloads \
+  && mkdir -p /data/downloads /data/state \
   && chown -R airkino:airkino /data
 
 COPY --from=builder /out/airkino-downloader /usr/local/bin/airkino-downloader
@@ -23,7 +23,8 @@ COPY --from=builder /out/airkino-downloader /usr/local/bin/airkino-downloader
 USER airkino
 WORKDIR /data
 
-ENV DOWNLOAD_DIR=/data/downloads
+ENV DOWNLOAD_DIR=/data/downloads \
+  STATE_DIR=/data/state
 
 # Pure outbound worker: intentionally exposes no inbound HTTP ports.
 ENTRYPOINT ["/usr/local/bin/airkino-downloader"]
