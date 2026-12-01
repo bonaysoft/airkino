@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { GlobalSearchForm } from '@/components/app-shell/global-search'
+import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -19,13 +19,10 @@ export function PageHeader({ title, meta, toolbar }: { title: string; meta?: Rea
           <h1 className="truncate font-semibold text-2xl leading-none tracking-tight sm:text-[26px]">{title}</h1>
           {meta}
           <span className="flex-1" />
-          <GlobalSearchForm
-            className="hidden w-[min(36vw,420px)] md:block"
-            inputClassName="h-10 rounded-full bg-card/80 pl-9 shadow-xs"
-          />
+          <GlobalSearchTrigger className="hidden w-[300px] md:inline-flex" />
           <ReleaseSearchTasksButton />
         </div>
-        <GlobalSearchForm className="mb-3 w-full min-w-0 md:hidden" inputClassName="h-11 rounded-full bg-card pl-9" />
+        <GlobalSearchTrigger className="mb-3 h-11 w-full min-w-0 md:hidden" />
         {toolbar ? (
           <div className="zme-x-scroll -mx-4 flex min-h-[50px] items-center gap-2 overflow-x-auto px-4 pb-3.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             {toolbar}
