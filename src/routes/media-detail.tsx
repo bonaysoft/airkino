@@ -1,3 +1,4 @@
+import { buildTmdbMediaKey } from '@shared/media-key'
 import type {
   MediaDetails,
   MediaImage,
@@ -32,6 +33,7 @@ import ZoomPlugin from 'yet-another-react-lightbox/plugins/zoom'
 import 'yet-another-react-lightbox/styles.css'
 import type { AppOutletContext } from '@/components/app-shell/types'
 import { MediaRail } from '@/components/media/media-components'
+import { RequestButton } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -81,6 +83,9 @@ const railItemSkeletonKeys = [
   'rail-item-skeleton-5',
   'rail-item-skeleton-6',
 ]
+
+const heroRequestClassName =
+  'h-11 rounded-xl border-0 bg-white/12 px-3.5 text-white backdrop-blur hover:bg-white/22 hover:text-white'
 
 export function MediaDetailPage({ kind }: { kind: MediaKind }) {
   const location = useLocation()
@@ -154,6 +159,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
 
   const primaryTrailer = getPrimaryTrailer(media)
   const mediaStatus = getMediaStatus(media)
+  const requestTarget = { mediaKey: buildTmdbMediaKey(media.kind, media.id), kind: media.kind, title: media.title }
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
@@ -192,6 +198,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
                     {media.kind === 'movie' ? t('movie') : t('tv')}
                   </Badge>
                   <div className="flex shrink-0 items-center gap-2">
+                    <RequestButton target={requestTarget} variant="secondary" className={heroRequestClassName} />
                     <MediaStatusMenu status={mediaStatus} onChange={(status) => void handleMediaStatusChange(status)} />
                     <Button
                       type="button"
@@ -272,6 +279,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
                   {media.kind === 'movie' ? t('movie') : t('tv')}
                 </Badge>
                 <div className="flex items-center gap-2">
+                  <RequestButton target={requestTarget} variant="secondary" className={heroRequestClassName} />
                   <MediaStatusMenu status={mediaStatus} onChange={(status) => void handleMediaStatusChange(status)} />
                   <Button
                     type="button"

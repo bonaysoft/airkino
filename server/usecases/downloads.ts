@@ -15,6 +15,12 @@ import {
   StaleWriteError,
 } from './ports'
 import {
+  assertRequestFulfillable,
+  attachRequestDownload,
+  type RequestActor,
+  settleRequestForDownload,
+} from './requests'
+import {
   DownloadManagementUnsupportedError,
   DownloadNotTerminalError,
   IdempotencyConflictError,
@@ -27,6 +33,8 @@ export interface CreateDownloadRequest {
   resourceRef: string
   downloaderId: string
   storageId?: string
+  /** The approved request this download fulfils. */
+  requestId?: string
 }
 
 export interface DownloadReconciliationMessage {
@@ -39,10 +47,11 @@ export interface DownloadReconciliationMessage {
 export async function createDownload(
   deps: Deps,
   env: Env,
-  userId: string,
+  actor: RequestActor,
   idempotencyKey: string,
   input: CreateDownloadRequest,
 ): Promise<DownloadRecord> {
+  const userId = actor.userId
   const requestHash = await hashSecret(JSON.stringify(input))
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
   if (existing) {
@@ -76,6 +85,10 @@ export async function createDownload(
     : null
   const musicKey = parseMusicTrackResourceRef(input.resourceRef)
   if (!release && !musicKey) throw new ResourceConflictError('The resourceRef type is unsupported.')
+  if (input.requestId) {
+    if (!release) throw new ResourceConflictError('A request is fulfilled with a release download.')
+    await assertRequestFulfillable(deps, actor, input.requestId, release.mediaKey)
+  }
   const track = musicKey ? await deps.musicCollectionsRepo.getTrackByMediaKey(musicKey) : null
   if (musicKey && !track) throw new ResourceNotFoundError('Music track not found.')
   const unresolvedSpec = release
@@ -143,6 +156,7 @@ export async function createDownload(
     if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
     return raced
   }
+  if (input.requestId) await attachRequestDownload(deps, input.requestId, record.id)
   try {
     if (downloader.kind === 'zme_agent') {
       if (!targetStorageId) {
@@ -302,6 +316,7 @@ export async function processDownloadReconciliation(
       completedAt: terminal ? new Date().toISOString() : null,
     })
     if (!updated) return 1
+    await settleRequestForDownload(deps, updated)
     return terminal ? null : 5
   } finally {
     const releasedAt = new Date().toISOString()
@@ -474,6 +489,7 @@ async function setManagedStatus(
     updated = await deps.downloadsRepo.update(userId, id, latest.updatedAt, update)
   }
   if (!updated) throw new StaleWriteError()
+  await settleRequestForDownload(deps, updated)
   if (updated.externalTaskId && !isTerminal(updated.status)) {
     await deps.downloadReconciliationQueue?.enqueue({ userId: updated.userId, downloadId: updated.id }, 5)
   }

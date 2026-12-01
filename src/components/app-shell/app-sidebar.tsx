@@ -15,6 +15,7 @@ import {
   Sidebar as SidebarRoot,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/contexts/auth'
+import { usePendingRequestCount } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
 
 export function AppSidebar() {
@@ -58,6 +59,7 @@ export function AppNavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()
   const { pathname } = useLocation()
+  const pendingRequests = usePendingRequestCount(isAdmin)
 
   return (
     <SidebarMenu aria-label={t('mainNavigation')}>
@@ -93,6 +95,12 @@ export function AppNavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <Icon />
                   <span>{label}</span>
+                  {item.badge === 'pendingRequests' && pendingRequests ? (
+                    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-primary px-1.5 font-semibold text-[11px] text-sidebar-primary-foreground tabular-nums">
+                      <span aria-hidden="true">{pendingRequests}</span>
+                      <span className="sr-only">{t('requestsPendingBadge', { count: pendingRequests })}</span>
+                    </span>
+                  ) : null}
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )

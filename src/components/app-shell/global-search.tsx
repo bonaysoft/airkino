@@ -2,13 +2,15 @@ import { Search } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SearchPalette, shortcutLabel } from '@/components/app-shell/search-palette'
+import { SearchPalette, type SearchPalettePick, shortcutLabel } from '@/components/app-shell/search-palette'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 
 interface GlobalSearchContextValue {
   openSearch: () => void
+  /** Opens the palette as a chooser; the picked item goes to `pick.onPick`. */
+  openPicker: (pick: SearchPalettePick) => void
 }
 
 const GlobalSearchContext = createContext<GlobalSearchContextValue | null>(null)
@@ -16,17 +18,27 @@ const GlobalSearchContext = createContext<GlobalSearchContextValue | null>(null)
 /** Owns the search palette and the shortcuts that open it from any page. */
 export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const openSearch = useCallback(() => setOpen(true), [])
+  const [pick, setPick] = useState<SearchPalettePick | null>(null)
+  const openSearch = useCallback(() => {
+    setPick(null)
+    setOpen(true)
+  }, [])
+  const openPicker = useCallback((next: SearchPalettePick) => {
+    setPick(next)
+    setOpen(true)
+  }, [])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        setPick(null)
         setOpen((current) => !current)
         return
       }
       if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditable(event.target)) {
         event.preventDefault()
+        setPick(null)
         setOpen(true)
       }
     }
@@ -34,20 +46,25 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const value = useMemo(() => ({ openSearch }), [openSearch])
+  const value = useMemo(() => ({ openSearch, openPicker }), [openSearch, openPicker])
   return (
     <GlobalSearchContext.Provider value={value}>
       {children}
-      <SearchPalette open={open} onOpenChange={setOpen} />
+      <SearchPalette open={open} onOpenChange={setOpen} pick={pick} />
     </GlobalSearchContext.Provider>
   )
+}
+
+export function useGlobalSearchPalette() {
+  const context = useContext(GlobalSearchContext)
+  if (!context) throw new Error('GlobalSearchProvider is missing.')
+  return context
 }
 
 /** The top-bar button that opens the search palette. */
 export function GlobalSearchTrigger({ className }: { className?: string }) {
   const { t } = useTranslation()
-  const context = useContext(GlobalSearchContext)
-  if (!context) throw new Error('GlobalSearchProvider is missing.')
+  const context = useGlobalSearchPalette()
 
   return (
     <Button

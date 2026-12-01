@@ -1,6 +1,6 @@
 import type { ReleaseMatchCriteria, ResourceDownloadSearchInput } from '@shared/indexer-search'
 import { uniqueStrings } from '@shared/indexer-search'
-import type { BookDetails, DownloadSearchTarget, MediaDetails } from '@shared/types'
+import type { BookDetails, DownloadSearchTarget, MediaDetails, MusicAlbumDetails } from '@shared/types'
 import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
 
 export type ReleaseSearchContext =
@@ -121,6 +121,39 @@ export function getBookReleaseSearchContext(
   }
 }
 
+export function getMusicReleaseSearchInput(album: MusicAlbumDetails): ResourceReleaseSearchInput {
+  const artists = uniqueStrings([album.artist ?? '', ...album.artists.map((artist) => artist.name)].filter(Boolean))
+  const query = [artists[0], album.title].filter(Boolean).join(' ')
+
+  return {
+    target: 'music',
+    mediaKey: album.mediaKey,
+    query,
+    item: toMusicReleaseMedia(album),
+    title: album.title,
+    aliases: uniqueStrings(album.aliases.map((alias) => alias.name)),
+    creators: artists,
+    year: album.releaseYear,
+    formats: ['flac', 'mp3', 'lossless'],
+    narrator: null,
+  }
+}
+
+export function getMusicReleaseSearchContext(album: MusicAlbumDetails): ReleaseSearchContext {
+  const input = getMusicReleaseSearchInput(album)
+  const context = {
+    mode: 'resource' as const,
+    media: input.item,
+    displayQuery: input.query,
+    search: input,
+  }
+
+  return {
+    ...context,
+    fingerprint: getSearchFingerprint(context),
+  }
+}
+
 function getSearchFingerprint(context: Omit<ReleaseSearchContext, 'fingerprint'>) {
   return JSON.stringify({
     mode: context.mode,
@@ -148,6 +181,22 @@ function toBookReleaseMedia(book: BookDetails, target: 'ebook' | 'audiobook'): R
     rating: null,
     genres: book.languages,
     downloadCategory: `zme:${target}`,
+  }
+}
+
+function toMusicReleaseMedia(album: MusicAlbumDetails): ReleaseSearchMedia {
+  return {
+    id: 0,
+    kind: 'movie',
+    title: album.title,
+    originalTitle: album.title,
+    overview: album.artist ?? '',
+    posterUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
+    backdropUrl: null,
+    releaseYear: album.releaseYear,
+    rating: null,
+    genres: [],
+    downloadCategory: 'zme:music',
   }
 }
 

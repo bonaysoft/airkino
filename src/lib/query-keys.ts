@@ -28,6 +28,13 @@ export const queryKeys = {
   downloadOverviewRoot: ['downloads', 'overview'] as const,
   downloadOverview: (status: string) => ['downloads', 'overview', status] as const,
   appConfig: ['app-config'] as const,
+  requests: {
+    root: ['requests'] as const,
+    list: (status: string, requestedByUserId: string | undefined) =>
+      ['requests', 'list', status, requestedByUserId ?? 'all'] as const,
+    count: (status: string, requestedByUserId: string | undefined) =>
+      ['requests', 'count', status, requestedByUserId ?? 'all'] as const,
+  },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,
   books: {

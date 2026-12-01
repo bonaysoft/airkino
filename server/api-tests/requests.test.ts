@@ -1,0 +1,255 @@
+import { env } from 'cloudflare:test'
+import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
+import { processDownloadReconciliation } from '@server/usecases/downloads'
+import { hashSecret } from '@server/usecases/identity'
+import type { IndexerSearchItem } from '@shared/types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
+const testEnv = { ...env, DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET }
+
+type Session = { userId: string; cookie: string }
+type RequestBody = {
+  id: string
+  status: string
+  kind: string
+  title: string
+  rejectionReason: string | null
+  requester: { id: string; name: string }
+  download?: { id: string; status: string; downloadedBytes: number; totalBytes: number | null } | null
+}
+
+function api(path: string, session: Session, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  headers.set('cookie', session.cookie)
+  if (init.body) headers.set('content-type', 'application/json')
+  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), testEnv)
+}
+
+async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
+  const userId = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, 0, 'https://issuer.zme.test', ?, ?, ?, ?)`,
+    ).bind(userId, name, role, `subject-${userId}`, now, Date.now(), Date.now()),
+    env.DB.prepare(
+      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      await hashSecret(token),
+      userId,
+      new Date(Date.now() + 3_600_000).toISOString(),
+      now,
+      now,
+    ),
+  ])
+  return { userId, cookie: `__Host-zme_session=${token}` }
+}
+
+function json(body: unknown) {
+  return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+}
+
+function upstream(zpanState: { value: 'downloading' | 'completed' }) {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const url = new URL(request.url)
+    if (url.hostname === 'api.themoviedb.org' && url.pathname.includes('/genre/')) return json({ genres: [] })
+    const movie = url.hostname === 'api.themoviedb.org' && url.pathname.match(/^\/3\/movie\/(\d+)$/)
+    if (movie) {
+      return json({ id: Number(movie[1]), title: `Film ${movie[1]}`, release_date: '2026-03-01', poster_path: null })
+    }
+    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks' && request.method === 'POST') {
+      return json({ id: 'zpan-request-task' })
+    }
+    if (url.origin === 'https://zpan.test' && url.pathname === '/api/downloads/tasks/zpan-request-task') {
+      const done = zpanState.value === 'completed'
+      return json({
+        id: 'zpan-request-task',
+        spec: {
+          source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:feedface' },
+          destination: { name: 'Film 9001', folder: '/media/Movies' },
+          labels: { category: 'zme:movie', tags: [] },
+        },
+        status: {
+          state: zpanState.value,
+          progress: {
+            download: { bytes: done ? 1_000 : 640, totalBytes: 1_000, bytesPerSecond: done ? 0 : 10 },
+            upload: { bytes: 0, totalBytes: 0, bytesPerSecond: 0 },
+          },
+          output: done ? { objectId: 'object-1' } : null,
+          runtime: {},
+          error: null,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      })
+    }
+    return new Response(null, { status: 404 })
+  }
+}
+
+describe('requests API', () => {
+  const zpanState = { value: 'downloading' as 'downloading' | 'completed' }
+  let alice: Session
+  let bob: Session
+  let admin: Session
+
+  beforeEach(async () => {
+    zpanState.value = 'downloading'
+    vi.stubGlobal('fetch', upstream(zpanState))
+    const now = new Date().toISOString()
+    await env.DB.prepare(
+      `INSERT INTO media_sources
+        (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'TMDB', 'tmdb', '{"apiKey":"tmdb-test"}', '{"language":"en-US"}', 1, 'online', ?, ?)`,
+    )
+      .bind(crypto.randomUUID(), now, now)
+      .run()
+    alice = await signIn('Alice', 'user')
+    bob = await signIn('Bob', 'user')
+    admin = await signIn('Admin', 'admin')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function request(session: Session, body: unknown) {
+    return api('/api/requests', session, { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  async function pendingCount(session: Session) {
+    const response = await api('/api/requests?status=pending&pageSize=1', session)
+    return ((await response.json()) as { pagination: { totalItems: number } }).pagination.totalItems
+  }
+
+  it('a user requests an item and a duplicate open request is refused [spec: requests/create]', async () => {
+    const created = await request(alice, { mediaKey: 'tmdb:movie:9001' })
+    expect(created.status).toBe(201)
+    expect(created.headers.get('Location')).toMatch(/\/api\/requests\/[0-9a-f-]{36}$/)
+    const body = (await created.json()) as RequestBody
+    expect(body).toMatchObject({
+      status: 'pending',
+      kind: 'movie',
+      title: 'Film 9001',
+      requester: { id: alice.userId, name: 'Alice' },
+    })
+
+    const mine = await api('/api/requests', alice)
+    expect(((await mine.json()) as { items: RequestBody[] }).items.map((item) => item.status)).toEqual(['pending'])
+
+    const duplicate = await request(alice, { mediaKey: 'tmdb:movie:9001' })
+    expect(duplicate.status).toBe(409)
+    expect(await duplicate.json()).toMatchObject({ type: expect.stringContaining('/problems/request-already-open') })
+
+    const seasonless = await request(alice, { mediaKey: 'tmdb:tv:9001' })
+    expect(seasonless.status).toBe(422)
+
+    // A pending request can be withdrawn, after which the item can be asked for again.
+    expect((await api(`/api/requests/${body.id}`, bob, { method: 'DELETE' })).status).toBe(404)
+    expect((await api(`/api/requests/${body.id}`, alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
+  })
+
+  it('users see only their own requests and administrators see all [spec: requests/visibility]', async () => {
+    await request(alice, { mediaKey: 'tmdb:movie:9002' })
+    await request(bob, { mediaKey: 'tmdb:movie:9003' })
+
+    const forAlice = (await (await api('/api/requests', alice)).json()) as { items: RequestBody[] }
+    expect(forAlice.items.map((item) => item.requester.name)).toEqual(['Alice'])
+    expect((await api(`/api/requests?requestedByUserId=${bob.userId}`, alice)).status).toBe(403)
+
+    const forAdmin = (await (await api('/api/requests', admin)).json()) as { items: RequestBody[] }
+    expect(forAdmin.items.map((item) => item.requester.name)).toEqual(expect.arrayContaining(['Alice', 'Bob']))
+    const onlyBob = (await (await api(`/api/requests?requestedByUserId=${bob.userId}`, admin)).json()) as {
+      items: RequestBody[]
+    }
+    expect(onlyBob.items.map((item) => item.requester.name)).toEqual(['Bob'])
+  })
+
+  it('administrators approve and reject; the requester sees the reason [spec: requests/approve-reject]', async () => {
+    const toApprove = (await (await request(alice, { mediaKey: 'tmdb:movie:9004' })).json()) as RequestBody
+    const toReject = (await (await request(alice, { mediaKey: 'tmdb:movie:9005' })).json()) as RequestBody
+    const before = await pendingCount(admin)
+
+    expect((await api(`/api/requests/${toApprove.id}/approval`, alice, { method: 'PUT' })).status).toBe(403)
+    const approved = await api(`/api/requests/${toApprove.id}/approval`, admin, { method: 'PUT' })
+    expect(approved.status).toBe(200)
+    expect(await approved.json()).toMatchObject({ status: 'approved' })
+    expect(await pendingCount(admin)).toBe(before - 1)
+
+    const rejected = await api(`/api/requests/${toReject.id}/rejection`, admin, {
+      method: 'PUT',
+      body: JSON.stringify({ reason: 'Not available in good quality' }),
+    })
+    expect(rejected.status).toBe(200)
+    expect(await pendingCount(admin)).toBe(before - 2)
+    const seen = (await (await api(`/api/requests/${toReject.id}`, alice)).json()) as RequestBody
+    expect(seen).toMatchObject({ status: 'rejected', rejectionReason: 'Not available in good quality' })
+
+    const again = await api(`/api/requests/${toApprove.id}/rejection`, admin, {
+      method: 'PUT',
+      body: JSON.stringify({}),
+    })
+    expect(again.status).toBe(409)
+    expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(409)
+  })
+
+  it('a download started from an approved request completes it [spec: requests/fulfil]', async () => {
+    const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9001' })).json()) as RequestBody
+    const downloaderId = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await env.DB.prepare(
+      `INSERT INTO downloaders
+        (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'ZPan', 'zpan', 'https://zpan.test', '{"apiKey":"zpan-test"}', '{"targetFolder":"/media"}', 1, 'online', ?, ?)`,
+    )
+      .bind(downloaderId, now, now)
+      .run()
+    const release = { title: 'Film.9001.2160p', magnetUrl: 'magnet:?xt=urn:btih:feedface' } as IndexerSearchItem
+    const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:movie:9001', release)
+    const otherRef = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:movie:1', release)
+    const startDownload = (resourceRef: string, key: string) =>
+      api('/api/downloads', admin, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+        body: JSON.stringify({ resourceRef, downloaderId, requestId: asked.id }),
+      })
+
+    const tooEarly = await startDownload(ref.resourceRef, 'request-download-early')
+    expect(tooEarly.status).toBe(409)
+    expect(await tooEarly.json()).toMatchObject({ type: expect.stringContaining('/problems/request-not-fulfillable') })
+
+    await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
+    expect((await startDownload(otherRef.resourceRef, 'request-download-other')).status).toBe(409)
+    const started = await startDownload(ref.resourceRef, 'request-download')
+    expect(started.status).toBe(201)
+    const download = (await started.json()) as { id: string }
+
+    await processDownloadReconciliation(createDeps(testEnv), {
+      type: 'download_reconciliation',
+      userId: admin.userId,
+      downloadId: download.id,
+    })
+    const inProgress = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(inProgress).toMatchObject({
+      status: 'approved',
+      download: { id: download.id, status: 'running', downloadedBytes: 640, totalBytes: 1_000 },
+    })
+
+    zpanState.value = 'completed'
+    await processDownloadReconciliation(createDeps(testEnv), {
+      type: 'download_reconciliation',
+      userId: admin.userId,
+      downloadId: download.id,
+    })
+    const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(done).toMatchObject({ status: 'completed', download: { status: 'completed' } })
+  })
+})

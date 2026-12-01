@@ -19,6 +19,7 @@ import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
+import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
 import { registerStorageRoutes } from './http/storages'
@@ -74,6 +75,7 @@ registerMediaSourceRoutes(routes)
 registerDownloaderRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
+registerRequestRoutes(routes)
 
 app.route('/api', routes)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))

@@ -6,6 +6,7 @@ import { AppTopbar } from '@/components/app-shell/app-topbar'
 import { GlobalSearchProvider } from '@/components/app-shell/global-search'
 import { MobileHeader } from '@/components/app-shell/mobile-header'
 import { routeOwnsPageHeader, type TopbarOverride } from '@/components/app-shell/types'
+import { RequestComposerProvider } from '@/components/requests/request-composer'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { ReleaseSearchTasksProvider } from '@/contexts/release-search-tasks'
 
@@ -13,7 +14,9 @@ export function AuthenticatedShell() {
   return (
     <ReleaseSearchTasksProvider>
       <GlobalSearchProvider>
-        <AuthenticatedShellContent />
+        <RequestComposerProvider>
+          <AuthenticatedShellContent />
+        </RequestComposerProvider>
       </GlobalSearchProvider>
     </ReleaseSearchTasksProvider>
   )

@@ -1,5 +1,5 @@
 import type { readOpenApiConfig } from '@server/config'
-import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types'
+import { CALENDAR_MAX_RANGE_DAYS, REQUEST_STATUSES } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 import {
@@ -77,6 +77,10 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           'Manage connection settings. Administrators manage indexers, media sources, storages, and downloaders; other users read only the enabled storages and downloaders they can choose.',
       },
       { name: 'downloads', description: 'Create, inspect, and manage owned downloads.' },
+      {
+        name: 'requests',
+        description: 'Ask for media; administrators approve, reject, and fulfil requests with a download.',
+      },
       { name: 'system', description: 'Public service metadata and health.' },
     ],
     paths: {
@@ -195,6 +199,10 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       },
       '/downloads/{downloadId}/suspension': managedSingletonPath('DownloadSuspension'),
       '/downloads/{downloadId}/cancellation': managedSingletonPath('DownloadCancellation', false),
+      '/requests': requestCollectionPath(),
+      '/requests/{requestId}': requestItemPath(),
+      '/requests/{requestId}/approval': requestDecisionPath('approval'),
+      '/requests/{requestId}/rejection': requestDecisionPath('rejection'),
       '/storages': storageCollectionPath(),
       '/storages/{storageId}': storageItemPath(),
       '/storages/{storageId}/health': storageHealthPath(),
@@ -2165,6 +2173,12 @@ function schemas() {
           description:
             'Optional target storage ID. Required or resolved from default storage for zme_agent downloaders.',
         },
+        requestId: {
+          type: 'string',
+          format: 'uuid',
+          description:
+            'Administrators only: the approved request this remote release download fulfils. The request completes when the download completes.',
+        },
       },
     },
     LocalDownload: {
@@ -2370,6 +2384,79 @@ function schemas() {
       },
     },
     StorageCollection: collection('#/components/schemas/Storage'),
+    Request: {
+      type: 'object',
+      additionalProperties: false,
+      description:
+        'A user asking for a film, a season of a series, a book or an album; administrators approve or reject it.',
+      required: [
+        'id',
+        'mediaKey',
+        'kind',
+        'seasonNumber',
+        'title',
+        'year',
+        'imageUrl',
+        'status',
+        'rejectionReason',
+        'requester',
+        'createdAt',
+        'updatedAt',
+        'links',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        mediaKey: { type: 'string' },
+        kind: { type: 'string', enum: ['movie', 'tv', 'book', 'music'] },
+        seasonNumber: { type: ['integer', 'null'] },
+        title: { type: 'string' },
+        year: nullableString,
+        imageUrl: { type: ['string', 'null'], format: 'uri' },
+        status: { type: 'string', enum: [...REQUEST_STATUSES] },
+        rejectionReason: nullableString,
+        requester: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'name'],
+          properties: { id: { type: 'string' }, name: { type: 'string' } },
+        },
+        download: {
+          description: 'Present with include=download: the linked download, or null before one is started.',
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['id', 'status', 'downloadedBytes', 'totalBytes'],
+          properties: {
+            id: { type: 'string' },
+            status: { type: 'string' },
+            downloadedBytes: { type: 'integer' },
+            totalBytes: { type: ['integer', 'null'] },
+          },
+        },
+        createdAt: dateTime,
+        updatedAt: dateTime,
+        links,
+      },
+    },
+    RequestCollection: collection('#/components/schemas/Request'),
+    RequestInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mediaKey'],
+      properties: {
+        mediaKey: { type: 'string', minLength: 1, maxLength: 300 },
+        seasonNumber: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 1000,
+          description: 'Required for a series and not allowed otherwise.',
+        },
+      },
+    },
+    RequestRejectionInput: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { reason: { type: 'string', maxLength: 500 } },
+    },
     StorageInput: {
       type: 'object',
       additionalProperties: false,
@@ -2552,6 +2639,95 @@ function etagHeaders(includeLocation = false) {
     ...(includeLocation ? { Location: { $ref: '#/components/headers/Location' } } : {}),
     ETag: { $ref: '#/components/headers/ETag' },
     'Cache-Control': { $ref: '#/components/headers/CacheControl' },
+  }
+}
+
+function requestCollectionPath() {
+  return {
+    get: {
+      operationId: 'listRequests',
+      summary: 'List requests: every request for administrators, only their own for everyone else',
+      tags: ['requests'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: [...REQUEST_STATUSES] } },
+        {
+          name: 'requestedByUserId',
+          in: 'query',
+          required: false,
+          schema: { type: 'string' },
+          description: 'Only requests by this user. Non-administrators may only name themselves.',
+        },
+        { name: 'include', in: 'query', required: false, schema: { type: 'string', enum: ['download'] } },
+        { $ref: '#/components/parameters/Page' },
+        { $ref: '#/components/parameters/PageSize' },
+      ],
+      responses: { '200': success('#/components/schemas/RequestCollection'), ...sessionErrors },
+    },
+    post: {
+      operationId: 'createRequest',
+      summary: 'Request a film, a season of a series, a book or an album',
+      tags: ['requests'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/RequestInput' } } },
+      },
+      responses: {
+        '201': { ...success('#/components/schemas/Request'), description: 'Request created' },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function requestItemPath() {
+  const requestId = pathParameter('requestId', { type: 'string', format: 'uuid' })
+  return {
+    get: {
+      operationId: 'getRequest',
+      summary: 'Get a request',
+      tags: ['requests'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        requestId,
+        { name: 'include', in: 'query', required: false, schema: { type: 'string', enum: ['download'] } },
+      ],
+      responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+    },
+    delete: {
+      operationId: 'deleteRequest',
+      summary: 'Withdraw your own pending request',
+      tags: ['requests'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, requestId],
+      responses: { '204': { description: 'Request withdrawn', headers: headers() }, ...sessionErrors },
+    },
+  }
+}
+
+function requestDecisionPath(decision: 'approval' | 'rejection') {
+  const approval = decision === 'approval'
+  return {
+    put: {
+      operationId: approval ? 'replaceRequestApproval' : 'replaceRequestRejection',
+      summary: approval ? 'Approve a pending request (administrators)' : 'Reject a pending request (administrators)',
+      tags: ['requests'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('requestId', { type: 'string', format: 'uuid' })],
+      ...(approval
+        ? {}
+        : {
+            requestBody: {
+              required: true,
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/RequestRejectionInput' } } },
+            },
+          }),
+      responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+    },
   }
 }
 

@@ -1,0 +1,145 @@
+import type { createDb } from '@server/db/client'
+import { downloads, type RequestRow, requests, user } from '@server/db/schema'
+import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
+import { and, count, desc, eq, isNull, type SQL } from 'drizzle-orm'
+
+type Db = ReturnType<typeof createDb>
+
+export function createRequestsRepo(db: Db): RequestsRepo {
+  const selectRequests = () =>
+    db
+      .select({
+        request: requests,
+        requesterName: user.name,
+        download: {
+          id: downloads.id,
+          status: downloads.status,
+          downloadedBytes: downloads.downloadedBytes,
+          totalBytes: downloads.totalBytes,
+        },
+      })
+      .from(requests)
+      .innerJoin(user, eq(user.id, requests.requestedByUserId))
+      .leftJoin(downloads, eq(downloads.id, requests.downloadId))
+
+  async function get(id: string): Promise<RequestRecord | null> {
+    const rows = await selectRequests()
+      .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+      .limit(1)
+    return rows[0] ? toRecord(rows[0]) : null
+  }
+
+  return {
+    async create(input) {
+      const rows = await db
+        .insert(requests)
+        .values({
+          id: input.id,
+          requestedByUserId: input.requestedByUserId,
+          mediaKey: input.mediaKey,
+          seasonNumber: input.seasonNumber,
+          status: 'pending',
+          displayJson: JSON.stringify(input.display),
+          createdAt: input.createdAt,
+          updatedAt: input.createdAt,
+        })
+        .onConflictDoNothing()
+        .returning({ id: requests.id })
+      return rows[0] ? get(rows[0].id) : null
+    },
+
+    get,
+
+    async list(input) {
+      const filters: SQL[] = [isNull(requests.deletedAt)]
+      if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))
+      if (input.status) filters.push(eq(requests.status, input.status))
+      const where = and(...filters)
+      const [rows, totals] = await Promise.all([
+        selectRequests()
+          .where(where)
+          .orderBy(desc(requests.createdAt), desc(requests.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+        db.select({ value: count() }).from(requests).where(where),
+      ])
+      return { items: rows.map(toRecord), total: totals[0]?.value ?? 0 }
+    },
+
+    async transition(id, from, patch, now) {
+      const rows = await db
+        .update(requests)
+        .set({ ...patch, updatedAt: now })
+        .where(and(eq(requests.id, id), eq(requests.status, from), isNull(requests.deletedAt)))
+        .returning({ id: requests.id })
+      return rows[0] ? get(rows[0].id) : null
+    },
+
+    async attachDownload(id, downloadId, now) {
+      const rows = await db
+        .update(requests)
+        .set({ downloadId, updatedAt: now })
+        .where(and(eq(requests.id, id), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
+        .returning({ id: requests.id })
+      return rows.length === 1
+    },
+
+    async completeForDownload(downloadId, now) {
+      await db
+        .update(requests)
+        .set({ status: 'completed', updatedAt: now })
+        .where(and(eq(requests.downloadId, downloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
+    },
+
+    async withdraw(id, requestedByUserId, now) {
+      const rows = await db
+        .update(requests)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(requests.id, id),
+            eq(requests.requestedByUserId, requestedByUserId),
+            eq(requests.status, 'pending'),
+            isNull(requests.deletedAt),
+          ),
+        )
+        .returning({ id: requests.id })
+      return rows.length === 1
+    },
+  }
+}
+
+function toRecord(row: {
+  request: RequestRow
+  requesterName: string
+  download: {
+    id: string | null
+    status: RequestRecord['status'] | string | null
+    downloadedBytes: number | null
+    totalBytes: number | null
+  } | null
+}): RequestRecord {
+  const { request, download } = row
+  return {
+    id: request.id,
+    requestedByUserId: request.requestedByUserId,
+    requesterName: row.requesterName,
+    mediaKey: request.mediaKey,
+    seasonNumber: request.seasonNumber,
+    status: request.status,
+    rejectionReason: request.rejectionReason,
+    downloadId: request.downloadId,
+    download:
+      download?.id && download.status
+        ? {
+            id: download.id,
+            status: download.status as NonNullable<RequestRecord['download']>['status'],
+            downloadedBytes: download.downloadedBytes ?? 0,
+            totalBytes: download.totalBytes,
+          }
+        : null,
+    display: JSON.parse(request.displayJson) as RequestDisplay,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+  }
+}

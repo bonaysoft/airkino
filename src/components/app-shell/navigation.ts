@@ -9,6 +9,7 @@ import {
   Film,
   HardDrive,
   Home,
+  Inbox,
   Search,
   Server,
   Sparkles,
@@ -21,6 +22,8 @@ export interface NavigationItem {
   to: string
   /** Paths under this prefix highlight the item; defaults to `to`. */
   matchPrefix?: string
+  /** A live count shown beside the label: pending requests, for administrators only. */
+  badge?: 'pendingRequests'
 }
 
 export interface NavigationGroup {
@@ -51,6 +54,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { labelKey: 'library', icon: Bookmark, to: '/library/media', matchPrefix: '/library' },
       { labelKey: 'calendar', icon: CalendarDays, to: '/calendar' },
+      { labelKey: 'requests', icon: Inbox, to: '/requests', badge: 'pendingRequests' },
       { labelKey: 'downloads', icon: DownloadCloud, to: '/downloads' },
     ],
   },

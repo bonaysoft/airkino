@@ -1,9 +1,10 @@
 import type { DownloadSearchTarget, MediaKind } from '@shared/types'
-import { AlertTriangle, LoaderCircle, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, Inbox, LoaderCircle, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useOutletContext, useParams } from 'react-router'
+import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { AppOutletContext } from '@/components/app-shell/types'
 import { ReleaseSearchSurface } from '@/components/release-search-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -12,11 +13,13 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import { useMediaDetails } from '@/hooks/use-media-queries'
-import { useBookDetails } from '@/hooks/use-resource-queries'
+import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { queryKeys } from '@/lib/query-keys'
 import {
   getBookReleaseSearchContext,
   getMediaReleaseSearchContext,
+  getMusicReleaseSearchContext,
   type ReleaseSearchContext,
   type ReleaseSearchTaskRequest,
 } from '@/lib/release-search-context'
@@ -97,6 +100,37 @@ export function BookReleaseSearchPage() {
   )
 }
 
+export function MusicReleaseSearchPage() {
+  const { key } = useParams()
+  const mediaKey = key ?? ''
+  const details = useMusicAlbumDetails(mediaKey)
+  const rawAlbum = details.data ?? null
+  const album = rawAlbum?.mediaKey === mediaKey ? rawAlbum : null
+  const waitingForCurrentAlbum = details.isFetching && Boolean(rawAlbum) && !album
+  const { t } = useTranslation()
+  const context = useMemo<ReleaseSearchContext | null>(
+    () => (album ? getMusicReleaseSearchContext(album) : null),
+    [album],
+  )
+
+  return (
+    <ReleaseSearchPageLayout
+      context={context}
+      contextLoading={details.isLoading || waitingForCurrentAlbum}
+      contextError={
+        details.error instanceof Error
+          ? details.error.message
+          : album || !mediaKey || waitingForCurrentAlbum
+            ? null
+            : t('mediaNotFound')
+      }
+      fallbackPath="/music"
+      parentPath={mediaKey ? `/music/${encodeURIComponent(mediaKey)}` : '/music'}
+      onContextRetry={() => void details.refetch()}
+    />
+  )
+}
+
 function ReleaseSearchPageLayout({
   context,
   contextLoading,
@@ -114,6 +148,14 @@ function ReleaseSearchPageLayout({
 }) {
   const { t } = useTranslation()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const requestId = searchParams.get('request') ?? undefined
+  const queryClient = useQueryClient()
+  // A download started here changes the request; refresh the request list when leaving.
+  useEffect(() => {
+    if (!requestId) return
+    return () => void queryClient.invalidateQueries({ queryKey: queryKeys.requests.root })
+  }, [queryClient, requestId])
   const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const { tasks, startTask, markTaskRead } = useReleaseSearchTasks()
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
@@ -172,6 +214,13 @@ function ReleaseSearchPageLayout({
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[1520px] flex-col px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+      {requestId ? (
+        <Alert className="mb-4">
+          <Inbox />
+          <AlertTitle>{t('requestFulfilTitle')}</AlertTitle>
+          <AlertDescription>{t('requestFulfilDescription')}</AlertDescription>
+        </Alert>
+      ) : null}
       {contextLoading ? (
         <ReleaseSearchPlaceholder>{t('searchingIndexers')}</ReleaseSearchPlaceholder>
       ) : contextError ? (
@@ -189,6 +238,7 @@ function ReleaseSearchPageLayout({
           onSearchMore={() => startTask(request, { exhaustive: true })}
           mobileFiltersOpen={mobileFiltersOpen}
           onMobileFiltersOpenChange={setMobileFiltersOpen}
+          requestId={requestId}
         />
       ) : context ? (
         <ReleaseSearchPlaceholder>{t('searchingIndexers')}</ReleaseSearchPlaceholder>

@@ -28,6 +28,7 @@ import type {
   MusicConnectorModule,
   MusicDownloadKeysRepo,
   MusicProvider,
+  RequestsRepo,
   StorageGateway,
   StoragesRepo,
   TorrentSnapshotsRepo,
@@ -49,6 +50,7 @@ export interface Deps {
   mediaSubscriptionsRepo: MediaSubscriptionsRepo
   downloadRecordsRepo: DownloadRecordsRepo
   downloadsRepo: DownloadsRepo
+  requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
   dispatchLanesRepo: DispatchLanesRepo
   downloadDispatchQueue: DownloadDispatchQueue

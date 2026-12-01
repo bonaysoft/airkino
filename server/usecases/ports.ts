@@ -56,6 +56,8 @@ import type {
   MusicReleaseKind,
   MusicReleaseSummary,
   MusicSearchItem,
+  RequestDownload,
+  RequestStatus,
   ResourcePage,
   StorageCredentialsInput,
   StorageKind,
@@ -206,6 +208,63 @@ export interface DownloadRecord {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+}
+
+/** A snapshot of the requested item, for display only. */
+export interface RequestDisplay {
+  title: string
+  year: string | null
+  imageUrl: string | null
+}
+
+export interface RequestRecord {
+  id: string
+  requestedByUserId: string
+  requesterName: string
+  mediaKey: string
+  seasonNumber: number | null
+  status: RequestStatus
+  rejectionReason: string | null
+  downloadId: string | null
+  /** The linked download's state, read with the request. */
+  download: RequestDownload | null
+  display: RequestDisplay
+  createdAt: number
+  updatedAt: number
+}
+
+export interface NewRequestRecord {
+  id: string
+  requestedByUserId: string
+  mediaKey: string
+  seasonNumber: number | null
+  display: RequestDisplay
+  createdAt: number
+}
+
+export interface RequestsRepo {
+  /** Returns null when the requester already has an open request for the same item. */
+  create(input: NewRequestRecord): Promise<RequestRecord | null>
+  get(id: string): Promise<RequestRecord | null>
+  list(input: {
+    requestedByUserId?: string
+    status?: RequestStatus
+    page: number
+    pageSize: number
+  }): Promise<{ items: RequestRecord[]; total: number }>
+  /** Moves a request out of `from`; returns null when it is no longer in that state. */
+  transition(
+    id: string,
+    from: RequestStatus,
+    patch: { status: RequestStatus; rejectionReason?: string | null },
+    now: number,
+  ): Promise<RequestRecord | null>
+  /** Links an approved request to the download that fulfils it. */
+  attachDownload(id: string, downloadId: string, now: number): Promise<boolean>
+  /** Completes the approved request fulfilled by this download, if any. */
+  completeForDownload(downloadId: string, now: number): Promise<void>
+  /** Withdraws the requester's own pending request. */
+  withdraw(id: string, requestedByUserId: string, now: number): Promise<boolean>
 }
 
 export interface DownloadsRepo {
