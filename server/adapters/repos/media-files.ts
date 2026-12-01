@@ -62,6 +62,7 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
           fileName: downloadUploads.fileName,
           contentType: downloadUploads.contentType,
           sizeBytes: downloadUploads.totalBytes,
+          fileIdx: downloadUploads.fileIdx,
         })
         .from(downloadUploads)
         .innerJoin(downloads, eq(downloads.id, downloadUploads.downloadId))

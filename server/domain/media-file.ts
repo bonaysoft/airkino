@@ -18,6 +18,8 @@ export interface ArchivedFile {
   fileName: string
   contentType: string | null
   sizeBytes: number
+  /** The file's index in its torrent, when the downloader reported it. */
+  fileIdx: number | null
 }
 
 /** Where an archived file belongs in the media index, before its IMDb id is known. */

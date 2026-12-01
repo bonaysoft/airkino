@@ -1128,6 +1128,10 @@ export interface DownloadUploadRecord {
   objectKey: string
   fileName: string
   contentType: string | null
+  /** The file's position in its torrent's info dictionary, when it comes from a torrent. */
+  fileIdx: number | null
+  /** How many files the download archives, as the agent declared; null means one. */
+  fileCount: number | null
   totalBytes: number
   partSizeBytes: number
   partCount: number

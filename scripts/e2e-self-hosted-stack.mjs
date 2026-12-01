@@ -2,7 +2,7 @@
 /**
  * Full-chain self-hosted container E2E verification:
  *   Local Knaben test source -> Airkino (Vite + Workers + D1 + DownloaderHub DO)
- *   -> Real `downloader/` Docker container (aria2c + organizer + multipart uploader)
+ *   -> Real `downloader/` Docker container (BitTorrent engine + organizer + multipart uploader)
  *   -> Airkino `/api/downloads/{downloadId}/uploads` -> direct PUT to MinIO (S3)
  *   -> `PUT .../completion` -> Airkino reports `completed` + SHA-256 object integrity verified.
  *
@@ -51,7 +51,7 @@ async function main() {
   const minioEndpoint = `http://minio.localtest.me:${minioPort}`
   const sourceBaseUrl = `http://source.localtest.me:${sourcePort}`
 
-  // Deterministic binary payload + real BEP-19 WebSeed .torrent so aria2c downloads and piece-verifies locally.
+  // Deterministic binary payload + real BEP-19 WebSeed .torrent so the agent downloads and piece-verifies locally.
   const payload = createDeterministicPayload(PAYLOAD_BYTES)
   const expectedSha256 = sha256Hex(payload)
   const webSeedUrl = `${sourceBaseUrl}/files/${encodeURIComponent(RAW_FILE_NAME)}`
@@ -347,7 +347,7 @@ async function main() {
   const downloadId = createDownloadRes.body.id
   log(`Dispatched download (${downloadId}) through DownloaderHub DO to container.`)
 
-  // 12. Wait for real downloader/ container to download via aria2c, organize, multipart-upload to MinIO, and complete.
+  // 12. Wait for real downloader/ container to download via its BitTorrent engine, organize, multipart-upload to MinIO, and complete.
   let finalDownload = null
   await waitUntil(
     async () => {
@@ -371,7 +371,7 @@ async function main() {
     finalDownload.progress?.storageUploadedBytes === payload.length,
     `Expected storageUploadedBytes=${payload.length}, got ${finalDownload.progress?.storageUploadedBytes}`,
   )
-  assert(sourceHits.fileDownloads >= 1, 'Expected container aria2c to fetch payload from local test source')
+  assert(sourceHits.fileDownloads >= 1, 'Expected the container to fetch payload from local test source')
 
   // 13. Read the assembled object directly from MinIO and verify byte length + SHA-256 integrity.
   const objectKey = finalDownload.result.objectId

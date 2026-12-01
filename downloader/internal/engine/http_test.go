@@ -1,0 +1,161 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func servePayload(t *testing.T, payload []byte, headers map[string]string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var ranges []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ranges = append(ranges, r.Header.Get("Range"))
+		for k, v := range headers {
+			w.Header().Set(k, v)
+		}
+		http.ServeContent(w, r, "", testModTime, bytes.NewReader(payload))
+	}))
+	t.Cleanup(server.Close)
+	return server, &ranges
+}
+
+func TestHTTPDownloadsDirectLinkIntoTaskDir(t *testing.T) {
+	payload := bytes.Repeat([]byte("sintel "), 50_000)
+	server, _ := servePayload(t, payload, nil)
+	dir := filepath.Join(t.TempDir(), "task-1")
+
+	var metas []Metadata
+	var progress []Progress
+	res, err := NewHTTP(HTTPConfig{}).Download(context.Background(), DownloadRequest{
+		DownloadID: "task-1",
+		SourceType: "http",
+		URI:        server.URL + "/media/Sintel.2010.1080p.mkv?token=x",
+		Dir:        dir,
+	}, Callbacks{
+		OnMetadata: func(m Metadata) { metas = append(metas, m) },
+		OnProgress: func(p Progress) { progress = append(progress, p) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "Sintel.2010.1080p.mkv")
+	if len(res.Files) != 1 || res.Files[0].Path != want || res.Files[0].SizeBytes != int64(len(payload)) {
+		t.Fatalf("files = %+v", res.Files)
+	}
+	got, err := os.ReadFile(want)
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("downloaded file differs: err=%v", err)
+	}
+	if len(metas) != 1 || metas[0].TotalBytes != int64(len(payload)) || metas[0].Name != "Sintel.2010.1080p.mkv" {
+		t.Fatalf("metadata = %+v", metas)
+	}
+	last := progress[len(progress)-1]
+	if last.DownloadedBytes != int64(len(payload)) || last.TotalBytes != int64(len(payload)) || last.DownloadBps != 0 {
+		t.Fatalf("final progress = %+v", last)
+	}
+}
+
+func TestHTTPNamesFileFromContentDisposition(t *testing.T) {
+	server, _ := servePayload(t, []byte("movie"), map[string]string{
+		"Content-Disposition": `attachment; filename="../Big.Buck.Bunny.2008.mkv"`,
+	})
+	dir := t.TempDir()
+	res, err := NewHTTP(HTTPConfig{}).Download(context.Background(), DownloadRequest{
+		SourceType: "http", URI: server.URL + "/download?id=1", Dir: dir,
+	}, Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Files[0].Path != filepath.Join(dir, "Big.Buck.Bunny.2008.mkv") {
+		t.Fatalf("path = %s", res.Files[0].Path)
+	}
+}
+
+func TestHTTPResumesPartialFileWithRange(t *testing.T) {
+	payload := []byte(strings.Repeat("0123456789", 1000))
+	server, ranges := servePayload(t, payload, nil)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.mkv"), payload[:4000], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := NewHTTP(HTTPConfig{}).Download(context.Background(), DownloadRequest{
+		SourceType: "http", URI: server.URL + "/a.mkv", Dir: dir,
+	}, Callbacks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (*ranges)[0] != "bytes=4000-" {
+		t.Fatalf("range = %q", (*ranges)[0])
+	}
+	got, _ := os.ReadFile(res.Files[0].Path)
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("resumed file has %d bytes, want %d", len(got), len(payload))
+	}
+}
+
+func TestHTTPRejectsFailedResponsesAndOtherSchemes(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	eng := NewHTTP(HTTPConfig{})
+	if _, err := eng.Download(context.Background(), DownloadRequest{SourceType: "http", URI: server.URL + "/x", Dir: t.TempDir()}, Callbacks{}); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := eng.Download(context.Background(), DownloadRequest{SourceType: "http", URI: "ftp://example.com/x", Dir: t.TempDir()}, Callbacks{}); err == nil {
+		t.Fatal("expected ftp to be rejected")
+	}
+}
+
+func TestHTTPReleaseRemovesTaskDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "task")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	NewHTTP(HTTPConfig{}).Release("task", dir, true)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("dir still exists: %v", err)
+	}
+}
+
+func TestRouterSendsSourceTypesToTheirEngine(t *testing.T) {
+	httpEng, torrentEng := &recordingEngine{}, &recordingEngine{}
+	r := &Router{HTTP: httpEng, Torrent: torrentEng}
+	for _, st := range []string{"http", "magnet", "torrent_url"} {
+		if _, err := r.Download(context.Background(), DownloadRequest{SourceType: st}, Callbacks{}); err != nil {
+			t.Fatal(err)
+		}
+		r.Release(st, "id-"+st, "", true)
+	}
+	if _, err := r.Download(context.Background(), DownloadRequest{SourceType: "ed2k"}, Callbacks{}); err == nil {
+		t.Fatal("expected unsupported source type to fail")
+	}
+	if httpEng.downloads != 1 || torrentEng.downloads != 2 || len(httpEng.released) != 1 || len(torrentEng.released) != 2 {
+		t.Fatalf("http=%+v torrent=%+v", httpEng, torrentEng)
+	}
+	if err := r.Close(); err != nil || !httpEng.closed || !torrentEng.closed {
+		t.Fatalf("close err=%v", err)
+	}
+}
+
+type recordingEngine struct {
+	downloads int
+	released  []string
+	closed    bool
+}
+
+func (e *recordingEngine) Download(context.Context, DownloadRequest, Callbacks) (*DownloadResult, error) {
+	e.downloads++
+	return &DownloadResult{}, nil
+}
+
+func (e *recordingEngine) Release(id, _ string, _ bool) { e.released = append(e.released, id) }
+
+func (e *recordingEngine) Close() error {
+	e.closed = true
+	return nil
+}

@@ -31,6 +31,8 @@ const createUploadSchema = z
       .positive()
       .max(100 * 1024 * 1024)
       .optional(),
+    fileIdx: z.number().int().min(0).nullable().optional(),
+    fileCount: z.number().int().positive().max(10_000).optional(),
   })
   .strict()
 

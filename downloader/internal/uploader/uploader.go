@@ -51,7 +51,13 @@ type UploadRequest struct {
 	ContentType    string
 	PartSizeBytes  int64
 	IdempotencyKey string
-	OnProgress     func(uploadedBytes, totalBytes, uploadBps int64)
+	// FileIdx is the file's position in its torrent, reported to Airkino; nil
+	// when the file does not come from a torrent.
+	FileIdx *int
+	// FileCount is how many files the download archives; Airkino completes the
+	// download once that many uploads are complete. 0 means one.
+	FileCount  int
+	OnProgress func(uploadedBytes, totalBytes, uploadBps int64)
 }
 
 // UploadResult summarizes a completed or instant-upload-skipped upload session.
@@ -110,20 +116,33 @@ func New(cfg Config) *Uploader {
 
 // Upload creates an upload session, streams all parts directly to storage, and completes the session.
 // If the server indicates an instant-upload hit, part uploads and completion are skipped.
+// PreparedUpload is an upload session created for a file whose bytes have
+// not been sent yet.
+type PreparedUpload struct {
+	session    *protocol.UploadSession
+	totalBytes int64
+	partSize   int64
+}
+
+// Upload creates the file's upload session, sends its bytes and completes it.
 func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (*UploadResult, error) {
+	prepared, err := u.Prepare(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return u.Transfer(ctx, req, prepared)
+}
+
+// Prepare creates the file's upload session without sending its bytes, so a
+// download of several files can open every session before any completes.
+func (u *Uploader) Prepare(ctx context.Context, req UploadRequest) (*PreparedUpload, error) {
 	if strings.TrimSpace(req.UploadBaseURL) == "" {
 		return nil, errors.New("UploadBaseURL is required")
 	}
 	if strings.TrimSpace(req.UploadToken) == "" {
 		return nil, errors.New("UploadToken is required")
 	}
-	file, err := os.Open(req.FilePath)
-	if err != nil {
-		return nil, fmt.Errorf("open upload file: %w", err)
-	}
-	defer file.Close()
-
-	info, err := file.Stat()
+	info, err := os.Stat(req.FilePath)
 	if err != nil {
 		return nil, fmt.Errorf("stat upload file: %w", err)
 	}
@@ -150,6 +169,17 @@ func (u *Uploader) Upload(ctx context.Context, req UploadRequest) (*UploadResult
 	if err != nil {
 		return nil, err
 	}
+	return &PreparedUpload{session: session, totalBytes: totalBytes, partSize: partSize}, nil
+}
+
+// Transfer sends the bytes of a prepared upload and completes its session.
+func (u *Uploader) Transfer(ctx context.Context, req UploadRequest, prepared *PreparedUpload) (*UploadResult, error) {
+	session, totalBytes, partSize := prepared.session, prepared.totalBytes, prepared.partSize
+	file, err := os.Open(req.FilePath)
+	if err != nil {
+		return nil, fmt.Errorf("open upload file: %w", err)
+	}
+	defer file.Close()
 
 	// Instant upload hit: skip part uploads and completion.
 	if session.IsInstantUpload() {
@@ -428,6 +458,8 @@ func (u *Uploader) createSession(
 		ContentType:   req.ContentType,
 		TotalBytes:    totalBytes,
 		PartSizeBytes: partSize,
+		FileIdx:       req.FileIdx,
+		FileCount:     req.FileCount,
 	})
 	if err != nil {
 		return nil, err

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"sync"
 
@@ -20,14 +19,18 @@ type Sender interface {
 	SendJSON(ctx context.Context, msg any) error
 }
 
-// DownloadEngine abstracts the aria2c engine for testing.
+// DownloadEngine abstracts the download engines for testing.
 type DownloadEngine interface {
 	Download(ctx context.Context, req engine.DownloadRequest, cb engine.Callbacks) (*engine.DownloadResult, error)
+	// Release lets go of the task and removes its directory; an archived
+	// torrent may seed first.
+	Release(sourceType, downloadID, dir string, archived bool)
 }
 
 // DirectUploader abstracts the multipart HTTP uploader for testing.
 type DirectUploader interface {
-	Upload(ctx context.Context, req uploader.UploadRequest) (*uploader.UploadResult, error)
+	Prepare(ctx context.Context, req uploader.UploadRequest) (*uploader.PreparedUpload, error)
+	Transfer(ctx context.Context, req uploader.UploadRequest, prepared *uploader.PreparedUpload) (*uploader.UploadResult, error)
 }
 
 // Config configures the task runner.
@@ -151,8 +154,9 @@ func (r *Runner) cancelTask(downloadID string, abort bool, reason string) {
 
 func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state *activeTask) {
 	taskDir := filepath.Join(r.cfg.DownloadDir, assign.DownloadID)
+	archived := false
 	defer func() {
-		_ = os.RemoveAll(taskDir)
+		r.engine.Release(assign.Resource.SourceType, assign.DownloadID, taskDir, archived)
 	}()
 
 	r.logger.Info("starting task",
@@ -192,10 +196,6 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 	}
 
 	organized := organizer.Organize(dlResult.Files, assign.EffectiveMediaMeta(), assign.Resource.TargetFolder)
-	if len(organized) == 0 {
-		r.handleTaskError(assign.DownloadID, state, errors.New("no media files remained after junk filtering"))
-		return
-	}
 
 	uploadBaseURL, err := protocol.ResolveUploadBaseURL(assign, r.cfg.UpstreamURL)
 	if err != nil {
@@ -203,45 +203,83 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 		return
 	}
 
-	// Upload primary media file(s) in order; subtitles follow.
-	// Note: Airkino marks the download completed when PUT .../completion succeeds on the primary media upload.
-	primary := organized[0]
-	r.logger.Info("uploading organized media",
-		"downloadId", assign.DownloadID,
-		"relativePath", primary.RelativePath,
-		"sizeBytes", primary.SizeBytes,
-	)
+	media := make([]organizer.OrganizedFile, 0, len(organized))
+	for _, f := range organized {
+		if !f.IsSubtitle {
+			media = append(media, f)
+		}
+	}
+	if len(media) == 0 {
+		r.handleTaskError(assign.DownloadID, state, errors.New("no media files remained after junk filtering"))
+		return
+	}
+	if err := r.archive(ctx, assign, uploadBaseURL, dlResult.TotalBytes, media); err != nil {
+		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("upload: %w", err))
+		return
+	}
+	archived = true
+	r.logger.Info("task completed", "downloadId", assign.DownloadID, "files", len(media))
+}
 
-	upRes, err := r.uploader.Upload(ctx, uploader.UploadRequest{
-		UploadBaseURL: uploadBaseURL,
-		UploadToken:   assign.UploadToken,
-		FilePath:      primary.SourcePath,
-		FileName:      primary.FileName,
-		ContentType:   primary.ContentType,
-		PartSizeBytes: r.cfg.PartSizeBytes,
-		OnProgress: func(uploadedBytes, totalBytes, uploadBps int64) {
+// archive uploads every media file of the download. All upload sessions are
+// opened before any completes: Airkino completes the download once as many
+// uploads as the download has files are complete.
+func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, uploadBaseURL string, downloadedBytes int64, media []organizer.OrganizedFile) error {
+	reqs := make([]uploader.UploadRequest, len(media))
+	prepared := make([]*uploader.PreparedUpload, len(media))
+	var totalBytes int64
+	for i, f := range media {
+		totalBytes += f.SizeBytes
+		reqs[i] = uploader.UploadRequest{
+			UploadBaseURL: uploadBaseURL,
+			UploadToken:   assign.UploadToken,
+			FilePath:      f.SourcePath,
+			FileName:      f.FileName,
+			ContentType:   f.ContentType,
+			PartSizeBytes: r.cfg.PartSizeBytes,
+			FileIdx:       f.FileIndex,
+			FileCount:     len(media),
+		}
+		p, err := r.uploader.Prepare(ctx, reqs[i])
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.RelativePath, err)
+		}
+		prepared[i] = p
+	}
+
+	var doneBytes int64
+	for i, f := range media {
+		r.logger.Info("uploading organized media",
+			"downloadId", assign.DownloadID,
+			"relativePath", f.RelativePath,
+			"sizeBytes", f.SizeBytes,
+			"fileIdx", fileIdxAttr(f.FileIndex),
+		)
+		base := doneBytes
+		reqs[i].OnProgress = func(uploadedBytes, _, uploadBps int64) {
 			r.emit(ctx, protocol.TaskProgress{
 				Type:                 protocol.TypeTaskProgress,
 				DownloadID:           assign.DownloadID,
 				Stage:                protocol.StageUploading,
-				DownloadedBytes:      dlResult.TotalBytes,
-				StorageUploadedBytes: uploadedBytes,
+				DownloadedBytes:      downloadedBytes,
+				StorageUploadedBytes: base + uploadedBytes,
 				TotalBytes:           totalBytes,
 				StorageUploadBps:     uploadBps,
 			})
-		},
-	})
-	if err != nil {
-		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("upload: %w", err))
-		return
+		}
+		res, err := r.uploader.Transfer(ctx, reqs[i], prepared[i])
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.RelativePath, err)
+		}
+		doneBytes += f.SizeBytes
+		r.logger.Info("archived media file",
+			"downloadId", assign.DownloadID,
+			"uploadId", res.UploadID,
+			"objectKey", res.ObjectKey,
+			"instantUpload", res.Skipped,
+		)
 	}
-
-	r.logger.Info("task completed",
-		"downloadId", assign.DownloadID,
-		"uploadId", upRes.UploadID,
-		"objectKey", upRes.ObjectKey,
-		"instantUpload", upRes.Skipped,
-	)
+	return nil
 }
 
 func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error) {
@@ -289,4 +327,12 @@ func (r *Runner) emit(ctx context.Context, msg any) {
 	if err := sender.SendJSON(ctx, msg); err != nil {
 		r.logger.Warn("failed to send hub event", "error", err)
 	}
+}
+
+// fileIdxAttr logs a file index, or "none" for a file not from a torrent.
+func fileIdxAttr(index *int) any {
+	if index == nil {
+		return "none"
+	}
+	return *index
 }

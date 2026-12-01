@@ -22,6 +22,8 @@ type OrganizedFile struct {
 	SizeBytes    int64
 	ContentType  string
 	IsSubtitle   bool
+	// FileIndex is the file's position in its torrent; nil when unknown.
+	FileIndex *int
 }
 
 var (
@@ -147,6 +149,7 @@ func Organize(files []engine.DownloadedFile, meta *protocol.MediaMeta, targetFol
 			SizeBytes:    f.SizeBytes,
 			ContentType:  contentTypeForExt(ext),
 			IsSubtitle:   false,
+			FileIndex:    f.FileIndex,
 		})
 	}
 	for _, f := range subtitles {
@@ -159,10 +162,35 @@ func Organize(files []engine.DownloadedFile, meta *protocol.MediaMeta, targetFol
 			SizeBytes:    f.SizeBytes,
 			ContentType:  contentTypeForExt(ext),
 			IsSubtitle:   true,
+			FileIndex:    f.FileIndex,
 		})
 	}
 
-	return result
+	return uniquePaths(result)
+}
+
+// uniquePaths gives files that would land on the same path, such as the two
+// parts of a film, distinct names: the second becomes "<name> - pt2", and so on.
+func uniquePaths(files []OrganizedFile) []OrganizedFile {
+	seen := map[string]int{}
+	for i, f := range files {
+		key := strings.ToLower(f.RelativePath)
+		seen[key]++
+		if seen[key] == 1 {
+			continue
+		}
+		ext := path.Ext(f.RelativePath)
+		for n := seen[key]; ; n++ {
+			candidate := fmt.Sprintf("%s - pt%d%s", strings.TrimSuffix(f.RelativePath, ext), n, ext)
+			if seen[strings.ToLower(candidate)] == 0 {
+				seen[strings.ToLower(candidate)] = 1
+				files[i].RelativePath = candidate
+				files[i].FileName = path.Base(candidate)
+				break
+			}
+		}
+	}
+	return files
 }
 
 func buildRelativePath(sourcePath, ext string, meta *protocol.MediaMeta, targetFolder string) string {
@@ -184,16 +212,12 @@ func buildRelativePath(sourcePath, ext string, meta *protocol.MediaMeta, targetF
 
 		case "tv":
 			showDir := titleWithYear(title, meta.Year)
+			// A file that names its own episode, as each one of a season pack
+			// does, keeps it; the requested season and episode fill in for a
+			// file that names none.
 			season, episode := meta.Season, meta.Episode
-			if season <= 0 || episode <= 0 {
-				if parsedS, parsedE, ok := parseSeasonEpisode(filepath.Base(sourcePath)); ok {
-					if season <= 0 {
-						season = parsedS
-					}
-					if episode <= 0 {
-						episode = parsedE
-					}
-				}
+			if parsedS, parsedE, ok := parseSeasonEpisode(filepath.Base(sourcePath)); ok {
+				season, episode = parsedS, parsedE
 			}
 			if season <= 0 {
 				season = 1

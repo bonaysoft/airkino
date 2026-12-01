@@ -935,6 +935,7 @@ export interface DownloadUploadSession {
   objectKey: string
   fileName: string
   contentType: string | null
+  fileIdx: number | null
   totalBytes: number
   partSizeBytes: number
   partCount: number
