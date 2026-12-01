@@ -19,7 +19,8 @@ export function createIndexersRepo(db: Db): IndexersRepo {
           endpoint: DEFAULT_KNABEN_ENDPOINT,
           credentialsJson: '{}',
           optionsJson: '{}',
-          enabled: true,
+          // Opt-in: an administrator enables it in System > Indexers.
+          enabled: false,
           healthStatus: 'unknown',
           healthMessage: null,
           healthCheckedAt: null,

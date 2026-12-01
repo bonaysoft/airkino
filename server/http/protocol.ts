@@ -116,6 +116,7 @@ export const normalizeProblemMiddleware: MiddlewareHandler<AppEnv> = async (c, n
       status,
       detail,
       instance: `urn:request:${requestId}`,
+      ...(typeof payload.code === 'string' ? { code: payload.code } : {}),
       ...(validationFailure
         ? {
             errors: validationIssues.length

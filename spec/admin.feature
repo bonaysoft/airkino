@@ -28,11 +28,11 @@ Feature: Admin connectors
     Then all of those storages and downloaders still exist and can be used
     And exactly one storage is the default, the earliest of the former defaults
 
-  @admin/builtin-knaben-indexer @api
-  Scenario: Built-in Knaben indexer is enabled by default and can be toggled without affecting Prowlarr
-    Given an authenticated administrator and no configured Prowlarr indexer
-    When they search torrents with default settings, toggle Knaben off and on, and configure Prowlarr
-    Then Knaben serves searches by default, can be disabled or enabled independently, and degrades gracefully on upstream failure or rate limiting
+  @admin/builtin-knaben-opt-in @api
+  Scenario: 内置 Knaben 需要管理员手动开启
+    Given 一个新安装的实例
+    When 管理员搜索资源
+    Then 没有启用任何搜种站，提示去 Settings > Indexers 添加；管理员启用 Knaben 并可修改其地址后，搜索由 Knaben 提供，上游失败或限流时优雅降级
 
   @admin/tmdb-dual-mode @api
   Scenario: TMDB media source supports managed and custom API key modes with runtime config

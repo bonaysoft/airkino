@@ -929,6 +929,7 @@ function schemas() {
         status: { type: 'integer' },
         detail: { type: 'string' },
         instance: { type: 'string' },
+        code: { type: 'string', description: 'Machine-readable error code, when the operation defines one.' },
         errors: {
           type: 'array',
           items: {
