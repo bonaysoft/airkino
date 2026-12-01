@@ -30,3 +30,9 @@ Feature: Library
     Given no TMDB media source is configured
     When the library is listed for the book or music kind
     Then the API returns an empty page instead of an error
+
+  @library/archived-media-indexed @api
+  Scenario: Archived titles enter the media index
+    Given a movie download and a series season-pack download completed and archived by an Airkino downloader
+    When the media index is queried by TMDB ID or IMDb ID (with season and episode for the series)
+    Then it shows the storage and location of the matching file, and its quality

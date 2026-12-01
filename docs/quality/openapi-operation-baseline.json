@@ -48,6 +48,10 @@
       "description": "Ask for media; administrators approve, reject, and fulfil requests with a download."
     },
     {
+      "name": "media-files",
+      "description": "The media index: film and episode files archived to a storage, located by TMDB or IMDb id (administrators)."
+    },
+    {
       "name": "system",
       "description": "Public service metadata and health."
     }
@@ -9062,6 +9066,139 @@
         }
       }
     },
+    "/media-files": {
+      "get": {
+        "operationId": "listMediaFiles",
+        "summary": "Query the media index by TMDB or IMDb id, with season and episode for a series (administrators)",
+        "tags": [
+          "media-files"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "tmdbId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "TMDB id of the film or series. Requires mediaType."
+          },
+          {
+            "name": "mediaType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            }
+          },
+          {
+            "name": "imdbId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^tt\\d{1,10}$"
+            }
+          },
+          {
+            "name": "seasonNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Season of a series."
+          },
+          {
+            "name": "episodeNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Episode of a series."
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFileCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/requests": {
       "get": {
         "operationId": "listRequests",
@@ -17035,6 +17172,167 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Storage"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer"
+              },
+              "pageSize": {
+                "type": "integer"
+              },
+              "totalItems": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "MediaFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A film or episode file an Airkino downloader archived to a storage, located by its TMDB and IMDb ids.",
+        "required": [
+          "id",
+          "tmdbId",
+          "imdbId",
+          "mediaType",
+          "seasonNumber",
+          "episodeNumber",
+          "storageId",
+          "objectKey",
+          "fileName",
+          "sizeBytes",
+          "quality",
+          "infoHash",
+          "fileIdx",
+          "downloadId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tmdbId": {
+            "type": "integer"
+          },
+          "imdbId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when TMDB knows no IMDb id for the title."
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "seasonNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Null for a film."
+          },
+          "episodeNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Null for a film, or for a series file whose name names no episode."
+          },
+          "storageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "objectKey": {
+            "type": "string",
+            "description": "Where the file is in the storage."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "quality": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "resolution",
+              "source"
+            ],
+            "description": "Picture quality read from the release and file names.",
+            "properties": {
+              "resolution": {
+                "type": "string",
+                "enum": [
+                  "2160p",
+                  "1080p",
+                  "720p",
+                  "480p",
+                  "360p",
+                  "other"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "Release source such as bluray, webdl or remux, or unknown."
+              }
+            }
+          },
+          "infoHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileIdx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Index of the file in its torrent, when known."
+          },
+          "downloadId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The download that archived the file."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MediaFileCollection": {
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFile"
             }
           },
           "pagination": {

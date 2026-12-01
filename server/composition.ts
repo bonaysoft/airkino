@@ -23,6 +23,7 @@ import {
   createDownloadRecordsRepo,
   createMediaSubscriptionsRepo,
 } from './adapters/repos/media-downloads'
+import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
@@ -91,6 +92,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     downloadersRepo: createDownloadersRepo(db),
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
+    mediaFilesRepo: createMediaFilesRepo(db),
     storageGateways,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     indexersRepo: createIndexersRepo(db),

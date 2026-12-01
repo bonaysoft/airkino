@@ -1,0 +1,94 @@
+import { type ArchivedFile, placeArchivedFile } from '@server/domain/media-file'
+import { generateUuidV7 } from '@server/domain/uuidv7'
+import type { Deps } from './deps'
+import { getActiveTmdbSource } from './media-sources'
+import type { MediaFileRecord } from './ports'
+
+/** How many unindexed uploads one backfill run reads, and how many of them it indexes. */
+const BACKFILL_SCAN_LIMIT = 500
+const BACKFILL_INDEX_LIMIT = 50
+
+/**
+ * Adds an archived film or episode file to the media index, with its IMDb id from TMDB.
+ * Returns null for a file the index does not hold (not a video, or not a TMDB title).
+ * Indexing a file that is already indexed changes nothing.
+ */
+export async function indexArchivedFile(
+  deps: Deps,
+  file: ArchivedFile,
+  now = Date.now(),
+): Promise<MediaFileRecord | null> {
+  const placement = placeArchivedFile(file)
+  if (!placement) return null
+  const source = await getActiveTmdbSource(deps)
+  const imdbId = await deps.mediaProvider.imdbId(
+    source,
+    placement.mediaType === 'movie' ? 'movie' : 'tv',
+    placement.tmdbId,
+  )
+  const record: MediaFileRecord = {
+    id: generateUuidV7(now),
+    ...placement,
+    imdbId,
+    storageId: file.storageId,
+    objectKey: file.objectKey,
+    fileName: file.fileName,
+    sizeBytes: file.sizeBytes,
+    infoHash: file.infoHash,
+    fileIdx: null,
+    downloadId: file.downloadId,
+    createdAt: now,
+    updatedAt: now,
+  }
+  await deps.mediaFilesRepo.create(record)
+  return record
+}
+
+/**
+ * Indexes a file as its upload completes. A failure (such as TMDB being unreachable) does
+ * not fail the upload: the file stays unindexed and the scheduled backfill indexes it later.
+ */
+export async function indexCompletedUpload(deps: Deps, file: ArchivedFile): Promise<void> {
+  try {
+    await indexArchivedFile(deps, file)
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: 'media_file.index.deferred',
+        downloadId: file.downloadId,
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+      }),
+    )
+  }
+}
+
+/**
+ * Indexes completed uploads that have no index entry yet: downloads archived before the
+ * index existed, and files whose indexing failed when their upload completed.
+ */
+export async function backfillMediaFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
+  const candidates = (await deps.mediaFilesRepo.listUnindexedArchivedFiles(BACKFILL_SCAN_LIMIT))
+    .filter((file) => placeArchivedFile(file) !== null)
+    .slice(0, BACKFILL_INDEX_LIMIT)
+  let indexed = 0
+  let failed = 0
+  for (const file of candidates) {
+    try {
+      await indexArchivedFile(deps, file)
+      indexed += 1
+    } catch (error) {
+      failed += 1
+      console.warn(
+        JSON.stringify({
+          event: 'media_file.backfill.failed',
+          downloadId: file.downloadId,
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    }
+  }
+  if (candidates.length > 0) {
+    console.info(JSON.stringify({ event: 'media_file.backfill.completed', indexed, failed }))
+  }
+  return { indexed, failed }
+}

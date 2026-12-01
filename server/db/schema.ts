@@ -3,6 +3,7 @@ import {
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
   INDEXER_KINDS,
+  MEDIA_FILE_MEDIA_TYPES,
   REQUEST_STATUSES,
   STORAGE_KINDS,
 } from '@shared/types'
@@ -670,6 +671,50 @@ export const requests = sqliteTable(
   ],
 )
 
+/** Film and episode files archived to a storage, located by their TMDB and IMDb ids (instance-wide). */
+export const mediaFiles = sqliteTable(
+  'media_files',
+  {
+    id: text('id').primaryKey(),
+    tmdbId: integer('tmdb_id').notNull(),
+    imdbId: text('imdb_id'),
+    mediaType: text('media_type', { enum: MEDIA_FILE_MEDIA_TYPES }).notNull(),
+    seasonNumber: integer('season_number'),
+    episodeNumber: integer('episode_number'),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'restrict' }),
+    objectKey: text('object_key').notNull(),
+    fileName: text('file_name').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    // Display-only quality read from the release and file names ({ resolution, source }).
+    qualityJson: text('quality_json').notNull(),
+    infoHash: text('info_hash'),
+    fileIdx: integer('file_idx'),
+    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('media_files_media_type_check', sql`${table.mediaType} IN ('movie', 'series')`),
+    // Enforces one live index entry per stored file; serves idempotent indexing and the backfill's anti-join.
+    uniqueIndex('media_files_storage_object_live_idx')
+      .on(table.storageId, table.objectKey)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves mediaFilesRepo.list by TMDB id (with season and episode for a series).
+    index('media_files_tmdb_live_idx')
+      .on(table.mediaType, table.tmdbId, table.seasonNumber, table.episodeNumber)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves mediaFilesRepo.list by IMDb id (with season and episode for a series).
+    index('media_files_imdb_live_idx')
+      .on(table.imdbId, table.seasonNumber, table.episodeNumber)
+      .where(sql`${table.imdbId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+    // Serves mediaFilesRepo.list without an id filter, newest first.
+    index('media_files_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
+
 export type User = typeof user.$inferSelect
 export type RequestRow = typeof requests.$inferSelect
 export type StorageRow = typeof storages.$inferSelect
@@ -697,3 +742,4 @@ export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
 export type MediaSubscription = typeof mediaSubscriptions.$inferSelect
 export type DownloadDispatchRecord = typeof downloadDispatchRecords.$inferSelect
 export type DispatchLane = typeof dispatchLanes.$inferSelect
+export type MediaFileRow = typeof mediaFiles.$inferSelect

@@ -21,6 +21,7 @@ import type {
   IndexersRepo,
   LibraryEntryImporter,
   LibraryRepo,
+  MediaFilesRepo,
   MediaProvider,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
@@ -57,6 +58,7 @@ export interface Deps {
   downloadersRepo: DownloadersRepo
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo
+  mediaFilesRepo: MediaFilesRepo
   storageGateways?: Record<StorageKind, StorageGateway>
   downloaderHub?: DownloaderHubGateway
   indexersRepo: IndexersRepo

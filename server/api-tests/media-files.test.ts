@@ -1,0 +1,351 @@
+import { env } from 'cloudflare:test'
+import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
+import { hashSecret } from '@server/usecases/identity'
+import { backfillMediaFiles } from '@server/usecases/media-files'
+import type { MediaFile } from '@shared/types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
+const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
+const MOCK_S3_ORIGIN = 'https://s3.media-index.test'
+const MOVIE_HASH = '1111111111111111111111111111111111111111'
+const SERIES_HASH = '2222222222222222222222222222222222222222'
+
+const testEnv = {
+  ...env,
+  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
+  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
+  const headers = new Headers(init?.headers)
+  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
+  if (init?.cookie) headers.set('cookie', init.cookie)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+}
+
+async function signIn(label: string, role: 'admin' | 'user') {
+  const userId = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users
+        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    ).bind(
+      userId,
+      label,
+      `${label}@airkino.test`,
+      role,
+      'https://issuer.airkino.test',
+      `subject-${userId}`,
+      now,
+      Date.now(),
+      Date.now(),
+    ),
+    env.DB.prepare(
+      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      await hashSecret(token),
+      userId,
+      new Date(Date.now() + 3_600_000).toISOString(),
+      now,
+      now,
+    ),
+  ])
+  return { userId, cookie: `__Host-airkino_session=${token}` }
+}
+
+/** A multipart S3 endpoint and TMDB's external_ids, the two upstreams indexing touches. */
+function stubUpstreams() {
+  const uploads = new Map<string, Map<number, string>>()
+  const tmdbRequests: string[] = []
+  const originalFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const url = new URL(request.url)
+    if (url.hostname === 'api.themoviedb.org') {
+      tmdbRequests.push(url.pathname)
+      if (url.pathname === '/3/movie/550/external_ids') return Response.json({ id: 550, imdb_id: 'tt0137523' })
+      if (url.pathname === '/3/tv/1399/external_ids') return Response.json({ id: 1399, imdb_id: 'tt0944947' })
+      return new Response('not found', { status: 404 })
+    }
+    if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
+    if (request.method === 'POST' && url.searchParams.has('uploads')) {
+      const uploadId = `up-${crypto.randomUUID()}`
+      uploads.set(uploadId, new Map())
+      return new Response(
+        `<InitiateMultipartUploadResult><UploadId>${uploadId}</UploadId></InitiateMultipartUploadResult>`,
+      )
+    }
+    if (request.method === 'PUT' && url.searchParams.has('partNumber')) {
+      const etag = `"part-${url.searchParams.get('partNumber')}"`
+      uploads.get(url.searchParams.get('uploadId') ?? '')?.set(Number(url.searchParams.get('partNumber')), etag)
+      return new Response(null, { headers: { ETag: etag } })
+    }
+    if (request.method === 'POST' && url.searchParams.has('uploadId')) {
+      return new Response(
+        '<CompleteMultipartUploadResult><ETag>&quot;done&quot;</ETag></CompleteMultipartUploadResult>',
+      )
+    }
+    return new Response('Unhandled mock S3 route', { status: 404 })
+  })
+  return { tmdbRequests }
+}
+
+function nextWsMessage(ws: WebSocket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket message')), 5_000)
+    ws.addEventListener(
+      'message',
+      (event) => {
+        clearTimeout(timer)
+        resolve(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data as ArrayBuffer))
+      },
+      { once: true },
+    )
+  })
+}
+
+/** An administrator configures TMDB, a default S3 storage and a connected Airkino downloader. */
+async function configureInstance() {
+  const admin = await signIn('index-admin', 'admin')
+  const source = await apiFetch('/api/media-sources', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      description: 'TMDB',
+      kind: 'tmdb',
+      mode: 'custom',
+      credentials: { apiKey: 'tmdb-token' },
+      options: { language: 'en-US' },
+      enabled: true,
+    }),
+  })
+  expect(source.status).toBe(201)
+  const storageRes = await apiFetch('/api/storages', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      name: 'Media S3',
+      kind: 's3',
+      endpoint: MOCK_S3_ORIGIN,
+      bucket: 'media',
+      prefix: 'library',
+      isDefault: true,
+      credentials: { accessKeyId: 'AKIA_INDEX', secretAccessKey: 'SECRET_INDEX' },
+    }),
+  })
+  expect(storageRes.status).toBe(201)
+  const storage = (await storageRes.json()) as { id: string }
+  const downloaderRes = await apiFetch('/api/downloaders', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+  })
+  expect(downloaderRes.status).toBe(201)
+  const downloader = (await downloaderRes.json()) as { id: string }
+  const { token } = (await (
+    await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie: admin.cookie })
+  ).json()) as { token: string }
+  const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+    headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
+  })
+  expect(wsRes.status).toBe(101)
+  const ws = wsRes.webSocket as WebSocket
+  ws.accept()
+  const welcome = nextWsMessage(ws)
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+  await welcome
+  return { admin, storage, downloader, ws }
+}
+
+/** A user downloads a release on the Airkino downloader, which archives `files` to the storage. */
+async function archiveRelease(
+  instance: Awaited<ReturnType<typeof configureInstance>>,
+  release: { mediaKey: string; title: string; infoHash: string; files: string[] },
+) {
+  const { userId, cookie } = instance.admin
+  const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, release.mediaKey, {
+    id: `item-${release.infoHash}`,
+    downloadTarget: null,
+    title: release.title,
+    fileName: null,
+    indexer: 'mock',
+    size: 12,
+    seeders: 10,
+    leechers: 1,
+    files: release.files.length,
+    protocol: 'torrent',
+    publishDate: '2026-11-30T00:00:00.000Z',
+    downloadUrl: null,
+    magnetUrl: `magnet:?xt=urn:btih:${release.infoHash}`,
+    infoUrl: null,
+    infoHash: release.infoHash,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+  })
+  const assigned = nextWsMessage(instance.ws)
+  const created = await apiFetch('/api/downloads', {
+    method: 'POST',
+    cookie,
+    headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+    body: JSON.stringify({ resourceRef, downloaderId: instance.downloader.id, storageId: instance.storage.id }),
+  })
+  expect(created.status).toBe(201)
+  const download = (await created.json()) as { id: string }
+  const assignment = JSON.parse(await assigned) as { uploadToken: string }
+  instance.ws.send(
+    JSON.stringify({ type: 'task.metadata', downloadId: download.id, infoHash: release.infoHash, totalBytes: 12 }),
+  )
+  await waitFor(async () => {
+    const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie })).json()) as {
+      infoHash: string | null
+    }
+    return body.infoHash === release.infoHash ? true : null
+  })
+
+  const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
+  const sessions: Array<{ id: string; objectKey: string; parts: Array<{ url: string }> }> = []
+  for (const fileName of release.files) {
+    const res = await apiFetch(`/api/downloads/${download.id}/uploads`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ fileName, contentType: 'video/x-matroska', totalBytes: 6 }),
+    })
+    expect(res.status).toBe(201)
+    sessions.push((await res.json()) as (typeof sessions)[number])
+  }
+  for (const session of sessions) {
+    const part = await fetch(session.parts[0].url, { method: 'PUT', body: 'abcdef' })
+    const completion = await apiFetch(`/api/downloads/${download.id}/uploads/${session.id}/completion`, {
+      method: 'PUT',
+      headers: auth,
+      body: JSON.stringify({ parts: [{ partNumber: 1, etag: part.headers.get('ETag') }] }),
+    })
+    expect(completion.status).toBe(201)
+  }
+  return { downloadId: download.id, objectKeys: sessions.map((session) => session.objectKey) }
+}
+
+async function waitFor<T>(predicate: () => Promise<T | null>): Promise<T> {
+  const deadline = Date.now() + 5_000
+  while (Date.now() < deadline) {
+    const value = await predicate()
+    if (value !== null) return value
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error('Timed out waiting for condition')
+}
+
+async function queryIndex(cookie: string, query: string) {
+  const res = await apiFetch(`/api/media-files?${query}`, { cookie })
+  expect(res.status).toBe(200)
+  return ((await res.json()) as { items: MediaFile[] }).items
+}
+
+describe('media index', () => {
+  it('indexes the films and season-pack episodes an Airkino downloader archives [spec: library/archived-media-indexed]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const movie = await archiveRelease(instance, {
+      mediaKey: 'tmdb:movie:550',
+      title: 'Fight.Club.1999.2160p.UHD.BluRay.REMUX',
+      infoHash: MOVIE_HASH,
+      files: ['Fight Club (1999).mkv'],
+    })
+    const series = await archiveRelease(instance, {
+      mediaKey: 'tmdb:tv:1399',
+      title: 'Game.of.Thrones.S01.1080p.WEB-DL',
+      infoHash: SERIES_HASH,
+      files: ['Game of Thrones - S01E01.mkv', 'Game of Thrones - S01E02.mkv'],
+    })
+    const { cookie } = instance.admin
+
+    const byTmdb = await queryIndex(cookie, 'tmdbId=550&mediaType=movie')
+    expect(byTmdb).toEqual([
+      expect.objectContaining({
+        tmdbId: 550,
+        imdbId: 'tt0137523',
+        mediaType: 'movie',
+        seasonNumber: null,
+        episodeNumber: null,
+        storageId: instance.storage.id,
+        objectKey: movie.objectKeys[0],
+        fileName: 'Fight Club (1999).mkv',
+        sizeBytes: 6,
+        quality: { resolution: '2160p', source: 'remux' },
+        infoHash: MOVIE_HASH,
+        downloadId: movie.downloadId,
+      }),
+    ])
+    expect(await queryIndex(cookie, 'imdbId=tt0137523')).toEqual(byTmdb)
+
+    const episodeTwo = await queryIndex(cookie, 'imdbId=tt0944947&seasonNumber=1&episodeNumber=2')
+    expect(episodeTwo).toEqual([
+      expect.objectContaining({
+        tmdbId: 1399,
+        imdbId: 'tt0944947',
+        mediaType: 'series',
+        seasonNumber: 1,
+        episodeNumber: 2,
+        storageId: instance.storage.id,
+        objectKey: series.objectKeys[1],
+        fileName: 'Game of Thrones - S01E02.mkv',
+        quality: { resolution: '1080p', source: 'webdl' },
+        infoHash: SERIES_HASH,
+        downloadId: series.downloadId,
+      }),
+    ])
+    const episodeOne = await queryIndex(cookie, 'tmdbId=1399&mediaType=series&seasonNumber=1&episodeNumber=1')
+    expect(episodeOne.map((file) => file.objectKey)).toEqual([series.objectKeys[0]])
+    expect(await queryIndex(cookie, 'tmdbId=1399&mediaType=movie')).toEqual([])
+    instance.ws.close(1000, 'done')
+  })
+
+  it('backfills downloads archived before the index existed and refuses the index to regular users', async () => {
+    const { tmdbRequests } = stubUpstreams()
+    const instance = await configureInstance()
+    const movie = await archiveRelease(instance, {
+      mediaKey: 'tmdb:movie:550',
+      title: 'Fight.Club.1999.1080p.BluRay',
+      infoHash: MOVIE_HASH,
+      files: ['Fight Club (1999).mkv'],
+    })
+    // Simulate a download archived before the media index existed.
+    await env.DB.prepare('DELETE FROM media_files WHERE download_id = ?').bind(movie.downloadId).run()
+    expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([])
+    tmdbRequests.length = 0
+
+    expect(await backfillMediaFiles(createDeps(testEnv))).toEqual({ indexed: 1, failed: 0 })
+    expect(tmdbRequests).toEqual(['/3/movie/550/external_ids'])
+    expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([
+      expect.objectContaining({
+        imdbId: 'tt0137523',
+        objectKey: movie.objectKeys[0],
+        quality: { resolution: '1080p', source: 'bluray' },
+        downloadId: movie.downloadId,
+      }),
+    ])
+    // Already-indexed files are not indexed twice.
+    expect(await backfillMediaFiles(createDeps(testEnv))).toEqual({ indexed: 0, failed: 0 })
+
+    const user = await signIn('index-user', 'user')
+    const forbidden = await apiFetch('/api/media-files?imdbId=tt0137523', { cookie: user.cookie })
+    expect(forbidden.status).toBe(403)
+    const invalid = await apiFetch('/api/media-files?tmdbId=550', { cookie: instance.admin.cookie })
+    expect(invalid.status).toBe(422)
+    instance.ws.close(1000, 'done')
+  })
+})
