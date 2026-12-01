@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 const appPort = await availablePort()
 const oidcPort = await availablePort()
-const persistPath = mkdtempSync(join(tmpdir(), 'zme-e2e-'))
+const persistPath = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
 const appOrigin = `http://localhost:${appPort}`
 const oidcIssuer = `http://localhost:${oidcPort}`
 const cloudflareEnv = `e2e-${process.pid}-${Date.now()}`
@@ -14,7 +14,7 @@ const devVarsPath = join(process.cwd(), `.dev.vars.${cloudflareEnv}`)
 const e2eVars = {
   PUBLIC_APP_ORIGIN: appOrigin,
   OIDC_ISSUER: oidcIssuer,
-  OIDC_CLIENT_ID: 'zme-e2e-client',
+  OIDC_CLIENT_ID: 'airkino-e2e-client',
   OIDC_CLIENT_SECRET: '',
   OIDC_ADMIN_SUBJECTS: 'e2e-admin',
   OIDC_LEGACY_BINDINGS_JSON: '[]',

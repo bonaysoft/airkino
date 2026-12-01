@@ -300,7 +300,7 @@ function MusicCollectionHero({
   const { t } = useTranslation()
   const collectionType = item.kind === 'album' ? t('album') : t('playlist')
   const connectorUi = findMusicConnectorUiModule(item.provider)
-  const provider = connectorUi ? t(connectorUi.titleKey) : item.provider === 'musicbrainz' ? 'MusicBrainz' : 'ZME'
+  const provider = connectorUi ? t(connectorUi.titleKey) : item.provider === 'musicbrainz' ? 'MusicBrainz' : 'Airkino'
   const owner = item.ownerName ?? t('unknownArtist')
 
   return (

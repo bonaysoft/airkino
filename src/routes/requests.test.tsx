@@ -40,7 +40,7 @@ function serveRequests(initial: RequestSummary[]) {
       )
       if (open) {
         return HttpResponse.json(
-          { type: 'https://zme.test/problems/request-already-open', title: 'Open', status: 409 },
+          { type: 'https://airkino.test/problems/request-already-open', title: 'Open', status: 409 },
           { status: 409, headers: { 'content-type': 'application/problem+json' } },
         )
       }

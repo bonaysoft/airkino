@@ -1,27 +1,36 @@
 import type { MediaKind, MusicDownloadQuality } from './types'
 
-const zmeCategoryPrefix = 'zme:'
+const airkinoCategoryPrefix = 'airkino:'
+// Categories written before the rename from ZME. Downloads in D1 are migrated, but tasks
+// already labelled in external downloaders (such as ZPan) still carry this prefix.
+const legacyCategoryPrefix = 'zme:'
 export const DEFAULT_MUSIC_DOWNLOAD_QUALITY: MusicDownloadQuality = 'hires'
 
-export function toZmeDownloadCategory(kind: MediaKind) {
-  return `${zmeCategoryPrefix}${kind === 'tv' ? 'series' : kind}`
+export function toAirkinoDownloadCategory(kind: MediaKind) {
+  return `${airkinoCategoryPrefix}${kind === 'tv' ? 'series' : kind}`
 }
 
-export function normalizeZmeDownloadCategory(category: string | undefined) {
-  if (category === 'movie' || category === 'tv') return toZmeDownloadCategory(category)
-  return category
+export function normalizeAirkinoDownloadCategory(category: string | undefined) {
+  if (category === 'movie' || category === 'tv') return toAirkinoDownloadCategory(category)
+  return withCurrentPrefix(category)
 }
 
-export function parseZmeDownloadCategory(category: string | null | undefined): MediaKind | null {
-  if (!category?.startsWith(zmeCategoryPrefix)) return null
-  const kind = category.slice(zmeCategoryPrefix.length)
+function withCurrentPrefix<T extends string | null | undefined>(category: T): T | string {
+  if (!category?.startsWith(legacyCategoryPrefix)) return category
+  return `${airkinoCategoryPrefix}${category.slice(legacyCategoryPrefix.length)}`
+}
+
+export function parseAirkinoDownloadCategory(category: string | null | undefined): MediaKind | null {
+  const normalized = withCurrentPrefix(category)
+  if (!normalized?.startsWith(airkinoCategoryPrefix)) return null
+  const kind = normalized.slice(airkinoCategoryPrefix.length)
   if (kind === 'series') return 'tv'
   return kind === 'movie' || kind === 'tv' ? kind : null
 }
 
-export type ZmeDownloadResourceType = 'movie' | 'tv' | 'music' | 'ebook' | 'audiobook'
+export type AirkinoDownloadResourceType = 'movie' | 'tv' | 'music' | 'ebook' | 'audiobook'
 
-const zmeDownloadResourceDirectories: Record<ZmeDownloadResourceType, string> = {
+const airkinoDownloadResourceDirectories: Record<AirkinoDownloadResourceType, string> = {
   movie: 'Movies',
   tv: 'Series',
   music: 'Music',
@@ -29,11 +38,13 @@ const zmeDownloadResourceDirectories: Record<ZmeDownloadResourceType, string> = 
   audiobook: 'Audiobooks',
 }
 
-export function parseZmeDownloadResourceType(category: string | null | undefined): ZmeDownloadResourceType | null {
-  const normalized = normalizeZmeDownloadCategory(category ?? undefined)
-  if (!normalized?.startsWith(zmeCategoryPrefix)) return null
+export function parseAirkinoDownloadResourceType(
+  category: string | null | undefined,
+): AirkinoDownloadResourceType | null {
+  const normalized = normalizeAirkinoDownloadCategory(category ?? undefined)
+  if (!normalized?.startsWith(airkinoCategoryPrefix)) return null
 
-  const value = normalized.slice(zmeCategoryPrefix.length)
+  const value = normalized.slice(airkinoCategoryPrefix.length)
   if (value === 'series') return 'tv'
   if (value === 'movie' || value === 'tv' || value === 'music' || value === 'ebook' || value === 'audiobook') {
     return value
@@ -43,9 +54,9 @@ export function parseZmeDownloadResourceType(category: string | null | undefined
   return null
 }
 
-export function getZmeDownloadResourceDirectory(category: string | null | undefined): string | null {
-  const resourceType = parseZmeDownloadResourceType(category)
-  return resourceType ? zmeDownloadResourceDirectories[resourceType] : null
+export function getAirkinoDownloadResourceDirectory(category: string | null | undefined): string | null {
+  const resourceType = parseAirkinoDownloadResourceType(category)
+  return resourceType ? airkinoDownloadResourceDirectories[resourceType] : null
 }
 
 export function isValidDownloadSubdirectory(value: string): boolean {

@@ -46,7 +46,7 @@ app.get(PROTECTED_RESOURCE_METADATA_PATH, (c) => c.json(protectedResourceMetadat
 
 const routes = new Hono<AppEnv>()
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
-routes.get('/health', (c) => c.json({ ok: true, name: 'zme' }))
+routes.get('/health', (c) => c.json({ ok: true, name: 'airkino' }))
 registerPublicContractRoutes(routes)
 routes.use('*', withDependencies)
 registerPublicMusicDownloadRoutes(routes)

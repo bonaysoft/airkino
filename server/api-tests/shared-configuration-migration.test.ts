@@ -6,7 +6,8 @@ import { createDb } from '@server/db/client'
 import { expect, it } from 'vitest'
 
 const FIRST_SHARED_MIGRATION = '20261201024409_keep_earliest_default_storage.sql'
-const AGENT_CREDENTIALS = '{"tokenHash":"agent-token-hash","tokenPrefix":"zme_agt_abcdef","tokenIssuedAt":"2026-11-01"}'
+const AGENT_CREDENTIALS =
+  '{"tokenHash":"agent-token-hash","tokenPrefix":"airkino_agt_abcdef","tokenIssuedAt":"2026-11-01"}'
 
 it('keeps every per-user storage and downloader, their references, and the earliest default [spec: admin/ownership-migration]', async () => {
   const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
@@ -37,7 +38,7 @@ it('keeps every per-user storage and downloader, their references, and the earli
   await db.batch([
     user('user-a'),
     user('user-b'),
-    downloader('downloader-a', 'user-a', 'zme_agent', AGENT_CREDENTIALS),
+    downloader('downloader-a', 'user-a', 'airkino_agent', AGENT_CREDENTIALS),
     downloader('downloader-b', 'user-b', 'zpan', '{"apiKey":"zpan-key"}'),
     storage('storage-a-default', 'user-a', true, 2_000),
     storage('storage-a-extra', 'user-a', false, 1_000),
@@ -46,7 +47,7 @@ it('keeps every per-user storage and downloader, their references, and the earli
       `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, storage_id, spec_json, status, created_at, updated_at) VALUES ('download-b', 'user-b', 'key', 'hash', 'torrent-ref:v1:b', 'release', 'tmdb:movie:550', 'downloader-a', 'storage-b-default', '{}', 'running', '2026-11-01', '2026-11-01')`,
     ),
     db.prepare(
-      `INSERT INTO download_uploads (id, download_id, storage_id, object_key, file_name, total_bytes, part_size_bytes, part_count, provider_upload_id, status, expires_at, created_at, updated_at) VALUES ('upload-b', 'download-b', 'storage-b-default', 'zme/a.mkv', 'a.mkv', 10, 10, 1, 'provider-upload', 'open', 9999999999999, 1, 1)`,
+      `INSERT INTO download_uploads (id, download_id, storage_id, object_key, file_name, total_bytes, part_size_bytes, part_count, provider_upload_id, status, expires_at, created_at, updated_at) VALUES ('upload-b', 'download-b', 'storage-b-default', 'airkino/a.mkv', 'a.mkv', 10, 10, 1, 'provider-upload', 'open', 9999999999999, 1, 1)`,
     ),
     db.prepare(
       `INSERT INTO connectors (id, user_id, kind, external_account_id, created_at, updated_at) VALUES ('connector-b', 'user-b', 'netease', 'account-b', '2026-11-01', '2026-11-01')`,

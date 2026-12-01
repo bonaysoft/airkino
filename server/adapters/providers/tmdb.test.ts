@@ -35,10 +35,10 @@ describe('TMDB request boundaries', () => {
 
     await tmdbMediaProvider.probe({
       mode: 'managed',
-      baseUrl: 'https://cloud.zme.test/tmdb/3',
+      baseUrl: 'https://cloud.airkino.test/tmdb/3',
     })
     const [managedUrl, managedInit] = fetch.mock.calls[1] as unknown as [string, RequestInit]
-    expect(managedUrl).toBe('https://cloud.zme.test/tmdb/3/configuration')
+    expect(managedUrl).toBe('https://cloud.airkino.test/tmdb/3/configuration')
     expect((managedInit.headers as Record<string, string>).Authorization).toBeUndefined()
 
     await expect(tmdbMediaProvider.probe({ mode: 'managed', baseUrl: '' })).rejects.toThrow(
@@ -46,7 +46,7 @@ describe('TMDB request boundaries', () => {
     )
   })
 
-  it('routes managed mode metadata requests to the configured zme-cloud base URL without Authorization header', async () => {
+  it('routes managed mode metadata requests to the configured airkino-cloud base URL without Authorization header', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()
       return Response.json(url.includes('/genre/') ? { genres: [] } : { results: [] })
@@ -55,13 +55,13 @@ describe('TMDB request boundaries', () => {
 
     await expect(
       tmdbMediaProvider.search(
-        { mode: 'managed', baseUrl: 'https://cloud.zme.test/tmdb/3', language: 'en-US' },
+        { mode: 'managed', baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' },
         'Dune',
       ),
     ).resolves.toEqual([])
     expect(fetch).toHaveBeenCalledTimes(3)
     for (const [url, init] of fetch.mock.calls as unknown as Array<[URL, RequestInit]>) {
-      expect(url.toString().startsWith('https://cloud.zme.test/tmdb/3/')).toBe(true)
+      expect(url.toString().startsWith('https://cloud.airkino.test/tmdb/3/')).toBe(true)
       expect((init.headers as Record<string, string>).Authorization).toBeUndefined()
     }
   })
@@ -123,7 +123,7 @@ describe('TMDB request boundaries', () => {
     })
     vi.stubGlobal('fetch', fetch)
 
-    const managed = { mode: 'managed' as const, baseUrl: 'https://cloud.zme.test/tmdb/3', language: 'en-US' }
+    const managed = { mode: 'managed' as const, baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }
     await expect(
       tmdbMediaProvider.searchPage(managed, { query: 'Answer', page: 1, kind: 'movie' }),
     ).resolves.toMatchObject({

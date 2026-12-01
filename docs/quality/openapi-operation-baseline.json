@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ZME Private Media Library",
+    "title": "Airkino Private Media Library",
     "description": "A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.",
     "version": "2.0.0",
     "license": {
@@ -11,7 +11,7 @@
   },
   "servers": [
     {
-      "url": "https://zme.example.test/api"
+      "url": "https://airkino.example.test/api"
     }
   ],
   "tags": [
@@ -2545,7 +2545,7 @@
           }
         },
         "description": "At least one of q, artist, title, genre, or year is required. Returns albums, independently of their release editions.",
-        "x-zme-query-constraint": {
+        "x-airkino-query-constraint": {
           "atLeastOne": [
             "q",
             "artist",
@@ -6281,7 +6281,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       },
       "post": {
         "operationId": "createIndexer",
@@ -6358,7 +6358,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -6453,7 +6453,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       },
       "patch": {
         "operationId": "updateIndexer",
@@ -6536,7 +6536,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -6622,7 +6622,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/indexers/{id}/health": {
@@ -6707,7 +6707,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/media-sources": {
@@ -6783,7 +6783,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       },
       "post": {
         "operationId": "createMediaSource",
@@ -6860,7 +6860,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -6955,7 +6955,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       },
       "patch": {
         "operationId": "updateMediaSource",
@@ -7038,7 +7038,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -7124,7 +7124,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/media-sources/{id}/health": {
@@ -7209,7 +7209,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/downloaders": {
@@ -7366,7 +7366,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -7548,7 +7548,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -7634,7 +7634,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/downloaders/{id}/health": {
@@ -7719,7 +7719,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-zme-local-role": "admin"
+        "x-airkino-local-role": "admin"
       }
     },
     "/music/tracks/{id}/content": {
@@ -8490,7 +8490,7 @@
       "get": {
         "operationId": "getLocalDownloadContent",
         "summary": "Read a file using a temporary local download capability",
-        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send ZME credentials to any other origin. Magnet sources have no file content.",
+        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send Airkino credentials to any other origin. Magnet sources have no file content.",
         "tags": [
           "downloads"
         ],
@@ -9699,7 +9699,7 @@
             "oidcSession": []
           }
         ],
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -9902,7 +9902,7 @@
             "oidcSession": []
           }
         ],
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -10027,7 +10027,7 @@
             "oidcSession": []
           }
         ],
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -10108,7 +10108,7 @@
             "oidcSession": []
           }
         ],
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -10184,7 +10184,7 @@
     "/downloaders/{downloaderId}/tokens": {
       "post": {
         "operationId": "createDownloaderToken",
-        "summary": "Issue a one-time agent token for a zme_agent downloader",
+        "summary": "Issue a one-time agent token for an airkino_agent downloader",
         "tags": [
           "configuration"
         ],
@@ -10193,7 +10193,7 @@
             "oidcSession": []
           }
         ],
-        "x-zme-local-role": "admin",
+        "x-airkino-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -10272,7 +10272,7 @@
     "/downloaders/{downloaderId}/session": {
       "get": {
         "operationId": "getDownloaderSession",
-        "summary": "Connect a zme_agent WebSocket session to DownloaderHub",
+        "summary": "Connect an airkino_agent WebSocket session to DownloaderHub",
         "tags": [
           "configuration"
         ],
@@ -10975,7 +10975,7 @@
       "oidcSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "__Host-zme_session",
+        "name": "__Host-airkino_session",
         "description": "Secure local session established by external OIDC."
       },
       "oidcDpop": {
@@ -10987,7 +10987,7 @@
       "agentBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for zme_agent sessions."
+        "description": "Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for airkino_agent sessions."
       },
       "uploadBearer": {
         "type": "http",
@@ -11488,7 +11488,7 @@
           },
           "name": {
             "type": "string",
-            "const": "zme"
+            "const": "airkino"
           }
         }
       },
@@ -16230,8 +16230,8 @@
               "qbittorrent",
               "transmission",
               "aria2",
-              "zme_agent",
-              "zme_cloud"
+              "airkino_agent",
+              "airkino_cloud"
             ]
           },
           "supportedSourceTypes": {
@@ -16329,8 +16329,8 @@
               "qbittorrent",
               "transmission",
               "aria2",
-              "zme_agent",
-              "zme_cloud"
+              "airkino_agent",
+              "airkino_cloud"
             ]
           },
           "endpoint": {
@@ -16371,8 +16371,8 @@
               "qbittorrent",
               "transmission",
               "aria2",
-              "zme_agent",
-              "zme_cloud"
+              "airkino_agent",
+              "airkino_cloud"
             ]
           },
           "endpoint": {
@@ -16427,7 +16427,7 @@
           "storageId": {
             "type": "string",
             "format": "uuid",
-            "description": "Optional target storage ID. Required or resolved from default storage for zme_agent downloaders."
+            "description": "Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders."
           },
           "requestId": {
             "type": "string",
@@ -16437,7 +16437,7 @@
         }
       },
       "LocalDownload": {
-        "description": "Temporary local handoff. expiresAt limits ZME metadata and file access; it does not expire the underlying magnet URI.",
+        "description": "Temporary local handoff. expiresAt limits Airkino metadata and file access; it does not expire the underlying magnet URI.",
         "oneOf": [
           {
             "type": "object",
@@ -16619,8 +16619,8 @@
               "qbittorrent",
               "transmission",
               "aria2",
-              "zme_agent",
-              "zme_cloud",
+              "airkino_agent",
+              "airkino_cloud",
               null
             ]
           },
@@ -16642,7 +16642,7 @@
           },
           "monitoringSupported": {
             "type": "boolean",
-            "description": "Whether ZME can read progress and completion from this remote client."
+            "description": "Whether Airkino can read progress and completion from this remote client."
           },
           "submissionRecoverySupported": {
             "type": "boolean",

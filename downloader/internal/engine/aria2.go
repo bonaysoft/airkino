@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/saltbo/zme/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
 const (

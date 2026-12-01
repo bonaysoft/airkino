@@ -1,34 +1,34 @@
 ---
-name: use-zme
-description: Use ZME through Realmroot to browse the media catalog, charts, and available torrents, download locally through the system's associated client or submit to a remote downloader, and inspect or manage owned remote downloads. Use for the user's private ZME media and download workflows with controller-approved access.
+name: use-airkino
+description: Use Airkino through Realmroot to browse the media catalog, charts, and available torrents, download locally through the system's associated client or submit to a remote downloader, and inspect or manage owned remote downloads. Use for the user's private Airkino media and download workflows with controller-approved access.
 ---
 
-# Use ZME
+# Use Airkino
 
-Treat ZME as the user's private media library and download desk. Operate it only
+Treat Airkino as the user's private media library and download desk. Operate it only
 through the stable Agent identity and authority supplied by `$realmroot`. Do
 not borrow a user's browser session, cookies, OIDC tokens, or API keys.
 
 ## Discover The Live Contract
 
-Confirm the Agent identity and discover ZME before every new workflow or after
+Confirm the Agent identity and discover Airkino before every new workflow or after
 an authorization or contract failure:
 
 ```bash
 realmroot agent whoami --json
-realmroot toolbox zme
+realmroot toolbox airkino
 ```
 
-Require the discovered Resource Server URL to be the intended ZME deployment.
-If `zme` is absent, report that Realmroot has no matching Resource Server rather
+Require the discovered Resource Server URL to be the intended Airkino deployment.
+If `airkino` is absent, report that Realmroot has no matching Resource Server rather
 than bypassing Realmroot.
 
 Search for the capability and inspect the selected operation before requesting
 authority or calling it:
 
 ```bash
-realmroot toolbox zme --search "<capability>"
-realmroot toolbox zme <group> <operation> --help
+realmroot toolbox airkino --search "<capability>"
+realmroot toolbox airkino <group> <operation> --help
 ```
 
 Treat Toolbox output as authoritative for operation names, arguments, scopes,
@@ -41,9 +41,9 @@ controller approval. Omit unrelated scopes:
 
 ```bash
 realmroot agent request \
-  --resource-server zme \
+  --resource-server airkino \
   --scope <scope> \
-  --reason "Use ZME for the requested media workflow"
+  --reason "Use Airkino for the requested media workflow"
 ```
 
 Repeat `--scope` for each required scope. Typical scope mapping is:
@@ -58,7 +58,7 @@ Repeat `--scope` for each required scope. Typical scope mapping is:
 
 Safe downloader choices are readable in the `configuration` group with
 `downloaders:read`; that does not authorize configuration writes.
-Do not request browser-session-only configuration authority. ZME configuration
+Do not request browser-session-only configuration authority. Airkino configuration
 of media sources, indexers, downloader credentials, connectors, and site
 administration is outside Agent access.
 
@@ -70,7 +70,7 @@ results.
 1. Search media and select the intended result's `mediaKey`:
 
    ```bash
-   realmroot toolbox zme catalog list-catalog-items "<query>" --json
+   realmroot toolbox airkino catalog list-catalog-items "<query>" --json
    ```
 
 2. Query the `torrents` collection with `q`; supply the selected `mediaKey`
@@ -81,7 +81,7 @@ results.
    the downloader `resourceRef`:
 
    ```bash
-   realmroot toolbox zme torrents list-torrents \
+   realmroot toolbox airkino torrents list-torrents \
      "<query>" --retry 0 --timeout 150s --no-cache --json
    ```
 
@@ -91,7 +91,7 @@ results.
    `resourceRef` only for the immediate download creation:
 
    ```bash
-   realmroot toolbox zme torrents get-torrent \
+   realmroot toolbox airkino torrents get-torrent \
      "<torrent-id>" --json
    ```
 
@@ -102,7 +102,7 @@ results.
    an enabled downloader ID:
 
    ```bash
-   realmroot toolbox zme configuration list-downloaders --json
+   realmroot toolbox airkino configuration list-downloaders --json
    ```
 
 5. Discover `create-download` argument syntax, then create the remote download
@@ -110,7 +110,7 @@ results.
    only when retrying the identical request after an uncertain transport result:
 
    ```bash
-   realmroot toolbox zme downloads create-download --help
+   realmroot toolbox airkino downloads create-download --help
    ```
 
    The corresponding HTTP request is:
@@ -126,12 +126,12 @@ results.
 6. Read the created download back and report its current state:
 
    ```bash
-   realmroot toolbox zme downloads get-download "<download-id>" --json
+   realmroot toolbox airkino downloads get-download "<download-id>" --json
    ```
 
 Never reconstruct, edit, or persist an opaque `resourceRef`; retrieve it through
 `get-torrent` for the selected torrent and use the exact current
-value returned by ZME.
+value returned by Airkino.
 
 ## Books, Music, And Library Tracks
 
@@ -180,7 +180,7 @@ Use the same selected torrent and current `resourceRef` as the browser. Discover
 `createDownload` in the live contract. Omit `downloaderId` to prepare a local download:
 
 ```bash
-realmroot toolbox zme downloads create-download \
+realmroot toolbox airkino downloads create-download \
   'resourceRef: "<resource-ref>"' --json
 ```
 
@@ -195,12 +195,12 @@ The result is discriminated by `kind` and always contains `href`, `expiresAt`,
 and `links.self`:
 
 - `kind: magnet`: give the exact `href` to the operating system's URL opener.
-- `kind: file`: fetch the exact ZME `href` and save the attachment using
+- `kind: file`: fetch the exact Airkino `href` and save the attachment using
   `filename`. A `mediaType` of `application/x-bittorrent` is a torrent file;
   open that saved file through the system association. Other media files may
   be saved with `--save-only` when the request is only to download them.
 
-`expiresAt` governs the temporary ZME capability. It does not make a magnet
+`expiresAt` governs the temporary Airkino capability. It does not make a magnet
 URI itself expire. No original indexer download URL or credential is returned.
 
 Use the system association; do not select or configure a local client. On macOS
@@ -209,27 +209,27 @@ use `open`, on Windows use the shell's associated-file opener, and on Linux use
 code. The bundled helper implements this handoff from a JSON source object:
 
 ```bash
-python3 scripts/open_local_download.py source.json --origin "<discovered-zme-origin>"
+python3 scripts/open_local_download.py source.json --origin "<discovered-airkino-origin>"
 ```
 
 The script path is relative to this skill's directory. Save the returned resource
 object, rather than a Toolbox envelope, as `source.json`. The helper validates
-file URLs against the discovered ZME origin and never sends OIDC credentials.
+file URLs against the discovered Airkino origin and never sends OIDC credentials.
 Use `--directory` for an explicitly requested local save directory; `--save-only`
 saves file sources without opening them. Download URLs are short-lived bearer
 capabilities: do not log, publish, reconstruct, or replace them with indexer URLs.
 The proxy returns the file itself; do not follow redirects to a torrent site.
-If the ZME link expired, call `createDownload` again without `downloaderId` using the selected current reference.
+If the Airkino link expired, call `createDownload` again without `downloaderId` using the selected current reference.
 
 Perform the handoff only on the user's device. A cloud/container Agent must not
 open its own desktop or silently submit a remote task instead. When it cannot
 execute on the user's device, provide the returned local handoff link (or the
-ZME browser route) and state that the user must open it locally.
+Airkino browser route) and state that the user must open it locally.
 
 Report only what was verified: a source was prepared, a file was saved, or a
 system-open request was accepted. System acceptance does not prove that a client
 started or completed the media download. Local transfers are managed by the
-system/client, not ZME's remote download monitor.
+system/client, not Airkino's remote download monitor.
 
 ## Inspect Or Manage Downloads
 
@@ -237,12 +237,12 @@ Discover and inspect the live operation first, then use the appropriate owned
 download ID:
 
 ```bash
-realmroot toolbox zme downloads list-downloads --json
-realmroot toolbox zme downloads get-download "<download-id>" --json
-realmroot toolbox zme downloads create-download-suspension "<download-id>" --json
-realmroot toolbox zme downloads delete-download-suspension "<download-id>" --json
-realmroot toolbox zme downloads create-download-cancellation "<download-id>" --json
-realmroot toolbox zme downloads delete-download "<download-id>" --json
+realmroot toolbox airkino downloads list-downloads --json
+realmroot toolbox airkino downloads get-download "<download-id>" --json
+realmroot toolbox airkino downloads create-download-suspension "<download-id>" --json
+realmroot toolbox airkino downloads delete-download-suspension "<download-id>" --json
+realmroot toolbox airkino downloads create-download-cancellation "<download-id>" --json
+realmroot toolbox airkino downloads delete-download "<download-id>" --json
 ```
 
 After a mutation, read the download or the corresponding suspension or
@@ -250,11 +250,11 @@ cancellation Resource when available. Do not treat a successful command exit
 as proof of the resulting state when a read-back operation exists.
 
 Only poll remote tasks while `pollingRequired` is true. A task accepted by a
-client with `monitoringSupported: false` is handed off; ZME cannot report its
+client with `monitoringSupported: false` is handed off; Airkino cannot report its
 file progress or completion. Follow management links only when they are present.
 
 `submissionUnknown` means the client might already have accepted the task.
-When `submissionRecoverySupported` is true, ZME can recover with the original
+When `submissionRecoverySupported` is true, Airkino can recover with the original
 downstream idempotency key; preserve the original request/key if retrying.
 When false, stop automatic submission retries and report that the remote client
 must be checked. Never create another task with a new key to hide uncertainty.
@@ -264,7 +264,7 @@ must be checked. Never create another task with a new key to hide uncertainty.
 - On `403`, re-read operation help and request only a scope the requested task
   actually needs.
 - On `404`, confirm the represented user owns the Resource and that the ID came
-  from the current ZME deployment.
+  from the current Airkino deployment.
 - On idempotency conflict, do not generate a new key to disguise a changed
   request; reconcile the original operation first.
 - On expired torrent query snapshots or resource references, repeat the torrent query and let the user

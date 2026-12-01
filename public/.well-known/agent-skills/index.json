@@ -2,11 +2,11 @@
   "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
   "skills": [
     {
-      "name": "use-zme",
+      "name": "use-airkino",
       "type": "archive",
-      "description": "Use ZME through Realmroot to browse the media catalog, charts, and available torrents, download locally through the system's associated client or submit to a remote downloader, and inspect or manage owned remote downloads. Use for the user's private ZME media and download workflows with controller-approved access.",
-      "url": "/.well-known/agent-skills/use-zme.tar.gz",
-      "digest": "sha256:ceaf92a15a6709da4162b12281bac9214655a03d716b717f3334e49c4c86afc1"
+      "description": "Use Airkino through Realmroot to browse the media catalog, charts, and available torrents, download locally through the system's associated client or submit to a remote downloader, and inspect or manage owned remote downloads. Use for the user's private Airkino media and download workflows with controller-approved access.",
+      "url": "/.well-known/agent-skills/use-airkino.tar.gz",
+      "digest": "sha256:d5f5c70cbe019c81d5a4a51d378927e3c41032fdd1d4bbb64628d9e3d3b4ff5a"
     }
   ]
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Use Airkino"
+  short_description: "Browse your private media library through Realmroot"
+  default_prompt: "Use $use-airkino to find a release and download it through Realmroot."

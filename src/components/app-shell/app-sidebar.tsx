@@ -47,7 +47,7 @@ export function AppBrand({ onNavigate }: { onNavigate?: () => void }) {
         <Clapperboard className="size-5" />
       </span>
       <span>
-        <span className="block font-semibold text-sidebar-foreground text-xl">ZME</span>
+        <span className="block font-semibold text-sidebar-foreground text-xl">Airkino</span>
         <span className="block text-muted-foreground text-xs">{t('privateDesk')}</span>
       </span>
     </Link>

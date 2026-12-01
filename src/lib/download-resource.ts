@@ -1,4 +1,4 @@
-import { parseZmeDownloadResourceType } from '@shared/download-metadata'
+import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { DownloadSummary } from '@shared/types'
 
@@ -11,7 +11,7 @@ export function getDownloadMedia(download: Pick<DownloadSummary, 'resourceKey'>)
 export function getDownloadCatalogResource(
   download: Pick<DownloadSummary, 'category' | 'resourceKey'>,
 ): DownloadCatalogResource | null {
-  const resourceType = parseZmeDownloadResourceType(download.category)
+  const resourceType = parseAirkinoDownloadResourceType(download.category)
   if (resourceType === 'music') return { kind: 'music', mediaKey: download.resourceKey }
   if (resourceType === 'ebook' || resourceType === 'audiobook') {
     return { kind: 'book', mediaKey: download.resourceKey }

@@ -1,16 +1,16 @@
 # OIDC DPoP Resource Server
 
-ZME is a standards-based Resource Server at `${PUBLIC_APP_ORIGIN}/api`. It uses the same configured `OIDC_ISSUER` for browser identity and DPoP-bound Agent access, so an exact `(iss, sub)` pair resolves to one local authorization projection.
+Airkino is a standards-based Resource Server at `${PUBLIC_APP_ORIGIN}/api`. It uses the same configured `OIDC_ISSUER` for browser identity and DPoP-bound Agent access, so an exact `(iss, sub)` pair resolves to one local authorization projection.
 
 ## Discovery and scopes
 
 The Resource Server publishes RFC 9728 Protected Resource Metadata at:
 
 ```http
-GET https://zme.example/.well-known/oauth-protected-resource/api
+GET https://airkino.example/.well-known/oauth-protected-resource/api
 ```
 
-Its `resource` is the exact `https://zme.example/api` audience,
+Its `resource` is the exact `https://airkino.example/api` audience,
 `authorization_servers` identifies the configured external issuer, and
 `scopes_supported` is the authoritative Resource Server scope catalog. The
 metadata also declares that DPoP-bound access tokens are required and lists the
@@ -19,7 +19,7 @@ accepted DPoP proof algorithms.
 Every Resource Server response publishes RFC 8631 discovery:
 
 ```http
-Link: <https://zme.example/api/openapi.json>; rel="service-desc"; type="application/openapi+json"
+Link: <https://airkino.example/api/openapi.json>; rel="service-desc"; type="application/openapi+json"
 ```
 
 The current scope catalog is:
@@ -41,7 +41,7 @@ never appear as Agent scopes.
 
 ## Authorization semantics
 
-The issuer must provide an `at+jwt` access token whose audience is the exact Resource Server URL and whose `cnf.jkt` binds it to the caller key. Each request uses `Authorization: DPoP <token>` plus a fresh `DPoP` proof. ZME verifies token and proof signatures, asymmetric algorithms, issuer, audience, expiration and issued-at claims, thumbprint binding, method, exact URL, proof identifier, access-token hash, and replay state. Bearer fallback is rejected.
+The issuer must provide an `at+jwt` access token whose audience is the exact Resource Server URL and whose `cnf.jkt` binds it to the caller key. Each request uses `Authorization: DPoP <token>` plus a fresh `DPoP` proof. Airkino verifies token and proof signatures, asymmetric algorithms, issuer, audience, expiration and issued-at claims, thumbprint binding, method, exact URL, proof identifier, access-token hash, and replay state. Bearer fallback is rejected.
 
 The token `sub` identifies the represented local user. The standard `act.sub` claim identifies the actual Agent and is retained for audit. Effective permission is token scope ∩ local policy ∩ resource ownership ∩ Agent-safe route allowlist; a local administrator role never expands token scope.
 

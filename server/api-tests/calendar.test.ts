@@ -9,7 +9,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
     ...env,
     DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
   })
@@ -23,13 +23,23 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
       `INSERT INTO users
         (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-    ).bind(id, id, `${id}@zme.test`, role, 'https://issuer.zme.test', `${id}-subject`, now, Date.now(), Date.now()),
+    ).bind(
+      id,
+      id,
+      `${id}@airkino.test`,
+      role,
+      'https://issuer.airkino.test',
+      `${id}-subject`,
+      now,
+      Date.now(),
+      Date.now(),
+    ),
     env.DB.prepare(
       `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), await hashSecret(token), id, new Date(Date.now() + 3_600_000).toISOString(), now, now),
   ])
-  return `__Host-zme_session=${token}`
+  return `__Host-airkino_session=${token}`
 }
 
 async function save(cookie: string, mediaKey: string) {

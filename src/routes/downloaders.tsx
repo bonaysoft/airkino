@@ -40,7 +40,7 @@ import { cn } from '@/lib/utils'
 
 dayjs.extend(relativeTime)
 
-const downloaderKinds: DownloaderKind[] = ['zme_agent', 'zpan', 'qbittorrent', 'transmission', 'aria2']
+const downloaderKinds: DownloaderKind[] = ['airkino_agent', 'zpan', 'qbittorrent', 'transmission', 'aria2']
 
 type DownloaderFormState = {
   description: string
@@ -256,7 +256,7 @@ export function DownloadersPage() {
                   onChange={setEditForm}
                   onSubmit={handleUpdate}
                 />
-                {editForm.kind === 'zme_agent' && selectedId ? (
+                {editForm.kind === 'airkino_agent' && selectedId ? (
                   <div className="flex flex-col gap-3 px-4 pb-4">
                     <Separator />
                     <div className="flex items-center justify-between gap-2">
@@ -421,9 +421,9 @@ function DownloaderForm({
         </Select>
       </Field>
 
-      {form.kind === 'zme_agent' ? (
+      {form.kind === 'airkino_agent' ? (
         <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground text-xs">
-          {t('zmeAgentEndpointHint')}
+          {t('airkinoAgentEndpointHint')}
         </div>
       ) : (
         <Field label={t('downloaderEndpoint')}>
@@ -534,7 +534,7 @@ function DownloaderCard({
         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
           <MapPin />
           <span className="min-w-0 truncate font-mono text-foreground">
-            {item.kind === 'zme_agent' ? `/api/downloaders/${item.id}/session` : item.endpoint}
+            {item.kind === 'airkino_agent' ? `/api/downloaders/${item.id}/session` : item.endpoint}
           </span>
         </div>
         <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
@@ -671,7 +671,7 @@ function toDownloaderInput(form: DownloaderFormState): DownloaderInput {
 }
 
 function DownloaderIcon({ kind }: { kind: DownloaderKind }) {
-  if (kind === 'zme_agent' || kind === 'zme_cloud') return <Cpu />
+  if (kind === 'airkino_agent' || kind === 'airkino_cloud') return <Cpu />
   if (kind === 'zpan') return <Cloud />
 
   if (kind === 'qbittorrent') {
@@ -714,8 +714,8 @@ function fromDetails(item: DownloaderDetails): DownloaderFormState {
 }
 
 function getDownloaderKindLabel(kind: DownloaderKind) {
-  if (kind === 'zme_agent') return 'ZME Agent'
-  if (kind === 'zme_cloud') return 'ZME Cloud'
+  if (kind === 'airkino_agent') return 'Airkino Agent'
+  if (kind === 'airkino_cloud') return 'Airkino Cloud'
   if (kind === 'zpan') return 'ZPan'
   if (kind === 'qbittorrent') return 'qBittorrent'
   if (kind === 'transmission') return 'Transmission'
@@ -727,7 +727,7 @@ function getOptionKey(kind: DownloaderKind): string | null {
   if (kind === 'qbittorrent') return 'savePath'
   if (kind === 'transmission') return 'downloadDir'
   if (kind === 'aria2') return 'dir'
-  if (kind === 'zme_agent') return 'targetFolder'
+  if (kind === 'airkino_agent') return 'targetFolder'
   return null
 }
 
@@ -736,7 +736,7 @@ function getEndpointPlaceholder(kind: DownloaderKind) {
 }
 
 function getDefaultEndpoint(kind: DownloaderKind) {
-  if (kind === 'zme_agent' || kind === 'zme_cloud') return ''
+  if (kind === 'airkino_agent' || kind === 'airkino_cloud') return ''
   if (kind === 'zpan') return 'https://drive.zpan.space'
   if (kind === 'qbittorrent') return 'http://127.0.0.1:8080'
   if (kind === 'transmission') return 'http://127.0.0.1:9091'
@@ -754,11 +754,11 @@ function getHealthDetails(item: DownloaderSummary, t: (key: string, options?: Re
   return t('healthDetails', { checkedAt, message })
 }
 
-const AGENT_DOCKER_IMAGE = 'ghcr.io/saltbo/zme-downloader:latest'
+const AGENT_DOCKER_IMAGE = 'ghcr.io/bonaysoft/airkino-agent:latest'
 
 function defaultAgentSessionUrl(downloaderId: string): string {
   if (typeof window === 'undefined' || !window.location?.host) {
-    return `wss://<your-zme-host>/api/downloaders/${downloaderId}/session`
+    return `wss://<your-airkino-host>/api/downloaders/${downloaderId}/session`
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${protocol}//${window.location.host}/api/downloaders/${downloaderId}/session`
@@ -771,11 +771,11 @@ function shellQuote(value: string): string {
 export function buildAgentDockerRunCommand(sessionUrl: string, token: string): string {
   return [
     'docker run -d \\',
-    '  --name zme-downloader \\',
+    '  --name airkino-downloader \\',
     '  --restart unless-stopped \\',
     `  -e UPSTREAM_URL=${shellQuote(sessionUrl)} \\`,
     `  -e AGENT_TOKEN=${shellQuote(token)} \\`,
-    '  -v zme-downloader-data:/data/downloads \\',
+    '  -v airkino-downloader-data:/data/downloads \\',
     `  ${AGENT_DOCKER_IMAGE}`,
   ].join('\n')
 }

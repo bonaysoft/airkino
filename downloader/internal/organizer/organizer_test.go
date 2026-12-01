@@ -3,8 +3,8 @@ package organizer
 import (
 	"testing"
 
-	"github.com/saltbo/zme/downloader/internal/engine"
-	"github.com/saltbo/zme/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
 func TestOrganizeFiltersJunkAndFormatsMoviePath(t *testing.T) {

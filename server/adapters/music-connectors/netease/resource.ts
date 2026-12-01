@@ -27,7 +27,7 @@ export async function resolveResource(
   const extension = normalizeAudioExtension(item.type, url)
   return {
     url: url.toString(),
-    headers: { Referer: `${NETEASE_BASE}/`, 'User-Agent': 'Mozilla/5.0 ZME/0.0.1' },
+    headers: { Referer: `${NETEASE_BASE}/`, 'User-Agent': 'Mozilla/5.0 Airkino/0.0.1' },
     quality,
     extension,
     contentType: contentTypeForAudioExtension(extension),

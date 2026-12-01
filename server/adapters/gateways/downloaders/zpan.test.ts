@@ -47,7 +47,7 @@ describe('zpanDownloaderGateway', () => {
       source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:abc' },
       targetFolder: '/media/Movies',
       name: 'Some Movie',
-      category: 'zme:movie',
+      category: 'airkino:movie',
       tags: ['hd'],
     })
   })
@@ -57,10 +57,10 @@ describe('zpanDownloaderGateway', () => {
 
     await zpanDownloaderGateway.submit(config, {
       downloaderId: 'dl-1',
-      uri: 'https://zme.test/api/music/tracks/track-1/content?key=temporary',
+      uri: 'https://airkino.test/api/music/tracks/track-1/content?key=temporary',
       sourceType: 'http',
       title: 'Artist - Track.mp3',
-      category: 'zme:music',
+      category: 'airkino:music',
       targetSubdirectory: 'Artist/Album',
     })
 
@@ -192,7 +192,7 @@ describe('zpanDownloadTaskGateway', () => {
     )
   })
 
-  it('maps zme statuses to zpan statuses in the query and back in the result', async () => {
+  it('maps airkino statuses to zpan statuses in the query and back in the result', async () => {
     const calls = stubFetch(() =>
       jsonResponse({
         items: [
@@ -201,7 +201,7 @@ describe('zpanDownloadTaskGateway', () => {
             spec: {
               source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:abc' },
               destination: { name: '', folder: '/media/Movies' },
-              labels: { category: 'zme:movie', tags: [] },
+              labels: { category: 'airkino:movie', tags: [] },
             },
             status: {
               state: 'downloading',
@@ -484,7 +484,7 @@ function zpanTask(downloadedBytes: number, downloadBps: number): ZpanDownloadTas
     spec: {
       source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:abc' },
       destination: { name: 'Live Task', folder: '/media/Movies' },
-      labels: { category: 'zme:movie', tags: [] },
+      labels: { category: 'airkino:movie', tags: [] },
     },
     status: {
       state: 'downloading',

@@ -13,7 +13,7 @@ For each person who must retain access, obtain the exact `iss` and `sub` from th
   {
     "issuer": "https://identity.example/tenant",
     "subject": "00u2abc123stable",
-    "legacyUserId": "existing-zme-user-id"
+    "legacyUserId": "existing-airkino-user-id"
   }
 ]
 ```
@@ -24,8 +24,8 @@ Each identity and each old user ID may appear once. Store this JSON as `OIDC_LEG
 
 Register these exact URLs at the provider:
 
-- redirect URI: `https://zme.example/auth/callback`
-- post-logout redirect URI: `https://zme.example/login`
+- redirect URI: `https://airkino.example/auth/callback`
+- post-logout redirect URI: `https://airkino.example/login`
 
 The provider must publish standard discovery metadata, a JWKS URI, Authorization Code Flow, and PKCE S256. Configure the token endpoint authentication method exactly as registered. Prefer a public client with `none` plus PKCE where provider policy allows it; otherwise store the client secret as a Worker secret.
 

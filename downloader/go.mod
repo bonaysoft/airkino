@@ -1,4 +1,4 @@
-module github.com/saltbo/zme/downloader
+module github.com/bonaysoft/airkino/downloader
 
 go 1.24
 

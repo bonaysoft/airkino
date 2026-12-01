@@ -145,7 +145,7 @@ type TaskControl struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-// CreateUploadRequest matches ZME's strict POST /api/downloads/{downloadId}/uploads schema.
+// CreateUploadRequest matches Airkino's strict POST /api/downloads/{downloadId}/uploads schema.
 type CreateUploadRequest struct {
 	FileName      string `json:"fileName"`
 	ContentType   string `json:"contentType,omitempty"`
@@ -166,7 +166,7 @@ type UploadPartGrant struct {
 	ExpiresAt    int64             `json:"expiresAt"`
 }
 
-// UploadSession represents the canonical upload session returned by ZME.
+// UploadSession represents the canonical upload session returned by Airkino.
 type UploadSession struct {
 	ID            string            `json:"id"`
 	DownloadID    string            `json:"downloadId"`

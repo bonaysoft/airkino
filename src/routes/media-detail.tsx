@@ -333,7 +333,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
 
         <div className="bg-background px-5 py-7 text-foreground sm:px-8">
           <SectionTitle title={t('cast')} />
-          <div className="zme-x-scroll -mx-5 mt-4 flex gap-4 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8">
+          <div className="airkino-x-scroll -mx-5 mt-4 flex gap-4 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8">
             {media.cast.length > 0 ? (
               media.cast.map((person) => (
                 <Link
@@ -652,7 +652,7 @@ function SeasonRail({ media }: { media: MediaDetails }) {
           <p className="mt-1 text-muted-foreground text-sm">{t('seasonsSubtitle', { count: media.seasons.length })}</p>
         </div>
       </div>
-      <div className="zme-x-scroll -mx-5 mt-4 flex gap-4 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8">
+      <div className="airkino-x-scroll -mx-5 mt-4 flex gap-4 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8">
         {media.seasons.length > 0 ? (
           media.seasons.map((season) => <SeasonCard key={season.id} media={media} season={season} />)
         ) : (

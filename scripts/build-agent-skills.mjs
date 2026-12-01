@@ -76,10 +76,10 @@ function parseFrontmatter(markdown, directoryName) {
   const name = frontmatter[1].match(/^name:\s*(.+)$/m)?.[1]?.trim()
   const description = frontmatter[1].match(/^description:\s*(.+)$/m)?.[1]?.trim()
   if (!name || !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(name) || name.includes('--')) {
-    throw new Error('ZME Skill name does not conform to the Agent Skills specification.')
+    throw new Error('Airkino Skill name does not conform to the Agent Skills specification.')
   }
   if (!description || description.length > 1024) {
-    throw new Error('ZME Skill description must contain 1 to 1024 characters.')
+    throw new Error('Airkino Skill description must contain 1 to 1024 characters.')
   }
   return { name, description }
 }

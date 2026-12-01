@@ -232,6 +232,13 @@
       "when": 1796095257047,
       "tag": "20261201032057_gigantic_sheva_callister",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796099818045,
+      "tag": "20261201043658_rename_zme_to_airkino",
+      "breakpoints": true
     }
   ]
 }

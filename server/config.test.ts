@@ -1,11 +1,11 @@
 import type { Env } from '@server/env'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { principalKey, readConfig } from './config'
 
 const validEnv = {
-  PUBLIC_APP_ORIGIN: 'https://zme.example',
+  PUBLIC_APP_ORIGIN: 'https://airkino.example',
   OIDC_ISSUER: 'https://identity.example/tenant',
-  OIDC_CLIENT_ID: 'zme-client',
+  OIDC_CLIENT_ID: 'airkino-client',
   OIDC_ADMIN_SUBJECTS: 'admin-1',
   OIDC_LEGACY_BINDINGS_JSON:
     '[{"issuer":"https://identity.example/tenant","subject":"migrated-1","legacyUserId":"old-user-1"}]',
@@ -17,8 +17,8 @@ describe('readConfig', () => {
 
     expect(config.oidc.adminSubjects).toEqual(new Set([principalKey('https://identity.example/tenant', 'admin-1')]))
     expect(config.oidc.legacyBindings.get(principalKey(config.oidc.issuer, 'migrated-1'))).toBe('old-user-1')
-    expect(config.resourceUrl).toBe('https://zme.example/api')
-    expect(config.oidc.redirectUri).toBe('https://zme.example/auth/callback')
+    expect(config.resourceUrl).toBe('https://airkino.example/api')
+    expect(config.oidc.redirectUri).toBe('https://airkino.example/auth/callback')
     expect(config.oidc.tokenEndpointAuthMethod).toBe('none')
     expect(config.oidc.allowedAlgorithms).not.toContain('HS256')
   })
@@ -79,25 +79,75 @@ describe('readConfig', () => {
     expect(config.oidc.issuer).toBe(issuer)
   })
 
-  it('parses optional ZME_CLOUD_TMDB_BASE_URL and rejects insecure or malformed URLs', () => {
+  it('parses optional AIRKINO_CLOUD_TMDB_BASE_URL and rejects insecure or malformed URLs', () => {
     const config = readConfig({
       ...validEnv,
-      ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.zme.app/tmdb/3/',
+      AIRKINO_CLOUD_TMDB_BASE_URL: 'https://cloud.airkino.app/tmdb/3/',
     } as Env)
-    expect(config.tmdbManagedBaseUrl).toBe('https://cloud.zme.app/tmdb/3')
+    expect(config.tmdbManagedBaseUrl).toBe('https://cloud.airkino.app/tmdb/3')
 
     expect(() =>
       readConfig({
         ...validEnv,
-        ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.zme.app/tmdb/3?token=bad',
+        AIRKINO_CLOUD_TMDB_BASE_URL: 'https://cloud.airkino.app/tmdb/3?token=bad',
       } as Env),
-    ).toThrow('ZME_CLOUD_TMDB_BASE_URL must not contain credentials, a query, or a fragment.')
+    ).toThrow('AIRKINO_CLOUD_TMDB_BASE_URL must not contain credentials, a query, or a fragment.')
 
     expect(() =>
       readConfig({
         ...validEnv,
-        ZME_CLOUD_TMDB_BASE_URL: 'http://cloud.zme.app/tmdb/3',
+        AIRKINO_CLOUD_TMDB_BASE_URL: 'http://cloud.airkino.app/tmdb/3',
       } as Env),
-    ).toThrow('ZME_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.')
+    ).toThrow('AIRKINO_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.')
+  })
+})
+
+describe('readConfig with the deprecated ZME_CLOUD_TMDB_BASE_URL', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  async function freshReadConfig() {
+    vi.resetModules()
+    return (await import('./config')).readConfig
+  }
+
+  it('behaves as the new name when only the old name is set, and logs a deprecation once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const read = await freshReadConfig()
+    const withNewName = read({ ...validEnv, AIRKINO_CLOUD_TMDB_BASE_URL: 'https://cloud.example/tmdb/3/' } as Env)
+    expect(warn).not.toHaveBeenCalled()
+
+    const withOldName = read({ ...validEnv, ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.example/tmdb/3/' } as Env)
+    expect(withOldName).toEqual(withNewName)
+    expect(withOldName.tmdbManagedBaseUrl).toBe('https://cloud.example/tmdb/3')
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      'ZME_CLOUD_TMDB_BASE_URL is deprecated and will stop being read in the next release; rename it to AIRKINO_CLOUD_TMDB_BASE_URL.',
+    )
+
+    read({ ...validEnv, ZME_CLOUD_TMDB_BASE_URL: 'https://cloud.example/tmdb/3/' } as Env)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('prefers the new name over the old one without a deprecation warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const read = await freshReadConfig()
+    const config = read({
+      ...validEnv,
+      AIRKINO_CLOUD_TMDB_BASE_URL: 'https://new.example/tmdb/3',
+      ZME_CLOUD_TMDB_BASE_URL: 'https://old.example/tmdb/3',
+    } as Env)
+    expect(config.tmdbManagedBaseUrl).toBe('https://new.example/tmdb/3')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('validates the old name under its own name', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const read = await freshReadConfig()
+    expect(() => read({ ...validEnv, ZME_CLOUD_TMDB_BASE_URL: 'http://old.example/tmdb/3' } as Env)).toThrow(
+      'ZME_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.',
+    )
   })
 })

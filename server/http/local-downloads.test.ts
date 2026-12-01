@@ -13,9 +13,9 @@ import { registerPublicLocalDownloadRoutes } from './local-downloads'
 
 const secret = 'local-download-source-test-secret'
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://zme.test',
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://id.test',
-  OIDC_CLIENT_ID: 'zme',
+  OIDC_CLIENT_ID: 'airkino',
   OIDC_ADMIN_SUBJECTS: 'admin',
   DOWNLOAD_RESOURCE_REF_SECRET: secret,
   CONNECTOR_CREDENTIALS_SECRET: secret,
@@ -44,10 +44,10 @@ function fixture(userId = 'user-1', extraDeps: Partial<Deps> = {}) {
   registerDownloadRoutes(app)
   return {
     gateway,
-    request: (path: string, init?: RequestInit) => app.fetch(new Request(`https://zme.test${path}`, init), env),
+    request: (path: string, init?: RequestInit) => app.fetch(new Request(`https://airkino.test${path}`, init), env),
     create: (resourceRef: string) =>
       app.fetch(
-        new Request('https://zme.test/downloads', {
+        new Request('https://airkino.test/downloads', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ resourceRef }),
@@ -131,7 +131,7 @@ describe('local download source HTTP contract', () => {
     const source = (await response.json()) as LocalDownload
     expect(source).toMatchObject({ kind: 'magnet', href: 'magnet:?xt=urn:btih:abc' })
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(source.links.self).toBe(`https://zme.test/api/downloads/${encodeURIComponent(source.id)}`)
+    expect(source.links.self).toBe(`https://airkino.test/api/downloads/${encodeURIComponent(source.id)}`)
     expect(response.headers.get('location')).toBe(source.links.self)
     const read = await f.request(`/downloads/${encodeURIComponent(source.id)}`)
     expect(read.status).toBe(200)
@@ -168,7 +168,7 @@ describe('local download source HTTP contract', () => {
     const created = await f.create(issued.resourceRef)
     const source = (await created.json()) as LocalDownload
     expect(source.kind).toBe('file')
-    expect(source.href).toMatch(/^https:\/\/zme.test\/api\/downloads\/.+\/content$/)
+    expect(source.href).toMatch(/^https:\/\/airkino.test\/api\/downloads\/.+\/content$/)
     expect(JSON.stringify(source)).not.toContain('private-tracker')
     expect(JSON.stringify(source)).not.toContain('passkey')
     const response = await f.request(`/downloads/${source.id}/content`)

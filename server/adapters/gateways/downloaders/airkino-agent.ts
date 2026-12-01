@@ -1,6 +1,6 @@
 import type { DownloaderGateway } from '@server/usecases/ports'
 
-export const zmeAgentDownloaderGateway: DownloaderGateway = {
+export const airkinoAgentDownloaderGateway: DownloaderGateway = {
   supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
   supportsIdempotentSubmission: true,
   async submit() {
@@ -8,17 +8,17 @@ export const zmeAgentDownloaderGateway: DownloaderGateway = {
     return { externalTaskId: null }
   },
   async probe() {
-    // Health for zme_agent is probed via DownloaderHub live WebSocket status.
+    // Health for airkino_agent is probed via DownloaderHub live WebSocket status.
   },
 }
 
-export const zmeCloudDownloaderGateway: DownloaderGateway = {
+export const airkinoCloudDownloaderGateway: DownloaderGateway = {
   supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
   supportsIdempotentSubmission: true,
   async submit() {
-    throw new Error('zme_cloud downloader is reserved for future hosted execution.')
+    throw new Error('airkino_cloud downloader is reserved for future hosted execution.')
   },
   async probe() {
-    throw new Error('zme_cloud downloader is not yet available.')
+    throw new Error('airkino_cloud downloader is not yet available.')
   },
 }

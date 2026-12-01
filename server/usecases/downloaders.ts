@@ -139,7 +139,7 @@ async function probeDownloader(
   deps: Deps,
   downloader: DownloaderRecord,
 ): Promise<{ status: 'online' | 'offline'; message: string }> {
-  if (downloader.kind === 'zme_agent') {
+  if (downloader.kind === 'airkino_agent') {
     if (!deps.downloaderHub) {
       return { status: 'offline', message: 'Downloader hub is not configured.' }
     }
@@ -168,6 +168,8 @@ async function probeDownloader(
   }
 }
 
+const AGENT_TOKEN_PREFIX = 'airkino_agt_'
+
 export async function issueDownloaderToken(
   deps: Deps,
   downloaderId: string,
@@ -175,11 +177,11 @@ export async function issueDownloaderToken(
 ): Promise<DownloaderTokenCreated> {
   const current = await deps.downloadersRepo.get(downloaderId)
   if (!current) throw new ResourceNotFoundError('Downloader not found.')
-  if (current.kind !== 'zme_agent') {
-    throw new ResourceConflictError('Tokens can only be issued for zme_agent downloaders.')
+  if (current.kind !== 'airkino_agent') {
+    throw new ResourceConflictError('Tokens can only be issued for airkino_agent downloaders.')
   }
-  const token = `zme_agt_${randomBase64Url(32)}`
-  const tokenPrefix = token.slice(0, 14)
+  const token = `${AGENT_TOKEN_PREFIX}${randomBase64Url(32)}`
+  const tokenPrefix = token.slice(0, AGENT_TOKEN_PREFIX.length + 6)
   const tokenHash = await hashSecret(token)
   const now = new Date().toISOString()
   const updated = await deps.downloadersRepo.update(
@@ -220,7 +222,7 @@ export async function authenticateDownloaderSession(
   const token = bearerToken.trim()
   if (!token) return null
   const record = await deps.downloadersRepo.get(downloaderId)
-  if (record?.kind !== 'zme_agent' || !record.enabled) return null
+  if (record?.kind !== 'airkino_agent' || !record.enabled) return null
   const storedHash = record.config.credentials.tokenHash
   if (!storedHash) return null
   const providedHash = await hashSecret(token)

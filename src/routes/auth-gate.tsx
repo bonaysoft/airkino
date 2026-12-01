@@ -18,7 +18,7 @@ export function AuthGate() {
           <div>
             <h1 className="font-semibold text-lg">Session unavailable</h1>
             <p className="text-muted-foreground text-sm">
-              ZME could not verify your application session. Your sign-in state was not changed.
+              Airkino could not verify your application session. Your sign-in state was not changed.
             </p>
           </div>
           <Button type="button" onClick={() => session.refetch()}>

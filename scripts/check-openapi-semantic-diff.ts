@@ -5,13 +5,13 @@ import { openapiDocument } from '../server/http/openapi'
 
 const baselinePath = join(process.cwd(), 'docs/quality/openapi-operation-baseline.json')
 const config: AppConfig = {
-  appOrigin: 'https://zme.example.test',
-  resourceUrl: 'https://zme.example.test/api',
+  appOrigin: 'https://airkino.example.test',
+  resourceUrl: 'https://airkino.example.test/api',
   oidc: {
     issuer: 'https://identity.example.test',
-    clientId: 'zme-contract',
+    clientId: 'airkino-contract',
     tokenEndpointAuthMethod: 'none',
-    redirectUri: 'https://zme.example.test/auth/callback',
+    redirectUri: 'https://airkino.example.test/auth/callback',
     allowedAlgorithms: ['ES256'],
     adminSubjects: new Set(),
     legacyBindings: new Map(),

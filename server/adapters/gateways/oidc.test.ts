@@ -21,7 +21,7 @@ describe('OIDC protocol client', () => {
     const authorization = await client.createAuthorizationRequest('expected-state', 'expected-nonce', 'verifier-value')
     expect(authorization.origin + authorization.pathname).toBe(`${provider.issuer}/authorize`)
     expect(Object.fromEntries(authorization.searchParams)).toMatchObject({
-      client_id: 'zme-client',
+      client_id: 'airkino-client',
       redirect_uri: 'https://app.test/auth/callback',
       response_type: 'code',
       scope: 'openid profile email',
@@ -149,7 +149,7 @@ describe('OIDC protocol client', () => {
     const tokenRequest = provider.lastTokenRequest()
     expect(Boolean(tokenRequest?.authorization?.startsWith('Basic '))).toBe(usesHeader)
     expect(tokenRequest?.body.get('client_secret')).toBe(usesHeader ? null : 'secret')
-    expect(tokenRequest?.body.get('client_id')).toBe(usesHeader ? null : 'zme-client')
+    expect(tokenRequest?.body.get('client_id')).toBe(usesHeader ? null : 'airkino-client')
   })
 
   it('sends no client secret for a public client', async () => {
@@ -164,7 +164,7 @@ describe('OIDC protocol client', () => {
     const tokenRequest = provider.lastTokenRequest()
     expect(tokenRequest?.authorization).toBeNull()
     expect(tokenRequest?.body.get('client_secret')).toBeNull()
-    expect(tokenRequest?.body.get('client_id')).toBe('zme-client')
+    expect(tokenRequest?.body.get('client_id')).toBe('airkino-client')
   })
 
   it('supports an HTTP localtest.me issuer consistently with configuration validation', async () => {
@@ -260,7 +260,7 @@ async function fakeProvider(
             : {
                 id_token: await issueIdToken(key, {
                   issuer: options.claims?.issuer ?? issuer,
-                  audience: options.claims?.audience ?? 'zme-client',
+                  audience: options.claims?.audience ?? 'airkino-client',
                   nonce: options.claims?.nonce ?? 'nonce',
                   expiresAt: options.claims?.expiresAt,
                 }),
@@ -276,7 +276,7 @@ async function fakeProvider(
     issuer,
     config: {
       issuer,
-      clientId: 'zme-client',
+      clientId: 'airkino-client',
       tokenEndpointAuthMethod: 'none',
       redirectUri: 'https://app.test/auth/callback',
       allowedAlgorithms: ['ES256'],

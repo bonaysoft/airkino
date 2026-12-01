@@ -73,7 +73,7 @@ export class DownloaderHub {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket upgrade', { status: 426 })
       }
-      const downloaderId = request.headers.get('X-Zme-Downloader-Id')?.trim()
+      const downloaderId = request.headers.get('X-Airkino-Downloader-Id')?.trim()
       if (!downloaderId) {
         return new Response('Missing downloader session identity', { status: 400 })
       }

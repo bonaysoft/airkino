@@ -24,7 +24,7 @@ export function PageHeader({ title, meta, toolbar }: { title: string; meta?: Rea
         </div>
         <GlobalSearchTrigger className="mb-3 h-11 w-full min-w-0 md:hidden" />
         {toolbar ? (
-          <div className="zme-x-scroll -mx-4 flex min-h-[50px] items-center gap-2 overflow-x-auto px-4 pb-3.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="airkino-x-scroll -mx-4 flex min-h-[50px] items-center gap-2 overflow-x-auto px-4 pb-3.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             {toolbar}
           </div>
         ) : null}

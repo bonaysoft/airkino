@@ -481,7 +481,7 @@ describe('Netease music resource resolver', () => {
       url: 'https://m701.music.126.net/audio.mp3',
       headers: {
         Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0 ZME/0.0.1',
+        'User-Agent': 'Mozilla/5.0 Airkino/0.0.1',
       },
       quality: 'exhigh',
       extension: 'mp3',

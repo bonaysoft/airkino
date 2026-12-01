@@ -10,7 +10,7 @@ import { problem } from './protocol'
 
 export function registerPublicContractRoutes(routes: Hono<AppEnv>) {
   routes.get('/openapi.json', (c) => c.json(openapiDocument(readOpenApiConfig(c.env))))
-  routes.get('/docs', Scalar({ url: '/api/openapi.json', pageTitle: 'ZME API' }))
+  routes.get('/docs', Scalar({ url: '/api/openapi.json', pageTitle: 'Airkino API' }))
 }
 
 export function registerResourceApiRoutes(routes: Hono<AppEnv>) {

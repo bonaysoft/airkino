@@ -39,7 +39,7 @@ describe('Standard OIDC DPoP resource token validation', () => {
 
   it.each([
     ['method', { proofMethod: 'POST' }],
-    ['URL', { proofUrl: 'https://zme.test/api/download-tasks' }],
+    ['URL', { proofUrl: 'https://airkino.test/api/download-tasks' }],
     ['access-token hash', { wrongAth: true }],
   ] as const)('rejects a proof with an invalid %s', async (_name, override) => {
     const fixture = await dpopFixture(override)
@@ -142,7 +142,7 @@ async function dpopFixture(
   } = {},
 ) {
   const issuer = `https://dpop-${crypto.randomUUID()}.test`
-  const resourceUrl = 'https://zme.test/api'
+  const resourceUrl = 'https://airkino.test/api'
   const requestUrl = `${resourceUrl}/media?q=dune`
   const issuerKey = await signingKey()
   const proofKey = await signingKey()
@@ -186,9 +186,9 @@ async function dpopFixture(
   })
   const oidc = {
     issuer,
-    clientId: 'zme-client',
+    clientId: 'airkino-client',
     tokenEndpointAuthMethod: 'none' as const,
-    redirectUri: 'https://zme.test/auth/callback',
+    redirectUri: 'https://airkino.test/auth/callback',
     allowedAlgorithms: ['ES256'],
     adminSubjects: new Set<string>(),
     legacyBindings: new Map<string, string>(),
@@ -200,7 +200,7 @@ async function dpopFixture(
     proofThumbprint,
     request,
     fetch,
-    config: { appOrigin: 'https://zme.test', resourceUrl, oidc } satisfies AppConfig,
+    config: { appOrigin: 'https://airkino.test', resourceUrl, oidc } satisfies AppConfig,
   }
 }
 

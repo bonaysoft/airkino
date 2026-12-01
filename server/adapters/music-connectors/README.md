@@ -2,7 +2,7 @@
 
 Each provider owns one directory containing its authentication, API client, mapping, availability, and resource-resolution code. Generic authentication, sync, and download use cases only depend on `MusicConnectorModule` from `server/usecases/ports.ts`.
 
-Authentication is a provider-neutral state machine. A provider implements `auth.start` and `auth.continue`, returns an opaque state plus a public challenge, and never adds HTTP routes or shared provider-specific input types. ZME encrypts opaque state between transitions and saves connected credentials without interpreting either value.
+Authentication is a provider-neutral state machine. A provider implements `auth.start` and `auth.continue`, returns an opaque state plus a public challenge, and never adds HTTP routes or shared provider-specific input types. Airkino encrypts opaque state between transitions and saves connected credentials without interpreting either value.
 
 To add a provider:
 

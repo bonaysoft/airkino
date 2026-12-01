@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location(
-    "handoff", Path(__file__).resolve().parents[1] / "skills/use-zme/scripts/open_local_download.py"
+    "handoff", Path(__file__).resolve().parents[1] / "skills/use-airkino/scripts/open_local_download.py"
 )
 handoff = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(handoff)
@@ -76,10 +76,10 @@ class LocalHandoffTest(unittest.TestCase):
             opener.assert_not_called()
             self.assertEqual(next(Path(directory).glob("*/*.torrent")).read_bytes(), TORRENT)
 
-    def test_identifies_the_zme_file_client_on_the_wire(self):
+    def test_identifies_the_airkino_file_client_on_the_wire(self):
         with tempfile.TemporaryDirectory() as directory:
             handoff.handoff(self.source(), self.origin, Path(directory), save_only=True)
-            self.assertEqual(self.server.last_user_agent, "ZME-Local-Download/1.0")
+            self.assertEqual(self.server.last_user_agent, "Airkino-Local-Download/1.0")
 
     def test_rejects_untrusted_file_origins_and_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:

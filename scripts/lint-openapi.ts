@@ -6,20 +6,20 @@ import type { AppConfig } from '../server/config'
 import { openapiDocument } from '../server/http/openapi'
 
 const config: AppConfig = {
-  appOrigin: 'https://zme.example.test',
-  resourceUrl: 'https://zme.example.test/api',
+  appOrigin: 'https://airkino.example.test',
+  resourceUrl: 'https://airkino.example.test/api',
   oidc: {
     issuer: 'https://identity.example.test',
-    clientId: 'zme-openapi-lint',
+    clientId: 'airkino-openapi-lint',
     tokenEndpointAuthMethod: 'none',
-    redirectUri: 'https://zme.example.test/auth/callback',
+    redirectUri: 'https://airkino.example.test/auth/callback',
     allowedAlgorithms: ['ES256'],
     adminSubjects: new Set(),
     legacyBindings: new Map(),
   },
 }
 
-const directory = mkdtempSync(join(tmpdir(), 'zme-openapi-'))
+const directory = mkdtempSync(join(tmpdir(), 'airkino-openapi-'))
 const documentPath = join(directory, 'openapi.json')
 try {
   writeFileSync(documentPath, JSON.stringify(openapiDocument(config)))

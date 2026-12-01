@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Full-chain self-hosted container E2E verification:
- *   Local Knaben test source -> ZME (Vite + Workers + D1 + DownloaderHub DO)
+ *   Local Knaben test source -> Airkino (Vite + Workers + D1 + DownloaderHub DO)
  *   -> Real `downloader/` Docker container (aria2c + organizer + multipart uploader)
- *   -> ZME `/api/downloads/{downloadId}/uploads` -> direct PUT to MinIO (S3)
- *   -> `PUT .../completion` -> ZME reports `completed` + SHA-256 object integrity verified.
+ *   -> Airkino `/api/downloads/{downloadId}/uploads` -> direct PUT to MinIO (S3)
+ *   -> `PUT .../completion` -> Airkino reports `completed` + SHA-256 object integrity verified.
  *
  * Requirements: Docker daemon running, Node.js >= 24, pnpm.
  * Usage: node scripts/e2e-self-hosted-stack.mjs
@@ -19,10 +19,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const MINIO_IMAGE = process.env.E2E_MINIO_IMAGE ?? 'cgr.dev/chainguard/minio:latest'
-const DOWNLOADER_IMAGE = process.env.E2E_DOWNLOADER_IMAGE ?? 'zme-downloader:e2e-local'
-const MINIO_ACCESS_KEY = 'zme-e2e-minio'
-const MINIO_SECRET_KEY = 'zme-e2e-minio-secret-key'
-const MINIO_BUCKET = 'zme-media'
+const DOWNLOADER_IMAGE = process.env.E2E_DOWNLOADER_IMAGE ?? 'airkino-agent:e2e-local'
+const MINIO_ACCESS_KEY = 'airkino-e2e-minio'
+const MINIO_SECRET_KEY = 'airkino-e2e-minio-secret-key'
+const MINIO_BUCKET = 'airkino-media'
 const MINIO_REGION = 'us-east-1'
 const STORAGE_PREFIX = 'e2e-library'
 const PART_SIZE_BYTES = 5 * 1024 * 1024 // 5 MiB (S3/MinIO minimum non-final part size)
@@ -30,9 +30,9 @@ const PAYLOAD_BYTES = 6 * 1024 * 1024 + 131_072 // ~6.125 MiB -> exercises 2-par
 const RAW_FILE_NAME = 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv'
 
 const runId = `${process.pid}-${Date.now()}`
-const minioContainer = `zme-e2e-minio-${runId}`
-const downloaderContainer = `zme-e2e-downloader-${runId}`
-const persistPath = mkdtempSync(join(tmpdir(), 'zme-self-hosted-e2e-'))
+const minioContainer = `airkino-e2e-minio-${runId}`
+const downloaderContainer = `airkino-e2e-downloader-${runId}`
+const persistPath = mkdtempSync(join(tmpdir(), 'airkino-self-hosted-e2e-'))
 
 const children = []
 let sourceServer = null
@@ -46,7 +46,7 @@ async function main() {
   const minioPort = await availablePort()
   const sourcePort = await availablePort()
 
-  const appOrigin = `http://zme.localtest.me:${appPort}`
+  const appOrigin = `http://airkino.localtest.me:${appPort}`
   const oidcIssuer = `http://localhost:${oidcPort}`
   const minioEndpoint = `http://minio.localtest.me:${minioPort}`
   const sourceBaseUrl = `http://source.localtest.me:${sourcePort}`
@@ -157,7 +157,7 @@ async function main() {
   })
   log(`Local Knaben + media test source listening on ${sourceBaseUrl}`)
 
-  // 4. Start fake OIDC provider & isolated ZME Worker (wrangler dev + local D1 + DownloaderHub DO).
+  // 4. Start fake OIDC provider & isolated Airkino Worker (wrangler dev + local D1 + DownloaderHub DO).
   const oidcLogs = []
   const oidcChild = spawnBackground(
     'node',
@@ -175,7 +175,7 @@ async function main() {
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
     OIDC_ISSUER: oidcIssuer,
-    OIDC_CLIENT_ID: 'zme-e2e-client',
+    OIDC_CLIENT_ID: 'airkino-e2e-client',
     OIDC_CLIENT_SECRET: '',
     OIDC_ADMIN_SUBJECTS: 'e2e-admin',
     OIDC_LEGACY_BINDINGS_JSON: '[]',
@@ -184,15 +184,15 @@ async function main() {
     DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
   }
   log('Applying local D1 migrations to isolated persist dir...')
-  runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'zme', '--local', '--persist-to', persistPath], {
+  runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'airkino', '--local', '--persist-to', persistPath], {
     ...process.env,
     CI: 'true',
   })
 
-  log(`Starting ZME Worker on ${appOrigin}...`)
-  const zmeLogs = []
+  log(`Starting Airkino Worker on ${appOrigin}...`)
+  const airkinoLogs = []
   const varArgs = Object.entries(e2eVars).flatMap(([k, v]) => ['--var', `${k}:${v}`])
-  const zmeChild = spawnBackground(
+  const airkinoChild = spawnBackground(
     'pnpm',
     [
       'exec',
@@ -214,17 +214,17 @@ async function main() {
       ...process.env,
       CI: 'true',
     },
-    zmeLogs,
+    airkinoLogs,
   )
-  children.push(zmeChild)
+  children.push(airkinoChild)
   try {
-    await waitForHttp(`${appOrigin}/api/health`, 60_000, 'ZME server')
+    await waitForHttp(`${appOrigin}/api/health`, 60_000, 'Airkino server')
   } catch (err) {
-    if (zmeLogs.length) console.error(`\n--- ZME logs ---\n${zmeLogs.join('')}`)
+    if (airkinoLogs.length) console.error(`\n--- Airkino logs ---\n${airkinoLogs.join('')}`)
     if (oidcLogs.length) console.error(`\n--- OIDC logs ---\n${oidcLogs.join('')}`)
     throw err
   }
-  log('ZME server is healthy.')
+  log('Airkino server is healthy.')
 
   // 5. Authenticate as e2e-admin via full Authorization Code + PKCE S256 OIDC flow.
   const cookieHeader = await loginViaOidc(appOrigin)
@@ -268,10 +268,10 @@ async function main() {
   assert(storageHealth.status === 200 && storageHealth.body.status === 'online', `MinIO storage health check failed: ${JSON.stringify(storageHealth.body)}`)
   log(`Created and verified S3 storage (${storageId}, online).`)
 
-  // 8. Create zme_agent downloader and issue one-time agent token.
+  // 8. Create airkino_agent downloader and issue one-time agent token.
   const createDownloaderRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/downloaders', {
-    description: 'Docker E2E ZME Agent',
-    kind: 'zme_agent',
+    description: 'Docker E2E Airkino Agent',
+    kind: 'airkino_agent',
     credentials: {},
     options: {},
     enabled: true,
@@ -283,9 +283,9 @@ async function main() {
   assert(tokenRes.status === 201, `POST /api/downloaders/${downloaderId}/tokens failed: ${tokenRes.status}`)
   const { token: agentToken, sessionUrl } = tokenRes.body
   assert(agentToken && sessionUrl, `Expected agent token and sessionUrl, got ${JSON.stringify(tokenRes.body)}`)
-  log(`Created zme_agent downloader (${downloaderId}) and issued token.`)
+  log(`Created airkino_agent downloader (${downloaderId}) and issued token.`)
 
-  // 9. Start real downloader/ Docker container connecting outbound to ZME DownloaderHub DO.
+  // 9. Start real downloader/ Docker container connecting outbound to Airkino DownloaderHub DO.
   log(`Starting real downloader/ container (${downloaderContainer})...`)
   runSync('docker', [
     'run',
@@ -293,7 +293,7 @@ async function main() {
     '--rm',
     '--name',
     downloaderContainer,
-    '--add-host=zme.localtest.me:host-gateway',
+    '--add-host=airkino.localtest.me:host-gateway',
     '--add-host=minio.localtest.me:host-gateway',
     '--add-host=source.localtest.me:host-gateway',
     '-e',
@@ -314,7 +314,7 @@ async function main() {
     },
     30_000,
     500,
-    'zme_agent WebSocket session to report online',
+    'airkino_agent WebSocket session to report online',
   )
   log('Real downloader/ container connected over WS and DownloaderHub reports online.')
 
@@ -330,7 +330,7 @@ async function main() {
   const resourceRef = detailRes.body.resourceRef
   log(`Searched Knaben test source and resolved candidate "${candidate.title}".`)
 
-  // 11. Submit download targeting zme_agent + MinIO S3 storage.
+  // 11. Submit download targeting airkino_agent + MinIO S3 storage.
   const createDownloadRes = await apiJson(
     appOrigin,
     cookieHeader,

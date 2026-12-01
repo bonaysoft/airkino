@@ -17,7 +17,7 @@ test.describe
         .poll(async () => (await context.cookies()).some((cookie) => cookie.name === 'fake_oidc_session'))
         .toBe(true)
 
-      const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Host-zme_session')
+      const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Host-airkino_session')
       expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
       await page.reload()
       await expect(page).toHaveURL((url) => url.pathname === '/library/media')

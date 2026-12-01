@@ -40,7 +40,7 @@ function createDeps() {
           userId: 'user-1',
           connectorId: null,
           kind: 'favorites',
-          provider: 'zme',
+          provider: 'airkino',
           externalId: 'favorite-songs',
           title: 'Favorite Songs',
           description: null,
@@ -95,7 +95,7 @@ describe('Favorite Songs', () => {
     const first = await setFavoriteSong(fixture.deps, 'user-1', track, true)
     const second = await setFavoriteSong(fixture.deps, 'user-1', track, true)
 
-    expect(first).toMatchObject({ kind: 'favorites', provider: 'zme', trackCount: 1 })
+    expect(first).toMatchObject({ kind: 'favorites', provider: 'airkino', trackCount: 1 })
     expect(second?.tracks).toHaveLength(1)
     expect(fixture.getTracks()).toHaveLength(1)
   })

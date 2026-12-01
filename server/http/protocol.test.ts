@@ -12,7 +12,7 @@ import {
 } from './protocol'
 
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://zme.test',
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
 } as unknown as Env
 
 function protocolApp() {

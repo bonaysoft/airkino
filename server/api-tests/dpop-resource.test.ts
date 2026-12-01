@@ -15,7 +15,7 @@ it('atomically accepts one concurrent use of a DPoP proof', async () => {
   const accepted = await Promise.all(
     Array.from({ length: 8 }, () =>
       repo.recordDpopProof(
-        'https://issuer.zme.test',
+        'https://issuer.airkino.test',
         'concurrent-proof',
         'concurrent-thumbprint',
         new Date(Date.now() + 300_000).toISOString(),
@@ -82,7 +82,7 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
   const fixture = await dpopFixture()
   vi.stubGlobal('fetch', fixture.fetch)
   const bearer = await app.fetch(
-    new Request('https://zme.test/api/catalog/items?q=test', {
+    new Request('https://airkino.test/api/catalog/items?q=test', {
       headers: { authorization: 'Bearer bearer-is-never-accepted' },
     }),
     fixture.env,
@@ -93,7 +93,7 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
   )
 
   const missingProof = await app.fetch(
-    new Request('https://zme.test/api/catalog/items?q=test', {
+    new Request('https://airkino.test/api/catalog/items?q=test', {
       headers: { authorization: 'DPoP proof-required' },
     }),
     fixture.env,
@@ -161,7 +161,7 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
   const deniedByOwnership = await app.fetch(asAppRequest(crossOwner.clone()), fixture.env)
   expect(deniedByOwnership.status).toBe(404)
   expect(deniedByOwnership.headers.get('link')).toBe(
-    '<https://zme.test/api/openapi.json>; rel="service-desc"; type="application/openapi+json"',
+    '<https://airkino.test/api/openapi.json>; rel="service-desc"; type="application/openapi+json"',
   )
   const auditEntries = auditLog.mock.calls.map(([entry]) => JSON.parse(String(entry)))
   expect(auditEntries).toEqual(
@@ -273,7 +273,7 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
         spec: {
           source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:0123456789abcdef' },
           destination: { name: 'Fight Club 1999', folder: '/media/Movies' },
-          labels: { category: 'zme:movie', tags: [] },
+          labels: { category: 'airkino:movie', tags: [] },
         },
         status: {
           state: 'completed',
@@ -559,7 +559,7 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
       source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:0123456789abcdef' },
       targetFolder: '/media/Movies',
       name: 'Fight.Club.1999.1080p.BluRay.x265.DTS',
-      category: 'zme:movie',
+      category: 'airkino:movie',
       tags: ['tmdbId=550'],
     }),
   ])
@@ -653,7 +653,7 @@ async function dpopFixture() {
       idempotencyKey?: string,
       useWrongBinding = false,
     ) {
-      const url = `https://zme.test${path}`
+      const url = `https://airkino.test${path}`
       const { privateKey: proofPrivateKey, publicKey: proofPublicKey } = await generateKeyPair('ES256', {
         extractable: true,
       })
@@ -671,7 +671,7 @@ async function dpopFixture() {
       })
         .setProtectedHeader({ alg: 'ES256', kid: 'dpop-signing-key', typ: 'at+jwt' })
         .setIssuer(issuer)
-        .setAudience('https://zme.test/api')
+        .setAudience('https://airkino.test/api')
         .setSubject(subject)
         .setJti(crypto.randomUUID())
         .setIssuedAt(now)

@@ -213,14 +213,14 @@ async function authenticateUploadToken(c: Context<AppEnv>) {
   const header = c.req.header('Authorization') ?? ''
   const match = header.match(/^Bearer\s+(.+)$/iu)
   if (!match?.[1]) {
-    c.header('WWW-Authenticate', 'Bearer realm="zme-upload"')
+    c.header('WWW-Authenticate', 'Bearer realm="airkino-upload"')
     return problem(c, 401, 'authentication-required', 'Upload bearer token is required')
   }
   try {
     return await verifyDownloadUploadToken(uploadTokenSecret(c), match[1])
   } catch (error) {
     if (error instanceof InvalidDownloadUploadTokenError) {
-      c.header('WWW-Authenticate', 'Bearer realm="zme-upload", error="invalid_token"')
+      c.header('WWW-Authenticate', 'Bearer realm="airkino-upload", error="invalid_token"')
       return problem(c, 401, 'invalid-token', error.message)
     }
     throw error

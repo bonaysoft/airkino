@@ -28,14 +28,14 @@ describe('Netease music cover loader', () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(1, new URL('https://p3.music.126.net/album.jpg?param=600y600'), {
       headers: {
         Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0 ZME/0.0.1',
+        'User-Agent': 'Mozilla/5.0 Airkino/0.0.1',
       },
       redirect: 'manual',
     })
     expect(fetchSpy).toHaveBeenNthCalledWith(2, new URL('https://p3.music.126.net/album.jpg?param=500y500'), {
       headers: {
         Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0 ZME/0.0.1',
+        'User-Agent': 'Mozilla/5.0 Airkino/0.0.1',
       },
       redirect: 'manual',
     })

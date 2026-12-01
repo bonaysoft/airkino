@@ -462,7 +462,7 @@ const resources = {
       indexerNotConfiguredDescription: '请先添加你自己的 Prowlarr 索引器，然后重新搜索。',
       indexerConnectionFailedTitle: '无法连接索引器',
       indexerConnectionFailedDescription:
-        'ZME 无法访问已配置的索引器服务。请检查 Prowlarr 地址、API Key、网络或 Cloudflare Tunnel。',
+        'Airkino 无法访问已配置的索引器服务。请检查 Prowlarr 地址、API Key、网络或 Cloudflare Tunnel。',
       mediaLoadFailed: '媒体加载失败。',
       discoveryLoadFailed: '发现页加载失败。',
       searchFailed: '搜索失败。',
@@ -531,7 +531,7 @@ const resources = {
       doubanConnectorDialogDescription: '输入豆瓣 ID 或公开个人主页地址。',
       neteaseMusic: '网易云音乐',
       neteaseConnectorDescription: '登录网易云音乐并选择要同步的歌单。',
-      neteaseLoginDescription: '选择一种登录方式。ZME 只加密保存登录会话，不保存手机号或验证码。',
+      neteaseLoginDescription: '选择一种登录方式。Airkino 只加密保存登录会话，不保存手机号或验证码。',
       neteaseQrDescription: '二维码只能使用网易云音乐 App 扫描，微信扫码无法完成授权。',
       neteaseSmsDescription: '输入网易云音乐账号绑定的手机号，国家或地区代码不包含“+”。',
       neteaseVerificationTitle: '需要确认本人账号',
@@ -638,7 +638,7 @@ const resources = {
       editMediaSourceDescription: '修改媒体源凭据、默认语言或删除这个来源。',
       mediaSourceKind: '类型',
       mediaSourceMode: '数据源模式',
-      tmdbModeManaged: '官方托管 (zme-cloud)',
+      tmdbModeManaged: '官方托管 (airkino-cloud)',
       tmdbModeCustom: '自备 TMDB API Key',
       tmdbManagedUnavailable: '官方托管源暂未上线，请切换为自备 TMDB API Key 模式。',
       tmdbManagedReady: '官方托管源已就绪，无需配置个人 API Key。',
@@ -664,7 +664,7 @@ const resources = {
       mediaSourceHealthChecked: '连接状态已更新',
       mediaSourceHealthCheckFailed: '连接检测失败。',
       addIndexerDescription: '连接你自己托管的 Prowlarr，用于搜索外部来源。',
-      addDownloaderDescription: '配置 ZME 可以提交下载任务的下载器。',
+      addDownloaderDescription: '配置 Airkino 可以提交下载任务的下载器。',
       editIndexer: '编辑索引器',
       editIndexerDescription: '修改 Prowlarr 连接信息或删除这个索引器。',
       editDownloader: '编辑下载器',
@@ -765,7 +765,7 @@ const resources = {
       storageForcePathStyle: 'Path-style 地址',
       defaultStorage: '默认',
       noStorages: '暂无存储',
-      noStoragesDescription: '添加 S3、ZPan、Google Drive 或 OneDrive 存储以供 ZME Agent 直传文件。',
+      noStoragesDescription: '添加 S3、ZPan、Google Drive 或 OneDrive 存储以供 Airkino Agent 直传文件。',
       storageCreated: '存储已创建',
       storageCreateFailed: '创建存储失败',
       storageUpdated: '存储已更新',
@@ -779,7 +779,7 @@ const resources = {
       saveChanges: '保存更改',
       endpoint: '端点地址',
       agentToken: 'Agent 连接令牌',
-      agentTokenDescription: '签发一次性令牌，用于 ZME Agent 建立 WebSocket 会话。',
+      agentTokenDescription: '签发一次性令牌，用于 Airkino Agent 建立 WebSocket 会话。',
       issueAgentToken: '签发令牌',
       agentTokenIssued: '令牌已签发',
       agentTokenIssueFailed: '签发令牌失败',
@@ -787,8 +787,8 @@ const resources = {
       agentDockerRunTitle: '一键 Docker 启动命令',
       agentDockerRunDescription: '纯出站连接，无需暴露任何入站端口，适用于家庭 NAS 或云主机。',
       copyDockerCommand: '复制命令',
-      zmeAgentEndpointHint:
-        'ZME Agent 通过 WebSocket 主动连接到 ZME，无需填写外部地址。创建后可在编辑面板签发连接令牌。',
+      airkinoAgentEndpointHint:
+        'Airkino Agent 通过 WebSocket 主动连接到 Airkino，无需填写外部地址。创建后可在编辑面板签发连接令牌。',
       copied: '已复制',
       downloaderHealthCheckFailed: '连接检测失败。',
     },
@@ -1260,7 +1260,7 @@ const resources = {
       indexerNotConfiguredDescription: 'Add your own Prowlarr indexer, then run the search again.',
       indexerConnectionFailedTitle: 'Unable to reach indexer',
       indexerConnectionFailedDescription:
-        'ZME could not reach the configured indexer service. Check the Prowlarr URL, API key, network, or Cloudflare Tunnel.',
+        'Airkino could not reach the configured indexer service. Check the Prowlarr URL, API key, network, or Cloudflare Tunnel.',
       mediaLoadFailed: 'Failed to load media.',
       discoveryLoadFailed: 'Failed to load discovery.',
       searchFailed: 'Search failed.',
@@ -1330,7 +1330,7 @@ const resources = {
       neteaseMusic: 'Netease Cloud Music',
       neteaseConnectorDescription: 'Sign in to Netease Cloud Music and select playlists to sync.',
       neteaseLoginDescription:
-        'Choose a sign-in method. ZME stores only the encrypted session, not your phone number or verification code.',
+        'Choose a sign-in method. Airkino stores only the encrypted session, not your phone number or verification code.',
       neteaseQrDescription:
         'Scan with the Netease Cloud Music app. WeChat cannot complete authorization for this QR code.',
       neteaseSmsDescription:
@@ -1444,7 +1444,7 @@ const resources = {
       editMediaSourceDescription: 'Update media source credentials, default language, or delete this source.',
       mediaSourceKind: 'Type',
       mediaSourceMode: 'Source mode',
-      tmdbModeManaged: 'Managed (zme-cloud)',
+      tmdbModeManaged: 'Managed (airkino-cloud)',
       tmdbModeCustom: 'Custom TMDB API Key',
       tmdbManagedUnavailable: 'The official managed source is not available yet. Switch to Custom TMDB API Key mode.',
       tmdbManagedReady: 'The official managed source is active and requires no personal API key.',
@@ -1470,7 +1470,7 @@ const resources = {
       mediaSourceHealthChecked: 'Connection status updated',
       mediaSourceHealthCheckFailed: 'Failed to check media source.',
       addIndexerDescription: 'Connect your self-hosted Prowlarr for searching external sources.',
-      addDownloaderDescription: 'Configure a downloader that ZME can submit release downloads to.',
+      addDownloaderDescription: 'Configure a downloader that Airkino can submit release downloads to.',
       editIndexer: 'Edit indexer',
       editIndexerDescription: 'Update Prowlarr connection settings or delete this indexer.',
       editDownloader: 'Edit downloader',
@@ -1571,7 +1571,7 @@ const resources = {
       storageForcePathStyle: 'Force path-style',
       defaultStorage: 'Default',
       noStorages: 'No storages yet',
-      noStoragesDescription: 'Add an S3, ZPan, Google Drive, or OneDrive target for ZME Agent direct uploads.',
+      noStoragesDescription: 'Add an S3, ZPan, Google Drive, or OneDrive target for Airkino Agent direct uploads.',
       storageCreated: 'Storage created',
       storageCreateFailed: 'Failed to create storage',
       storageUpdated: 'Storage updated',
@@ -1585,7 +1585,7 @@ const resources = {
       saveChanges: 'Save changes',
       endpoint: 'Endpoint',
       agentToken: 'Agent token',
-      agentTokenDescription: 'Issue a one-time token for ZME Agent to open a WebSocket session.',
+      agentTokenDescription: 'Issue a one-time token for Airkino Agent to open a WebSocket session.',
       issueAgentToken: 'Issue token',
       agentTokenIssued: 'Agent token issued',
       agentTokenIssueFailed: 'Failed to issue agent token',
@@ -1593,8 +1593,8 @@ const resources = {
       agentDockerRunTitle: 'Docker quick start',
       agentDockerRunDescription: 'Pure outbound WebSocket worker with no inbound ports required.',
       copyDockerCommand: 'Copy command',
-      zmeAgentEndpointHint:
-        'ZME Agent connects outbound over WebSocket. No external endpoint is required; issue a token after saving.',
+      airkinoAgentEndpointHint:
+        'Airkino Agent connects outbound over WebSocket. No external endpoint is required; issue a token after saving.',
       copied: 'Copied',
       downloaderHealthCheckFailed: 'Failed to check connection.',
     },
@@ -1617,7 +1617,7 @@ export function getTmdbLanguage(language: string): SupportedLanguage {
 
 function getInitialLanguage(): SupportedLanguage {
   if (typeof window !== 'undefined') {
-    const storedLanguage = window.localStorage.getItem('zme.language')
+    const storedLanguage = window.localStorage.getItem('airkino.language')
     if (storedLanguage === 'zh-CN' || storedLanguage === 'en-US') {
       return storedLanguage
     }

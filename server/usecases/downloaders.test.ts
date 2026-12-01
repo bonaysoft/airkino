@@ -55,7 +55,7 @@ const torrentUrlInput: CreateDownloadInput = {
 
 const httpInput: CreateDownloadInput = {
   downloaderId: 'dl-1',
-  uri: 'https://zme.test/api/music/tracks/track-1/content?key=temporary',
+  uri: 'https://airkino.test/api/music/tracks/track-1/content?key=temporary',
   sourceType: 'http',
 }
 
@@ -291,11 +291,18 @@ describe('checkDownloaderHealth', () => {
   })
 })
 
-describe('zme_agent tokens, session authentication, and hub health', () => {
+describe('airkino_agent tokens, session authentication, and hub health', () => {
+  it('issues tokens only for airkino_agent downloaders', async () => {
+    const deps = { downloadersRepo: { get: async () => downloader } } as never as Deps
+    await expect(issueDownloaderToken(deps, downloader.id, 'https://airkino.test')).rejects.toThrow(
+      'Tokens can only be issued for airkino_agent downloaders.',
+    )
+  })
+
   it('issues a one-time agent token, authenticates sessions, and probes hub health', async () => {
     let record: DownloaderRecord = {
       ...downloader,
-      kind: 'zme_agent',
+      kind: 'airkino_agent',
       config: { endpoint: '', credentials: {}, options: {} },
     }
     const getStatus = vi
@@ -349,9 +356,10 @@ describe('zme_agent tokens, session authentication, and hub health', () => {
       downloaderHub: { getStatus },
     } as never as Deps
 
-    const issued = await issueDownloaderToken(deps, record.id, 'https://zme.test')
-    expect(issued.token).toMatch(/^zme_agt_/u)
-    expect(issued.sessionUrl).toBe(`wss://zme.test/api/downloaders/${record.id}/session`)
+    const issued = await issueDownloaderToken(deps, record.id, 'https://airkino.test')
+    expect(issued.token).toMatch(/^airkino_agt_/u)
+    expect(issued.tokenPrefix).toBe(issued.token.slice(0, 'airkino_agt_'.length + 6))
+    expect(issued.sessionUrl).toBe(`wss://airkino.test/api/downloaders/${record.id}/session`)
 
     await expect(authenticateDownloaderSession(deps, record.id, issued.token)).resolves.toEqual({
       downloaderId: record.id,

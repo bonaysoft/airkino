@@ -25,7 +25,7 @@ function api(path: string, session: Session, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -35,7 +35,7 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 0, 'https://issuer.zme.test', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
     ).bind(userId, name, role, `subject-${userId}`, now, Date.now(), Date.now()),
     env.DB.prepare(
       `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
@@ -49,7 +49,7 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
       now,
     ),
   ])
-  return { userId, cookie: `__Host-zme_session=${token}` }
+  return { userId, cookie: `__Host-airkino_session=${token}` }
 }
 
 function json(body: unknown) {
@@ -88,7 +88,7 @@ function upstream(zpanState: { value: 'downloading' | 'completed' }) {
         spec: {
           source: { type: 'magnet', uri: 'magnet:?xt=urn:btih:feedface' },
           destination: { name: 'Film 9001', folder: '/media/Movies' },
-          labels: { category: 'zme:movie', tags: [] },
+          labels: { category: 'airkino:movie', tags: [] },
         },
         status: {
           state: zpanState.value,

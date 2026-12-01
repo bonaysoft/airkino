@@ -1,5 +1,5 @@
 Feature: Authentication & access
-  People authenticate at the deployment's external OIDC provider. ZME keeps only a secure local application session.
+  People authenticate at the deployment's external OIDC provider. Airkino keeps only a secure local application session.
 
   @auth/login-redirect @e2e
   Scenario: A logged-out visitor is sent to the login screen
@@ -16,7 +16,7 @@ Feature: Authentication & access
   @auth/reject-invalid-callback @api
   Scenario: An invalid OIDC callback does not start a session
     Given an authorization callback with invalid state, nonce, issuer, audience, signature, algorithm, or expiry
-    When ZME validates the callback
+    When Airkino validates the callback
     Then the request is rejected without a session
 
   @auth/session-persists @e2e
@@ -44,10 +44,10 @@ Feature: Authentication & access
     Then it receives the authorization server, supported scopes, and required DPoP capabilities
 
   @auth/agent-skill-discovery @api
-  Scenario: An Agent discovers how to use ZME through Realmroot
-    Given an Agent client knows the ZME origin
+  Scenario: An Agent discovers how to use Airkino through Realmroot
+    Given an Agent client knows the Airkino origin
     When it requests the Agent Skills discovery index
-    Then it receives a verifiable archive containing the ZME Realmroot workflow
+    Then it receives a verifiable archive containing the Airkino Realmroot workflow
 
   @auth/admin-only @api
   Scenario: Admin-only endpoints are hidden from non-admin users
@@ -65,7 +65,7 @@ Feature: Authentication & access
   Scenario: Matching email does not merge identities
     Given an existing projection and a different OIDC subject with the same email
     When the different subject signs in
-    Then ZME creates a separate projection
+    Then Airkino creates a separate projection
 
   @auth/external-only @e2e
   Scenario: The application exposes no local account credentials

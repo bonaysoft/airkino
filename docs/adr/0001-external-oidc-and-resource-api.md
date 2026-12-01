@@ -1,5 +1,7 @@
 # ADR 0001: External OIDC identity and a versioned resource API
 
+> The project was renamed from ZME to Airkino after this decision was recorded; the text below keeps the original name.
+
 - Status: accepted
 - Date: 2026-08-04
 - Decision owners: ZME maintainers

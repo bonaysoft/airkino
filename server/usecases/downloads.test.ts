@@ -413,7 +413,7 @@ function snapshot(status: 'paused' | 'completed') {
     sourceUri: 'magnet:?xt=urn:btih:test',
     name: 'Example',
     targetFolder: '/media/Movies',
-    category: 'zme:movie',
+    category: 'airkino:movie',
     tags: [],
     status,
     stage: null,
@@ -454,15 +454,15 @@ function torrent(): IndexerSearchItem {
 
 function testEnv(secret: string): Env {
   return {
-    PUBLIC_APP_ORIGIN: 'https://zme.test',
+    PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://id.test',
-    OIDC_CLIENT_ID: 'zme',
+    OIDC_CLIENT_ID: 'airkino',
     OIDC_ADMIN_SUBJECTS: 'admin',
     DOWNLOAD_RESOURCE_REF_SECRET: secret,
   } as Env
 }
 
-describe('zme_agent download dispatch and cancellation', () => {
+describe('airkino_agent download dispatch and cancellation', () => {
   it('resolves target storage, dispatches task.assign over DownloaderHub, and cancels via hub', async () => {
     const secret = '0123456789abcdef0123456789abcdef'
     const { resourceRef } = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
@@ -473,7 +473,7 @@ describe('zme_agent download dispatch and cancellation', () => {
     const agentDownloader = {
       id: 'downloader-agent',
       description: 'Agent',
-      kind: 'zme_agent' as const,
+      kind: 'airkino_agent' as const,
       config: { endpoint: '', credentials: {}, options: {} },
       enabled: true,
       healthStatus: 'online' as const,
@@ -507,7 +507,7 @@ describe('zme_agent download dispatch and cancellation', () => {
       },
       indexersRepo: { listEnabled: async () => [] },
       downloaderGateways: {
-        zme_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
+        airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
       },
       downloaderHub: { assignTask, cancelTask },
     } as never as Deps

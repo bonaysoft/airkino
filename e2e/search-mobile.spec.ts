@@ -260,7 +260,7 @@ test('local and ZPan choices share a menu and the remote choice still submits a 
 })
 
 async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('zme.language', 'en-US'))
+  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
   await page.goto('/login')
   await page.getByRole('link', { name: 'Continue with identity provider' }).click()
   await expect(page).not.toHaveURL(/\/login/)

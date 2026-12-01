@@ -20,7 +20,7 @@ export class UploadTokenScopeMismatchError extends Error {
   }
 }
 
-const TOKEN_PREFIX = 'zme_upl_'
+const TOKEN_PREFIX = 'airkino_upl_'
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
 
 export async function issueDownloadUploadToken(
@@ -96,7 +96,7 @@ async function sign(secret: string, payload: string): Promise<string> {
   }
   const keyBytes = await crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(`zme:download-upload-token:v1:${secret}`),
+    new TextEncoder().encode(`airkino:download-upload-token:v1:${secret}`),
   )
   const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload))

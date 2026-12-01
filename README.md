@@ -1,6 +1,6 @@
 <div align="center">
 
-# ZME
+# Airkino
 
 **A private media desk — discover movies, series, anime, music, and books, then download and deliver releases straight to your cloud storage or download client.**
 
@@ -14,9 +14,9 @@
 
 </div>
 
-## What is ZME?
+## What is Airkino?
 
-ZME is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **ZME Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
+Airkino is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **Airkino Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
 
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Media bytes never transit Workers.
 
@@ -36,14 +36,14 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 
 - **Node.js ≥ 24** and **pnpm 10**
 - An external **OIDC provider** (Authorization Code + PKCE S256)
-- A **TMDB API key** for `custom` mode (or a managed proxy URL via `ZME_CLOUD_TMDB_BASE_URL`)
+- A **TMDB API key** for `custom` mode (or a managed proxy URL via `AIRKINO_CLOUD_TMDB_BASE_URL`)
 - **Docker** if you want to run the self-hosted [`downloader/`](downloader/README.md) agent (or an existing qBittorrent / Transmission / Aria2 / ZPan client)
 
-### 1. Run ZME locally
+### 1. Run Airkino locally
 
 ```bash
-git clone https://github.com/saltbo/zme.git
-cd zme
+git clone https://github.com/bonaysoft/airkino.git
+cd airkino
 pnpm install
 ```
 
@@ -52,7 +52,7 @@ Copy `.dev.vars.example` to `.dev.vars` and configure your OIDC client, administ
 ```dotenv
 PUBLIC_APP_ORIGIN=http://localhost:7171
 OIDC_ISSUER=https://identity.example/tenant
-OIDC_CLIENT_ID=zme-local
+OIDC_CLIENT_ID=airkino-local
 OIDC_ADMIN_SUBJECTS=your-subject
 CONNECTOR_CREDENTIALS_SECRET=replace-with-a-different-32-character-secret
 DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
@@ -65,32 +65,32 @@ pnpm db:migrate:local
 pnpm dev          # → http://localhost:7171
 ```
 
-ZME serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
+Airkino serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
 
 ### 2. Configure sources, storage, and downloader
 
 Sign in through your external OIDC provider (initial administrator access is granted solely by `OIDC_ADMIN_SUBJECTS`). Then open the Admin pages:
 
-1. **Media sources**: keep `managed` mode when `ZME_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
+1. **Media sources**: keep `managed` mode when `AIRKINO_CLOUD_TMDB_BASE_URL` is configured, or switch TMDB to `custom` mode and enter your own TMDB API key.
 2. **Indexers**: built-in **Knaben** is enabled by default; optionally add Prowlarr for additional trackers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check.
-4. **Downloaders**: add a **ZME Agent**, click **Issue token**, and start the container on your NAS or server (no inbound ports required):
+4. **Downloaders**: add a **Airkino Agent**, click **Issue token**, and start the container on your NAS or server (no inbound ports required):
 
 ```bash
 docker run -d \
-  --name zme-downloader \
+  --name airkino-downloader \
   --restart unless-stopped \
-  -e UPSTREAM_URL="wss://<your-zme-host>/api/downloaders/<downloader-id>/session" \
+  -e UPSTREAM_URL="wss://<your-airkino-host>/api/downloaders/<downloader-id>/session" \
   -e AGENT_TOKEN="<your-agent-token>" \
-  -v zme-downloader-data:/data/downloads \
-  ghcr.io/saltbo/zme-downloader:latest
+  -v airkino-downloader-data:/data/downloads \
+  ghcr.io/bonaysoft/airkino-agent:latest
 ```
 
 All container options and a Compose file are documented in [downloader/README.md](downloader/README.md).
 
 ### 3. Verify the full self-hosted stack locally
 
-With Docker running, you can exercise the complete container pipeline (local Knaben test source → ZME `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
+With Docker running, you can exercise the complete container pipeline (local Knaben test source → Airkino `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
 
 ```bash
 node scripts/e2e-self-hosted-stack.mjs
@@ -117,13 +117,13 @@ OIDC client setup, environment rules, and upgrade procedures are documented in [
 | Identity | External OIDC (Authorization Code + PKCE S256), opaque local sessions, RFC 9728 + DPoP Resource Server |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
-| Download & Storage | Pure-outbound `downloader/` (`zme_agent`, Go + `aria2c`), qBittorrent / Transmission / Aria2 / ZPan · S3 / ZPan / Google Drive / OneDrive direct uploads |
+| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go + `aria2c`), qBittorrent / Transmission / Aria2 / ZPan · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
 Architecture decisions and cross-repository contracts live in `docs/adr/`:
 
 - [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md)
-- [ADR 0002: Self-hosted direct-upload architecture and zme-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
+- [ADR 0002: Self-hosted direct-upload architecture and airkino-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
 
 OAuth clients discover Resource Server metadata at `/.well-known/oauth-protected-resource/api` and operations at `/api/openapi.json`; see the [Resource Server guide](docs/resource-server.md).
 
@@ -133,7 +133,7 @@ The development workflow, layered architecture boundaries, gates, testing tiers,
 
 ## Disclaimer
 
-ZME is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
+Airkino is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
 
 **Running this project for commercial purposes is entirely at your own risk; you assume all resulting legal liability.** The software is provided "as is", without warranty of any kind, as set out in the license below.
 

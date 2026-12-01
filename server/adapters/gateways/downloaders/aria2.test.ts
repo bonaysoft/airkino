@@ -10,12 +10,12 @@ const config: ConnectorConfig = {
 }
 
 // Bare 'movie'/'tv' categories are normalized automatically; resource categories
-// like music arrive already namespaced as 'zme:music'.
+// like music arrive already namespaced as 'airkino:music'.
 const input: Parameters<DownloaderGateway['submit']>[1] = {
   downloaderId: 'dl-1',
   uri: 'magnet:?xt=urn:btih:abc',
   sourceType: 'magnet',
-  category: 'zme:music',
+  category: 'airkino:music',
   targetSubdirectory: 'Artist/Album',
 }
 

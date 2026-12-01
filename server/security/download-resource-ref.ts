@@ -59,7 +59,7 @@ export async function issueTorrentResourceRef(
     tags: releaseTags(mediaKey, item),
   }
   const token = await new EncryptJWT({ ...claims })
-    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'zme-torrent-ref+jwt' })
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'airkino-torrent-ref+jwt' })
     .setIssuedAt(Math.floor(now.getTime() / 1000))
     .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
     .encrypt(await encryptionKey(secret))
@@ -82,7 +82,7 @@ export async function resolveTorrentResourceRef(
       resourceRef.slice(torrentRefPrefix.length),
       await encryptionKey(secret),
     )
-    if (protectedHeader.typ !== 'zme-torrent-ref+jwt' || payload.kind !== 'torrent' || payload.userId !== userId) {
+    if (protectedHeader.typ !== 'airkino-torrent-ref+jwt' || payload.kind !== 'torrent' || payload.userId !== userId) {
       throw new InvalidDownloadResourceRefError()
     }
     if (
@@ -127,10 +127,10 @@ function torrentSource(item: IndexerSearchItem) {
 }
 
 function releaseCategory(mediaKey: string, item: IndexerSearchItem): string {
-  if (item.downloadTarget) return `zme:${item.downloadTarget}`
-  if (mediaKey.startsWith('tmdb:tv:')) return 'zme:series'
-  if (mediaKey.startsWith('tmdb:movie:')) return 'zme:movie'
-  if (!mediaKey) return 'zme:other'
+  if (item.downloadTarget) return `airkino:${item.downloadTarget}`
+  if (mediaKey.startsWith('tmdb:tv:')) return 'airkino:series'
+  if (mediaKey.startsWith('tmdb:movie:')) return 'airkino:movie'
+  if (!mediaKey) return 'airkino:other'
   throw new InvalidDownloadResourceRefError('The torrent media type is unsupported.')
 }
 
