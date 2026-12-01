@@ -34,6 +34,18 @@ if (!window.IntersectionObserver) {
   }
 }
 
+// jsdom lacks ResizeObserver and scrollIntoView (used by the cmdk search palette).
+if (!window.ResizeObserver) {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {}
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(() => {
   cleanup()

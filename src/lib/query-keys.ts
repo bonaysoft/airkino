@@ -39,6 +39,7 @@ export const queryKeys = {
     collection: (id: string) => ['music', 'library', 'collection', id] as const,
     favorites: ['music', 'library', 'favorites'] as const,
   },
+  globalSearch: (scope: 'music' | 'books', query: string) => ['global-search', scope, query] as const,
   media: {
     trending: (language: string) => ['media', 'trending', language] as const,
     popular: (kind: MediaKind, language: string) => ['media', 'popular', kind, language] as const,

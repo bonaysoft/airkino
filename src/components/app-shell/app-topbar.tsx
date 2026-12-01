@@ -2,7 +2,7 @@ import type { MediaSearchItem } from '@shared/types'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
-import { GlobalSearchForm } from '@/components/app-shell/global-search'
+import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
 import type { TopbarBackMode, TopbarOverride } from '@/components/app-shell/types'
 import { Button } from '@/components/ui/button'
@@ -62,21 +62,11 @@ export function AppTopbar({ override }: { override: TopbarOverride | null }) {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {override?.pathname === location.pathname ? override.actions : null}
-            {!hideSearch ? (
-              <GlobalSearchForm
-                className="hidden w-[min(36vw,420px)] md:block"
-                inputClassName="h-10 rounded-full bg-background/80 pl-9 shadow-sm"
-              />
-            ) : null}
+            {!hideSearch ? <GlobalSearchTrigger className="hidden w-[300px] md:inline-flex" /> : null}
             <ReleaseSearchTasksButton />
           </div>
         </div>
-        {!hideSearch ? (
-          <GlobalSearchForm
-            className="w-full min-w-0 md:hidden"
-            inputClassName="h-11 rounded-full bg-background pl-9 shadow-sm"
-          />
-        ) : null}
+        {!hideSearch ? <GlobalSearchTrigger className="h-11 w-full min-w-0 md:hidden" /> : null}
       </div>
     </header>
   )

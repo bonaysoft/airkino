@@ -11,22 +11,33 @@ const BACKGROUND_TASK_VIEWPORTS = [
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ]
-const SEARCH_PLACEHOLDER = 'Search resources'
+const SEARCH_TRIGGER = /Search movies, series, music, books/
+const ALBUM_KEY = 'musicbrainz:release-group:e2e-kind-of-blue'
 
 test.describe('mobile search regressions', () => {
-  test('mobile global search is reachable at 390px and 430px and matches desktop routing', async ({ page }) => {
+  test('the search palette opens a result from the top bar on desktop and at 390px and 430px', async ({ page }) => {
     await signIn(page)
     await stubResourceSearchApis(page)
+    await stubGlobalSearchApis(page)
 
-    const desktopTarget = await submitSearchFromMusic(page, DESKTOP_VIEWPORT, 'Kind of Blue')
-    expect(desktopTarget.pathname).toBe('/music')
-    expect(desktopTarget.searchParams.get('q')).toBe('Kind of Blue')
+    for (const viewport of [DESKTOP_VIEWPORT, ...MOBILE_VIEWPORTS]) {
+      await test.step(`opens a result at ${viewport.width}px`, async () => {
+        await page.setViewportSize(viewport)
+        await page.goto('/music')
+        await expect(page.getByRole('heading', { name: 'Music', exact: true })).toBeVisible()
+        if (viewport.width < 768) await expectNoHorizontalOverflow(page)
 
-    for (const viewport of MOBILE_VIEWPORTS) {
-      await test.step(`submits from ${viewport.width}px`, async () => {
-        const mobileTarget = await submitSearchFromMusic(page, viewport, 'Kind of Blue')
-        expect(mobileTarget.pathname).toBe(desktopTarget.pathname)
-        expect(mobileTarget.searchParams.get('q')).toBe(desktopTarget.searchParams.get('q'))
+        const trigger = await visibleLocator(page.getByRole('button', { name: SEARCH_TRIGGER }))
+        if (!trigger) throw new Error('Expected a visible global search button.')
+        await trigger.click()
+        const palette = page.getByRole('dialog', { name: 'Search' })
+        await palette.getByRole('combobox').fill('Kind of Blue')
+        await expect(palette.getByRole('option', { name: /Kind of Blue.*Miles Davis/ })).toBeVisible()
+        await expectNoHorizontalOverflow(page)
+
+        await palette.getByRole('combobox').press('Enter')
+        await page.waitForURL((url) => url.pathname === `/music/${encodeURIComponent(ALBUM_KEY)}`)
+        await expect(palette).toHaveCount(0)
       })
     }
   })
@@ -297,25 +308,40 @@ async function stubReleaseSearchApis(page: Page, getSearchGate: () => Promise<vo
   })
 }
 
-async function submitSearchFromMusic(page: Page, viewport: { width: number; height: number }, query: string) {
-  await page.setViewportSize(viewport)
-  await page.goto('/music')
-  await expect(page.getByRole('heading', { name: 'Music', exact: true })).toBeVisible()
-  if (viewport.width < 768) await expectNoHorizontalOverflow(page)
-
-  await submitGlobalSearch(page, query)
-  await page.waitForURL((url) => url.pathname === '/music' && url.searchParams.get('q') === query)
-
-  return new URL(page.url())
-}
-
-async function submitGlobalSearch(page: Page, query: string) {
-  const searchInput = await visibleLocator(page.getByPlaceholder(SEARCH_PLACEHOLDER))
-  if (!searchInput) throw new Error('Expected a visible global search input.')
-
-  await expect(searchInput).toBeVisible()
-  await searchInput.fill(query)
-  await searchInput.press('Enter')
+async function stubGlobalSearchApis(page: Page) {
+  await page.route(/\/api\/catalog\/items(?:\?.*)?$/, async (route) => {
+    await route.fulfill({ json: { items: [] } })
+  })
+  await page.route(/\/api\/catalog\/books\?.*\bq=/, async (route) => {
+    await route.fulfill({ json: emptyResourcePage() })
+  })
+  await page.route(/\/api\/catalog\/albums\?.*\bq=/, async (route) => {
+    await route.fulfill({
+      json: {
+        items: [
+          {
+            mediaKey: ALBUM_KEY,
+            provider: 'musicbrainz',
+            resourceType: 'release-group',
+            mbid: 'e2e-kind-of-blue',
+            releaseGroupMbid: 'e2e-kind-of-blue',
+            title: 'Kind of Blue',
+            artist: 'Miles Davis',
+            artists: [],
+            firstReleaseDate: '1959-08-17',
+            releaseYear: '1959',
+            releaseDate: '1959-08-17',
+            country: null,
+            primaryType: 'Album',
+            secondaryTypes: [],
+            disambiguation: null,
+            coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+      },
+    })
+  })
 }
 
 async function expectNoHorizontalOverflow(page: Page) {

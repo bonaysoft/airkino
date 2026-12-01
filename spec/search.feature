@@ -1,0 +1,31 @@
+Feature: Global search
+  One search, reachable from every page, finds media, music and books and jumps to pages.
+
+  @search/open-palette @web
+  Scenario: The search palette opens from anywhere
+    Given a user on any first-level page
+    When they press the search button in the top bar, or Cmd/Ctrl+K, or the slash key
+    Then the search palette opens
+    And Escape closes it
+
+  @search/grouped-results @web
+  Scenario: Results are grouped by kind with counts
+    Given the search palette is open
+    When the user types a query
+    Then results are grouped into Film & TV, Music and Books
+    And each scope shows its count
+    And choosing a scope shows only that kind
+
+  @search/open-result @web
+  Scenario: A result or a page opens from the keyboard
+    Given the search palette shows results
+    When the user selects a result with the arrow keys and presses Enter
+    Then its detail page opens
+    And typing a page name such as Downloads and pressing Enter goes to that page
+
+  @search/recent @web
+  Scenario: Recent searches are offered before typing
+    Given a user who searched before in this browser
+    When they open the search palette without typing
+    Then their recent searches are listed
+    And choosing one searches for it again
