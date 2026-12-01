@@ -168,7 +168,10 @@ async function createUploadDeps() {
     streamBuffer,
   } as unknown as Deps
 
-  return { deps, storageGateway, streamBuffer, getDownload: () => download, completedRequestDownloads }
+  const setDownload = (patch: Partial<DownloadRecord>) => {
+    download = { ...download, ...patch }
+  }
+  return { deps, storageGateway, streamBuffer, getDownload: () => download, setDownload, completedRequestDownloads }
 }
 
 describe('download upload usecases', () => {
@@ -330,5 +333,51 @@ describe('download upload usecases', () => {
     expect(completedRequestDownloads).toEqual(['download-1'])
     // [spec: downloads/stream-buffer-cleanup] an archived download's buffered pieces go at once.
     expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
+  })
+
+  it('names a film by its TMDB title and year', async () => {
+    const { deps } = await createUploadDeps()
+    Object.assign(deps, {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      tmdbManagedBaseUrl: 'https://tmdb.example.test',
+      mediaProvider: { details: async () => ({ title: '寻龙记', englishTitle: 'Sintel', releaseYear: '2010' }) },
+    })
+
+    const { upload } = await submitOne(deps)
+    expect(upload.objectKey).toBe('airkino/Movies/Sintel (2010) [tmdbid-1]/Sintel (2010).mkv')
+  })
+
+  it.each([
+    [
+      { category: 'airkino:music', targetSubdirectory: 'Artist/Album' },
+      'track.flac',
+      'airkino/Music/Artist/Album/track.flac',
+    ],
+    [{ category: 'airkino:ebook' }, 'book.epub', 'airkino/Ebooks/Release/book.epub'],
+    [{ category: 'airkino:audiobook' }, 'chapter.m4b', 'airkino/Audiobooks/Release/chapter.m4b'],
+    [{}, 'clip.mp4', 'airkino/Downloads/Release/clip.mp4'],
+  ])('lays out a %o download under its category folder', async (spec, path, objectKey) => {
+    const { deps, setDownload, getDownload } = await createUploadDeps()
+    setDownload({ resourceKey: '', spec: { ...getDownload().spec, title: 'Release', ...spec } })
+
+    const [entry] = await submitDownloadManifest(deps, SECRET, claims, {
+      downloadId: 'download-1',
+      files: [{ path, sizeBytes: 100, fileIdx: null }],
+    })
+    expect(entry.upload.objectKey).toBe(objectKey)
+  })
+
+  it('returns the session another request opened for the same file at the same moment', async () => {
+    const { deps, storageGateway } = await createUploadDeps()
+    const repo = deps.downloadUploadsRepo as NonNullable<Deps['downloadUploadsRepo']>
+    const create = repo.create.bind(repo)
+    repo.create = async (record) => {
+      await create(record)
+      return false
+    }
+
+    const first = await submitOne(deps)
+    expect(first.upload.objectKey).toBe(plannedKey)
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledTimes(1)
   })
 })

@@ -248,6 +248,28 @@ describe('unified download management', () => {
     await expect(retryDownload(deps, env, failed.userId, retried.id)).rejects.toThrow('Only a failed or canceled')
   })
 
+  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/retry-failed]', async () => {
+    const failed: DownloadRecord = { ...download(), storageId: 'storage-1', status: 'failed' }
+    const env = testEnv('download-retry-test-secret')
+    const depsWith = (overrides: object) =>
+      ({ ...agentDeps(), downloadsRepo: { get: async () => failed }, ...overrides }) as never as Deps
+
+    await expect(
+      retryDownload(
+        { ...agentDeps(), downloadsRepo: { get: async () => ({ ...failed, resourceKind: 'music_track' }) } } as never,
+        env,
+        failed.userId,
+        failed.id,
+      ),
+    ).rejects.toThrow('Only a release download can be retried')
+    await expect(
+      retryDownload(depsWith({ downloadersRepo: { getEnabled: async () => null } }), env, failed.userId, failed.id),
+    ).rejects.toThrow('no longer available')
+    await expect(
+      retryDownload(depsWith({ storagesRepo: { getEnabled: async () => null } }), env, failed.userId, failed.id),
+    ).rejects.toThrow('An enabled storage is required')
+  })
+
   it('rejects deletion until the download is terminal', async () => {
     const current = download()
     await expect(deleteDownload(managedDeps(current), current.userId, current.id)).rejects.toBeInstanceOf(
@@ -268,7 +290,7 @@ function agentDeps() {
     id: 'downloader-1',
     description: 'Agent',
     kind: 'airkino_agent' as const,
-    config: { endpoint: '', credentials: {}, options: { targetFolder: '/media' } },
+    config: { endpoint: '', credentials: {}, options: {} },
   }
   return {
     downloadersRepo: { get: async () => downloader, getEnabled: async () => downloader },
