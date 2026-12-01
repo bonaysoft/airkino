@@ -2,6 +2,7 @@ node_modules
 dist
 .wrangler
 .dev.vars
+.dev.vars.e2e-*
 server/worker-configuration.d.ts
 *.local
 coverage
