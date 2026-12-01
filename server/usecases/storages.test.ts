@@ -6,6 +6,8 @@ import {
   createStorage,
   deleteStorage,
   getStorage,
+  getStorageChoice,
+  listStorageChoices,
   listStorages,
   parseStorageEtag,
   storageEtag,
@@ -222,5 +224,35 @@ describe('storages usecases', () => {
     await checkStorageHealth(deps, SECRET, gdrive.id)
     await checkStorageHealth(deps, SECRET, onedrive.id)
     expect(probe).toHaveBeenCalledTimes(3)
+  })
+
+  it('gives every user the enabled storages as choices without connection details', async () => {
+    const { deps } = createInMemoryDeps()
+    const shared = await createStorage(deps, SECRET, {
+      name: 'Shared ZPan',
+      kind: 'zpan',
+      endpoint: 'https://drive.zpan.space',
+      isDefault: true,
+      credentials: { apiKey: 'zpan-key' },
+    })
+    const disabled = await createStorage(deps, SECRET, {
+      name: 'Disabled ZPan',
+      kind: 'zpan',
+      endpoint: 'https://drive.zpan.space',
+      isEnabled: false,
+      credentials: { apiKey: 'zpan-key' },
+    })
+    const choice = {
+      id: shared.id,
+      name: 'Shared ZPan',
+      kind: 'zpan',
+      isDefault: true,
+      isEnabled: true,
+      healthStatus: 'unknown',
+    }
+
+    await expect(listStorageChoices(deps)).resolves.toEqual([choice])
+    await expect(getStorageChoice(deps, shared.id)).resolves.toEqual(choice)
+    await expect(getStorageChoice(deps, disabled.id)).resolves.toBeNull()
   })
 })

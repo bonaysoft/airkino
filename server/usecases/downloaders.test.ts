@@ -6,7 +6,10 @@ import {
   checkDownloaderHealth,
   deleteDownloader,
   getDownloader,
+  getDownloaderChoice,
   issueDownloaderToken,
+  listDownloaderChoices,
+  listDownloaders,
   submitDownload,
   updateDownloader,
 } from './downloaders'
@@ -99,6 +102,34 @@ it('applies downloader mutations against the latest record', async () => {
   await expect(deleteDownloader(deps, 'dl-1')).resolves.toBe(true)
   expect(update).toHaveBeenCalledWith('dl-1', { ...input, description: 'ZPan' }, downloader.updatedAt)
   expect(remove).toHaveBeenCalledWith('dl-1', downloader.updatedAt)
+})
+
+it('shows administrators every downloader and other users only enabled choices without connection details', async () => {
+  const disabled = { ...downloader, id: 'dl-2', enabled: false }
+  const deps = {
+    downloadersRepo: {
+      list: async () => [downloader, disabled],
+      listEnabled: async () => [downloader],
+      getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
+    },
+    downloaderGateways: { zpan: { supportedSourceTypes: ['magnet', 'http'] } },
+  } as never as Deps
+  const choice = {
+    id: 'dl-1',
+    description: 'ZPan',
+    kind: 'zpan',
+    supportedSourceTypes: ['magnet', 'http'],
+    enabled: true,
+    healthStatus: 'online',
+  }
+
+  expect((await listDownloaders(deps)).map((item) => [item.id, item.endpoint])).toEqual([
+    ['dl-1', 'http://zpan.local'],
+    ['dl-2', 'http://zpan.local'],
+  ])
+  await expect(listDownloaderChoices(deps)).resolves.toEqual([choice])
+  await expect(getDownloaderChoice(deps, 'dl-1')).resolves.toEqual(choice)
+  await expect(getDownloaderChoice(deps, 'dl-2')).resolves.toBeNull()
 })
 
 function createSubmitDeps(options: {
