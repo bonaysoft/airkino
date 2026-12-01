@@ -37,6 +37,7 @@ import type {
   StoragesRepo,
   StoredFileProxy,
   StreamBuffer,
+  StremioTokensRepo,
   TorrentSnapshotsRepo,
 } from './ports'
 
@@ -68,6 +69,7 @@ export interface Deps {
   appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
   storageScanQueue: StorageScanQueue
+  stremioTokensRepo: StremioTokensRepo
   storageGateways?: Record<StorageKind, StorageGateway>
   storedFileProxy: StoredFileProxy
   downloaderHub?: DownloaderHubGateway

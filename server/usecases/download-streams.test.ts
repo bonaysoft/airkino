@@ -590,6 +590,16 @@ describe('starting a stream on a connected downloader', () => {
     })
   })
 
+  it('indexes the finished download under its title, and leaves the first file to the player', async () => {
+    const { deps, assignTask } = startFixture()
+    const started = await startStreamingDownload(deps, env, actor, 'k', {
+      infoHash: 'b'.repeat(40),
+      mediaKey: 'tmdb:movie:45745',
+    })
+    expect(started.resourceKey).toBe('tmdb:movie:45745')
+    expect(assignTask).toHaveBeenCalledWith('online-1', expect.not.objectContaining({ stream: expect.anything() }))
+  })
+
   it('refuses a key another request raced to', async () => {
     const { deps } = startFixture(false)
     await expect(

@@ -15,6 +15,7 @@ export const queryKeys = {
     infinite: (input: Omit<LibraryPageInput, 'page'>) => ['library', 'infinite', input] as const,
     calendar: (range: CalendarRange, language: string) => ['library', 'calendar', range, language] as const,
   },
+  stremioAddon: ['stremio-addon'] as const,
   connectors: {
     root: ['connectors'] as const,
     playlists: (id: string) => ['connectors', id, 'playlists'] as const,

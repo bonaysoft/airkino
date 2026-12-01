@@ -1,11 +1,22 @@
 import type { ConnectorSummary, CreatedAppPassword } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, LoaderCircle, Plug, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import {
+  Copy,
+  ExternalLink,
+  KeyRound,
+  LoaderCircle,
+  Plug,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  Trash2,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
@@ -24,8 +35,10 @@ import {
   createAppPassword,
   deleteAppPassword,
   deleteConnector,
+  getStremioAddon,
   listAppPasswords,
   listConnectors,
+  resetStremioAddonToken,
   saveDoubanConnector,
   syncConnector,
   updateConnector,
@@ -37,6 +50,7 @@ export function SettingsPage() {
     <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
       <ProfileSettings />
       <JellyfinSettings />
+      <StremioSettings />
       <ConnectorSettings />
     </main>
   )
@@ -183,6 +197,65 @@ function JellyfinSettings() {
         ) : (
           <div className="text-muted-foreground text-sm">{t('noAppPasswords')}</div>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function StremioSettings() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const addon = useQuery({ queryKey: queryKeys.stremioAddon, queryFn: getStremioAddon })
+  const reset = useMutation({
+    mutationFn: resetStremioAddonToken,
+    onSuccess: (install) => {
+      queryClient.setQueryData(queryKeys.stremioAddon, install)
+      toast.success(t('stremioResetDone'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('stremioResetFailed')),
+  })
+  const install = addon.data
+
+  async function copy() {
+    if (!install) return
+    await navigator.clipboard.writeText(install.manifestUrl)
+    toast.success(t('stremioLinkCopied'))
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('stremioAddon')}</CardTitle>
+        <CardDescription>{t('stremioAddonDescription')}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <label htmlFor="settings-stremio-manifest" className="grid gap-2 text-sm">
+          {t('stremioManifestUrl')}
+          <Input
+            id="settings-stremio-manifest"
+            readOnly
+            value={install?.manifestUrl ?? ''}
+            placeholder={addon.isPending ? '…' : ''}
+            onFocus={(event) => event.target.select()}
+            className="font-mono text-xs"
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {install ? (
+            <a href={install.installUrl} className={buttonVariants()}>
+              <ExternalLink />
+              {t('stremioInstall')}
+            </a>
+          ) : null}
+          <Button variant="outline" onClick={() => void copy()} disabled={!install}>
+            <Copy />
+            {t('stremioCopyLink')}
+          </Button>
+          <Button variant="ghost" onClick={() => reset.mutate()} disabled={!install || reset.isPending}>
+            {reset.isPending ? <LoaderCircle className="animate-spin" /> : <RotateCcw />}
+            {t('stremioReset')}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )

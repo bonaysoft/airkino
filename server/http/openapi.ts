@@ -88,6 +88,10 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         description: 'Ask for media; administrators approve, reject, and fulfil requests with a download.',
       },
       {
+        name: 'stremio',
+        description: "The built-in Stremio addon: the signed-in user's install link and its token.",
+      },
+      {
         name: 'media-files',
         description:
           'The media index: film and episode files archived to a storage, located by TMDB or IMDb id (administrators).',
@@ -242,6 +246,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/downloads/{downloadId}/stream-pieces/{piece}': downloadStreamPiecePath(),
       '/downloads/{downloadId}/files': downloadFileCollectionPath(),
       '/downloads/{downloadId}/files/{fileIdx}/stream': downloadFileStreamPath(),
+      '/stremio-addon': stremioAddonPath(),
+      '/stremio-addon/tokens': stremioAddonTokensPath(),
     },
     components: {
       securitySchemes: {
@@ -2493,6 +2499,19 @@ function schemas() {
         },
       },
     },
+    StremioAddonInstall: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['manifestUrl', 'installUrl'],
+      properties: {
+        manifestUrl: {
+          type: 'string',
+          format: 'uri',
+          description: "The addon manifest URL; it carries the user's addon token.",
+        },
+        installUrl: { type: 'string', description: 'The same manifest as a stremio:// link that opens Stremio.' },
+      },
+    },
     DownloadFileCollection: {
       type: 'object',
       additionalProperties: false,
@@ -3186,6 +3205,41 @@ function downloaderTokensPath() {
         '201': {
           ...success('#/components/schemas/DownloaderTokenCreated'),
           description: 'Downloader agent token issued',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function stremioAddonPath() {
+  return {
+    get: {
+      operationId: 'getStremioAddon',
+      summary: "Get the signed-in user's Stremio addon install link",
+      description: 'The addon token is created on first use. Anyone with the link can use the addon as this user.',
+      tags: ['stremio'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: { '200': success('#/components/schemas/StremioAddonInstall'), ...sessionErrors },
+    },
+  }
+}
+
+function stremioAddonTokensPath() {
+  return {
+    post: {
+      operationId: 'createStremioAddonToken',
+      summary: "Replace the signed-in user's Stremio addon token",
+      description: 'Links with the previous token stop working at once.',
+      tags: ['stremio'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: {
+        '201': {
+          ...success('#/components/schemas/StremioAddonInstall'),
+          description: 'A new addon token was issued',
           headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
         },
         ...sessionErrors,

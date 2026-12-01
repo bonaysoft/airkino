@@ -1,11 +1,11 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import type { ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
-import { expect, type Page, test } from '@playwright/test'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
 // The real chain: the Airkino Worker with local D1 and R2, and the real agent
 // built from downloader/. The torrent is a video generated here, seeded from
@@ -18,8 +18,6 @@ import { expect, type Page, test } from '@playwright/test'
 const VIDEO_NAME = 'airkino-stream-e2e.webm'
 const VIDEO_SECONDS = 300
 const PIECE_LENGTH = 256 * 1024
-/** The seeder's rate: several times the video's, well short of the whole file before the seek. */
-const SEED_BYTES_PER_SECOND = 768 * 1024
 
 test.describe.configure({ timeout: 6 * 60_000 })
 
@@ -27,8 +25,8 @@ test('a user plays a download while it downloads and seeks to a part not downloa
   page,
 }) => {
   const workDir = mkdtempSync(join(tmpdir(), 'airkino-stream-e2e-'))
-  const video = makeVideo(workDir)
-  const seeder = await startSeeder(workDir, video)
+  const video = makeVideo(workDir, VIDEO_NAME, VIDEO_SECONDS)
+  const seeder = await startSeeder(workDir, video, PIECE_LENGTH)
   const outside = await startOutsideServices(video, seeder)
   let agent: ChildProcess | null = null
   const agentLog: string[] = []
@@ -125,91 +123,6 @@ test('a user plays a download while it downloads and seeks to a part not downloa
     rmSync(workDir, { recursive: true, force: true })
   }
 })
-
-async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
-  await page.goto('/login')
-  await page.getByRole('link', { name: 'Continue with identity provider' }).click()
-  await expect(page).not.toHaveURL(/\/login/)
-}
-
-function startAgent(workDir: string, sessionUrl: string, agentToken: string, log: string[]): ChildProcess {
-  const child = spawn(goBuild(workDir, './cmd/airkino-downloader'), [], {
-    env: {
-      ...process.env,
-      UPSTREAM_URL: sessionUrl,
-      AGENT_TOKEN: agentToken,
-      DOWNLOAD_DIR: join(workDir, 'downloads'),
-      LOG_LEVEL: 'info',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  const keep = (chunk: Buffer) => {
-    log.push(chunk.toString())
-    if (log.length > 400) log.shift()
-  }
-  child.stdout?.on('data', keep)
-  child.stderr?.on('data', keep)
-  return child
-}
-
-function goBuild(workDir: string, pkg: string): string {
-  const binary = join(workDir, pkg.split('/').at(-1) as string)
-  const build = spawnSync('go', ['build', '-o', binary, pkg], { cwd: resolve('downloader'), encoding: 'utf8' })
-  if (build.status !== 0) throw new Error(`go build ${pkg} failed: ${build.stderr}`)
-  return binary
-}
-
-interface Video {
-  path: string
-  size: number
-}
-
-/** A VP8 WebM test card at a near-constant bitrate, with its seek index up front. */
-function makeVideo(workDir: string): Video {
-  const path = join(workDir, VIDEO_NAME)
-  // biome-ignore format: one ffmpeg option per line
-  const ffmpeg = spawnSync('ffmpeg', [
-    '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc2=size=426x240:rate=24,noise=alls=30:allf=t',
-    '-t', String(VIDEO_SECONDS),
-    '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8',
-    '-b:v', '1000k', '-minrate', '1000k', '-maxrate', '1000k', '-g', '48',
-    '-an', '-cues_to_front', '1', '-reserve_index_space', '131072',
-    path,
-  ], { encoding: 'utf8' })
-  if (ffmpeg.status !== 0) throw new Error(`ffmpeg failed: ${ffmpeg.error ?? ffmpeg.stderr}`)
-  return { path, size: statSync(path).size }
-}
-
-interface Seeder {
-  process: ChildProcess
-  infoHash: string
-  peer: string
-  /** The pieces a peer has asked for. */
-  requested: Set<number>
-}
-
-/** Seeds the video from loopback, the torrent's only peer. */
-async function startSeeder(workDir: string, video: Video): Promise<Seeder> {
-  const binary = goBuild(workDir, './internal/e2eseeder')
-  const child = spawn(
-    binary,
-    ['-file', video.path, '-piece-length', String(PIECE_LENGTH), '-rate', String(SEED_BYTES_PER_SECOND)],
-    { stdio: ['ignore', 'pipe', 'inherit'] },
-  )
-  const requested = new Set<number>()
-  const lines = createInterface({ input: child.stdout as NonNullable<typeof child.stdout> })
-  const ready = new Promise<{ infoHash: string; peer: string }>((done, fail) => {
-    child.once('exit', (code) => fail(new Error(`the seeder exited with ${code}`)))
-    lines.on('line', (line) => {
-      const event = JSON.parse(line) as { requested?: number; infoHash?: string; peer?: string }
-      if (event.requested !== undefined) requested.add(event.requested)
-      else if (event.infoHash && event.peer) done({ infoHash: event.infoHash, peer: event.peer })
-    })
-  })
-  return { process: child, requested, ...(await ready) }
-}
 
 interface OutsideServices {
   origin: string

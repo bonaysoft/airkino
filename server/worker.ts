@@ -42,6 +42,7 @@ export default {
       url.pathname === '/api' ||
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/auth/') ||
+      url.pathname.startsWith('/stremio/') ||
       url.pathname === PROTECTED_RESOURCE_METADATA_PATH
     ) {
       return app.fetch(request, env, ctx)

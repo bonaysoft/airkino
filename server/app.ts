@@ -27,6 +27,7 @@ import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/
 import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
 import { registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
+import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
 import { registerTorrentRoutes } from './http/torrents'
 import { StaleWriteError } from './usecases/ports'
 import {
@@ -85,8 +86,15 @@ registerRequestRoutes(routes)
 registerMediaFileRoutes(routes)
 registerAppPasswordRoutes(routes)
 registerStorageScanRoutes(routes)
+registerStremioSettingsRoutes(routes)
 
 app.route('/api', routes)
+
+const stremio = new Hono<AppEnv>()
+stremio.use('*', stremioCorsMiddleware)
+stremio.use('*', withDependencies)
+registerStremioAddonRoutes(stremio)
+app.route('/stremio', stremio)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))
 app.onError((error, c) => {
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)

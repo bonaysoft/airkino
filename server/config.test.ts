@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { principalKey, readConfig } from './config'
+import { principalKey, readConfig, readStremioLiveStreamLimit } from './config'
 
 const validEnv = {
   PUBLIC_APP_ORIGIN: 'https://airkino.example',
@@ -149,5 +149,15 @@ describe('readConfig with the deprecated ZME_CLOUD_TMDB_BASE_URL', () => {
     expect(() => read({ ...validEnv, ZME_CLOUD_TMDB_BASE_URL: 'http://old.example/tmdb/3' } as Env)).toThrow(
       'ZME_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.',
     )
+  })
+})
+
+describe('readStremioLiveStreamLimit', () => {
+  it('is 2 unless the server configures a positive whole number', () => {
+    expect(readStremioLiveStreamLimit({})).toBe(2)
+    expect(readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: ' ' })).toBe(2)
+    expect(readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '5' })).toBe(5)
+    expect(() => readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '0' })).toThrow(/positive integer/)
+    expect(() => readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '1.5' })).toThrow(/positive integer/)
   })
 })

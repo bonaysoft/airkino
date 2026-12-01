@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads } from '@server/db/schema'
 import type { DownloadRecord, DownloadsRepo } from '@server/usecases/ports'
-import { and, count, desc, eq, inArray, isNotNull, lt, notInArray, or } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNotNull, lt, notInArray, or, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -86,6 +86,20 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .where(and(eq(downloads.userId, userId), eq(downloads.id, id), eq(downloads.updatedAt, expectedUpdatedAt)))
         .returning({ id: downloads.id })
       return rows.length === 1
+    },
+    async listByIdempotencyPrefix(userId, prefix, statuses) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(
+          and(
+            eq(downloads.userId, userId),
+            sql`substr(${downloads.idempotencyKey}, 1, ${prefix.length}) = ${prefix}`,
+            statuses ? inArray(downloads.status, [...statuses]) : undefined,
+          ),
+        )
+        .orderBy(desc(downloads.createdAt))
+      return rows.map(mapDownload)
     },
   }
 }

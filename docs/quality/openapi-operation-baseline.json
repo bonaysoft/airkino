@@ -48,6 +48,10 @@
       "description": "Ask for media; administrators approve, reject, and fulfil requests with a download."
     },
     {
+      "name": "stremio",
+      "description": "The built-in Stremio addon: the signed-in user's install link and its token."
+    },
+    {
       "name": "media-files",
       "description": "The media index: film and episode files archived to a storage, located by TMDB or IMDb id (administrators)."
     },
@@ -12010,6 +12014,161 @@
           }
         }
       }
+    },
+    "/stremio-addon": {
+      "get": {
+        "operationId": "getStremioAddon",
+        "summary": "Get the signed-in user's Stremio addon install link",
+        "description": "The addon token is created on first use. Anyone with the link can use the addon as this user.",
+        "tags": [
+          "stremio"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StremioAddonInstall"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/stremio-addon/tokens": {
+      "post": {
+        "operationId": "createStremioAddonToken",
+        "summary": "Replace the signed-in user's Stremio addon token",
+        "description": "Links with the previous token stop working at once.",
+        "tags": [
+          "stremio"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A new addon token was issued",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StremioAddonInstall"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -18284,6 +18443,25 @@
                 "format": "uri"
               }
             }
+          }
+        }
+      },
+      "StremioAddonInstall": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "manifestUrl",
+          "installUrl"
+        ],
+        "properties": {
+          "manifestUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The addon manifest URL; it carries the user's addon token."
+          },
+          "installUrl": {
+            "type": "string",
+            "description": "The same manifest as a stremio:// link that opens Stremio."
           }
         }
       },

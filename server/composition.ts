@@ -36,6 +36,7 @@ import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-key
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
+import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
@@ -113,6 +114,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
       },
     },
+    stremioTokensRepo: createStremioTokensRepo(db),
     storageGateways,
     storedFileProxy,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
