@@ -1,4 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
+import type { ArchivedFile } from '@server/domain/media-file'
 import type {
   BookDetails,
   BookDiscoveryInput,
@@ -32,6 +33,8 @@ import type {
   MediaDetails,
   MediaDiscoverInput,
   MediaDiscoverPage,
+  MediaFileMediaType,
+  MediaFileQuality,
   MediaGenre,
   MediaKind,
   MediaPersonCredits,
@@ -862,6 +865,8 @@ export interface MediaProvider {
    * seasons that can overlap `range` are read; events are not filtered by it.
    */
   schedule(source: ActiveMediaSource, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
+  /** The title's IMDb id, or null when TMDB knows none. */
+  imdbId(source: ActiveMediaSource, kind: MediaKind, id: number): Promise<string | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: MediaSourceProbeTarget): Promise<void>
 }
@@ -1253,4 +1258,41 @@ export interface DownloaderHubGateway {
   assignTask(downloaderId: string, assignment: AgentTaskAssignment): Promise<{ delivered: boolean; queued: boolean }>
   cancelTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
   abortTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
+}
+
+export interface MediaFileRecord {
+  id: string
+  tmdbId: number
+  imdbId: string | null
+  mediaType: MediaFileMediaType
+  seasonNumber: number | null
+  episodeNumber: number | null
+  storageId: string
+  objectKey: string
+  fileName: string
+  sizeBytes: number
+  quality: MediaFileQuality
+  infoHash: string | null
+  fileIdx: number | null
+  downloadId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** Narrows the media index. A series lookup names the season and episode as well. */
+export interface MediaFileQuery {
+  tmdbId?: number
+  /** Required with tmdbId, since films and series have separate TMDB ids. */
+  mediaType?: MediaFileMediaType
+  imdbId?: string
+  seasonNumber?: number
+  episodeNumber?: number
+}
+
+export interface MediaFilesRepo {
+  /** Returns false when the stored file is already indexed. */
+  create(record: MediaFileRecord): Promise<boolean>
+  list(query: MediaFileQuery & { page: number; pageSize: number }): Promise<{ items: MediaFileRecord[]; total: number }>
+  /** Completed uploads of TMDB film and series downloads that have no index entry yet, oldest first. */
+  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
 }

@@ -13,6 +13,7 @@ import { registerIndexerRoutes } from './http/indexers'
 import { registerLibraryRoutes } from './http/library'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
+import { registerMediaFileRoutes } from './http/media-files'
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
@@ -76,6 +77,7 @@ registerDownloaderRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
 registerRequestRoutes(routes)
+registerMediaFileRoutes(routes)
 
 app.route('/api', routes)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))

@@ -1,5 +1,5 @@
 import type { readOpenApiConfig } from '@server/config'
-import { CALENDAR_MAX_RANGE_DAYS, REQUEST_STATUSES } from '@shared/types'
+import { CALENDAR_MAX_RANGE_DAYS, MEDIA_FILE_MEDIA_TYPES, REQUEST_STATUSES } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 import {
@@ -80,6 +80,11 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       {
         name: 'requests',
         description: 'Ask for media; administrators approve, reject, and fulfil requests with a download.',
+      },
+      {
+        name: 'media-files',
+        description:
+          'The media index: film and episode files archived to a storage, located by TMDB or IMDb id (administrators).',
       },
       { name: 'system', description: 'Public service metadata and health.' },
     ],
@@ -199,6 +204,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       },
       '/downloads/{downloadId}/suspension': managedSingletonPath('DownloadSuspension'),
       '/downloads/{downloadId}/cancellation': managedSingletonPath('DownloadCancellation', false),
+      '/media-files': mediaFileCollectionPath(),
       '/requests': requestCollectionPath(),
       '/requests/{requestId}': requestItemPath(),
       '/requests/{requestId}/approval': requestDecisionPath('approval'),
@@ -2393,6 +2399,59 @@ function schemas() {
       },
     },
     StorageCollection: collection('#/components/schemas/Storage'),
+    MediaFile: {
+      type: 'object',
+      additionalProperties: false,
+      description:
+        'A film or episode file an Airkino downloader archived to a storage, located by its TMDB and IMDb ids.',
+      required: [
+        'id',
+        'tmdbId',
+        'imdbId',
+        'mediaType',
+        'seasonNumber',
+        'episodeNumber',
+        'storageId',
+        'objectKey',
+        'fileName',
+        'sizeBytes',
+        'quality',
+        'infoHash',
+        'fileIdx',
+        'downloadId',
+        'createdAt',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        tmdbId: { type: 'integer' },
+        imdbId: { type: ['string', 'null'], description: 'Null when TMDB knows no IMDb id for the title.' },
+        mediaType: { type: 'string', enum: [...MEDIA_FILE_MEDIA_TYPES] },
+        seasonNumber: { type: ['integer', 'null'], description: 'Null for a film.' },
+        episodeNumber: {
+          type: ['integer', 'null'],
+          description: 'Null for a film, or for a series file whose name names no episode.',
+        },
+        storageId: { type: 'string', format: 'uuid' },
+        objectKey: { type: 'string', description: 'Where the file is in the storage.' },
+        fileName: { type: 'string' },
+        sizeBytes: { type: 'integer' },
+        quality: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['resolution', 'source'],
+          description: 'Picture quality read from the release and file names.',
+          properties: {
+            resolution: { type: 'string', enum: ['2160p', '1080p', '720p', '480p', '360p', 'other'] },
+            source: { type: 'string', description: 'Release source such as bluray, webdl or remux, or unknown.' },
+          },
+        },
+        infoHash: nullableString,
+        fileIdx: { type: ['integer', 'null'], description: 'Index of the file in its torrent, when known.' },
+        downloadId: { type: ['string', 'null'], description: 'The download that archived the file.' },
+        createdAt: dateTime,
+      },
+    },
+    MediaFileCollection: collection('#/components/schemas/MediaFile'),
     Request: {
       type: 'object',
       additionalProperties: false,
@@ -2736,6 +2795,41 @@ function requestDecisionPath(decision: 'approval' | 'rejection') {
             },
           }),
       responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+    },
+  }
+}
+
+function mediaFileCollectionPath() {
+  const integerQuery = (name: string, description: string) => ({
+    name,
+    in: 'query',
+    required: false,
+    schema: { type: 'integer', minimum: 0 },
+    description,
+  })
+  return {
+    get: {
+      operationId: 'listMediaFiles',
+      summary: 'Query the media index by TMDB or IMDb id, with season and episode for a series (administrators)',
+      tags: ['media-files'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        integerQuery('tmdbId', 'TMDB id of the film or series. Requires mediaType.'),
+        {
+          name: 'mediaType',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', enum: [...MEDIA_FILE_MEDIA_TYPES] },
+        },
+        { name: 'imdbId', in: 'query', required: false, schema: { type: 'string', pattern: '^tt\\d{1,10}$' } },
+        integerQuery('seasonNumber', 'Season of a series.'),
+        integerQuery('episodeNumber', 'Episode of a series.'),
+        { $ref: '#/components/parameters/Page' },
+        { $ref: '#/components/parameters/PageSize' },
+      ],
+      responses: { '200': success('#/components/schemas/MediaFileCollection'), ...sessionErrors },
     },
   }
 }

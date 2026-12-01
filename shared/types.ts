@@ -1161,3 +1161,34 @@ export interface RequestSummary {
   createdAt: string
   updatedAt: string
 }
+
+/** Whether an indexed media file is a film or an episode of a series. */
+export const MEDIA_FILE_MEDIA_TYPES = ['movie', 'series'] as const
+export type MediaFileMediaType = (typeof MEDIA_FILE_MEDIA_TYPES)[number]
+
+/** Picture quality read from the release and file names. */
+export interface MediaFileQuality {
+  /** `2160p`, `1080p`, `720p`, `480p`, `360p`, or `other` when the names do not say. */
+  resolution: string
+  /** The release source, such as `bluray`, `webdl` or `remux`, or `unknown`. */
+  source: string
+}
+
+/** A film or episode file archived to a storage, located by its TMDB and IMDb ids. */
+export interface MediaFile {
+  id: string
+  tmdbId: number
+  imdbId: string | null
+  mediaType: MediaFileMediaType
+  seasonNumber: number | null
+  episodeNumber: number | null
+  storageId: string
+  objectKey: string
+  fileName: string
+  sizeBytes: number
+  quality: MediaFileQuality
+  infoHash: string | null
+  fileIdx: number | null
+  downloadId: string | null
+  createdAt: string
+}

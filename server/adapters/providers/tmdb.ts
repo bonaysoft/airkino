@@ -447,6 +447,18 @@ export async function getMediaDetails(
   return toMediaDetails(kind, payload, genres, watchRegion)
 }
 
+export async function getImdbId(
+  source: Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
+  kind: MediaKind,
+  id: number,
+): Promise<string | null> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/${kind === 'movie' ? 'movie' : 'tv'}/${id}/external_ids`)
+  const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
+  const payload = (await response.json()) as { imdb_id?: string | null }
+  return payload.imdb_id?.trim() || null
+}
+
 export async function getSeasonDetails(
   source: string | Pick<ActiveMediaSource, 'baseUrl' | 'apiKey'>,
   seriesId: number,
@@ -1020,6 +1032,7 @@ export const tmdbMediaProvider: MediaProvider = {
   personCredits: (source, id) => getPersonCredits(source, id, source.language),
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
   schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),
+  imdbId: (source, kind, id) => getImdbId(source, kind, id),
   async probe(target) {
     if (target.mode === 'custom' && !target.apiKey) {
       throw new Error('TMDB API key is missing.')

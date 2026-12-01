@@ -4,6 +4,21 @@ import { tmdbMediaProvider } from './tmdb'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('TMDB request boundaries', () => {
+  it("reads a title's IMDb id from its external ids, and null when TMDB has none", async () => {
+    const fetch = vi.fn(async (input: string | URL) =>
+      Response.json(input.toString().includes('/movie/550/') ? { imdb_id: 'tt0137523' } : { imdb_id: '' }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const source = { apiKey: 'tmdb-key', language: 'en-US' }
+
+    await expect(tmdbMediaProvider.imdbId(source, 'movie', 550)).resolves.toBe('tt0137523')
+    await expect(tmdbMediaProvider.imdbId(source, 'tv', 1399)).resolves.toBeNull()
+    expect(fetch.mock.calls.map(([url]) => url.toString())).toEqual([
+      'https://api.themoviedb.org/3/movie/550/external_ids',
+      'https://api.themoviedb.org/3/tv/1399/external_ids',
+    ])
+  })
+
   it('applies a timeout signal to metadata and genre requests', async () => {
     const fetch = vi.fn(async (input: string | URL, _init?: RequestInit) => {
       const url = input.toString()

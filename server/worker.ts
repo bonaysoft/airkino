@@ -21,6 +21,7 @@ import {
   processDownloadReconciliation,
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
+import { backfillMediaFiles } from '@server/usecases/media-files'
 
 export { DownloaderHub }
 
@@ -130,6 +131,7 @@ async function runScheduled(env: Env): Promise<void> {
   await recoverDownloadDispatches(deps)
   await recoverDownloadReconciliations(deps)
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
+  await backfillMediaFiles(deps)
 }
 
 function isConnectorSyncMessage(

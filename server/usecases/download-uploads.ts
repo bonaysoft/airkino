@@ -1,9 +1,11 @@
+import type { ArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
-import { type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
+import { indexCompletedUpload } from './media-files'
+import { type DownloadRecord, type DownloadUploadPartRecord, type DownloadUploadRecord, StaleWriteError } from './ports'
 import { settleRequestForDownload } from './requests'
 import {
   IdempotencyConflictError,
@@ -149,6 +151,7 @@ export async function createDownloadUpload(
       completedAt: new Date(now).toISOString(),
     })
     await settleRequestForDownload(deps, completed)
+    await indexCompletedUpload(deps, archivedFile(download, record))
     return { session: toSession(record, []), replayed: false }
   }
 
@@ -246,6 +249,7 @@ export async function completeDownloadUpload(
     completedAt: new Date(now).toISOString(),
   })
   await settleRequestForDownload(deps, completed)
+  await indexCompletedUpload(deps, archivedFile(download, updatedUpload))
 
   return { session: toSession(updatedUpload), created: true }
 }
@@ -360,6 +364,20 @@ function requireStorageGateway(deps: Deps, kind: StorageKind) {
   const gateway = deps.storageGateways?.[kind]
   if (!gateway) throw new ResourceUnavailableError('Storage gateway is not configured.')
   return gateway
+}
+
+function archivedFile(download: DownloadRecord, upload: DownloadUploadRecord): ArchivedFile {
+  return {
+    downloadId: download.id,
+    mediaKey: download.resourceKey,
+    releaseTitle: download.spec.title ?? null,
+    infoHash: download.infoHash,
+    storageId: upload.storageId,
+    objectKey: upload.objectKey,
+    fileName: upload.fileName,
+    contentType: upload.contentType,
+    sizeBytes: upload.totalBytes,
+  }
 }
 
 function toSession(record: DownloadUploadRecord, parts?: DownloadUploadPartGrant[]): DownloadUploadSession {
