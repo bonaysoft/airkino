@@ -190,11 +190,6 @@ function parseTimestampMs(raw: string, fallbackMs: number): number {
   return Number.isNaN(parsed) ? fallbackMs : parsed
 }
 
-function normalizeParent(prefix: string | null): string {
-  if (!prefix) return ''
-  return prefix.trim().replace(/^\/+|\/+$/gu, '')
-}
-
 function encodeUploadRef(ref: ZpanProviderUploadRef): string {
   return JSON.stringify(ref)
 }
