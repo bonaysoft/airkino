@@ -847,7 +847,9 @@ const resources = {
       noNodeJoined: '还没有节点加入。',
       nodeJoinedAt: '{{time}}加入',
       nodeKey: '节点密钥',
-      legacyTokenNotice: '这个下载器上的 Agent 仍在使用旧的连接令牌。请更新 Agent，或用加入码让节点加入。',
+      legacyTokenNotice:
+        '这个下载器上的 Agent 仍在使用旧的连接令牌，下个版本将不再支持。更新 Agent 镜像并保留 /data 挂载，它会自动换用自己的节点密钥。',
+      agentUpdateNeeded: '需更新 Agent',
       downloaderNodeName: '节点：{{name}}',
       downloaderNoNode: '未加入节点',
       airkinoAgentEndpointHint:
@@ -1733,7 +1735,8 @@ const resources = {
       nodeJoinedAt: 'Joined {{time}}',
       nodeKey: 'Node key',
       legacyTokenNotice:
-        'The agent of this downloader still uses a legacy connection token. Update the agent, or join a node with a join code.',
+        'The agent of this downloader still uses a legacy connection token, which the next release stops accepting. Update the agent image and keep /data mounted; it moves to its own node key by itself.',
+      agentUpdateNeeded: 'Agent update needed',
       downloaderNodeName: 'Node: {{name}}',
       downloaderNoNode: 'No node joined',
       airkinoAgentEndpointHint:

@@ -131,6 +131,26 @@ describe('DownloadersPage', () => {
     expect(issued).toBe(1)
   })
 
+  it('marks a downloader whose agent still uses a legacy token as needing an agent update [spec: nodes/legacy-agent-migration]', async () => {
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [{ ...agentSummary, usesLegacyToken: true }] })),
+    )
+    renderApp('/admin/downloaders')
+
+    expect(await screen.findByText('Agent update needed')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Home NAS Agent'))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
+    expect(within(sheet).getByText(/still uses a legacy connection token/)).toBeInTheDocument()
+  })
+
+  it('does not mark a downloader without a legacy token as needing an agent update', async () => {
+    server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })))
+    renderApp('/admin/downloaders')
+
+    expect(await screen.findByText('Home NAS Agent')).toBeInTheDocument()
+    expect(screen.queryByText('Agent update needed')).not.toBeInTheDocument()
+  })
+
   it('edits a downloader by name and state only, and asks before deleting it [spec: downloads/only-airkino-downloader]', async () => {
     let patched: unknown = null
     let deleted = false

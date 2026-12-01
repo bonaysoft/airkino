@@ -4,6 +4,7 @@ import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { hashSecret } from '@server/usecases/identity'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connectNode } from './node-session'
 
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
 const testEnv = {
@@ -76,14 +77,7 @@ async function configureDownloads(admin: Session) {
 }
 
 async function connectAgent(admin: Session, downloaderId: string) {
-  const issued = await api(`/api/downloaders/${downloaderId}/tokens`, admin, { method: 'POST' })
-  const { token } = (await issued.json()) as { token: string }
-  const session = await app.fetch(
-    new Request(`https://airkino.test/api/downloaders/${downloaderId}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-    }),
-    testEnv,
-  )
+  const session = await connectNode((path, init) => api(path, admin, init), admin.cookie, downloaderId)
   expect(session.status).toBe(101)
   const ws = session.webSocket as WebSocket
   ws.accept()

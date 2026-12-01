@@ -919,15 +919,6 @@ export interface StorageHealth {
   checkedAt: number | null
 }
 
-export interface DownloaderTokenCreated {
-  id: string
-  downloaderId: string
-  token: string
-  tokenPrefix: string
-  sessionUrl: string
-  createdAt: string
-}
-
 export interface DownloadUploadPartGrant {
   partNumber: number
   url: string
@@ -988,7 +979,10 @@ export interface DownloaderSummary extends DownloaderChoice {
   healthCheckedAt: string | null
   /** The node whose key is bound to this downloader, or null before a node joins. */
   node: DownloaderNode | null
-  /** The downloader still accepts a legacy agent token and has no node key. */
+  /**
+   * The downloader still accepts a legacy agent token and has no node key: its
+   * agent needs an update, which exchanges the token for a node key.
+   */
   usesLegacyToken: boolean
   createdAt: string
   updatedAt: string
@@ -1015,13 +1009,20 @@ export interface NodePublicKey {
   x: string
 }
 
-export interface DownloaderJoinInput {
-  joinCode: string
+interface DownloaderJoinNode {
   nodePublicKey: NodePublicKey
   nodeName?: string
   agentVersion?: string
   platform?: string
 }
+
+/**
+ * A node joins with a join code, or, to migrate an agent set up before node
+ * keys, with its downloader id and agent token (ADR 0007).
+ */
+export type DownloaderJoinInput =
+  | (DownloaderJoinNode & { joinCode: string })
+  | (DownloaderJoinNode & { downloaderId: string; agentToken: string })
 
 export interface DownloaderJoinResult {
   downloaderId: string

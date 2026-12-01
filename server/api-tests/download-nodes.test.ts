@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { hashSecret } from '@server/usecases/identity'
-import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { type NodeKey, nodeKey, nodeProof as proof, seedLegacyAgentToken } from './node-session'
 
 const ORIGIN = 'https://airkino.test'
 
@@ -36,25 +36,6 @@ async function createAdmin(): Promise<string> {
     ),
   ])
   return `__Host-airkino_session=${sessionToken}`
-}
-
-interface NodeKey {
-  privateKey: CryptoKey
-  publicJwk: { kty: 'OKP'; crv: 'Ed25519'; x: string }
-  thumbprint: string
-}
-
-async function nodeKey(): Promise<NodeKey> {
-  const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
-  const { kty, crv, x } = await exportJWK(publicKey)
-  const publicJwk = { kty: kty as 'OKP', crv: crv as 'Ed25519', x: x as string }
-  return { privateKey, publicJwk, thumbprint: await calculateJwkThumbprint(publicJwk) }
-}
-
-function proof(key: NodeKey, method: string, url: string, iat = Math.floor(Date.now() / 1000)) {
-  return new SignJWT({ htm: method, htu: url, jti: crypto.randomUUID(), iat })
-    .setProtectedHeader({ typ: 'dpop+jwt', alg: 'EdDSA', jwk: key.publicJwk })
-    .sign(key.privateKey)
 }
 
 async function createDownloader(cookie: string): Promise<string> {
@@ -306,5 +287,92 @@ describe('download nodes', () => {
     await waitFor(async () =>
       (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).status === 404 ? true : null,
     )
+  })
+
+  it('keeps a legacy agent connecting until its update exchanges the token for its own key once [spec: nodes/legacy-agent-migration]', async () => {
+    const cookie = await createAdmin()
+    const downloaderId = await createDownloader(cookie)
+    const agentToken = await seedLegacyAgentToken(env.DB, downloaderId)
+    const view = async () =>
+      (await (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).json()) as {
+        node: { keyThumbprint: string; nodeName: string | null } | null
+        usesLegacyToken: boolean
+        configuredCredentials: string[]
+      }
+    const bearerSession = () =>
+      apiFetch(`/api/downloaders/${downloaderId}/session`, {
+        headers: { Upgrade: 'websocket', Authorization: `Bearer ${agentToken}` },
+      })
+
+    // The old agent still connects, with a deprecation warning, and the downloader needs an agent update.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const legacy = await bearerSession()
+    expect(legacy.status).toBe(101)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Deprecated: downloader ${downloaderId}`))
+    warn.mockRestore()
+    const legacyWs = legacy.webSocket as WebSocket
+    legacyWs.accept()
+    const welcome = nextMessage(legacyWs)
+    legacyWs.send(JSON.stringify({ type: 'worker.hello', agentVersion: '0.2.0' }))
+    expect(JSON.parse(await welcome)).toMatchObject({ type: 'hub.welcome', downloaderId })
+    expect(await view()).toMatchObject({ node: null, usesLegacyToken: true })
+    legacyWs.close(1000, 'updating')
+
+    // The updated agent exchanges its token for its key; a wrong token is refused first.
+    const key = await nodeKey()
+    const exchange = async (token: string, exchangingKey: NodeKey = key) =>
+      apiFetch('/api/downloaders/joins', {
+        method: 'POST',
+        headers: { DPoP: await proof(exchangingKey, 'POST', `${ORIGIN}/api/downloaders/joins`) },
+        body: JSON.stringify({
+          downloaderId,
+          agentToken: token,
+          nodePublicKey: exchangingKey.publicJwk,
+          nodeName: 'nas',
+          agentVersion: '0.3.0',
+        }),
+      })
+    const wrong = await exchange('airkino_agt_wrong')
+    expect(wrong.status).toBe(401)
+    expect(await wrong.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-agent-token$/u) })
+    const exchanged = await exchange(agentToken)
+    expect(exchanged.status).toBe(201)
+    expect(await exchanged.json()).toEqual({
+      downloaderId,
+      sessionUrl: `wss://airkino.test/api/downloaders/${downloaderId}/session`,
+      nodeKeyThumbprint: key.thumbprint,
+    })
+
+    // It connects with its key; the token opens no session and cannot be exchanged again.
+    const keyed = await openSession(downloaderId, await proof(key, 'GET', sessionUrl(downloaderId)))
+    expect(keyed.status).toBe(101)
+    ;(keyed.webSocket as WebSocket).accept()
+    const refused = await bearerSession()
+    expect(refused.status).toBe(401)
+    expect(await refused.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-token$/u) })
+    const again = await exchange(agentToken, await nodeKey())
+    expect(again.status).toBe(401)
+    expect(await view()).toMatchObject({
+      node: { keyThumbprint: key.thumbprint, nodeName: 'nas' },
+      usesLegacyToken: false,
+      configuredCredentials: [],
+    })
+    ;(keyed.webSocket as WebSocket).close(1000, 'bye')
+  })
+
+  it('offers no way to issue an agent token, only join codes [spec: nodes/no-agent-tokens]', async () => {
+    const cookie = await createAdmin()
+    const downloaderId = await createDownloader(cookie)
+
+    const issued = await apiFetch(`/api/downloaders/${downloaderId}/tokens`, { method: 'POST', cookie })
+    expect(issued.status).toBe(404)
+    const document = (await (await apiFetch('/api/openapi.json')).json()) as { paths: Record<string, unknown> }
+    expect(Object.keys(document.paths).filter((path) => path.startsWith('/downloaders/'))).not.toContain(
+      '/downloaders/{downloaderId}/tokens',
+    )
+    expect(document.paths).toHaveProperty('/downloaders/{downloaderId}/join-codes')
+
+    const code = await issueJoinCode(cookie, downloaderId)
+    expect(code.joinCode).toMatch(/^akj_/u)
   })
 })

@@ -3,6 +3,7 @@ import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { connectNode, seedLegacyAgentToken } from './node-session'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
@@ -236,12 +237,7 @@ async function configureSharedAgent() {
   })
   expect(downloaderRes.status).toBe(201)
   const downloader = (await downloaderRes.json()) as { id: string }
-  const tokenData = (await (
-    await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie: admin.cookie })
-  ).json()) as { token: string }
-  const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-    headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
-  })
+  const wsRes = await connectNode(apiFetch, admin.cookie, downloader.id)
   expect(wsRes.status).toBe(101)
   const ws = wsRes.webSocket!
   ws.accept()
@@ -494,12 +490,8 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(offlineHealth.status).toBe(200)
     expect(await offlineHealth.json()).toMatchObject({ status: 'offline' })
 
-    // Issue one-time agent token
-    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    expect(tokenRes.status).toBe(201)
-    const tokenData = (await tokenRes.json()) as { token: string; sessionUrl: string }
-    expect(tokenData.token).toMatch(/^airkino_agt_/u)
-    expect(tokenData.sessionUrl).toBe(`wss://airkino.test/api/downloaders/${downloader.id}/session`)
+    // An agent token issued before node keys
+    const legacyToken = await seedLegacyAgentToken(env.DB, downloader.id)
 
     // Invalid token is rejected with 401 + WWW-Authenticate
     const unauthorizedWs = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
@@ -510,7 +502,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
 
     // Valid token upgrades WebSocket to DownloaderHub DO
     const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${legacyToken}` },
     })
     expect(wsRes.status).toBe(101)
     const ws = wsRes.webSocket
@@ -583,13 +575,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       }),
     })
     const downloader = (await downloaderRes.json()) as { id: string }
-    const tokenData = (await (
-      await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    ).json()) as { token: string }
-
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     expect(wsRes.status).toBe(101)
     const ws = wsRes.webSocket!
     ws.accept()
@@ -834,12 +820,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         }),
       })
     ).json()) as { id: string }
-    const tokenData = (await (
-      await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    ).json()) as { token: string }
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     const ws = wsRes.webSocket!
     ws.accept()
     const welcomePromise = nextWsMessage(ws)
@@ -1113,11 +1094,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(dlCreateRes.status).toBe(201)
     const downloader = (await dlCreateRes.json()) as { id: string }
-    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    const { token } = (await tokenRes.json()) as { token: string }
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     const ws = wsRes.webSocket!
     ws.accept()
     ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
@@ -1342,11 +1319,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(dlCreateRes.status).toBe(201)
     const downloader = (await dlCreateRes.json()) as { id: string }
-    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    const { token } = (await tokenRes.json()) as { token: string }
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     const ws = wsRes.webSocket!
     ws.accept()
     ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
@@ -1544,11 +1517,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(dlCreateRes.status).toBe(201)
     const downloader = (await dlCreateRes.json()) as { id: string }
-    const tokenRes = await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
-    const { token } = (await tokenRes.json()) as { token: string }
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     const ws = wsRes.webSocket!
     ws.accept()
     ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.0.0' }))
@@ -1762,7 +1731,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       ['PATCH', `/api/downloaders/${downloader.id}`, { headers: mergePatch, body: JSON.stringify({ enabled: false }) }],
       ['DELETE', `/api/downloaders/${downloader.id}`],
       ['GET', `/api/downloaders/${downloader.id}/health`],
-      ['POST', `/api/downloaders/${downloader.id}/tokens`],
+      ['POST', `/api/downloaders/${downloader.id}/join-codes`],
     ]
     for (const [method, path, init] of attempts) {
       const response = await apiFetch(path, { ...init, method, cookie: user.cookie })

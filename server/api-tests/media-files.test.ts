@@ -6,6 +6,7 @@ import { hashSecret } from '@server/usecases/identity'
 import { backfillMediaFiles } from '@server/usecases/media-files'
 import type { MediaFile } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { connectNode } from './node-session'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
@@ -158,12 +159,7 @@ async function configureInstance() {
   })
   expect(downloaderRes.status).toBe(201)
   const downloader = (await downloaderRes.json()) as { id: string }
-  const { token } = (await (
-    await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie: admin.cookie })
-  ).json()) as { token: string }
-  const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-    headers: { Upgrade: 'websocket', Authorization: `Bearer ${token}` },
-  })
+  const wsRes = await connectNode(apiFetch, admin.cookie, downloader.id)
   expect(wsRes.status).toBe(101)
   const ws = wsRes.webSocket as WebSocket
   ws.accept()

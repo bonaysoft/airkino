@@ -198,6 +198,68 @@ func TestJoinRefusesAResponseBindingAnotherKey(t *testing.T) {
 	}
 }
 
+func TestParseLegacyAgent(t *testing.T) {
+	if agent, err := ParseLegacyAgent("", "", ""); agent != nil || err != nil {
+		t.Fatalf("no legacy settings = %+v, %v", agent, err)
+	}
+	if _, err := ParseLegacyAgent("https://airkino.example", "", "dl-1"); err == nil {
+		t.Fatal("UPSTREAM_URL without AGENT_TOKEN was accepted")
+	}
+	if _, err := ParseLegacyAgent("https://airkino.example", "airkino_agt_x", ""); err == nil {
+		t.Fatal("an instance URL without DOWNLOADER_ID was accepted")
+	}
+	for _, tc := range []struct{ upstream, downloaderID, instance string }{
+		{"wss://airkino.example/api/downloaders/dl-1/session", "", "https://airkino.example"},
+		{"https://airkino.example/", "dl-1", "https://airkino.example"},
+		{"ws://localhost:8787/base/api/downloaders/dl-1/session/", "ignored", "http://localhost:8787/base"},
+	} {
+		agent, err := ParseLegacyAgent(tc.upstream, " airkino_agt_x ", tc.downloaderID)
+		if err != nil || *agent != (LegacyAgent{InstanceURL: tc.instance, DownloaderID: "dl-1", Token: "airkino_agt_x"}) {
+			t.Errorf("ParseLegacyAgent(%q, %q) = %+v, %v", tc.upstream, tc.downloaderID, agent, err)
+		}
+	}
+}
+
+func TestExchangeAgentTokenPostsTheTokenWithAProofAndReturnsALegacyAttachment(t *testing.T) {
+	key := testKey(t)
+	now := time.Now()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, claims := verifyProof(t, key, r.Header.Get("DPoP"))
+		if r.URL.Path != "/api/downloaders/joins" || claims["htm"] != "POST" {
+			t.Errorf("request %s, proof claims %v", r.URL.Path, claims)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		downloaderID := "dl-1"
+		if body["agentToken"] == "airkino_agt_other" {
+			downloaderID = "dl-2"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"downloaderId":      downloaderID,
+			"sessionUrl":        "ws://" + r.Host + "/api/downloaders/" + downloaderID + "/session",
+			"nodeKeyThumbprint": key.Thumbprint(),
+		})
+	}))
+	defer srv.Close()
+
+	agent := LegacyAgent{InstanceURL: srv.URL, DownloaderID: "dl-1", Token: "airkino_agt_x"}
+	attachment, err := ExchangeAgentToken(context.Background(), srv.Client(), key, agent, NodeInfo{NodeName: "nas"}, now)
+	if err != nil {
+		t.Fatalf("ExchangeAgentToken: %v", err)
+	}
+	if attachment.DownloaderID != "dl-1" || attachment.Source != SourceLegacy || attachment.InstanceURL != srv.URL {
+		t.Fatalf("attachment = %+v", attachment)
+	}
+	if body["downloaderId"] != "dl-1" || body["agentToken"] != "airkino_agt_x" || body["nodeName"] != "nas" || body["joinCode"] != nil {
+		t.Fatalf("body = %v", body)
+	}
+	agent.Token = "airkino_agt_other"
+	if _, err := ExchangeAgentToken(context.Background(), srv.Client(), key, agent, NodeInfo{}, now); err == nil {
+		t.Fatal("an exchange bound to another downloader succeeded")
+	}
+}
+
 func testKey(t *testing.T) *Key {
 	t.Helper()
 	key, err := LoadOrCreateKey(t.TempDir())

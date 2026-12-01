@@ -20,3 +20,17 @@ Feature: Download nodes
     When a session is opened with a proof from another key, with a replayed proof, or for a disabled downloader
     Then it is refused, while a fresh proof from the joined key opens it
     And joining again with a new code replaces the key and closes the old key's session
+
+  @nodes/legacy-agent-migration @api
+  Scenario: An agent set up with an agent token moves to its own key on upgrade
+    Given a downloader whose agent connects with an agent token issued before the upgrade
+    When the instance is upgraded
+    Then the old agent still connects and the administrator sees the downloader needs an agent update
+    When the agent is updated, it exchanges its token for its own key once
+    Then it connects with its key, the old token no longer opens a session, and the downloader no longer needs an update
+
+  @nodes/no-agent-tokens @api
+  Scenario: Administrators connect nodes only with join codes
+    Given a signed-in administrator
+    When they try to issue an agent token for a downloader
+    Then no such operation exists and a join code is offered instead

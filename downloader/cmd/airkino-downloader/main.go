@@ -17,7 +17,6 @@ import (
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/bonaysoft/airkino/downloader/internal/runner"
 	"github.com/bonaysoft/airkino/downloader/internal/uploader"
 	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
@@ -75,7 +74,7 @@ func runNode(logger *slog.Logger) int {
 		logger.Error("invalid configuration", "error", err)
 		return 1
 	}
-	legacy, err := legacySession()
+	legacy, err := node.ParseLegacyAgent(os.Getenv("UPSTREAM_URL"), os.Getenv("AGENT_TOKEN"), os.Getenv("DOWNLOADER_ID"))
 	if err != nil {
 		logger.Error("invalid configuration", "error", err)
 		return 1
@@ -92,6 +91,10 @@ func runNode(logger *slog.Logger) int {
 	defer stop()
 
 	joinFromEnv(ctx, key, attachments, os.Getenv("AIRKINO_JOIN"), logger)
+	if err := migrateLegacyAgent(ctx, key, attachments, legacy, logger); err != nil {
+		logger.Error("failed to move the agent token to this node's key", "error", err)
+		return 1
+	}
 
 	router, torrentEngine, err := newEngines(downloadDir, seed, progressInterval, logger)
 	if err != nil {
@@ -128,7 +131,7 @@ func runNode(logger *slog.Logger) int {
 	)
 
 	for {
-		session, err := nextSession(ctx, key, attachments, legacy, logger)
+		session, err := nextSession(ctx, key, attachments, logger)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				break
@@ -154,7 +157,7 @@ func runNode(logger *slog.Logger) int {
 		if errors.Is(err, context.Canceled) {
 			break
 		}
-		if errors.Is(err, wsclient.ErrSessionRefused) && session.downloaderID != "" {
+		if errors.Is(err, wsclient.ErrSessionRefused) {
 			// ADR 0007: an attachment whose session is refused is dropped.
 			logger.Error("the instance refused this node; dropping the attachment",
 				"instance", session.instanceURL, "downloaderId", session.downloaderID)
@@ -185,10 +188,9 @@ type session struct {
 	authorize    func(ctx context.Context) (http.Header, error)
 }
 
-// nextSession picks the session to run: the saved attachment, else the legacy
-// agent token, else it waits until `airkino-downloader join` saves one. This
-// version serves one attachment.
-func nextSession(ctx context.Context, key *node.Key, attachments *node.Attachments, legacy *session, logger *slog.Logger) (*session, error) {
+// nextSession picks the session to run: the saved attachment, else it waits
+// until `airkino-downloader join` saves one. This version serves one attachment.
+func nextSession(ctx context.Context, key *node.Key, attachments *node.Attachments, logger *slog.Logger) (*session, error) {
 	waiting := false
 	for {
 		items, err := attachments.List()
@@ -200,9 +202,6 @@ func nextSession(ctx context.Context, key *node.Key, attachments *node.Attachmen
 				logger.Warn("this node serves one attachment; the others wait", "attachments", len(items))
 			}
 			return attachmentSession(key, items[0]), nil
-		}
-		if legacy != nil {
-			return legacy, nil
 		}
 		if !waiting {
 			logger.Info("not joined to any instance yet; waiting for `airkino-downloader join` or AIRKINO_JOIN")
@@ -234,28 +233,33 @@ func attachmentSession(key *node.Key, attachment node.Attachment) *session {
 	}
 }
 
-// legacySession is the agent-token session of agents configured before node
-// keys, from UPSTREAM_URL and AGENT_TOKEN; nil when neither is set.
-func legacySession() (*session, error) {
-	upstreamURL := strings.TrimSpace(os.Getenv("UPSTREAM_URL"))
-	agentToken := strings.TrimSpace(os.Getenv("AGENT_TOKEN"))
-	if upstreamURL == "" && agentToken == "" {
-		return nil, nil
+// migrateLegacyAgent exchanges the agent token of an agent configured before
+// node keys for this node's key, once: with an attachment for the token's
+// instance it does nothing, and AGENT_TOKEN is no longer used.
+func migrateLegacyAgent(ctx context.Context, key *node.Key, attachments *node.Attachments, legacy *node.LegacyAgent, logger *slog.Logger) error {
+	if legacy == nil {
+		return nil
 	}
-	if agentToken == "" {
-		return nil, errors.New("AGENT_TOKEN is required with UPSTREAM_URL")
+	if _, ok, err := attachments.ForInstance(legacy.InstanceURL); err != nil {
+		return err
+	} else if ok {
+		logger.Info("already moved to this node's key; AGENT_TOKEN is no longer used and can be removed", "instance", legacy.InstanceURL)
+		return nil
 	}
-	sessionURL, err := protocol.ResolveSessionURL(upstreamURL, strings.TrimSpace(os.Getenv("DOWNLOADER_ID")))
+	attachment, err := node.ExchangeAgentToken(ctx, nil, key, *legacy, nodeInfo(), time.Now())
+	var refused *node.JoinError
+	if errors.As(err, &refused) && refused.Status == http.StatusUnauthorized {
+		return fmt.Errorf("%w; if this node already exchanged the token, its state was lost: keep STATE_DIR on a mounted volume and join with a join code", err)
+	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return &session{
-		url:    sessionURL,
-		source: node.SourceLegacy,
-		authorize: func(context.Context) (http.Header, error) {
-			return http.Header{"Authorization": []string{"Bearer " + agentToken}}, nil
-		},
-	}, nil
+	if err := attachments.Save(attachment); err != nil {
+		return err
+	}
+	logger.Info("moved the agent token to this node's key; AGENT_TOKEN is no longer used and can be removed",
+		"instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "node", key.Thumbprint())
+	return nil
 }
 
 // joinFromEnv joins each AIRKINO_JOIN token whose instance has no attachment
