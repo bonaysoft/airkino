@@ -1,6 +1,6 @@
 # ADR 0007: Download nodes join instances, and hosted download is licensed through Charter
 
-- Status: accepted; partly superseded by [ADR 0008](0008-hosted-download-is-a-charter-service.md) (hosted download is a Charter service: Contracts 3 and 4 are served by Charter, there is no service token, and `airkino-cloud` has no part in hosted download)
+- Status: accepted; partly superseded by [ADR 0008](0008-hosted-download-is-a-charter-service.md) (hosted download is a Charter service: Contracts 3, 4 and 5 are replaced, an anonymous instance has no license, the instance key is its only credential, and `airkino-cloud` has no part in hosted download)
 - Date: 2026-12-01
 - Supersedes: in [ADR 0002](0002-self-hosted-architecture-and-zme-cloud-contract.md), Contract 2 (the `zme_cloud` downloader and quota/plan ownership), Contract 3's session credential (`AGENT_TOKEN`) and its claim that the cloud terminates the session itself, and Contract 4 (metering by the cloud's control plane); in [ADR 0003](0003-instance-wide-storages-and-downloaders.md) and [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md), the agent token an administrator issues for a downloader
 
