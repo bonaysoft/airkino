@@ -49,11 +49,12 @@ Feature: Download monitoring
     When the regular user submits a download
     Then the download is accepted and runs on the shared downloader
 
-  @downloads/only-airkino-downloader @api
+  @downloads/only-airkino-downloader @api @web
   Scenario: Administrators can only add the Airkino downloader
     Given a signed-in administrator
     When they create a downloader
-    Then only the Airkino downloader can be added, and they receive a token for the agent to connect with
+    Then only the Airkino downloader can be added, named and switched on or off and nothing more, and they receive a token for the agent to connect with
+    And deleting it asks them to confirm first
 
   @downloads/legacy-downloaders-removed @api
   Scenario: Migrating removes external downloaders

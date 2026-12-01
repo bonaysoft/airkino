@@ -128,7 +128,7 @@ describe('DownloadersPage', () => {
     expect(writeText).toHaveBeenCalledWith(expectedCommand)
   })
 
-  it('edits a downloader by name and state only, and asks before deleting it', async () => {
+  it('edits a downloader by name and state only, and asks before deleting it [spec: downloads/only-airkino-downloader]', async () => {
     let patched: unknown = null
     let deleted = false
     server.use(
