@@ -10909,94 +10909,6 @@
         }
       }
     },
-    "/downloaders/{downloaderId}/tokens": {
-      "post": {
-        "operationId": "createDownloaderToken",
-        "summary": "Issue a one-time agent token for an airkino_agent downloader",
-        "tags": [
-          "configuration"
-        ],
-        "security": [
-          {
-            "oidcSession": []
-          }
-        ],
-        "x-airkino-local-role": "admin",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "downloaderId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Downloader agent token issued",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DownloaderTokenCreated"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/SessionForbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
     "/downloaders/{downloaderId}/join-codes": {
       "post": {
         "operationId": "createDownloaderJoinCode",
@@ -11086,8 +10998,8 @@
     "/downloaders/joins": {
       "post": {
         "operationId": "createDownloaderJoin",
-        "summary": "Join a download node to the downloader of a join code",
-        "description": "Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions.",
+        "summary": "Join a download node to the downloader of a join code or a legacy agent token",
+        "description": "Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions. A legacy agent token of a downloader with no node key is exchanged once: the key is bound and the token stops working everywhere.",
         "tags": [
           "configuration"
         ],
@@ -11140,7 +11052,7 @@
             "$ref": "#/components/responses/PublicBadRequest"
           },
           "401": {
-            "description": "invalid-node-proof or invalid-join-code",
+            "description": "invalid-node-proof, invalid-join-code or invalid-agent-token",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -11178,6 +11090,24 @@
               }
             }
           },
+          "409": {
+            "description": "downloader-changed",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "$ref": "#/components/responses/ValidationError"
           },
@@ -11191,7 +11121,7 @@
       "get": {
         "operationId": "getDownloaderSession",
         "summary": "Connect a download node WebSocket session to DownloaderHub",
-        "description": "A DPoP proof by the key bound to the enabled downloader opens the session. Agents released before node keys still connect with their bearer token.",
+        "description": "A DPoP proof by the key bound to the enabled downloader opens the session. Deprecated for one release: an agent released before node keys still connects with its bearer agent token while the downloader has no node key.",
         "tags": [
           "configuration"
         ],
@@ -12430,7 +12360,7 @@
       "agentBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Legacy opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for airkino_agent sessions."
+        "description": "Deprecated: the opaque agent token of an airkino_agent downloader set up before node keys. It opens a session only while the downloader has no node key, and is exchanged for one at POST /downloaders/joins. New tokens are no longer issued."
       },
       "nodeDpop": {
         "type": "apiKey",
@@ -17872,32 +17802,72 @@
         }
       },
       "DownloaderJoinInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "joinCode",
-          "nodePublicKey"
-        ],
-        "properties": {
-          "joinCode": {
-            "type": "string"
+        "description": "A node joins with a join code, or, to migrate an agent set up before node keys, with its downloader id and legacy agent token.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "joinCode",
+              "nodePublicKey"
+            ],
+            "properties": {
+              "joinCode": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nodePublicKey": {
+                "$ref": "#/components/schemas/NodePublicKey"
+              },
+              "nodeName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "agentVersion": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "platform": {
+                "type": "string",
+                "maxLength": 100
+              }
+            }
           },
-          "nodePublicKey": {
-            "$ref": "#/components/schemas/NodePublicKey"
-          },
-          "nodeName": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "agentVersion": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "platform": {
-            "type": "string",
-            "maxLength": 100
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "downloaderId",
+              "agentToken",
+              "nodePublicKey"
+            ],
+            "properties": {
+              "downloaderId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "agentToken": {
+                "type": "string",
+                "minLength": 1
+              },
+              "nodePublicKey": {
+                "$ref": "#/components/schemas/NodePublicKey"
+              },
+              "nodeName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "agentVersion": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "platform": {
+                "type": "string",
+                "maxLength": 100
+              }
+            }
           }
-        }
+        ]
       },
       "DownloaderJoin": {
         "type": "object",
@@ -19529,42 +19499,6 @@
               "integer",
               "null"
             ]
-          }
-        }
-      },
-      "DownloaderTokenCreated": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "downloaderId",
-          "token",
-          "tokenPrefix",
-          "sessionUrl",
-          "createdAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "downloaderId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "token": {
-            "type": "string"
-          },
-          "tokenPrefix": {
-            "type": "string"
-          },
-          "sessionUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },

@@ -360,6 +360,17 @@ export interface DownloadersRepo {
     node: DownloaderNodeRecord
     now: number
   }): Promise<DownloaderRecord | null>
+  /**
+   * Binds the node key to a downloader that has none and replaces its
+   * credentials (dropping the legacy agent token), at once. Returns null when
+   * the downloader changed since `expectedUpdatedAt` or has a node key.
+   */
+  exchangeAgentToken(input: {
+    downloaderId: string
+    expectedUpdatedAt: string
+    credentials: Record<string, string>
+    node: DownloaderNodeRecord
+  }): Promise<DownloaderRecord | null>
 }
 
 /** A verified DPoP proof (RFC 9449) by a node key. */

@@ -1,6 +1,11 @@
 import type { createDb } from '@server/db/client'
 import { type Downloader, downloaderJoinCodes, downloaders } from '@server/db/schema'
-import type { ConnectorHealthPatch, DownloaderRecord, DownloadersRepo } from '@server/usecases/ports'
+import type {
+  ConnectorHealthPatch,
+  DownloaderNodeRecord,
+  DownloaderRecord,
+  DownloadersRepo,
+} from '@server/usecases/ports'
 import type { DownloaderInput, NodePublicKey } from '@shared/types'
 import { and, eq, exists, gt, isNull, lt, or } from 'drizzle-orm'
 
@@ -145,14 +150,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       const [bound] = await db.batch([
         db
           .update(downloaders)
-          .set({
-            nodePublicKeyJson: JSON.stringify(node.publicKey),
-            nodeKeyThumbprint: node.keyThumbprint,
-            nodeName: node.nodeName,
-            nodeAgentVersion: node.agentVersion,
-            nodeJoinedAt: node.joinedAt,
-            updatedAt: node.joinedAt,
-          })
+          .set({ ...nodeColumns(node), updatedAt: node.joinedAt })
           .where(
             and(
               eq(downloaders.id, downloaderId),
@@ -164,6 +162,35 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       ])
       return bound[0] ? toRecord(bound[0]) : null
     },
+
+    async exchangeAgentToken({ downloaderId, expectedUpdatedAt, credentials, node }) {
+      const rows = await db
+        .update(downloaders)
+        .set({
+          credentialsJson: JSON.stringify(credentials),
+          ...nodeColumns(node),
+          updatedAt: nextUpdatedAt(expectedUpdatedAt),
+        })
+        .where(
+          and(
+            eq(downloaders.id, downloaderId),
+            eq(downloaders.updatedAt, expectedUpdatedAt),
+            isNull(downloaders.nodeKeyThumbprint),
+          ),
+        )
+        .returning()
+      return rows[0] ? toRecord(rows[0]) : null
+    },
+  }
+}
+
+function nodeColumns(node: DownloaderNodeRecord) {
+  return {
+    nodePublicKeyJson: JSON.stringify(node.publicKey),
+    nodeKeyThumbprint: node.keyThumbprint,
+    nodeName: node.nodeName,
+    nodeAgentVersion: node.agentVersion,
+    nodeJoinedAt: node.joinedAt,
   }
 }
 

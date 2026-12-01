@@ -8,15 +8,15 @@ import {
   deleteDownloader,
   getDownloader,
   getDownloaderChoice,
+  InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
-  issueDownloaderToken,
   joinDownloader,
   listDownloaderChoices,
   listDownloaders,
   updateDownloader,
 } from '@server/usecases/downloaders'
-import { InvalidNodeProofError } from '@server/usecases/ports'
+import { InvalidNodeProofError, StaleWriteError } from '@server/usecases/ports'
 import { DOWNLOADER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -53,13 +53,18 @@ const nodePublicKeySchema = z.object({
   x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
 })
 
-const downloaderJoinSchema = z.object({
-  joinCode: z.string().min(1),
+const joiningNodeSchema = z.object({
   nodePublicKey: nodePublicKeySchema,
   nodeName: z.string().trim().max(200).optional(),
   agentVersion: z.string().trim().max(100).optional(),
   platform: z.string().trim().max(100).optional(),
 })
+
+/** A join code, or a legacy agent token exchanged for the node key (ADR 0007). */
+const downloaderJoinSchema = z.union([
+  joiningNodeSchema.extend({ joinCode: z.string().min(1) }).strict(),
+  joiningNodeSchema.extend({ downloaderId: z.string().uuid(), agentToken: z.string().min(1) }).strict(),
+])
 
 const DPOP_CHALLENGE = 'DPoP algs="EdDSA"'
 
@@ -83,6 +88,13 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
       if (error instanceof InvalidJoinCodeError) {
         c.header('WWW-Authenticate', DPOP_CHALLENGE)
         return problem(c, 401, 'invalid-join-code', 'The join code is invalid', error.message)
+      }
+      if (error instanceof InvalidAgentTokenError) {
+        c.header('WWW-Authenticate', DPOP_CHALLENGE)
+        return problem(c, 401, 'invalid-agent-token', 'The agent token is invalid', error.message)
+      }
+      if (error instanceof StaleWriteError) {
+        return problem(c, 409, 'downloader-changed', 'The downloader changed while the node joined')
       }
       if (error instanceof DownloaderDisabledError) {
         return problem(c, 403, 'downloader-disabled', 'The downloader is disabled', error.message)
@@ -127,7 +139,10 @@ async function nodeSession(c: Context<AppEnv>, downloaderId: string) {
   }
 }
 
-/** The agent-token session that agents released before node keys still open. */
+/**
+ * The agent-token session that agents released before node keys still open, for
+ * one release (ADR 0007). Only a downloader with no node key accepts it.
+ */
 async function legacySession(c: Context<AppEnv>, downloaderId: string) {
   const match = (c.req.header('Authorization') ?? '').match(/^Bearer\s+(.+)$/iu)
   if (!match?.[1]) {
@@ -139,6 +154,9 @@ async function legacySession(c: Context<AppEnv>, downloaderId: string) {
     c.header('WWW-Authenticate', 'Bearer realm="airkino-agent", error="invalid_token"')
     return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
   }
+  console.warn(
+    `Deprecated: downloader ${session.downloaderId} opened its session with a legacy agent token. Update its agent, which exchanges the token for a node key; the token session is removed in the next release.`,
+  )
   return { downloaderId: session.downloaderId, keyThumbprint: null }
 }
 
@@ -212,19 +230,6 @@ export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { downloaderId } = c.req.valid('param')
       const created = await issueDownloaderJoinCode(c.get('deps'), downloaderId, new URL(c.req.url).origin)
-      c.header('Cache-Control', 'private, no-store')
-      return c.json(created, 201)
-    },
-  )
-
-  routes.post(
-    '/downloaders/:downloaderId/tokens',
-    requireAdminMiddleware,
-    zValidator('param', downloaderIdParamsSchema),
-    async (c) => {
-      const { downloaderId } = c.req.valid('param')
-      const created = await issueDownloaderToken(c.get('deps'), downloaderId, new URL(c.req.url).origin)
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloaders/${downloaderId}/tokens/${created.id}`)
       c.header('Cache-Control', 'private, no-store')
       return c.json(created, 201)
     },

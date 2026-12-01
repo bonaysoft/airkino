@@ -31,13 +31,19 @@ docker exec airkino-downloader airkino-downloader join https://<your-airkino-hos
 
 The node keeps its key and attachments in `STATE_DIR`, so that directory must persist. A node that loses it has to join again with a new code. Joining a downloader again, from this node or another, replaces the key bound to it and closes the old key's session.
 
+## Upgrading an agent set up with an agent token
+
+An agent configured with `UPSTREAM_URL` and `AGENT_TOKEN` keeps those settings when its image is updated. On its first start the node exchanges the token for its own key, saves the attachment in `STATE_DIR`, and from then on connects with the key. The exchange retires the token, so it no longer opens a session anywhere, and `AGENT_TOKEN` can be removed from the configuration.
+
+Mount a volume at `/data` before updating, as [docker-compose.yml](./docker-compose.yml) does. A node whose `STATE_DIR` is lost after the exchange cannot exchange the spent token again, stops with an error, and has to join with a new join code. Instances accept the old token sessions for one more release only.
+
 ## Environment Variables
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `AIRKINO_JOIN` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
 | `STATE_DIR` | No | `/data/state` | Holds the node key (`node.key`, PKCS#8 PEM) and `attachments.json`. |
-| `UPSTREAM_URL`, `AGENT_TOKEN`, `DOWNLOADER_ID` | No | — | The session URL and bearer token of an agent configured before join codes. Used only while the node has not joined any instance. |
+| `UPSTREAM_URL`, `AGENT_TOKEN`, `DOWNLOADER_ID` | No | — | The settings of an agent configured before join codes, read only to [move it to a node key](#upgrading-an-agent-set-up-with-an-agent-token). |
 | `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads (cleaned after upload or cancel). |
 | `AIRKINO_SEED_RATIO` | No | `0` (no ratio limit) | Keep seeding an archived torrent until it has uploaded this many times its size, e.g. `1.5`. Flag: `-seed-ratio`. |
 | `AIRKINO_SEED_TIME` | No | `0` (no time limit) | Keep seeding an archived torrent for this long, e.g. `30m` or `24h`. Flag: `-seed-time`. |

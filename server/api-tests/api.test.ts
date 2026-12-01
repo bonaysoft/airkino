@@ -246,7 +246,7 @@ describe('admin-managed connectors', () => {
     expect((await request(`/api/media-sources/${item.id}`, { cookie })).status).toBe(404)
   })
 
-  it('lets an administrator add only the Airkino downloader and issues it an agent token [spec: downloads/only-airkino-downloader]', async () => {
+  it('lets an administrator add only the Airkino downloader and issues it a join code [spec: downloads/only-airkino-downloader]', async () => {
     const cookie = await setupAdmin()
     for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'airkino_cloud']) {
       const refused = await request('/api/downloaders', {
@@ -272,12 +272,11 @@ describe('admin-managed connectors', () => {
     const downloader = (await created.json()) as { id: string; kind: string }
     expect(downloader.kind).toBe('airkino_agent')
 
-    const issued = await request(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie })
+    const issued = await request(`/api/downloaders/${downloader.id}/join-codes`, { method: 'POST', cookie })
     expect(issued.status).toBe(201)
     expect(await issued.json()).toMatchObject({
-      downloaderId: downloader.id,
-      token: expect.stringMatching(/^airkino_agt_/u),
-      sessionUrl: `wss://airkino.test/api/downloaders/${downloader.id}/session`,
+      joinCode: expect.stringMatching(/^akj_/u),
+      instanceUrl: 'https://airkino.test',
     })
 
     const list = (await (await request('/api/downloaders', { cookie })).json()) as { items: Array<{ kind: string }> }

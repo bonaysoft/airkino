@@ -459,6 +459,11 @@ function DownloaderCard({
         </div>
         <CardAction className="flex items-center gap-2">
           {item.enabled ? null : <Badge variant="secondary">{t('disabled')}</Badge>}
+          {item.usesLegacyToken ? (
+            <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+              {t('agentUpdateNeeded')}
+            </Badge>
+          ) : null}
           <HealthBadge item={item} />
         </CardAction>
       </CardHeader>

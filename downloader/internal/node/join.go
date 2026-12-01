@@ -48,6 +48,22 @@ func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
 // Join binds the node key to the downloader of a join code (ADR 0007,
 // Contract 1) and returns the attachment to save.
 func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinCode string, info NodeInfo, now time.Time) (Attachment, error) {
+	return join(ctx, client, key, instanceURL, map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceManual)
+}
+
+// ExchangeAgentToken migrates an agent set up before node keys: it binds the
+// node key to the downloader of a legacy agent token, which stops working, and
+// returns the attachment to save (ADR 0007, migration from agent tokens).
+func ExchangeAgentToken(ctx context.Context, client *http.Client, key *Key, agent LegacyAgent, info NodeInfo, now time.Time) (Attachment, error) {
+	credentials := map[string]any{"downloaderId": agent.DownloaderID, "agentToken": agent.Token}
+	attachment, err := join(ctx, client, key, agent.InstanceURL, credentials, info, now, SourceLegacy)
+	if err == nil && attachment.DownloaderID != agent.DownloaderID {
+		return Attachment{}, errors.New("the instance bound the key to another downloader than the agent token's")
+	}
+	return attachment, err
+}
+
+func join(ctx context.Context, client *http.Client, key *Key, instanceURL string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
 	instanceURL, err := normalizeInstanceURL(instanceURL)
 	if err != nil {
 		return Attachment{}, err
@@ -60,13 +76,16 @@ func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinC
 	if err != nil {
 		return Attachment{}, err
 	}
-	body, err := json.Marshal(map[string]any{
-		"joinCode":      strings.TrimSpace(joinCode),
+	fields := map[string]any{
 		"nodePublicKey": key.PublicJWK(),
 		"nodeName":      info.NodeName,
 		"agentVersion":  info.AgentVersion,
 		"platform":      info.Platform,
-	})
+	}
+	for name, value := range credentials {
+		fields[name] = value
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return Attachment{}, err
 	}
@@ -112,7 +131,7 @@ func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinC
 		DownloaderID: joined.DownloaderID,
 		SessionURL:   joined.SessionURL,
 		JoinedAt:     now.UTC(),
-		Source:       SourceManual,
+		Source:       source,
 	}, nil
 }
 

@@ -12,11 +12,11 @@ import type {
   DownloaderJoinInput,
   DownloaderJoinResult,
   DownloaderSummary,
-  DownloaderTokenCreated,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import {
+  type DownloaderNodeRecord,
   type DownloaderRecord,
   DownloadSubmissionRejectedError,
   InvalidNodeProofError,
@@ -164,62 +164,31 @@ async function probeDownloader(
   }
 }
 
-const AGENT_TOKEN_PREFIX = 'airkino_agt_'
+/** The credentials an agent token issued before node keys left on its downloader. */
+const AGENT_TOKEN_CREDENTIALS = ['tokenHash', 'tokenPrefix', 'tokenIssuedAt']
 
-export async function issueDownloaderToken(
-  deps: Deps,
-  downloaderId: string,
-  origin: string,
-): Promise<DownloaderTokenCreated> {
-  const current = await deps.downloadersRepo.get(downloaderId)
-  if (!current) throw new ResourceNotFoundError('Downloader not found.')
-  const token = `${AGENT_TOKEN_PREFIX}${randomBase64Url(32)}`
-  const tokenPrefix = token.slice(0, AGENT_TOKEN_PREFIX.length + 6)
-  const tokenHash = await hashSecret(token)
-  const now = new Date().toISOString()
-  const updated = await deps.downloadersRepo.update(
-    downloaderId,
-    {
-      description: current.description ?? undefined,
-      kind: current.kind,
-      endpoint: current.config.endpoint,
-      credentials: {
-        ...current.config.credentials,
-        tokenHash,
-        tokenPrefix,
-        tokenIssuedAt: now,
-      },
-      options: current.config.options,
-      enabled: current.enabled,
-    },
-    current.updatedAt,
-  )
-  if (!updated) throw new StaleWriteError()
-
-  const wsOrigin = toWebSocketOrigin(origin)
-  return {
-    id: generateUuidV7(),
-    downloaderId,
-    token,
-    tokenPrefix,
-    sessionUrl: `${wsOrigin}/api/downloaders/${downloaderId}/session`,
-    createdAt: now,
-  }
+/**
+ * Whether this is the downloader's legacy agent token: an airkino_agent with the
+ * token's hash and no node key. A bound node key retires the token.
+ */
+async function acceptsAgentToken(record: DownloaderRecord, agentToken: string): Promise<boolean> {
+  const storedHash = record.config.credentials.tokenHash
+  const token = agentToken.trim()
+  if (record.kind !== 'airkino_agent' || record.node || !storedHash || !token) return false
+  return timingSafeEqualHex(storedHash, await hashSecret(token))
 }
 
+/**
+ * Authenticates a session opened with a legacy agent token. Deprecated: agents
+ * released before node keys use it until they update and exchange the token.
+ */
 export async function authenticateDownloaderSession(
   deps: Deps,
   downloaderId: string,
   bearerToken: string,
 ): Promise<{ downloaderId: string } | null> {
-  const token = bearerToken.trim()
-  if (!token) return null
   const record = await deps.downloadersRepo.get(downloaderId)
-  if (record?.kind !== 'airkino_agent' || !record.enabled) return null
-  const storedHash = record.config.credentials.tokenHash
-  if (!storedHash) return null
-  const providedHash = await hashSecret(token)
-  if (!timingSafeEqualHex(storedHash, providedHash)) return null
+  if (!record?.enabled || !(await acceptsAgentToken(record, bearerToken))) return null
   return { downloaderId: record.id }
 }
 
@@ -231,6 +200,7 @@ const NODE_PROOF_ISSUER = 'airkino-node'
 const NODE_PROOF_REPLAY_SECONDS = 300
 
 export class InvalidJoinCodeError extends Error {}
+export class InvalidAgentTokenError extends Error {}
 export class DownloaderDisabledError extends Error {}
 
 /** Issues a one-time join code for the downloader and revokes its unused ones. */
@@ -255,8 +225,9 @@ export async function issueDownloaderJoinCode(
 }
 
 /**
- * Binds the proving node key to the join code's downloader and consumes the
- * code. A key already bound there is replaced, and its sessions are closed.
+ * Binds the proving node key to a downloader: the join code's, consuming the
+ * code, or the agent token's, retiring the token. A key already bound there is
+ * replaced, and its sessions are closed.
  */
 export async function joinDownloader(
   deps: Deps,
@@ -268,25 +239,17 @@ export async function joinDownloader(
   if (proof.publicKey.x !== input.nodePublicKey.x) {
     throw new InvalidNodeProofError('The node public key is not the key that signed the proof.')
   }
-  const code = await deps.downloadersRepo.findJoinCode(await hashSecret(input.joinCode), now)
-  if (!code) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
-  const downloader = await deps.downloadersRepo.get(code.downloaderId)
-  if (!downloader) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
-  if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
-
-  const bound = await deps.downloadersRepo.bindNode({
-    joinCodeId: code.id,
-    downloaderId: downloader.id,
-    node: {
-      publicKey: proof.publicKey,
-      keyThumbprint: proof.keyThumbprint,
-      nodeName: input.nodeName?.trim() || null,
-      agentVersion: input.agentVersion?.trim() || null,
-      joinedAt: new Date(now).toISOString(),
-    },
-    now,
-  })
-  if (!bound) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  const node: DownloaderNodeRecord = {
+    publicKey: proof.publicKey,
+    keyThumbprint: proof.keyThumbprint,
+    nodeName: input.nodeName?.trim() || null,
+    agentVersion: input.agentVersion?.trim() || null,
+    joinedAt: new Date(now).toISOString(),
+  }
+  const downloader =
+    'joinCode' in input
+      ? await bindWithJoinCode(deps, input.joinCode, node, now)
+      : await bindWithAgentToken(deps, input.downloaderId, input.agentToken, node)
   const previous = downloader.node?.keyThumbprint
   if (previous && previous !== proof.keyThumbprint) await deps.downloaderHub?.closeSessions(downloader.id, previous)
 
@@ -296,6 +259,52 @@ export async function joinDownloader(
     sessionUrl: `${toWebSocketOrigin(origin)}/api/downloaders/${downloader.id}/session`,
     nodeKeyThumbprint: proof.keyThumbprint,
   }
+}
+
+/** Binds the node to the code's downloader; returns the downloader as it was before. */
+async function bindWithJoinCode(
+  deps: Deps,
+  joinCode: string,
+  node: DownloaderNodeRecord,
+  now: number,
+): Promise<DownloaderRecord> {
+  const code = await deps.downloadersRepo.findJoinCode(await hashSecret(joinCode), now)
+  if (!code) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  const downloader = await deps.downloadersRepo.get(code.downloaderId)
+  if (!downloader) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
+  const bound = await deps.downloadersRepo.bindNode({ joinCodeId: code.id, downloaderId: downloader.id, node, now })
+  if (!bound) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
+  return downloader
+}
+
+/**
+ * Exchanges a legacy agent token for the node key (ADR 0007, migration from
+ * agent tokens): binds the key and deletes the token, so it stops working
+ * everywhere. Returns the downloader as it was before.
+ */
+async function bindWithAgentToken(
+  deps: Deps,
+  downloaderId: string,
+  agentToken: string,
+  node: DownloaderNodeRecord,
+): Promise<DownloaderRecord> {
+  const downloader = await deps.downloadersRepo.get(downloaderId)
+  if (!downloader || !(await acceptsAgentToken(downloader, agentToken))) {
+    throw new InvalidAgentTokenError('The agent token is unknown or was already exchanged.')
+  }
+  if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
+  const credentials = Object.fromEntries(
+    Object.entries(downloader.config.credentials).filter(([name]) => !AGENT_TOKEN_CREDENTIALS.includes(name)),
+  )
+  const bound = await deps.downloadersRepo.exchangeAgentToken({
+    downloaderId,
+    expectedUpdatedAt: downloader.updatedAt,
+    credentials,
+    node,
+  })
+  if (!bound) throw new StaleWriteError()
+  return downloader
 }
 
 /**
