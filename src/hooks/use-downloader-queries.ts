@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { listDownloaderChoices, listDownloaders } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Administrators only: the full shared downloaders. */
-export function useDownloaders() {
+/** Administrators only: the full shared downloaders, refetched every `refetchInterval` ms when given. */
+export function useDownloaders(refetchInterval: number | false = false) {
   return useQuery({
     queryKey: queryKeys.downloaders,
     queryFn: async () => (await listDownloaders()).items,
+    refetchInterval,
   })
 }
 

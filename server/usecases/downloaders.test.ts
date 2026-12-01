@@ -3,17 +3,31 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   authenticateDownloaderSession,
+  authenticateNodeSession,
   checkDownloaderHealth,
+  DownloaderDisabledError,
   deleteDownloader,
   getDownloader,
   getDownloaderChoice,
+  InvalidJoinCodeError,
+  issueDownloaderJoinCode,
   issueDownloaderToken,
+  joinDownloader,
   listDownloaderChoices,
   listDownloaders,
   submitDownload,
   updateDownloader,
 } from './downloaders'
-import type { ConnectorHealthPatch, DownloaderRecord, IndexerRecord, ResolvedDownloadSource } from './ports'
+import { hashSecret } from './identity'
+import {
+  type ConnectorHealthPatch,
+  type DownloaderNodeRecord,
+  type DownloaderRecord,
+  type IndexerRecord,
+  InvalidNodeProofError,
+  type NodeProof,
+  type ResolvedDownloadSource,
+} from './ports'
 
 const downloader: DownloaderRecord = {
   id: 'dl-1',
@@ -24,6 +38,7 @@ const downloader: DownloaderRecord = {
   healthStatus: 'online',
   healthMessage: null,
   healthCheckedAt: null,
+  node: null,
   createdAt: '2026-06-01T00:00:00.000Z',
   updatedAt: '2026-06-01T00:00:00.000Z',
 }
@@ -323,5 +338,225 @@ describe('airkino_agent tokens, session authentication, and hub health', () => {
       status: 'offline',
       message: 'Downloader hub is not configured.',
     })
+  })
+})
+
+describe('download node joins', () => {
+  const NOW = Date.parse('2026-12-01T00:00:00.000Z')
+  const proofFor = (x: string, thumbprint: string, jti = `jti-${x}`): NodeProof => ({
+    publicKey: { kty: 'OKP', crv: 'Ed25519', x },
+    keyThumbprint: thumbprint,
+    jti,
+    iat: NOW / 1000,
+  })
+  const request = { method: 'POST', url: 'https://airkino.test/api/downloaders/joins', proof: 'proof' }
+
+  function fakeDeps(initial: Partial<DownloaderRecord> = {}) {
+    let record: DownloaderRecord = { ...downloader, ...initial }
+    const codes = new Map<string, { id: string; downloaderId: string; usable: boolean }>()
+    const seenJti = new Set<string>()
+    let nextProof = proofFor('key-a', 'thumb-a')
+    let bindSucceeds = true
+    const closeSessions = vi.fn(async () => undefined)
+    const issueJoinCode = vi.fn(async (input: { id: string; downloaderId: string; codeHash: string }) => {
+      for (const code of codes.values()) if (code.downloaderId === input.downloaderId) code.usable = false
+      codes.set(input.codeHash, { id: input.id, downloaderId: input.downloaderId, usable: true })
+    })
+    const recordDpopProof = vi.fn(async (_issuer: string, jti: string) => {
+      if (seenJti.has(jti)) return false
+      seenJti.add(jti)
+      return true
+    })
+    const deps = {
+      downloadersRepo: {
+        get: async (id: string) => (id === record.id ? record : null),
+        issueJoinCode,
+        findJoinCode: async (codeHash: string) => {
+          const code = codes.get(codeHash)
+          return code?.usable ? { id: code.id, downloaderId: code.downloaderId } : null
+        },
+        bindNode: async (input: { joinCodeId: string; node: DownloaderNodeRecord }) => {
+          if (!bindSucceeds) return null
+          for (const code of codes.values()) if (code.id === input.joinCodeId) code.usable = false
+          record = { ...record, node: input.node }
+          return record
+        },
+      },
+      identityRepo: { recordDpopProof },
+      nodeProofVerifier: { verify: async () => nextProof },
+      downloaderHub: { closeSessions },
+    } as never as Deps
+    return {
+      deps,
+      closeSessions,
+      issueJoinCode,
+      recordDpopProof,
+      record: () => record,
+      setRecord: (patch: Partial<DownloaderRecord>) => {
+        record = { ...record, ...patch }
+      },
+      setProof: (proof: NodeProof) => {
+        nextProof = proof
+      },
+      failBind: () => {
+        bindSucceeds = false
+      },
+    }
+  }
+
+  const input = (joinCode: string, x = 'key-a') => ({
+    joinCode,
+    nodePublicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x },
+    nodeName: ' nas ',
+    agentVersion: '0.3.0',
+  })
+
+  it('issues a 24-hour code, keeping only its hash, for an existing downloader', async () => {
+    const fake = fakeDeps()
+    const issued = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    expect(issued.joinCode).toMatch(/^akj_[A-Za-z0-9_-]{43}$/u)
+    expect(issued).toMatchObject({ instanceUrl: 'https://airkino.test', expiresAt: '2026-12-02T00:00:00.000Z' })
+    expect(fake.issueJoinCode).toHaveBeenCalledWith(
+      expect.objectContaining({ downloaderId: 'dl-1', codeHash: await hashSecret(issued.joinCode), now: NOW }),
+    )
+    await expect(issueDownloaderJoinCode(fake.deps, 'missing', 'https://airkino.test')).rejects.toThrow(
+      'Downloader not found.',
+    )
+  })
+
+  it("binds the proving key, and a later join replaces it and closes the old key's sessions", async () => {
+    const fake = fakeDeps()
+    const first = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    await expect(joinDownloader(fake.deps, input(first.joinCode), request, NOW)).resolves.toEqual({
+      downloaderId: 'dl-1',
+      sessionUrl: 'wss://airkino.test/api/downloaders/dl-1/session',
+      nodeKeyThumbprint: 'thumb-a',
+    })
+    expect(fake.record().node).toEqual({
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
+      keyThumbprint: 'thumb-a',
+      nodeName: 'nas',
+      agentVersion: '0.3.0',
+      joinedAt: '2026-12-01T00:00:00.000Z',
+    })
+    expect(fake.recordDpopProof).toHaveBeenCalledWith(
+      'airkino-node',
+      'jti-key-a',
+      'thumb-a',
+      '2026-12-01T00:05:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    )
+    expect(fake.closeSessions).not.toHaveBeenCalled()
+
+    // The same code again is used up.
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-again'))
+    await expect(joinDownloader(fake.deps, input(first.joinCode), request, NOW)).rejects.toBeInstanceOf(
+      InvalidJoinCodeError,
+    )
+
+    const second = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'http://localhost:8787', NOW)
+    fake.setProof(proofFor('key-b', 'thumb-b'))
+    const rejoined = await joinDownloader(
+      fake.deps,
+      { joinCode: second.joinCode, nodePublicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-b' } },
+      { ...request, url: 'http://localhost:8787/api/downloaders/joins' },
+      NOW,
+    )
+    expect(rejoined.sessionUrl).toBe('ws://localhost:8787/api/downloaders/dl-1/session')
+    expect(fake.record().node).toMatchObject({ keyThumbprint: 'thumb-b', nodeName: null, agentVersion: null })
+    expect(fake.closeSessions).toHaveBeenCalledWith('dl-1', 'thumb-a')
+  })
+
+  it('refuses a key other than the proof, a replayed proof, an unknown code, a disabled or missing downloader and a lost race', async () => {
+    const fake = fakeDeps()
+    const code = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    await expect(joinDownloader(fake.deps, input(code.joinCode, 'key-x'), request, NOW)).rejects.toBeInstanceOf(
+      InvalidNodeProofError,
+    )
+    await expect(joinDownloader(fake.deps, input(code.joinCode), request, NOW)).rejects.toBeInstanceOf(
+      InvalidNodeProofError,
+    )
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-2'))
+    await expect(joinDownloader(fake.deps, input('akj_unknown'), request, NOW)).rejects.toBeInstanceOf(
+      InvalidJoinCodeError,
+    )
+    fake.setRecord({ enabled: false })
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-3'))
+    await expect(joinDownloader(fake.deps, input(code.joinCode), request, NOW)).rejects.toBeInstanceOf(
+      DownloaderDisabledError,
+    )
+    fake.setRecord({ enabled: true, id: 'gone' })
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-4'))
+    await expect(joinDownloader(fake.deps, input(code.joinCode), request, NOW)).rejects.toBeInstanceOf(
+      InvalidJoinCodeError,
+    )
+    fake.setRecord({ id: 'dl-1' })
+    fake.failBind()
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-5'))
+    await expect(joinDownloader(fake.deps, input(code.joinCode), request, NOW)).rejects.toBeInstanceOf(
+      InvalidJoinCodeError,
+    )
+    expect(fake.record().node).toBeNull()
+  })
+
+  it('opens a session only for the bound key of an enabled downloader', async () => {
+    const node: DownloaderNodeRecord = {
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
+      keyThumbprint: 'thumb-a',
+      nodeName: 'nas',
+      agentVersion: null,
+      joinedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const fake = fakeDeps({ node })
+    const session = { method: 'GET', url: 'https://airkino.test/api/downloaders/dl-1/session', proof: 'p' }
+    await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toEqual({
+      downloaderId: 'dl-1',
+      keyThumbprint: 'thumb-a',
+    })
+    fake.setProof(proofFor('key-b', 'thumb-b'))
+    await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toBeNull()
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-fresh'))
+    await expect(authenticateNodeSession(fake.deps, 'missing', session, NOW)).resolves.toBeNull()
+    fake.setRecord({ enabled: false })
+    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-disabled'))
+    await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toBeNull()
+    await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).rejects.toBeInstanceOf(InvalidNodeProofError)
+  })
+
+  it('closes sessions when a downloader is disabled or deleted, and shows its node to administrators', async () => {
+    const node: DownloaderNodeRecord = {
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
+      keyThumbprint: 'thumb-a',
+      nodeName: 'nas',
+      agentVersion: '0.3.0',
+      joinedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const closeSessions = vi.fn(async () => undefined)
+    const disabled = { ...downloader, enabled: false, node }
+    const deps = {
+      downloadersRepo: {
+        get: async () => downloader,
+        update: async () => disabled,
+        delete: async () => true,
+        list: async () => [
+          disabled,
+          { ...downloader, config: { ...downloader.config, credentials: { tokenHash: 'h' } } },
+        ],
+      },
+      downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
+      downloaderHub: { closeSessions },
+    } as never as Deps
+
+    await updateDownloader(deps, 'dl-1', { enabled: false })
+    expect(closeSessions).toHaveBeenCalledWith('dl-1')
+    await deleteDownloader(deps, 'dl-1')
+    expect(closeSessions).toHaveBeenCalledTimes(2)
+    const [withNode, legacy] = await listDownloaders(deps)
+    expect(withNode).toMatchObject({
+      node: { keyThumbprint: 'thumb-a', nodeName: 'nas', agentVersion: '0.3.0', joinedAt: '2026-12-01T00:00:00.000Z' },
+      usesLegacyToken: false,
+    })
+    expect(withNode?.node).not.toHaveProperty('publicKey')
+    expect(legacy).toMatchObject({ node: null, usesLegacyToken: true })
   })
 })

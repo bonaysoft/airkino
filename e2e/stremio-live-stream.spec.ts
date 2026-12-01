@@ -59,9 +59,9 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
     })
     expect(downloader.status()).toBe(201)
     const downloaderId = (await downloader.json()).id as string
-    const token = await api.post(`/api/downloaders/${downloaderId}/tokens`)
-    const { token: agentToken, sessionUrl } = await token.json()
-    agent = startAgent(workDir, sessionUrl, agentToken, agentLog)
+    const joinCode = await api.post(`/api/downloaders/${downloaderId}/join-codes`)
+    const { instanceUrl, joinCode: code } = await joinCode.json()
+    agent = startAgent(workDir, `${instanceUrl}#${code}`, agentLog)
     await expect
       .poll(async () => (await (await api.get(`/api/downloaders/${downloaderId}/health`)).json()).status, {
         timeout: 60_000,

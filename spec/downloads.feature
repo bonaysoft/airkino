@@ -21,8 +21,8 @@ Feature: Download monitoring
 
   @downloads/airkino-agent-session-health @api
   Scenario: An airkino_agent connects over WebSocket Hibernation and reflects live health
-    Given a user creates an airkino_agent downloader and issues a one-time agent token
-    When the agent opens a WebSocket session using the token and sends a ping and hello frame
+    Given a user creates an airkino_agent downloader and a node joins it with a one-time join code
+    When the node opens a WebSocket session with a proof from its key and sends a ping and hello frame
     Then the hub auto-responds with pong and the downloader health check reports online while connected
 
   @downloads/airkino-agent-multipart-upload @api
@@ -53,7 +53,7 @@ Feature: Download monitoring
   Scenario: Administrators can only add the Airkino downloader
     Given a signed-in administrator
     When they create a downloader
-    Then only the Airkino downloader can be added, named and switched on or off and nothing more, and they receive a token for the agent to connect with
+    Then only the Airkino downloader can be added, named and switched on or off and nothing more, and they receive a join token for a download node to join with
     And deleting it asks them to confirm first
 
   @downloads/legacy-downloaders-removed @api

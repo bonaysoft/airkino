@@ -6,14 +6,17 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/node"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/bonaysoft/airkino/downloader/internal/runner"
 	"github.com/bonaysoft/airkino/downloader/internal/uploader"
@@ -26,21 +29,42 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 		Level: parseLogLevel(os.Getenv("LOG_LEVEL")),
 	}))
+	if len(os.Args) > 1 && os.Args[1] == "join" {
+		os.Exit(runJoin(os.Args[2:], logger))
+	}
+	os.Exit(runNode(logger))
+}
 
-	upstreamURL := strings.TrimSpace(os.Getenv("UPSTREAM_URL"))
-	agentToken := strings.TrimSpace(os.Getenv("AGENT_TOKEN"))
-	downloaderID := strings.TrimSpace(os.Getenv("DOWNLOADER_ID"))
-
-	sessionURL, err := protocol.ResolveSessionURL(upstreamURL, downloaderID)
+// runJoin is `airkino-downloader join <instance-url> <join-code>`: it joins and
+// saves the attachment, which a running node picks up without a restart.
+func runJoin(args []string, logger *slog.Logger) int {
+	if len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: airkino-downloader join <instance-url> <join-code>")
+		return 2
+	}
+	stateDir := envOrDefault("STATE_DIR", defaultStateDir)
+	key, err := node.LoadOrCreateKey(stateDir)
 	if err != nil {
-		logger.Error("invalid configuration", "error", err)
-		os.Exit(1)
+		logger.Error("failed to load the node key", "error", err)
+		return 1
 	}
-	if agentToken == "" {
-		logger.Error("invalid configuration", "error", "AGENT_TOKEN is required")
-		os.Exit(1)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	attachment, err := node.Join(ctx, nil, key, args[0], args[1], nodeInfo(), time.Now())
+	if err != nil {
+		logger.Error("join failed", "instance", args[0], "error", err)
+		return 1
 	}
+	if err := node.OpenAttachments(stateDir).Save(attachment); err != nil {
+		logger.Error("failed to save the attachment", "error", err)
+		return 1
+	}
+	logger.Info("joined", "instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "node", key.Thumbprint())
+	return 0
+}
 
+func runNode(logger *slog.Logger) int {
+	stateDir := envOrDefault("STATE_DIR", defaultStateDir)
 	downloadDir := envOrDefault("DOWNLOAD_DIR", "/data/downloads")
 	uploadConcurrency := envIntOrDefault("UPLOAD_CONCURRENCY", 4)
 	partSizeBytes := envInt64OrDefault("PART_SIZE_BYTES", 8*1024*1024)
@@ -49,16 +73,30 @@ func main() {
 	seed, err := parseSeedPolicy(os.Args[1:], os.Getenv)
 	if err != nil {
 		logger.Error("invalid configuration", "error", err)
-		os.Exit(1)
+		return 1
 	}
+	legacy, err := legacySession()
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
+		return 1
+	}
+
+	key, err := node.LoadOrCreateKey(stateDir)
+	if err != nil {
+		logger.Error("failed to load the node key", "error", err)
+		return 1
+	}
+	attachments := node.OpenAttachments(stateDir)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	joinFromEnv(ctx, key, attachments, os.Getenv("AIRKINO_JOIN"), logger)
+
 	router, torrentEngine, err := newEngines(downloadDir, seed, progressInterval, logger)
 	if err != nil {
 		logger.Error("failed to start download engines", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := router.Close(); err != nil {
@@ -78,35 +116,184 @@ func main() {
 		Logger:        logger,
 		Stream:        torrentEngine,
 	}, router, up)
-
-	client, err := wsclient.New(wsclient.Config{
-		SessionURL:   sessionURL,
-		AgentToken:   agentToken,
-		AgentVersion: version,
-		PingInterval: pingInterval,
-		Logger:       logger,
-	}, taskRunner)
-	if err != nil {
-		logger.Error("failed to initialize wsclient", "error", err)
-		os.Exit(1)
-	}
-	taskRunner.SetSender(client)
+	defer taskRunner.Wait()
 
 	logger.Info("starting airkino-downloader (pure outbound mode, no inbound HTTP ports)",
 		"version", version,
-		"sessionUrl", sessionURL,
+		"node", key.Thumbprint(),
+		"stateDir", stateDir,
 		"downloadDir", downloadDir,
 		"seedRatio", seed.Ratio,
 		"seedTime", seed.Time,
 	)
 
-	if err := client.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	for {
+		session, err := nextSession(ctx, key, attachments, legacy, logger)
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				break
+			}
+			logger.Error("no session to run", "error", err)
+			return 1
+		}
+		client, err := wsclient.New(wsclient.Config{
+			SessionURL:   session.url,
+			Authorize:    session.authorize,
+			AgentVersion: version,
+			PingInterval: pingInterval,
+			Logger:       logger,
+		}, taskRunner)
+		if err != nil {
+			logger.Error("failed to initialize wsclient", "error", err)
+			return 1
+		}
+		taskRunner.SetSender(client)
+		logger.Info("connecting", "sessionUrl", session.url, "source", session.source)
+
+		err = client.Run(ctx)
+		if errors.Is(err, context.Canceled) {
+			break
+		}
+		if errors.Is(err, wsclient.ErrSessionRefused) && session.downloaderID != "" {
+			// ADR 0007: an attachment whose session is refused is dropped.
+			logger.Error("the instance refused this node; dropping the attachment",
+				"instance", session.instanceURL, "downloaderId", session.downloaderID)
+			if err := attachments.Remove(session.downloaderID); err != nil {
+				logger.Error("failed to drop the attachment", "error", err)
+				return 1
+			}
+			continue
+		}
 		logger.Error("wsclient exited with error", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
-	taskRunner.Wait()
 	logger.Info("airkino-downloader stopped cleanly")
+	return 0
+}
+
+const (
+	defaultStateDir    = "/data/state"
+	attachmentPollTime = 2 * time.Second
+)
+
+type session struct {
+	url          string
+	source       string
+	instanceURL  string
+	downloaderID string
+	authorize    func(ctx context.Context) (http.Header, error)
+}
+
+// nextSession picks the session to run: the saved attachment, else the legacy
+// agent token, else it waits until `airkino-downloader join` saves one. This
+// version serves one attachment.
+func nextSession(ctx context.Context, key *node.Key, attachments *node.Attachments, legacy *session, logger *slog.Logger) (*session, error) {
+	waiting := false
+	for {
+		items, err := attachments.List()
+		if err != nil {
+			return nil, err
+		}
+		if len(items) > 0 {
+			if len(items) > 1 {
+				logger.Warn("this node serves one attachment; the others wait", "attachments", len(items))
+			}
+			return attachmentSession(key, items[0]), nil
+		}
+		if legacy != nil {
+			return legacy, nil
+		}
+		if !waiting {
+			logger.Info("not joined to any instance yet; waiting for `airkino-downloader join` or AIRKINO_JOIN")
+			waiting = true
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(attachmentPollTime):
+		}
+	}
+}
+
+func attachmentSession(key *node.Key, attachment node.Attachment) *session {
+	return &session{
+		url:          attachment.SessionURL,
+		source:       attachment.Source,
+		instanceURL:  attachment.InstanceURL,
+		downloaderID: attachment.DownloaderID,
+		authorize: func(context.Context) (http.Header, error) {
+			proof, err := key.Proof(http.MethodGet, attachment.SessionURL, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			header := http.Header{}
+			header.Set("DPoP", proof)
+			return header, nil
+		},
+	}
+}
+
+// legacySession is the agent-token session of agents configured before node
+// keys, from UPSTREAM_URL and AGENT_TOKEN; nil when neither is set.
+func legacySession() (*session, error) {
+	upstreamURL := strings.TrimSpace(os.Getenv("UPSTREAM_URL"))
+	agentToken := strings.TrimSpace(os.Getenv("AGENT_TOKEN"))
+	if upstreamURL == "" && agentToken == "" {
+		return nil, nil
+	}
+	if agentToken == "" {
+		return nil, errors.New("AGENT_TOKEN is required with UPSTREAM_URL")
+	}
+	sessionURL, err := protocol.ResolveSessionURL(upstreamURL, strings.TrimSpace(os.Getenv("DOWNLOADER_ID")))
+	if err != nil {
+		return nil, err
+	}
+	return &session{
+		url:    sessionURL,
+		source: node.SourceLegacy,
+		authorize: func(context.Context) (http.Header, error) {
+			return http.Header{"Authorization": []string{"Bearer " + agentToken}}, nil
+		},
+	}, nil
+}
+
+// joinFromEnv joins each AIRKINO_JOIN token whose instance has no attachment
+// yet. A token that fails is logged; the node runs on with what it has.
+func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachments, raw string, logger *slog.Logger) {
+	for _, token := range strings.Split(raw, ",") {
+		if strings.TrimSpace(token) == "" {
+			continue
+		}
+		instanceURL, joinCode, err := node.ParseJoinToken(token)
+		if err != nil {
+			logger.Error("invalid AIRKINO_JOIN token", "error", err)
+			continue
+		}
+		if _, ok, err := attachments.ForInstance(instanceURL); err != nil {
+			logger.Error("failed to read attachments", "error", err)
+			continue
+		} else if ok {
+			logger.Info("already joined; skipping its AIRKINO_JOIN token", "instance", instanceURL)
+			continue
+		}
+		attachment, err := node.Join(ctx, nil, key, instanceURL, joinCode, nodeInfo(), time.Now())
+		if err != nil {
+			logger.Error("join failed", "instance", instanceURL, "error", err)
+			continue
+		}
+		if err := attachments.Save(attachment); err != nil {
+			logger.Error("failed to save the attachment", "error", err)
+			continue
+		}
+		logger.Info("joined", "instance", instanceURL, "downloaderId", attachment.DownloaderID)
+	}
+}
+
+// nodeInfo names the node by its host name, which `docker run --hostname` sets.
+func nodeInfo() node.NodeInfo {
+	name, _ := os.Hostname()
+	return node.NodeInfo{NodeName: name, AgentVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 }
 
 func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, logger *slog.Logger) (*engine.Router, *engine.TorrentEngine, error) {

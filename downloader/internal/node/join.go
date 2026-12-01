@@ -1,0 +1,133 @@
+package node
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// NodeInfo describes the node to the instance it joins.
+type NodeInfo struct {
+	NodeName     string
+	AgentVersion string
+	Platform     string
+}
+
+// JoinError is a join the instance refused, with its RFC 9457 problem.
+type JoinError struct {
+	Status int
+	Type   string
+	Detail string
+}
+
+func (e *JoinError) Error() string {
+	return fmt.Sprintf("join refused (HTTP %d, %s): %s", e.Status, e.Type, e.Detail)
+}
+
+// ParseJoinToken splits a join token, `<instanceUrl>#<joinCode>`.
+func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
+	token = strings.TrimSpace(token)
+	instanceURL, joinCode, found := strings.Cut(token, "#")
+	if !found || joinCode == "" {
+		return "", "", fmt.Errorf("join token %q is not <instance-url>#<join-code>", redact(token))
+	}
+	instanceURL, err = normalizeInstanceURL(instanceURL)
+	if err != nil {
+		return "", "", err
+	}
+	return instanceURL, joinCode, nil
+}
+
+// Join binds the node key to the downloader of a join code (ADR 0007,
+// Contract 1) and returns the attachment to save.
+func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinCode string, info NodeInfo, now time.Time) (Attachment, error) {
+	instanceURL, err := normalizeInstanceURL(instanceURL)
+	if err != nil {
+		return Attachment{}, err
+	}
+	if client == nil {
+		client = http.DefaultClient
+	}
+	endpoint := instanceURL + "/api/downloaders/joins"
+	proof, err := key.Proof(http.MethodPost, endpoint, now)
+	if err != nil {
+		return Attachment{}, err
+	}
+	body, err := json.Marshal(map[string]any{
+		"joinCode":      strings.TrimSpace(joinCode),
+		"nodePublicKey": key.PublicJWK(),
+		"nodeName":      info.NodeName,
+		"agentVersion":  info.AgentVersion,
+		"platform":      info.Platform,
+	})
+	if err != nil {
+		return Attachment{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return Attachment{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("DPoP", proof)
+	resp, err := client.Do(req)
+	if err != nil {
+		return Attachment{}, fmt.Errorf("join %s: %w", instanceURL, err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return Attachment{}, fmt.Errorf("join %s: %w", instanceURL, err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		var problem struct {
+			Type   string `json:"type"`
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(data, &problem)
+		return Attachment{}, &JoinError{Status: resp.StatusCode, Type: problem.Type, Detail: problem.Detail}
+	}
+	var joined struct {
+		DownloaderID      string `json:"downloaderId"`
+		SessionURL        string `json:"sessionUrl"`
+		NodeKeyThumbprint string `json:"nodeKeyThumbprint"`
+	}
+	if err := json.Unmarshal(data, &joined); err != nil {
+		return Attachment{}, fmt.Errorf("join %s: parse response: %w", instanceURL, err)
+	}
+	if joined.DownloaderID == "" || joined.SessionURL == "" {
+		return Attachment{}, errors.New("join response omitted downloaderId or sessionUrl")
+	}
+	if joined.NodeKeyThumbprint != key.Thumbprint() {
+		return Attachment{}, errors.New("the instance bound a key other than this node's")
+	}
+	return Attachment{
+		InstanceURL:  instanceURL,
+		DownloaderID: joined.DownloaderID,
+		SessionURL:   joined.SessionURL,
+		JoinedAt:     now.UTC(),
+		Source:       SourceManual,
+	}, nil
+}
+
+func normalizeInstanceURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("instance URL %q must be an http(s) URL", raw)
+	}
+	return strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), nil
+}
+
+// redact keeps a join code out of logs and errors.
+func redact(token string) string {
+	if instance, _, found := strings.Cut(token, "#"); found {
+		return instance + "#…"
+	}
+	return "…"
+}

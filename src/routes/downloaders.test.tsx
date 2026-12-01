@@ -1,10 +1,10 @@
-import type { DownloaderDetails, DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
+import type { DownloaderJoinCode, DownloaderSummary } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
-import { buildAgentDockerRunCommand } from './downloaders'
+import { buildNodeDockerRunCommand } from './downloaders'
 
 const agentSummary: DownloaderSummary = {
   id: '11111111-1111-7111-8111-111111111111',
@@ -16,8 +16,16 @@ const agentSummary: DownloaderSummary = {
   healthStatus: 'offline',
   healthMessage: null,
   healthCheckedAt: null,
+  node: null,
+  usesLegacyToken: false,
   createdAt: '2026-11-30T00:00:00.000Z',
   updatedAt: '2026-11-30T00:00:00.000Z',
+}
+
+const joinCode: DownloaderJoinCode = {
+  joinCode: 'akj_new_join_code_value',
+  instanceUrl: 'https://airkino.example.com',
+  expiresAt: '2026-12-01T00:00:00.000Z',
 }
 
 describe('DownloadersPage', () => {
@@ -33,19 +41,11 @@ describe('DownloadersPage', () => {
 
     fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
 
-    expect(await screen.findByText(/Airkino Agent runs the Airkino downloader/)).toBeInTheDocument()
+    expect(await screen.findByText(/A download node runs the Airkino downloader/)).toBeInTheDocument()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
-  it('adds an Airkino downloader and shows the agent token it was issued [spec: downloads/only-airkino-downloader]', async () => {
-    const issued: DownloaderTokenCreated = {
-      id: 'tok-new',
-      downloaderId: agentSummary.id,
-      token: 'airkino_agt_new_token_value',
-      tokenPrefix: 'airkino_agt_new',
-      sessionUrl: `wss://airkino.example.com/api/downloaders/${agentSummary.id}/session`,
-      createdAt: '2026-11-30T00:00:00.000Z',
-    }
+  it('adds an Airkino downloader and shows the join token, docker command and join command [spec: downloads/only-airkino-downloader]', async () => {
     let created: unknown = null
     server.use(
       http.get('/api/downloaders', () => HttpResponse.json({ items: created ? [agentSummary] : [] })),
@@ -53,24 +53,33 @@ describe('DownloadersPage', () => {
         created = await request.json()
         return HttpResponse.json(agentSummary, { status: 201 })
       }),
-      http.get(`/api/downloaders/${agentSummary.id}`, () =>
-        HttpResponse.json({ ...agentSummary, options: {}, configuredCredentials: [] }),
-      ),
-      http.post(`/api/downloaders/${agentSummary.id}/tokens`, () => HttpResponse.json(issued, { status: 201 })),
+      http.post(`/api/downloaders/${agentSummary.id}/join-codes`, () => HttpResponse.json(joinCode, { status: 201 })),
     )
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     renderApp('/admin/downloaders')
 
     const header = (await screen.findByRole('heading', { level: 1, name: 'Downloaders' })).closest('header')
     if (!header) throw new Error('Expected the downloaders page header.')
     fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
-    const form = (await screen.findByText(/Airkino Agent runs the Airkino downloader/)).closest('form')
+    const form = (await screen.findByText(/A download node runs the Airkino downloader/)).closest('form')
     if (!form) throw new Error('Expected the downloader form.')
     fireEvent.change(within(form).getByPlaceholderText('e.g. Home NAS'), {
       target: { value: 'Home NAS Agent' },
     })
     fireEvent.click(within(form).getByRole('button', { name: 'Add downloader' }))
 
-    await waitFor(() => expect(screen.getAllByText(/airkino_agt_new_token_value/).length).toBeGreaterThanOrEqual(2))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
+    expect(await within(sheet).findByLabelText('Join token')).toHaveValue(
+      'https://airkino.example.com#akj_new_join_code_value',
+    )
+    expect(
+      within(sheet).getByText(/AIRKINO_JOIN='https:\/\/airkino\.example\.com#akj_new_join_code_value'/),
+    ).toBeInTheDocument()
+    expect(
+      within(sheet).getByText("airkino-downloader join 'https://airkino.example.com' 'akj_new_join_code_value'"),
+    ).toBeInTheDocument()
+    expect(within(sheet).getByText('No node has joined yet.')).toBeInTheDocument()
     expect(created).toEqual({
       description: 'Home NAS Agent',
       kind: 'airkino_agent',
@@ -79,53 +88,47 @@ describe('DownloadersPage', () => {
       options: {},
       enabled: true,
     })
+
+    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Copy command' })[0] as HTMLElement)
+    expect(writeText).toHaveBeenCalledWith(
+      buildNodeDockerRunCommand('https://airkino.example.com#akj_new_join_code_value'),
+    )
   })
 
-  it('displays and copies a docker run command for airkino_agent with issued UPSTREAM_URL and AGENT_TOKEN', async () => {
-    const details: DownloaderDetails = { ...agentSummary, options: {}, configuredCredentials: [] }
-    const issued: DownloaderTokenCreated = {
-      id: 'tok-1',
-      downloaderId: agentSummary.id,
-      token: 'airkino_agt_secret_token_value',
-      tokenPrefix: 'airkino_agt_sec',
-      sessionUrl: `wss://airkino.example.com/api/downloaders/${agentSummary.id}/session`,
-      createdAt: '2026-11-30T00:00:00.000Z',
+  it('shows the node that joined a downloader and gives it a new join code', async () => {
+    const joined: DownloaderSummary = {
+      ...agentSummary,
+      node: {
+        keyThumbprint: 'nodeKeyThumbprint0123456789abcdefghijklmnop',
+        nodeName: 'nas',
+        joinedAt: '2026-11-30T00:00:00.000Z',
+        agentVersion: '0.3.0',
+      },
     }
+    let issued = 0
     server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })),
-      http.get(`/api/downloaders/${agentSummary.id}`, () => HttpResponse.json(details)),
-      http.post(`/api/downloaders/${agentSummary.id}/tokens`, () => HttpResponse.json(issued, { status: 201 })),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [joined] })),
+      http.post(`/api/downloaders/${agentSummary.id}/join-codes`, () => {
+        issued += 1
+        return HttpResponse.json(joinCode, { status: 201 })
+      }),
     )
-
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
-
     renderApp('/admin/downloaders')
 
-    fireEvent.click(await screen.findByText('Home NAS Agent'))
+    expect(await screen.findByText('Node: nas')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Home NAS Agent'))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
+    const node = within(sheet).getByLabelText('Joined node')
+    expect(within(node).getByText('nas')).toBeInTheDocument()
+    expect(within(node).getByText('0.3.0')).toBeInTheDocument()
+    expect(within(node).getByText(/nodeKeyThumbprint0123456789/)).toBeInTheDocument()
+    expect(within(sheet).queryByLabelText('Join token')).not.toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText('Docker quick start')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Issue token' }))
-
-    const expectedCommand = buildAgentDockerRunCommand(
-      `wss://airkino.example.com/api/downloaders/${agentSummary.id}/session`,
-      'airkino_agt_secret_token_value',
+    fireEvent.click(within(sheet).getByRole('button', { name: 'New join code' }))
+    expect(await within(sheet).findByLabelText('Join token')).toHaveValue(
+      'https://airkino.example.com#akj_new_join_code_value',
     )
-
-    await waitFor(() => {
-      expect(screen.getAllByText(/airkino_agt_secret_token_value/).length).toBeGreaterThanOrEqual(2)
-      expect(screen.getByText(/UPSTREAM_URL='wss:\/\/airkino\.example\.com/)).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copy command' }))
-
-    expect(writeText).toHaveBeenCalledWith(expectedCommand)
+    expect(issued).toBe(1)
   })
 
   it('edits a downloader by name and state only, and asks before deleting it [spec: downloads/only-airkino-downloader]', async () => {

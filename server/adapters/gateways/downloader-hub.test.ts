@@ -106,3 +106,18 @@ describe('createDownloaderHubGateway', () => {
     await expect(failing.releaseStream('dl-1', 'd-1')).rejects.toThrow('/stream/release failed')
   })
 })
+
+describe('closeSessions', () => {
+  it('asks the hub to close every session, or only those of one node key', async () => {
+    const bodies: unknown[] = []
+    const { namespace } = mockNamespace(async (request) => {
+      if (new URL(request.url).pathname !== '/close') return new Response('not found', { status: 404 })
+      bodies.push(await request.json())
+      return Response.json({ closed: 1 })
+    })
+    const hub = createDownloaderHubGateway(namespace)
+    await hub.closeSessions('dl-1')
+    await hub.closeSessions('dl-1', 'thumb')
+    expect(bodies).toEqual([{}, { keyThumbprint: 'thumb' }])
+  })
+})

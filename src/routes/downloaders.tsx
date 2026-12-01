@@ -1,8 +1,8 @@
-import type { DownloaderSummary, DownloaderTokenCreated } from '@shared/types'
+import type { DownloaderJoinCode, DownloaderSummary } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Cloud, Copy, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
+import { Activity, Cloud, Copy, Cpu, KeyRound, LoaderCircle, Plus, RefreshCw, Server } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,7 +24,7 @@ import {
   checkDownloaderHealth,
   createDownloader,
   deleteDownloader,
-  issueDownloaderToken,
+  issueDownloaderJoinCode,
   updateDownloader,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -38,19 +38,22 @@ type DownloaderFormState = {
 }
 
 const initialForm: DownloaderFormState = { name: '', enabled: true }
+const NODE_JOIN_POLL_MS = 3_000
 
 export function DownloadersPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const downloaders = useDownloaders()
-  const items = downloaders.data ?? []
-  const loading = downloaders.isLoading
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState<DownloaderSummary | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
-  const [issuingToken, setIssuingToken] = useState(false)
-  const [issuedToken, setIssuedToken] = useState<DownloaderTokenCreated | null>(null)
+  const [issuingJoinCode, setIssuingJoinCode] = useState(false)
+  const [issuedJoinCode, setIssuedJoinCode] = useState<(DownloaderJoinCode & { downloaderId: string }) | null>(null)
+  // While a join token is on screen, watch for the node it was given to.
+  const waitingForNode = selected !== null && issuedJoinCode?.downloaderId === selected.id
+  const downloaders = useDownloaders(waitingForNode ? NODE_JOIN_POLL_MS : false)
+  const items = downloaders.data ?? []
+  const loading = downloaders.isLoading
   const [createForm, setCreateForm] = useState<DownloaderFormState>(initialForm)
   const [editForm, setEditForm] = useState<DownloaderFormState>(initialForm)
 
@@ -66,9 +69,9 @@ export function DownloadersPage() {
     )
   }
 
-  function openEdit(item: DownloaderSummary, token: DownloaderTokenCreated | null = null) {
+  function openEdit(item: DownloaderSummary, joinCode: DownloaderJoinCode | null = null) {
     setSelected(item)
-    setIssuedToken(token)
+    setIssuedJoinCode(joinCode ? { ...joinCode, downloaderId: item.id } : null)
     setEditForm({ name: item.description ?? '', enabled: item.enabled })
   }
 
@@ -84,12 +87,12 @@ export function DownloadersPage() {
         options: {},
         enabled: true,
       })
-      const token = await issueDownloaderToken(created.id)
+      const joinCode = await issueDownloaderJoinCode(created.id)
       setCreateForm(initialForm)
       await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
       setCreateOpen(false)
       toast.success(t('downloaderCreated'))
-      openEdit(created, token)
+      openEdit(created, joinCode)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloaderCreateFailed'))
     } finally {
@@ -147,15 +150,15 @@ export function DownloadersPage() {
     }
   }
 
-  async function handleIssueToken(id: string) {
-    setIssuingToken(true)
+  async function handleIssueJoinCode(id: string) {
+    setIssuingJoinCode(true)
     try {
-      setIssuedToken(await issueDownloaderToken(id))
-      toast.success(t('agentTokenIssued'))
+      setIssuedJoinCode({ ...(await issueDownloaderJoinCode(id)), downloaderId: id })
+      toast.success(t('joinCodeIssued'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('agentTokenIssueFailed'))
+      toast.error(error instanceof Error ? error.message : t('joinCodeIssueFailed'))
     } finally {
-      setIssuingToken(false)
+      setIssuingJoinCode(false)
     }
   }
 
@@ -240,11 +243,11 @@ export function DownloadersPage() {
                   </Button>
                 </form>
                 <Separator />
-                <AgentConnection
-                  downloaderId={selected.id}
-                  issuedToken={issuedToken?.downloaderId === selected.id ? issuedToken : null}
-                  issuing={issuingToken}
-                  onIssue={() => void handleIssueToken(selected.id)}
+                <NodeConnection
+                  item={items.find((item) => item.id === selected.id) ?? selected}
+                  issuedJoinCode={issuedJoinCode?.downloaderId === selected.id ? issuedJoinCode : null}
+                  issuing={issuingJoinCode}
+                  onIssue={() => void handleIssueJoinCode(selected.id)}
                 />
                 <Separator />
                 <div className="flex flex-col gap-2">
@@ -288,29 +291,25 @@ export function DownloadersPage() {
   )
 }
 
-function AgentConnection({
-  downloaderId,
-  issuedToken,
+function NodeConnection({
+  item,
+  issuedJoinCode,
   issuing,
   onIssue,
 }: {
-  downloaderId: string
-  issuedToken: DownloaderTokenCreated | null
+  item: DownloaderSummary
+  issuedJoinCode: DownloaderJoinCode | null
   issuing: boolean
   onIssue: () => void
 }) {
   const { t } = useTranslation()
-  const command = buildAgentDockerRunCommand(
-    issuedToken?.sessionUrl ?? defaultAgentSessionUrl(downloaderId),
-    issuedToken?.token ?? '<AGENT_TOKEN>',
-  )
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="font-medium text-sm">{t('agentToken')}</div>
-          <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
+          <div className="font-medium text-sm">{t('nodeConnection')}</div>
+          <div className="text-muted-foreground text-xs">{t('nodeConnectionDescription')}</div>
         </div>
         <Button type="button" variant="outline" size="sm" disabled={issuing} onClick={onIssue}>
           {issuing ? (
@@ -318,32 +317,91 @@ function AgentConnection({
           ) : (
             <KeyRound data-icon="inline-start" />
           )}
-          {t('issueAgentToken')}
+          {t('issueJoinCode')}
         </Button>
       </div>
-      {issuedToken ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
-          <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
-              {issuedToken.token}
-            </code>
-            <CopyButton value={issuedToken.token} label={t('copy')} />
-          </div>
-        </div>
+      <JoinedNode item={item} />
+      {item.usesLegacyToken ? (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">{t('legacyTokenNotice')}</div>
       ) : null}
-      <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
-            <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
-          </div>
-          <CopyButton value={command} label={t('copyDockerCommand')} withLabel />
-        </div>
-        <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
-          <code>{command}</code>
-        </pre>
+      {issuedJoinCode ? <JoinInstructions joinCode={issuedJoinCode} /> : null}
+    </div>
+  )
+}
+
+function JoinedNode({ item }: { item: DownloaderSummary }) {
+  const { t } = useTranslation()
+  if (!item.node) {
+    return <div className="rounded-lg border border-dashed p-3 text-muted-foreground text-xs">{t('noNodeJoined')}</div>
+  }
+  return (
+    <section className="flex items-start gap-3 rounded-lg border p-3 text-xs" aria-label={t('joinedNode')}>
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <Server className="size-4" />
       </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+          <span className="truncate font-medium text-foreground text-sm">{item.node.nodeName || t('joinedNode')}</span>
+          {item.node.agentVersion ? <Badge variant="secondary">{item.node.agentVersion}</Badge> : null}
+        </div>
+        <div className="text-muted-foreground">{t('nodeJoinedAt', { time: dayjs(item.node.joinedAt).fromNow() })}</div>
+        <div className="truncate font-mono text-muted-foreground" title={item.node.keyThumbprint}>
+          {t('nodeKey')} {item.node.keyThumbprint}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function JoinInstructions({ joinCode }: { joinCode: DownloaderJoinCode }) {
+  const { t } = useTranslation()
+  const joinToken = buildJoinToken(joinCode)
+  const dockerCommand = buildNodeDockerRunCommand(joinToken)
+  const joinCommand = buildNodeJoinCommand(joinCode)
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
+        <div className="font-medium text-foreground">{t('joinTokenNotice')}</div>
+        <div className="flex items-center gap-2">
+          <Input
+            readOnly
+            aria-label={t('joinToken')}
+            value={joinToken}
+            onFocus={(event) => event.currentTarget.select()}
+            className="h-8 min-w-0 flex-1 bg-background font-mono text-xs"
+          />
+          <CopyButton value={joinToken} label={t('copy')} />
+        </div>
+      </div>
+      <CommandBlock
+        title={t('agentDockerRunTitle')}
+        description={t('agentDockerRunDescription')}
+        command={dockerCommand}
+      />
+      <CommandBlock
+        title={t('nodeJoinCommandTitle')}
+        description={t('nodeJoinCommandDescription')}
+        command={joinCommand}
+      />
+    </>
+  )
+}
+
+function CommandBlock({ command, description, title }: { command: string; description: string; title: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="font-medium text-foreground">{title}</div>
+          <div className="text-muted-foreground">{description}</div>
+        </div>
+        <CopyButton value={command} label={t('copyDockerCommand')} withLabel />
+      </div>
+      <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
+        <code>{command}</code>
+      </pre>
     </div>
   )
 }
@@ -393,7 +451,9 @@ function DownloaderCard({
           <div className="min-w-0">
             <CardTitle className="truncate">{item.description || 'Airkino Agent'}</CardTitle>
             <CardDescription className="truncate">
-              {t('downloaderAddedAt', { time: dayjs(item.createdAt).fromNow() })}
+              {item.node
+                ? t('downloaderNodeName', { name: item.node.nodeName || item.node.keyThumbprint.slice(0, 8) })
+                : t('downloaderNoNode')}
             </CardDescription>
           </div>
         </div>
@@ -510,26 +570,26 @@ function getHealthDetails(item: DownloaderSummary, t: (key: string, options?: Re
 
 const AGENT_DOCKER_IMAGE = 'ghcr.io/bonaysoft/airkino-agent:latest'
 
-function defaultAgentSessionUrl(downloaderId: string): string {
-  if (typeof window === 'undefined' || !window.location?.host) {
-    return `wss://<your-airkino-host>/api/downloaders/${downloaderId}/session`
-  }
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${protocol}//${window.location.host}/api/downloaders/${downloaderId}/session`
+/** The join token a node takes: `<instanceUrl>#<joinCode>`. */
+export function buildJoinToken(joinCode: DownloaderJoinCode): string {
+  return `${joinCode.instanceUrl}#${joinCode.joinCode}`
 }
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
 }
 
-export function buildAgentDockerRunCommand(sessionUrl: string, token: string): string {
+export function buildNodeDockerRunCommand(joinToken: string): string {
   return [
     'docker run -d \\',
     '  --name airkino-downloader \\',
     '  --restart unless-stopped \\',
-    `  -e UPSTREAM_URL=${shellQuote(sessionUrl)} \\`,
-    `  -e AGENT_TOKEN=${shellQuote(token)} \\`,
-    '  -v airkino-downloader-data:/data/downloads \\',
+    `  -e AIRKINO_JOIN=${shellQuote(joinToken)} \\`,
+    '  -v airkino-downloader-data:/data \\',
     `  ${AGENT_DOCKER_IMAGE}`,
   ].join('\n')
+}
+
+export function buildNodeJoinCommand(joinCode: DownloaderJoinCode): string {
+  return `airkino-downloader join ${shellQuote(joinCode.instanceUrl)} ${shellQuote(joinCode.joinCode)}`
 }

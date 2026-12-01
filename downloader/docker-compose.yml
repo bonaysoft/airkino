@@ -2,18 +2,20 @@ services:
   airkino-downloader:
     image: ghcr.io/bonaysoft/airkino-agent:latest
     container_name: airkino-downloader
+    # Airkino shows the node by this name.
+    hostname: airkino-node
     restart: unless-stopped
     environment:
-      UPSTREAM_URL: ${UPSTREAM_URL:?Set UPSTREAM_URL from Airkino Downloaders -> Airkino Agent}
-      AGENT_TOKEN: ${AGENT_TOKEN:?Set AGENT_TOKEN from Airkino Downloaders -> Airkino Agent}
-      DOWNLOAD_DIR: /data/downloads
+      # The join token from Airkino Downloaders; skipped once this node has joined that instance.
+      AIRKINO_JOIN: ${AIRKINO_JOIN:-}
       UPLOAD_CONCURRENCY: 4
       # Seeding after archive is off by default. Set either limit to seed;
       # seeding stops at whichever limit is reached first.
       AIRKINO_SEED_RATIO: ${AIRKINO_SEED_RATIO:-0}
       AIRKINO_SEED_TIME: ${AIRKINO_SEED_TIME:-0}
     volumes:
-      - airkino-downloader-data:/data/downloads
+      # /data/state holds the node key and its attachments, /data/downloads the work in progress.
+      - airkino-downloader-data:/data
 
 volumes:
   airkino-downloader-data:

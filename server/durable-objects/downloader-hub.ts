@@ -62,6 +62,11 @@ type AgentInboundMessage =
 
 const AGENT_TAG = 'agent'
 
+/** Tags a session opened with a node key, so replacing that key closes it. */
+function nodeKeyTag(keyThumbprint: string) {
+  return `node-key:${keyThumbprint}`
+}
+
 type PieceWaiter = (result: StreamPieceWaitResult) => void
 
 export class DownloaderHub {
@@ -116,9 +121,17 @@ export class DownloaderHub {
         lastSeenAt: now,
         agentVersion: null,
       }
-      this.ctx.acceptWebSocket(server, [AGENT_TAG])
+      const nodeKey = request.headers.get('X-Airkino-Node-Key')?.trim()
+      this.ctx.acceptWebSocket(server, nodeKey ? [AGENT_TAG, nodeKeyTag(nodeKey)] : [AGENT_TAG])
       server.serializeAttachment(attachment)
       return new Response(null, { status: 101, webSocket: client })
+    }
+
+    if (request.method === 'POST' && url.pathname === '/close') {
+      const { keyThumbprint } = (await request.json()) as { keyThumbprint?: string }
+      const sockets = this.ctx.getWebSockets(keyThumbprint ? nodeKeyTag(keyThumbprint) : AGENT_TAG)
+      for (const ws of sockets) ws.close(4401, 'Session revoked')
+      return Response.json({ closed: sockets.length })
     }
 
     if (request.method === 'GET' && url.pathname === '/status') {

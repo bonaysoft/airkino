@@ -139,9 +139,41 @@ export const downloaders = sqliteTable('downloaders', {
     .default('unknown'),
   healthMessage: text('health_message'),
   healthCheckedAt: text('health_checked_at'),
+  /** The public JWK of the node bound by the last join; a downloader has at most one node key. */
+  nodePublicKeyJson: text('node_public_key_json'),
+  nodeKeyThumbprint: text('node_key_thumbprint'),
+  nodeName: text('node_name'),
+  nodeAgentVersion: text('node_agent_version'),
+  nodeJoinedAt: text('node_joined_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 })
+
+/** One-time codes a node joins a downloader with. Only the code's hash is kept. */
+export const downloaderJoinCodes = sqliteTable(
+  'downloader_join_codes',
+  {
+    id: text('id').primaryKey(),
+    downloaderId: text('downloader_id')
+      .notNull()
+      .references(() => downloaders.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    usedAt: integer('used_at'),
+    revokedAt: integer('revoked_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves the join's lookup of a live code by its hash.
+    uniqueIndex('downloader_join_codes_code_hash_live_idx').on(table.codeHash).where(sql`${table.deletedAt} IS NULL`),
+    // Serves revoking a downloader's unused codes when a new one is issued.
+    index('downloader_join_codes_downloader_unused_idx')
+      .on(table.downloaderId)
+      .where(sql`${table.usedAt} IS NULL AND ${table.revokedAt} IS NULL AND ${table.deletedAt} IS NULL`),
+  ],
+)
 
 export const torrentSnapshots = sqliteTable(
   'release_candidate_snapshots',

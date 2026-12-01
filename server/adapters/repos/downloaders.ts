@@ -1,8 +1,8 @@
 import type { createDb } from '@server/db/client'
-import { type Downloader, downloaders } from '@server/db/schema'
+import { type Downloader, downloaderJoinCodes, downloaders } from '@server/db/schema'
 import type { ConnectorHealthPatch, DownloaderRecord, DownloadersRepo } from '@server/usecases/ports'
-import type { DownloaderInput } from '@shared/types'
-import { and, eq, isNull, lt, or } from 'drizzle-orm'
+import type { DownloaderInput, NodePublicKey } from '@shared/types'
+import { and, eq, exists, gt, isNull, lt, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -49,6 +49,11 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         healthStatus: 'unknown',
         healthMessage: null,
         healthCheckedAt: null,
+        nodePublicKeyJson: null,
+        nodeKeyThumbprint: null,
+        nodeName: null,
+        nodeAgentVersion: null,
+        nodeJoinedAt: null,
         createdAt: now,
         updatedAt: now,
       }
@@ -103,7 +108,75 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       const current = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
       return current[0] ? toRecord(current[0]) : null
     },
+
+    async issueJoinCode({ id, downloaderId, codeHash, expiresAt, now }) {
+      await db.batch([
+        db
+          .update(downloaderJoinCodes)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(and(eq(downloaderJoinCodes.downloaderId, downloaderId), unusedCode())),
+        db.insert(downloaderJoinCodes).values({
+          id,
+          downloaderId,
+          codeHash,
+          expiresAt,
+          usedAt: null,
+          revokedAt: null,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        }),
+      ])
+    },
+
+    async findJoinCode(codeHash, now) {
+      const rows = await db
+        .select({ id: downloaderJoinCodes.id, downloaderId: downloaderJoinCodes.downloaderId })
+        .from(downloaderJoinCodes)
+        .where(and(eq(downloaderJoinCodes.codeHash, codeHash), usableCode(now)))
+        .limit(1)
+      return rows[0] ?? null
+    },
+
+    async bindNode({ joinCodeId, downloaderId, node, now }) {
+      const code = and(eq(downloaderJoinCodes.id, joinCodeId), usableCode(now))
+      // Both statements run in one transaction: the downloader is bound only while
+      // the code is still usable, and the code is consumed with it.
+      const [bound] = await db.batch([
+        db
+          .update(downloaders)
+          .set({
+            nodePublicKeyJson: JSON.stringify(node.publicKey),
+            nodeKeyThumbprint: node.keyThumbprint,
+            nodeName: node.nodeName,
+            nodeAgentVersion: node.agentVersion,
+            nodeJoinedAt: node.joinedAt,
+            updatedAt: node.joinedAt,
+          })
+          .where(
+            and(
+              eq(downloaders.id, downloaderId),
+              exists(db.select({ id: downloaderJoinCodes.id }).from(downloaderJoinCodes).where(code)),
+            ),
+          )
+          .returning(),
+        db.update(downloaderJoinCodes).set({ usedAt: now, updatedAt: now }).where(code),
+      ])
+      return bound[0] ? toRecord(bound[0]) : null
+    },
   }
+}
+
+function unusedCode() {
+  return and(
+    isNull(downloaderJoinCodes.usedAt),
+    isNull(downloaderJoinCodes.revokedAt),
+    isNull(downloaderJoinCodes.deletedAt),
+  )
+}
+
+function usableCode(now: number) {
+  return and(unusedCode(), gt(downloaderJoinCodes.expiresAt, now))
 }
 
 function nextUpdatedAt(expectedUpdatedAt: string) {
@@ -124,6 +197,16 @@ function toRecord(row: Downloader): DownloaderRecord {
     healthStatus: row.healthStatus,
     healthMessage: row.healthMessage,
     healthCheckedAt: row.healthCheckedAt,
+    node:
+      row.nodePublicKeyJson && row.nodeKeyThumbprint && row.nodeJoinedAt
+        ? {
+            publicKey: JSON.parse(row.nodePublicKeyJson) as NodePublicKey,
+            keyThumbprint: row.nodeKeyThumbprint,
+            nodeName: row.nodeName,
+            agentVersion: row.nodeAgentVersion,
+            joinedAt: row.nodeJoinedAt,
+          }
+        : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }

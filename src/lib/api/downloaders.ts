@@ -4,8 +4,8 @@ import type {
   DownloaderDetails,
   DownloaderHealth,
   DownloaderInput,
+  DownloaderJoinCode,
   DownloaderSummary,
-  DownloaderTokenCreated,
 } from '@shared/types'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
@@ -46,10 +46,9 @@ export async function checkDownloaderHealth(id: string) {
   })
 }
 
-export async function issueDownloaderToken(downloaderId: string) {
-  return apiRequest<DownloaderTokenCreated>(
-    `/api/downloaders/${downloaderId}/tokens`,
-    'Failed to issue downloader token.',
-    { method: 'POST' },
-  )
+/** Issues a one-time join code for the downloader; unused earlier codes stop working. */
+export async function issueDownloaderJoinCode(downloaderId: string) {
+  return apiRequest<DownloaderJoinCode>(`/api/downloaders/${downloaderId}/join-codes`, 'Failed to issue a join code.', {
+    method: 'POST',
+  })
 }

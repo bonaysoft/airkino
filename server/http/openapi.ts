@@ -252,6 +252,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/storages/{storageId}': storageItemPath(),
       '/storages/{storageId}/health': storageHealthPath(),
       '/downloaders/{downloaderId}/tokens': downloaderTokensPath(),
+      '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
+      '/downloaders/joins': downloaderJoinsPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
       '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
@@ -286,7 +288,14 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           type: 'http',
           scheme: 'bearer',
           description:
-            'Opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for airkino_agent sessions.',
+            'Legacy opaque downloader token issued via POST /downloaders/{downloaderId}/tokens for airkino_agent sessions.',
+        },
+        nodeDpop: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'DPoP',
+          description:
+            'A DPoP proof (RFC 9449) signed with EdDSA by the node key: typ dpop+jwt, the public JWK in its header, and jti, htm, htu (ws/wss written as http/https) and iat within 60 seconds. A jti is accepted once.',
         },
         uploadBearer: {
           type: 'http',
@@ -2189,8 +2198,71 @@ function schemas() {
         healthCheckedAt: nullableDateTime,
         createdAt: dateTime,
         updatedAt: dateTime,
+        node: {
+          oneOf: [{ $ref: '#/components/schemas/DownloaderNode' }, { type: 'null' }],
+          description: 'The node whose key is bound to this downloader, or null before a node joins.',
+        },
+        usesLegacyToken: {
+          type: 'boolean',
+          description: 'The downloader still accepts a legacy agent token and has no node key.',
+        },
         configuredCredentials: { type: 'array', items: { type: 'string' } },
         options: stringMap,
+      },
+    },
+    DownloaderNode: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['keyThumbprint', 'nodeName', 'joinedAt', 'agentVersion'],
+      properties: {
+        keyThumbprint: { type: 'string', description: 'The RFC 7638 thumbprint of the node key.' },
+        nodeName: nullableString,
+        joinedAt: dateTime,
+        agentVersion: nullableString,
+      },
+    },
+    NodePublicKey: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kty', 'crv', 'x'],
+      description: 'An Ed25519 public key as a JWK.',
+      properties: {
+        kty: { type: 'string', const: 'OKP' },
+        crv: { type: 'string', const: 'Ed25519' },
+        x: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+      },
+    },
+    DownloaderJoinCode: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['joinCode', 'instanceUrl', 'expiresAt'],
+      description: 'A one-time join code, valid for 24 hours. `<instanceUrl>#<joinCode>` is the join token.',
+      properties: {
+        joinCode: { type: 'string', pattern: '^akj_[A-Za-z0-9_-]{43}$' },
+        instanceUrl: { type: 'string', format: 'uri' },
+        expiresAt: dateTime,
+      },
+    },
+    DownloaderJoinInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['joinCode', 'nodePublicKey'],
+      properties: {
+        joinCode: { type: 'string' },
+        nodePublicKey: { $ref: '#/components/schemas/NodePublicKey' },
+        nodeName: { type: 'string', maxLength: 200 },
+        agentVersion: { type: 'string', maxLength: 100 },
+        platform: { type: 'string', maxLength: 100 },
+      },
+    },
+    DownloaderJoin: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['downloaderId', 'sessionUrl', 'nodeKeyThumbprint'],
+      properties: {
+        downloaderId: { type: 'string', format: 'uuid' },
+        sessionUrl: { type: 'string', format: 'uri' },
+        nodeKeyThumbprint: { type: 'string' },
       },
     },
     DownloaderCollection: items('#/components/schemas/Downloader'),
@@ -3310,13 +3382,62 @@ function stremioAddonTokensPath() {
   }
 }
 
+function downloaderJoinCodesPath() {
+  return {
+    post: {
+      operationId: 'createDownloaderJoinCode',
+      summary: 'Issue a one-time join code for a downloader',
+      description: 'The code is valid once, for 24 hours. Issuing a new code makes the unused ones stop working.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '201': { ...success('#/components/schemas/DownloaderJoinCode'), description: 'Join code issued' },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function downloaderJoinsPath() {
+  return {
+    post: {
+      operationId: 'createDownloaderJoin',
+      summary: 'Join a download node to the downloader of a join code',
+      description:
+        'Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions.',
+      tags: ['configuration'],
+      security: [{ nodeDpop: [] }],
+      parameters: traceParameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloaderJoinInput' } } },
+      },
+      responses: {
+        '201': {
+          ...success('#/components/schemas/DownloaderJoin'),
+          description: 'Node joined',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
+        '401': problemResponse('invalid-node-proof or invalid-join-code', true),
+        '403': problemResponse('downloader-disabled'),
+        '422': { $ref: '#/components/responses/ValidationError' },
+        ...publicErrors,
+      },
+    },
+  }
+}
+
 function downloaderSessionPath() {
   return {
     get: {
       operationId: 'getDownloaderSession',
-      summary: 'Connect an airkino_agent WebSocket session to DownloaderHub',
+      summary: 'Connect a download node WebSocket session to DownloaderHub',
+      description:
+        'A DPoP proof by the key bound to the enabled downloader opens the session. Agents released before node keys still connect with their bearer token.',
       tags: ['configuration'],
-      security: [{ agentBearer: [] }],
+      security: [{ nodeDpop: [] }, { agentBearer: [] }],
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '101': { description: 'WebSocket session upgraded' },

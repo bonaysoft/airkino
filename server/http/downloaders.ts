@@ -1,18 +1,24 @@
 import { zValidator } from '@hono/zod-validator'
 import {
   authenticateDownloaderSession,
+  authenticateNodeSession,
   checkDownloaderHealth,
   createDownloader,
+  DownloaderDisabledError,
   deleteDownloader,
   getDownloader,
   getDownloaderChoice,
+  InvalidJoinCodeError,
+  issueDownloaderJoinCode,
   issueDownloaderToken,
+  joinDownloader,
   listDownloaderChoices,
   listDownloaders,
   updateDownloader,
 } from '@server/usecases/downloaders'
+import { InvalidNodeProofError } from '@server/usecases/ports'
 import { DOWNLOADER_KINDS } from '@shared/types'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { isAdministrator, requireAdminMiddleware } from './middleware'
@@ -41,23 +47,58 @@ const downloaderPatchSchema = z
   })
   .refine((value) => Object.keys(value).length > 0)
 
+const nodePublicKeySchema = z.object({
+  kty: z.literal('OKP'),
+  crv: z.literal('Ed25519'),
+  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+})
+
+const downloaderJoinSchema = z.object({
+  joinCode: z.string().min(1),
+  nodePublicKey: nodePublicKeySchema,
+  nodeName: z.string().trim().max(200).optional(),
+  agentVersion: z.string().trim().max(100).optional(),
+  platform: z.string().trim().max(100).optional(),
+})
+
+const DPOP_CHALLENGE = 'DPoP algs="EdDSA"'
+
 export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
+  routes.post('/downloaders/joins', async (c) => {
+    let body: unknown
+    try {
+      body = await c.req.json()
+    } catch {
+      return problem(c, 400, 'malformed-request', 'The request body is not valid JSON')
+    }
+    const input = downloaderJoinSchema.safeParse(body)
+    if (!input.success) return problem(c, 422, 'validation-error', 'Request validation failed')
+    try {
+      const joined = await joinDownloader(c.get('deps'), input.data, nodeProofRequest(c))
+      c.header('Location', `${new URL(c.req.url).origin}/api/downloaders/${joined.downloaderId}`)
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(joined, 201)
+    } catch (error) {
+      if (error instanceof InvalidNodeProofError) return invalidNodeProof(c)
+      if (error instanceof InvalidJoinCodeError) {
+        c.header('WWW-Authenticate', DPOP_CHALLENGE)
+        return problem(c, 401, 'invalid-join-code', 'The join code is invalid', error.message)
+      }
+      if (error instanceof DownloaderDisabledError) {
+        return problem(c, 403, 'downloader-disabled', 'The downloader is disabled', error.message)
+      }
+      throw error
+    }
+  })
+
   routes.get('/downloaders/:downloaderId/session', async (c) => {
     const params = downloaderIdParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 422, 'validation-error', 'Invalid downloaderId')
 
-    const authHeader = c.req.header('Authorization') ?? ''
-    const match = authHeader.match(/^Bearer\s+(.+)$/iu)
-    if (!match?.[1]) {
-      c.header('WWW-Authenticate', 'Bearer realm="airkino-agent"')
-      return problem(c, 401, 'authentication-required', 'Agent bearer token is required')
-    }
-
-    const session = await authenticateDownloaderSession(c.get('deps'), params.data.downloaderId, match[1])
-    if (!session) {
-      c.header('WWW-Authenticate', 'Bearer realm="airkino-agent", error="invalid_token"')
-      return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
-    }
+    const session = c.req.header('DPoP')
+      ? await nodeSession(c, params.data.downloaderId)
+      : await legacySession(c, params.data.downloaderId)
+    if (session instanceof Response) return session
 
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
       return problem(c, 426, 'upgrade-required', 'WebSocket upgrade is required')
@@ -70,8 +111,44 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
     const stub = c.env.DOWNLOADER_HUB.get(c.env.DOWNLOADER_HUB.idFromName(session.downloaderId))
     const headers = new Headers(c.req.raw.headers)
     headers.set('X-Airkino-Downloader-Id', session.downloaderId)
+    if (session.keyThumbprint) headers.set('X-Airkino-Node-Key', session.keyThumbprint)
+    else headers.delete('X-Airkino-Node-Key')
     return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
   })
+}
+
+async function nodeSession(c: Context<AppEnv>, downloaderId: string) {
+  try {
+    const session = await authenticateNodeSession(c.get('deps'), downloaderId, nodeProofRequest(c))
+    return session ?? invalidNodeProof(c)
+  } catch (error) {
+    if (error instanceof InvalidNodeProofError) return invalidNodeProof(c)
+    throw error
+  }
+}
+
+/** The agent-token session that agents released before node keys still open. */
+async function legacySession(c: Context<AppEnv>, downloaderId: string) {
+  const match = (c.req.header('Authorization') ?? '').match(/^Bearer\s+(.+)$/iu)
+  if (!match?.[1]) {
+    c.header('WWW-Authenticate', `${DPOP_CHALLENGE}, Bearer realm="airkino-agent"`)
+    return problem(c, 401, 'authentication-required', 'A DPoP proof by the node key is required')
+  }
+  const session = await authenticateDownloaderSession(c.get('deps'), downloaderId, match[1])
+  if (!session) {
+    c.header('WWW-Authenticate', 'Bearer realm="airkino-agent", error="invalid_token"')
+    return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
+  }
+  return { downloaderId: session.downloaderId, keyThumbprint: null }
+}
+
+function nodeProofRequest(c: Context<AppEnv>) {
+  return { method: c.req.method, url: c.req.url, proof: c.req.header('DPoP') }
+}
+
+function invalidNodeProof(c: Context<AppEnv>) {
+  c.header('WWW-Authenticate', `${DPOP_CHALLENGE}, error="invalid_dpop_proof"`)
+  return problem(c, 401, 'invalid-node-proof', 'The node proof is invalid')
 }
 
 export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
@@ -127,6 +204,18 @@ export function registerDownloaderRoutes(routes: Hono<AppEnv>) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(health)
   })
+
+  routes.post(
+    '/downloaders/:downloaderId/join-codes',
+    requireAdminMiddleware,
+    zValidator('param', downloaderIdParamsSchema),
+    async (c) => {
+      const { downloaderId } = c.req.valid('param')
+      const created = await issueDownloaderJoinCode(c.get('deps'), downloaderId, new URL(c.req.url).origin)
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(created, 201)
+    },
+  )
 
   routes.post(
     '/downloaders/:downloaderId/tokens',

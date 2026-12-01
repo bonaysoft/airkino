@@ -472,7 +472,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'bye')
   })
 
-  it('connects an airkino_agent over DownloaderHub WebSocket Hibernation and reflects live health [spec: downloads/airkino-agent-session-health]', async () => {
+  it('keeps an agent on a legacy bearer token connecting over DownloaderHub WebSocket Hibernation with live health', async () => {
     const { cookie } = await createAuthedUser('agent-health', 'admin')
 
     const createdDownloaderRes = await apiFetch('/api/downloaders', {

@@ -5,6 +5,7 @@ import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
+import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -67,6 +68,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     identityRepo: createIdentityRepo(db),
     oidcClient: createOidcClient(config.oidc),
     dpopTokenValidator: createDpopTokenValidator(config),
+    nodeProofVerifier: createNodeProofVerifier(),
     libraryRepo: createLibraryRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),

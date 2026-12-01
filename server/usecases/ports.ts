@@ -56,6 +56,7 @@ import type {
   MusicReleaseKind,
   MusicReleaseSummary,
   MusicSearchItem,
+  NodePublicKey,
   RequestDownload,
   RequestStatus,
   ResourcePage,
@@ -315,8 +316,18 @@ export interface DownloaderRecord {
   healthStatus: ConnectorHealthStatus
   healthMessage: string | null
   healthCheckedAt: string | null
+  node: DownloaderNodeRecord | null
   createdAt: string
   updatedAt: string
+}
+
+/** The node key bound to a downloader by its last join. */
+export interface DownloaderNodeRecord {
+  publicKey: NodePublicKey
+  keyThumbprint: string
+  nodeName: string | null
+  agentVersion: string | null
+  joinedAt: string
 }
 
 /** Downloaders are instance-wide; only administrators manage them. */
@@ -329,6 +340,47 @@ export interface DownloadersRepo {
   update(id: string, input: DownloaderInput, expectedUpdatedAt: string): Promise<DownloaderRecord | null>
   delete(id: string, expectedUpdatedAt: string): Promise<boolean>
   setHealth(id: string, health: ConnectorHealthPatch): Promise<DownloaderRecord | null>
+  /** Stores a join code's hash for the downloader and revokes its unused codes, at once. */
+  issueJoinCode(input: {
+    id: string
+    downloaderId: string
+    codeHash: string
+    expiresAt: number
+    now: number
+  }): Promise<void>
+  /** The downloader a live, unused, unexpired code belongs to; null for any other code. */
+  findJoinCode(codeHash: string, now: number): Promise<{ id: string; downloaderId: string } | null>
+  /**
+   * Consumes the code and binds the node key to its downloader, at once. Returns
+   * null when the code was consumed, revoked or expired meanwhile.
+   */
+  bindNode(input: {
+    joinCodeId: string
+    downloaderId: string
+    node: DownloaderNodeRecord
+    now: number
+  }): Promise<DownloaderRecord | null>
+}
+
+/** A verified DPoP proof (RFC 9449) by a node key. */
+export interface NodeProof {
+  publicKey: NodePublicKey
+  keyThumbprint: string
+  jti: string
+  iat: number
+}
+
+/** Verifies a DPoP proof's signature and claims against the request it accompanies. */
+export interface NodeProofVerifier {
+  /** Throws InvalidNodeProofError when the proof is missing, malformed, stale or for another request. */
+  verify(proof: string | undefined, request: { method: string; url: string }): Promise<NodeProof>
+}
+
+export class InvalidNodeProofError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'InvalidNodeProofError'
+  }
 }
 
 export interface IndexerRecord {
@@ -1291,6 +1343,8 @@ export interface DownloaderHubGateway {
   pieceStored(downloaderId: string, downloadId: string, piece: number): Promise<void>
   /** Forgets a download's stream state and fails the requests still waiting for it. */
   releaseStream(downloaderId: string, downloadId: string): Promise<void>
+  /** Closes the downloader's open sessions, or only those opened with the given node key. */
+  closeSessions(downloaderId: string, keyThumbprint?: string): Promise<void>
 }
 
 export interface StreamPieceWait {

@@ -986,8 +986,47 @@ export interface DownloaderSummary extends DownloaderChoice {
   endpoint: string
   healthMessage: string | null
   healthCheckedAt: string | null
+  /** The node whose key is bound to this downloader, or null before a node joins. */
+  node: DownloaderNode | null
+  /** The downloader still accepts a legacy agent token and has no node key. */
+  usesLegacyToken: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface DownloaderNode {
+  keyThumbprint: string
+  nodeName: string | null
+  joinedAt: string
+  agentVersion: string | null
+}
+
+/** A one-time code a node joins a downloader with; `<instanceUrl>#<joinCode>` is the join token. */
+export interface DownloaderJoinCode {
+  joinCode: string
+  instanceUrl: string
+  expiresAt: string
+}
+
+/** An Ed25519 public key as a JWK. */
+export interface NodePublicKey {
+  kty: 'OKP'
+  crv: 'Ed25519'
+  x: string
+}
+
+export interface DownloaderJoinInput {
+  joinCode: string
+  nodePublicKey: NodePublicKey
+  nodeName?: string
+  agentVersion?: string
+  platform?: string
+}
+
+export interface DownloaderJoinResult {
+  downloaderId: string
+  sessionUrl: string
+  nodeKeyThumbprint: string
 }
 
 export interface DownloaderDetails extends DownloaderSummary {

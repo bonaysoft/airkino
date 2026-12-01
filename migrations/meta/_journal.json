@@ -288,6 +288,13 @@
       "when": 1796156488211,
       "tag": "20261201202128_absent_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796165218141,
+      "tag": "20261201224658_add_downloader_node_join",
+      "breakpoints": true
     }
   ]
 }
