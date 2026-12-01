@@ -238,7 +238,7 @@ describe('admin-managed connectors', () => {
     expect((await request(`/api/media-sources/${item.id}`, { cookie })).status).toBe(404)
   })
 
-  it('runs the downloader crud lifecycle scoped to the user [spec: admin/downloader-crud]', async () => {
+  it('runs the downloader crud lifecycle as an administrator', async () => {
     const cookie = await setupAdmin()
     const input = {
       description: 'My ZPan',

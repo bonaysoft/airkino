@@ -1,11 +1,9 @@
 import type { StorageSummary } from '@shared/types'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
-import '@/i18n'
-import { StoragesPanel } from '@/routes/storages'
 import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
 
 const now = Date.now()
 
@@ -84,7 +82,7 @@ const sampleStorages: StorageSummary[] = [
   },
 ]
 
-describe('StoragesPanel', () => {
+describe('StoragesPage', () => {
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(
@@ -104,14 +102,14 @@ describe('StoragesPanel', () => {
       }),
     )
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <StoragesPanel framed />
-      </QueryClientProvider>,
-    )
+    renderApp('/admin/storages')
 
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Storages' })).closest('header')
+    if (!header) throw new Error('Expected the storages page header.')
+    expect(within(header).getByText('Where finished downloads are uploaded, shared by all users')).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: 'Add storage' })).toBeInTheDocument()
     expect(await screen.findByText('Primary S3')).toBeInTheDocument()
+    expect(within(header).getByText('4')).toBeInTheDocument()
     expect(screen.getByText('S3 · zme-media (us-east-1)')).toBeInTheDocument()
     expect(screen.getByText('Personal ZPan')).toBeInTheDocument()
     expect(screen.getByText('ZPan · /movies')).toBeInTheDocument()
@@ -158,12 +156,7 @@ describe('StoragesPanel', () => {
       }),
     )
 
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <StoragesPanel framed />
-      </QueryClientProvider>,
-    )
+    renderApp('/admin/storages')
 
     fireEvent.click(await screen.findByText('Personal ZPan'))
     const nameInput = await screen.findByDisplayValue('Personal ZPan')

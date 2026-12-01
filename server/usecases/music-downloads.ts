@@ -81,7 +81,7 @@ export async function submitMusicTrackDownload(
   if (!connector?.enabled || connector.status !== 'connected' || !connector.credentialsEncrypted) {
     throw new MusicDownloadError(`The ${track.provider} connector is not available.`, 409)
   }
-  const downloader = await deps.downloadersRepo.getEnabled(userId, input.downloaderId)
+  const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
   if (!downloader) throw new MusicDownloadError('Downloader is not available.', 404)
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes('http')) {
     throw new MusicDownloadError(`${downloader.kind} does not support HTTP file downloads.`, 400)
@@ -223,7 +223,7 @@ export async function dispatchMusicDownloadRecord(
   downloadUrl.searchParams.set('key', key)
   const targetSubdirectory = buildMusicDownloadSubdirectory(track)
   try {
-    const result = await submitDownload(deps, record.userId, {
+    const result = await submitDownload(deps, {
       downloaderId: record.downloaderId,
       sourceType: 'http',
       uri: downloadUrl.toString(),
@@ -243,7 +243,7 @@ export async function dispatchMusicDownloadRecord(
     })
     const download = await deps.downloadsRepo.get(canonicalDownload.userId, canonicalDownload.id)
     if (download) {
-      const downloader = await deps.downloadersRepo.getEnabled(download.userId, download.downloaderId)
+      const downloader = await deps.downloadersRepo.getEnabled(download.downloaderId)
       const updated = await deps.downloadsRepo.update(download.userId, download.id, download.updatedAt, {
         status: 'submitted',
         externalTaskId: result.externalTaskId ?? null,

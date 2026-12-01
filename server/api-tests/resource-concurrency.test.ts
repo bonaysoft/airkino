@@ -83,8 +83,8 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   await insertUser(userId)
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO downloaders (id, user_id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, ?, 'Downloader', 'zpan', 'https://zpan.test', '{}', '{}', 1, 'unknown', ?, ?)`,
-    ).bind(downloaderId, userId, createdAt, createdAt),
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'zpan', 'https://zpan.test', '{}', '{}', 1, 'unknown', ?, ?)`,
+    ).bind(downloaderId, createdAt, createdAt),
     env.DB.prepare(
       `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
     ).bind(indexerId, createdAt, createdAt),
@@ -97,13 +97,13 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   const downloaderRepo = createDownloadersRepo(db)
   const indexerRepo = createIndexersRepo(db)
   const sourceRepo = createMediaSourcesRepo(db)
-  await downloaderRepo.setHealth(userId, downloaderId, newer)
-  await downloaderRepo.setHealth(userId, downloaderId, older)
+  await downloaderRepo.setHealth(downloaderId, newer)
+  await downloaderRepo.setHealth(downloaderId, older)
   await indexerRepo.setHealth(indexerId, newer)
   await indexerRepo.setHealth(indexerId, older)
   await sourceRepo.setHealth(sourceId, newer)
   await sourceRepo.setHealth(sourceId, older)
-  expect(await downloaderRepo.get(userId, downloaderId)).toMatchObject({
+  expect(await downloaderRepo.get(downloaderId)).toMatchObject({
     healthStatus: 'online',
     healthMessage: 'newer',
   })

@@ -8,51 +8,38 @@ type Db = ReturnType<typeof createDb>
 
 export function createDownloadersRepo(db: Db): DownloadersRepo {
   return {
-    async list(userId) {
-      const rows = await db
-        .select()
-        .from(downloaders)
-        .where(eq(downloaders.userId, userId))
-        .orderBy(downloaders.createdAt)
+    async list() {
+      const rows = await db.select().from(downloaders).orderBy(downloaders.createdAt, downloaders.id)
       return rows.map(toRecord)
     },
 
-    async get(userId, id) {
-      const rows = await db
-        .select()
-        .from(downloaders)
-        .where(and(eq(downloaders.id, id), eq(downloaders.userId, userId)))
-        .limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
-    },
-
-    async getById(id) {
+    async get(id) {
       const rows = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
-      return rows[0] ? { ...toRecord(rows[0]), userId: rows[0].userId } : null
+      return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async getEnabled(userId, id) {
+    async getEnabled(id) {
       const rows = await db
         .select()
         .from(downloaders)
-        .where(and(eq(downloaders.id, id), eq(downloaders.userId, userId), eq(downloaders.enabled, true)))
+        .where(and(eq(downloaders.id, id), eq(downloaders.enabled, true)))
         .limit(1)
       return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async listEnabled(userId) {
+    async listEnabled() {
       const rows = await db
         .select()
         .from(downloaders)
-        .where(and(eq(downloaders.userId, userId), eq(downloaders.enabled, true)))
+        .where(eq(downloaders.enabled, true))
+        .orderBy(downloaders.createdAt, downloaders.id)
       return rows.map(toRecord)
     },
 
-    async create(userId, input) {
+    async create(input) {
       const now = new Date().toISOString()
       const row: Downloader = {
         id: crypto.randomUUID(),
-        userId,
         description: input.description || null,
         kind: input.kind,
         endpoint: input.endpoint,
@@ -70,7 +57,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       return toRecord(row)
     },
 
-    async update(userId, id, input: DownloaderInput, expectedUpdatedAt) {
+    async update(id, input: DownloaderInput, expectedUpdatedAt) {
       const updatedAt = nextUpdatedAt(expectedUpdatedAt)
       const rows = await db
         .update(downloaders)
@@ -83,25 +70,21 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           enabled: input.enabled,
           updatedAt,
         })
-        .where(
-          and(eq(downloaders.id, id), eq(downloaders.userId, userId), eq(downloaders.updatedAt, expectedUpdatedAt)),
-        )
+        .where(and(eq(downloaders.id, id), eq(downloaders.updatedAt, expectedUpdatedAt)))
         .returning()
 
       return rows[0] ? toRecord(rows[0]) : null
     },
 
-    async delete(userId, id, expectedUpdatedAt) {
+    async delete(id, expectedUpdatedAt) {
       const rows = await db
         .delete(downloaders)
-        .where(
-          and(eq(downloaders.id, id), eq(downloaders.userId, userId), eq(downloaders.updatedAt, expectedUpdatedAt)),
-        )
+        .where(and(eq(downloaders.id, id), eq(downloaders.updatedAt, expectedUpdatedAt)))
         .returning({ id: downloaders.id })
       return rows.length > 0
     },
 
-    async setHealth(userId, id, health: ConnectorHealthPatch) {
+    async setHealth(id, health: ConnectorHealthPatch) {
       const rows = await db
         .update(downloaders)
         .set({
@@ -112,17 +95,12 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         .where(
           and(
             eq(downloaders.id, id),
-            eq(downloaders.userId, userId),
             or(isNull(downloaders.healthCheckedAt), lt(downloaders.healthCheckedAt, health.checkedAt)),
           ),
         )
         .returning()
       if (rows[0]) return toRecord(rows[0])
-      const current = await db
-        .select()
-        .from(downloaders)
-        .where(and(eq(downloaders.id, id), eq(downloaders.userId, userId)))
-        .limit(1)
+      const current = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
       return current[0] ? toRecord(current[0]) : null
     },
   }

@@ -68,7 +68,7 @@ describe('listDownloadTasks', () => {
       downloadTaskGateways: { zpan: gateway },
     } as never as Deps
 
-    const page = await listDownloadTasks(deps, 'user-1', { page: 1, pageSize: 20 })
+    const page = await listDownloadTasks(deps, { page: 1, pageSize: 20 })
 
     expect(page.items.map((item) => item.id)).toEqual(['task-zpan-a', 'task-zpan-b'])
     expect(page.total).toBe(4)
@@ -87,7 +87,6 @@ describe('streamDownloadTaskEvents', () => {
     const events: DownloadTaskEvent[] = []
     await streamDownloadTaskEvents(
       deps,
-      'user-1',
       aborter.signal,
       (event) => {
         events.push(event)
@@ -122,7 +121,7 @@ describe('streamDownloadTaskEvents', () => {
 
     const aborter = new AbortController()
     const events: DownloadTaskEvent[] = []
-    await streamDownloadTaskEvents(deps, 'user-1', aborter.signal, (event) => {
+    await streamDownloadTaskEvents(deps, aborter.signal, (event) => {
       events.push(event)
       if (event.event === 'snapshot' && event.data.items.length === 2) aborter.abort()
     })
@@ -170,7 +169,7 @@ describe('streamDownloadTaskEvents', () => {
 
     const aborter = new AbortController()
     const events: DownloadTaskEvent[] = []
-    await streamDownloadTaskEvents(deps, 'user-1', aborter.signal, (event) => {
+    await streamDownloadTaskEvents(deps, aborter.signal, (event) => {
       events.push(event)
       if (
         event.event === 'snapshot' &&
@@ -207,7 +206,6 @@ describe('streamDownloadTaskEvents', () => {
     const events: DownloadTaskEvent[] = []
     await streamDownloadTaskEvents(
       deps,
-      'user-1',
       aborter.signal,
       (event) => {
         events.push(event)
@@ -245,7 +243,6 @@ describe('streamDownloadTaskEvents', () => {
     const events: DownloadTaskEvent[] = []
     await streamDownloadTaskEvents(
       deps,
-      'user-1',
       aborter.signal,
       (event) => {
         events.push(event)
@@ -294,7 +291,6 @@ describe('streamDownloadTaskEvents', () => {
     const events: DownloadTaskEvent[] = []
     await streamDownloadTaskEvents(
       deps,
-      'user-1',
       aborter.signal,
       (event) => {
         events.push(event)
@@ -327,7 +323,7 @@ describe('streamDownloadTaskEvents', () => {
     } as never as Deps
 
     const events: DownloadTaskEvent[] = []
-    await streamDownloadTaskEvents(deps, 'user-1', aborter.signal, (event) => events.push(event))
+    await streamDownloadTaskEvents(deps, aborter.signal, (event) => events.push(event))
 
     expect(events.filter((event) => event.event === 'upstream-error')).toEqual([])
   })

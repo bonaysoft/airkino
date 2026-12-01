@@ -124,7 +124,6 @@ export const downloads = sqliteTable(
 
 export const downloaders = sqliteTable('downloaders', {
   id: text('id').primaryKey(),
-  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
   description: text('description'),
   kind: text('kind', { enum: DOWNLOADER_KINDS }).notNull(),
   endpoint: text('endpoint').notNull(),
@@ -556,9 +555,6 @@ export const storages = sqliteTable(
   'storages',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     kind: text('kind', { enum: STORAGE_KINDS }).notNull(),
     endpoint: text('endpoint').notNull(),
@@ -579,11 +575,11 @@ export const storages = sqliteTable(
   (table) => [
     check('storages_kind_check', sql`${table.kind} IN ('s3', 'zpan', 'google_drive', 'onedrive')`),
     check('storages_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
-    // Serves storagesRepo.list(userId) over live storages ordered by creation time.
-    index('storages_user_created_live_idx').on(table.userId, table.createdAt).where(sql`${table.deletedAt} IS NULL`),
-    // Enforces at most one live default storage per user and serves storagesRepo.getDefault(userId).
-    uniqueIndex('storages_user_default_live_idx')
-      .on(table.userId)
+    // Serves storagesRepo.list() over live storages ordered by creation time.
+    index('storages_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+    // Enforces at most one live default storage per instance and serves storagesRepo.getDefault().
+    uniqueIndex('storages_default_live_idx')
+      .on(table.isDefault)
       .where(sql`${table.isDefault} = 1 AND ${table.deletedAt} IS NULL`),
   ],
 )

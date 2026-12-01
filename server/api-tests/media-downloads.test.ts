@@ -17,9 +17,13 @@ beforeEach(async () => {
     env.DB.prepare(
       'INSERT INTO users (id, name, oidc_email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     ).bind(USER_ID, 'Download Tester', 'downloads@zme.test', 'admin', Date.now(), Date.now()),
-    env.DB.prepare(
-      'INSERT INTO downloaders (id, user_id, kind, endpoint, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).bind(DOWNLOADER_ID, USER_ID, 'zpan', 'https://zpan.test', NOW, NOW),
+    env.DB.prepare('INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
+      DOWNLOADER_ID,
+      'zpan',
+      'https://zpan.test',
+      NOW,
+      NOW,
+    ),
   ])
 })
 

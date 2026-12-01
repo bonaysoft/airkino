@@ -23,7 +23,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   return app.fetch(new Request(`https://zme.test${path}`, { ...init, headers }), testEnv())
 }
 
-async function createAuthedUser(label: string) {
+async function createAuthedUser(label: string, role: 'admin' | 'user') {
   const userId = crypto.randomUUID()
   const sessionToken = crypto.randomUUID()
   const now = new Date().toISOString()
@@ -31,11 +31,12 @@ async function createAuthedUser(label: string) {
     env.DB.prepare(
       `INSERT INTO users
         (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'user', 0, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     ).bind(
       userId,
       `User ${label}`,
       `${label}@zme.test`,
+      role,
       'https://issuer.zme.test',
       `subject-${userId}`,
       now,
@@ -179,9 +180,80 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function torrentRef(userId: string) {
+  return issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
+    id: 'indexer-item-shared',
+    downloadTarget: null,
+    title: 'Fight Club 1080p',
+    fileName: 'fight-club.mkv',
+    indexer: 'mock',
+    size: 12,
+    seeders: 10,
+    leechers: 1,
+    files: 1,
+    protocol: 'torrent',
+    publishDate: '2026-11-30T00:00:00.000Z',
+    downloadUrl: null,
+    magnetUrl: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+    infoUrl: null,
+    infoHash: '0123456789abcdef0123456789abcdef01234567',
+    categories: ['Movies/HD'],
+    categoryIds: [2040],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: 550,
+    tvdbId: null,
+  })
+}
+
+/** An administrator configures a default S3 storage and a connected zme_agent downloader. */
+async function configureSharedAgent() {
+  const admin = await createAuthedUser('shared-admin', 'admin')
+  const storageRes = await apiFetch('/api/storages', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      name: 'Shared S3',
+      kind: 's3',
+      endpoint: MOCK_S3_ORIGIN,
+      bucket: 'media-bucket',
+      isDefault: true,
+      credentials: { accessKeyId: 'AKIA_SHARED', secretAccessKey: 'SECRET_SHARED' },
+    }),
+  })
+  expect(storageRes.status).toBe(201)
+  const storage = (await storageRes.json()) as { id: string }
+  const downloaderRes = await apiFetch('/api/downloaders', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      description: 'Shared Agent',
+      kind: 'zme_agent',
+      credentials: {},
+      options: {},
+      enabled: true,
+    }),
+  })
+  expect(downloaderRes.status).toBe(201)
+  const downloader = (await downloaderRes.json()) as { id: string }
+  const tokenData = (await (
+    await apiFetch(`/api/downloaders/${downloader.id}/tokens`, { method: 'POST', cookie: admin.cookie })
+  ).json()) as { token: string }
+  const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+    headers: { Upgrade: 'websocket', Authorization: `Bearer ${tokenData.token}` },
+  })
+  expect(wsRes.status).toBe(101)
+  const ws = wsRes.webSocket!
+  ws.accept()
+  const welcome = nextWsMessage(ws)
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+  await welcome
+  return { admin, storage, downloader, ws }
+}
+
 describe('storages and zme_agent upload end-to-end slice', () => {
   it('creates, reads, merge-patches with If-Match, probes health, and soft-deletes S3 storages [spec: storages/crud-and-health]', async () => {
-    const { cookie } = await createAuthedUser('storage-owner')
+    const { cookie } = await createAuthedUser('storage-owner', 'admin')
     const mockS3 = installMockS3()
 
     const createdResponse = await apiFetch('/api/storages', {
@@ -301,7 +373,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
   })
 
   it('connects a zme_agent over DownloaderHub WebSocket Hibernation and reflects live health [spec: downloads/zme-agent-session-health]', async () => {
-    const { cookie } = await createAuthedUser('agent-health')
+    const { cookie } = await createAuthedUser('agent-health', 'admin')
 
     const createdDownloaderRes = await apiFetch('/api/downloaders', {
       method: 'POST',
@@ -377,7 +449,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
   })
 
   it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/zme-agent-multipart-upload]', async () => {
-    const { userId, cookie } = await createAuthedUser('agent-upload')
+    const { userId, cookie } = await createAuthedUser('agent-upload', 'admin')
     const mockS3 = installMockS3()
 
     // 1. Create S3 storage
@@ -603,7 +675,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
   })
 
   it('[spec: storages/zpan-direct-upload] configures ZPan storage, probes health, and completes multipart + instant direct uploads without exposing API key', async () => {
-    const { userId, cookie } = await createAuthedUser('zpan-direct')
+    const { userId, cookie } = await createAuthedUser('zpan-direct', 'admin')
     const mockZpanOrigin = 'https://zpan.mock.test'
     const mockPutOrigin = 'https://zpan-put.mock.test'
     const uploadedParts = new Map<string, Map<number, { body: Uint8Array; etag: string }>>()
@@ -865,7 +937,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
   })
 
   it('[spec: storages/google-drive-resumable-upload] configures Google Drive storage, probes health, and completes resumable upload without exposing refresh token', async () => {
-    const { userId, cookie } = await createAuthedUser('gdrive-direct')
+    const { userId, cookie } = await createAuthedUser('gdrive-direct', 'admin')
     const mockGdOrigin = 'https://gdrive.mock.test'
     const mockTokenUrl = 'https://oauth2.mock.test/token'
     const resumableLocation = `${mockGdOrigin}/upload/drive/v3/files?uploadType=resumable&upload_id=gd_sess_1`
@@ -1054,7 +1126,7 @@ describe('storages and zme_agent upload end-to-end slice', () => {
   })
 
   it('[spec: storages/onedrive-upload-session] configures OneDrive storage, probes health, and completes Graph upload session without exposing refresh token', async () => {
-    const { userId, cookie } = await createAuthedUser('onedrive-direct')
+    const { userId, cookie } = await createAuthedUser('onedrive-direct', 'admin')
     const mockGraphOrigin = 'https://graph.mock.test'
     const mockTokenUrl = 'https://login.mock.test/common/oauth2/v2.0/token'
     const uploadUrl = 'https://sn3302.up.mock.test/up/session-xyz'
@@ -1243,5 +1315,134 @@ describe('storages and zme_agent upload end-to-end slice', () => {
     const finalDl = await apiFetch(`/api/downloads/${download.id}`, { cookie })
     expect(await finalDl.json()).toMatchObject({ status: 'completed' })
     ws.close(1000, 'done')
+  })
+
+  it('serves storages and downloaders configured by an administrator to every user [spec: admin/shared-storages]', async () => {
+    installMockS3()
+    const { storage, downloader, ws } = await configureSharedAgent()
+    const user = await createAuthedUser('shared-reader', 'user')
+
+    const downloaders = (await (await apiFetch('/api/downloaders', { cookie: user.cookie })).json()) as {
+      items: Array<Record<string, unknown>>
+    }
+    expect(downloaders.items).toEqual([
+      {
+        id: downloader.id,
+        description: 'Shared Agent',
+        kind: 'zme_agent',
+        supportedSourceTypes: expect.any(Array),
+        enabled: true,
+        healthStatus: 'unknown',
+      },
+    ])
+    const storages = (await (await apiFetch('/api/storages', { cookie: user.cookie })).json()) as {
+      items: Array<Record<string, unknown>>
+    }
+    expect(storages.items).toEqual([
+      { id: storage.id, name: 'Shared S3', kind: 's3', isDefault: true, isEnabled: true, healthStatus: 'unknown' },
+    ])
+    const storageDetail = await apiFetch(`/api/storages/${storage.id}`, { cookie: user.cookie })
+    expect(storageDetail.status).toBe(200)
+    expect(await storageDetail.json()).not.toHaveProperty('endpoint')
+
+    const assignment = nextWsMessage(ws)
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: user.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(user.userId)).resourceRef, downloaderId: downloader.id }),
+    })
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ downloaderId: downloader.id, storageId: storage.id })
+    expect(JSON.parse(await assignment)).toMatchObject({ type: 'task.assign', storageId: storage.id })
+    ws.close(1000, 'done')
+  })
+
+  it('lets a regular user who configured nothing download on the shared downloader [spec: downloads/submit-with-shared-downloader]', async () => {
+    installMockS3()
+    const { downloader, ws } = await configureSharedAgent()
+    const user = await createAuthedUser('shared-downloader-user', 'user')
+
+    const assignment = nextWsMessage(ws)
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: user.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(user.userId)).resourceRef, downloaderId: downloader.id }),
+    })
+    expect(created.status).toBe(201)
+    const download = (await created.json()) as { id: string; status: string }
+    expect(download.status).toBe('submitted')
+    expect(JSON.parse(await assignment)).toMatchObject({ type: 'task.assign', downloadId: download.id })
+
+    // The shared agent's progress reaches the regular user's download.
+    ws.send(
+      JSON.stringify({
+        type: 'task.progress',
+        downloadId: download.id,
+        stage: 'downloading',
+        downloadedBytes: 6,
+        totalBytes: 12,
+      }),
+    )
+    const running = await waitFor(async () => {
+      const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie: user.cookie })).json()) as {
+        status: string
+        downloaderId: string
+      }
+      return body.status === 'running' ? body : null
+    })
+    expect(running.downloaderId).toBe(downloader.id)
+    ws.close(1000, 'done')
+  })
+
+  it('refuses storage and downloader changes from regular users [spec: admin/storage-write-requires-admin]', async () => {
+    installMockS3()
+    const { storage, downloader, ws } = await configureSharedAgent()
+    ws.close(1000, 'done')
+    const user = await createAuthedUser('not-admin', 'user')
+    const mergePatch = { 'content-type': 'application/merge-patch+json' }
+
+    const attempts: Array<[string, string, RequestInit?]> = [
+      [
+        'POST',
+        '/api/storages',
+        {
+          body: JSON.stringify({
+            name: 'Mine',
+            kind: 'zpan',
+            endpoint: 'https://z.test',
+            credentials: { apiKey: 'k' },
+          }),
+        },
+      ],
+      [
+        'PATCH',
+        `/api/storages/${storage.id}`,
+        { headers: { ...mergePatch, 'If-Match': '"x"' }, body: JSON.stringify({ name: 'Mine' }) },
+      ],
+      ['DELETE', `/api/storages/${storage.id}`],
+      ['GET', `/api/storages/${storage.id}/health`],
+      [
+        'POST',
+        '/api/downloaders',
+        { body: JSON.stringify({ kind: 'zme_agent', credentials: {}, options: {}, enabled: true }) },
+      ],
+      ['PATCH', `/api/downloaders/${downloader.id}`, { headers: mergePatch, body: JSON.stringify({ enabled: false }) }],
+      ['DELETE', `/api/downloaders/${downloader.id}`],
+      ['GET', `/api/downloaders/${downloader.id}/health`],
+      ['POST', `/api/downloaders/${downloader.id}/tokens`],
+    ]
+    for (const [method, path, init] of attempts) {
+      const response = await apiFetch(path, { ...init, method, cookie: user.cookie })
+      expect({ method, path, status: response.status }).toEqual({ method, path, status: 403 })
+    }
+
+    // Nothing changed: the storage and downloader are still there for everyone.
+    const storages = (await (await apiFetch('/api/storages', { cookie: user.cookie })).json()) as {
+      items: Array<{ id: string }>
+    }
+    expect(storages.items.map((item) => item.id)).toEqual([storage.id])
+    expect((await apiFetch(`/api/downloaders/${downloader.id}`, { cookie: user.cookie })).status).toBe(200)
   })
 })

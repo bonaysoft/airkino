@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import qbittorrentIcon from '@/assets/downloaders/qbittorrent.svg'
 import transmissionIcon from '@/assets/downloaders/transmission.svg'
+import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -64,14 +65,6 @@ const initialForm: DownloaderFormState = {
 }
 
 export function DownloadersPage() {
-  return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <DownloadersPanel />
-    </main>
-  )
-}
-
-export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const downloaders = useDownloaders()
@@ -201,196 +194,187 @@ export function DownloadersPanel({ framed = false }: { framed?: boolean }) {
     }
   }
 
-  const addButton = (
-    <Button type="button" onClick={() => setCreateOpen(true)}>
-      <Plus data-icon="inline-start" />
-      {t('addDownloader')}
-    </Button>
-  )
-
-  const content = (
+  return (
     <>
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('addDownloader')}</SheetTitle>
-            <SheetDescription>{t('addDownloaderDescription')}</SheetDescription>
-          </SheetHeader>
-          <DownloaderForm
-            form={createForm}
-            saving={saving}
-            submitLabel={t('addDownloader')}
-            onChange={setCreateForm}
-            onSubmit={handleCreate}
-          />
-        </SheetContent>
-      </Sheet>
+      <PageHeader
+        title={t('downloaders')}
+        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
+        toolbar={
+          <>
+            <ToolbarText>{t('downloadersDescription')}</ToolbarText>
+            <ToolbarSpacer />
+            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
+              <Plus data-icon="inline-start" />
+              {t('addDownloader')}
+            </Button>
+          </>
+        }
+      />
+      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('addDownloader')}</SheetTitle>
+              <SheetDescription>{t('addDownloaderDescription')}</SheetDescription>
+            </SheetHeader>
+            <DownloaderForm
+              form={createForm}
+              saving={saving}
+              submitLabel={t('addDownloader')}
+              onChange={setCreateForm}
+              onSubmit={handleCreate}
+            />
+          </SheetContent>
+        </Sheet>
 
-      <Sheet
-        open={editOpen}
-        onOpenChange={(open) => {
-          setEditOpen(open)
-          if (!open) setSelectedId(null)
-        }}
-      >
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle>{t('editDownloader')}</SheetTitle>
-            <SheetDescription>
-              {t('editDownloaderDescription')} {t('storedCredentialsHint')}
-            </SheetDescription>
-          </SheetHeader>
-          {editing ? (
-            <div className="flex flex-col gap-3 p-4">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-2/3" />
-            </div>
-          ) : (
-            <>
-              <DownloaderForm
-                form={editForm}
-                saving={saving}
-                submitLabel={t('save')}
-                onChange={setEditForm}
-                onSubmit={handleUpdate}
-              />
-              {editForm.kind === 'zme_agent' && selectedId ? (
-                <div className="flex flex-col gap-3 px-4 pb-4">
-                  <Separator />
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-medium text-sm">{t('agentToken')}</div>
-                      <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={issuingTokenId === selectedId}
-                      onClick={() => void handleIssueToken(selectedId)}
-                    >
-                      {issuingTokenId === selectedId ? (
-                        <LoaderCircle data-icon="inline-start" className="animate-spin" />
-                      ) : (
-                        <KeyRound data-icon="inline-start" />
-                      )}
-                      {t('issueAgentToken')}
-                    </Button>
-                  </div>
-                  {issuedToken && issuedToken.downloaderId === selectedId ? (
-                    <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
-                      <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
-                      <div className="flex items-center gap-2">
-                        <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
-                          {issuedToken.token}
-                        </code>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(issuedToken.token)
-                            toast.success(t('copied'))
-                          }}
-                        >
-                          <Copy className="size-3.5" />
-                        </Button>
-                      </div>
-                      <div className="text-muted-foreground">
-                        WSS: <code className="font-mono text-foreground">{issuedToken.sessionUrl}</code>
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+        <Sheet
+          open={editOpen}
+          onOpenChange={(open) => {
+            setEditOpen(open)
+            if (!open) setSelectedId(null)
+          }}
+        >
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('editDownloader')}</SheetTitle>
+              <SheetDescription>
+                {t('editDownloaderDescription')} {t('storedCredentialsHint')}
+              </SheetDescription>
+            </SheetHeader>
+            {editing ? (
+              <div className="flex flex-col gap-3 p-4">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-2/3" />
+              </div>
+            ) : (
+              <>
+                <DownloaderForm
+                  form={editForm}
+                  saving={saving}
+                  submitLabel={t('save')}
+                  onChange={setEditForm}
+                  onSubmit={handleUpdate}
+                />
+                {editForm.kind === 'zme_agent' && selectedId ? (
+                  <div className="flex flex-col gap-3 px-4 pb-4">
+                    <Separator />
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
-                        <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
+                        <div className="font-medium text-sm">{t('agentToken')}</div>
+                        <div className="text-muted-foreground text-xs">{t('agentTokenDescription')}</div>
                       </div>
                       <Button
                         type="button"
-                        size="sm"
                         variant="outline"
-                        onClick={() => {
-                          const command = buildAgentDockerRunCommand(
+                        size="sm"
+                        disabled={issuingTokenId === selectedId}
+                        onClick={() => void handleIssueToken(selectedId)}
+                      >
+                        {issuingTokenId === selectedId ? (
+                          <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                        ) : (
+                          <KeyRound data-icon="inline-start" />
+                        )}
+                        {t('issueAgentToken')}
+                      </Button>
+                    </div>
+                    {issuedToken && issuedToken.downloaderId === selectedId ? (
+                      <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-xs">
+                        <div className="font-medium text-foreground">{t('agentTokenOnceNotice')}</div>
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 truncate rounded bg-background px-2 py-1 font-mono">
+                            {issuedToken.token}
+                          </code>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(issuedToken.token)
+                              toast.success(t('copied'))
+                            }}
+                          >
+                            <Copy className="size-3.5" />
+                          </Button>
+                        </div>
+                        <div className="text-muted-foreground">
+                          WSS: <code className="font-mono text-foreground">{issuedToken.sessionUrl}</code>
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-medium text-foreground">{t('agentDockerRunTitle')}</div>
+                          <div className="text-muted-foreground">{t('agentDockerRunDescription')}</div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const command = buildAgentDockerRunCommand(
+                              issuedToken && issuedToken.downloaderId === selectedId
+                                ? issuedToken.sessionUrl
+                                : defaultAgentSessionUrl(selectedId),
+                              issuedToken && issuedToken.downloaderId === selectedId
+                                ? issuedToken.token
+                                : '<AGENT_TOKEN>',
+                            )
+                            void navigator.clipboard?.writeText(command)
+                            toast.success(t('copied'))
+                          }}
+                        >
+                          <Copy data-icon="inline-start" className="size-3.5" />
+                          {t('copyDockerCommand')}
+                        </Button>
+                      </div>
+                      <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
+                        <code>
+                          {buildAgentDockerRunCommand(
                             issuedToken && issuedToken.downloaderId === selectedId
                               ? issuedToken.sessionUrl
                               : defaultAgentSessionUrl(selectedId),
                             issuedToken && issuedToken.downloaderId === selectedId
                               ? issuedToken.token
                               : '<AGENT_TOKEN>',
-                          )
-                          void navigator.clipboard?.writeText(command)
-                          toast.success(t('copied'))
-                        }}
-                      >
-                        <Copy data-icon="inline-start" className="size-3.5" />
-                        {t('copyDockerCommand')}
-                      </Button>
+                          )}
+                        </code>
+                      </pre>
                     </div>
-                    <pre className="overflow-x-auto rounded bg-background p-2.5 font-mono text-[11px] text-foreground leading-relaxed">
-                      <code>
-                        {buildAgentDockerRunCommand(
-                          issuedToken && issuedToken.downloaderId === selectedId
-                            ? issuedToken.sessionUrl
-                            : defaultAgentSessionUrl(selectedId),
-                          issuedToken && issuedToken.downloaderId === selectedId ? issuedToken.token : '<AGENT_TOKEN>',
-                        )}
-                      </code>
-                    </pre>
                   </div>
+                ) : null}
+                <div className="px-4 pb-4">
+                  <Separator className="mb-4" />
+                  <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
+                    <Trash2 data-icon="inline-start" />
+                    {t('deleteDownloader')}
+                  </Button>
                 </div>
-              ) : null}
-              <div className="px-4 pb-4">
-                <Separator className="mb-4" />
-                <Button type="button" variant="destructive" onClick={() => void handleDeleteSelected()}>
-                  <Trash2 data-icon="inline-start" />
-                  {t('deleteDownloader')}
-                </Button>
-              </div>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
 
-      {loading ? <DownloadersSkeleton /> : null}
-      {!loading && items.length === 0 ? <EmptyDownloaders /> : null}
-      {!loading && items.length > 0 ? (
-        <TooltipProvider>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {items.map((item) => (
-              <DownloaderCard
-                key={item.id}
-                item={item}
-                checking={checkingId === item.id}
-                onEdit={openEdit}
-                onHealthCheck={handleHealthCheck}
-              />
-            ))}
-          </div>
-        </TooltipProvider>
-      ) : null}
-    </>
-  )
-
-  if (framed) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('downloaders')}</CardTitle>
-          <CardDescription>{t('downloadersSubtitle')}</CardDescription>
-          <CardAction>{addButton}</CardAction>
-        </CardHeader>
-        <CardContent>{content}</CardContent>
-      </Card>
-    )
-  }
-
-  return (
-    <>
-      <div className="flex items-center justify-end">{addButton}</div>
-      {content}
+        {loading ? <DownloadersSkeleton /> : null}
+        {!loading && items.length === 0 ? <EmptyDownloaders /> : null}
+        {!loading && items.length > 0 ? (
+          <TooltipProvider>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {items.map((item) => (
+                <DownloaderCard
+                  key={item.id}
+                  item={item}
+                  checking={checkingId === item.id}
+                  onEdit={openEdit}
+                  onHealthCheck={handleHealthCheck}
+                />
+              ))}
+            </div>
+          </TooltipProvider>
+        ) : null}
+      </main>
     </>
   )
 }

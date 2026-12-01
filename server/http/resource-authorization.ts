@@ -42,7 +42,7 @@ export const AGENT_SCOPES = Object.freeze(Object.values(agentScope))
 
 export const ZME_RESOURCE_NAME = 'ZME Private Media Library'
 export const ZME_RESOURCE_DESCRIPTION =
-  "A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the user's own downloaders. Local roles and resource ownership restrict every operation."
+  'A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.'
 
 export function agentScopeForOperation(operationId: string): AgentScope {
   const operation = AGENT_OPERATION_POLICIES.find((candidate) => candidate.operationId === operationId)

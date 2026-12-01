@@ -53,11 +53,11 @@ The token `sub` identifies the represented local user. The standard `act.sub` cl
 4. `GET /api/catalog/items?q=...` with `media:read`; select a movie or series and its canonical media key.
 5. `GET /api/torrents?mediaKey=...&q=...` with `torrents:read`; select a torrent. Follow pagination links to reuse its owned query snapshot.
 6. Read the selected torrent's `links.self`, supplying the selected `mediaKey` and applicable `target`, to obtain its user-bound opaque `resourceRef`.
-7. `GET /api/downloaders` with `downloaders:read`; choose an enabled credential-free downloader summary in the configuration group.
+7. `GET /api/downloaders` with `downloaders:read`; choose one of the enabled shared downloaders.
 8. `POST /api/downloads` with `downloads:write`, a new `Idempotency-Key`, the opaque resource reference, and downloader ID.
 9. Read `/api/downloads/{id}` with `downloads:read`. Use `downloads:manage` for the owned download's suspension, cancellation, or deletion resources.
 
-All downloader and download reads are scoped to the represented user. Reusing an idempotency key with different content returns a conflict. Replaying a proof, changing its method or URL, using the wrong audience, omitting a scope, or crossing an ownership boundary is rejected with a DPoP challenge or Problem Details response.
+Downloader reads return the enabled downloaders an administrator shares with every user, without endpoints or credentials. Download reads are scoped to the represented user. Reusing an idempotency key with different content returns a conflict. Replaying a proof, changing its method or URL, using the wrong audience, omitting a scope, or crossing an ownership boundary is rejected with a DPoP challenge or Problem Details response.
 
 ## Deployment acceptance
 

@@ -5,6 +5,7 @@ import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
 import { AuthGate } from '@/routes/auth-gate'
 import { CalendarPage } from '@/routes/calendar'
+import { DownloadersPage } from '@/routes/downloaders'
 import { DownloadsPage } from '@/routes/downloads'
 import { IndexersPage } from '@/routes/indexers'
 import { LibraryBooksPage, LibraryMediaPage } from '@/routes/library'
@@ -149,7 +150,25 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'storages',
-            element: <StoragesPage />,
+            element: <Navigate to="/admin/storages" replace />,
+          },
+          {
+            path: 'admin/downloaders',
+            handle: pageHeaderRoute,
+            element: (
+              <AdminRoute>
+                <DownloadersPage />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: 'admin/storages',
+            handle: pageHeaderRoute,
+            element: (
+              <AdminRoute>
+                <StoragesPage />
+              </AdminRoute>
+            ),
           },
           {
             path: 'admin/media-sources',

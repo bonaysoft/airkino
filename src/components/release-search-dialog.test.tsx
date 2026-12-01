@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReleaseSearchProgress } from '@/lib/release-search'
 
 vi.mock('@/hooks/use-downloader-queries', () => ({
-  useDownloaders: () => ({ data: [], error: null, isLoading: false }),
+  useDownloaderChoices: () => ({ data: [], error: null, isLoading: false }),
 }))
 
 vi.mock('@/hooks/use-storage-queries', () => ({
-  useStorages: () => ({ data: [], error: null, isLoading: false }),
+  useStorageChoices: () => ({ data: [], error: null, isLoading: false }),
 }))
 
 describe('ReleaseSearchDialog scroll lock', () => {

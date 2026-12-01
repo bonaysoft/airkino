@@ -188,7 +188,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
 async function representation(c: Context<AppEnv>, item: DownloadRecord) {
   const base = `${new URL(c.req.url).origin}/api`
-  const downloader = await c.get('deps').downloadersRepo.get(item.userId, item.downloaderId)
+  const downloader = await c.get('deps').downloadersRepo.get(item.downloaderId)
   const taskGateway = downloader ? c.get('deps').downloadTaskGateways[downloader.kind] : undefined
   const monitoringSupported = typeof taskGateway?.get === 'function'
   const managementSupported = typeof taskGateway?.setStatus === 'function'

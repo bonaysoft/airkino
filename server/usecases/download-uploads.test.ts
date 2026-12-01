@@ -21,7 +21,6 @@ async function createUploadDeps() {
   })
   const storage: StorageRecord = {
     id: 'storage-1',
-    userId: 'user-1',
     name: 'Test S3',
     kind: 's3',
     endpoint: 'https://s3.example.test',
@@ -100,8 +99,8 @@ async function createUploadDeps() {
       },
     },
     storagesRepo: {
-      async getEnabled(userId: string, id: string) {
-        return userId === storage.userId && id === storage.id ? storage : null
+      async getEnabled(id: string) {
+        return id === storage.id ? storage : null
       },
     },
     downloadUploadsRepo: {

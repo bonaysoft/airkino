@@ -212,6 +212,8 @@ export interface DownloadsRepo {
   findByIdempotency(userId: string, key: string): Promise<DownloadRecord | null>
   create(record: DownloadRecord): Promise<boolean>
   get(userId: string, id: string): Promise<DownloadRecord | null>
+  /** A download of any user that runs on the given (shared) downloader. */
+  getAssigned(downloaderId: string, id: string): Promise<DownloadRecord | null>
   listReconciliationCandidates(limit: number): Promise<DownloadRecord[]>
   list(
     userId: string,
@@ -313,21 +315,16 @@ export interface DownloaderRecord {
   updatedAt: string
 }
 
+/** Downloaders are instance-wide; only administrators manage them. */
 export interface DownloadersRepo {
-  list(userId: string): Promise<DownloaderRecord[]>
-  get(userId: string, id: string): Promise<DownloaderRecord | null>
-  getById?(id: string): Promise<(DownloaderRecord & { userId: string | null }) | null>
-  getEnabled(userId: string, id: string): Promise<DownloaderRecord | null>
-  listEnabled(userId: string): Promise<DownloaderRecord[]>
-  create(userId: string, input: DownloaderInput): Promise<DownloaderRecord>
-  update(
-    userId: string,
-    id: string,
-    input: DownloaderInput,
-    expectedUpdatedAt: string,
-  ): Promise<DownloaderRecord | null>
-  delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
-  setHealth(userId: string, id: string, health: ConnectorHealthPatch): Promise<DownloaderRecord | null>
+  list(): Promise<DownloaderRecord[]>
+  get(id: string): Promise<DownloaderRecord | null>
+  getEnabled(id: string): Promise<DownloaderRecord | null>
+  listEnabled(): Promise<DownloaderRecord[]>
+  create(input: DownloaderInput): Promise<DownloaderRecord>
+  update(id: string, input: DownloaderInput, expectedUpdatedAt: string): Promise<DownloaderRecord | null>
+  delete(id: string, expectedUpdatedAt: string): Promise<boolean>
+  setHealth(id: string, health: ConnectorHealthPatch): Promise<DownloaderRecord | null>
 }
 
 export interface IndexerRecord {
@@ -1014,7 +1011,6 @@ export interface StorageConfig {
 
 export interface StorageRecord {
   id: string
-  userId: string
   name: string
   kind: StorageKind
   endpoint: string
@@ -1041,7 +1037,6 @@ export interface StorageHealthPatch {
 
 export interface CreateStorageRecordInput {
   id: string
-  userId: string
   name: string
   kind: StorageKind
   endpoint: string
@@ -1068,20 +1063,17 @@ export interface UpdateStorageRecordInput {
   isEnabled: boolean
 }
 
+/** Storages are instance-wide; at most one live storage is the default. */
 export interface StoragesRepo {
-  list(userId: string, input: { page: number; pageSize: number }): Promise<{ items: StorageRecord[]; total: number }>
-  get(userId: string, id: string): Promise<StorageRecord | null>
-  getEnabled(userId: string, id: string): Promise<StorageRecord | null>
-  getDefault(userId: string): Promise<StorageRecord | null>
+  list(input: { page: number; pageSize: number }): Promise<{ items: StorageRecord[]; total: number }>
+  listEnabled(): Promise<StorageRecord[]>
+  get(id: string): Promise<StorageRecord | null>
+  getEnabled(id: string): Promise<StorageRecord | null>
+  getDefault(): Promise<StorageRecord | null>
   create(record: CreateStorageRecordInput): Promise<StorageRecord>
-  update(
-    userId: string,
-    id: string,
-    expectedUpdatedAt: number,
-    input: UpdateStorageRecordInput,
-  ): Promise<StorageRecord | null>
-  softDelete(userId: string, id: string, expectedUpdatedAt?: number): Promise<boolean>
-  setHealth(userId: string, id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
+  update(id: string, expectedUpdatedAt: number, input: UpdateStorageRecordInput): Promise<StorageRecord | null>
+  softDelete(id: string, expectedUpdatedAt?: number): Promise<boolean>
+  setHealth(id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
 }
 
 export interface CreateMultipartUploadInput {

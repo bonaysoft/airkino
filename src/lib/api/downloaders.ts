@@ -1,5 +1,6 @@
 import type {
   ConnectionPatch,
+  DownloaderChoice,
   DownloaderDetails,
   DownloaderHealth,
   DownloaderInput,
@@ -8,8 +9,14 @@ import type {
 } from '@shared/types'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
+/** Administrators only: the full shared downloaders. */
 export async function listDownloaders() {
   return apiRequest<{ items: DownloaderSummary[] }>('/api/downloaders', 'Failed to load downloaders.')
+}
+
+/** Any user: the enabled shared downloaders to choose from when downloading. */
+export async function listDownloaderChoices() {
+  return apiRequest<{ items: DownloaderChoice[] }>('/api/downloaders', 'Failed to load downloaders.')
 }
 
 export async function createDownloader(input: DownloaderInput) {

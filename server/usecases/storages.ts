@@ -1,6 +1,7 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type {
+  StorageChoice,
   StorageCredentialsInput,
   StorageHealth,
   StorageInput,
@@ -39,27 +40,36 @@ export function parseStorageEtag(headerValue: string, id: string): number | null
 
 export async function listStorages(
   deps: Deps,
-  userId: string,
   input: { page: number; pageSize: number },
 ): Promise<{ items: StorageSummary[]; total: number }> {
   const repo = requireStoragesRepo(deps)
-  const result = await repo.list(userId, input)
+  const result = await repo.list(input)
   return {
     items: result.items.map(toSummary),
     total: result.total,
   }
 }
 
-export async function getStorage(deps: Deps, userId: string, storageId: string): Promise<StorageSummary | null> {
+/** The enabled storages every user may see; downloads go to the default one. */
+export async function listStorageChoices(deps: Deps): Promise<StorageChoice[]> {
+  const records = await requireStoragesRepo(deps).listEnabled()
+  return records.map(toChoice)
+}
+
+export async function getStorage(deps: Deps, storageId: string): Promise<StorageSummary | null> {
   const repo = requireStoragesRepo(deps)
-  const record = await repo.get(userId, storageId)
+  const record = await repo.get(storageId)
   return record ? toSummary(record) : null
+}
+
+export async function getStorageChoice(deps: Deps, storageId: string): Promise<StorageChoice | null> {
+  const record = await requireStoragesRepo(deps).getEnabled(storageId)
+  return record ? toChoice(record) : null
 }
 
 export async function createStorage(
   deps: Deps,
   credentialsSecret: string,
-  userId: string,
   input: StorageInput,
 ): Promise<StorageSummary> {
   const repo = requireStoragesRepo(deps)
@@ -72,7 +82,6 @@ export async function createStorage(
   const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
   const record = await repo.create({
     id: generateUuidV7(now),
-    userId,
     name: input.name.trim(),
     kind: input.kind,
     endpoint,
@@ -92,13 +101,12 @@ export async function createStorage(
 export async function updateStorage(
   deps: Deps,
   credentialsSecret: string,
-  userId: string,
   storageId: string,
   expectedUpdatedAt: number,
   patch: StoragePatch,
 ): Promise<StorageSummary | null> {
   const repo = requireStoragesRepo(deps)
-  const current = await repo.get(userId, storageId)
+  const current = await repo.get(storageId)
   if (!current) return null
   if (current.updatedAt !== expectedUpdatedAt) throw new StaleWriteError()
 
@@ -109,7 +117,7 @@ export async function updateStorage(
     credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, merged)
   }
 
-  const updated = await repo.update(userId, storageId, expectedUpdatedAt, {
+  const updated = await repo.update(storageId, expectedUpdatedAt, {
     name: patch.name !== undefined ? patch.name.trim() : current.name,
     endpoint: patch.endpoint !== undefined ? patch.endpoint.trim().replace(/\/+$/u, '') : current.endpoint,
     bucket: patch.bucket !== undefined ? patch.bucket.trim() : current.bucket,
@@ -126,31 +134,25 @@ export async function updateStorage(
   return toSummary(updated)
 }
 
-export async function deleteStorage(
-  deps: Deps,
-  userId: string,
-  storageId: string,
-  expectedUpdatedAt?: number,
-): Promise<boolean> {
+export async function deleteStorage(deps: Deps, storageId: string, expectedUpdatedAt?: number): Promise<boolean> {
   const repo = requireStoragesRepo(deps)
-  const current = await repo.get(userId, storageId)
+  const current = await repo.get(storageId)
   if (!current) return false
   if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) {
     throw new StaleWriteError()
   }
-  const deleted = await repo.softDelete(userId, storageId, expectedUpdatedAt ?? current.updatedAt)
-  if (!deleted && (await repo.get(userId, storageId))) throw new StaleWriteError()
+  const deleted = await repo.softDelete(storageId, expectedUpdatedAt ?? current.updatedAt)
+  if (!deleted && (await repo.get(storageId))) throw new StaleWriteError()
   return deleted
 }
 
 export async function checkStorageHealth(
   deps: Deps,
   credentialsSecret: string,
-  userId: string,
   storageId: string,
 ): Promise<StorageHealth | null> {
   const repo = requireStoragesRepo(deps)
-  const record = await repo.get(userId, storageId)
+  const record = await repo.get(storageId)
   if (!record) return null
 
   const gateway = deps.storageGateways?.[record.kind]
@@ -167,7 +169,7 @@ export async function checkStorageHealth(
     message = error instanceof Error ? error.message : 'Connection check failed.'
   }
 
-  const updated = await repo.setHealth(userId, storageId, { status, message, checkedAt })
+  const updated = await repo.setHealth(storageId, { status, message, checkedAt })
   if (!updated) return null
   return {
     status: updated.healthStatus,
@@ -179,11 +181,10 @@ export async function checkStorageHealth(
 export async function resolveStorageConfig(
   deps: Deps,
   credentialsSecret: string,
-  userId: string,
   storageId: string,
 ): Promise<{ record: StorageRecord; config: StorageConfig }> {
   const repo = requireStoragesRepo(deps)
-  const record = await repo.getEnabled(userId, storageId)
+  const record = await repo.getEnabled(storageId)
   if (!record) throw new ResourceNotFoundError('Storage not found.')
   return {
     record,
@@ -303,6 +304,17 @@ function normalizePrefix(prefix: string | null | undefined): string | null {
 function requireStoragesRepo(deps: Deps) {
   if (!deps.storagesRepo) throw new ResourceUnavailableError('Storage repository is not configured.')
   return deps.storagesRepo
+}
+
+function toChoice(record: StorageRecord): StorageChoice {
+  return {
+    id: record.id,
+    name: record.name,
+    kind: record.kind,
+    isDefault: record.isDefault,
+    isEnabled: record.isEnabled,
+    healthStatus: record.healthStatus,
+  }
 }
 
 function toSummary(record: StorageRecord): StorageSummary {
