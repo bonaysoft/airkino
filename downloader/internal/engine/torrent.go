@@ -153,10 +153,16 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 
 	t.DownloadAll()
 	progress.start(t)
-	for t.BytesMissing() > 0 {
+	// Complete turns on once every piece is hashed and marked complete in
+	// storage. BytesMissing would not do: it counts bytes written but not
+	// yet verified as present.
+	complete := t.Complete().On()
+	for waiting := true; waiting; {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case <-complete:
+			waiting = false
 		case <-ticker.C:
 			progress.report(t, false)
 		}
@@ -389,15 +395,21 @@ func (sharedCompletion) Close() error { return nil }
 // torrentProgress reports a torrent's progress, throttled, with the download
 // rate since the previous report.
 type torrentProgress struct {
-	engine      *TorrentEngine
-	cb          Callbacks
-	throttle    throttle
+	engine   *TorrentEngine
+	cb       Callbacks
+	throttle throttle
+	// total is the torrent's length, known once its info arrived.
+	total       int64
 	lastAt      time.Time
 	lastBytes   int64
 	hasBaseline bool
 }
 
+// start begins measuring the rate. It is called once the info arrived, the
+// earliest Length may be read: anacrolix publishes the info before it caches
+// the length.
 func (p *torrentProgress) start(t *torrent.Torrent) {
+	p.total = t.Length()
 	p.lastAt, p.lastBytes, p.hasBaseline = p.engine.cfg.NowFn(), t.BytesCompleted(), true
 }
 
@@ -405,14 +417,10 @@ func (p *torrentProgress) report(t *torrent.Torrent, final bool) {
 	if p.cb.OnProgress == nil || (!p.throttle.due() && !final) {
 		return
 	}
-	var total int64
-	if t.Info() != nil {
-		total = t.Length()
-	}
 	completed := t.BytesCompleted()
-	out := Progress{DownloadedBytes: completed, TotalBytes: total}
+	out := Progress{DownloadedBytes: completed, TotalBytes: p.total}
 	if final {
-		out.DownloadedBytes = max(completed, total)
+		out.DownloadedBytes = max(completed, p.total)
 	} else if p.hasBaseline {
 		now := p.engine.cfg.NowFn()
 		if elapsed := now.Sub(p.lastAt).Seconds(); elapsed > 0 {
