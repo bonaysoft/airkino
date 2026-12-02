@@ -34,5 +34,5 @@ Feature: Navigation
   @navigation/admin-actions @web
   Scenario: System pages put their primary action in the header
     Given an authenticated administrator
-    When they use the primary action in the header of Media sources or Indexers
+    When they use the primary action in the header of Indexers
     Then the existing create flow opens

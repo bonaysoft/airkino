@@ -444,15 +444,27 @@ function PreferencesTab() {
     <>
       <AdminSection title={t('metadataPrefLanguage')}>
         <PreferenceRow
-          title={t('metadataPrefLanguageTitle')}
-          description={value?.language ? t('metadataPrefLanguageBody') : t('metadataPrefLanguageUnset')}
+          title={
+            !value?.language
+              ? t('metadataPrefLanguageTitle')
+              : value.language === 'original'
+                ? t('metadataPrefLanguageOriginalTitle')
+                : t('metadataPrefLanguageChosenTitle', { language: METADATA_LANGUAGE_NAMES[value.language] })
+          }
+          description={
+            !value?.language
+              ? t('metadataPrefLanguageUnset')
+              : value.language === 'original'
+                ? t('metadataPrefLanguageOriginalBody')
+                : t('metadataPrefLanguageBody', { language: METADATA_LANGUAGE_NAMES[value.language] })
+          }
         >
           <Segments<MetadataLanguage>
             label={t('metadataPrefLanguage')}
             value={value?.language ?? ('' as MetadataLanguage)}
             options={[
-              { value: 'zh-CN', label: '中文' },
-              { value: 'en-US', label: 'English' },
+              { value: 'zh-CN', label: METADATA_LANGUAGE_NAMES['zh-CN'] },
+              { value: 'en-US', label: METADATA_LANGUAGE_NAMES['en-US'] },
               { value: 'original', label: t('metadataLanguageOriginal') },
             ]}
             onChange={(language) => save.mutate({ language })}
@@ -506,6 +518,12 @@ function PreferencesTab() {
       </AdminSection>
     </>
   )
+}
+
+/** Each language by its own name, as language pickers show them. */
+const METADATA_LANGUAGE_NAMES: Record<Exclude<MetadataLanguage, 'original'>, string> = {
+  'zh-CN': '中文',
+  'en-US': 'English',
 }
 
 function PreferenceRow({ title, description, children }: { title: string; description: string; children: ReactNode }) {

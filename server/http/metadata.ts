@@ -1,9 +1,11 @@
 import { zValidator } from '@hono/zod-validator'
 import {
+  getMemberMetadataPreferences,
   getMetadataPreferences,
   listMetadataAddons,
   readMetadataSample,
   requestMetadataRefresh,
+  setMemberMetadataPreferences,
   updateMetadataAddon,
   updateMetadataPreferences,
 } from '@server/usecases/metadata'
@@ -16,6 +18,7 @@ import {
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
+import { viewer } from './download-streams'
 import { requireMergePatch } from './protocol'
 import { credentialsSecret } from './storages'
 
@@ -30,6 +33,19 @@ const preferencesPatch = z
     refreshInterval: z.enum(METADATA_REFRESH_INTERVALS).optional(),
   })
   .refine((value) => Object.keys(value).length > 0)
+
+const memberPreferences = z.object({ language: z.enum(METADATA_LANGUAGES).nullable() }).strict()
+
+/** A member's own display language for titles, over the instance's default. */
+export function registerMemberMetadataRoutes(routes: Hono<AppEnv>) {
+  routes.get('/me/metadata-preferences', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await getMemberMetadataPreferences(c.get('deps'), viewer(c).userId))
+  })
+  routes.put('/me/metadata-preferences', zValidator('json', memberPreferences), async (c) =>
+    c.json(await setMemberMetadataPreferences(c.get('deps'), viewer(c).userId, c.req.valid('json'))),
+  )
+}
 
 /** Admin › Metadata: the optional providers, the live samples and the preferences. */
 export function registerMetadataRoutes(routes: Hono<AppEnv>) {

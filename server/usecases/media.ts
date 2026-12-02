@@ -9,35 +9,40 @@ import type {
   MediaSeasonDetails,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
+import { type ReaderLanguage, resolveSourceTarget } from './media-sources'
 import { enrichMediaDetails } from './metadata'
 import type { SourceTarget } from './ports'
 
-export async function searchMedia(deps: Deps, query: string, language?: string): Promise<MediaSearchItem[]> {
+export async function searchMedia(deps: Deps, query: string, language?: ReaderLanguage): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return inDisplayLanguage(source, await deps.mediaProvider.search(source, query))
 }
 
-export async function getTrendingMedia(deps: Deps, language?: string): Promise<MediaSearchItem[]> {
+export async function getTrendingMedia(deps: Deps, language?: ReaderLanguage): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return inDisplayLanguage(source, await deps.mediaProvider.trending(source))
 }
 
-export async function getPopularMedia(deps: Deps, kind: MediaKind, language?: string): Promise<MediaSearchItem[]> {
+export async function getPopularMedia(
+  deps: Deps,
+  kind: MediaKind,
+  language?: ReaderLanguage,
+): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return inDisplayLanguage(source, await deps.mediaProvider.popular(source, kind))
 }
 
 export async function discoverMedia(
   deps: Deps,
-  input: Omit<MediaDiscoverInput, 'language'> & { language?: string },
+  input: Omit<MediaDiscoverInput, 'language'> & { language?: ReaderLanguage },
 ): Promise<MediaDiscoverPage> {
-  const source = await resolveSourceTarget(deps, 'tmdb', input.language)
-  const page = await deps.mediaProvider.discover(source, input)
+  const { language, ...query } = input
+  const source = await resolveSourceTarget(deps, 'tmdb', language)
+  const page = await deps.mediaProvider.discover(source, query)
   return { ...page, results: inDisplayLanguage(source, page.results) }
 }
 
-export async function listMediaGenres(deps: Deps, kind: MediaKind, language?: string): Promise<MediaGenre[]> {
+export async function listMediaGenres(deps: Deps, kind: MediaKind, language?: ReaderLanguage): Promise<MediaGenre[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return deps.mediaProvider.genres(source, kind)
 }
@@ -47,7 +52,7 @@ export async function getMediaDetails(
   kind: MediaKind,
   id: number,
   watchRegion: string,
-  language?: string,
+  language?: ReaderLanguage,
 ): Promise<MediaDetails> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   const details = await deps.mediaProvider.details(source, kind, id, watchRegion)
@@ -83,13 +88,13 @@ export async function getSeasonDetails(
   deps: Deps,
   id: number,
   seasonNumber: number,
-  language?: string,
+  language?: ReaderLanguage,
 ): Promise<MediaSeasonDetails> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return deps.mediaProvider.season(source, id, seasonNumber)
 }
 
-export async function getPersonCredits(deps: Deps, id: number, language?: string): Promise<MediaPersonCredits> {
+export async function getPersonCredits(deps: Deps, id: number, language?: ReaderLanguage): Promise<MediaPersonCredits> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return deps.mediaProvider.personCredits(source, id)
 }

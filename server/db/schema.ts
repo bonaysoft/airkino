@@ -461,6 +461,29 @@ export const metadataPreferences = sqliteTable(
   ],
 )
 
+// A member's own display language for titles, over the instance's (Settings › Account).
+export const memberMetadataPreferences = sqliteTable(
+  'member_metadata_preferences',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: text('language', { enum: ['zh-CN', 'en-US', 'original'] }).notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check('member_metadata_preferences_language_check', sql`${table.language} IN ('zh-CN', 'en-US', 'original')`),
+  ],
+)
+
+// Whether a library series still airs, by TMDB's status, as the last metadata refresh read it.
+// Airing series are refreshed daily; the rest at the instance's refresh interval.
+export const seriesAiringStatus = sqliteTable('series_airing_status', {
+  tmdbId: integer('tmdb_id').primaryKey(),
+  airing: integer('airing', { mode: 'boolean' }).notNull(),
+  checkedAt: text('checked_at').notNull(),
+})
+
 export const library = sqliteTable(
   'library',
   {

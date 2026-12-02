@@ -293,6 +293,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/media-files/{fileId}/subtitles': fileSubtitlesPath(),
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
       '/me/player-preferences': playerPreferencesPath(),
+      '/me/metadata-preferences': memberMetadataPreferencesPath(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -2313,7 +2314,8 @@ function schemas() {
         language: {
           type: ['string', 'null'],
           enum: ['zh-CN', 'en-US', 'original', null],
-          description: "Null follows each member's interface language.",
+          description:
+            "The instance's default. A member's own choice comes first; with neither, titles follow the member's interface language.",
         },
         localizedArtwork: { type: 'boolean' },
         refreshInterval: { type: 'string', enum: ['daily', 'weekly', 'monthly'] },
@@ -3397,6 +3399,18 @@ function schemas() {
       additionalProperties: false,
       required: ['items'],
       properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ExternalSubtitle' } } },
+    },
+    MemberMetadataPreferences: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['language'],
+      properties: {
+        language: {
+          type: ['string', 'null'],
+          enum: ['zh-CN', 'en-US', 'original', null],
+          description: "Null takes the instance's default display language.",
+        },
+      },
     },
     PlayerPreferences: {
       type: 'object',
@@ -4835,6 +4849,31 @@ function playerPreferencesPath() {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/PlayerPreferences' } } },
       },
       responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+    },
+  }
+}
+
+function memberMetadataPreferencesPath() {
+  return {
+    get: {
+      operationId: 'getMemberMetadataPreferences',
+      summary: 'Your own display language for titles',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
+    },
+    put: {
+      operationId: 'setMemberMetadataPreferences',
+      summary: 'Choose your own display language for titles',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/MemberMetadataPreferences' } } },
+      },
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
     },
   }
 }

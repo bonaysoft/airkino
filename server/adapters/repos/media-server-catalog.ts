@@ -7,7 +7,7 @@ import {
   TmdbClient,
 } from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
-import { jfLibraries, jfMediaFiles, jfMediaItems, mediaFiles } from '@server/db/schema'
+import { jfLibraries, jfMediaFiles, jfMediaItems, mediaFiles, seriesAiringStatus } from '@server/db/schema'
 import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
@@ -224,7 +224,7 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
       return rows.map((row) => toMediaFileRecord(row.file))
     },
 
-    async listStaleCataloguedFiles(before, limit) {
+    async listStaleCataloguedFiles({ before, airingBefore }, limit) {
       const rows = await db
         .select({ file: mediaFiles })
         .from(mediaFiles)
@@ -233,10 +233,29 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
           and(eq(jfMediaFiles.storageId, mediaFiles.storageId), eq(jfMediaFiles.remotePath, mediaFiles.objectKey)),
         )
         .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.mediaItemId))
-        .where(and(isNull(mediaFiles.deletedAt), lt(jfMediaItems.updatedAt, before)))
+        .leftJoin(
+          seriesAiringStatus,
+          and(eq(mediaFiles.mediaType, 'series'), eq(seriesAiringStatus.tmdbId, mediaFiles.tmdbId)),
+        )
+        .where(
+          and(
+            isNull(mediaFiles.deletedAt),
+            or(
+              lt(jfMediaItems.updatedAt, before),
+              and(eq(seriesAiringStatus.airing, true), lt(jfMediaItems.updatedAt, airingBefore)),
+            ),
+          ),
+        )
         .orderBy(asc(jfMediaItems.updatedAt), asc(mediaFiles.id))
         .limit(limit)
       return rows.map((row) => toMediaFileRecord(row.file))
+    },
+
+    async recordSeriesAiring(tmdbId, airing, checkedAt) {
+      await db
+        .insert(seriesAiringStatus)
+        .values({ tmdbId, airing, checkedAt })
+        .onConflictDoUpdate({ target: seriesAiringStatus.tmdbId, set: { airing, checkedAt } })
     },
   }
 }

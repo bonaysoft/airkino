@@ -110,6 +110,12 @@ function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
 }
 
 /**
+ * Who titles are read for: the reader's interface language, and, for a signed-in member, their
+ * id, so their own display language can be looked up. A bare string is the interface language.
+ */
+export type ReaderLanguage = string | { userId?: string; language?: string }
+
+/**
  * Where to send one provider's API requests. The official (managed) mode reads the Airkino
  * cloud mirror at `{cloud}/v1/{provider}` without credentials; the custom mode reads the
  * provider's own API with the admin's credentials. Without a configured source, TMDB, which
@@ -119,15 +125,23 @@ function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
 export async function resolveSourceTarget(
   deps: Deps,
   provider: MetadataProviderId,
-  requestedLanguage?: string,
+  reader?: ReaderLanguage,
 ): Promise<SourceTarget> {
   const kind = sourceKindOf(provider)
-  const [record, preferences] = await Promise.all([
+  const { userId, language: interfaceLanguage } = typeof reader === 'string' ? { language: reader } : (reader ?? {})
+  const [record, preferences, memberLanguage] = await Promise.all([
     deps.mediaSourcesRepo.findEnabled(kind),
     readMetadataPreferences(deps),
+    userId ? readMemberLanguage(deps, userId) : null,
   ])
-  // The admin's display language, when set, decides for every reader (Admin › Metadata › Preferences).
-  const wanted = preferences?.language || requestedLanguage || record?.options.language || DEFAULT_METADATA_LANGUAGE
+  // A member's own choice, then the instance's default (Admin › Metadata › Preferences), then
+  // the language the member reads the interface in.
+  const wanted =
+    memberLanguage ||
+    preferences?.language ||
+    interfaceLanguage ||
+    record?.options.language ||
+    DEFAULT_METADATA_LANGUAGE
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
   const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind)
@@ -135,6 +149,10 @@ export async function resolveSourceTarget(
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
   return target
+}
+
+async function readMemberLanguage(deps: Deps, userId: string): Promise<string | null> {
+  return (await deps.metadataSettingsRepo?.getMemberLanguage(userId)) ?? null
 }
 
 /** The instance's metadata preferences; null when this deployment keeps none (tests, older stores). */

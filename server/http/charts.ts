@@ -7,7 +7,7 @@ import type { BookSearchItem, MediaSearchItem, MusicSearchItem, ResourcePage } f
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogItem } from './catalog-representations'
-import type { AppEnv } from './context'
+import { type AppEnv, readerOf } from './context'
 import { problem, setPageLinks } from './protocol'
 
 const entriesQuery = z
@@ -41,7 +41,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     try {
       const deps = c.get('deps')
       if (chart.source === 'tmdb') {
-        const source = await resolveSourceTarget(deps, 'tmdb', input.language)
+        const source = await resolveSourceTarget(deps, 'tmdb', readerOf(c, input.language))
         const chartPage = await deps.mediaProvider.chartPage(source, {
           chart: chart.id === 'screen-trending' ? 'trending' : 'popular',
           kind: chart.id === 'movies-popular' ? 'movie' : chart.id === 'series-popular' ? 'tv' : undefined,

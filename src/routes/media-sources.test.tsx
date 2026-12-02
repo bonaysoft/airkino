@@ -151,9 +151,20 @@ describe('MediaSourcesPage', () => {
     )
     renderApp('/admin/media-sources?tab=pref')
 
-    expect(await screen.findByText('Not set: each member sees their own interface language.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Not set: each member sees their own interface language. Each member can change this in their own settings',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/^Airing series refresh daily, everything else at this interval\./)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByText('Titles, overviews and posters in English first')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The original language when there is no English. Each member can change this in their own settings',
+      ),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
     await waitFor(() => expect(patches).toEqual([{ language: 'en-US' }, { refreshInterval: 'monthly' }]))
     expect(screen.getByRole('link', { name: 'Preferences' })).toHaveAttribute('aria-current', 'page')

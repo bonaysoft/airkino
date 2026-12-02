@@ -1,5 +1,5 @@
 import type { createDb } from '@server/db/client'
-import { metadataAddons, metadataPreferences } from '@server/db/schema'
+import { memberMetadataPreferences, metadataAddons, metadataPreferences } from '@server/db/schema'
 import type { MetadataAddonRecord, MetadataSettingsRepo } from '@server/usecases/ports'
 import type { MetadataPreferences } from '@shared/types'
 import { eq } from 'drizzle-orm'
@@ -69,6 +69,26 @@ export function createMetadataSettingsRepo(db: Db): MetadataSettingsRepo {
         .values({ id: PREFERENCES_ID, ...values })
         .onConflictDoUpdate({ target: metadataPreferences.id, set: values })
       return next
+    },
+
+    async getMemberLanguage(userId) {
+      const [row] = await db
+        .select({ language: memberMetadataPreferences.language })
+        .from(memberMetadataPreferences)
+        .where(eq(memberMetadataPreferences.userId, userId))
+      return row?.language ?? null
+    },
+
+    async saveMemberLanguage(userId, language) {
+      if (language === null) {
+        await db.delete(memberMetadataPreferences).where(eq(memberMetadataPreferences.userId, userId))
+        return
+      }
+      const updatedAt = new Date().toISOString()
+      await db
+        .insert(memberMetadataPreferences)
+        .values({ userId, language, updatedAt })
+        .onConflictDoUpdate({ target: memberMetadataPreferences.userId, set: { language, updatedAt } })
     },
   }
 }

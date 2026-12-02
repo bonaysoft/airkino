@@ -1,8 +1,10 @@
 import {
+  AIRING_SERIES_STATUSES,
   METADATA_ADDON_IDS,
   type MediaDetails,
   type MediaExternalRating,
   type MediaSourceKind,
+  type MemberMetadataPreferences,
   type MetadataAddon,
   type MetadataAddonId,
   type MetadataAddonPatch,
@@ -85,6 +87,20 @@ export function updateMetadataPreferences(deps: Deps, patch: MetadataPreferences
   return deps.metadataSettingsRepo.savePreferences(patch)
 }
 
+export async function getMemberMetadataPreferences(deps: Deps, userId: string): Promise<MemberMetadataPreferences> {
+  return { language: await deps.metadataSettingsRepo.getMemberLanguage(userId) }
+}
+
+/** A member's own display language; null goes back to the instance's default. */
+export async function setMemberMetadataPreferences(
+  deps: Deps,
+  userId: string,
+  preferences: MemberMetadataPreferences,
+): Promise<MemberMetadataPreferences> {
+  await deps.metadataSettingsRepo.saveMemberLanguage(userId, preferences.language)
+  return preferences
+}
+
 /** Asks for every library item to be re-read now; the scheduled passes work through them. */
 export async function requestMetadataRefresh(deps: Deps, credentialsSecret: string): Promise<MetadataPreferences> {
   await deps.metadataSettingsRepo.savePreferences({ refreshRequestedAt: new Date().toISOString() })
@@ -94,8 +110,9 @@ export async function requestMetadataRefresh(deps: Deps, credentialsSecret: stri
 
 /**
  * Re-reads the metadata of library files older than the refresh interval, or than the last
- * refresh an admin asked for, a batch at a time. A pass that leaves nothing stale records the
- * time as the last full refresh.
+ * refresh an admin asked for, a batch at a time. Series TMDB lists as still airing are re-read
+ * daily whatever the interval, so new episodes' titles and stills arrive. A pass that leaves
+ * nothing stale records the time as the last full refresh.
  */
 export async function refreshLibraryMetadata(
   deps: Deps,
@@ -103,14 +120,18 @@ export async function refreshLibraryMetadata(
   now = new Date(),
 ): Promise<{ refreshed: number; failed: number }> {
   const preferences = await deps.metadataSettingsRepo.getPreferences()
-  const byInterval = new Date(now.getTime() - REFRESH_INTERVAL_MS[preferences.refreshInterval]).toISOString()
-  const before =
-    preferences.refreshRequestedAt && preferences.refreshRequestedAt > byInterval
-      ? preferences.refreshRequestedAt
-      : byInterval
-  const records = await deps.mediaServerCatalog.listStaleCataloguedFiles(before, REFRESH_BATCH_LIMIT)
+  const requested = preferences.refreshRequestedAt
+  const notBefore = (interval: MetadataRefreshInterval) => {
+    const byInterval = new Date(now.getTime() - REFRESH_INTERVAL_MS[interval]).toISOString()
+    return requested && requested > byInterval ? requested : byInterval
+  }
+  const records = await deps.mediaServerCatalog.listStaleCataloguedFiles(
+    { before: notBefore(preferences.refreshInterval), airingBefore: notBefore('daily') },
+    REFRESH_BATCH_LIMIT,
+  )
   let refreshed = 0
   let failed = 0
+  const checkedSeries = new Set<number>()
   for (const record of records) {
     try {
       if (await catalogArchivedFile(deps, credentialsSecret, record)) refreshed += 1
@@ -125,11 +146,32 @@ export async function refreshLibraryMetadata(
         }),
       )
     }
+    if (record.mediaType === 'series' && !checkedSeries.has(record.tmdbId)) {
+      checkedSeries.add(record.tmdbId)
+      await recordSeriesAiring(deps, record.tmdbId, now)
+    }
   }
   if (records.length < REFRESH_BATCH_LIMIT && failed === 0) {
     await deps.metadataSettingsRepo.savePreferences({ lastRefreshedAt: now.toISOString() })
   }
   return { refreshed, failed }
+}
+
+/** Notes whether TMDB lists a series as still airing; an unreadable status keeps the last one. */
+async function recordSeriesAiring(deps: Deps, tmdbId: number, now: Date) {
+  try {
+    const details = await deps.mediaProvider.details(await resolveSourceTarget(deps, 'tmdb'), 'tv', tmdbId, 'US')
+    const airing = details.status !== null && AIRING_SERIES_STATUSES.includes(details.status)
+    await deps.mediaServerCatalog.recordSeriesAiring(tmdbId, airing, now.toISOString())
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: 'metadata.refresh.series_status_failed',
+        tmdbId,
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+      }),
+    )
+  }
 }
 
 /** Reads one known item through a provider's current settings, timing the read. */

@@ -1,3 +1,11 @@
+CREATE TABLE `member_metadata_preferences` (
+	`user_id` text PRIMARY KEY NOT NULL,
+	`language` text NOT NULL,
+	`updated_at` text NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "member_metadata_preferences_language_check" CHECK("member_metadata_preferences"."language" IN ('zh-CN', 'en-US', 'original'))
+);
+--> statement-breakpoint
 CREATE TABLE `metadata_addons` (
 	`id` text PRIMARY KEY NOT NULL,
 	`enabled` integer DEFAULT false NOT NULL,
@@ -16,6 +24,12 @@ CREATE TABLE `metadata_preferences` (
 	`updated_at` text NOT NULL,
 	CONSTRAINT "metadata_preferences_language_check" CHECK("metadata_preferences"."language" IN ('zh-CN', 'en-US', 'original')),
 	CONSTRAINT "metadata_preferences_refresh_interval_check" CHECK("metadata_preferences"."refresh_interval" IN ('daily', 'weekly', 'monthly'))
+);
+--> statement-breakpoint
+CREATE TABLE `series_airing_status` (
+	`tmdb_id` integer PRIMARY KEY NOT NULL,
+	`airing` integer NOT NULL,
+	`checked_at` text NOT NULL
 );
 --> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint

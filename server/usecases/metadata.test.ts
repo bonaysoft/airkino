@@ -1,13 +1,15 @@
-import type { MediaDetails, MetadataPreferences } from '@shared/types'
+import type { MediaDetails, MetadataLanguage, MetadataPreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   enrichMediaDetails,
+  getMemberMetadataPreferences,
   getMetadataPreferences,
   listMetadataAddons,
   readMetadataSample,
   refreshLibraryMetadata,
   requestMetadataRefresh,
+  setMemberMetadataPreferences,
   updateMetadataAddon,
   updateMetadataPreferences,
 } from './metadata'
@@ -25,6 +27,7 @@ function settingsRepo(addons: MetadataAddonRecord[] = [], preferences: Partial<M
     ...preferences,
   }
   const records = [...addons]
+  const memberLanguages = new Map<string, MetadataLanguage>()
   return {
     listAddons: vi.fn(async () => records),
     saveAddon: vi.fn(async (id: MetadataAddonRecord['id'], input: { enabled: boolean; apiKey: string | null }) => {
@@ -38,6 +41,11 @@ function settingsRepo(addons: MetadataAddonRecord[] = [], preferences: Partial<M
     savePreferences: vi.fn(async (input: Partial<MetadataPreferences>) => {
       prefs = { ...prefs, ...input }
       return prefs
+    }),
+    getMemberLanguage: vi.fn(async (userId: string) => memberLanguages.get(userId) ?? null),
+    saveMemberLanguage: vi.fn(async (userId: string, language: MetadataLanguage | null) => {
+      if (language) memberLanguages.set(userId, language)
+      else memberLanguages.delete(userId)
     }),
   }
 }
@@ -81,6 +89,7 @@ function createDeps(addons: MetadataAddonRecord[] = [], preferences: Partial<Met
       posterUrl: 'https://image.tmdb.org/p.jpg',
       releaseYear: '2024',
     })),
+    details: vi.fn(async (_source: unknown, _kind: unknown, _id: number) => ({ status: 'Ended' }) as MediaDetails),
   }
   const musicProvider = {
     details: vi.fn(async () => ({
@@ -92,7 +101,10 @@ function createDeps(addons: MetadataAddonRecord[] = [], preferences: Partial<Met
   const bookProvider = {
     details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [], coverUrl: null })),
   }
-  const mediaServerCatalog = { listStaleCataloguedFiles: vi.fn(async () => [] as MediaFileRecord[]) }
+  const mediaServerCatalog = {
+    listStaleCataloguedFiles: vi.fn(async () => [] as MediaFileRecord[]),
+    recordSeriesAiring: vi.fn(async () => {}),
+  }
   const deps = {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
@@ -159,8 +171,43 @@ describe('metadata preferences', () => {
     const { deps, mediaServerCatalog, metadataSettingsRepo } = createDeps([], { refreshInterval: 'daily' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 0 })
-    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith('2026-12-01T12:00:00.000Z', 40)
+    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
+      { before: '2026-12-01T12:00:00.000Z', airingBefore: '2026-12-01T12:00:00.000Z' },
+      40,
+    )
     expect(metadataSettingsRepo.savePreferences).toHaveBeenCalledWith({ lastRefreshedAt: '2026-12-02T12:00:00.000Z' })
+  })
+
+  it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {
+    const { deps, mediaServerCatalog } = createDeps([], { refreshInterval: 'monthly' })
+    const now = new Date('2026-12-02T12:00:00.000Z')
+    await refreshLibraryMetadata(deps, 'secret', now)
+    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
+      { before: '2026-11-02T12:00:00.000Z', airingBefore: '2026-12-01T12:00:00.000Z' },
+      40,
+    )
+  })
+
+  it('records once per series per pass whether TMDB still lists it as airing', async () => {
+    const { deps, mediaServerCatalog, mediaProvider } = createDeps()
+    const now = new Date('2026-12-02T12:00:00.000Z')
+    const episode = (id: string, tmdbId: number) =>
+      ({ id, mediaType: 'series', tmdbId, seasonNumber: null, episodeNumber: null }) as unknown as MediaFileRecord
+    mediaServerCatalog.listStaleCataloguedFiles.mockResolvedValueOnce([
+      episode('e1', 1),
+      episode('e2', 1),
+      episode('e3', 2),
+    ])
+    mediaProvider.details.mockImplementation(async (_source: unknown, _kind: unknown, id: number) => {
+      if (id === 2) throw new Error('upstream down')
+      return { status: 'Returning Series' } as MediaDetails
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await refreshLibraryMetadata(deps, 'secret', now)
+    expect(mediaProvider.details).toHaveBeenCalledTimes(2)
+    expect(mediaServerCatalog.recordSeriesAiring).toHaveBeenCalledTimes(1)
+    expect(mediaServerCatalog.recordSeriesAiring).toHaveBeenCalledWith(1, true, now.toISOString())
+    warn.mockRestore()
   })
 
   it('counts files that fail to refresh and leaves the full pass unrecorded', async () => {
@@ -184,7 +231,23 @@ describe('metadata preferences', () => {
     const { deps, mediaServerCatalog } = createDeps()
     const result = await requestMetadataRefresh(deps, 'secret')
     expect(result.refreshRequestedAt).toEqual(expect.any(String))
-    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(result.refreshRequestedAt, 40)
+    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
+      { before: result.refreshRequestedAt, airingBefore: result.refreshRequestedAt },
+      40,
+    )
+  })
+
+  it("keeps each member's own display language, and clears it back to the instance's", async () => {
+    const { deps, metadataSettingsRepo } = createDeps()
+    await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: null })
+    await expect(setMemberMetadataPreferences(deps, 'u1', { language: 'original' })).resolves.toEqual({
+      language: 'original',
+    })
+    await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: 'original' })
+    await expect(getMemberMetadataPreferences(deps, 'u2')).resolves.toEqual({ language: null })
+    await setMemberMetadataPreferences(deps, 'u1', { language: null })
+    expect(metadataSettingsRepo.saveMemberLanguage).toHaveBeenLastCalledWith('u1', null)
+    await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: null })
   })
 })
 

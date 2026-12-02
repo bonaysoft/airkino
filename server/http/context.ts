@@ -21,3 +21,8 @@ export type AppEnv = {
     deps: Deps
   }
 }
+
+/** Who titles are read for: the signed-in member, and the interface language they asked in. */
+export function readerOf(c: { get(key: 'principal'): Principal }, language: string | undefined) {
+  return { userId: c.get('principal').userId, language }
+}

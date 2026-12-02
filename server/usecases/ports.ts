@@ -45,6 +45,7 @@ import type {
   MediaSourceInput,
   MediaSourceKind,
   MetadataAddonId,
+  MetadataLanguage,
   MetadataPreferences,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
@@ -729,6 +730,9 @@ export interface MetadataSettingsRepo {
   saveAddon(id: MetadataAddonId, input: { enabled: boolean; apiKey: string | null }): Promise<MetadataAddonRecord>
   getPreferences(): Promise<MetadataPreferences>
   savePreferences(input: Partial<MetadataPreferences>): Promise<MetadataPreferences>
+  /** A member's own display language; null when they take the instance's. */
+  getMemberLanguage(userId: string): Promise<MetadataLanguage | null>
+  saveMemberLanguage(userId: string, language: MetadataLanguage | null): Promise<void>
 }
 
 /** The fanart.tv lookup: a film by its TMDB id, a series by its TVDB id. */
@@ -1896,8 +1900,13 @@ export interface MediaServerCatalog {
   }>
   /** Indexed archived files the libraries do not hold yet, oldest first. */
   listUncataloguedFiles(limit: number): Promise<MediaFileRecord[]>
-  /** Catalogued files whose title metadata was last written before `before`, oldest first. */
-  listStaleCataloguedFiles(before: string, limit: number): Promise<MediaFileRecord[]>
+  /**
+   * Catalogued files whose title metadata was last written before `before`, or, for a series
+   * recorded as airing, before `airingBefore`; oldest first.
+   */
+  listStaleCataloguedFiles(stale: { before: string; airingBefore: string }, limit: number): Promise<MediaFileRecord[]>
+  /** Records whether a library series still airs, as TMDB said at `checkedAt`. */
+  recordSeriesAiring(tmdbId: number, airing: boolean, checkedAt: string): Promise<void>
 }
 
 export interface StorageScanRecord {

@@ -170,6 +170,7 @@ function fixture() {
   app.use('*', normalizeProblemMiddleware)
   app.use('*', async (c, next) => {
     c.set('deps', deps as unknown as Deps)
+    c.set('principal', { kind: 'human', userId: 'user-1', role: 'user', scopes: [] })
     await next()
   })
   const catalog = new Hono<AppEnv>()

@@ -901,7 +901,10 @@ export const METADATA_REFRESH_INTERVALS = ['daily', 'weekly', 'monthly'] as cons
 export type MetadataRefreshInterval = (typeof METADATA_REFRESH_INTERVALS)[number]
 
 export interface MetadataPreferences {
-  /** The instance's display language; null follows each member's interface language. */
+  /**
+   * The instance's default display language. A member's own choice comes first; with neither,
+   * titles follow the member's interface language.
+   */
   language: MetadataLanguage | null
   /** Posters and title logos prefer the display language's own version. */
   localizedArtwork: boolean
@@ -915,6 +918,14 @@ export interface MetadataPreferences {
 export type MetadataPreferencesPatch = Partial<
   Pick<MetadataPreferences, 'language' | 'localizedArtwork' | 'refreshInterval'>
 >
+
+/** A member's own display language for titles; null takes the instance's default. */
+export interface MemberMetadataPreferences {
+  language: MetadataLanguage | null
+}
+
+/** TMDB's statuses for a series that still airs or will: new episodes are still to come. */
+export const AIRING_SERIES_STATUSES: readonly string[] = ['Returning Series', 'In Production', 'Planned', 'Pilot']
 
 /** A score another site gives a title, read through OMDb or Bangumi. */
 export interface MediaExternalRating {

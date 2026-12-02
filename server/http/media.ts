@@ -11,7 +11,7 @@ import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
-import type { AppEnv } from './context'
+import { type AppEnv, readerOf } from './context'
 import { problem } from './protocol'
 
 const languageQuerySchema = z.object({
@@ -85,7 +85,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
         return problem(c, 422, 'validation-error', 'Keyword search cannot be combined with browse filters')
       }
       if (q) {
-        const source = await resolveSourceTarget(c.get('deps'), 'tmdb', input.language)
+        const source = await resolveSourceTarget(c.get('deps'), 'tmdb', readerOf(c, input.language))
         return c.json(
           catalogPage(
             c,
@@ -99,14 +99,19 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
         'rating desc': 'vote_average.desc',
         'releaseDate desc': kind === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc',
       } as const
-      const result = await discoverMedia(c.get('deps'), { ...input, kind, sortBy: sorts[orderBy ?? 'popularity desc'] })
+      const result = await discoverMedia(c.get('deps'), {
+        ...input,
+        language: readerOf(c, input.language),
+        kind,
+        sortBy: sorts[orderBy ?? 'popularity desc'],
+      })
       return c.json(catalogPage(c, result, pageSize))
     })
   }
 
   routes.get('/genres', zValidator('query', genreQuerySchema), async (c) => {
     const { mediaType, language } = c.req.valid('query')
-    const genres = await listMediaGenres(c.get('deps'), mediaType === 'movie' ? 'movie' : 'tv', language)
+    const genres = await listMediaGenres(c.get('deps'), mediaType === 'movie' ? 'movie' : 'tv', readerOf(c, language))
     return c.json({ items: genres })
   })
 
@@ -115,7 +120,11 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     zValidator('param', personParamsSchema),
     zValidator('query', languageQuerySchema),
     async (c) => {
-      const { person } = await getPersonCredits(c.get('deps'), c.req.valid('param').id, c.req.valid('query').language)
+      const { person } = await getPersonCredits(
+        c.get('deps'),
+        c.req.valid('param').id,
+        readerOf(c, c.req.valid('query').language),
+      )
       const self = catalogHref(c, `/people/${person.id}`)
       return c.json({ ...person, links: { self, credits: `${self}/credits` } })
     },
@@ -128,7 +137,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { id } = c.req.valid('param')
       const { language } = c.req.valid('query')
-      const credits = await getPersonCredits(c.get('deps'), id, language)
+      const credits = await getPersonCredits(c.get('deps'), id, readerOf(c, language))
       return c.json({ items: credits.results.map((item) => ({ kind: 'cast' as const, media: catalogItem(c, item) })) })
     },
   )
@@ -164,7 +173,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { id } = c.req.valid('param')
       const { language, watchRegion } = c.req.valid('query')
-      const item = await getMediaDetails(c.get('deps'), 'movie', id, watchRegion, language)
+      const item = await getMediaDetails(c.get('deps'), 'movie', id, watchRegion, readerOf(c, language))
       return c.json(catalogItem(c, item))
     },
   )
@@ -176,7 +185,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { id, seasonNumber } = c.req.valid('param')
       const { language } = c.req.valid('query')
-      const item = await getSeasonDetails(c.get('deps'), id, seasonNumber, language)
+      const item = await getSeasonDetails(c.get('deps'), id, seasonNumber, readerOf(c, language))
       const self = catalogHref(c, `/series/${id}/seasons/${seasonNumber}`)
       return c.json({ ...item, links: { self, series: catalogHref(c, `/series/${id}`), episodes: `${self}/episodes` } })
     },
@@ -188,7 +197,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     zValidator('query', languageQuerySchema),
     async (c) => {
       const id = c.req.valid('param').id
-      const series = await getMediaDetails(c.get('deps'), 'tv', id, 'US', c.req.valid('query').language)
+      const series = await getMediaDetails(c.get('deps'), 'tv', id, 'US', readerOf(c, c.req.valid('query').language))
       return c.json({
         items: series.seasons.map((season) => ({
           ...season,
@@ -204,7 +213,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     zValidator('query', languageQuerySchema),
     async (c) => {
       const { id, seasonNumber } = c.req.valid('param')
-      const season = await getSeasonDetails(c.get('deps'), id, seasonNumber, c.req.valid('query').language)
+      const season = await getSeasonDetails(c.get('deps'), id, seasonNumber, readerOf(c, c.req.valid('query').language))
       return c.json({
         items: season.episodes.map((episode) => ({
           ...episode,
@@ -220,7 +229,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     zValidator('query', languageQuerySchema),
     async (c) => {
       const { id, seasonNumber, episodeNumber } = c.req.valid('param')
-      const season = await getSeasonDetails(c.get('deps'), id, seasonNumber, c.req.valid('query').language)
+      const season = await getSeasonDetails(c.get('deps'), id, seasonNumber, readerOf(c, c.req.valid('query').language))
       const episode = season.episodes.find((item) => item.episodeNumber === episodeNumber)
       if (!episode) return problem(c, 404, 'not-found', 'Episode not found')
       return c.json({
@@ -240,7 +249,7 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { id } = c.req.valid('param')
       const { language, watchRegion } = c.req.valid('query')
-      const item = await getMediaDetails(c.get('deps'), 'tv', id, watchRegion, language)
+      const item = await getMediaDetails(c.get('deps'), 'tv', id, watchRegion, readerOf(c, language))
       return c.json(catalogItem(c, item))
     },
   )

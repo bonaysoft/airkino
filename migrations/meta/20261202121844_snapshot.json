@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d5c91577-851b-48be-b01e-1419219a7e1b",
+  "id": "0fe45772-b127-434a-b2b5-43062bbd46ee",
   "prevId": "d4cde90a-ab02-484b-ad2e-d8a541a531fe",
   "tables": {
     "accounts": {
@@ -4078,6 +4078,56 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "member_metadata_preferences": {
+      "name": "member_metadata_preferences",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_metadata_preferences_user_id_users_id_fk": {
+          "name": "member_metadata_preferences_user_id_users_id_fk",
+          "tableFrom": "member_metadata_preferences",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "member_metadata_preferences_language_check": {
+          "name": "member_metadata_preferences_language_check",
+          "value": "\"member_metadata_preferences\".\"language\" IN ('zh-CN', 'en-US', 'original')"
+        }
+      }
+    },
     "metadata_addons": {
       "name": "metadata_addons",
       "columns": {
@@ -5551,6 +5601,37 @@
           "value": "\"requests\".\"status\" IN ('pending', 'approved', 'completed', 'rejected')"
         }
       }
+    },
+    "series_airing_status": {
+      "name": "series_airing_status",
+      "columns": {
+        "tmdb_id": {
+          "name": "tmdb_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "airing": {
+          "name": "airing",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "sessions": {
       "name": "sessions",

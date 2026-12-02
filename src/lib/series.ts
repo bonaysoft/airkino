@@ -1,19 +1,19 @@
-import type {
-  AvailabilityRequest,
-  EpisodePlayback,
-  MediaDetails,
-  MediaEpisode,
-  MediaSeasonSummary,
-  MediaVersion,
-  SeasonAvailability,
-  TitleAvailability,
+import {
+  AIRING_SERIES_STATUSES,
+  type AvailabilityRequest,
+  type EpisodePlayback,
+  type MediaDetails,
+  type MediaEpisode,
+  type MediaSeasonSummary,
+  type MediaVersion,
+  type SeasonAvailability,
+  type TitleAvailability,
 } from '@shared/types'
 import { episodeWatchPath } from '@/lib/episode-play'
 import { canResume } from '@/lib/players'
 import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'
 
-/** TMDB's statuses for a series that still airs or will: new episodes are still to come. */
-const AIRING_STATUSES = new Set(['Returning Series', 'In Production', 'Planned', 'Pilot'])
+const AIRING_STATUSES = new Set(AIRING_SERIES_STATUSES)
 
 /** Whether new episodes of the series are still to come, so it can be followed. */
 export function isAiring(media: Pick<MediaDetails, 'status'>): boolean {

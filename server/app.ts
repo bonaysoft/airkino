@@ -21,7 +21,7 @@ import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { registerMemberRoutes } from './http/members'
-import { registerMetadataRoutes } from './http/metadata'
+import { registerMemberMetadataRoutes, registerMetadataRoutes } from './http/metadata'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
@@ -96,6 +96,7 @@ registerLibraryRoutes(routes)
 registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerMetadataRoutes(routes)
+registerMemberMetadataRoutes(routes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerStorageRoutes(routes)

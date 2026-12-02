@@ -68,10 +68,25 @@ Feature: Admin connectors
     Then the title shows its IMDb, Rotten Tomatoes and Metacritic scores and the fanart.tv logo
 
   @admin/metadata-display-language @api
-  Scenario: The display language decides the language of titles and overviews
+  Scenario: The instance's display language is the default language of titles and overviews
     Given an administrator who sets the display language to English
-    When a member who reads Airkino in Chinese opens a title
+    When a member who reads Airkino in Chinese and has no display language of their own opens a title
     Then its name and overview are in English
+
+  @admin/metadata-member-language @usecase
+  Scenario: A member's own display language comes before the instance's
+    Given an instance whose display language is English
+    When a member who chose their own display language opens a title
+    Then its name and overview are in the member's language
+    And a member with no choice of their own and no instance language sees their interface language
+
+  @admin/metadata-refresh-airing @usecase
+  Scenario: Airing series refresh daily, the rest at the chosen frequency
+    Given an administrator who refreshes library metadata monthly
+    When the scheduled refresh runs
+    Then series TMDB lists as still airing are refreshed when their metadata is a day old
+    And every other library item when its metadata is a month old
+    And Admin › Metadata › Preferences shows the date of the last full refresh
 
   @admin/metadata-source-legacy-variable @api
   Scenario: A deployment that sets only the deprecated TMDB mirror variable keeps working
