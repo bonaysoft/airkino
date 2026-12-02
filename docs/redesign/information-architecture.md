@@ -34,7 +34,8 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (my marks: want to watch and watched, the existing library state where watched implies saved). One Save control on the title page sets none / want / watched. |
 | | **Music** | **Library** · **Discover** · **Saved** (playlists, albums, favourite songs, subscriptions) |
 | | **Books** | **Library** · **Discover** · **Saved** |
-| Mine | **Calendar** | Release and air dates of saved and followed titles |
+| Mine | **Playlists** | My playlists across kinds (Jellyfin playlists), with a playlist page: play all, shuffle, reorder |
+| | **Calendar** | Release and air dates of saved and followed titles |
 | | **My requests** | Every request I made, across kinds, with its state |
 | Admin (admin only) | **Overview** | Health of storages, download nodes, hosted download and license, indexers and metadata sources. A fresh instance shows a setup checklist in dependency order: storage → download node or hosted download → indexer → metadata sources. |
 | | **Request approvals** | Requests awaiting approval, and requests automatic fulfilment could not satisfy (with manual release search as the override). |
@@ -53,7 +54,7 @@ Not in the sidebar:
 **Collections and playlists** (both are Jellyfin concepts kept by airfin-core):
 
 - **Collections** are shared and system-made: TMDB series (Dune, The Lord of the Rings), smart collections (Top rated, Recently added), and admin-made ones. They appear as a **Collections** view in Films & Series → Library, as a series row on a title page ("Dune series · 3"), on a collection page that lists the parts in order and offers "get the missing ones", and as Home rows (smart collections).
-- **Playlists** are personal, ordered and shared with every Jellyfin client: video playlists under Films & Series → Saved → Playlists, audio ones as playlists under Music → Saved, and "Add to playlist" in a title's More menu.
+- **Playlists** are personal, ordered lists shared with every Jellyfin client, and can mix films, episodes and music. They are a different thing from Saved (a mark on one title), so they get their own sidebar entry, **Mine → Playlists**, filtered by All / Films & Series / Music, plus "Add to playlist" in a title's More menu.
 
 There is **no library-organizing page**. Organizing is the system's job at ingest (PRODUCT.md principle 2). The single exception is files imported by a storage scan that the system could not identify; they are matched by hand inside that scan's result (D9).
 

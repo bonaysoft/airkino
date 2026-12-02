@@ -6,12 +6,10 @@ shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tab
 const want=Object.keys(MARK).filter(k=>MARK[k]==='want').map(Number),seen=Object.keys(MARK).filter(k=>MARK[k]==='seen').map(Number)
 let m=new URLSearchParams(location.search).get('m')||'want',onlyIn=false
 function render(){
- document.getElementById('fbar').innerHTML=`<div class="seg"><button aria-pressed="${m==='want'}" data-m="want">想看<em>${want.length}</em></button><button aria-pressed="${m==='seen'}" data-m="seen">已看<em>${seen.length}</em></button><button aria-pressed="${m==='pl'}" data-m="pl">播放列表<em>3</em></button></div>
+ document.getElementById('fbar').innerHTML=`<div class="seg"><button aria-pressed="${m==='want'}" data-m="want">想看<em>${want.length}</em></button><button aria-pressed="${m==='seen'}" data-m="seen">已看<em>${seen.length}</em></button></div>
   <button class="sel${onlyIn?' on':''}" id="only">只看在库里的</button><button class="sel">最近收藏 ${ico('chevd')}</button>`
  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{m=b.dataset.m;render()})
  document.getElementById('only').onclick=()=>{onlyIn=!onlyIn;render()}
- if(m==='pl'){document.getElementById('only').style.display='none';const pls=[['周末电影夜',[976893,655,144,758866],'6 部 · Infuse 中创建'],['文德斯回顾',[655,144,976893,843],'9 部'],['陪孩子看',[129,372058,508883,209867],'12 部']]
-  document.getElementById('grid').className='pl-grid';document.getElementById('grid').innerHTML=`<a class="ccard wide" href="#" style="display:grid;place-items:center;border:1px dashed rgba(243,239,233,.25);border-radius:10px;aspect-ratio:16/9;color:var(--ink-2);font-weight:600">${ico('plus')} 新建播放列表</a>`+pls.map(([n,ids,sub])=>`<a class="ccard wide" href="playlist.html"><div class="art"><div class="mosaic">${ids.map(i=>{const t=T(i)||DATA.person.directed.find(x=>x.id===i)||{};return `<img src="${img(t.backdrop||t.poster,'w300')}" alt="">`}).join('')}</div></div><b>${n}</b><span class="sub">${sub}</span></a>`).join('');return}
  document.getElementById('grid').className='pgrid'
  const ids=(m==='want'?want:seen).filter(i=>!onlyIn||STATE[i]==='in')
  document.getElementById('grid').innerHTML=ids.map(i=>{const t=T(i)||{...DATA.person.directed.find(x=>x.id===i),type:'movie'};return posterHTML(t)}).join('')

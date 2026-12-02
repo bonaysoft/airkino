@@ -14,7 +14,7 @@
 </main>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
-shell('video',{back:true,solid:true})
+shell('playlists',{back:true,solid:true})
 const ids=[976893,655,144,758866,843,666277]
 const items=ids.map(i=>T(i)||{...DATA.person.directed.find(x=>x.id===i),type:'movie'})
 document.getElementById('hd').innerHTML=`<div class="cov">${items.slice(0,4).map(t=>`<img src="${img(t.backdrop||t.poster,'w500')}" alt="">`).join('')}</div>

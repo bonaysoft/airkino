@@ -15,8 +15,9 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `get.html` | Getting a series: choose seasons, follow new episodes for airing series, auto-approved or needs approval |
 | `activity.html` | The full activity page; every page's top-bar activity pill opens the activity panel (`?activity=1`) |
 | `collection.html` | A collection (Jellyfin BoxSet): the Dune series in order, with what is in the library and "get the missing ones" |
+| `playlists.html` | Mine → Playlists: every playlist, filtered by Films & Series / Music |
 | `playlist.html` | A personal playlist (Jellyfin playlist): play all, shuffle, reorder, remove |
-| Collections and playlists elsewhere | `library.html?kind=col` (smart and TMDB collections), `saved.html?m=pl` (my playlists), `title.html?id=693134` (Dune 2 with its series row), Home "高分精选" (a smart collection) |
+| Collections and playlists elsewhere | `library.html?kind=col` (smart and TMDB collections), `playlists.html` (Mine → Playlists), `title.html?id=693134` (Dune 2 with its series row), Home "高分精选" (a smart collection) |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
 
 The panels are prototype controls, not part of the design.

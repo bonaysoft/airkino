@@ -94,6 +94,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="#"${a('music')}>${ico('music')}<span>音乐</span></a>
     <a href="#"${a('books')}>${ico('book')}<span>书</span></a>
     <div class="group mine">我的</div>
+    <a href="playlists.html" class="mine sm"${a('playlists')}>${ico('list')}<span>播放列表</span></a>
     <a href="#" class="mine sm">${ico('cal')}<span>日历</span></a>
     <a href="#" class="mine sm">${ico('req')}<span>我的请求</span></a>
     <div class="group admin">管理</div>
