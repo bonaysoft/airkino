@@ -132,12 +132,13 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .fbar .count{margin-left:auto;font-size:14px;color:var(--ink-3)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px;padding:16px 56px 56px}
 .pgrid .poster{width:auto;min-width:0}
-.poster .mk{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}
-.poster .mk svg{width:16px;height:16px}
+
+.poster .mk{position:absolute;right:6px;top:6px;width:32px;height:32px;display:grid;place-items:center;opacity:0;transition:opacity .2s;color:#fff}
+.poster .mk svg{width:20px;height:20px}
 .poster:hover .mk,.poster .mk.set,.poster .mk:focus-visible{opacity:1}
-.poster .mk:hover{background:rgba(12,11,10,.9)}
-.poster span.sub{display:flex;align-items:center;gap:8px}.poster .yr{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.poster .vt{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--ink-2)}.poster .vt svg{width:12px;height:12px;color:var(--amber)}
+.poster .mk:hover{color:var(--brand)}
+.poster .rate{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);font-size:12px;font-weight:700}
+.poster .rate svg{width:12px;height:12px;color:var(--amber)}.poster .vt svg{width:12px;height:12px;color:var(--amber)}
 .pmenu small svg{width:14px;height:14px}
 /* search palette */
 .pal-scrim{position:fixed;inset:0;z-index:60;background:rgba(6,5,5,.55);backdrop-filter:blur(6px);display:flex;justify-content:center;padding-top:12vh}
