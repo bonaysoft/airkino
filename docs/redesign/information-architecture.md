@@ -44,7 +44,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Indexing** (索引) | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
 | | **Metadata** | Tabs: Sources (per provider, official or custom; optional OMDb, fanart.tv, Bangumi), Subtitles (coverage, wanted languages, subtitle sources, timing sync, optional machine translation) and Preferences (language, artwork, refresh). |
 | | **Notifications** | Channels (Telegram, Bark, WeCom, email, ntfy, Discord, webhook) and an event × channel matrix; member-facing events go to each member's own channel. |
-| | **Users** | Who has signed in, their role and approval policy (G8, G13). |
+| | **Users** | Members added by the admin (Pro: invite links), their role and approval policy (G8, G13). |
 
 Not in the sidebar:
 
@@ -162,7 +162,7 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 |---|---|---|
 | Storages | 1 | unlimited |
 | Own download nodes (hosted download is a separate subscription) | 1 | unlimited |
-| Members, including the admin | 5 | unlimited |
+| Members, including the admin | 5, added by the admin | unlimited, plus invite links |
 | Indexers besides the built-in Knaben | 1 | unlimited |
 | Notification channels | 1 | unlimited |
 | Synced list links | 1 | unlimited |
@@ -171,6 +171,6 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 | Keep several versions of one title | — | yes |
 | Machine-translated subtitles | — | yes |
 
-Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. A person who signs in beyond the member limit can browse but not request or play; the admin sees them on Users and can swap a member out or upgrade. Members never see upgrade prompts; only admin pages do.
+Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open: in Community the admin adds each member; Pro adds invite links that let someone register themselves. Members never see upgrade prompts; only admin pages do.
 
 Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Prices are not decided. The relationship between Pro and hosted download is undecided.
