@@ -1,11 +1,16 @@
-import { type ArchivedFile, placeArchivedFile } from '@server/domain/media-file'
+import {
+  type ArchivedFile,
+  type MediaFilePlacement,
+  placeArchivedFile,
+  readAbsoluteEpisode,
+} from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { indexArchivedBookFile, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
 import { resolveSourceTarget } from './media-sources'
 import { indexArchivedMusicFile, isAlbumKey } from './music-files'
-import type { MediaFileRecord } from './ports'
+import type { MediaFileRecord, SourceTarget } from './ports'
 
 /** How many unindexed uploads one backfill run reads, and how many of them it indexes. */
 const BACKFILL_SCAN_LIMIT = 500
@@ -21,9 +26,10 @@ export async function indexArchivedFile(
   file: ArchivedFile,
   now = Date.now(),
 ): Promise<MediaFileRecord | null> {
-  const placement = placeArchivedFile(file)
-  if (!placement) return null
+  const placed = placeArchivedFile(file)
+  if (!placed) return null
   const source = await resolveSourceTarget(deps, 'tmdb')
+  const placement = { ...placed, ...(await absoluteEpisodePlacement(deps, source, placed, file.fileName)) }
   const imdbId = await deps.mediaProvider.imdbId(
     source,
     placement.mediaType === 'movie' ? 'movie' : 'tv',
@@ -45,6 +51,32 @@ export async function indexArchivedFile(
   }
   await deps.mediaFilesRepo.create(record)
   return record
+}
+
+/**
+ * The season and episode of an anime episode file numbered from the start of the series
+ * (`Title - 1100.mkv`): ani.zip, through AirMeta, says the day that episode aired, and TMDB's
+ * episode of the series that aired that day (in the same order on a day with several) is it.
+ * Nothing when the file names its season and episode, or the episode cannot be placed.
+ */
+async function absoluteEpisodePlacement(
+  deps: Deps,
+  source: SourceTarget,
+  placement: MediaFilePlacement,
+  fileName: string,
+): Promise<Pick<MediaFilePlacement, 'seasonNumber' | 'episodeNumber'> | null> {
+  if (placement.mediaType !== 'series' || placement.episodeNumber !== null) return null
+  const absolute = readAbsoluteEpisode(fileName)
+  if (absolute === null || !(await deps.metadataCloud?.providers())?.includes('anizip')) return null
+  const baseUrl = deps.metadataCloud?.baseUrl('anizip')
+  const airing = baseUrl ? await deps.animeEpisodes.airing(baseUrl, placement.tmdbId, absolute) : null
+  if (!airing) return null
+  const day = { from: airing.date, to: airing.date }
+  const schedule = await deps.mediaProvider.schedule(source, 'tv', placement.tmdbId, day)
+  const episode = schedule.episodes
+    .filter((candidate) => candidate.date === airing.date)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)[airing.sameDayBefore]
+  return episode ? { seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber } : null
 }
 
 /**

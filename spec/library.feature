@@ -36,3 +36,10 @@ Feature: Library
     Given a movie download and a series season-pack download completed and archived by an Airkino downloader
     When the media index is queried by TMDB ID or IMDb ID (with season and episode for the series)
     Then it shows the storage and location of the matching file, and its quality
+
+  @library/anime-absolute-number @usecase
+  Scenario: An anime episode numbered from the start of the series enters the index at its season and episode
+    Given a downloaded anime episode whose file name gives only its number from the start of the series, such as "One Piece - 1100"
+    When the file is added to the media index
+    Then it is placed at the TMDB season and episode that aired on the day ani.zip gives for that number
+    And a file that ani.zip or TMDB cannot place is indexed without an episode number, as before

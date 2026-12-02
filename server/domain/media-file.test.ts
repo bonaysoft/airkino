@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ArchivedFile, placeArchivedFile, placeMatchedFile, readEpisode } from './media-file'
+import { type ArchivedFile, placeArchivedFile, placeMatchedFile, readAbsoluteEpisode, readEpisode } from './media-file'
 
 function file(overrides: Partial<ArchivedFile>): ArchivedFile {
   return {
@@ -16,6 +16,23 @@ function file(overrides: Partial<ArchivedFile>): ArchivedFile {
     ...overrides,
   }
 }
+
+describe('readAbsoluteEpisode', () => {
+  it('reads the number an anime release counts from the start of the series', () => {
+    expect(readAbsoluteEpisode('[SubsPlease] One Piece - 1100 (1080p) [A1B2C3D4].mkv')).toBe(1100)
+    expect(readAbsoluteEpisode('[Erai-raws] Frieren - 07v2 [1080p].mkv')).toBe(7)
+    expect(readAbsoluteEpisode('Spy x Family - 25.mp4')).toBe(25)
+    expect(readAbsoluteEpisode('Bocchi_the_Rock_EP12_1080p.mkv')).toBe(12)
+    expect(readAbsoluteEpisode('葬送的芙莉莲 第28话.mkv')).toBe(28)
+  })
+
+  it('reads none from a name without one', () => {
+    expect(readAbsoluteEpisode('Show - 1080p.mkv')).toBeNull()
+    expect(readAbsoluteEpisode('Fight Club (1999).mkv')).toBeNull()
+    expect(readAbsoluteEpisode('Title - 00.mkv')).toBeNull()
+    expect(readAbsoluteEpisode('Movie.x265.HEVC.mkv')).toBeNull()
+  })
+})
 
 describe('placeArchivedFile', () => {
   it('places a film by its TMDB id, with quality from the release and file names', () => {

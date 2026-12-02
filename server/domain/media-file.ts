@@ -85,6 +85,20 @@ export function readEpisode(fileName: string): { seasonNumber: number; episodeNu
   return { seasonNumber: Number(match[1]), episodeNumber: Number(match[2]) }
 }
 
+/**
+ * The absolute episode number an anime release's file name gives without a season, as in
+ * `[Group] Title - 1100 [1080p].mkv`, `Title - 07v2.mkv`, `Title EP12.mkv` or `Title 第12话.mkv`.
+ */
+export function readAbsoluteEpisode(fileName: string): number | null {
+  const name = fileName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ')
+  const match =
+    name.match(/\s-\s(\d{1,4})(?:v\d)?(?=$|[\s[(])/) ??
+    name.match(/(?<![a-z0-9])ep?(\d{1,4})(?:v\d)?(?![a-z0-9])/i) ??
+    name.match(/第(\d{1,4})[话話集]/)
+  const number = match ? Number(match[1]) : 0
+  return number > 0 ? number : null
+}
+
 function onlySeason(title: string): number | null {
   const seasons = releaseSeasons(title)
   return seasons.length === 1 ? seasons[0] : null
