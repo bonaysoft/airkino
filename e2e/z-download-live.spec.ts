@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { signIn } from './support/auth'
 
 test('active downloads poll REST and stop after reaching a terminal state [spec: downloads/live-task-monitoring]', async ({
   page,
@@ -48,13 +49,6 @@ test('active downloads poll REST and stop after reaching a terminal state [spec:
   expect(requests).toBe(terminalRequestCount)
   expect(legacyEventsRequested).toBe(false)
 })
-
-async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
-  await page.goto('/login')
-  await page.getByRole('link', { name: 'Continue with identity provider' }).click()
-  await expect(page).not.toHaveURL(/\/login/)
-}
 
 function download(downloadedBytes: number, completed: boolean) {
   return {

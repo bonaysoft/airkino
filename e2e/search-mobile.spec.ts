@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { signIn } from './support/auth'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 const MOBILE_VIEWPORTS = [
@@ -264,13 +265,6 @@ test('local and Airkino downloader choices share a menu and the remote choice st
   await expect.poll(() => submitted.length).toBe(1)
   expect(submitted).toEqual([{ downloaderId, resourceRef: 'torrent-ref:v1:e2e-opaque' }])
 })
-
-async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
-  await page.goto('/login')
-  await page.getByRole('link', { name: 'Continue with identity provider' }).click()
-  await expect(page).not.toHaveURL(/\/login/)
-}
 
 async function stubResourceSearchApis(page: Page) {
   await page.route(/\/api\/library\/states(?:\?.*)?$/, async (route) => {

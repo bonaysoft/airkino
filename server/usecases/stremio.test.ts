@@ -23,8 +23,7 @@ const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airk
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://id.test',
-  OIDC_CLIENT_ID: 'airkino',
-  OIDC_ADMIN_SUBJECTS: 'admin',
+  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
   DOWNLOAD_RESOURCE_REF_SECRET: secret,
 } as Env
 const HASH_A = 'a'.repeat(40)

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import {
-  applicationSessions,
+  account,
   connectorLoginAttempts,
   connectorSyncJobs,
   connectors,
@@ -21,10 +21,13 @@ import {
   musicReleaseTracks,
   musicTrackAvailability,
   musicTracks,
-  oidcLoginTransactions,
+  passkey,
+  session,
+  signInLockouts,
   storages,
   subscriptionDownloadRecords,
   user,
+  verification,
 } from '@server/db/schema'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { describe, expect, it } from 'vitest'
@@ -35,8 +38,11 @@ import { describe, expect, it } from 'vitest'
 // turning silent drift into a CI failure.
 const tables = {
   user,
-  applicationSessions,
-  oidcLoginTransactions,
+  session,
+  account,
+  verification,
+  passkey,
+  signInLockouts,
   dpopReplays,
   downloads,
   downloadUploads,

@@ -4,6 +4,7 @@ import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode, seedLegacyAgentToken } from './node-session'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
@@ -31,7 +32,7 @@ async function createAuthedUser(label: string, role: 'admin' | 'user') {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     ).bind(
       userId,
@@ -44,19 +45,9 @@ async function createAuthedUser(label: string, role: 'admin' | 'user') {
       Date.now(),
       Date.now(),
     ),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(),
-      await hashSecret(sessionToken),
-      userId,
-      new Date(Date.now() + 3_600_000).toISOString(),
-      now,
-      now,
-    ),
+    sessionInsert(env.DB, userId, sessionToken),
   ])
-  return { userId, cookie: `__Host-airkino_session=${sessionToken}` }
+  return { userId, cookie: await sessionCookie(sessionToken) }
 }
 
 function installMockS3() {

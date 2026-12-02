@@ -1,8 +1,8 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { hashSecret } from '@server/usecases/identity'
 import { BUILTIN_KNABEN_INDEXER_ID, DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const KNABEN_OPT_IN_MIGRATION = '20261201051910_keep_builtin_knaben_on_existing_instances.sql'
 
@@ -25,7 +25,7 @@ async function setupAdmin(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
     ).bind(
       'admin-user',
@@ -36,12 +36,9 @@ async function setupAdmin(): Promise<string> {
       Date.now(),
       Date.now(),
     ),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, 'admin-user', ?, ?, ?)`,
-    ).bind(crypto.randomUUID(), await hashSecret(token), new Date(Date.now() + 3_600_000).toISOString(), now, now),
+    sessionInsert(env.DB, 'admin-user', token),
   ])
-  return `__Host-airkino_session=${token}`
+  return await sessionCookie(token)
 }
 
 describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {

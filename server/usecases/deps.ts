@@ -1,5 +1,5 @@
 import type { DownloaderKind, IndexerKind, StorageKind } from '@shared/types'
-import type { DpopTokenValidator, IdentityRepo, OidcClient } from './identity'
+import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AppPasswordsRepo,
   BookProvider,
@@ -56,8 +56,8 @@ import type {
 export interface Deps {
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
+  accounts: Accounts
   identityRepo: IdentityRepo
-  oidcClient: OidcClient
   dpopTokenValidator: DpopTokenValidator
   nodeProofVerifier: NodeProofVerifier
   libraryRepo: LibraryRepo

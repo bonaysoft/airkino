@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -21,7 +21,7 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
@@ -34,12 +34,9 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
       Date.now(),
       Date.now(),
     ),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(crypto.randomUUID(), await hashSecret(token), id, new Date(Date.now() + 3_600_000).toISOString(), now, now),
+    sessionInsert(env.DB, id, token),
   ])
-  return `__Host-airkino_session=${token}`
+  return await sessionCookie(token)
 }
 
 async function save(cookie: string, mediaKey: string) {

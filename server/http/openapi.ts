@@ -319,8 +319,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         oidcSession: {
           type: 'apiKey',
           in: 'cookie',
-          name: '__Host-airkino_session',
-          description: 'Secure local session established by external OIDC.',
+          name: '__Secure-airkino.session_token',
+          description: 'Account session established by signing in to Airkino.',
         },
         oidcDpop: {
           ...(config.oidc

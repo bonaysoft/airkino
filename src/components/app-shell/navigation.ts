@@ -13,6 +13,7 @@ import {
   Search,
   Server,
   Tag,
+  Users,
 } from 'lucide-react'
 
 export interface NavigationItem {
@@ -42,6 +43,9 @@ export interface NavigationGroup {
  * The rail from the redesign's information architecture. Pages the redesign has not built yet
  * point at the existing page that does that job today.
  */
+/** Where an administrator lands after creating a fresh instance. */
+export const ADMIN_OVERVIEW_PATH = '/downloads'
+
 export const navigationGroups: NavigationGroup[] = [
   {
     id: 'content',
@@ -74,12 +78,13 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupAdmin',
     adminOnly: true,
     items: [
-      { labelKey: 'navAdminOverview', icon: Monitor, to: '/downloads' },
+      { labelKey: 'navAdminOverview', icon: Monitor, to: ADMIN_OVERVIEW_PATH },
       { labelKey: 'navAdminRequests', icon: Inbox, to: '/admin/requests', badge: 'pendingRequests' },
       { labelKey: 'navAdminStorages', icon: Database, to: '/admin/storages' },
       { labelKey: 'navAdminDownloads', icon: Server, to: '/admin/downloaders' },
       { labelKey: 'navAdminIndexers', icon: Search, to: '/admin/indexers' },
       { labelKey: 'navAdminMetadata', icon: Tag, to: '/admin/media-sources' },
+      { labelKey: 'navAdminUsers', icon: Users, to: '/admin/users' },
     ],
   },
 ]

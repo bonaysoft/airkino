@@ -6,8 +6,13 @@ it('preserves existing application sessions while removing temporary logout ID t
   const migrations = env.TEST_MIGRATIONS
   const addIndex = migrations.findIndex((migration) => migration.name === '20260806232926_eager_sister_grimm.sql')
   const dropIndex = migrations.findIndex((migration) => migration.name === '20260807004314_cynical_lorna_dane.sql')
+  // Better Auth replaced application sessions; this history stops just before its migrations.
+  const accountsIndex = migrations.findIndex(
+    (migration) => migration.name === '20261202083800_normalize_account_emails.sql',
+  )
   expect(addIndex).toBeGreaterThan(0)
   expect(dropIndex).toBeGreaterThan(addIndex)
+  expect(accountsIndex).toBeGreaterThan(dropIndex)
   await applyD1Migrations(db, migrations.slice(0, addIndex))
   await db.batch([
     db.prepare(
@@ -22,7 +27,7 @@ it('preserves existing application sessions while removing temporary logout ID t
 
   await applyD1Migrations(db, migrations.slice(addIndex, dropIndex))
   await db.prepare("UPDATE application_sessions SET id_token = 'temporary-id-token' WHERE id = 'session-1'").run()
-  await applyD1Migrations(db, migrations.slice(dropIndex))
+  await applyD1Migrations(db, migrations.slice(dropIndex, accountsIndex))
 
   expect(await db.prepare("SELECT id FROM application_sessions WHERE id = 'session-1'").first()).toEqual({
     id: 'session-1',

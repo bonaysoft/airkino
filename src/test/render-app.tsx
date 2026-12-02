@@ -10,30 +10,46 @@ import type { SessionUser } from '@/lib/identity'
 import { appRoutes } from '@/routes/router'
 import { server } from '@/test/msw'
 
+/** What /auth/session answers; a function answers each request afresh. */
+type SessionBody = Record<string, unknown> | (() => Record<string, unknown>)
+
 /**
- * Renders the real route tree at `path` for a signed-in user, with the API
- * served by MSW. Register page-specific handlers with `server.use` first.
+ * Renders the real route tree at `path` for a signed-in user (or the given
+ * session), with the API served by MSW. Register page-specific handlers with
+ * `server.use` first.
  */
-export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser['role'] } = {}) {
+export function renderApp(
+  path: string,
+  { role = 'admin', session }: { role?: SessionUser['role']; session?: SessionBody } = {},
+) {
   const serves = (path: string) =>
     server.listHandlers().some((handler) => handler instanceof HttpHandler && handler.info.path === path)
   // A test may serve its own library state first.
   if (!serves('/api/library/states')) {
     server.use(http.get('/api/library/states', () => HttpResponse.json({ items: [] })))
   }
+  if (!serves('/auth/backdrops')) {
+    server.use(http.get('/auth/backdrops', () => HttpResponse.json({ items: [] })))
+  }
   server.use(
     http.get('/auth/session', () =>
-      HttpResponse.json({
-        user: {
-          id: `${role}-1`,
-          issuer: 'https://issuer.airkino.test',
-          subject: `${role}-subject`,
-          name: role === 'admin' ? 'Test Admin' : 'Test User',
-          email: null,
-          image: null,
-          role,
-        },
-      }),
+      HttpResponse.json(
+        session
+          ? typeof session === 'function'
+            ? session()
+            : session
+          : {
+              user: {
+                id: `${role}-1`,
+                name: role === 'admin' ? 'Test Admin' : 'Test User',
+                email: null,
+                image: null,
+                role,
+                mustChangePassword: false,
+              },
+              passwordReset: 'administrator',
+            },
+      ),
     ),
     http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
   )

@@ -323,6 +323,20 @@
       "when": 1796199220816,
       "tag": "20261202081340_player_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1796200680623,
+      "tag": "20261202083800_normalize_account_emails",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796200738566,
+      "tag": "20261202083858_better_auth_accounts",
+      "breakpoints": true
     }
   ]
 }

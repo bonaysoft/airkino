@@ -1,15 +1,7 @@
-import { principalKey, readConfig } from '@server/config'
-import {
-  type AuthenticatedUser,
-  DpopCredentialError,
-  type DpopTokenPrincipal,
-  getLocalSession,
-  IdentityDisabledError,
-} from '@server/usecases/identity'
+import { readConfig } from '@server/config'
+import { DpopCredentialError, type DpopTokenPrincipal } from '@server/usecases/identity'
 import type { Context, MiddlewareHandler } from 'hono'
-import { getCookie } from 'hono/cookie'
 import type { AppEnv, Principal } from './context'
-import { SESSION_COOKIE } from './identity'
 import { problem } from './protocol'
 import { agentScopeForRequest } from './resource-authorization'
 
@@ -17,22 +9,18 @@ export const requireAuthMiddleware: MiddlewareHandler<AppEnv> = async (c, next) 
   const authorization = c.req.header('Authorization')
   if (authorization) return authenticateAgent(c, next)
 
-  const token = getCookie(c, SESSION_COOKIE)
-  const session = token ? await getLocalSession(c.get('deps').identityRepo, token) : null
+  const session = await c.get('deps').accounts.getSession(c.req.raw.headers)
   if (!session) {
-    if (agentScopeForRequest(c.req.method, apiPath(c.req.path))) {
-      c.header('WWW-Authenticate', dpopChallenge(readConfig(c.env)))
+    const agentTokens = readConfig(c.env).agentTokens
+    if (agentTokens && agentScopeForRequest(c.req.method, apiPath(c.req.path))) {
+      c.header('WWW-Authenticate', dpopChallenge(agentTokens.allowedAlgorithms))
     }
     return problem(c, 401, 'authentication-required', 'Authentication required')
   }
-  c.set('principal', {
-    kind: 'human',
-    userId: session.user.id,
-    issuer: session.user.issuer,
-    subject: session.user.subject,
-    role: session.user.role,
-    scopes: ['*'],
-  })
+  if (session.user.mustChangePassword) {
+    return problem(c, 403, 'password-change-required', 'Choose your own password before using Airkino')
+  }
+  c.set('principal', { kind: 'human', userId: session.user.id, role: session.user.role, scopes: ['*'] })
   c.set('user', session.user)
   await next()
 }
@@ -50,50 +38,39 @@ export const requireAdminMiddleware: MiddlewareHandler<AppEnv> = async (c, next)
   await next()
 }
 
-async function authenticateAgent(c: Parameters<MiddlewareHandler<AppEnv>>[0], next: () => Promise<unknown>) {
-  const config = readConfig(c.env)
+async function authenticateAgent(c: Context<AppEnv>, next: () => Promise<unknown>) {
+  const agentTokens = readConfig(c.env).agentTokens
+  if (!agentTokens) return problem(c, 401, 'invalid-token', 'This instance accepts no Agent tokens')
+  const algorithms = agentTokens.allowedAlgorithms
   let token: DpopTokenPrincipal
   try {
     token = await c.get('deps').dpopTokenValidator.validate(c.req.raw)
   } catch (error) {
     if (error instanceof DpopCredentialError) {
-      c.header('WWW-Authenticate', dpopChallenge(config, error.kind))
+      c.header('WWW-Authenticate', dpopChallenge(algorithms, error.kind))
       return problem(c, 401, error.kind.replaceAll('_', '-'), 'The DPoP credential is invalid')
     }
     throw error
   }
 
-  const key = principalKey(token.issuer, token.subject)
-  const now = new Date().toISOString()
-  const accepted = await c
-    .get('deps')
-    .identityRepo.recordDpopProof(token.issuer, token.proofJti, token.keyThumbprint, token.replayExpiresAt, now)
+  const identityRepo = c.get('deps').identityRepo
+  const accepted = await identityRepo.recordDpopProof(
+    token.issuer,
+    token.proofJti,
+    token.keyThumbprint,
+    token.replayExpiresAt,
+    new Date().toISOString(),
+  )
   if (!accepted) {
-    c.header('WWW-Authenticate', dpopChallenge(config, 'invalid_dpop_proof'))
+    c.header('WWW-Authenticate', dpopChallenge(algorithms, 'invalid_dpop_proof'))
     return problem(c, 401, 'invalid-dpop-proof', 'The DPoP credential is invalid')
   }
-  let user: AuthenticatedUser
-  try {
-    user = await c
-      .get('deps')
-      .identityRepo.resolveUser(
-        { issuer: token.issuer, subject: token.subject, name: token.subject, email: null, image: null },
-        config.oidc.legacyBindings.get(key),
-        config.oidc.adminSubjects.has(key),
-        false,
-        now,
-      )
-  } catch (error) {
-    if (error instanceof IdentityDisabledError) {
-      return problem(c, 403, 'identity-disabled', 'The local identity projection is disabled')
-    }
-    throw error
-  }
+  const user = await identityRepo.findUserByExternalIdentity(token.issuer, token.subject)
+  if (user === 'disabled') return problem(c, 403, 'identity-disabled', 'The account is disabled')
+  if (!user) return problem(c, 403, 'identity-not-linked', 'No Airkino account is linked to this identity')
   const principal: Principal = {
     kind: 'agent',
     userId: user.id,
-    issuer: token.issuer,
-    subject: token.subject,
     role: user.role,
     scopes: token.scopes,
     actor: token.actor,
@@ -103,7 +80,7 @@ async function authenticateAgent(c: Parameters<MiddlewareHandler<AppEnv>>[0], ne
   const requiredScope = agentScopeForRequest(c.req.method, apiPath(c.req.path))
   if (!requiredScope) return problem(c, 403, 'agent-operation-forbidden', 'This operation is not available to Agents')
   if (!principal.scopes.includes(requiredScope)) {
-    c.header('WWW-Authenticate', dpopChallenge(config, 'insufficient_scope', requiredScope))
+    c.header('WWW-Authenticate', dpopChallenge(algorithms, 'insufficient_scope', requiredScope))
     return problem(c, 403, 'insufficient-scope', 'The access token lacks the required scope')
   }
   await next()
@@ -114,11 +91,11 @@ function apiPath(path: string): string {
 }
 
 function dpopChallenge(
-  config: ReturnType<typeof readConfig>,
+  algorithms: string[],
   error?: DpopCredentialError['kind'] | 'insufficient_scope',
   scope?: string,
 ): string {
-  const parameters = [`algs="${config.oidc.allowedAlgorithms.join(' ')}"`]
+  const parameters = [`algs="${algorithms.join(' ')}"`]
   if (error) parameters.push(`error="${error}"`)
   if (scope) parameters.push(`scope="${scope}"`)
   return `DPoP ${parameters.join(', ')}`

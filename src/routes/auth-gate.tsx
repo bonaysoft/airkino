@@ -4,8 +4,17 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { AuthContext, isAdminUser } from '@/contexts/auth'
 import { LibraryProvider } from '@/contexts/library'
+import {
+  ChoosePasswordPage,
+  ForgotPasswordPage,
+  LoginPage,
+  ResetPasswordPage,
+  SetupPage,
+} from '@/features/auth/auth-pages'
 import { useSession } from '@/lib/identity'
-import { LoginPage } from '@/routes/login'
+
+/** Paths a signed-out visitor may open; everything else sends them to /login. */
+const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password'])
 
 export function AuthGate() {
   const location = useLocation()
@@ -28,12 +37,19 @@ export function AuthGate() {
       </main>
     )
   }
-  const user = session.data?.user
+  const { user, setupRequired, passwordReset } = session.data
   if (!user) {
+    if (setupRequired) return <SetupPage />
+    if (location.pathname === '/forgot-password') return <ForgotPasswordPage passwordReset={passwordReset} />
+    if (location.pathname === '/reset-password') return <ResetPasswordPage />
     if (location.pathname !== '/login') return <Navigate to="/login" replace state={{ from: location.pathname }} />
     return <LoginPage />
   }
-  if (location.pathname === '/login') return <Navigate to="/" replace />
+  if (user.mustChangePassword) return <ChoosePasswordPage />
+  if (SIGNED_OUT_PATHS.has(location.pathname)) {
+    const from = (location.state as { from?: unknown } | null)?.from
+    return <Navigate to={typeof from === 'string' ? from : '/'} replace />
+  }
   return (
     <AuthContext.Provider
       value={{

@@ -6,8 +6,6 @@ import type { AuthenticatedUser } from '@server/usecases/identity'
 export type Principal = {
   kind: 'human' | 'agent'
   userId: string
-  issuer: string
-  subject: string
   role: 'admin' | 'user'
   scopes: string[]
   actor?: { sub: string }

@@ -1,6 +1,6 @@
-# OIDC DPoP Resource Server
+# DPoP Resource Server
 
-Airkino is a standards-based Resource Server at `${PUBLIC_APP_ORIGIN}/api`. It uses the same configured `OIDC_ISSUER` for browser identity and DPoP-bound Agent access, so an exact `(iss, sub)` pair resolves to one local authorization projection.
+Airkino is a standards-based Resource Server at `${PUBLIC_APP_ORIGIN}/api`. People use it through their [account](accounts.md) session; Agents use DPoP-bound access tokens from the external authorization server configured as `OIDC_ISSUER`. A token acts for the account whose stored issuer and subject equal the token's `iss` and `sub`. A token for an identity linked to no account is refused with `403 identity-not-linked`, and no account is created for it. Accounts from the external-OIDC era keep the link they had; there is no way yet to link a newer account.
 
 ## Discovery and scopes
 
@@ -35,7 +35,7 @@ The current scope catalog is:
 OpenAPI operation security requirements map each Agent-safe HTTP operation to
 one catalog scope. The catalog is declared independently, so a supported scope
 can remain discoverable even when no current OpenAPI operation uses it.
-Credential, connector login, OIDC, media-source, indexer, downloader
+Credential, connector login, account, media-source, indexer, downloader
 configuration, and site-administration operations are browser-session-only and
 never appear as Agent scopes.
 

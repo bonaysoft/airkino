@@ -1686,3 +1686,10 @@ export interface ExternalSubtitle {
   /** The subtitle as WebVTT, for the browser's text tracks. */
   links: { vtt: string }
 }
+
+/** A public TMDB still shown behind the sign-in screen. */
+export interface SignInBackdrop {
+  title: string
+  backdropUrl: string
+  logoUrl: string | null
+}

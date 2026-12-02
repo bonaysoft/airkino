@@ -33,7 +33,8 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
   }
 
   async function handleSignOut() {
-    window.location.assign(await signOut())
+    await signOut()
+    window.location.assign('/login')
   }
 
   const initials =
@@ -74,7 +75,7 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
         className="w-56 max-w-[calc(100vw-2rem)]"
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel>{user.email ?? `${user.issuer} · ${user.subject}`}</DropdownMenuLabel>
+          <DropdownMenuLabel>{user.email ?? user.name}</DropdownMenuLabel>
           <DropdownMenuItem>
             <ShieldCheck />
             <span>{isAdminUser(user) ? t('administrator') : t('standardUser')}</span>

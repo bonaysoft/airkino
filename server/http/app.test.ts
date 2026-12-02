@@ -17,9 +17,7 @@ const env = {
   ),
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://issuer.airkino.test',
-  OIDC_CLIENT_ID: 'airkino-test-client',
-  OIDC_ADMIN_SUBJECTS: 'admin-subject',
-  OIDC_LEGACY_BINDINGS_JSON: '[]',
+  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
 } as unknown as Env
 
 function request(path: string, init?: RequestInit) {
@@ -68,7 +66,7 @@ describe('http wiring', () => {
   it('documents configured OIDC discovery without requiring client or administrator settings', async () => {
     const response = await app.fetch(
       new Request('https://airkino.test/api/openapi.json', {
-        headers: { Authorization: 'Bearer invalid', Cookie: '__Host-airkino_session=invalid' },
+        headers: { Authorization: 'Bearer invalid', Cookie: '__Secure-airkino.session_token=invalid' },
       }),
       { PUBLIC_APP_ORIGIN: env.PUBLIC_APP_ORIGIN, OIDC_ISSUER: env.OIDC_ISSUER } as Env,
     )
@@ -114,6 +112,14 @@ describe('http wiring', () => {
       ],
       dpop_bound_access_tokens_required: true,
     })
+  })
+
+  it('answers the sign-in backdrops without a session, and with none when the catalog is unreachable [spec: auth/sign-in-backdrop]', async () => {
+    const response = await request('/auth/backdrops?language=en-US')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ items: [] })
+    expect((await request('/auth/backdrops?page=2')).status).toBe(422)
   })
 
   it('serves the health check without authentication', async () => {

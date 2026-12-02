@@ -1,56 +1,108 @@
+import type { SignInBackdrop } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
+import { authClient } from '@/lib/auth-client'
 
 export interface SessionUser {
   id: string
-  issuer: string
-  subject: string
   name: string
   email: string | null
   image: string | null
   role: 'admin' | 'user'
+  /** An administrator chose this password; the user must replace it before using Airkino. */
+  mustChangePassword: boolean
 }
 
-const sessionSchema = z
-  .object({
-    user: z
-      .object({
-        id: z.string().min(1),
-        issuer: z.string().url(),
-        subject: z.string().min(1),
-        name: z.string(),
-        email: z.string().email().nullable(),
-        image: z.string().url().nullable(),
-        role: z.enum(['admin', 'user']),
-      })
-      .strict()
-      .nullable(),
-    expiresAt: z.string().datetime().optional(),
-  })
-  .strict()
+const sessionSchema = z.object({
+  user: z
+    .object({
+      id: z.string().min(1),
+      name: z.string(),
+      email: z.string().nullable(),
+      image: z.string().nullable(),
+      role: z.enum(['admin', 'user']),
+      mustChangePassword: z.boolean(),
+    })
+    .nullable(),
+  expiresAt: z.string().datetime().optional(),
+  /** True until the instance's first account (its administrator) exists. */
+  setupRequired: z.boolean().optional(),
+  /** How a forgotten password is reset: by mail, or by asking the administrator. */
+  passwordReset: z.enum(['email', 'administrator']),
+})
+
+export type SessionState = z.infer<typeof sessionSchema>
+
+export const sessionQueryKey = ['identity-session'] as const
 
 export function useSession() {
   return useQuery({
-    queryKey: ['identity-session'],
+    queryKey: sessionQueryKey,
     queryFn: getSession,
     staleTime: 30_000,
     retry: false,
   })
 }
 
-export async function getSession(): Promise<{ user: SessionUser | null; expiresAt?: string }> {
+const backdropsSchema = z.object({
+  items: z.array(z.object({ title: z.string(), backdropUrl: z.string().url(), logoUrl: z.string().url().nullable() })),
+})
+
+/** Public TMDB stills for the sign-in screen; none when TMDB cannot be reached. */
+export function useSignInBackdrops(language: string) {
+  return useQuery<SignInBackdrop[]>({
+    queryKey: ['sign-in-backdrops', language] as const,
+    queryFn: async () => {
+      const response = await fetch(`/auth/backdrops?language=${encodeURIComponent(language)}`)
+      if (!response.ok) return []
+      return backdropsSchema.parse(await response.json()).items
+    },
+    staleTime: 60 * 60_000,
+    retry: false,
+  })
+}
+
+export async function getSession(): Promise<SessionState> {
   const response = await fetch('/auth/session', { credentials: 'include' })
   if (!response.ok) throw new Error('Failed to load the application session.')
   return sessionSchema.parse(await response.json())
 }
 
-export async function signOut(): Promise<string> {
-  const response = await fetch('/auth/logout', { method: 'POST', credentials: 'include' })
-  if (!response.ok) throw new Error('Failed to sign out.')
-  const body = (await response.json()) as { redirectTo: string }
-  return body.redirectTo
+export class AuthRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | undefined,
+  ) {
+    super(`Account request failed with ${status}${code ? ` (${code})` : ''}.`)
+    this.name = 'AuthRequestError'
+  }
 }
 
-export function loginUrl(returnTo: string): string {
-  return `/auth/login?${new URLSearchParams({ returnTo }).toString()}`
+async function postAuth(path: string, body: unknown): Promise<Response> {
+  const response = await fetch(path, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => ({}))) as { type?: string; code?: string }
+    throw new AuthRequestError(response.status, problem.code ?? problem.type?.split('/').pop())
+  }
+  return response
+}
+
+/** Creates the administrator of a fresh instance and signs them in. */
+export async function setUpAdministrator(account: { name: string; email: string; password: string }) {
+  await postAuth('/auth/setup', account)
+}
+
+/** Replaces the initial password an administrator chose. */
+export async function chooseOwnPassword(password: string) {
+  await postAuth('/auth/password/choose', { password })
+}
+
+export async function signOut(): Promise<void> {
+  const { error } = await authClient.signOut()
+  if (error) throw new AuthRequestError(error.status, error.code)
 }

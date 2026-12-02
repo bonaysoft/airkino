@@ -42,12 +42,10 @@ async function main() {
   ensureDockerReady()
 
   const appPort = await availablePort()
-  const oidcPort = await availablePort()
   const minioPort = await availablePort()
   const sourcePort = await availablePort()
 
   const appOrigin = `http://airkino.localtest.me:${appPort}`
-  const oidcIssuer = `http://localhost:${oidcPort}`
   const minioEndpoint = `http://minio.localtest.me:${minioPort}`
   const sourceBaseUrl = `http://source.localtest.me:${sourcePort}`
 
@@ -157,28 +155,10 @@ async function main() {
   })
   log(`Local Knaben + media test source listening on ${sourceBaseUrl}`)
 
-  // 4. Start fake OIDC provider & isolated Airkino Worker (wrangler dev + local D1 + DownloaderHub DO).
-  const oidcLogs = []
-  const oidcChild = spawnBackground(
-    'node',
-    ['scripts/fake-oidc-provider.mjs'],
-    {
-      ...process.env,
-      FAKE_OIDC_PORT: String(oidcPort),
-      FAKE_OIDC_APP_ORIGIN: appOrigin,
-    },
-    oidcLogs,
-  )
-  children.push(oidcChild)
-  await waitForHttp(`${oidcIssuer}/.well-known/openid-configuration`, 20_000, 'Fake OIDC provider')
-
+  // 4. Start the isolated Airkino Worker (wrangler dev + local D1 + DownloaderHub DO).
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
-    OIDC_ISSUER: oidcIssuer,
-    OIDC_CLIENT_ID: 'airkino-e2e-client',
-    OIDC_CLIENT_SECRET: '',
-    OIDC_ADMIN_SUBJECTS: 'e2e-admin',
-    OIDC_LEGACY_BINDINGS_JSON: '[]',
+    BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
     CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
     MUSIC_AUTO_TAGGING_ENABLED: 'false',
     DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
@@ -221,14 +201,13 @@ async function main() {
     await waitForHttp(`${appOrigin}/api/health`, 60_000, 'Airkino server')
   } catch (err) {
     if (airkinoLogs.length) console.error(`\n--- Airkino logs ---\n${airkinoLogs.join('')}`)
-    if (oidcLogs.length) console.error(`\n--- OIDC logs ---\n${oidcLogs.join('')}`)
     throw err
   }
   log('Airkino server is healthy.')
 
-  // 5. Authenticate as e2e-admin via full Authorization Code + PKCE S256 OIDC flow.
-  const cookieHeader = await loginViaOidc(appOrigin)
-  log('Authenticated as e2e-admin via OIDC.')
+  // 5. Create the fresh instance's administrator, which signs it in.
+  const cookieHeader = await setUpAdministrator(appOrigin)
+  log('Created and signed in as the e2e administrator.')
 
   // 6. Point built-in Knaben indexer to our local Knaben test source.
   const indexersRes = await apiJson(appOrigin, cookieHeader, 'GET', '/api/indexers')
@@ -468,29 +447,18 @@ function spawnBackground(command, args, env, logBuf) {
   return child
 }
 
-async function loginViaOidc(appOrigin) {
+async function setUpAdministrator(appOrigin) {
   const cookies = new Map()
-  let nextUrl = `${appOrigin}/auth/login`
-  for (let hop = 0; hop < 8; hop += 1) {
-    const res = await fetch(nextUrl, {
-      redirect: 'manual',
-      headers: cookies.size > 0 ? { Cookie: formatCookieHeader(cookies) } : {},
-    })
-    collectCookies(res, cookies)
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location')
-      assert(location, `Expected Location header on redirect from ${nextUrl}`)
-      nextUrl = new URL(location, nextUrl).toString()
-      if (nextUrl.startsWith(appOrigin) && !nextUrl.includes('/auth/')) {
-        break
-      }
-      continue
-    }
-    break
-  }
+  const res = await fetch(`${appOrigin}/auth/setup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: appOrigin },
+    body: JSON.stringify({ name: 'E2E Admin', email: 'admin@e2e.test', password: 'e2e-admin-password' }),
+  })
+  assert(res.status === 201, `Expected /auth/setup 201, got ${res.status} ${await res.text()}`)
+  collectCookies(res, cookies)
   const cookieHeader = formatCookieHeader(cookies)
   const me = await apiJson(appOrigin, cookieHeader, 'GET', '/api/config')
-  assert(me.status === 200, `Expected /api/config 200 after OIDC login, got ${me.status} ${JSON.stringify(me.body)}`)
+  assert(me.status === 200, `Expected /api/config 200 after setup, got ${me.status} ${JSON.stringify(me.body)}`)
   return cookieHeader
 }
 

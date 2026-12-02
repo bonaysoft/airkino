@@ -19,11 +19,9 @@ cd airkino
 pnpm install          # also runs `cf-typegen` to generate env types
 ```
 
-Create a `.dev.vars` by copying `.dev.vars.example`. Supply a standard external
-OIDC issuer/client, exact redirect and logout URLs, an explicit administrator
-`issuer|subject`, the exact resource URL, and the independent connector secret.
-Security-critical identity configuration is validated fail-fast. See
-[OIDC deployment](docs/oidc-deployment.md).
+Create a `.dev.vars` by copying `.dev.vars.example` and fill in its secrets.
+Security-critical configuration is validated fail-fast. See
+[Accounts](docs/accounts.md).
 
 Start the app:
 
@@ -48,7 +46,7 @@ full spec, but in short:
   - `providers/` + `gateways/` — the **only** place `fetch` is called (TMDB, Open
     Library, ListenBrainz, Prowlarr, downloaders, …).
 - `server/http/` — Hono routes (split by resource), Zod validation, versioning,
-  Problem Details, OIDC/DPoP authorization, and OpenAPI publication.
+  Problem Details, session and DPoP authorization, and OpenAPI publication.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters are constructed.
 - `server/worker.ts` — the Workers entry (`fetch` + `scheduled`).
 - `shared/` — the API contract (DTOs + pure helpers), imported by both halves.
@@ -76,7 +74,7 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |
 | `pnpm test:ci` | Vitest `unit`, `web`, and `api` projects plus reconciliation of the native JSON report and every discovered test file. |
 | `pnpm test:coverage && pnpm test:coverage:task` | repository baseline regression and 90% changed-executable-line threshold across every task-owned Unit module. |
-| `pnpm e2e:ci` | real Chromium OIDC login/session/logout and critical UI behavior plus reconciliation of the Playwright JSON report. |
+| `pnpm e2e:ci` | real Chromium first run, password and passkey sign-in, sessions, members, and critical UI behavior plus reconciliation of the Playwright JSON report. |
 | `pnpm build` | Vite / Workers production build. |
 
 Quick fixes: `pnpm lint:fix` (Biome autofix) and `pnpm format`.
@@ -90,9 +88,9 @@ Tests run on three tiers:
 - **API** — run in `workerd` against a real local D1 (`vitest --project api`), so
   routes and repos are exercised end-to-end against SQLite.
 - **E2E** — Playwright (`pnpm e2e`) drives the real stack (SPA + Worker + isolated
-  D1) with the protocol-faithful local OIDC/JWKS provider in
-  `scripts/fake-oidc-provider.mjs`. The store is reset and migrated on each boot;
-  tests cover Authorization Code + PKCE, callback, cookie, reload, and logout.
+  D1). The store starts empty on each run: `e2e/auth.spec.ts` sorts first and
+  creates the administrator through the first-run screen, and every other spec
+  signs in as it through `e2e/support/auth.ts`.
 
 The `:ci` variants retain the native runner output and then mechanically reconcile totals, failures, pending/skipped/flaky results, and discovered test-file inventory. Generated reports are ignored under `reports/`.
 
@@ -100,10 +98,8 @@ The `:ci` variants retain the native runner output and then mechanically reconci
 
 ### Local browser verification
 
-For manual browser checks, use the configured local OIDC subject. The app exposes
-no self-service registration or local credentials. The hermetic browser suite uses
-subject `e2e-admin`; a real provider deployment must use the subject configured in
-`OIDC_ADMIN_SUBJECTS`.
+A fresh local store opens on the create-administrator screen; create one there
+and add members from Admin › Users. Passkeys work on `http://localhost`.
 
 ## Database & migrations
 
@@ -113,9 +109,8 @@ Migrations are **generated, never hand-written**:
 2. Run `pnpm db:generate` (drizzle-kit) to emit the diff into `migrations/`.
 3. Apply locally with `pnpm db:migrate:local` (or `:remote` for deployed Workers).
 
-Identity upgrades require the additional backup, ownership inventory, explicit
-`iss`/`sub` binding, audit, and rollback steps in [OIDC migration](docs/oidc-migration.md).
-Never link identities by email.
+Upgrading an instance from external OIDC has its own runbook in
+[Accounts](docs/accounts.md).
 
 `pnpm db:check` validates the schema. CI fails if `schema.ts` changed without
 generating a migration. The legacy `0001`–`0010` SQL files predate drizzle-kit and

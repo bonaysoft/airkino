@@ -25,6 +25,7 @@ import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
 import { MovieTitlePage } from '@/routes/title-page'
+import { UsersPage } from '@/routes/users'
 import { WatchEpisodePage, WatchMoviePage } from '@/routes/watch'
 
 export const appRoutes: RouteObject[] = [
@@ -32,10 +33,9 @@ export const appRoutes: RouteObject[] = [
     path: '/',
     element: <AuthGate />,
     children: [
-      {
-        path: 'login',
-        element: null,
-      },
+      { path: 'login', element: null },
+      { path: 'forgot-password', element: null },
+      { path: 'reset-password', element: null },
       {
         path: 'watch/movie/:id',
         element: <WatchMoviePage />,
@@ -231,6 +231,15 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute>
                 <IndexersPage />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: 'admin/users',
+            handle: pageHeaderRoute,
+            element: (
+              <AdminRoute>
+                <UsersPage />
               </AdminRoute>
             ),
           },

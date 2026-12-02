@@ -61,11 +61,11 @@ export function agentScopeForRequest(method: string, path: string): AgentScope |
 export function protectedResourceMetadata(config: AppConfig) {
   return {
     resource: config.resourceUrl,
-    authorization_servers: [config.oidc.issuer],
+    ...(config.agentTokens ? { authorization_servers: [config.agentTokens.issuer] } : {}),
     scopes_supported: AGENT_SCOPES,
     bearer_methods_supported: [],
     resource_name: AIRKINO_RESOURCE_NAME,
-    dpop_signing_alg_values_supported: config.oidc.allowedAlgorithms,
+    ...(config.agentTokens ? { dpop_signing_alg_values_supported: config.agentTokens.allowedAlgorithms } : {}),
     dpop_bound_access_tokens_required: true,
   }
 }
