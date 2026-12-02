@@ -42,3 +42,15 @@ Feature: Calendar
     Then the film's release and the held episode are marked as in the library
     And the season's other episodes appear, marked as fetched once they air
     And a title whose save mark they removed is not shown
+
+  @calendar/air-time @api
+  Scenario: An episode shows the time it airs
+    Given a user whose library holds a series with an episode airing this month, whose air time TVmaze knows
+    When they open the calendar
+    Then that episode shows the time it airs, in the user's own time zone
+
+  @calendar/air-time-unknown @usecase
+  Scenario: An episode whose air time is unknown still appears on its date
+    Given a series TVmaze does not know, or AirMeta does not list TVmaze or cannot be reached
+    When the user opens the calendar
+    Then the episode appears on its air date without a time

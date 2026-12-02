@@ -18,6 +18,8 @@ export interface MediaSchedule {
     episodeTitle: string | null
     seasonFinale: boolean
   }>
+  /** The series' TheTVDB and IMDb ids, read with its episodes; null for a film or a series without any. */
+  externalIds: { tvdb: number | null; imdb: string | null } | null
 }
 
 export interface ScheduledTitle {
@@ -29,6 +31,8 @@ export interface ScheduledTitle {
   held: { film: boolean; episodes: ReadonlySet<string> }
   /** Seasons the member follows; `'all'` follows every season. Always empty for a film. */
   followed: ReadonlySet<number> | 'all'
+  /** Episode air instants by `episodeKey`; an episode not in it has no known time. */
+  airTimes: ReadonlyMap<string, string>
 }
 
 /** The key `held.episodes` uses for one episode. */
@@ -46,7 +50,7 @@ export function buildCalendarEntries(titles: ScheduledTitle[], range: CalendarRa
     )
 }
 
-function toEntries({ mediaKey, kind, tmdbId, schedule, held, followed }: ScheduledTitle): CalendarEntry[] {
+function toEntries({ mediaKey, kind, tmdbId, schedule, held, followed, airTimes }: ScheduledTitle): CalendarEntry[] {
   const base = { mediaKey, tmdbId, title: schedule.title, posterUrl: schedule.posterUrl }
   if (kind === 'movie') {
     const status: CalendarEntryStatus = held.film ? 'available' : 'saved'
@@ -67,6 +71,7 @@ function toEntries({ mediaKey, kind, tmdbId, schedule, held, followed }: Schedul
     kind: schedule.animation ? 'animation' : 'series',
     status: episodeStatus(held.episodes, followed, episode.seasonNumber, episode.episodeNumber),
     ...episode,
+    airTime: airTimes.get(episodeKey(episode.seasonNumber, episode.episodeNumber)) ?? null,
   }))
 }
 

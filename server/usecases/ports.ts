@@ -1280,6 +1280,15 @@ export interface MusicDownloadKeysRepo {
   revoke(id: string, revokedAt: string): Promise<void>
 }
 
+/** TVmaze, read for the times episodes air. */
+export interface AirTimeProvider {
+  /**
+   * The air instants of a series' episodes by `s<season>e<episode>`, found by its TheTVDB or IMDb id.
+   * Empty when TVmaze does not know the series or cannot be reached.
+   */
+  airTimes(baseUrl: string, ids: { tvdb: number | null; imdb: string | null }): Promise<Map<string, string>>
+}
+
 /** A metadata provider whose API Airkino reads: directly, or through the AirMeta mirror. */
 export type MetadataProviderId =
   | 'tmdb'
@@ -1293,6 +1302,7 @@ export type MetadataProviderId =
   | 'deezer'
   | 'wikidata'
   | 'wikipedia'
+  | 'tvmaze'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API

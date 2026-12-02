@@ -805,13 +805,15 @@ export async function getMediaSchedule(
   if (!title) throw new ResourceUpstreamError('TMDB schedule response is missing the title.')
   const heading = { title, posterUrl: payload.poster_path ? `${TMDB_IMAGE_BASE}/w154${payload.poster_path}` : null }
 
-  if (kind === 'movie') return { ...heading, animation: false, releases: toMovieReleases(payload), episodes: [] }
+  if (kind === 'movie') {
+    return { ...heading, animation: false, releases: toMovieReleases(payload), episodes: [], externalIds: null }
+  }
 
   return {
     ...heading,
     animation: (payload.genres ?? []).some((genre) => genre.id === ANIMATION_GENRE_ID),
     releases: [],
-    episodes: await readScheduledEpisodes(target, id, seasonsOverlapping(payload.seasons ?? [], range), language),
+    ...(await readScheduledEpisodes(target, id, seasonsOverlapping(payload.seasons ?? [], range), language)),
   }
 }
 
@@ -866,17 +868,22 @@ async function readScheduledEpisodes(
   seriesId: number,
   seasonNumbers: number[],
   language: string,
-): Promise<MediaSchedule['episodes']> {
-  if (seasonNumbers.length === 0) return []
+): Promise<Pick<MediaSchedule, 'episodes' | 'externalIds'>> {
+  if (seasonNumbers.length === 0) return { episodes: [], externalIds: null }
   const url = new URL(`${target.baseUrl}/tv/${seriesId}`)
   url.searchParams.set('language', language)
-  url.searchParams.set('append_to_response', seasonNumbers.map((number) => `season/${number}`).join(','))
+  url.searchParams.set(
+    'append_to_response',
+    [...seasonNumbers.map((number) => `season/${number}`), 'external_ids'].join(','),
+  )
 
   const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as Record<
     string,
     TmdbSeasonDetailsResponse | undefined
   >
-  return seasonNumbers.flatMap((seasonNumber) => {
+  const ids = (payload as { external_ids?: TmdbDetailsResponse['external_ids'] }).external_ids
+  const externalIds = ids?.tvdb_id || ids?.imdb_id ? { tvdb: ids.tvdb_id || null, imdb: ids.imdb_id || null } : null
+  const episodes = seasonNumbers.flatMap((seasonNumber) => {
     const season = payload[`season/${seasonNumber}`]
     if (!season) throw new ResourceUpstreamError(`TMDB response is missing season ${seasonNumber}.`)
     return (season.episodes ?? []).flatMap((episode) =>
@@ -893,6 +900,7 @@ async function readScheduledEpisodes(
         : [],
     )
   })
+  return { episodes, externalIds }
 }
 
 async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {

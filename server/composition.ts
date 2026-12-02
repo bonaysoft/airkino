@@ -27,6 +27,7 @@ import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
+import { tvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
@@ -206,6 +207,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     bookProvider: openLibraryBookProvider,
     musicProvider: musicBrainzMusicProvider,
     artistProfile: artistProfileProvider,
+    airTimes: tvmazeAirTimes,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),
     importListsRepo: createImportListsRepo(db),

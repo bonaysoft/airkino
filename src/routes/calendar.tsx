@@ -302,9 +302,10 @@ const statusDotClassName: Record<CalendarEntryStatus, string> = {
   saved: 'bg-ink-3',
 }
 
-/** Whether the event is in the library, will be fetched once it airs, or is only saved. */
+/** Whether the event is in the library, will be fetched once it airs, or is only saved, after the time an episode airs. */
 function StatusLine({ entry }: { entry: CalendarEntry }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const airTime = entry.type === 'episode' ? entry.airTime : null
   const label =
     entry.status === 'available'
       ? t('calendarStatusAvailable')
@@ -316,7 +317,17 @@ function StatusLine({ entry }: { entry: CalendarEntry }) {
   return (
     <small className="flex min-w-0 items-center gap-[5px] text-[11px] text-ink-3">
       <i aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', statusDotClassName[entry.status])} />
-      <span className="truncate">{label}</span>
+      <span className="truncate">
+        {airTime ? (
+          <>
+            <time dateTime={airTime}>
+              {new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' }).format(new Date(airTime))}
+            </time>
+            {' · '}
+          </>
+        ) : null}
+        {label}
+      </span>
     </small>
   )
 }

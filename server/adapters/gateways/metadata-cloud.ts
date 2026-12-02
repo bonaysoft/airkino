@@ -15,6 +15,7 @@ const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'deezer',
   'wikidata',
   'wikipedia',
+  'tvmaze',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
 const UNREACHABLE_TTL_MS = 60 * 1000

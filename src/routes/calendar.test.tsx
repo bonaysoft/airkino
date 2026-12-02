@@ -41,15 +41,18 @@ function episode(
     episodeNumber,
     episodeTitle: null,
     seasonFinale: false,
+    airTime: null,
   }
 }
+
+const BETA_AIRS = '2026-12-08T01:00:00.000Z'
 
 /** The user's library schedule; the server answers with whatever falls in the requested range. */
 const schedule = [
   release('2026-12-03', 11, 'Dune Three'),
   episode('2026-12-03', 21, 'Gilded Age', [3, 6]),
   episode('2026-12-05', 31, 'Korra', [2, 1], 'animation'),
-  episode('2026-12-08', 1399, 'Beta Series', [2, 4]),
+  { ...episode('2026-12-08', 1399, 'Beta Series', [2, 4]), airTime: BETA_AIRS },
   release('2026-12-18', 12, 'Avengers Five'),
   episode('2026-12-22', 21, 'Gilded Age', [3, 9]),
 ]
@@ -104,7 +107,9 @@ describe('calendar', () => {
     await shownPeriod('December 2026')
     const day = await screen.findByRole('listitem', { name: 'Tuesday, December 8, 2026' })
     const link = within(day).getByRole('link', { name: /Beta Series/ })
-    expect(link).toHaveTextContent('Beta Series · S02E04Fetched when it airs')
+    const airs = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' }).format(new Date(BETA_AIRS))
+    expect(link).toHaveTextContent(`Beta Series · S02E04${airs} · Fetched when it airs`)
+    expect(within(link).getByText(airs)).toHaveAttribute('datetime', BETA_AIRS)
     expect(link).toHaveAttribute('href', '/series/1399')
     expect(requests.at(-1)?.search).toBe('?from=2026-12-01&to=2026-12-31&language=en-US')
     const library = within(await screen.findByRole('listitem', { name: 'Thursday, December 3, 2026' }))
