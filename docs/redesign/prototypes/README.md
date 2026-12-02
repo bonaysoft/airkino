@@ -4,6 +4,7 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 
 | Page | What it shows |
 |---|---|
+| `login.html` | Sign-in and first run (Better Auth). The panel at the bottom left switches states: sign in, wrong password, too many attempts, forgot password, email sent, email not configured, set a new password, first sign-in password change, create the first administrator (and its validation errors). Creating the administrator continues to the setup checklist |
 | `home.html` | Home: continue watching, my requests, recently added, trending |
 | `library.html` | Films & Series → Library tab, with the kind filter |
 | `discover.html` | Films & Series → Discover: catalogue rails with library state on every poster and a hover action (Play / Get it); `?grid=1` shows a filtered grid |

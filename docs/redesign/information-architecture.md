@@ -184,3 +184,12 @@ Admin → Licence shows, on Community, usage against each limit next to what Pro
 - Beyond the allowance: prepaid traffic packs that do not expire; when both run out, new tasks go to the user's own node. Subscriptions can come later.
 - Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users, so traffic is metered per instance from the first day, reported with the Charter licence sync.
 - Risk to manage before launch: copyright complaints against the hosting provider's IPs. Choose complaint-tolerant hosting or seedbox providers, keep seeding minimal, state responsibility in the terms, and run several nodes with failover.
+
+## Sign-in and first run (2026-12-02)
+
+- A fresh instance opens on **Create administrator account** (name, email, password). That account is the administrator; it then lands on Admin → Overview with the setup checklist.
+- **Sign in**: email and password, or a passkey. No sign-up link; the footer tells people to ask the library's administrator.
+- Wrong credentials never say which field was wrong. Repeated failures lock sign-in for 5 minutes.
+- **Forgot password** sends a reset link valid for 30 minutes, and never confirms whether an account exists. Without an email sender configured, it tells the person to ask the administrator.
+- A member created with an initial password must set their own on first sign-in.
+- The sign-in screen shows no library content.
