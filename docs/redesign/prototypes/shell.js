@@ -53,6 +53,8 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l
 window.ico=(id,cls='')=>`<svg viewBox="0 0 24 24" class="${cls}">${ICONS[id]||''}</svg>`;
 window.img=(p,size='w342')=>p?`https://image.tmdb.org/t/p/${size}${p}`:'';
 window.T=id=>DATA.titles.find(t=>t.id===id);
+// prototype routing: series open the series page (the one sample series), films the title page; Succession is the not-in-library sample
+window.href=t=>t.type==='tv'?(t.id===76331?'get.html':'series.html'):'title.html';
 function shell(active,{solid=false,back=false,lead=''}={}){
   const a=k=>k===active?' aria-current="page"':'';
   document.body.insertAdjacentHTML('afterbegin',`
@@ -84,7 +86,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
 </header>
 <div class="actpanel" id="actp" hidden></div>`);
   const ap=document.getElementById('actp'),ab=document.getElementById('actb')
-  const row=(id,t,sub,right,bar)=>{const x=T(id);return `<a class="arow" href="${id===95396?'series.html':'title.html'}"><img src="${img(x.poster,'w92')}" alt=""><div><b>${x.title}${t?` <span>${t}</span>`:''}</b><small>${sub}</small>${bar!=null?`<div class="abar"><i style="width:${bar}%"></i></div>`:''}</div>${right}</a>`}
+  const row=(id,t,sub,right,bar)=>{const x=T(id);return `<a class="arow" href="${href(x)}"><img src="${img(x.poster,'w92')}" alt=""><div><b>${x.title}${t?` <span>${t}</span>`:''}</b><small>${sub}</small>${bar!=null?`<div class="abar"><i style="width:${bar}%"></i></div>`:''}</div>${right}</a>`}
   ap.innerHTML=`<div class="ah">活动</div>
    ${row(872585,'','正在入库 · 62% · 约 9 分钟',`<span class="abtn">${ico('play')}立即播放</span>`,62)}
    ${row(95396,'第 2 季 · 第 7–10 集','排队中 · 前面还有 1 个','',null)}

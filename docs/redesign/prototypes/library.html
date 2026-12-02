@@ -46,7 +46,7 @@ function render(){
   document.getElementById('kind').innerHTML=Object.entries(kinds).map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('')
   document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()})
   document.getElementById('count').textContent=`共 ${list.length} 部`
-  document.getElementById('grid').innerHTML=list.map(t=>{const m=meta[t.id];return `<a class="poster" href="title.html"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">
+  document.getElementById('grid').innerHTML=list.map(t=>{const m=meta[t.id];return `<a class="poster" href="${href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">
    ${m.n?'<span class="tag"><i style="background:var(--ready)"></i>新入库</span>':''}
    ${m.w?`<span class="watched" aria-label="已看">${ico('check')}</span>`:m.q?`<span class="corner">${m.q}</span>`:''}
    ${m.p?`<div class="prog"><i style="width:${m.p}%"></i></div>`:''}</div>
