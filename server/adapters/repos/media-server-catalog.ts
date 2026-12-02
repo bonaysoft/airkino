@@ -1,11 +1,3 @@
-import {
-  classifyFile,
-  createDefaultPluginRegistry,
-  MediaCatalog,
-  MemoryCache,
-  parseVideoPath,
-  TmdbClient,
-} from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
 import {
   jfCustomLists,
@@ -18,6 +10,14 @@ import {
 } from '@server/db/schema'
 import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
+import {
+  classifyFile,
+  createDefaultPluginRegistry,
+  MediaCatalog,
+  MemoryCache,
+  parseVideoPath,
+  TmdbClient,
+} from '@tftt/airfin-core'
 import { and, asc, eq, inArray, isNotNull, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { toMediaFileRecord } from './media-files'

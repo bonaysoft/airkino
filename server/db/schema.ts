@@ -1409,7 +1409,7 @@ export const storageScanFiles = sqliteTable(
   ],
 )
 
-// The built-in Jellyfin server's own tables (jf_ prefix), owned by @bonaysoft/airfin-core and kept
+// The built-in Jellyfin server's own tables (jf_ prefix), owned by @tftt/airfin-core and kept
 // in its schema. They are re-exported here so drizzle-kit generates their migrations.
 export {
   customListItems as jfCustomListItems,
@@ -1425,7 +1425,7 @@ export {
   plugins as jfPlugins,
   userPlayback as jfUserPlayback,
   userPreferences as jfUserPreferences,
-} from '@bonaysoft/airfin-core/schema'
+} from '@tftt/airfin-core/schema'
 
 export type User = typeof user.$inferSelect
 export type RequestRow = typeof requests.$inferSelect

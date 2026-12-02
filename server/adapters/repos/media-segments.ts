@@ -1,7 +1,7 @@
-import { createDefaultPluginRegistry, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
 import { jfMediaItems } from '@server/db/schema'
 import type { MediaSegment, MediaSegmentsGateway } from '@server/usecases/ports'
+import { createDefaultPluginRegistry, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { eq } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>

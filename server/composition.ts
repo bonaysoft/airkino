@@ -1,5 +1,5 @@
-import { type JellyfinDeps, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
 import { createMembersRepo } from '@server/adapters/repos/members'
+import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { CLOUD_ORIGIN, cloudPages, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'

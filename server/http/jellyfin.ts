@@ -1,6 +1,6 @@
-import { createJellyfinApp } from '@bonaysoft/airfin-core'
 import { createJellyfinDeps } from '@server/composition'
 import type { Env } from '@server/env'
+import { createJellyfinApp } from '@tftt/airfin-core'
 
 export const JELLYFIN_BASE_PATH = '/jellyfin'
 

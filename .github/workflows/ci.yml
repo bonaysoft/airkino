@@ -21,10 +21,8 @@ on:
       - 'DESIGN.md'
       - 'UX.md'
 
-# @bonaysoft/airfin-core is installed from GitHub Packages.
 permissions:
   contents: read
-  packages: read
   actions: read
 
 jobs:
@@ -34,7 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,8 +88,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -121,7 +116,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,7 +148,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -218,7 +211,6 @@ jobs:
             exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       E2E_ONLY: ${{ matrix.only }}
       E2E_EXCLUDE: ${{ matrix.exclude }}
     steps:
