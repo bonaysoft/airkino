@@ -138,14 +138,14 @@ Feature: Admin connectors
     And the rule sentence, the subtitle sources, automatic timing and machine translation can be changed there
 
   @admin/site-origin @usecase
-  Scenario: The site origin is the first visit's until an administrator changes it
-    Given an instance without PUBLIC_APP_ORIGIN
-    When the first request reaches it
-    Then that request's origin is saved as the site origin and later requests on other hosts keep it
+  Scenario: The site origin is the first signed-in administrator's until one changes it
+    Given an instance without PUBLIC_APP_ORIGIN and no saved site origin
+    When anonymous requests reach it, and then a signed-in administrator's request does
+    Then each anonymous request uses its own origin without saving it, the administrator's origin is saved, and later requests on other hosts keep it
 
   @admin/site-origin-api @api
   Scenario: An administrator changes the site origin in Admin › Instance
-    Given an instance whose site origin the first visit set
+    Given an instance whose site origin the first administrator's visit set
     When an administrator saves another HTTPS origin in Admin › Instance
     Then the instance uses it from the next request, and anything but an HTTPS origin is refused
 

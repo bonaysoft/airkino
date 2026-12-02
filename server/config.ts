@@ -68,8 +68,6 @@ export function readConfig(env: Env): AppConfig {
   }
 }
 
-}
-
 function required(value: string | undefined, name: string): string {
   const result = value?.trim()
   if (!result) throw new Error(`${name} is required.`)

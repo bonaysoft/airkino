@@ -2,11 +2,11 @@
 // generated and kept in D1). Every value sealed with the old CONNECTOR_CREDENTIALS_SECRET is
 // opened and sealed again with the secret derived from the instance secret.
 //
-//   OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote
+//   OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
 //   OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
 //
-// Without AIRKINO_SECRET a new instance secret is generated and stored in instance_settings;
-// with it, set the same value as the Worker secret (`wrangler secret put AIRKINO_SECRET`).
+// --stored-secret seals with the secret kept in instance_settings (created if missing), for a
+// Worker without AIRKINO_SECRET; with AIRKINO_SECRET, pass the value the Worker secret holds.
 // Run it after `pnpm db:migrate:remote`, as soon as the new Worker is deployed. Sessions are
 // signed with a new secret too, so everyone signs in again.
 import { execFileSync } from 'node:child_process'
@@ -37,16 +37,24 @@ const oldSecret = process.env.OLD_CONNECTOR_CREDENTIALS_SECRET?.trim()
 if (!oldSecret) fail('Set OLD_CONNECTOR_CREDENTIALS_SECRET to the secret the values are sealed with now.')
 
 const statements: string[] = []
-let instanceSecret = process.env.AIRKINO_SECRET?.trim()
+// The Worker reads AIRKINO_SECRET when it is set and the stored secret otherwise; the script must
+// seal with the same one, so the operator says which (a Worker secret cannot be read back).
+const fromEnvironment = process.env.AIRKINO_SECRET?.trim()
+const useStored = process.argv.includes('--stored-secret')
+if (Boolean(fromEnvironment) === useStored) {
+  fail(
+    'Say which instance secret the Worker uses: set AIRKINO_SECRET to the value of its AIRKINO_SECRET, or pass --stored-secret when it has none and keeps its secret in D1.',
+  )
+}
+let instanceSecret = fromEnvironment
 if (!instanceSecret) {
+  // The Worker may create the secret at any moment; keep whichever row lands first.
+  wrangler([
+    `INSERT INTO instance_settings (key, value, updated_at) VALUES ('secret', ${quote(generateInstanceSecret())}, ${Date.now()}) ON CONFLICT(key) DO NOTHING`,
+  ])
   const [stored] = wrangler<{ value: string }>(["SELECT value FROM instance_settings WHERE key = 'secret'"])
   instanceSecret = stored?.value
-  if (!instanceSecret) {
-    instanceSecret = generateInstanceSecret()
-    statements.push(
-      `INSERT INTO instance_settings (key, value, updated_at) VALUES ('secret', ${quote(instanceSecret)}, ${Date.now()});`,
-    )
-  }
+  if (!instanceSecret) fail('The stored instance secret could not be read.')
 }
 validateInstanceSecret(instanceSecret)
 const newSecret = await deriveSecret(instanceSecret, 'connector-credentials')
@@ -64,7 +72,10 @@ for (const [table, column] of SEALED_COLUMNS) {
       fail(`${table}.${column} row ${row.rid} does not open with OLD_CONNECTOR_CREDENTIALS_SECRET; nothing was changed.`)
     }
     const next = await encryptConnectorPayload(newSecret, value)
-    statements.push(`UPDATE ${table} SET ${column} = ${quote(next)} WHERE rowid = ${row.rid};`)
+    // Only a value still as read is replaced, so a row the Worker rewrote meanwhile is left alone.
+    statements.push(
+      `UPDATE ${table} SET ${column} = ${quote(next)} WHERE rowid = ${row.rid} AND ${column} = ${quote(row.sealed)};`,
+    )
     resealed += 1
   }
 }

@@ -55,7 +55,10 @@ export type Env = RawEnv & {
   connectorCredentialsSecret: string
   /** Signs short-lived download resource references and play tickets. */
   downloadResourceRefSecret: string
-  /** Where PUBLIC_APP_ORIGIN came from. */
-  siteOriginSource?: 'environment' | 'setting'
+  /**
+   * Where PUBLIC_APP_ORIGIN came from; `request` is this request's own origin while none is saved
+   * (background work then has no origin).
+   */
+  siteOriginSource?: 'environment' | 'setting' | 'request'
   settings: RuntimeSettings
 }

@@ -1,6 +1,7 @@
 import { decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { describe, expect, it } from 'vitest'
 import {
+  adoptSiteOrigin,
   InvalidInstanceSettingError,
   readSettings,
   resolveRuntime,
@@ -74,13 +75,17 @@ describe('resolveRuntime', () => {
     })
   })
 
-  it('saves the first request origin as the site origin and keeps it for later requests [spec: admin/site-origin]', async () => {
+  it('uses a request origin unsaved until an administrator adopts one, then keeps it [spec: admin/site-origin]', async () => {
     const store = memoryRepo()
-    const first = await resolveRuntime(store.deps, {}, 'https://first.example', NOW)
-    expect(first).toMatchObject({ siteOrigin: 'https://first.example', siteOriginSource: 'setting' })
-    expect((await resolveRuntime(store.deps, {}, 'https://second.example', NOW)).siteOrigin).toBe(
-      'https://first.example',
-    )
+    const anonymous = await resolveRuntime(store.deps, {}, 'https://stray.example', NOW)
+    expect(anonymous).toMatchObject({ siteOrigin: 'https://stray.example', siteOriginSource: 'request' })
+    expect(store.values.has('site_origin')).toBe(false)
+    expect(await adoptSiteOrigin(store.deps, 'https://first.example', NOW)).toBe('https://first.example')
+    expect(await adoptSiteOrigin(store.deps, 'https://late.example', NOW)).toBe('https://first.example')
+    expect(await resolveRuntime(store.deps, {}, 'https://second.example', NOW)).toMatchObject({
+      siteOrigin: 'https://first.example',
+      siteOriginSource: 'setting',
+    })
     expect((await resolveRuntime(store.deps, {}, undefined, NOW)).siteOrigin).toBe('https://first.example')
     const fixed = await resolveRuntime(store.deps, { siteOrigin: 'https://env.example' }, 'https://x.example', NOW)
     expect(fixed).toMatchObject({ siteOrigin: 'https://env.example', siteOriginSource: 'environment' })
@@ -143,6 +148,19 @@ describe('updateInstanceSettings', () => {
     await updateInstanceSettings(store.deps, ctx, { trakt: null, mailFrom: null }, NOW)
     const cleared = await readSettings(store.deps, ctx.connectorCredentialsSecret)
     expect(cleared.settings).toMatchObject({ trakt: null, mailFrom: null })
+  })
+
+  it('treats a Trakt secret sealed under another instance secret as unconfigured', async () => {
+    const store = memoryRepo()
+    const ctx = await context(store)
+    await updateInstanceSettings(store.deps, ctx, { trakt: { clientId: 'client', clientSecret: 'trakt-secret' } }, NOW)
+    const other = await resolveRuntime(
+      store.deps,
+      { instanceSecret: 'another-instance-secret-0123456789abcdef' },
+      undefined,
+      NOW,
+    )
+    expect(other.settings.trakt).toBeNull()
   })
 
   it('refuses invalid values without saving any part of the change', async () => {

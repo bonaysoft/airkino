@@ -109,7 +109,10 @@ Password-reset and notification mail goes out through [Cloudflare Email Service]
 An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After `pnpm db:migrate:remote`, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
 
 ```bash
-OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote
+# The Worker has no AIRKINO_SECRET and keeps its secret in D1:
+OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
+# The Worker has AIRKINO_SECRET set:
+OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
 ```
 
 Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).

@@ -47,10 +47,15 @@ async function derivedAuthSecret(testEnv: RawEnv, origin: string): Promise<strin
 }
 
 describe('Admin › Instance', () => {
-  it('takes the first visit’s origin until an administrator changes it [spec: admin/site-origin-api]', async () => {
+  it('takes the first administrator’s origin until an administrator changes it [spec: admin/site-origin-api]', async () => {
     const testEnv = rawEnv({})
-    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://first.airkino.test'))
+    // The anonymous request in derivedAuthSecret comes from a stray host and saves nothing.
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://stray.airkino.test'))
+    const background = await import('@server/composition').then((m) => m.resolveRuntimeEnv(testEnv))
+    expect(background.PUBLIC_APP_ORIGIN).toBeUndefined()
 
+    const first = await call(testEnv, 'https://first.airkino.test', '/api/instance-settings', cookie)
+    expect(await first.json()).toMatchObject({ site: { origin: 'https://first.airkino.test', source: 'setting' } })
     const read = await call(testEnv, 'https://other.airkino.test', '/api/instance-settings', cookie)
     expect(read.status).toBe(200)
     expect(await read.json()).toMatchObject({ site: { origin: 'https://first.airkino.test', source: 'setting' } })

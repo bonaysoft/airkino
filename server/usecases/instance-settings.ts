@@ -15,7 +15,11 @@ import type { InstanceSettingKey, InstanceSettingsRepo } from './ports'
 
 type SettingsDeps = { instanceSettingsRepo: InstanceSettingsRepo }
 
-export type SiteOriginSource = 'environment' | 'setting'
+/**
+ * Where the site origin came from. `request` is the current request's own origin, used while none
+ * is saved: an anonymous request never saves it, a signed-in administrator's does.
+ */
+export type SiteOriginSource = 'environment' | 'setting' | 'request'
 
 export const DEFAULT_STREMIO_LIVE_STREAM_LIMIT = 2
 export const MAX_STREMIO_LIVE_STREAM_LIMIT = 20
@@ -105,7 +109,7 @@ async function toSettings(
 ): Promise<RuntimeSettings> {
   const limit = Number(stored.stremio_live_stream_limit)
   const traktSecret = stored.trakt_client_secret
-    ? ((await decryptConnectorPayload(connectorCredentialsSecret, stored.trakt_client_secret)) as string)
+    ? await openTraktSecret(connectorCredentialsSecret, stored.trakt_client_secret)
     : null
   return {
     mailFrom: stored.mail_from ?? null,
@@ -113,6 +117,19 @@ async function toSettings(
       stored.trakt_client_id && traktSecret ? { clientId: stored.trakt_client_id, clientSecret: traktSecret } : null,
     musicAutoTagging: stored.music_auto_tagging === 'true',
     stremioLiveStreamLimit: Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_STREMIO_LIVE_STREAM_LIMIT,
+  }
+}
+
+/**
+ * A Trakt secret sealed under another instance secret (AIRKINO_SECRET changed, a restored D1)
+ * leaves Trakt unconfigured until it is saved again, rather than failing every request.
+ */
+async function openTraktSecret(connectorCredentialsSecret: string, sealed: string): Promise<string | null> {
+  try {
+    return (await decryptConnectorPayload(connectorCredentialsSecret, sealed)) as string
+  } catch {
+    console.warn(JSON.stringify({ event: 'instance.trakt_secret.unreadable' }))
+    return null
   }
 }
 
@@ -126,12 +143,15 @@ async function resolveSiteOrigin(
   if (configured) return { siteOrigin: configured, siteOriginSource: 'environment' }
   if (stored) return { siteOrigin: stored, siteOriginSource: 'setting' }
   const origin = requestOrigin ? usableOrigin(requestOrigin) : undefined
-  if (!origin) return {}
-  // The first request names the site; another request racing it may have saved its own first.
-  return {
-    siteOrigin: await deps.instanceSettingsRepo.getOrInsert('site_origin', origin, now),
-    siteOriginSource: 'setting',
-  }
+  return origin ? { siteOrigin: origin, siteOriginSource: 'request' } : {}
+}
+
+/**
+ * Saves the origin an administrator is using as the site origin, when none is saved yet. Another
+ * request racing it may have saved its own first; the saved one is returned.
+ */
+export function adoptSiteOrigin(deps: SettingsDeps, origin: string, now: number): Promise<string> {
+  return deps.instanceSettingsRepo.getOrInsert('site_origin', origin, now)
 }
 
 /** A change from Admin › Instance; a field left out is kept, null clears it. */

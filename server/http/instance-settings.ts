@@ -64,7 +64,10 @@ export function registerInstanceSettingsRoutes(routes: Hono<AppEnv>) {
 
 function view(c: Context<AppEnv>, origin: string | undefined, settings: RuntimeSettings): InstanceSettings {
   return {
-    site: { origin: origin ?? null, source: origin ? (c.env.siteOriginSource ?? 'setting') : null },
+    site: {
+      origin: origin ?? null,
+      source: origin ? (c.env.siteOriginSource === 'environment' ? 'environment' : 'setting') : null,
+    },
     mail: { available: Boolean(c.env.EMAIL), from: settings.mailFrom },
     trakt: { clientId: settings.trakt?.clientId ?? null, configured: Boolean(settings.trakt) },
     musicAutoTagging: settings.musicAutoTagging,
