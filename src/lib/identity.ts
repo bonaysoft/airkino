@@ -1,7 +1,8 @@
-import type { SignInBackdrop } from '@shared/types'
+import { INTERFACE_LANGUAGES, type InterfaceLanguage, type SignInBackdrop } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { authClient } from '@/lib/auth-client'
+import { applyAccountLanguage } from '@/lib/interface-language'
 
 export interface SessionUser {
   id: string
@@ -11,6 +12,8 @@ export interface SessionUser {
   role: 'admin' | 'user'
   /** An administrator chose this password; the user must replace it before using Airkino. */
   mustChangePassword: boolean
+  /** The interface language chosen for the account; null follows the browser. */
+  interfaceLanguage: InterfaceLanguage | null
 }
 
 const sessionSchema = z.object({
@@ -22,6 +25,7 @@ const sessionSchema = z.object({
       image: z.string().nullable(),
       role: z.enum(['admin', 'user']),
       mustChangePassword: z.boolean(),
+      interfaceLanguage: z.enum(INTERFACE_LANGUAGES).nullable().catch(null),
     })
     .nullable(),
   expiresAt: z.string().datetime().optional(),
@@ -38,7 +42,12 @@ export const sessionQueryKey = ['identity-session'] as const
 export function useSession() {
   return useQuery({
     queryKey: sessionQueryKey,
-    queryFn: getSession,
+    queryFn: async () => {
+      const session = await getSession()
+      // The account's language is in place before anything signed-in renders.
+      if (session.user) session.user.interfaceLanguage = applyAccountLanguage(session.user.interfaceLanguage)
+      return session
+    },
     staleTime: 30_000,
     retry: false,
   })

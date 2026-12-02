@@ -10,6 +10,13 @@ Feature: Home
     Then the stage shows that series with the season, episode and episode name, how far they are, and Resume with the time left
     And Resume opens the player at that episode
 
+  @home/hero-logo-language @web
+  Scenario: The stage names the title and episode in the reader's language
+    Given a member whose display language, or else interface language, is Chinese
+    When the title on the stage has a Chinese logo on TMDB
+    Then the stage shows that logo, the Chinese title and the episode's Chinese name
+    And a title with no logo in that language shows its original-language logo, and English only after that
+
   @home/continue-resumes @web
   Scenario: A Continue watching card resumes in the player with one click
     Given a member stopped partway through a film and an episode

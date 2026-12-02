@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
@@ -230,4 +230,27 @@ it('scores password strength from length and variety', () => {
   expect(passwordScore('abc')).toBe(0)
   expect(passwordScore('abcdefgh')).toBe(1)
   expect(passwordScore('orbit-lamp-77')).toBe(4)
+})
+
+describe('language before signing in', () => {
+  it('switches the sign-in page’s language and keeps it in this browser [spec: auth/sign-in-language]', async () => {
+    renderApp('/login', { session: signedOut })
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    const languages = screen.getByRole('group', { name: 'Language' })
+    expect(within(languages).getByRole('radio', { name: 'English' })).toBeChecked()
+    fireEvent.click(within(languages).getByRole('radio', { name: '中文' }))
+    expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
+    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+    expect(document.documentElement.lang).toBe('zh-CN')
+
+    fireEvent.click(within(screen.getByRole('group', { name: '语言' })).getByRole('radio', { name: 'English' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('is on the first-run and forgotten-password pages too', async () => {
+    renderApp('/library', { session: { user: null, setupRequired: true, passwordReset: 'administrator' } })
+    expect(await screen.findByRole('heading', { name: 'Create the administrator account' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument()
+  })
 })

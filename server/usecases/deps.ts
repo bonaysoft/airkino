@@ -1,6 +1,7 @@
 import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
 import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
+  AccountPreferencesRepo,
   AppPasswordsRepo,
   BookProvider,
   CollectionsRepo,
@@ -119,6 +120,7 @@ export interface Deps {
   subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
   subtitleTranslator: SubtitleTranslator
   playerPreferencesRepo: PlayerPreferencesRepo
+  accountPreferencesRepo: AccountPreferencesRepo
   appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
   storageScanFilesRepo: StorageScanFilesRepo

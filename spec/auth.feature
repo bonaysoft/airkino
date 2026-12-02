@@ -52,6 +52,13 @@ Feature: Authentication & access
     Then public trending stills cross-fade behind the form every 8 seconds with the current title's logo
     And the stills stay still when the visitor asks for reduced motion
 
+  @auth/sign-in-language @web
+  Scenario: The signed-out pages can switch language
+    Given a signed-out visitor on the sign-in, first-run or forgotten-password page
+    When they switch between English and 中文
+    Then the page changes language at once and this browser remembers it
+    And once they sign in, their account's choice comes first, and an account with none keeps the one they picked
+
   @auth/password-reset-mail @api
   Scenario: A forgotten password is reset through a mailed link that lasts 30 minutes
     Given an instance with a mail sender and an account

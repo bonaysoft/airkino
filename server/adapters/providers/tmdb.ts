@@ -464,7 +464,14 @@ export async function getMediaDetails(
   url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
 
   const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
-  const payload = (await response.json()) as TmdbDetailsResponse
+  const payload = await withOriginalLanguageLogos(
+    target,
+    endpoint,
+    id,
+    (await response.json()) as TmdbDetailsResponse,
+    language,
+    source.localizedArtwork,
+  )
   const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language, source.localizedArtwork)
   if (kind !== 'movie') return details
 
@@ -999,8 +1006,8 @@ function toMediaDetails(
     watch: toWatchInfo(item['watch/providers'], watchRegion, watchClickouts),
     videos: toMediaVideos(item.videos?.results ?? []),
     images: toMediaImages(item.images),
-    // Without localized art, the original-language or English art is preferred.
-    logoUrl: pickLogo(item.images?.logos ?? [], localizedArtwork ? language : 'en'),
+    // The display language's logo, else the original language's, else English.
+    logoUrl: pickLogo(item.images?.logos ?? [], logoLanguages(language, item.original_language, localizedArtwork)),
     collection: null,
     directorFilms: [],
     recommendations: toMediaResults(kind, item.recommendations?.results ?? [], genreMap),
@@ -1263,13 +1270,56 @@ function pickUnlocalizedPoster(item: TmdbDetailsResponse): string | null {
 }
 
 /** The title's logo art, in the reader's language when TMDB has it, else English, else any. */
-function pickLogo(logos: TmdbImage[], language: string): string | null {
-  const wanted = language.slice(0, 2)
-  const rank = (logo: TmdbImage) => (logo.iso_639_1 === wanted ? 0 : logo.iso_639_1 === 'en' ? 1 : 2)
-  const best = logos
+/**
+ * The languages a title logo is chosen in, best first: the display language (when localized art
+ * is on), then the title's original language, then English.
+ */
+function logoLanguages(language: string, originalLanguage: string | undefined, localizedArtwork = true): string[] {
+  const wanted = [localizedArtwork ? language.slice(0, 2) : null, originalLanguage, 'en']
+  return [...new Set(wanted.filter((code): code is string => Boolean(code)))]
+}
+
+function bestLogo(logos: TmdbImage[], languages: string[]): (TmdbImage & { file_path: string }) | undefined {
+  const rank = (logo: TmdbImage) => {
+    const index = languages.indexOf(logo.iso_639_1 ?? '')
+    return index === -1 ? languages.length : index
+  }
+  return logos
     .filter((logo): logo is TmdbImage & { file_path: string } => Boolean(logo.file_path))
     .sort((a, b) => rank(a) - rank(b) || (b.vote_average ?? 0) - (a.vote_average ?? 0))[0]
+}
+
+function pickLogo(logos: TmdbImage[], languages: string[]): string | null {
+  const best = bestLogo(logos, languages)
   return best ? `${TMDB_IMAGE_BASE}/w500${best.file_path}` : null
+}
+
+/**
+ * The details request reads logos in the display language, English and none. When none of them is
+ * in the display language and the title was made in another language, its original-language logos
+ * are read too, so a Japanese film shown in Chinese falls back to its Japanese logo, not an English one.
+ */
+async function withOriginalLanguageLogos(
+  target: TmdbClientTarget,
+  endpoint: 'movie' | 'tv',
+  id: number,
+  payload: TmdbDetailsResponse,
+  language: string,
+  localizedArtwork = true,
+): Promise<TmdbDetailsResponse> {
+  const original = payload.original_language
+  const logos = payload.images?.logos ?? []
+  const languages = logoLanguages(language, original, localizedArtwork)
+  const fetched = new Set([language.slice(0, 2), 'en'])
+  if (!original || fetched.has(original)) return payload
+  if (bestLogo(logos, languages)?.iso_639_1 === languages[0]) return payload
+  const url = new URL(`${target.baseUrl}/${endpoint}/${id}/images`)
+  url.searchParams.set('include_image_language', original)
+  const extra = await fetchTmdb(target, url)
+    .then(async (response) => ((await response.json()) as { logos?: TmdbImage[] }).logos ?? [])
+    .catch(() => [] as TmdbImage[])
+  if (!extra.length) return payload
+  return { ...payload, images: { ...payload.images, logos: [...logos, ...extra] } }
 }
 
 function getCreatorNames(item: TmdbDetailsResponse): string[] {

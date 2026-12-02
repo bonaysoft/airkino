@@ -1010,6 +1010,15 @@ export type MetadataSample =
   | { ok: false; provider: MetadataSampleProvider; message: string; latencyMs: number }
 
 /** The language metadata is shown in: a TMDB language, or each title's original language. */
+/** The languages Airkino's interface is written in. */
+export const INTERFACE_LANGUAGES = ['zh-CN', 'en-US'] as const
+export type InterfaceLanguage = (typeof INTERFACE_LANGUAGES)[number]
+
+/** The interface language a member chose for their account; null follows the browser. */
+export interface InterfaceLanguagePreference {
+  language: InterfaceLanguage | null
+}
+
 export const METADATA_LANGUAGES = ['zh-CN', 'en-US', 'original'] as const
 export type MetadataLanguage = (typeof METADATA_LANGUAGES)[number]
 

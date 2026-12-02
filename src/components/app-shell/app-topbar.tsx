@@ -51,7 +51,7 @@ export function AppTopbar({ override }: { override: TopbarOverride | null }) {
                 variant="outline"
                 size="icon-lg"
                 className="shrink-0 rounded-full"
-                aria-label="Back"
+                aria-label={t('back')}
               >
                 <ArrowLeft />
               </Button>

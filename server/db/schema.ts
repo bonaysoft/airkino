@@ -49,6 +49,8 @@ export const user = sqliteTable(
     banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
     /** Set when an administrator chose the password; cleared when the member picks their own. */
     mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
+    /** The interface language the user chose (Settings › Account); null follows the browser. */
+    interfaceLanguage: text('interface_language', { enum: ['zh-CN', 'en-US'] }),
     /** Set when an administrator removed the member: they cannot sign in, and their data is deleted 30 days later. */
     removedAt: integer('removed_at', { mode: 'timestamp_ms' }),
     /** The external identity whose DPoP Agent tokens act for this user (ADR 0001 era accounts). */

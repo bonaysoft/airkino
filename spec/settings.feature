@@ -27,6 +27,34 @@ Feature: Settings
     When the user opens the sign-in page or a title page
     Then the sign-in page and the title's backdrop stage keep their dark scrim and light text, while the rest of the page is light
 
+  @settings/interface-language-browser @web
+  Scenario: Without a choice, the interface follows the browser's language
+    Given a person who never chose an interface language
+    When they open Airkino in a Chinese browser
+    Then the interface is in Chinese
+    And in a browser of any other language it is in English
+
+  @settings/interface-language @web
+  Scenario: The interface language is chosen in Settings › Account
+    Given a signed-in member on Settings › Account
+    When they look at Interface language
+    Then Browser, English and 中文 are offered and Browser is selected
+    And picking English or 中文 switches the interface at once and is saved on their account
+    And picking Browser again follows the browser's language
+
+  @settings/interface-language-account @api
+  Scenario: The chosen interface language follows the member to another device
+    Given a member who chose 中文 on their laptop
+    When they sign in on their phone, whose browser is in English
+    Then Airkino opens in Chinese there too
+
+  @settings/display-language @web
+  Scenario: The display language of titles is set apart from the interface language
+    Given a signed-in member on Settings › Account
+    When they pick a display language: Default, English, 中文 or Original
+    Then titles, overviews and posters use it, while menus and buttons keep the interface language
+    And Default takes the administrator's language, or the interface language when there is none
+
   @settings/players @web
   Scenario: Players are set up from Settings
     Given a signed-in user on Settings › Players

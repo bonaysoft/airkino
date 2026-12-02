@@ -344,6 +344,58 @@ describe('TMDB request boundaries', () => {
     })
   })
 
+  it('falls back to the original-language logo when none is in the display language [spec: home/hero-logo-language]', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
+      if (url.pathname.endsWith('/tv/209867/images')) {
+        expect(url.searchParams.get('include_image_language')).toBe('ja')
+        return Response.json({ logos: [{ file_path: '/ja.png', iso_639_1: 'ja', vote_average: 1 }] })
+      }
+      return Response.json({
+        id: 209867,
+        name: '葬送的芙莉莲',
+        first_air_date: '2023-09-29',
+        original_language: 'ja',
+        images: { logos: [{ file_path: '/en.png', iso_639_1: 'en', vote_average: 9 }] },
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
+
+    const details = await tmdbMediaProvider.details(source, 'tv', 209867, 'US')
+    expect(details.logoUrl).toMatch(/\/w500\/ja\.png$/)
+
+    // A logo in the display language needs no second request.
+    fetch.mockClear()
+    fetch.mockImplementation(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
+      return Response.json({
+        id: 209867,
+        name: '葬送的芙莉莲',
+        original_language: 'ja',
+        images: { logos: [{ file_path: '/zh.png', iso_639_1: 'zh', vote_average: 1 }] },
+      })
+    })
+    expect((await tmdbMediaProvider.details(source, 'tv', 209867, 'US')).logoUrl).toMatch(/\/w500\/zh\.png$/)
+    expect(fetch.mock.calls.some(([input]) => input.toString().includes('/images'))).toBe(false)
+
+    // When the extra request fails, the English logo stays.
+    fetch.mockImplementation(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
+      if (url.pathname.endsWith('/images')) return new Response(null, { status: 500 })
+      return Response.json({
+        id: 209867,
+        name: '葬送的芙莉莲',
+        original_language: 'ja',
+        images: { logos: [{ file_path: '/en.png', iso_639_1: 'en', vote_average: 9 }] },
+      })
+    })
+    expect((await tmdbMediaProvider.details(source, 'tv', 209867, 'US')).logoUrl).toMatch(/\/w500\/en\.png$/)
+  })
+
   it('supports managed baseUrl across catalog, chart, discovery, summary, season, and person endpoints', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()

@@ -1,6 +1,7 @@
+import type { MetadataLanguage } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { KeyRound, LogOut, MonitorSmartphone, Plus, SunMoon, Trash2, UserRound } from 'lucide-react'
+import { Captions, Globe, KeyRound, LogOut, MonitorSmartphone, Plus, SunMoon, Trash2, UserRound } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -17,6 +18,8 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { isAdminUser, useAuth } from '@/contexts/auth'
+import { useInterfaceLanguageChoice } from '@/hooks/use-interface-language'
+import { getMemberMetadataPreferences, setMemberMetadataPreferences } from '@/lib/api/account'
 import { authClient } from '@/lib/auth-client'
 import { sessionQueryKey, signOut } from '@/lib/identity'
 import { type ThemePreference, useThemePreference } from '@/lib/theme'
@@ -24,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 const passkeysQueryKey = ['account', 'passkeys'] as const
 const sessionsQueryKey = ['account', 'sessions'] as const
+const displayLanguageQueryKey = ['account', 'display-language'] as const
 
 /** Settings › Account: the user's own sign-in (docs/redesign/prototypes/settings.html#me). */
 export function AccountSettings() {
@@ -35,6 +39,8 @@ export function AccountSettings() {
         {user.email} · {isAdminUser(user) ? t('administrator') : t('standardUser')}
       </Row>
       <AppearanceRow />
+      <InterfaceLanguageRow />
+      <DisplayLanguageRow />
       <PasswordRow />
       <PasskeysRow />
       <DevicesRow />
@@ -66,32 +72,133 @@ function AppearanceRow() {
       icon={<SunMoon />}
       title={t('appearanceTitle')}
       actions={
-        <fieldset className="inline-flex rounded-[10px] bg-glass p-[3px]">
-          <legend className="sr-only">{t('appearanceTitle')}</legend>
-          {THEME_CHOICES.map((choice) => (
-            <label
-              key={choice.value}
-              className={cn(
-                'grid h-8 cursor-pointer place-items-center rounded-lg px-3.5 font-semibold text-[13px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
-                preference === choice.value && 'bg-glass-hover text-ink',
-              )}
-            >
-              <input
-                type="radio"
-                name="appearance"
-                value={choice.value}
-                checked={preference === choice.value}
-                onChange={() => setPreference(choice.value)}
-                className="sr-only"
-              />
-              {t(choice.label)}
-            </label>
-          ))}
-        </fieldset>
+        <Segmented
+          name="appearance"
+          legend={t('appearanceTitle')}
+          value={preference}
+          choices={THEME_CHOICES.map((choice) => ({ value: choice.value, label: t(choice.label) }))}
+          onChange={setPreference}
+        />
       }
     >
       {t('appearanceDescription')}
     </Row>
+  )
+}
+
+/** The language of the interface itself, kept on the account so every device opens in it. */
+function InterfaceLanguageRow() {
+  const { t } = useTranslation()
+  const [value, setValue] = useInterfaceLanguageChoice()
+  return (
+    <Row
+      icon={<Globe />}
+      title={t('interfaceLanguageTitle')}
+      actions={
+        <Segmented
+          name="interface-language"
+          legend={t('interfaceLanguageTitle')}
+          value={value}
+          choices={[
+            { value: 'browser', label: t('interfaceLanguageBrowser') },
+            { value: 'en-US', label: 'English', lang: 'en-US' },
+            { value: 'zh-CN', label: '中文', lang: 'zh-CN' },
+          ]}
+          onChange={setValue}
+        />
+      }
+    >
+      {t('interfaceLanguageDescription')}
+    </Row>
+  )
+}
+
+type DisplayLanguageChoice = MetadataLanguage | 'default'
+
+/** The language of titles, overviews and posters (R11): the member's own, over the instance's default. */
+function DisplayLanguageRow() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const preferences = useQuery({ queryKey: displayLanguageQueryKey, queryFn: getMemberMetadataPreferences })
+  const save = useMutation({
+    mutationFn: (choice: DisplayLanguageChoice) =>
+      setMemberMetadataPreferences({ language: choice === 'default' ? null : choice }),
+    onSuccess: async (next) => {
+      queryClient.setQueryData(displayLanguageQueryKey, next)
+      // Every title already read is in the old language; read them again.
+      await queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey[0] !== sessionQueryKey[0] && query.queryKey[0] !== 'account',
+      })
+    },
+    onError: () => toast.error(t('displayLanguageSaveFailed')),
+  })
+  const saved: DisplayLanguageChoice = preferences.data?.language ?? 'default'
+  const value = (save.isPending && save.variables) || saved
+  return (
+    <Row
+      icon={<Captions />}
+      title={t('displayLanguageTitle')}
+      actions={
+        <Segmented
+          name="display-language"
+          legend={t('displayLanguageTitle')}
+          value={value}
+          disabled={!preferences.isSuccess}
+          choices={[
+            { value: 'default', label: t('displayLanguageDefault') },
+            { value: 'en-US', label: 'English', lang: 'en-US' },
+            { value: 'zh-CN', label: '中文', lang: 'zh-CN' },
+            { value: 'original', label: t('metadataLanguageOriginal') },
+          ]}
+          onChange={(choice) => save.mutate(choice)}
+        />
+      }
+    >
+      {t('displayLanguageDescription')}
+    </Row>
+  )
+}
+
+/** A row of mutually exclusive choices (settings.html `.seg`). */
+function Segmented<T extends string>({
+  name,
+  legend,
+  value,
+  choices,
+  disabled,
+  onChange,
+}: {
+  name: string
+  legend: string
+  value: T
+  choices: { value: T; label: string; lang?: string }[]
+  disabled?: boolean
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset disabled={disabled} className="inline-flex flex-wrap rounded-[10px] bg-glass p-[3px] disabled:opacity-60">
+      <legend className="sr-only">{legend}</legend>
+      {choices.map((choice) => (
+        <label
+          key={choice.value}
+          lang={choice.lang}
+          className={cn(
+            'grid h-8 cursor-pointer place-items-center rounded-lg px-3.5 font-semibold text-[13px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
+            value === choice.value && 'bg-glass-hover text-ink',
+          )}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={choice.value}
+            checked={value === choice.value}
+            onChange={() => onChange(choice.value)}
+            className="sr-only"
+          />
+          {choice.label}
+        </label>
+      ))}
+    </fieldset>
   )
 }
 
@@ -119,7 +226,8 @@ export function Row({
           {icon}
         </span>
       ) : null}
-      <div className="min-w-0 flex-1">
+      {/* On a phone the text keeps a readable width and the controls wrap below it. */}
+      <div className="min-w-[min(12rem,100%)] flex-1">
         <b className="block font-semibold text-[15px]">{title}</b>
         {children ? <small className="mt-0.5 block text-[13px] text-ink-3">{children}</small> : null}
       </div>

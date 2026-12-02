@@ -1,8 +1,9 @@
 import { CircleAlert, CircleCheck, Eye, EyeOff } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getTmdbLanguage } from '@/i18n'
+import { getTmdbLanguage, supportedLanguages } from '@/i18n'
 import { useSignInBackdrops } from '@/lib/identity'
+import { chooseSignedOutLanguage } from '@/lib/interface-language'
 import { cn } from '@/lib/utils'
 
 const SLIDE_MS = 8000
@@ -17,6 +18,7 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
         <BrandMark className="size-[34px]" />
         Airkino
       </div>
+      <LanguageSwitch />
       <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">
         <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-ink/16 bg-ground/38 px-6 pt-9 pb-8 shadow-[0_40px_100px_color-mix(in_srgb,var(--shade)_55%,transparent)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
           <h1 className="font-bold text-[26px] tracking-[-0.01em]">{title}</h1>
@@ -25,6 +27,37 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
         </div>
       </main>
     </div>
+  )
+}
+
+/** Signed-out visitors pick the language here; it is kept in this browser until they sign in. */
+function LanguageSwitch() {
+  const { t, i18n } = useTranslation()
+  const current = getTmdbLanguage(i18n.language)
+  return (
+    <fieldset className="absolute top-6 right-4 z-10 inline-flex rounded-[10px] border border-ink/16 bg-ground/38 p-[3px] backdrop-blur-[12px] sm:top-10 sm:right-12">
+      <legend className="sr-only">{t('language')}</legend>
+      {supportedLanguages.map((language) => (
+        <label
+          key={language.value}
+          lang={language.value}
+          className={cn(
+            'grid h-7 cursor-pointer place-items-center rounded-[7px] px-2.5 font-semibold text-[12px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
+            current === language.value && 'bg-glass-hover text-ink',
+          )}
+        >
+          <input
+            type="radio"
+            name="sign-in-language"
+            value={language.value}
+            checked={current === language.value}
+            onChange={() => void chooseSignedOutLanguage(language.value)}
+            className="sr-only"
+          />
+          {language.label}
+        </label>
+      ))}
+    </fieldset>
   )
 }
 

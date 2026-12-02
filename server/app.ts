@@ -2,6 +2,7 @@ import { readConfig } from '@server/config'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
+import { registerAccountRoutes } from './http/account'
 import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
 import { registerBookRoutes } from './http/books'
@@ -124,6 +125,7 @@ registerMemberRoutes(routes)
 registerMediaFileRoutes(routes)
 registerAvailabilityRoutes(routes)
 registerPlaybackRoutes(routes)
+registerAccountRoutes(routes)
 registerAppPasswordRoutes(routes)
 registerStorageScanRoutes(routes)
 registerStorageScanFileRoutes(routes)
