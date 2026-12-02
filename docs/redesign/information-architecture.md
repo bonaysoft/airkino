@@ -99,7 +99,8 @@ The primary action follows the title's state:
 | G5 | Cancelling a running download has no UI. | `PUT /api/downloads/:id/cancellation` exists | S | Include with Activity. |
 | G6 | Suspend and resume always answer 409. | usecases/downloads.ts:338-348 | — | Dropped. |
 | G7 | Music download is disabled, and its i18n key is missing. | resource-pages.tsx:652-661, 704 | M–L | Built through requests (D5). |
-| G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | Include. |
+| G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | Include, on Better Auth (D11): its admin plugin provides user creation, roles and bans. |
+| G24 | **Identity moves from external OIDC to Better Auth** (D11): email and password, passkeys, sessions on D1; admin-created members; email invitations (Pro) need an email sender. The resource API's DPoP Agent tokens and the Jellyfin and Stremio credentials must keep working on the new identity. | ADR 0001; `server/http/identity.ts` | L | Include. Needs a new ADR superseding 0001, and a migration for existing instances. |
 | G10 | Hosted download exists but is not live (`CHARTER_URL` unset). | wrangler.toml:11 | — | Rendered only when the license says it is available. |
 | G12 | Approved requests are fulfilled by hand. | `usecases/requests.ts` | M | Include. Reuse the Stremio addon's release selection rules. |
 | G13 | No approval policy. | pending → approved/rejected only | S–M | Include, with G8. |
@@ -123,6 +124,7 @@ The primary action follows the title's state:
 - **D6. Organized by media kind.** Films & Series, Music and Books each have Library · Discover · Saved.
 - **D7. No organizing UI.** The library only ever contains organized media. Unidentifiable imports are skipped and counted.
 - **D8. Airkino is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
+- **D11. Identity is Airkino's own, on Better Auth**, replacing the external OIDC provider (ADR 0001): email and password plus passkeys, no self-registration, members added by the admin (Pro: email invitations).
 - **D10. Subtitles are fetched automatically**, Chinese first, configured under Metadata → Subtitles.
 - **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
@@ -150,7 +152,7 @@ HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has abou
 | Metadata | Optional OMDb (IMDb, Rotten Tomatoes, Metacritic scores), fanart.tv (logos, art), Bangumi (anime; not in HolyArrs, added for Chinese users) | Metadata → Sources |
 | Requests | Per-kind weekly quotas, auto-approve per member (already planned, G13) | Users |
 
-Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), password, 2FA and local-network sign-in (identity is OIDC), VPN, plugins and remote access.
+Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), 2FA and local-network sign-in, VPN, plugins and remote access.
 
 Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).
 

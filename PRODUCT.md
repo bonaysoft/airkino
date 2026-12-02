@@ -11,9 +11,9 @@ web
 A self-hoster runs their own Airkino instance and shares it with a small circle of family and friends.
 
 - **Members** discover films, series, anime, music and books, ask for what they want, and watch or listen to it, on the web or in any player that speaks the Jellyfin protocol.
-- **The administrator** (the self-hoster, granted by `OIDC_ADMIN_SUBJECTS`) also connects storages, download nodes, indexers and metadata sources, and approves requests.
+- **The administrator** (the self-hoster, the first account created on the instance) also connects storages, download nodes, indexers and metadata sources, and approves requests.
 
-Everyone signs in through the instance's external OIDC provider. There are no local passwords and no self-registration.
+Accounts are Airkino's own (Better Auth): email and password, with passkeys. There is no self-registration: the administrator adds each member, and Pro can also send an invitation by email.
 
 ## Product Purpose
 
@@ -71,7 +71,7 @@ Success means a member goes from "I want this" to playing it, in the browser or 
 2. **The system organizes; the user never does.** Anything that would need tidying is the system's job at ingest time. No screen exists to fix the library by hand.
 3. **Serve every player, be none of them.** The Jellyfin protocol and the Stremio addon are first-class outputs. The web plays what a browser can, completely, and hands everything else to a real player.
 4. **A cloud drive is the library, not a NAS.** Never assume local disks or home hardware.
-5. **Private by default.** Identity comes from the user's own OIDC provider. Secrets stay on the control plane. Indexers are off until an admin opts in.
+5. **Private by default.** Accounts live on the user's own instance; nobody joins without the administrator. Secrets stay on the control plane. Indexers are off until an admin opts in.
 6. **Members first, admin second.** Discovering, requesting and playing are the everyday surfaces. Configuration is for one person, used rarely, and stays out of members' way.
 
 ## Accessibility & Inclusion
