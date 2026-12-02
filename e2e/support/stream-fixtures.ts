@@ -53,13 +53,16 @@ export interface Video {
 /** A VP8 WebM test card at a near-constant bitrate, with its seek index up front. */
 export function makeVideo(workDir: string, name: string, seconds: number): Video {
   const path = join(workDir, name)
+  // A small, low-frame-rate picture keeps encoding to a few seconds; heavy
+  // noise still fills the constant 1000 kb/s, so the file is as large as a
+  // real stream of that length and a seek lands on bytes not downloaded yet.
   // biome-ignore format: one ffmpeg option per line
   const ffmpeg = spawnSync('ffmpeg', [
     '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc2=size=426x240:rate=24,noise=alls=30:allf=t',
+    '-f', 'lavfi', '-i', 'testsrc2=size=192x108:rate=6,noise=alls=60:allf=t',
     '-t', String(seconds),
     '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8',
-    '-b:v', '1000k', '-minrate', '1000k', '-maxrate', '1000k', '-g', '48',
+    '-b:v', '1000k', '-minrate', '1000k', '-maxrate', '1000k', '-g', '12',
     '-an', '-cues_to_front', '1', '-reserve_index_space', '131072',
     path,
   ], { encoding: 'utf8' })
@@ -73,6 +76,8 @@ export interface Seeder {
   peer: string
   /** The pieces a peer has asked for. */
   requested: Set<number>
+  /** Lifts the rate limit once a test has proved what it needed it for. */
+  unthrottle: () => void
 }
 
 /** Seeds the video from loopback, the torrent's only peer. */
@@ -86,7 +91,7 @@ export async function startSeeder(
   const child = spawn(
     binary,
     ['-file', video.path, '-piece-length', String(pieceLength), '-rate', String(bytesPerSecond)],
-    { stdio: ['ignore', 'pipe', 'inherit'] },
+    { stdio: ['pipe', 'pipe', 'inherit'] },
   )
   const requested = new Set<number>()
   const lines = createInterface({ input: child.stdout as NonNullable<typeof child.stdout> })
@@ -98,5 +103,6 @@ export async function startSeeder(
       else if (event.infoHash && event.peer) done({ infoHash: event.infoHash, peer: event.peer })
     })
   })
-  return { process: child, requested, ...(await ready) }
+  const unthrottle = () => void child.stdin?.write('unthrottle\n')
+  return { process: child, requested, unthrottle, ...(await ready) }
 }
