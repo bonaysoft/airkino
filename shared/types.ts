@@ -1125,8 +1125,22 @@ export interface DownloaderSummary extends DownloaderChoice {
   usesLegacyToken: boolean
   /** For the hosted downloader: the attachment Charter's hosted-download service holds for it. */
   attachment?: HostedAttachment
+  /** What the downloader is doing and has done lately; listed for administrators. */
+  activity?: DownloaderActivity
   createdAt: string
   updatedAt: string
+}
+
+/** A downloader's work: what runs on it now and what it downloaded in the last 7 days. */
+export interface DownloaderActivity {
+  /** Downloads on it that started and have not finished. */
+  activeCount: number
+  /** Downloads waiting for it, or for any node, to start them. */
+  unfinishedCount: number
+  /** The combined download speed of its running downloads. */
+  downloadBps: number
+  /** Bytes its downloads fetched that were active in the last 7 days. */
+  weekBytes: number
 }
 
 export const HOSTED_ATTACHMENT_STATUSES = ['pending', 'joined', 'failed'] as const
@@ -2023,3 +2037,73 @@ export interface OwnWeeklyQuota {
   /** When the next request frees up while none remain; null otherwise or for a quota of 0. */
   retryAt: string | null
 }
+
+/** A download as Admin › Downloads › Tasks lists it: any user's, with who asked for it. */
+export interface AdminDownloadTask {
+  id: string
+  status: DownloadTaskStatus
+  stage: 'downloading' | 'uploading' | null
+  /** The release name. */
+  name: string
+  resourceKind: 'release' | 'music_track'
+  resourceKey: string
+  downloaderId: string
+  downloaderName: string
+  /** Who asked for it: the request's requester, or else the user who started it. */
+  requester: { id: string; name: string }
+  /** The request it fulfils, with what was requested and where its release came from. */
+  request: {
+    id: string
+    title: string
+    year: string | null
+    imageUrl: string | null
+    seasonNumber: number | null
+    /** The indexer the release was found on, by name. */
+    indexer: string | null
+    /** The release's grade, such as `1080p WEB-DL`. */
+    grade: string | null
+  } | null
+  infoHash: string | null
+  totalBytes: number | null
+  downloadedBytes: number
+  storageUploadedBytes: number
+  downloadBps: number
+  storageUploadBps: number
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+}
+
+/**
+ * How Admin › Downloads › Tasks groups a download's status: running on a node, waiting to
+ * start, done, or stopped without finishing (download-task-groups.ts).
+ */
+export type DownloadTaskGroup = 'active' | 'queued' | 'completed' | 'failed'
+
+export interface AdminDownloadTaskPage {
+  items: AdminDownloadTask[]
+  total: number
+  page: number
+  pageSize: number
+  /** How many downloads each group holds under the same node and requester filters. */
+  counts: Record<'all' | DownloadTaskGroup, number>
+}
+
+/** One task with what its node reported of the torrent and where it is stored. */
+export interface AdminDownloadTaskDetails extends AdminDownloadTask {
+  storage: { id: string; name: string } | null
+  /** The folder on the storage it is written to, once Airkino chose it. */
+  destination: string | null
+  /** The torrent's pieces, while its node reports them. */
+  pieces: { count: number; length: number } | null
+  /** Its files: the torrent's while it runs, the stored ones once archived. */
+  files: Array<{ path: string; sizeBytes: number }>
+  /** The title the web player streams while it downloads; null when it cannot stream or matches none. */
+  watch: AdminDownloadTaskWatch | null
+}
+
+/** A web player page: a film, or one episode of a series. */
+export type AdminDownloadTaskWatch =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
