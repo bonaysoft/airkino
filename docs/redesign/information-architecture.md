@@ -1,6 +1,6 @@
 # Redesign phase 0: information architecture
 
-Status: **confirmed** (decisions D1–D4 recorded below). One question remains open: [O1](#open-questions).
+Status: **confirmed** (decisions D1–D5 recorded below).
 
 This is the first step of the whole-site redesign. It fixes what the product is made of and how people move through it, before any visual work. The visual direction comes in phase 1, after this structure is confirmed. Product truth lives in [PRODUCT.md](../../PRODUCT.md).
 
@@ -73,7 +73,7 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 | G4 | No "continue watching" or progress in the web UI. | No progress store. Jellyfin progress may live in airfin-core (not checked). | L | **Include** (D3). Check airfin-core's Jellyfin progress first: one store shared with Jellyfin beats a second one. |
 | G5 | Cancelling a running download has no UI (the server supports it). | `PUT /api/downloads/:id/cancellation` | S | Include with Activity. |
 | G6 | Suspend and resume always answer 409 "unsupported". | usecases/downloads.ts:338-348 | — | Leave out of the design. |
-| G7 | Music download buttons are hard-disabled, and the `downloadComingSoon` i18n key is missing. | resource-pages.tsx:652-661, 704 | S to hide; M–L to build | Hide the disabled buttons now. Building album download is open question O1. |
+| G7 | Music download buttons are hard-disabled, and the `downloadComingSoon` i18n key is missing. | resource-pages.tsx:652-661, 704 | S to hide; M–L to build | **Include** (D5): album and track Get it through the same request mechanism. |
 | G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | **Include** (D3). Whether roles become editable in Airkino or stay with the OIDC provider is decided when the slice is shaped. |
 | G9 | The media index has a backend but no admin UI. | `GET /api/media-files` | S | Include in Storages. |
 | G10 | Hosted download exists but is not live (`CHARTER_URL` is unset in production). | wrangler.toml:11 | — | Design it in the Overview and Download nodes, rendered only when the license says it is available. |
@@ -86,12 +86,9 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 
 - **D1. Get it is a request, and requests fulfil themselves.** This follows the Overseerr/Jellyseerr + Radarr/Sonarr model collapsed into one product. A request is the single way to get a title that is not in the drive. Approval is a per-user policy (G13): an auto-approved member's request goes straight to automatic fulfilment (G12), which picks a release by quality preferences and downloads. A title with no acceptable release yet waits and is retried, and a requested series can follow new episodes (G14). Manual release search stays as the admin's override.
 - **D2. Music and Books are first-class**, at the same navigation level as films and series.
-- **D3. Every gap is in scope.** G1, G2, G3, G4, G5, G8, G9 and G12–G14 are built in this redesign. G7's disabled buttons are hidden, G6 is dropped, and G10 renders only when hosted download is available.
+- **D3. Every gap is in scope.** G1–G5, G7, G8, G9 and G12–G14 are built in this redesign. G6 is dropped, and G10 renders only when hosted download is available.
 - **D4. The Projection Room is an admin group in the same sidebar**, not a separate mode.
-
-## Open questions
-
-- **O1.** Music is first-class (D2), but album and track download is disabled today (G7). Is music download part of this redesign?
+- **D5. Music gets the same acquisition model** (the Lidarr pattern): Get it on an album or track creates a request, fulfilled automatically like a film. It is built after the screen slices and is not part of the pilot.
 
 ## Delivery plan once confirmed
 
@@ -103,4 +100,4 @@ Visual work and backend slices run as two tracks. Each backend slice is its own 
 | 2 | Phase 2 pilot: Title + Watch, and the Projection Room Overview. | Slice B: self-fulfilling requests (G12–G14). Slice C: watch progress (G4). |
 | 3 | Phase 3 batch 1: Home and Browse. | Slice D: users, roles and approval policy (G8, G13). |
 | 4 | Batch 2: My List (+ Upcoming) and Requests. Batch 3: Activity and Downloads (G5). | |
-| 5 | Batch 4: Projection Room pages (Storages + media index G9, Users G8). Batch 5: Music, Books and Settings. | |
+| 5 | Batch 4: Projection Room pages (Storages + media index G9, Users G8). Batch 5: Music, Books and Settings. | Slice E: music requests and automatic fulfilment (G7, D5). |
