@@ -66,12 +66,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { labelKey: 'navPlaylists', icon: ListMusic, to: '/library/music/playlists', matchPrefixes: ['/library/music'] },
       { labelKey: 'navCalendar', icon: CalendarDays, to: '/calendar' },
-      {
-        labelKey: 'navMyRequests',
-        icon: Clock3,
-        to: '/requests?scope=mine',
-        matchSearch: { key: 'scope', value: 'mine' },
-      },
+      { labelKey: 'navMyRequests', icon: Clock3, to: '/requests' },
     ],
   },
   {
@@ -80,13 +75,7 @@ export const navigationGroups: NavigationGroup[] = [
     adminOnly: true,
     items: [
       { labelKey: 'navAdminOverview', icon: Monitor, to: '/downloads' },
-      {
-        labelKey: 'navAdminRequests',
-        icon: Inbox,
-        to: '/requests',
-        matchSearch: { key: 'scope', value: null },
-        badge: 'pendingRequests',
-      },
+      { labelKey: 'navAdminRequests', icon: Inbox, to: '/admin/requests', badge: 'pendingRequests' },
       { labelKey: 'navAdminStorages', icon: Database, to: '/admin/storages' },
       { labelKey: 'navAdminDownloads', icon: Server, to: '/admin/downloaders' },
       { labelKey: 'navAdminIndexers', icon: Search, to: '/admin/indexers' },

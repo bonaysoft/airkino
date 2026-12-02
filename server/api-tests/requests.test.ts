@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { hashSecret } from '@server/usecases/identity'
+import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -24,11 +25,11 @@ type RequestBody = {
   download?: { id: string; status: string; downloadedBytes: number; totalBytes: number | null } | null
 }
 
-function api(path: string, session: Session, init: RequestInit = {}) {
+function api(path: string, session: Session, init: RequestInit = {}, runEnv: typeof testEnv = testEnv) {
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), runEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -243,7 +244,8 @@ describe('requests API', () => {
       body: JSON.stringify({}),
     })
     expect(again.status).toBe(409)
-    expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(409)
+    // Approved and still waiting for a release, it can be withdrawn.
+    expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(204)
   })
 
   it('a download started from an approved request completes it [spec: requests/fulfil]', async () => {
@@ -318,5 +320,73 @@ describe('requests API', () => {
     ).toMatchObject({ status: 'approved', download: null })
 
     expect((await startDownload('Fake.Series.1399.S01-S03.1080p', 'request-download-pack')).status).toBe(201)
+  })
+
+  it('approving a request asks automatic fulfilment to find its release [spec: requests/approval-fulfils]', async () => {
+    const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9010' })).json()) as RequestBody
+    const sent: unknown[] = []
+    const queueEnv = {
+      ...testEnv,
+      MEDIA_DOWNLOAD_DISPATCH: {
+        send: async (message: unknown) => {
+          sent.push(message)
+        },
+      },
+    } as unknown as typeof testEnv
+    const approved = await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' }, queueEnv)
+    expect(approved.status).toBe(200)
+    expect(sent).toEqual([expect.objectContaining({ type: 'request_fulfilment', requestId: asked.id })])
+
+    // The queue runs it: no indexer is enabled yet, so the request needs an administrator.
+    const ack = vi.fn()
+    await worker.queue(
+      { messages: [{ body: sent[0], ack, retry: vi.fn() }] } as unknown as MessageBatch<never>,
+      testEnv,
+    )
+    expect(ack).toHaveBeenCalled()
+    const seen = (await (await api(`/api/requests/${asked.id}`, alice)).json()) as RequestBody & {
+      stage: string
+      fulfilmentMessage: string | null
+    }
+    expect(seen).toMatchObject({ status: 'approved', stage: 'failed', fulfilmentMessage: 'no-indexer' })
+    const attention = (await (await api('/api/requests?group=attention', admin)).json()) as { items: RequestBody[] }
+    expect(attention.items.map((item) => item.id)).toEqual([asked.id])
+  })
+
+  it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick-api, requests/cancel]', async () => {
+    const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9011' })).json()) as RequestBody
+    await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
+    const { downloaderId } = await configureDownloads(admin)
+    const agent = await connectAgent(admin, downloaderId)
+    const pick = (session: Session) =>
+      api(`/api/requests/${asked.id}/fulfilment`, session, {
+        method: 'PUT',
+        body: JSON.stringify({ title: 'Film.9011.1080p.WEB-DL', magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}` }),
+      })
+    expect((await pick(alice)).status).toBe(403)
+    const assigned = nextWsMessage(agent)
+    const picked = await pick(admin)
+    expect(picked.status).toBe(200)
+    await assigned
+    const linked = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody & {
+      stage: string
+    }
+    expect(linked).toMatchObject({ stage: 'downloading', download: { status: 'submitted' } })
+    // The requester owns the download.
+    const downloadId = linked.download?.id as string
+    expect((await api(`/api/downloads/${downloadId}`, alice)).status).toBe(200)
+    // A second pick while it downloads is refused.
+    expect((await pick(admin)).status).toBe(409)
+
+    // Bob cannot cancel Alice's request; Alice can, which stops the download and withdraws it.
+    expect((await api(`/api/requests/${asked.id}/cancellation`, bob, { method: 'PUT' })).status).toBe(404)
+    const cancelled = await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })
+    expect(cancelled.status).toBe(204)
+    expect((await api(`/api/requests/${asked.id}`, alice)).status).toBe(404)
+    const download = (await (await api(`/api/downloads/${downloadId}`, alice)).json()) as { status: string }
+    expect(download.status).toBe('canceled')
+    // Nothing is downloading any more.
+    expect((await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })).status).toBe(404)
+    agent.close(1000, 'done')
   })
 })

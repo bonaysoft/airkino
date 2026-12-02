@@ -1,6 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
+import type { FulfilmentRules } from '@shared/fulfilment-rules'
 import type {
   BookDetails,
   BookDiscoveryInput,
@@ -24,6 +25,7 @@ import type {
   HostedAttachment,
   IndexerInput,
   IndexerKind,
+  IndexerMediaKind,
   IndexerSearchItem,
   LibraryFilterKind,
   LibraryFilterStatus,
@@ -59,6 +61,8 @@ import type {
   MusicSearchItem,
   NodePublicKey,
   RequestDownload,
+  RequestFulfilmentState,
+  RequestListGroup,
   RequestStatus,
   ResourcePage,
   StorageCredentialsInput,
@@ -167,7 +171,17 @@ export interface RequestRecord {
   downloadId: string | null
   /** The linked download's state, read with the request. */
   download: RequestDownload | null
+  /** Who owns the linked download: the requester, or the administrator who picked it. */
+  downloadOwnerId: string | null
   display: RequestDisplay
+  /** A followed season fetches newly aired episodes. */
+  follow: boolean
+  fulfilment: RequestFulfilmentState | null
+  fulfilmentMessage: string | null
+  lastSearchedAt: number | null
+  nextSearchAt: number | null
+  nextAirDate: string | null
+  release: { title: string; indexerId: string | null; grade: string | null } | null
   createdAt: number
   updatedAt: number
 }
@@ -179,6 +193,28 @@ export interface NewRequestRecord {
   seasonNumber: number | null
   display: RequestDisplay
   createdAt: number
+  /** `approved` when the requester's policy approves on their behalf. */
+  status?: 'pending' | 'approved'
+  follow?: boolean
+}
+
+export { REQUEST_LIST_GROUPS } from '@shared/types'
+export type { RequestListGroup }
+
+export interface RequestFulfilmentPatch {
+  fulfilment: RequestFulfilmentState | null
+  fulfilmentMessage: string | null
+  lastSearchedAt: number | null
+  nextSearchAt: number | null
+  nextAirDate?: string | null
+}
+
+export interface RequestReleasePatch {
+  title: string
+  indexerId: string | null
+  grade: string | null
+  /** When the request is searched next: a followed season keeps being searched. */
+  nextSearchAt: number | null
 }
 
 export interface RequestsRepo {
@@ -188,6 +224,7 @@ export interface RequestsRepo {
   list(input: {
     requestedByUserId?: string
     status?: RequestStatus
+    group?: RequestListGroup
     page: number
     pageSize: number
   }): Promise<{ items: RequestRecord[]; total: number }>
@@ -198,8 +235,18 @@ export interface RequestsRepo {
     patch: { status: RequestStatus; rejectionReason?: string | null },
     now: number,
   ): Promise<RequestRecord | null>
-  /** Links an approved request to the download that fulfils it. */
-  attachDownload(id: string, downloadId: string, now: number): Promise<boolean>
+  /**
+   * Links an approved (or, for a followed season or an upgrade, a completed) request to the
+   * download that fulfils it; the request is approved again until that download completes.
+   */
+  attachDownload(id: string, downloadId: string, now: number, release?: RequestReleasePatch): Promise<boolean>
+  /** Records the outcome of an automatic search. */
+  setFulfilment(id: string, patch: RequestFulfilmentPatch, now: number): Promise<void>
+  setFollow(id: string, follow: boolean, now: number): Promise<RequestRecord | null>
+  /** Live approved or completed requests whose next search is due, oldest first. */
+  listDue(now: number, limit: number): Promise<RequestRecord[]>
+  /** Requests fulfilled since `since`, counted by the indexer their release came from. */
+  countFulfilledByIndexerSince(since: number): Promise<Record<string, number>>
   /** Completes the approved request fulfilled by this download, if any. */
   completeForDownload(downloadId: string, now: number): Promise<void>
   /** Moves the approved request fulfilled by one download to the download that retries it. */
@@ -208,8 +255,32 @@ export interface RequestsRepo {
   listForRequester(requestedByUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
   /** Live requests the given downloads fulfil. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
-  /** Withdraws the requester's own pending request. */
-  withdraw(id: string, requestedByUserId: string, now: number): Promise<boolean>
+  /** Withdraws the requester's own request while it is in one of `statuses`. */
+  withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
+}
+
+export interface FulfilmentRulesRepo {
+  get(): Promise<FulfilmentRules | null>
+  put(rules: FulfilmentRules, now: number): Promise<void>
+}
+
+export interface NeverGetEntry {
+  mediaKey: string
+  title: string
+  note: string | null
+  createdAt: number
+}
+
+export interface NeverGetRepo {
+  list(): Promise<NeverGetEntry[]>
+  has(mediaKey: string): Promise<boolean>
+  put(entry: NeverGetEntry): Promise<NeverGetEntry>
+  delete(mediaKey: string): Promise<boolean>
+}
+
+export interface RequestPoliciesRepo {
+  autoApproves(userId: string): Promise<boolean>
+  set(userId: string, autoApprove: boolean, now: number): Promise<void>
 }
 
 export interface DownloadsRepo {
@@ -516,8 +587,27 @@ export interface IndexerRecord {
   healthStatus: ConnectorHealthStatus
   healthMessage: string | null
   healthCheckedAt: string | null
+  priority: number
+  mediaKinds: IndexerMediaKind[]
   createdAt: string
   updatedAt: string
+}
+
+export interface IndexerCheckInput {
+  indexerId: string
+  kind: 'probe' | 'search'
+  checkedAt: number
+  ok: boolean
+  latencyMs: number
+  resultCount?: number | null
+  message?: string | null
+}
+
+export interface IndexerChecksRepo {
+  add(input: IndexerCheckInput): Promise<void>
+  /** Checks of every indexer since `since`, oldest first. */
+  listSince(since: number): Promise<Array<Required<IndexerCheckInput>>>
+  deleteBefore(before: number): Promise<void>
 }
 
 export interface IndexersRepo {

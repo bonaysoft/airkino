@@ -31,16 +31,16 @@ describe('app navigation', () => {
       view.unmount()
     }
 
-    // One path, two items: an administrator's own requests and the approvals queue.
-    const { router } = renderApp('/requests?scope=mine', { role: 'admin' })
+    // An administrator's own requests and the approvals queue are two pages.
+    const { router } = renderApp('/requests', { role: 'admin' })
     const menu = await screen.findByRole('list', { name: 'Main navigation' })
     await waitFor(() => expect(activeItems(menu)).toEqual(['My requests']))
     fireEvent.click(within(menu).getByRole('link', { name: /^Request approvals/ }))
-    await waitFor(() => expect(router.state.location.search).toBe(''))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/requests'))
     expect(activeItems(menu)).toEqual(['Request approvals'])
   })
 
-  it('shows the activity pill only while a download runs, and it opens the downloads [spec: navigation/activity]', async () => {
+  it('shows the activity pill only while a download runs, and it opens the downloads in the activity panel [spec: navigation/activity]', async () => {
     let running = 0
     server.use(
       http.get('/api/downloads', () =>
@@ -52,15 +52,17 @@ describe('app navigation', () => {
     )
     const first = renderApp('/library/books', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: 'Library' })
-    expect(screen.queryByRole('link', { name: /^Activity/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull()
     first.unmount()
 
     running = 2
-    const { router } = renderApp('/library/books', { role: 'user' })
-    const pill = await screen.findByRole('link', { name: 'Activity: 2 downloading' })
+    renderApp('/library/books', { role: 'user' })
+    const pill = await screen.findByRole('button', { name: 'Activity: 2 downloading' })
     expect(pill).toHaveTextContent('2 downloading')
     fireEvent.click(pill)
-    await waitFor(() => expect(router.state.location.pathname).toBe('/downloads'))
+    // The pill opens the activity panel, which lists the downloads and links to My requests.
+    const panel = await screen.findByRole('region', { name: 'Activity' })
+    expect(within(panel).getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/requests')
   })
 
   it('switches library collections from the header and keeps one highlighted rail entry [spec: navigation/library-tabs]', async () => {

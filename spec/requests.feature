@@ -27,3 +27,76 @@ Feature: Requests
     Given an approved request
     When an administrator starts a download from that request and the download completes
     Then the request becomes completed
+
+  @requests/auto-fulfil @usecase
+  Scenario: An auto-approved request starts downloading the release the rules choose
+    Given a member whose requests are approved automatically, and indexers that find releases for a film
+    When the member requests the film
+    Then the request is approved without an administrator
+    And the download of the release the fulfilment rules choose starts for the member, with nobody stepping in
+
+  @requests/approval-fulfils @api
+  Scenario: Approving a request hands it to automatic fulfilment
+    Given a pending request from a member
+    When an administrator approves it
+    Then automatic fulfilment is asked to find its release
+
+  @requests/wait-and-retry @usecase
+  Scenario: A request with no acceptable release waits and is searched again
+    Given an approved request for which no release passes the rules
+    When it is searched
+    Then it waits for a release and is searched again after the rules' interval
+    And once a release passes the rules at a later search, its download starts
+
+  @requests/manual-pick @web
+  Scenario: An administrator picks a release for a request automatic fulfilment could not satisfy
+    Given an approved request that is waiting for a release
+    When an administrator opens Request approvals, Could not fetch, and searches by hand
+    Then the releases are listed with the ones the rules accept marked
+    And choosing one starts its download for the request
+
+  @requests/manual-pick-api @api
+  Scenario: A picked release starts the request's download
+    Given an approved request without a download
+    When an administrator fulfils it with a release they picked
+    Then the request is linked to a new download of that release, which the requester owns
+
+  @requests/my-requests @web
+  Scenario: My requests groups requests by where they stand
+    Given a member with requests on the way, recently added, followed and not approved
+    When they open My requests in the poster view and the list view
+    Then each tab lists its requests with one status line
+    And a downloading request shows its progress, Play now and Cancel
+    And a request waiting for a release says so
+
+  @requests/cancel @api
+  Scenario: Cancelling a downloading request stops its download and withdraws it
+    Given a request whose download is running
+    When the requester cancels it
+    Then the download is cancelled and the request is withdrawn
+
+  @requests/activity @web
+  Scenario: The activity panel shows what is in flight and links to My requests
+    Given a member with a request downloading and one waiting for a release
+    When they open the activity indicator in the top bar
+    Then the panel lists the download with its progress, Play now and Cancel, and the waiting request with Retry now
+    And it links to My requests
+
+  @requests/follow @usecase
+  Scenario: A followed season fetches episodes as they air
+    Given a followed season with aired episodes that are not in the library
+    When it is searched
+    Then a download starts for each missing aired episode the rules accept
+    And the next air date is kept for My requests
+
+  @requests/upgrade @usecase
+  Scenario: A title in the library is upgraded up to the rules' ceiling
+    Given upgrades are on, and a completed request fulfilled below the ceiling
+    When a release of a higher tier, not above the ceiling, appears
+    Then its download starts for the request, and a title already at the ceiling is never searched again
+
+  @requests/never-get @usecase
+  Scenario: A title on the never-get list is not requested
+    Given a title the administrator never wants fetched
+    When a member requests it
+    Then the request is refused

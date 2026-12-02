@@ -4,10 +4,11 @@ import {
   createIndexer,
   deleteIndexer,
   getIndexer,
+  listIndexerActivity,
   listIndexers,
   updateIndexer,
 } from '@server/usecases/indexers'
-import { INDEXER_KINDS } from '@shared/types'
+import { INDEXER_KINDS, INDEXER_MEDIA_KINDS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -21,6 +22,8 @@ const indexerSchema = z.object({
   credentials: z.record(z.string(), z.string()),
   options: z.record(z.string(), z.string()),
   enabled: z.boolean(),
+  priority: z.number().int().min(1).max(99).optional(),
+  mediaKinds: z.array(z.enum(INDEXER_MEDIA_KINDS)).min(1).optional(),
 })
 const indexerPatchSchema = indexerSchema
   .partial()
@@ -34,6 +37,12 @@ export function registerIndexerRoutes(routes: Hono<AppEnv>) {
   routes.get('/indexers', async (c) => {
     const items = await listIndexers(c.get('deps'))
     return c.json({ items })
+  })
+
+  // Health history and weekly stats of every indexer (Indexing → Indexers).
+  routes.get('/indexer-activity', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ items: await listIndexerActivity(c.get('deps'), Date.now()) })
   })
 
   routes.get('/indexers/:id', zValidator('param', idParamsSchema), async (c) => {

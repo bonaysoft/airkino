@@ -11,6 +11,7 @@ import { registerDownloadStreamRoutes, registerStreamPieceRoutes } from './http/
 import { registerDownloadUploadRoutes } from './http/download-uploads'
 import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from './http/downloaders'
 import { registerDownloadRoutes } from './http/downloads'
+import { registerFulfilmentRoutes } from './http/fulfilment-rules'
 import { registerIdentityRoutes } from './http/identity'
 import { registerIndexerRoutes } from './http/indexers'
 import { registerLibraryRoutes } from './http/library'
@@ -66,6 +67,12 @@ registerPublicPlayRoutes(routes)
 routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
 routes.use('/indexers', requireAdminMiddleware)
+routes.use('/indexer-activity', requireAdminMiddleware)
+routes.use('/fulfilment-rules', requireAdminMiddleware)
+routes.use('/fulfilment-rules/*', requireAdminMiddleware)
+routes.use('/never-get', requireAdminMiddleware)
+routes.use('/never-get/*', requireAdminMiddleware)
+routes.use('/request-policies/*', requireAdminMiddleware)
 routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
 const catalog = new Hono<AppEnv>()
@@ -88,6 +95,7 @@ registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
 registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
+registerFulfilmentRoutes(routes)
 registerMediaFileRoutes(routes)
 registerAvailabilityRoutes(routes)
 registerAppPasswordRoutes(routes)

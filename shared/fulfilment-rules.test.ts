@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_FULFILMENT_RULES,
+  ebookFormat,
+  type FulfilmentRules,
+  isBrowserPlayable,
+  isUpgrade,
+  judgeRelease,
+  musicFormat,
+  pickRelease,
+  rankReleases,
+  releaseFacts,
+  releaseMagnet,
+  videoTier,
+  videoTierRank,
+} from './fulfilment-rules'
+import type { IndexerSearchItem } from './types'
+
+const GB = 1024 ** 3
+let next = 0
+
+function release(title: string, overrides: Partial<IndexerSearchItem> = {}): IndexerSearchItem {
+  next += 1
+  return {
+    id: `r${next}`,
+    downloadTarget: null,
+    title,
+    fileName: null,
+    indexer: 'Knaben',
+    size: 4 * GB,
+    seeders: 100,
+    leechers: 0,
+    files: 1,
+    protocol: 'torrent',
+    publishDate: null,
+    downloadUrl: null,
+    magnetUrl: null,
+    infoUrl: null,
+    infoHash: String(next).padStart(40, '0'),
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+    ...overrides,
+  }
+}
+
+function rules(video: Partial<FulfilmentRules['video']> = {}): FulfilmentRules {
+  return { ...DEFAULT_FULFILMENT_RULES, video: { ...DEFAULT_FULFILMENT_RULES.video, ...video } }
+}
+
+const film = { kind: 'movie' as const }
+
+describe('fulfilment rules [spec: indexing/rules-pick]', () => {
+  it('takes the first wanted tier that has an acceptable release', () => {
+    const uhd = release('Film.2023.2160p.WEB-DL.DV.HDR.H.265', { size: 7 * GB })
+    const hd = release('Film.2023.1080p.WEB-DL.H.264', { seeders: 900 })
+    expect(pickRelease(rules(), film, [hd, uhd])?.release).toBe(uhd)
+    expect(pickRelease(rules(), film, [hd, uhd])?.grade).toBe('2160p-hdr')
+    // An SDR 4K release is not "4K HDR"; with 4K HDR first and 1080p next, 1080p wins.
+    const sdr = release('Film.2023.2160p.WEB-DL.H.265', { size: 7 * GB })
+    expect(pickRelease(rules(), film, [sdr, hd])?.release).toBe(hd)
+    // Nothing of a wanted tier: no choice.
+    expect(pickRelease(rules({ tiers: ['2160p-hdr'] }), film, [hd])).toBeNull()
+  })
+
+  it('puts what a browser can play first within a tier, then Chinese subtitles, then seeders', () => {
+    const hevc = release('Film.2023.1080p.BluRay.x265', { seeders: 900 })
+    const avc = release('Film.2023.1080p.WEB-DL.AAC.H.264', { seeders: 100 })
+    expect(pickRelease(rules({ tiers: ['1080p'] }), film, [hevc, avc])?.release).toBe(avc)
+    expect(pickRelease(rules({ tiers: ['1080p'], preferBrowserPlayable: false }), film, [hevc, avc])?.release).toBe(
+      hevc,
+    )
+
+    const chinese = release('Film.2023.1080p.BluRay.x265.CHS', { seeders: 50 })
+    expect(pickRelease(rules({ tiers: ['1080p'], preferBrowserPlayable: false }), film, [hevc, chinese])?.release).toBe(
+      chinese,
+    )
+    expect(
+      pickRelease(rules({ tiers: ['1080p'], preferBrowserPlayable: false, subtitles: 'any' }), film, [hevc, chinese])
+        ?.release,
+    ).toBe(hevc)
+  })
+
+  it('never chooses too few seeders, too large, an excluded word, dubbed audio or a missing magnet', () => {
+    const base = rules({ tiers: ['1080p'] })
+    expect(judgeRelease(base, film, release('Film.1080p.WEB-DL', { seeders: 2 })).reason).toBe('too-few-seeders')
+    expect(judgeRelease(base, film, release('Film.1080p.WEB-DL', { size: 9 * GB })).reason).toBe('too-large')
+    expect(judgeRelease(base, film, release('Film.1080p.HD.TS.x264')).reason).toBe('excluded-word')
+    expect(judgeRelease(base, film, release('Film.1080p.WEB-DL.DUBBED')).reason).toBe('dubbed')
+    expect(judgeRelease(base, film, release('Film.1080p.WEB-DL', { infoHash: null })).reason).toBe('no-magnet')
+    expect(judgeRelease(base, film, release('Film.720p.WEB-DL')).reason).toBe('tier-not-wanted')
+    expect(judgeRelease(rules({ subtitles: 'require-chinese' }), film, release('Film.1080p.WEB-DL')).reason).toBe(
+      'no-chinese-subtitles',
+    )
+    // "TS" is a whole word, not a substring: "TSUKI" is fine.
+    expect(judgeRelease(base, film, release('Tsuki.2020.1080p.WEB-DL')).accepted).toBe(true)
+    expect(
+      judgeRelease(rules({ maxSizeGb: null, tiers: ['1080p'] }), film, release('F.1080p', { size: 90 * GB })).accepted,
+    ).toBe(true)
+  })
+
+  it('takes a season pack or an episode of the requested season, with the size limit per episode', () => {
+    const season = { kind: 'tv' as const, seasonNumber: 2, episodeCount: 10 }
+    const base = rules({ tiers: ['1080p'] })
+    const pack = release('Show.S02.1080p.WEB-DL.H.264', { size: 60 * GB })
+    expect(judgeRelease(base, season, pack).accepted).toBe(true)
+    expect(judgeRelease(base, season, release('Show.S01.1080p.WEB-DL')).reason).toBe('wrong-season')
+    expect(judgeRelease(base, season, release('Show.S02.1080p.WEB-DL', { size: 100 * GB })).reason).toBe('too-large')
+    const episode = { kind: 'tv' as const, seasonNumber: 2, episodeNumber: 7 }
+    expect(judgeRelease(base, episode, release('Show.S02E07.1080p.WEB-DL')).accepted).toBe(true)
+    expect(judgeRelease(base, episode, release('Show.S02E08.1080p.WEB-DL')).reason).toBe('wrong-season')
+  })
+
+  it('chooses albums and books by format', () => {
+    const music = { kind: 'music' as const }
+    const flac = release('Artist - Album (2020) [FLAC]', { seeders: 5 })
+    const mp3 = release('Artist - Album (2020) [MP3 320]', { seeders: 50 })
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, music, [mp3, flac])?.release).toBe(flac)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Artist - Album [FLAC]', { seeders: 1 })).reason).toBe(
+      'too-few-seeders',
+    )
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Artist - Album [AAC]')).reason).toBe(
+      'format-not-wanted',
+    )
+    const book = { kind: 'book' as const }
+    const epub = release('Author - Title.epub')
+    const pdf = release('Author - Title.pdf')
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, book, [pdf, epub])?.release).toBe(epub)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('Author - Title.mobi')).accepted).toBe(false)
+    expect(musicFormat('Album MP3')).toBe('mp3')
+    expect(musicFormat('Album')).toBeNull()
+    expect(ebookFormat('Title.azw3')).toBe('azw3')
+    expect(ebookFormat('Title')).toBeNull()
+  })
+
+  it('lists one choice per torrent, best first', () => {
+    const a = release('Film.1080p.WEB-DL.H.264', { seeders: 10, infoHash: 'a'.repeat(40) })
+    const same = release('Film.1080p.WEB-DL.H.264 (mirror)', { seeders: 20, infoHash: 'a'.repeat(40) })
+    const b = release('Film.1080p.WEB-DL.H.264.v2', { seeders: 30 })
+    expect(rankReleases(rules({ tiers: ['1080p'] }), film, [a, same, b]).map((pick) => pick.release)).toEqual([b, a])
+  })
+
+  it('upgrades only above what is held and not above the ceiling', () => {
+    const video = rules({ upgrade: true, upgradeCeiling: '2160p' }).video
+    expect(isUpgrade(video, '1080p', '2160p')).toBe(true)
+    expect(isUpgrade(video, '1080p', '2160p-hdr')).toBe(false)
+    expect(isUpgrade(video, '2160p', '2160p-hdr')).toBe(false)
+    expect(isUpgrade(video, null, '720p')).toBe(true)
+    expect(isUpgrade({ ...video, upgrade: false }, '1080p', '2160p')).toBe(false)
+    expect(videoTierRank(null)).toBe(-1)
+  })
+
+  it('reads tiers, browser playability, magnets and facts from release names', () => {
+    expect(videoTier({ title: 'Film.2160p.DV.HDR' })).toBe('2160p-hdr')
+    expect(videoTier({ title: 'Film.720p' })).toBe('720p')
+    expect(videoTier({ title: 'Film.480p' })).toBeNull()
+    expect(isBrowserPlayable({ title: 'Film.1080p.BluRay.REMUX.AVC' })).toBe(false)
+    expect(isBrowserPlayable({ title: 'Film.1080p.WEB-DL.H.264.DTS' })).toBe(false)
+    expect(isBrowserPlayable({ title: 'Film.1080p.WEB-DL.H.264' })).toBe(true)
+    const hash = 'C'.repeat(40)
+    expect(releaseMagnet(release('x', { magnetUrl: `magnet:?xt=urn:btih:${hash}`, infoHash: null }))).toEqual({
+      uri: `magnet:?xt=urn:btih:${hash}`,
+      infoHash: hash.toLowerCase(),
+    })
+    expect(releaseMagnet(release('x', { infoHash: 'nope' }))).toBeNull()
+    expect(releaseFacts(release('Film.2160p.WEB-DL.DV.HDR.H.265', { seeders: 486 }))).toMatchObject({
+      quality: '2160p',
+      source: 'WEB-DL',
+      hdr: 'HDR',
+      codec: 'x265',
+      seeders: 486,
+      indexer: 'Knaben',
+    })
+    expect(releaseFacts(release('Something'))).toMatchObject({ quality: null, source: null, hdr: null })
+  })
+})

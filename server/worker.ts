@@ -22,9 +22,11 @@ import {
   processDownloadReconciliation,
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
+import { probeEnabledIndexers } from '@server/usecases/indexers'
 import { syncLicense } from '@server/usecases/license'
 import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
+import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 
 export { DownloaderHub }
@@ -35,6 +37,10 @@ type QueueMessage =
   | DownloadReconciliationMessage
   | ConnectorLoginPollMessage
   | StorageScanMessage
+  | RequestFulfilmentMessage
+
+/** The frequent cron: indexer health probes and due request searches (wrangler.toml). */
+export const FREQUENT_CRON = '*/30 * * * *'
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -52,8 +58,8 @@ export default {
 
     return env.ASSETS.fetch(request)
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runScheduled(env))
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(controller.cron === FREQUENT_CRON ? runFrequent(env) : runScheduled(env))
   },
   async queue(batch: MessageBatch<QueueMessage>, env: Env): Promise<void> {
     for (const message of batch.messages) {
@@ -67,6 +73,25 @@ export default {
             delay,
           )
         message.ack()
+        continue
+      }
+      if ('type' in message.body && message.body.type === 'request_fulfilment') {
+        try {
+          await fulfilRequest(tracedDeps, env, message.body.requestId)
+          message.ack()
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: 'request.fulfilment.failed',
+              requestId: message.body.requestId,
+              errorClass: error instanceof Error ? error.name : 'UnknownError',
+              message: error instanceof Error ? error.message : String(error),
+              traceId: trace.traceId,
+              spanId: trace.spanId,
+            }),
+          )
+          message.retry({ delaySeconds: 300 })
+        }
         continue
       }
       if ('type' in message.body && message.body.type === 'storage_scan') {
@@ -162,6 +187,27 @@ async function runScheduled(env: Env): Promise<void> {
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
   await runLicenseSync(env, deps)
+}
+
+/** Every 30 minutes: probe the indexers, then search the requests whose next search is due. */
+async function runFrequent(env: Env): Promise<void> {
+  const deps = createDeps(env)
+  for (const [event, task] of [
+    ['indexer.probe.failed', () => probeEnabledIndexers(deps)],
+    ['request.due.failed', () => fulfilDueRequests(deps, env)],
+  ] as const) {
+    try {
+      await task()
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event,
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
+    }
+  }
 }
 
 /** Syncs the license last, so an unreachable Charter never holds up the other scheduled work. */

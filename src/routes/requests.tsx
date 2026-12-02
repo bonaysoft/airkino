@@ -1,456 +1,309 @@
-import { parseTmdbMediaKey } from '@shared/media-key'
-import type { RequestStatus, RequestSummary } from '@shared/types'
-import dayjs from 'dayjs'
-import 'dayjs/locale/zh-cn'
-import relativeTime from 'dayjs/plugin/relativeTime'
-import { Inbox, LoaderCircle, Plus, Search } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import type { RequestSummary } from '@shared/types'
+import { Inbox, LayoutGrid, List, Plus } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { toast } from 'sonner'
+import { PageHeader, SegmentedControl, ToolbarSpacer } from '@/components/app-shell/page-header'
 import {
-  PageHeader,
-  PageHeaderCount,
-  SegmentedControl,
-  ToolbarDivider,
-  ToolbarSpacer,
-} from '@/components/app-shell/page-header'
+  CancelRequestButton,
+  PlayRequestLink,
+  RequestAgainButton,
+  RetryRequestButton,
+  UnfollowButton,
+  WithdrawRequestButton,
+} from '@/components/requests/request-actions'
 import { useRequestComposer } from '@/components/requests/request-composer'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { followLine, isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/contexts/auth'
 import {
-  type RequestStatusFilter,
-  requestStatusFilters,
-  useApproveRequest,
-  useRejectRequest,
+  type MyRequestTab,
+  myRequestTabFilters,
+  myRequestTabs,
+  requestProgress,
   useRequestCounts,
   useRequests,
-  useWithdrawRequest,
 } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
 
-dayjs.extend(relativeTime)
+type View = 'grid' | 'list'
 
-type Scope = 'all' | 'mine'
-type Translate = (key: string, options?: Record<string, unknown>) => string
+const skeletonKeys = ['request-skeleton-1', 'request-skeleton-2', 'request-skeleton-3', 'request-skeleton-4']
 
-const skeletonKeys = ['request-skeleton-1', 'request-skeleton-2', 'request-skeleton-3']
-
+/**
+ * My requests (requests.html): every request the signed-in user made, across kinds, in a poster
+ * or a list view. Tabs: on the way, recently added, following, not approved. Tab and view live
+ * in the URL.
+ */
 export function RequestsPage() {
   const { t } = useTranslation()
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
   const { openRequestPicker } = useRequestComposer()
   const [searchParams, setSearchParams] = useSearchParams()
-  const status = requestStatusFilters.find((value) => value === searchParams.get('status')) ?? 'pending'
-  const scope: Scope = isAdmin && searchParams.get('scope') !== 'mine' ? 'all' : 'mine'
-  // Non-administrators are always scoped to themselves by the server.
-  const requestedByUserId = isAdmin && scope === 'mine' ? user.id : undefined
-  const requests = useRequests(status, requestedByUserId)
-  const counts = useRequestCounts(requestedByUserId)
+  const tab = myRequestTabs.find((value) => value === searchParams.get('tab')) ?? 'active'
+  const view: View = searchParams.get('view') === 'list' ? 'list' : 'grid'
+  const requests = useRequests(myRequestTabFilters[tab], user.id)
+  const counts = useRequestCounts(myRequestTabFilters, user.id)
   const items = requests.data?.pages.flatMap((page) => page.items) ?? []
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const [rejecting, setRejecting] = useState<RequestSummary | null>(null)
 
   useEffect(() => {
     const node = loadMoreRef.current
     if (!node) return
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && requests.hasNextPage && !requests.isFetchingNextPage) {
-        void requests.fetchNextPage()
-      }
+      if (entry?.isIntersecting && requests.hasNextPage && !requests.isFetchingNextPage) void requests.fetchNextPage()
     })
     observer.observe(node)
     return () => observer.disconnect()
   }, [requests])
 
-  function updateParams(next: { status?: RequestStatusFilter; scope?: Scope }) {
+  function update(next: { tab?: MyRequestTab; view?: View }) {
     const params = new URLSearchParams(searchParams)
-    const nextStatus = next.status ?? status
-    const nextScope = next.scope ?? scope
-    if (nextStatus === 'pending') params.delete('status')
-    else params.set('status', nextStatus)
-    if (nextScope === 'mine' && isAdmin) params.set('scope', 'mine')
-    else params.delete('scope')
+    const nextTab = next.tab ?? tab
+    const nextView = next.view ?? view
+    if (nextTab === 'active') params.delete('tab')
+    else params.set('tab', nextTab)
+    if (nextView === 'grid') params.delete('view')
+    else params.set('view', nextView)
     setSearchParams(params)
   }
 
   return (
     <>
       <PageHeader
-        title={t('requests')}
-        meta={
-          counts.pending === undefined ? null : (
-            <PageHeaderCount>{t('requestsPendingCount', { count: counts.pending })}</PageHeaderCount>
-          )
-        }
+        title={t('navMyRequests')}
         toolbar={
           <>
             <SegmentedControl
-              label={t('status')}
-              value={status}
-              options={requestStatusFilters.map((value) => ({
+              label={t('requestsTabs')}
+              value={tab}
+              options={myRequestTabs.map((value) => ({
                 value,
-                label: value === 'all' ? t('all') : requestStatusLabel(value, t),
+                label: t(`requestsTab_${value}`),
                 count: counts[value],
               }))}
-              onValueChange={(value) => updateParams({ status: value })}
+              onValueChange={(value) => update({ tab: value })}
             />
-            {isAdmin ? (
-              <>
-                <ToolbarDivider />
-                <SegmentedControl
-                  label={t('requestsScope')}
-                  value={scope}
-                  options={[
-                    { value: 'all', label: t('requestsAllUsers') },
-                    { value: 'mine', label: t('requestsMine') },
-                  ]}
-                  onValueChange={(value) => updateParams({ scope: value })}
-                />
-              </>
-            ) : null}
             <ToolbarSpacer />
-            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={openRequestPicker}>
-              <Plus data-icon="inline-start" />
+            <button
+              type="button"
+              onClick={openRequestPicker}
+              className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
+            >
+              <Plus className="size-4" aria-hidden="true" />
               {t('newRequest')}
-            </Button>
+            </button>
+            <fieldset
+              aria-label={t('requestsView')}
+              className="inline-flex shrink-0 rounded-[10px] border-0 bg-glass p-[3px]"
+            >
+              {(['grid', 'list'] as const).map((value) => {
+                const Icon = value === 'grid' ? LayoutGrid : List
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={view === value}
+                    aria-label={t(value === 'grid' ? 'requestsViewPosters' : 'requestsViewList')}
+                    onClick={() => update({ view: value })}
+                    className={cn(
+                      'grid h-8 w-9 place-items-center rounded-lg text-ink-3 transition-colors',
+                      view === value && 'bg-glass-hover text-ink',
+                    )}
+                  >
+                    <Icon className="size-4" aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </fieldset>
           </>
         }
       />
-      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+      <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 pt-4 pb-14 sm:px-6 lg:px-8">
         {requests.error ? (
-          <Card className="border-destructive/30 bg-destructive/5 p-5 text-destructive">
+          <p role="alert" className="text-[#f08a7e] text-sm">
             {requests.error instanceof Error ? requests.error.message : t('requestsLoadFailed')}
-          </Card>
+          </p>
         ) : null}
-        {requests.isLoading ? <RequestsSkeleton /> : null}
+        {requests.isLoading ? <RequestsSkeleton view={view} /> : null}
         {!requests.isLoading && !requests.error && items.length === 0 ? (
-          <Empty className="rounded-2xl border bg-card py-12">
+          <Empty className="py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <Inbox />
               </EmptyMedia>
-              <EmptyTitle>{t('requestsEmpty')}</EmptyTitle>
-              <EmptyDescription>{t('requestsEmptyDescription')}</EmptyDescription>
+              <EmptyTitle>{t(`requestsEmpty_${tab}`)}</EmptyTitle>
+              <EmptyDescription>{t('requestsEmptyHint')}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : null}
-        {items.length > 0 ? (
-          <ul aria-label={t('requests')} className="overflow-hidden rounded-2xl bg-card ring-1 ring-border">
+        {items.length > 0 && view === 'grid' ? (
+          <ul
+            aria-label={t(`requestsTab_${tab}`)}
+            className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-[18px] gap-y-7"
+          >
             {items.map((item) => (
-              <RequestRow
-                key={item.id}
-                request={item}
-                isAdmin={isAdmin}
-                isOwn={item.requester.id === user.id}
-                onReject={() => setRejecting(item)}
-              />
+              <RequestPoster key={item.id} request={item} tab={tab} />
+            ))}
+          </ul>
+        ) : null}
+        {items.length > 0 && view === 'list' ? (
+          <ul aria-label={t(`requestsTab_${tab}`)} className="max-w-[860px]">
+            {items.map((item) => (
+              <RequestRow key={item.id} request={item} tab={tab} />
             ))}
           </ul>
         ) : null}
         <div ref={loadMoreRef} className="min-h-1" />
-        {requests.isFetchingNextPage ? <RequestsSkeleton /> : null}
       </main>
-      <RejectDialog request={rejecting} onClose={() => setRejecting(null)} />
     </>
   )
 }
 
-function RequestRow({
-  request,
-  isAdmin,
-  isOwn,
-  onReject,
-}: {
-  request: RequestSummary
-  isAdmin: boolean
-  isOwn: boolean
-  onReject: () => void
-}) {
+function statusLine(
+  request: RequestSummary,
+  tab: MyRequestTab,
+  t: (key: string, o?: Record<string, unknown>) => string,
+  language: string,
+) {
+  return tab === 'following' ? followLine(request, t, language) : requestLine(request, t, language)
+}
+
+function RequestArt({ request, className }: { request: RequestSummary; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('block bg-center bg-cover bg-ground-raise', className)}
+      style={request.imageUrl ? { backgroundImage: `url("${request.imageUrl}")` } : undefined}
+    />
+  )
+}
+
+function ProgressBar({ value, className }: { value: number; className?: string }) {
+  return (
+    <span
+      role="progressbar"
+      aria-valuenow={value}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={cn('block h-[3px] rounded-sm bg-[rgba(243,239,233,.12)]', className)}
+    >
+      <span className="block h-full rounded-sm bg-in-flight" style={{ width: `${value}%` }} />
+    </span>
+  )
+}
+
+function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
   const { t, i18n } = useTranslation()
+  const scope = requestScope(request, t)
+  const progress = request.stage === 'downloading' ? requestProgress(request) : null
+  return (
+    <li className="min-w-0">
+      <Link to={requestHref(request)} className="group block min-w-0" aria-label={request.title}>
+        <RequestArt
+          request={request}
+          className={cn(
+            'overflow-hidden rounded-[10px] shadow-[0_12px_28px_rgba(0,0,0,.45)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-1',
+            request.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]',
+          )}
+        />
+        <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">
+          {request.title}
+          {scope ? ` · ${scope}` : ''}
+        </b>
+        <span className={cn('mt-[3px] block truncate text-[13px] text-ink-3', isAlert(request) && 'text-[#f08a7e]')}>
+          {statusLine(request, tab, t, i18n.language)}
+        </span>
+        {progress !== null ? <ProgressBar value={progress} className="mt-2" /> : null}
+      </Link>
+    </li>
+  )
+}
+
+function RequestRow({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
+  const { t, i18n } = useTranslation()
+  const scope = requestScope(request, t)
+  const progress = request.stage === 'downloading' ? requestProgress(request) : null
   return (
     <li
       aria-label={request.title}
-      className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t px-4 py-3 first:border-t-0 hover:bg-muted/30 sm:px-[18px] md:grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1fr)_88px_minmax(200px,1fr)]"
+      className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 border-line border-b py-3"
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'w-10 rounded-lg bg-muted bg-center bg-cover ring-1 ring-foreground/5',
-          request.kind === 'music' ? 'h-10' : 'h-[58px]',
-        )}
-        style={request.imageUrl ? { backgroundImage: `url("${request.imageUrl}")` } : undefined}
-      />
+      <Link to={requestHref(request)} tabIndex={-1} aria-hidden="true">
+        <RequestArt
+          request={request}
+          className={cn('w-10 rounded-[5px]', request.kind === 'music' ? 'h-10' : 'h-[60px]')}
+        />
+      </Link>
       <div className="min-w-0">
-        <p className="truncate font-semibold text-[14.5px]">{request.title}</p>
-        <p className="truncate text-[12.5px] text-muted-foreground">{requestItemMeta(request, t)}</p>
-      </div>
-      <div className="col-start-2 flex min-w-0 items-center gap-2.5 text-[13.5px] md:col-start-auto">
-        <span
-          aria-hidden="true"
-          className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary font-bold text-[11px] text-primary-foreground"
+        <Link to={requestHref(request)} className="block truncate font-semibold text-[15px] text-ink hover:underline">
+          {request.title}
+          {scope ? <span className="ml-1.5 font-medium text-[14px] text-ink-3">{scope}</span> : null}
+        </Link>
+        <small
+          className={cn('mt-1 flex items-center gap-2.5 text-[13px] text-ink-2', isAlert(request) && 'text-[#f08a7e]')}
         >
-          {initials(request.requester.name)}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate">{request.requester.name}</span>
-          <time dateTime={request.createdAt} className="block text-muted-foreground text-xs">
-            {dayjs(request.createdAt)
-              .locale(i18n.language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en')
-              .fromNow()}
-          </time>
-        </span>
+          <span className="truncate">{statusLine(request, tab, t, i18n.language)}</span>
+          {progress !== null ? <ProgressBar value={progress} className="w-[120px] shrink-0" /> : null}
+        </small>
       </div>
-      <div className="col-start-2 flex flex-wrap items-center justify-between gap-3 md:col-span-2 md:col-start-auto md:grid md:grid-cols-[88px_minmax(200px,1fr)]">
-        <RequestStatusBadge status={request.status} />
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          <RequestActions request={request} isAdmin={isAdmin} isOwn={isOwn} onReject={onReject} />
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <RowActions request={request} tab={tab} />
       </div>
     </li>
   )
 }
 
-function RequestActions({
-  request,
-  isAdmin,
-  isOwn,
-  onReject,
-}: {
-  request: RequestSummary
-  isAdmin: boolean
-  isOwn: boolean
-  onReject: () => void
-}) {
+function RowActions({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
   const { t } = useTranslation()
-  const approve = useApproveRequest()
-  const withdraw = useWithdrawRequest()
-
-  if (request.status === 'pending') {
-    if (isAdmin) {
+  if (tab === 'following') return <UnfollowButton request={request} />
+  switch (request.stage) {
+    case 'downloading':
       return (
         <>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 rounded-[9px] px-3.5"
-            disabled={approve.isPending}
-            onClick={() =>
-              approve.mutate(request.id, {
-                onSuccess: () => toast.success(t('requestApproved', { title: request.title })),
-                onError: (error) => toast.error(error instanceof Error ? error.message : t('requestActionFailed')),
-              })
-            }
-          >
-            {approve.isPending ? <LoaderCircle className="animate-spin" /> : null}
-            {t('requestApprove')}
-          </Button>
-          <Button type="button" variant="outline" size="sm" className="h-8 rounded-[9px] px-3.5" onClick={onReject}>
-            {t('requestReject')}
-          </Button>
+          <PlayRequestLink request={request} label={t('requestPlayNow')} />
+          <CancelRequestButton request={request} />
         </>
       )
-    }
-    if (isOwn) {
+    case 'completed':
+      return <PlayRequestLink request={request} />
+    case 'rejected':
+      return <RequestAgainButton request={request} />
+    case 'waiting':
+    case 'failed':
       return (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 rounded-[9px] px-3.5"
-          disabled={withdraw.isPending}
-          onClick={() =>
-            withdraw.mutate(request.id, {
-              onSuccess: () => toast.success(t('requestWithdrawn')),
-              onError: (error) => toast.error(error instanceof Error ? error.message : t('requestActionFailed')),
-            })
-          }
-        >
-          {t('requestWithdraw')}
-        </Button>
+        <>
+          <RetryRequestButton request={request} />
+          <WithdrawRequestButton request={request} />
+        </>
       )
-    }
-    return null
+    default:
+      return <WithdrawRequestButton request={request} />
   }
-  if (request.status === 'rejected') {
-    return request.rejectionReason ? (
-      <span className="min-w-0 text-right text-[13px] text-muted-foreground">{request.rejectionReason}</span>
-    ) : null
-  }
-  if (request.status === 'completed') {
-    return <span className="text-right text-[13px] text-muted-foreground">{t('requestDownloaded')}</span>
-  }
-  const download = request.download
-  const downloadFailed = download?.status === 'failed' || download?.status === 'canceled'
-  return (
-    <>
-      {download ? (
-        <span className={cn('text-right text-[13px] text-muted-foreground', downloadFailed && 'text-destructive')}>
-          {downloadProgressLabel(download, t)}
-        </span>
-      ) : (
-        <span className="text-right text-[13px] text-muted-foreground">{t('requestAwaitingDownload')}</span>
-      )}
-      {isAdmin && (!download || downloadFailed) ? (
-        <Link
-          to={releaseSearchPath(request)}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-8 shrink-0 rounded-[9px] px-3')}
-        >
-          <Search data-icon="inline-start" />
-          {t('requestFindRelease')}
-        </Link>
-      ) : null}
-    </>
-  )
 }
 
-function RejectDialog({ request, onClose }: { request: RequestSummary | null; onClose: () => void }) {
-  const { t } = useTranslation()
-  const reject = useRejectRequest()
-  const [reason, setReason] = useState('')
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!request) return
-    reject.mutate(
-      { id: request.id, reason: reason.trim() },
-      {
-        onSuccess: () => {
-          toast.success(t('requestRejected', { title: request.title }))
-          setReason('')
-          onClose()
-        },
-        onError: (error) => toast.error(error instanceof Error ? error.message : t('requestActionFailed')),
-      },
+function RequestsSkeleton({ view }: { view: View }) {
+  if (view === 'list') {
+    return (
+      <div className="grid max-w-[860px] gap-3">
+        {skeletonKeys.map((key) => (
+          <div key={key} className="flex items-center gap-4">
+            <Skeleton className="h-[60px] w-10 rounded-[5px]" />
+            <div className="grid flex-1 gap-2">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          </div>
+        ))}
+      </div>
     )
   }
-
   return (
-    <Dialog open={Boolean(request)} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>{t('requestRejectTitle')}</DialogTitle>
-            <DialogDescription>{request?.title}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="request-rejection-reason">{t('requestRejectReason')}</Label>
-            <Textarea
-              id="request-rejection-reason"
-              value={reason}
-              maxLength={500}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder={t('requestRejectReasonPlaceholder')}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t('cancel')}
-            </Button>
-            <Button type="submit" variant="destructive" disabled={reject.isPending}>
-              {reject.isPending ? <LoaderCircle className="animate-spin" /> : null}
-              {t('requestReject')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function RequestStatusBadge({ status }: { status: RequestStatus }) {
-  const { t } = useTranslation()
-  return (
-    <span
-      className={cn(
-        'justify-self-start rounded-full px-2.5 py-[3px] font-semibold text-xs',
-        status === 'pending' && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-        status === 'approved' && 'bg-primary/12 text-primary',
-        status === 'completed' && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-        status === 'rejected' && 'bg-muted text-muted-foreground',
-      )}
-    >
-      {requestStatusLabel(status, t)}
-    </span>
-  )
-}
-
-function RequestsSkeleton() {
-  return (
-    <div className="grid gap-px overflow-hidden rounded-2xl bg-border ring-1 ring-border">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-[18px] gap-y-7">
       {skeletonKeys.map((key) => (
-        <div key={key} className="flex items-center gap-4 bg-card px-[18px] py-3">
-          <Skeleton className="h-[58px] w-10 rounded-lg" />
-          <div className="grid flex-1 gap-2">
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-        </div>
+        <Skeleton key={key} className="aspect-[2/3] rounded-[10px]" />
       ))}
     </div>
   )
-}
-
-export function requestStatusLabel(status: RequestStatus, t: Translate) {
-  return t(
-    {
-      pending: 'requestStatusPending',
-      approved: 'requestStatusApproved',
-      completed: 'requestStatusCompleted',
-      rejected: 'requestStatusRejected',
-    }[status],
-  )
-}
-
-function requestItemMeta(request: RequestSummary, t: Translate) {
-  const kind = { movie: t('movie'), tv: t('tv'), book: t('requestKindBook'), music: t('requestKindAlbum') }[
-    request.kind
-  ]
-  const detail =
-    request.kind === 'tv' && request.seasonNumber !== null
-      ? t('requestSeasonNumber', { number: request.seasonNumber })
-      : request.year
-  return [kind, detail].filter(Boolean).join(' · ')
-}
-
-function downloadProgressLabel(download: NonNullable<RequestSummary['download']>, t: Translate) {
-  if (download.status === 'failed' || download.status === 'canceled') return t('requestDownloadFailed')
-  if (download.status === 'completed') return t('requestDownloaded')
-  if (download.totalBytes && download.totalBytes > 0) {
-    const percent = Math.min(100, Math.floor((download.downloadedBytes / download.totalBytes) * 100))
-    return t('requestDownloading', { percent })
-  }
-  return t('requestDownloadStarted')
-}
-
-/** Where an administrator finds a release for this request; the download it starts fulfils the request. */
-export function releaseSearchPath(request: Pick<RequestSummary, 'id' | 'kind' | 'mediaKey' | 'seasonNumber'>) {
-  const season = request.seasonNumber === null ? '' : `&season=${request.seasonNumber}`
-  const query = `?request=${encodeURIComponent(request.id)}${season}`
-  const key = encodeURIComponent(request.mediaKey)
-  if (request.kind === 'movie' || request.kind === 'tv') {
-    const tmdbId = parseTmdbMediaKey(request.mediaKey)?.tmdbId
-    return `/${request.kind === 'movie' ? 'movies' : 'series'}/${tmdbId}/releases${query}`
-  }
-  if (request.kind === 'book') return `/books/${key}/releases/ebook${query}`
-  return `/music/${key}/releases${query}`
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  const letters = parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : (parts[0] ?? '?').slice(0, 2)
-  return letters.toUpperCase()
 }

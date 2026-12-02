@@ -752,10 +752,14 @@ export interface TorrentFull extends Torrent {
   tvdbId: number | null
 }
 
-export const INDEXER_KINDS = ['prowlarr', 'knaben'] as const
+export const INDEXER_KINDS = ['prowlarr', 'knaben', 'jackett', 'torznab'] as const
 export type IndexerKind = (typeof INDEXER_KINDS)[number]
 export const BUILTIN_KNABEN_INDEXER_ID = 'builtin-knaben'
 export const DEFAULT_KNABEN_ENDPOINT = 'https://api.knaben.org/v1'
+
+/** What an indexer is searched for when a request is fulfilled. */
+export const INDEXER_MEDIA_KINDS = ['video', 'music', 'book'] as const
+export type IndexerMediaKind = (typeof INDEXER_MEDIA_KINDS)[number]
 
 export interface IndexerSummary {
   id: string
@@ -764,6 +768,9 @@ export interface IndexerSummary {
   endpoint: string
   enabled: boolean
   builtIn: boolean
+  /** Lower is searched first. */
+  priority: number
+  mediaKinds: IndexerMediaKind[]
   healthStatus: 'unknown' | 'online' | 'offline'
   healthMessage: string | null
   healthCheckedAt: string | null
@@ -789,6 +796,30 @@ export interface IndexerInput {
   credentials: Record<string, string>
   options: Record<string, string>
   enabled: boolean
+  priority?: number
+  mediaKinds?: IndexerMediaKind[]
+}
+
+/** One health probe in an indexer's history. */
+export interface IndexerCheck {
+  checkedAt: string
+  ok: boolean
+  latencyMs: number
+  message: string | null
+}
+
+/** An indexer's last day of health probes and its last week of fulfilment searches. */
+export interface IndexerActivity {
+  indexerId: string
+  checks: IndexerCheck[]
+  /** Average latency of the successful probes in the history, in milliseconds. */
+  averageLatencyMs: number | null
+  /** Since when the indexer has been failing, when its latest probes failed. */
+  failingSince: string | null
+  /** Requests fulfilled with a release from this indexer in the last 7 days. */
+  requestsFoundThisWeek: number
+  /** Average results per fulfilment search in the last 7 days. */
+  averageResults: number | null
 }
 
 /** The metadata providers an admin configures as a media source. */
@@ -1244,6 +1275,69 @@ export interface CalendarRange {
 export const CALENDAR_MAX_RANGE_DAYS = 62
 /** The lifecycle of a request: a user asks, an administrator approves or rejects, a linked download completes it. */
 export const REQUEST_STATUSES = ['pending', 'approved', 'completed', 'rejected'] as const
+
+/** Groups of requests the lists filter by, besides their status. */
+export const REQUEST_LIST_GROUPS = ['active', 'attention', 'following'] as const
+export type RequestListGroup = (typeof REQUEST_LIST_GROUPS)[number]
+
+/** A release found for a request, judged by the fulfilment rules (administrators). */
+export interface RequestRelease {
+  id: string
+  title: string
+  magnetUrl: string | null
+  infoHash: string | null
+  quality: string | null
+  source: string | null
+  hdr: string | null
+  codec: string | null
+  sizeBytes: number | null
+  seeders: number | null
+  indexer: string
+  accepted: boolean
+  rejection: string | null
+  browserPlayable: boolean
+}
+
+/** A title that is never requested or fetched. */
+export interface NeverGetEntry {
+  mediaKey: string
+  title: string
+  note: string | null
+  createdAt: string
+}
+
+/** Why an approved request has no download yet: no release passes the rules, or one could not start. */
+export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
+export type RequestFulfilmentState = (typeof REQUEST_FULFILMENT_STATES)[number]
+
+/** Why automatic fulfilment has not started a download, as a code the web translates. */
+export const FULFILMENT_MESSAGES = [
+  'no-release',
+  'not-released',
+  'not-aired',
+  'no-indexer',
+  'indexers-unreachable',
+  'no-downloader',
+  'no-storage',
+  'start-failed',
+  'never-get',
+] as const
+export type FulfilmentMessage = (typeof FULFILMENT_MESSAGES)[number]
+
+/**
+ * Where a request stands, as one value: waiting for approval, being searched, waiting for a
+ * release, unable to start, downloading, in the library, or not approved.
+ */
+export const REQUEST_STAGES = [
+  'pending',
+  'searching',
+  'waiting',
+  'failed',
+  'downloading',
+  'completed',
+  'rejected',
+] as const
+export type RequestStage = (typeof REQUEST_STAGES)[number]
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 
 /** What a user can request: a film, one season of a series, a book or an album. */
@@ -1265,9 +1359,21 @@ export interface RequestSummary {
   year: string | null
   imageUrl: string | null
   status: RequestStatus
+  /** Where the request stands, in one value. */
+  stage: RequestStage
   rejectionReason: string | null
   requester: { id: string; name: string }
   download: RequestDownload | null
+  /** A followed season fetches its episodes as they air. */
+  follow: boolean
+  /** Why automatic fulfilment has not started a download yet. */
+  fulfilmentMessage: FulfilmentMessage | null
+  /** When the request is searched again, while it waits. */
+  nextSearchAt: string | null
+  /** A followed season: when its next episode airs (YYYY-MM-DD). */
+  nextAirDate: string | null
+  /** The release that fulfils it; administrators only. */
+  release?: { title: string; grade: string | null } | null
   createdAt: string
   updatedAt: string
 }

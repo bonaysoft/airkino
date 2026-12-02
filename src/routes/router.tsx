@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
 import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
+import { AdminRequestsPage } from '@/routes/admin-requests'
 import { AuthGate } from '@/routes/auth-gate'
 import { CalendarPage } from '@/routes/calendar'
 import { DownloadersPage } from '@/routes/downloaders'
@@ -208,6 +209,15 @@ export const appRoutes: RouteObject[] = [
             element: (
               <AdminRoute>
                 <MediaSourcesPage />
+              </AdminRoute>
+            ),
+          },
+          {
+            path: 'admin/requests',
+            handle: pageHeaderRoute,
+            element: (
+              <AdminRoute>
+                <AdminRequestsPage />
               </AdminRoute>
             ),
           },

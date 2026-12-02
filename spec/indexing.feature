@@ -1,0 +1,41 @@
+Feature: Indexing
+  Administrators decide where releases are searched (indexers) and which release fulfils a
+  request (rules), one paragraph per media kind.
+
+  @indexing/rules-pick @domain
+  Scenario: The rules choose the best acceptable release
+    Given releases of different tiers, seeders, sizes and names
+    When the rules choose for a film, a season, an album and a book
+    Then the first wanted tier with an acceptable release wins, and within a tier the one a browser can play comes first
+    And releases with too few seeders, too large, of an unwanted tier or with an excluded word are never chosen
+
+  @indexing/rules-preview @web
+  Scenario: The rules preview follows every change
+    Given the Rules tab with the releases found for a sample film
+    When the administrator changes a rule
+    Then the preview shows the release the changed rules would choose, without saving first
+    And saving keeps the rules
+
+  @indexing/never-get-list @web
+  Scenario: The administrator keeps a list of titles that are never fetched
+    Given the Rules tab
+    When the administrator adds a title to Never get and removes another
+    Then the list shows the change
+
+  @indexing/indexer-health @web
+  Scenario: Each indexer shows its health history, priority and use
+    Given indexers with a day of health probes and a week of searches
+    When an administrator opens the Indexers tab
+    Then each indexer shows its probes as ticks, its state, its priority, what it is used for and its weekly stats
+
+  @indexing/indexer-activity @usecase
+  Scenario: Health probes and searches are recorded per indexer
+    Given enabled indexers, one failing
+    When they are probed and searched for a request
+    Then each probe and search is kept, with the failing one marked since it started failing
+
+  @indexing/torznab @usecase
+  Scenario: Jackett and Torznab indexers are searched over Torznab
+    Given a Torznab endpoint answering an RSS feed
+    When it is searched
+    Then each item becomes a release with its seeders, size, info hash and magnet link, and the API key is kept out of links
