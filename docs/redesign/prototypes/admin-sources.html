@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据源 · 管理 · Airkino</title></head><body>
+<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-sources',{solid:true,lead:'<div class="lead"><h1>元数据源</h1></div>'})
+const row=(ic,n,d,mode,st)=>`<div class="prow"><span class="ic">${ic}</span><div class="tx"><b>${n}</b><small>${d}</small></div><span class="dotl ${st[0]}"><i></i>${st[1]}</span><div class="seg"><button aria-pressed="${mode==='o'}">官方</button><button aria-pressed="${mode==='c'}">自定义</button></div></div>`
+document.getElementById('pg').innerHTML=`<h2 class="s">元数据源<small>片名、海报、简介和演职员从这里来。官方源由 Airkino 云端提供，开箱即用</small></h2><div class="panel">
+ ${row('T','TMDB','电影、剧集、动画','o',['ok','正常'])}
+ <div class="prow" style="padding-left:70px"><div class="tx"><b>自己的 TMDB API Key</b><small>切到“自定义”时使用，请求直接发给 TMDB</small></div><input class="inp" placeholder="粘贴 API Key" style="min-width:320px"></div>
+ ${row('M','MusicBrainz','音乐（不需要 Key）','o',['ok','正常'])}
+ ${row('O','Open Library','书（不需要 Key）','o',['ok','正常'])}</div>`
+</script></body></html>

@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>总览 · 管理 · Airkino</title></head><body>
+<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-overview',{solid:true,lead:'<div class="lead"><h1>总览</h1></div>'})
+const fresh=new URLSearchParams(location.search).get('fresh')==='1'
+const steps=[['存储','把文件存到哪里','连接 Google Drive、OneDrive、S3 或 ZPan。片子、音乐和书都放在这里。','admin-storages.html'],['下载节点','谁来下载','用托管下载，或在任意一台机器上运行节点，不需要开放端口。','admin-nodes.html'],['索引器','去哪里找资源','启用内置的 Knaben，或接入你自己的 Prowlarr。','admin-indexers.html'],['元数据源','片名、海报和简介','默认用官方源，开箱即用；也可以填自己的 TMDB Key。','admin-sources.html']]
+const done=new Set([3]),cur=0
+let h=!fresh?'':`<h2 class="s">开始配置你的媒体库<small>按顺序完成，每一步配置好会自动打勾。元数据源默认使用官方源，已经就绪</small></h2><div class="steps2">`+steps.map(([n,t,p,href],i)=>{const c=done.has(i)?'done':i===cur?'cur':'';const doneI=done.has(i);return `<div class="st2 ${c}"><div class="h"><i>${doneI?'✓':i+1}</i>${n}</div><b>${t}</b><p>${p}</p>${doneI?'<span class="dotl ok"><i></i>已就绪</span>':`<a class="btn${c==='cur'?' light':''}" href="${href}">去配置</a>`}</div>`}).join('')+'</div>'
+if(fresh)h+=`<p style="margin-top:18px;font-size:14px;color:var(--ink-3)">配置完成前，成员仍然可以浏览和收藏，但请求不会被自动获取。</p>`
+if(!fresh) h+=`<h2 class="s">系统状态</h2><div class="panel">
+ <div class="prow"><span class="ic">${ico('db')}</span><div class="tx"><b>存储</b><small>Google Drive · OneDrive，共用 3.2 TB</small></div><span class="dotl ok"><i></i>2 个正常</span><a class="btn" href="admin-storages.html">管理</a></div>
+ <div class="prow"><span class="ic">${ico('server')}</span><div class="tx"><b>下载节点</b><small>家里的 NAS 正在下载 2 个任务</small></div><span class="dotl warn"><i></i>1 个在线 · 1 个离线</span><a class="btn" href="admin-nodes.html">管理</a></div>
+ <div class="prow"><span class="ic">${ico('search')}</span><div class="tx"><b>索引器</b><small>Knaben（内置）· Prowlarr</small></div><span class="dotl warn"><i></i>Knaben 正常 · Prowlarr 连接失败</span><a class="btn" href="admin-indexers.html">管理</a></div>
+ <div class="prow"><span class="ic">${ico('tag')}</span><div class="tx"><b>元数据源</b><small>TMDB、MusicBrainz、Open Library 均使用官方源</small></div><span class="dotl ok"><i></i>正常</span><a class="btn" href="admin-sources.html">管理</a></div>
+ <div class="prow"><span class="ic">${ico('cloud')}</span><div class="tx"><b>托管下载</b><small>许可证未开通，订阅后不用自己运行下载节点</small></div><span class="dotl off"><i></i>未开通</span><a class="btn" href="admin-nodes.html">了解</a></div>
+</div>
+<h2 class="s">需要你处理<small>3 个</small></h2><div class="panel">
+ <div class="prow"><span class="ic">${ico('inbox')}</span><div class="tx"><b>3 个请求等待批准</b><small>来自 小林、妈妈</small></div><a class="btn light" href="admin-requests.html">去审批</a></div>
+ <div class="prow"><span class="ic">${ico('alert')}</span><div class="tx"><b>《利益区域》自动获取失败</b><small>没有找到符合规则的资源 · 2 小时前</small></div><a class="btn" href="admin-requests.html?tab=failed">手动搜索</a></div>
+ <div class="prow"><span class="ic">${ico('file')}</span><div class="tx"><b>上次扫描有 7 个文件没能识别</b><small>OneDrive · /Movies · 昨天</small></div><a class="btn" href="admin-storages.html?scan=1">去匹配</a></div>
+</div>`
+document.getElementById('pg').innerHTML=h
+</script></body></html>

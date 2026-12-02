@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>索引器 · 管理 · Airkino</title></head><body>
+<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-indexers',{solid:true,lead:'<div class="lead"><h1>索引器</h1></div>'})
+document.getElementById('pg').innerHTML=`<h2 class="s">索引器<small>请求自动获取时去这些地方找资源。新实例默认不启用任何索引器</small><span class="r"><button class="btn">${ico('plus')}添加 Prowlarr</button></span></h2><div class="panel">
+ <div class="prow"><span class="ic">K</span><div class="tx"><b>Knaben <span class="chip2" style="margin-left:6px">内置</span></b><small>公开的种子聚合搜索 · <code class="k">https://knaben.org</code></small></div><span class="dotl ok"><i></i>正常 · 响应 320 ms</span><span class="sw2 on"><i></i></span><button class="btn">${ico('edit')}编辑</button></div>
+ <div class="prow"><span class="ic">P</span><div class="tx"><b>Prowlarr</b><small>私有站点 · <code class="k">http://nas.local:9696</code> · 12 个站点</small></div><span class="dotl bad"><i></i>连接失败 · 10 分钟前</span><span class="sw2 on"><i></i></span><button class="btn">${ico('edit')}编辑</button></div></div>
+<h2 class="s">自动获取规则<small>系统按这些规则从搜索结果里挑一个</small></h2><div class="panel">
+ <div class="prow"><div class="tx"><b>画质偏好</b><small>依次尝试，找不到就用下一档</small></div><span class="chip2">4K HDR</span><span class="chip2">1080p</span><span class="chip2">720p</span><button class="btn">${ico('edit')}调整</button></div>
+ <div class="prow"><div class="tx"><b>浏览器能直接播的优先</b><small>同档画质里，优先挑 MP4 / H.264 这类网页能播的版本</small></div><span class="sw2 on"><i></i></span></div>
+ <div class="prow"><div class="tx"><b>最少做种数</b><small>做种太少的资源下载会很慢，低于这个数就不选</small></div><input class="inp" value="5" style="min-width:0;width:80px;text-align:right"></div>
+ <div class="prow"><div class="tx"><b>找不到时多久再找一次</b></div><div class="seg"><button>6 小时</button><button aria-pressed="true">每天</button><button>每周</button></div></div></div>`
+</script></body></html>

@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>用户 · 管理 · Airkino</title></head><body>
+<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-users',{solid:true,lead:'<div class="lead"><h1>用户</h1></div>'})
+const U=[['saltbo','S','管理员','自动批准','不限','刚刚',42],['小林','X','成员','需要审批','每周 5 个','2 小时前',18],['妈妈','M','成员','自动批准','每周 10 个','昨天',27],['阿杰','J','成员','自动批准','不限','11 月 20 日',3]]
+document.getElementById('pg').innerHTML=`<h2 class="s">用户<small>通过 Realmroot 登录过的人会出现在这里。新用户默认需要审批</small></h2><div class="panel"><table class="tbl"><tr><th>用户</th><th>角色</th><th>请求</th><th>额度</th><th class="num">累计请求</th><th>最近活动</th><th></th></tr>
+${U.map(([n,a,r,ap,q,t,c])=>`<tr><td><span class="av">${a}</span> <b style="margin-left:6px">${n}</b></td><td>${r==='管理员'?'<span class="chip2">管理员</span>':'<span class="muted">成员</span>'}</td><td>${ap==='自动批准'?'<span class="dotl ok"><i></i>自动批准</span>':'<span class="dotl warn"><i></i>需要审批</span>'}</td><td class="muted">${q}</td><td class="num">${c}</td><td class="muted">${t}</td><td style="text-align:right">${r==='管理员'?'':`<button class="btn">${ico('edit')}编辑</button>`}</td></tr>`).join('')}</table></div>`
+</script></body></html>

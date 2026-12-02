@@ -24,6 +24,13 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `album.html` | An album: cover-tinted header, play / shuffle / like, the track list with the playing track marked and per-track likes |
 | `books.html` | Books → Library: covers, with format (e-book, audiobook, or both) and reading or listening progress in the caption; all / e-books / audiobooks |
 | `book.html` | A book with both formats: an E-book / Audiobook switch. E-book: continue reading in the browser, download EPUB or PDF. Audiobook (`?f=audio`): narrator and length, continue listening in a mini player with speed, sleep timer and chapters, the chapter list, download M4B |
+| `admin-overview.html` | Admin → Overview: system health and what needs attention; `?fresh=1` shows the setup checklist of a new instance |
+| `admin-requests.html` | Admin → Request approvals: approve or reject; `?tab=failed&rel=1` shows failed fulfilments and the manual release picker |
+| `admin-storages.html` | Admin → Storages: storages, scan history; `?scan=1` lists a scan's unidentified files with skip and match |
+| `admin-nodes.html` | Admin → Download nodes: hosted download, own nodes; `?join=1` shows adding a node with its join command |
+| `admin-indexers.html` | Admin → Indexers, plus the automatic fulfilment rules |
+| `admin-sources.html` | Admin → Metadata sources: official or custom per provider |
+| `admin-users.html` | Admin → Users: role, approval policy and quota per user |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
 
 The panels are prototype controls, not part of the design.

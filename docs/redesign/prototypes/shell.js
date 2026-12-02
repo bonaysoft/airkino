@@ -52,6 +52,10 @@ headphones:'<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-
 back15:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
 fwd30:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
 moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+terminal:'<path d="m4 17 6-6-6-6M12 19h8"/>',
+file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -119,13 +123,13 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="calendar.html" class="mine sm"${a('calendar')}>${ico('cal')}<span>日历</span></a>
     <a href="requests.html" class="mine sm"${a('requests')}>${ico('req')}<span>我的请求</span></a>
     <div class="group admin">管理</div>
-    <a href="#" class="admin sm">${ico('room')}<span>总览</span></a>
-    <a href="#" class="admin sm">${ico('inbox')}<span>请求审批</span><em class="count num">3</em></a>
-    <a href="#" class="admin sm">${ico('db')}<span>存储</span></a>
-    <a href="#" class="admin sm">${ico('server')}<span>下载节点</span></a>
-    <a href="#" class="admin sm">${ico('search')}<span>索引器</span></a>
-    <a href="#" class="admin sm">${ico('tag')}<span>元数据源</span></a>
-    <a href="#" class="admin sm">${ico('users')}<span>用户</span></a>
+    <a href="admin-overview.html" class="admin sm"${a('a-overview')}>${ico('room')}<span>总览</span></a>
+    <a href="admin-requests.html" class="admin sm"${a('a-requests')}>${ico('inbox')}<span>请求审批</span><em class="count num">3</em></a>
+    <a href="admin-storages.html" class="admin sm"${a('a-storages')}>${ico('db')}<span>存储</span></a>
+    <a href="admin-nodes.html" class="admin sm"${a('a-nodes')}>${ico('server')}<span>下载节点</span></a>
+    <a href="admin-indexers.html" class="admin sm"${a('a-indexers')}>${ico('search')}<span>索引器</span></a>
+    <a href="admin-sources.html" class="admin sm"${a('a-sources')}>${ico('tag')}<span>元数据源</span></a>
+    <a href="admin-users.html" class="admin sm"${a('a-users')}>${ico('users')}<span>用户</span></a>
   </div>
   <a class="me" href="settings.html"><b>S</b>saltbo<span style="margin-left:auto">${ico('gear')}</span></a>
 </nav>

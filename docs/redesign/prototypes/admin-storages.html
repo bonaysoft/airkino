@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>存储 · 管理 · Airkino</title></head><body>
+<main><div class="apage" id="pg"></div></main>
+<div class="dlg2-scrim" id="dlg" hidden></div><script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-storages',{solid:true,lead:'<div class="lead"><h1>存储</h1></div>'})
+const scan=new URLSearchParams(location.search).get('scan')==='1'
+const U=[['Zone.of.Interest.2023.mkv','14.2 GB','利益区域 (2023)？'],['S01E03.1080p.mkv','1.9 GB','剧集，但不知道是哪一部'],['[Kamigami] 千与千寻.rmvb','820 MB','千与千寻 (2001)？'],['VTS_01_1.VOB','1.0 GB','无法判断'],['movie_final_v2.mp4','2.3 GB','无法判断'],['Concert.2019.Live.mkv','6.4 GB','无法判断'],['CD1.ape','612 MB','音乐，但不知道是哪张专辑']]
+let h=`<h2 class="s">存储<small>片子、音乐和书都保存在这里</small><span class="r"><button class="btn light">${ico('plus')}添加存储</button></span></h2><div class="panel">
+ <div class="prow"><span class="ic">G</span><div class="tx"><b>Google Drive</b><small>/Airkino · 已用 2.1 TB / 5 TB</small></div><span class="dotl ok"><i></i>正常</span><button class="btn">${ico('refresh')}扫描</button><button class="btn">${ico('edit')}编辑</button></div>
+ <div class="prow"><span class="ic">O</span><div class="tx"><b>OneDrive</b><small>/Movies · 已用 1.1 TB / 1 TB 已满 92%</small></div><span class="dotl warn"><i></i>空间不足</span><button class="btn">${ico('refresh')}扫描</button><button class="btn">${ico('edit')}编辑</button></div>
+</div>
+<h2 class="s">扫描记录<small>扫描会把存储里已有的文件导入媒体库</small></h2><div class="panel"><table class="tbl"><tr><th>存储</th><th>时间</th><th class="num">已导入</th><th class="num">未识别</th><th></th></tr>
+ <tr><td>OneDrive · /Movies</td><td class="muted">昨天 21:40</td><td class="num">128</td><td class="num">7</td><td style="text-align:right"><a class="btn${scan?'':' light'}" href="?scan=1">处理 7 个未识别文件</a></td></tr>
+ <tr><td>Google Drive · /Airkino</td><td class="muted">11 月 28 日</td><td class="num">1,204</td><td class="num muted">0</td><td></td></tr></table></div>`
+if(scan) h+=`<h2 class="s">未识别的文件<small>OneDrive · /Movies · 昨天的扫描。匹配后会进入媒体库，跳过的文件不会再提示</small></h2><div class="panel"><table class="tbl"><tr><th>文件</th><th class="num">大小</th><th>系统的猜测</th><th></th></tr>${U.map(([f,sz,g],i)=>`<tr><td><code class="k">${f}</code></td><td class="num muted">${sz}</td><td class="muted">${g}</td><td style="text-align:right;white-space:nowrap"><button class="btn">跳过</button> <button class="btn${i<1?' light':''}" onclick="openMatch('${f}')">匹配</button></td></tr>`).join('')}</table></div>`
+document.getElementById('pg').innerHTML=h
+window.openMatch=f=>{const d=document.getElementById('dlg');d.hidden=false;const a=T(467244)
+ d.innerHTML=`<div class="dlg2" style="width:620px"><header><div><h3>匹配文件</h3><small><code class="k">${f}</code></small></div><button class="x" onclick="document.getElementById('dlg').hidden=true">${ico('x')}</button></header>
+ <div style="padding:16px 22px 8px;display:flex;gap:8px"><div class="seg"><button aria-pressed="true">电影</button><button>剧集</button><button>音乐</button><button>书</button></div><input class="inp" value="利益区域" style="flex:1;min-width:0"></div>
+ <div class="bd" style="padding:6px 16px 12px">
+  <a class="pr on" href="#" style="border:1px solid rgba(243,239,233,.3)"><img src="${img(a.poster,'w92')}" alt=""><div><b>${a.title}</b><small>电影 · 2023 · 乔纳森·格雷泽</small></div><span class="st" style="margin-left:auto">${ico('check')}</span></a>
+  <a class="pr" href="#"><span class="ph"></span><div><b>利益区域（纪录短片）</b><small>电影 · 2019</small></div></a></div>
+ <footer><button class="btn" onclick="document.getElementById('dlg').hidden=true">取消</button><button class="btn light">匹配并导入</button></footer></div>`}
+</script></body></html>
