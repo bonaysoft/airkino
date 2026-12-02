@@ -1,0 +1,69 @@
+import type {
+  MemberNotificationInput,
+  MemberNotificationSettings,
+  NotificationChannel,
+  NotificationChannelInput,
+  NotificationEvent,
+  NotificationRoutes,
+  NotificationTestResult,
+} from '@shared/types'
+import { apiRequest, jsonBody, mergePatch } from './client'
+
+export async function listNotificationChannels() {
+  return apiRequest<{ items: NotificationChannel[] }>(
+    '/api/notifications/channels',
+    'Failed to load notification channels.',
+  )
+}
+
+export async function createNotificationChannel(input: NotificationChannelInput) {
+  return apiRequest<NotificationChannel>('/api/notifications/channels', 'Failed to add the channel.', jsonBody(input))
+}
+
+export async function updateNotificationChannel(id: string, patch: Partial<Omit<NotificationChannelInput, 'kind'>>) {
+  return apiRequest<NotificationChannel>(`/api/notifications/channels/${id}`, 'Failed to save the channel.', {
+    ...mergePatch(patch),
+  })
+}
+
+export async function deleteNotificationChannel(id: string) {
+  return apiRequest<void>(`/api/notifications/channels/${id}`, 'Failed to remove the channel.', { method: 'DELETE' })
+}
+
+export async function testNotificationChannel(id: string) {
+  return apiRequest<NotificationTestResult>(`/api/notifications/channels/${id}/tests`, 'Failed to send a test.', {
+    method: 'POST',
+  })
+}
+
+export async function getNotificationRoutes() {
+  return apiRequest<NotificationRoutes>('/api/notifications/routes', 'Failed to load the notification matrix.')
+}
+
+export async function setNotificationRoute(event: NotificationEvent, target: string, enabled: boolean) {
+  return apiRequest<NotificationRoutes>(`/api/notifications/routes/${event}/${target}`, 'Failed to save.', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+export async function getMemberNotifications() {
+  return apiRequest<MemberNotificationSettings>('/api/me/notification-channel', 'Failed to load notifications.')
+}
+
+export async function setMemberNotifications(input: MemberNotificationInput) {
+  return apiRequest<MemberNotificationSettings>('/api/me/notification-channel', 'Failed to save notifications.', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deleteMemberNotifications() {
+  return apiRequest<void>('/api/me/notification-channel', 'Failed to unbind the channel.', { method: 'DELETE' })
+}
+
+export async function testMemberNotifications() {
+  return apiRequest<NotificationTestResult>('/api/me/notification-channel/tests', 'Failed to send a test.', {
+    method: 'POST',
+  })
+}

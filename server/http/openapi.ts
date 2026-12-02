@@ -18,6 +18,10 @@ import {
   LIBRARY_TITLE_SORTS,
   MAX_WEEKLY_QUOTA,
   MEDIA_FILE_MEDIA_TYPES,
+  MEMBER_NOTIFICATION_EVENTS,
+  NOTIFICATION_CHANNEL_KINDS,
+  NOTIFICATION_EVENTS,
+  NOTIFICATION_LANGUAGES,
   REJECTION_REASONS,
   REQUEST_STAGES,
   REQUEST_STATUSES,
@@ -294,6 +298,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
       '/me/player-preferences': playerPreferencesPath(),
       '/me/metadata-preferences': memberMetadataPreferencesPath(),
+      ...notificationPaths(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -3914,6 +3919,116 @@ function schemas() {
       required: ['items'],
       properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ExternalSubtitle' } } },
     },
+    NotificationChannelConfig: {
+      type: 'object',
+      additionalProperties: false,
+      description:
+        'Settings by kind: telegram (botToken, chatId), bark (serverUrl, deviceKey), wecom and discord (url), email (email), ntfy (serverUrl, topic, token), webhook (url, secret; a secret is generated when none is given).',
+      properties: Object.fromEntries(
+        ['botToken', 'chatId', 'serverUrl', 'deviceKey', 'url', 'email', 'topic', 'token', 'secret'].map((name) => [
+          name,
+          { type: 'string', maxLength: 2000 },
+        ]),
+      ),
+    },
+    NotificationChannel: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'kind', 'label', 'config', 'language', 'sentToday', 'lastSentAt', 'lastError', 'createdAt'],
+      properties: {
+        id: { type: 'string' },
+        kind: { type: 'string', enum: [...NOTIFICATION_CHANNEL_KINDS] },
+        label: { type: 'string' },
+        config: { $ref: '#/components/schemas/NotificationChannelConfig' },
+        language: { type: 'string', enum: [...NOTIFICATION_LANGUAGES] },
+        sentToday: { type: 'integer', minimum: 0, description: 'Notifications delivered since midnight UTC.' },
+        lastSentAt: { type: ['string', 'null'], format: 'date-time' },
+        lastError: { type: ['string', 'null'], description: "The last delivery's failure, until one succeeds." },
+        createdAt: { type: 'string', format: 'date-time' },
+      },
+    },
+    NotificationChannelCollection: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: { items: { type: 'array', items: { $ref: '#/components/schemas/NotificationChannel' } } },
+    },
+    NotificationChannelInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'label', 'config', 'language'],
+      properties: {
+        kind: { type: 'string', enum: [...NOTIFICATION_CHANNEL_KINDS] },
+        label: { type: 'string', minLength: 1, maxLength: 80 },
+        config: { $ref: '#/components/schemas/NotificationChannelConfig' },
+        language: { type: 'string', enum: [...NOTIFICATION_LANGUAGES] },
+      },
+    },
+    NotificationChannelPatch: {
+      type: 'object',
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        label: { type: 'string', minLength: 1, maxLength: 80 },
+        config: { $ref: '#/components/schemas/NotificationChannelConfig' },
+        language: { type: 'string', enum: [...NOTIFICATION_LANGUAGES] },
+      },
+    },
+    NotificationRoutes: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['routes'],
+      properties: {
+        routes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['event', 'targets'],
+            properties: {
+              event: { type: 'string', enum: [...NOTIFICATION_EVENTS] },
+              targets: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Channel ids, and "requester" for the requester\'s own channel.',
+              },
+            },
+          },
+        },
+      },
+    },
+    NotificationRouteInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['enabled'],
+      properties: { enabled: { type: 'boolean' } },
+    },
+    MemberNotificationSettings: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['channel', 'events'],
+      properties: {
+        channel: { oneOf: [{ $ref: '#/components/schemas/NotificationChannel' }, { type: 'null' }] },
+        events: { type: 'array', items: { type: 'string', enum: [...MEMBER_NOTIFICATION_EVENTS] } },
+      },
+    },
+    MemberNotificationInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'config', 'language', 'events'],
+      properties: {
+        kind: { type: 'string', enum: [...NOTIFICATION_CHANNEL_KINDS] },
+        config: { $ref: '#/components/schemas/NotificationChannelConfig' },
+        language: { type: 'string', enum: [...NOTIFICATION_LANGUAGES] },
+        events: { type: 'array', items: { type: 'string', enum: [...MEMBER_NOTIFICATION_EVENTS] } },
+      },
+    },
+    NotificationTestResult: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['ok', 'error'],
+      properties: { ok: { type: 'boolean' }, error: { type: ['string', 'null'] } },
+    },
     MemberMetadataPreferences: {
       type: 'object',
       additionalProperties: false,
@@ -5486,6 +5601,124 @@ function memberMetadataPreferencesPath() {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/MemberMetadataPreferences' } } },
       },
       responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
+    },
+  }
+}
+
+function notificationPaths() {
+  const admin = { tags: ['configuration'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
+  const own = { tags: ['configuration'], security: [{ oidcSession: [] }] }
+  const channelId = pathParameter('channelId', { type: 'string' })
+  const body = (schema: string, type = 'application/json') => ({
+    required: true,
+    content: { [type]: { schema: { $ref: `#/components/schemas/${schema}` } } },
+  })
+  return {
+    '/notifications/channels': {
+      get: {
+        ...admin,
+        operationId: 'listNotificationChannels',
+        summary: 'List the notification channels (administrators)',
+        parameters,
+        responses: { '200': success('#/components/schemas/NotificationChannelCollection'), ...sessionErrors },
+      },
+      post: {
+        ...admin,
+        operationId: 'createNotificationChannel',
+        summary: 'Add a notification channel; it starts with the administrator events on (administrators)',
+        parameters,
+        requestBody: body('NotificationChannelInput'),
+        responses: {
+          '201': {
+            ...success('#/components/schemas/NotificationChannel'),
+            description: 'Channel added',
+            headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+          },
+          ...sessionErrors,
+        },
+      },
+    },
+    '/notifications/channels/{channelId}': {
+      patch: {
+        ...admin,
+        operationId: 'updateNotificationChannel',
+        summary: 'Change a notification channel with merge-patch (administrators)',
+        parameters: [...parameters, channelId],
+        requestBody: body('NotificationChannelPatch', 'application/merge-patch+json'),
+        responses: { '200': success('#/components/schemas/NotificationChannel'), ...sessionErrors },
+      },
+      delete: {
+        ...admin,
+        operationId: 'deleteNotificationChannel',
+        summary: 'Remove a notification channel (administrators)',
+        parameters: [...parameters, channelId],
+        responses: { '204': { description: 'Channel removed', headers: headers() }, ...sessionErrors },
+      },
+    },
+    '/notifications/channels/{channelId}/tests': {
+      post: {
+        ...admin,
+        operationId: 'testNotificationChannel',
+        summary: 'Send a test notification through a channel (administrators)',
+        parameters: [...parameters, channelId],
+        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
+      },
+    },
+    '/notifications/routes': {
+      get: {
+        ...admin,
+        operationId: 'getNotificationRoutes',
+        summary: 'Read which events go to which channels (administrators)',
+        parameters,
+        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...sessionErrors },
+      },
+    },
+    '/notifications/routes/{event}/{target}': {
+      put: {
+        ...admin,
+        operationId: 'setNotificationRoute',
+        summary: 'Turn one event on or off for a channel or for the requester (administrators)',
+        parameters: [
+          ...parameters,
+          pathParameter('event', { type: 'string', enum: [...NOTIFICATION_EVENTS] }),
+          pathParameter('target', { type: 'string', description: 'A channel id, or "requester".' }),
+        ],
+        requestBody: body('NotificationRouteInput'),
+        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...sessionErrors },
+      },
+    },
+    '/me/notification-channel': {
+      get: {
+        ...own,
+        operationId: 'getMemberNotificationChannel',
+        summary: 'Your own notification channel and the events you want on it',
+        parameters,
+        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...sessionErrors },
+      },
+      put: {
+        ...own,
+        operationId: 'setMemberNotificationChannel',
+        summary: 'Bind your own notification channel and choose its events',
+        parameters,
+        requestBody: body('MemberNotificationInput'),
+        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...sessionErrors },
+      },
+      delete: {
+        ...own,
+        operationId: 'deleteMemberNotificationChannel',
+        summary: 'Unbind your own notification channel',
+        parameters,
+        responses: { '204': { description: 'Channel unbound', headers: headers() }, ...sessionErrors },
+      },
+    },
+    '/me/notification-channel/tests': {
+      post: {
+        ...own,
+        operationId: 'testMemberNotificationChannel',
+        summary: 'Send a test notification to your own channel',
+        parameters,
+        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
+      },
     },
   }
 }

@@ -43,6 +43,9 @@ import type {
   MusicProvider,
   NeverGetRepo,
   NodeProofVerifier,
+  NotificationQueue,
+  NotificationsRepo,
+  NotifierGateway,
   PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
@@ -134,4 +137,8 @@ export interface Deps {
   musicProvider: MusicProvider
   libraryImporters: { douban: LibraryEntryImporter }
   musicConnectors: ReadonlyMap<string, MusicConnectorModule>
+  /** Admin › Notifications and members' own channels; absent, nothing is notified. */
+  notificationsRepo?: NotificationsRepo
+  notifier?: NotifierGateway
+  notificationQueue?: NotificationQueue
 }

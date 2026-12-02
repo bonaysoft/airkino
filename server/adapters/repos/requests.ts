@@ -191,10 +191,12 @@ export function createRequestsRepo(db: Db): RequestsRepo {
     },
 
     async completeForDownload(downloadId, now) {
-      await db
+      const rows = await db
         .update(requests)
         .set({ status: 'completed', updatedAt: now })
         .where(and(eq(requests.downloadId, downloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
+        .returning({ id: requests.id })
+      return rows.map((row) => row.id)
     },
 
     async moveDownload(fromDownloadId, toDownloadId, now) {

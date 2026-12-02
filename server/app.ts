@@ -28,6 +28,7 @@ import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerNodeTaskRoutes } from './http/node-tasks'
+import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
@@ -85,6 +86,7 @@ routes.use('/members/*', requireAdminMiddleware)
 routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
 routes.use('/metadata/*', requireAdminMiddleware)
+routes.use('/notifications/*', requireAdminMiddleware)
 const catalog = new Hono<AppEnv>()
 registerResourceApiRoutes(catalog)
 registerMediaRoutes(catalog)
@@ -104,6 +106,8 @@ registerMediaSourceRoutes(routes)
 registerMetadataRoutes(routes)
 registerMemberMetadataRoutes(routes)
 registerSubtitleRoutes(routes)
+registerNotificationRoutes(routes)
+registerMemberNotificationRoutes(routes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerStorageRoutes(routes)

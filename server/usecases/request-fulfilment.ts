@@ -27,6 +27,7 @@ import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
+import { notifyRequest } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -595,6 +596,7 @@ async function settle(
   nextSearchAt: number | null,
   detail: RejectionSummary | null = null,
 ): Promise<FulfilmentOutcome> {
+  const before = request.fulfilmentMessage
   await deps.requestsRepo.setFulfilment(
     request.id,
     {
@@ -606,7 +608,16 @@ async function settle(
     },
     now,
   )
+  // The administrators hear once that a request needs a release picked by hand, not on every retry.
+  if (needsHand(outcome) && before !== outcome.message) {
+    await notifyRequest(deps, 'fulfilment-failed', request)
+  }
   return outcome
+}
+
+/** Fulfilment that will not succeed on its own: no release passes the rules, or one cannot start. */
+function needsHand(outcome: { kind: 'waiting' | 'failed'; message: FulfilmentMessage }): boolean {
+  return outcome.kind === 'failed' || outcome.message === 'no-release'
 }
 
 function failureOf(error: unknown): { kind: 'failed'; message: FulfilmentMessage } | null {

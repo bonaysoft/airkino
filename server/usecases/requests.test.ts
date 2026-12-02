@@ -120,11 +120,14 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       return {}
     },
     async completeForDownload(downloadId, now) {
+      const completed: string[] = []
       for (const row of rows.values()) {
         if (!row.deleted && row.downloadId === downloadId && row.status === 'approved') {
           Object.assign(row, { status: 'completed', updatedAt: now })
+          completed.push(row.id)
         }
       }
+      return completed
     },
     async moveDownload(fromDownloadId, toDownloadId, now) {
       for (const row of rows.values()) {
@@ -531,11 +534,11 @@ describe('requests', () => {
     await assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' })
     await attachRequestDownload(deps, request.id, 'download-1')
 
-    await settleRequestForDownload(deps, { id: 'download-1', status: 'running' })
+    await settleRequestForDownload(deps, { id: 'download-1', status: 'running', idempotencyKey: 'k' })
     await settleRequestForDownload(deps, null)
     expect((await getRequest(deps, alice, request.id)).status).toBe('approved')
 
-    await settleRequestForDownload(deps, { id: 'download-1', status: 'completed' })
+    await settleRequestForDownload(deps, { id: 'download-1', status: 'completed', idempotencyKey: 'k' })
     expect((await getRequest(deps, alice, request.id)).status).toBe('completed')
   })
 

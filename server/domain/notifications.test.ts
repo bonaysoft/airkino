@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import {
+  isMemberEvent,
+  mergeEpisodes,
+  NotificationConfigError,
+  normalizeChannelConfig,
+  renderNotification,
+} from './notifications'
+
+describe('notification channel settings', () => {
+  it('keeps the fields a kind uses, trimmed, and requires the rest', () => {
+    expect(normalizeChannelConfig('telegram', { botToken: ' 1:ab ', chatId: '-100', url: 'https://x.test' })).toEqual({
+      botToken: '1:ab',
+      chatId: '-100',
+    })
+    expect(() => normalizeChannelConfig('telegram', { botToken: '1:ab' })).toThrow(NotificationConfigError)
+    expect(normalizeChannelConfig('ntfy', { topic: 'airkino', serverUrl: '' })).toEqual({ topic: 'airkino' })
+    expect(normalizeChannelConfig('webhook', { url: 'https://hooks.test/a', secret: 's' })).toEqual({
+      url: 'https://hooks.test/a',
+      secret: 's',
+    })
+  })
+
+  it('refuses addresses that are not http(s) URLs or email addresses', () => {
+    expect(() => normalizeChannelConfig('discord', { url: 'ftp://x.test' })).toThrow('url must be an http(s) URL.')
+    expect(() => normalizeChannelConfig('webhook', { url: 'not a url' })).toThrow(NotificationConfigError)
+    expect(() => normalizeChannelConfig('bark', { deviceKey: 'k', serverUrl: 'javascript:alert(1)' })).toThrow()
+    expect(() => normalizeChannelConfig('email', { email: 'nobody' })).toThrow('email is not an email address.')
+    expect(normalizeChannelConfig('email', { email: 'a@b.test' })).toEqual({ email: 'a@b.test' })
+  })
+})
+
+describe('notification messages', () => {
+  const film = { title: 'Dune', year: '2021' }
+  const season = { title: '三体', seasonNumber: 1 }
+
+  it('writes every event in Chinese and English', () => {
+    const events = [
+      'test',
+      'request-pending',
+      'request-completed',
+      'request-rejected',
+      'new-episode',
+      'fulfilment-failed',
+      'download-failed',
+      'health',
+      'scan-unidentified',
+    ] as const
+    for (const event of events) {
+      for (const language of ['zh', 'en'] as const) {
+        const message = renderNotification(event, film, language)
+        expect(message.title.length).toBeGreaterThan(0)
+        expect(message.text.length).toBeGreaterThan(0)
+      }
+    }
+    expect(renderNotification('request-completed', season, 'zh').text).toBe('《三体》第 1 季已经入库，可以看了。')
+    expect(renderNotification('request-completed', film, 'en').text).toBe('Dune is in the library and ready to watch.')
+    expect(renderNotification('request-pending', { ...film, requester: 'Alice' }, 'zh').text).toBe(
+      'Alice请求了《Dune》，等你审批。',
+    )
+  })
+
+  it('names the reason, the episodes and the failing subject', () => {
+    expect(renderNotification('request-rejected', { ...film, reason: '画质不好' }, 'zh').text).toBe(
+      '《Dune》的请求被拒绝了：画质不好',
+    )
+    expect(renderNotification('request-rejected', film, 'en').text).toBe('Your request for Dune was declined.')
+    expect(renderNotification('new-episode', { ...season, episodes: [3, 4] }, 'zh').text).toBe(
+      '《三体》第 1 季 第 3、4 集已经入库。',
+    )
+    expect(renderNotification('new-episode', { ...season, episodes: [3] }, 'en').text).toBe(
+      '三体 season 1 episode 3 arrived in the library.',
+    )
+    expect(renderNotification('new-episode', { ...season, episodes: [3, 5] }, 'en').text).toContain('episodes 3, 5')
+    expect(renderNotification('new-episode', season, 'zh').text).toContain('的新集')
+    expect(renderNotification('new-episode', season, 'en').text).toContain(': new episodes')
+    expect(renderNotification('download-failed', { ...film, reason: 'no peers' }, 'en').text).toBe(
+      'Dune failed to download: no peers',
+    )
+    expect(renderNotification('download-failed', { ...film, reason: 'no peers' }, 'zh').text).toBe(
+      '《Dune》下载失败：no peers',
+    )
+    expect(renderNotification('health', { subject: { kind: 'storage', name: 'Drive', percent: 93 } }, 'zh')).toEqual({
+      title: '存储快满了',
+      text: '存储「Drive」已用 93%，快满了。',
+    })
+    expect(renderNotification('health', { subject: { kind: 'indexer', name: 'Knaben' } }, 'en').title).toBe(
+      'Indexer unreachable',
+    )
+    expect(renderNotification('health', { subject: { kind: 'indexer', name: 'Knaben' } }, 'zh').title).toBe(
+      '索引器连不上',
+    )
+    expect(renderNotification('health', { subject: { kind: 'node', name: 'NAS' } }, 'en').title).toBe('Node offline')
+    expect(renderNotification('health', { subject: { kind: 'node', name: 'NAS' } }, 'zh').text).toContain('「NAS」')
+    expect(renderNotification('health', { subject: { kind: 'storage', name: 'D' } }, 'en').text).toContain('90%')
+    expect(renderNotification('scan-unidentified', { count: 4, path: '/films' }, 'en').text).toContain(
+      'of /films found 4 file(s)',
+    )
+    expect(renderNotification('scan-unidentified', { count: 4, path: '/films' }, 'zh').text).toContain('有 4 个文件')
+  })
+})
+
+describe('notification rules', () => {
+  it('merges the episodes of a waiting new-episode notification, in order and once each', () => {
+    expect(mergeEpisodes({ title: 'X', episodes: [3] }, { title: 'X', episodes: [5, 3, 4] })).toEqual({
+      title: 'X',
+      episodes: [3, 4, 5],
+    })
+  })
+
+  it('tells member events from administrator events', () => {
+    expect(isMemberEvent('request-completed')).toBe(true)
+    expect(isMemberEvent('health')).toBe(false)
+  })
+})

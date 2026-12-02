@@ -1,6 +1,7 @@
 import type { ConnectorSummary, CreatedAppPassword } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Bell,
   Copy,
   Download,
   KeyRound,
@@ -36,6 +37,7 @@ import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/auth'
 import { AccountSettings, Row, SettingsCard } from '@/features/account/account-settings'
 import { musicConnectorUiModules } from '@/features/music-connectors/registry'
+import { NotificationSettings } from '@/features/notifications/member-notifications'
 import { usePlayerPreferences, useSetDefaultPlayer } from '@/hooks/use-playback-queries'
 import {
   createAppPassword,
@@ -53,17 +55,18 @@ import { PLAYER_NAMES, PLAYERS } from '@/lib/players'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
-type SettingsSectionId = 'players' | 'imports' | 'me'
+type SettingsSectionId = 'players' | 'imports' | 'notify' | 'me'
 
 const SECTIONS: Array<{ id: SettingsSectionId; labelKey: string; icon: typeof Tv }> = [
   { id: 'players', labelKey: 'settingsPlayers', icon: Tv },
   { id: 'imports', labelKey: 'settingsImports', icon: Download },
+  { id: 'notify', labelKey: 'notifyTitle', icon: Bell },
   { id: 'me', labelKey: 'accountTitle', icon: UserRound },
 ]
 
 /**
- * Settings (settings.html), the avatar at the bottom of the sidebar: players, imports and the
- * account, with a section index on the left.
+ * Settings (settings.html), the avatar at the bottom of the sidebar: players, imports,
+ * notifications and the account, with a section index on the left.
  */
 export function SettingsPage() {
   const { t } = useTranslation()
@@ -98,6 +101,9 @@ export function SettingsPage() {
           </SettingsSection>
           <SettingsSection id="imports" title={t('settingsImports')} description={t('connectorsDescription')}>
             <ConnectorSettings />
+          </SettingsSection>
+          <SettingsSection id="notify" title={t('notifyTitle')} description={t('notifyMemberLead')}>
+            <NotificationSettings />
           </SettingsSection>
           <SettingsSection id="me" title={t('accountTitle')}>
             <AccountSettings />

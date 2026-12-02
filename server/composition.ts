@@ -10,6 +10,7 @@ import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/ga
 import { createResendMailer } from './adapters/gateways/mailer'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
+import { createNotifier } from './adapters/gateways/notifiers'
 import { createDpopTokenValidator } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -50,6 +51,7 @@ import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
+import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
@@ -70,6 +72,7 @@ import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import { resolveSourceTarget } from './usecases/media-sources'
+import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
 import type { StorageScanMessage } from './usecases/storage-scans'
@@ -77,6 +80,7 @@ import type { StorageScanMessage } from './usecases/storage-scans'
 export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
+  const mailer = config.mail ? createResendMailer(config.mail) : undefined
   return {
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
@@ -87,7 +91,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
-    accounts: createAccounts(db, config, config.mail ? createResendMailer(config.mail) : undefined),
+    accounts: createAccounts(db, config, mailer),
     identityRepo: createIdentityRepo(db),
     dpopTokenValidator: createDpopTokenValidator(config),
     nodeProofVerifier: createNodeProofVerifier(),
@@ -183,6 +187,18 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicProvider: musicBrainzMusicProvider,
     libraryImporters: { douban: doubanLibraryImporter },
     musicConnectors: createMusicConnectorRegistry(),
+    notificationsRepo: createNotificationsRepo(db),
+    notifier: createNotifier(mailer),
+    notificationQueue: {
+      async enqueue(deliveryId, delaySeconds) {
+        const message: NotificationDeliveryMessage = {
+          type: 'notification_delivery',
+          deliveryId,
+          ...traceCarrier(trace),
+        }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+      },
+    },
   }
 }
 

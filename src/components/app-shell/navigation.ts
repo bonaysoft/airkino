@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  Bell,
   BookOpen,
   CalendarDays,
   Clock3,
@@ -88,6 +89,7 @@ export const navigationGroups: NavigationGroup[] = [
       { labelKey: 'navAdminIndexers', icon: Search, to: '/admin/indexers' },
       { labelKey: 'navAdminMetadata', icon: Tag, to: '/admin/media-sources' },
       { labelKey: 'navAdminUsers', icon: Users, to: '/admin/users' },
+      { labelKey: 'navAdminNotifications', icon: Bell, to: '/admin/notifications' },
     ],
   },
 ]

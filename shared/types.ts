@@ -2343,3 +2343,100 @@ export interface SubtitleCoverage {
   /** The first missing ones, newest first. */
   missingSample: SubtitleMissingItem[]
 }
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+/** Where a notification can be sent (admin-notify.html). */
+export const NOTIFICATION_CHANNEL_KINDS = ['telegram', 'bark', 'wecom', 'email', 'ntfy', 'discord', 'webhook'] as const
+export type NotificationChannelKind = (typeof NOTIFICATION_CHANNEL_KINDS)[number]
+
+/** What can be notified, in the order of the admin matrix. */
+export const NOTIFICATION_EVENTS = [
+  'request-pending',
+  'request-completed',
+  'request-rejected',
+  'new-episode',
+  'fulfilment-failed',
+  'download-failed',
+  'health',
+  'scan-unidentified',
+] as const
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
+
+/** The events that can go to the member who made the request, on the channel they bound. */
+export const MEMBER_NOTIFICATION_EVENTS = [
+  'request-completed',
+  'request-rejected',
+  'new-episode',
+  'download-failed',
+] as const satisfies readonly NotificationEvent[]
+export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]
+
+/** The matrix column that stands for "the requester's own channel". */
+export const NOTIFICATION_REQUESTER_TARGET = 'requester'
+
+/** The language a channel's messages are written in. */
+export const NOTIFICATION_LANGUAGES = ['zh', 'en'] as const
+export type NotificationLanguage = (typeof NOTIFICATION_LANGUAGES)[number]
+
+/**
+ * A channel's settings, by kind: Telegram (botToken, chatId), Bark (serverUrl, deviceKey),
+ * WeCom and Discord (url), email (email), ntfy (serverUrl, topic, token) and webhook (url, secret).
+ */
+export interface NotificationChannelConfig {
+  botToken?: string
+  chatId?: string
+  serverUrl?: string
+  deviceKey?: string
+  url?: string
+  email?: string
+  topic?: string
+  token?: string
+  /** Webhook only: the key its signatures are made with; Airkino generates it. */
+  secret?: string
+}
+
+export interface NotificationChannel {
+  id: string
+  kind: NotificationChannelKind
+  label: string
+  config: NotificationChannelConfig
+  language: NotificationLanguage
+  /** How many notifications it delivered since midnight (UTC). */
+  sentToday: number
+  lastSentAt: string | null
+  /** The last delivery's failure, until one succeeds again. */
+  lastError: string | null
+  createdAt: string
+}
+
+export interface NotificationChannelInput {
+  kind: NotificationChannelKind
+  label: string
+  config: NotificationChannelConfig
+  language: NotificationLanguage
+}
+
+/** The event × channel matrix: for each event, the channel ids (and "requester") it goes to. */
+export interface NotificationRoutes {
+  routes: Array<{ event: NotificationEvent; targets: string[] }>
+}
+
+/** A member's own channel and the events they want on it (settings.html#notify). */
+export interface MemberNotificationSettings {
+  channel: NotificationChannel | null
+  events: MemberNotificationEvent[]
+}
+
+export interface MemberNotificationInput {
+  kind: NotificationChannelKind
+  config: NotificationChannelConfig
+  language: NotificationLanguage
+  events: MemberNotificationEvent[]
+}
+
+/** The outcome of "send a test". */
+export interface NotificationTestResult {
+  ok: boolean
+  error: string | null
+}

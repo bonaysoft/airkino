@@ -95,6 +95,11 @@ export const queryKeys = {
     subtitleCoverage: ['metadata', 'subtitles', 'coverage'] as const,
     subtitleMissing: (page: number) => ['metadata', 'subtitles', 'missing', page] as const,
   },
+  notifications: {
+    channels: ['notifications', 'channels'] as const,
+    routes: ['notifications', 'routes'] as const,
+    mine: ['notifications', 'mine'] as const,
+  },
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,

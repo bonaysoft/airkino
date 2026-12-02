@@ -3,6 +3,7 @@ import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
 import { recordNodePresence } from '@server/usecases/downloaders'
+import { notifyDownloadFailed } from '@server/usecases/notifications'
 import type {
   AgentTaskAssignment,
   DownloaderHubStatus,
@@ -379,7 +380,7 @@ export class DownloaderHub {
     }
 
     if (event.type === 'task.failed') {
-      await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+      const failed = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: 'failed',
         error: event.error?.trim() || 'Agent task failed.',
         downloadBps: 0,
@@ -387,6 +388,7 @@ export class DownloaderHub {
       })
       this.releaseStream(current.id)
       await deps.streamBuffer.deleteDownload(current.id)
+      if (failed && current.status !== 'failed') await notifyDownloadFailed(deps, failed)
       return
     }
 

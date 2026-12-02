@@ -7,6 +7,7 @@ import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
 import { hashSecret } from './identity'
+import { notifyDownloadFailed } from './notifications'
 import {
   type DownloadRecord,
   DownloadSubmissionRejectedError,
@@ -231,11 +232,12 @@ async function submitDownloadRecord(deps: Deps, env: Env, record: DownloadRecord
       return unknown
     }
     const message = 'The downloader rejected the download submission.'
-    await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
+    const failed = await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
       status: 'failed',
       error: error instanceof Error ? error.message : message,
       completedAt: new Date().toISOString(),
     })
+    if (failed) await notifyDownloadFailed(deps, failed)
     if (error instanceof DownloadSubmissionRejectedError) throw new ResourceConflictError(message, { cause: error })
     throw error
   }
@@ -311,13 +313,13 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
       return updated ?? current
     } catch (error) {
       if (error instanceof DownloadSubmissionRejectedError) {
-        return (
-          (await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
-            status: 'failed',
-            error: error.message,
-            completedAt: new Date().toISOString(),
-          })) ?? current
-        )
+        const failed = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
+          status: 'failed',
+          error: error.message,
+          completedAt: new Date().toISOString(),
+        })
+        if (failed) await notifyDownloadFailed(deps, failed)
+        return failed ?? current
       }
       const unknown = await markSubmissionUnknown(deps, current, error)
       await deps.downloadReconciliationQueue?.enqueue({ userId: current.userId, downloadId: current.id }, 60)
