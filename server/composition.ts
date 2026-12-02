@@ -193,7 +193,12 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     instanceSettingsRepo: createInstanceSettingsRepo(db),
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: config.charterUrl
-      ? { charter: createCharter(config.charterUrl), instanceUrl: config.appOrigin, version }
+      ? {
+          charter: createCharter(config.charterUrl),
+          instanceUrl: config.appOrigin,
+          version,
+          manageUrl: `${config.charterUrl}/instances`,
+        }
       : undefined,
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),

@@ -1,3 +1,4 @@
+import type { HostedRefusal } from '@shared/types'
 import { BUILTIN_KNABEN_INDEXER_ID, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -13,7 +14,7 @@ import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
 import { updateMember } from './members'
 import { createNotificationChannel } from './notifications'
-import type { CharterLicense, HostedUsageRecord } from './ports'
+import type { CharterAccount, CharterLicense, CharterService, HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
@@ -25,15 +26,26 @@ const proLicense: CharterLicense = {
   id: 'lic_pro',
   edition: 'pro',
   status: 'active',
-  entitlements: ['pro', 'hosted_download'],
-  limits: { 'hosted_download.bytes_per_month': 300 * 1024 ** 3 },
-  services: [{ key: 'hosted_download', endpoint: 'https://charter.test/v1/hosted-download', validUntil: '2027-12-02' }],
-  balances: { 'hosted_download.pack_bytes': 200 * 1024 ** 3 },
-  holder: 'saltbo',
-  grantedAt: '2026-12-02T08:00:00.000Z',
+  entitlements: ['pro'],
+  limits: {},
 }
 
-function setup(options: { license?: CharterLicense | null; charter?: boolean } = {}) {
+const ACCOUNT: CharterAccount = { id: 'acc_1', name: 'Saltbo' }
+const hostedService: CharterService = {
+  key: 'hosted_download',
+  endpoint: 'https://charter.test/v1/hosted-download',
+  limits: { 'hosted_download.bytes_per_month': 300 * 1024 ** 3, 'hosted_download.concurrent_tasks': 3 },
+}
+
+function setup(
+  options: {
+    license?: CharterLicense | null
+    account?: CharterAccount | null
+    services?: CharterService[]
+    hostedRefusal?: HostedRefusal | null
+    charter?: boolean
+  } = {},
+) {
   const usage = new Map<string, HostedUsageRecord>()
   const downloaders = [
     { id: 'node-1', kind: 'airkino_agent', description: 'NAS', node: { nodeName: 'nas' } },
@@ -45,13 +57,17 @@ function setup(options: { license?: CharterLicense | null; charter?: boolean } =
   ]
   const members = ['saltbo', 'mum', 'lin', 'jie', 'dad'].map((name) => ({ id: name, name, email: `${name}@x.test` }))
   const deps = {
-    licensing: options.charter === false ? undefined : { charter: {}, instanceUrl: 'https://a.test', version: '1' },
+    licensing:
+      options.charter === false
+        ? undefined
+        : { charter: {}, instanceUrl: 'https://a.test', version: '1', manageUrl: 'https://charter.test/instances' },
     instanceRegistrationsRepo: {
       get: async () => ({
         license: options.license ?? null,
+        account: options.account ?? null,
+        services: options.services ?? [],
+        hostedRefusal: options.hostedRefusal ?? null,
         syncedAt: NOW,
-        licenseCodeHint: 'AK-PRO-••••-7Q2M',
-        activatedAt: NOW,
       }),
     },
     storagesRepo: {
@@ -227,25 +243,26 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
 })
 
 describe('edition summary [spec: editions/license-page]', () => {
-  it('shows the licence details and no limits on Pro', async () => {
-    const { deps } = setup({ license: proLicense })
+  it('shows the licence details, the account and no limits on Pro', async () => {
+    const { deps } = setup({ license: proLicense, account: ACCOUNT })
     const summary = await getEditionSummary(deps, { proPurchaseUrl: 'https://buy.test/pro' }, NOW)
     expect(summary.edition).toBe('pro')
     expect(summary.usage.every((item) => item.max === null)).toBe(true)
-    expect(summary.license).toEqual({
-      id: 'lic_pro',
-      holder: 'saltbo',
-      grantedAt: '2026-12-02T08:00:00.000Z',
-      codeHint: 'AK-PRO-••••-7Q2M',
-      syncedAt: '2026-12-02T10:00:00.000Z',
-    })
+    expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
+    expect(summary.account).toEqual(ACCOUNT)
+    expect(summary.manageUrl).toBe('https://charter.test/instances')
     expect(summary.proPurchaseUrl).toBe('https://buy.test/pro')
     expect(summary.hostedPurchaseUrl).toBeNull()
   })
 
-  it('has no licence details on Community', async () => {
+  it('has no licence details or account on an unconnected Community instance', async () => {
     const summary = await getEditionSummary(setup().deps, {}, NOW)
-    expect(summary).toMatchObject({ edition: 'community', license: null, licensing: true })
+    expect(summary).toMatchObject({ edition: 'community', license: null, licensing: true, account: null })
+  })
+
+  it('has no account page without Charter', async () => {
+    const summary = await getEditionSummary(setup({ charter: false }).deps, {}, NOW)
+    expect(summary).toMatchObject({ licensing: false, manageUrl: null })
   })
 })
 
@@ -288,8 +305,8 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
     expect(fakes.hostedUsageRepo.add).not.toHaveBeenCalled()
   })
 
-  it('reports usage against the allowance, the pack and the included period [spec: editions/hosted-usage-card]', async () => {
-    const { deps, usage } = setup({ license: proLicense })
+  it('reports usage against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
+    const { deps, usage } = setup({ account: ACCOUNT, services: [hostedService], hostedRefusal: 'quota-exhausted' })
     usage.set('2026-12', { period: '2026-12', downloadedBytes: 100 * 1024 ** 3, uploadedBytes: 86 * 1024 ** 3 })
     const { hostedDownload } = await getEditionSummary(deps, {}, NOW)
     expect(hostedDownload).toEqual({
@@ -298,9 +315,21 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
       downloadedBytes: 100 * 1024 ** 3,
       uploadedBytes: 86 * 1024 ** 3,
       usedBytes: 186 * 1024 ** 3,
+      available: true,
       allowanceBytes: 300 * 1024 ** 3,
-      packBytes: 200 * 1024 ** 3,
-      includedUntil: '2027-12-02',
+      concurrentTasks: 3,
+      refusal: 'quota-exhausted',
     })
+  })
+
+  it('reports no allowance while the account may not use hosted download, and none for a missing limit', async () => {
+    const none = await getEditionSummary(setup({ license: proLicense }).deps, {}, NOW)
+    expect(none.hostedDownload).toMatchObject({ available: false, allowanceBytes: null, concurrentTasks: null })
+    const unlimited = await getEditionSummary(
+      setup({ account: ACCOUNT, services: [{ ...hostedService, limits: {} }] }).deps,
+      {},
+      NOW,
+    )
+    expect(unlimited.hostedDownload).toMatchObject({ available: true, allowanceBytes: null, concurrentTasks: null })
   })
 })

@@ -1,10 +1,11 @@
-import { CharterLicenseCodeError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
+import { CharterRefusedError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
 import { describe, expect, it } from 'vitest'
-import { createFakeCharter } from '../../../scripts/fake-charter/charter'
+import { createFakeCharter, FREE_HOSTED_LIMITS } from '../../../scripts/fake-charter/charter'
 import { createCharter } from './charter'
 
 const ORIGIN = 'https://charter.test'
 const INPUT = { instanceUrl: 'https://airkino.test', version: '1.0.0' }
+const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 function setup() {
   const fake = createFakeCharter({ origin: ORIGIN })
@@ -13,7 +14,7 @@ function setup() {
 }
 
 describe('Charter gateway', () => {
-  it('registers anonymously, syncs no license until one is granted, then attaches with the instance key alone', async () => {
+  it('registers anonymously, claims an account, syncs its services and license, then attaches with the instance key alone', async () => {
     const { fake, charter } = setup()
     const key = await charter.generateKey()
     expect(key.privateJwk).toMatchObject({ kty: 'OKP', crv: 'Ed25519', d: expect.any(String) })
@@ -21,16 +22,29 @@ describe('Charter gateway', () => {
     const { instanceId } = await charter.register(key, INPUT)
     expect(fake.instances.get(instanceId)).toMatchObject({ keyThumbprint: key.thumbprint, productLine: 'airkino' })
     expect(await charter.register(key, INPUT)).toEqual({ instanceId })
-    expect(await charter.sync(key, INPUT)).toEqual({ instanceId, license: null })
+    expect(await charter.sync(key, INPUT)).toEqual({ instanceId, account: null, services: [], license: null })
+
+    const claim = await charter.claim(key)
+    expect(claim).toEqual({
+      userCode: expect.stringMatching(/^[A-Z]{4}-[A-Z]{4}$/u),
+      verificationUri: `${ORIGIN}/claim`,
+      verificationUriComplete: `${ORIGIN}/claim?code=${encodeURIComponent(claim.userCode)}`,
+      expiresIn: 900,
+    })
+    fake.approveClaim(claim.userCode, ACCOUNT)
+    expect(await charter.sync(key, INPUT)).toEqual({
+      instanceId,
+      account: ACCOUNT,
+      services: [{ key: 'hosted_download', endpoint: fake.serviceEndpoint, limits: FREE_HOSTED_LIMITS }],
+      license: null,
+    })
+    const claimed = charter.claim(key)
+    await expect(claimed).rejects.toBeInstanceOf(CharterRefusedError)
+    await expect(claimed).rejects.toMatchObject({ reason: 'instance-claimed' })
 
     fake.grant(instanceId)
     const { license } = await charter.sync(key, INPUT)
-    expect(license).toMatchObject({
-      edition: 'plus',
-      entitlements: ['hosted_download'],
-      services: [{ key: 'hosted_download', endpoint: fake.serviceEndpoint }],
-      certificate: expect.any(String),
-    })
+    expect(license).toMatchObject({ edition: 'pro', entitlements: ['pro'], certificate: expect.any(String) })
 
     const attachment = await charter.attach(key, `${fake.serviceEndpoint}/`, {
       ...INPUT,
@@ -42,54 +56,28 @@ describe('Charter gateway', () => {
     expect(fake.attachmentRequests).toMatchObject([{ downloaderId: 'dl-1', joinCode: 'akj_code' }])
   })
 
-  it('activates a licence code, reports usage, and reads the ADR 0010 licence fields', async () => {
-    const { fake, charter } = setup()
-    const key = await charter.generateKey()
-    const { instanceId } = await charter.register(key, INPUT)
-    const code = fake.issueLicenseCode({
-      edition: 'pro',
-      entitlements: ['pro', 'hosted_download'],
-      limits: { 'hosted_download.bytes_per_month': 300 },
-      balances: { 'hosted_download.pack_bytes': 200 },
-      holder: 'saltbo',
-      grantedAt: '2026-12-02T08:00:00.000Z',
-      hostedValidUntil: '2027-12-02T00:00:00.000Z',
-    })
-    const usage = { hostedDownload: { period: '2026-12', downloadedBytes: 5, uploadedBytes: 4 } }
-    const { license } = await charter.activate(key, { ...INPUT, licenseCode: code, usage })
-    expect(license).toMatchObject({
-      edition: 'pro',
-      entitlements: ['pro', 'hosted_download'],
-      balances: { 'hosted_download.pack_bytes': 200 },
-      holder: 'saltbo',
-      grantedAt: '2026-12-02T08:00:00.000Z',
-      services: [{ key: 'hosted_download', validUntil: '2027-12-02T00:00:00.000Z' }],
-    })
-    await charter.sync(key, { ...INPUT, usage })
-    expect(fake.usageReports).toEqual([
-      { instanceId, usage },
-      { instanceId, usage },
-    ])
-
-    await expect(charter.activate(key, { ...INPUT, licenseCode: 'AK-PRO-NONE-0000' })).rejects.toMatchObject({
-      reason: 'invalid',
-    })
-    const other = await charter.generateKey()
-    await charter.register(other, INPUT)
-    const used = charter.activate(other, { ...INPUT, licenseCode: code })
-    await expect(used).rejects.toBeInstanceOf(CharterLicenseCodeError)
-    await expect(used).rejects.toMatchObject({ reason: 'used' })
-  })
-
-  it('reports an unknown key as unauthorized and any other refusal as unavailable', async () => {
+  it('reports an unknown key as unauthorized, a refused attachment by its reason, and anything else as unavailable', async () => {
     const { fake, charter } = setup()
     const key = await charter.generateKey()
     await expect(charter.sync(key, INPUT)).rejects.toBeInstanceOf(CharterUnauthorizedError)
+    await expect(charter.claim(key)).rejects.toBeInstanceOf(CharterUnauthorizedError)
 
-    await charter.register(key, INPUT)
-    const attach = charter.attach(key, fake.serviceEndpoint, { ...INPUT, joinUrl: 'x', downloaderId: 'dl-1' })
-    await expect(attach).rejects.toThrow(/403.*does not grant hosted_download/u)
-    await expect(attach).rejects.toBeInstanceOf(CharterUnavailableError)
+    const { instanceId } = await charter.register(key, INPUT)
+    const attachInput = { ...INPUT, joinUrl: 'https://airkino.test/api/downloaders/joins', downloaderId: 'dl-1' }
+    await expect(charter.attach(key, fake.serviceEndpoint, attachInput)).rejects.toMatchObject({
+      name: 'CharterRefusedError',
+      reason: 'account-required',
+    })
+    fake.connect(instanceId, ACCOUNT)
+    fake.exhaust(ACCOUNT.id)
+    await expect(charter.attach(key, fake.serviceEndpoint, attachInput)).rejects.toMatchObject({
+      reason: 'quota-exhausted',
+      message: "The account's hosted download allowance is used up.",
+    })
+    fake.exhaust(ACCOUNT.id, false)
+    const mismatch = charter.attach(key, fake.serviceEndpoint, { ...attachInput, instanceUrl: 'https://other.test' })
+    await expect(mismatch).rejects.toBeInstanceOf(CharterUnavailableError)
+    await expect(mismatch).rejects.toThrow(/403.*not the registered instance URL/u)
   })
 
   it('reports an unreachable Charter, a bare error and an unexpected body as unavailable', async () => {

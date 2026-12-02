@@ -11,7 +11,7 @@ import {
   type ProRequirement,
   usagePeriod,
 } from '@shared/editions'
-import { BUILTIN_KNABEN_INDEXER_ID, HOSTED_DOWNLOAD_ENTITLEMENT, HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { BUILTIN_KNABEN_INDEXER_ID, HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import type { Deps } from './deps'
 
 /** An action Community does not allow: one more item past a limit, or a Pro feature. */
@@ -53,7 +53,7 @@ export async function assertProFeature(deps: Deps, feature: ProFeature): Promise
   if (!(await isPro(deps))) throw new ProRequiredError({ kind: 'feature', feature })
 }
 
-/** The edition, its usage against Community's limits, the license and hosted-download usage. */
+/** The edition, its usage against Community's limits, the account, the license and hosted-download usage. */
 export async function getEditionSummary(
   deps: Deps,
   links: PurchaseLinks = {},
@@ -71,17 +71,15 @@ export async function getEditionSummary(
     edition: pro ? 'pro' : 'community',
     usage,
     licensing: Boolean(deps.licensing),
+    account: registration?.account ? { id: registration.account.id, name: registration.account.name } : null,
+    manageUrl: deps.licensing?.manageUrl ?? null,
     proPurchaseUrl: links.proPurchaseUrl ?? null,
     hostedPurchaseUrl: links.hostedPurchaseUrl ?? null,
     license:
       pro && license
         ? {
             id: license.id,
-            holder: license.holder ?? null,
-            grantedAt:
-              license.grantedAt ??
-              (registration?.activatedAt ? new Date(registration.activatedAt).toISOString() : null),
-            codeHint: registration?.licenseCodeHint ?? null,
+            edition: license.edition,
             syncedAt: registration?.syncedAt ? new Date(registration.syncedAt).toISOString() : null,
           }
         : null,
@@ -89,22 +87,22 @@ export async function getEditionSummary(
   }
 }
 
-/** This month's metered hosted-download traffic against what the license grants. */
+/** This month's metered hosted-download traffic against the allowance the account may use (ADR 0011). */
 export async function getHostedDownloadUsage(deps: Deps, now = Date.now()): Promise<HostedDownloadUsage> {
   const period = usagePeriod(now)
   const metered = (await deps.hostedUsageRepo?.get(period)) ?? { period, downloadedBytes: 0, uploadedBytes: 0 }
-  const license = (await deps.instanceRegistrationsRepo.get())?.license ?? null
-  const service = license?.services.find((item) => item.key === HOSTED_DOWNLOAD_ENTITLEMENT)
-  const granted = Boolean(license?.entitlements.includes(HOSTED_DOWNLOAD_ENTITLEMENT))
+  const registration = await deps.instanceRegistrationsRepo.get()
+  const service = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   return {
     period,
     resetsAt: nextPeriodStart(now),
     downloadedBytes: metered.downloadedBytes,
     uploadedBytes: metered.uploadedBytes,
     usedBytes: metered.downloadedBytes + metered.uploadedBytes,
-    allowanceBytes: granted ? (license?.limits['hosted_download.bytes_per_month'] ?? null) : null,
-    packBytes: license?.balances?.['hosted_download.pack_bytes'] ?? null,
-    includedUntil: service?.validUntil ?? null,
+    available: Boolean(service),
+    allowanceBytes: service?.limits['hosted_download.bytes_per_month'] ?? null,
+    concurrentTasks: service?.limits['hosted_download.concurrent_tasks'] ?? null,
+    refusal: registration?.hostedRefusal ?? null,
   }
 }
 

@@ -1,16 +1,12 @@
-import { zValidator } from '@hono/zod-validator'
 import { getEditionSummary, type PurchaseLinks } from '@server/usecases/editions'
-import { activateLicense, getLicense, LicensingUnavailableError, syncLicense } from '@server/usecases/license'
-import { CharterLicenseCodeError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
+import { getLicense, LicensingUnavailableError, startClaim, syncLicense } from '@server/usecases/license'
+import { CharterRefusedError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
 import type { Context, Hono } from 'hono'
-import { z } from 'zod'
 import type { AppEnv } from './context'
 import { requireAdminMiddleware } from './middleware'
 import { problem } from './protocol'
 
-const activationSchema = z.object({ licenseCode: z.string().trim().min(4).max(200) }).strict()
-
-/** This instance's license from Charter (ADR 0008) and its edition (ADR 0010), for administrators. */
+/** This instance's account, license and services from Charter (ADR 0008, ADR 0011) and its edition (ADR 0010), for administrators. */
 export function registerLicenseRoutes(routes: Hono<AppEnv>) {
   routes.get('/license', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
@@ -33,20 +29,17 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
     }
   })
 
-  routes.post('/license/activations', requireAdminMiddleware, zValidator('json', activationSchema), async (c) => {
+  routes.post('/license/claims', requireAdminMiddleware, async (c) => {
     try {
-      const license = await activateLicense(c.get('deps'), credentialsSecret(c), c.req.valid('json').licenseCode)
-      c.header('Content-Location', `${new URL(c.req.url).origin}/api/license`)
+      const claim = await startClaim(c.get('deps'), credentialsSecret(c))
       c.header('Cache-Control', 'private, no-store')
-      return c.json(license)
+      return c.json(claim, 201)
     } catch (error) {
       if (error instanceof LicensingUnavailableError) {
         return problem(c, 503, 'licensing-unavailable', 'Licensing is not configured', error.message)
       }
-      if (error instanceof CharterLicenseCodeError) {
-        return error.reason === 'used'
-          ? problem(c, 409, 'license-code-used', 'The licence code is in use', error.message)
-          : problem(c, 422, 'invalid-license-code', 'The licence code is not valid', error.message)
+      if (error instanceof CharterRefusedError && error.reason === 'instance-claimed') {
+        return problem(c, 409, 'instance-claimed', 'The instance is already connected', error.message)
       }
       return charterProblem(c, error)
     }

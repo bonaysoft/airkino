@@ -1,19 +1,45 @@
 Feature: Hosted download
-  An instance licensed for hosted download through Charter gets an official download node automatically.
+  Hosted download is a cloud service of Charter. An instance connected to a Charter account
+  gets an official download node automatically while the account may use the service: the
+  free allowance every account holds, a Pro license's, or a plan bought on its own (ADR 0011).
 
-  @hosted/provision-from-license @api
-  Scenario: An entitled instance gets the hosted downloader automatically
-    Given Charter grants the instance the hosted_download entitlement
-    When the instance syncs its license
+  @hosted/connect-account @web
+  Scenario: An administrator connects the instance to a Charter account
+    Given an instance registered with Charter that belongs to no account
+    When an administrator chooses Connect account on Admin › License
+    Then the page shows a code and a link to approve it on Charter
+    When the administrator approves the code on Charter
+    Then the page shows the account the instance belongs to
+    When the instance is released on Charter and syncs
+    Then the page shows that it is not connected
+
+  @hosted/claim @api
+  Scenario: The instance starts a claim with its own key
+    Given an instance with Charter configured
+    When an administrator starts a claim
+    Then the instance registers when needed and returns Charter's code, approval link and expiry
+    And starting a claim for an instance that already belongs to an account is refused as already connected
+
+  @hosted/provision-from-services @api
+  Scenario: A connected instance gets the hosted downloader on the free allowance
+    Given an instance whose account may use hosted download, holding no license
+    When the instance syncs
     Then it has registered anonymously with its own key
     And it has an enabled hosted downloader that administrators can see but not change or delete
-    And it has asked Charter's hosted-download service, with its license, to attach a node to that downloader with a join code
+    And it has asked Charter's hosted-download service to attach a node to that downloader with a join code
 
-  @hosted/entitlement-removed @api
-  Scenario: Losing the entitlement disables the hosted downloader
+  @hosted/service-removed @api
+  Scenario: Losing the service disables the hosted downloader
     Given an instance with the hosted downloader and a download running on it
-    When Charter stops granting hosted_download and the instance syncs
+    When the instance leaves its account, or the account may no longer use hosted download, and the instance syncs
     Then the downloader is disabled, its node can no longer connect, and the running download fails with entitlement_ended so it can be retried on another downloader
+
+  @hosted/refused @api
+  Scenario: A refused attachment is shown, not failed
+    Given an instance whose account may use hosted download
+    When Charter refuses the attachment because the account's allowance is used up, or the instance needs an account
+    Then the sync succeeds and the license shows the reason
+    And the next sync that attaches clears it
 
   @hosted/no-charter @api
   Scenario: Without Charter there is no hosted download

@@ -263,8 +263,9 @@ export const downloaders = sqliteTable(
 
 /**
  * This instance's registration with Charter: its Ed25519 key, the instance id
- * Charter registered that key as, and the license the last sync returned
- * (none for an anonymous instance). The oldest live row is the registration.
+ * Charter registered that key as, and what the last sync returned: the account
+ * the instance belongs to, the cloud services that account may use, and the
+ * license (ADR 0011). The oldest live row is the registration.
  */
 export const instanceRegistrations = sqliteTable('instance_registrations', {
   id: text('id').primaryKey(),
@@ -274,11 +275,13 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   instanceId: text('instance_id'),
   /** The license, with its certificate, as the last sync returned it; null without one. */
   licenseJson: text('license_json'),
+  /** The account `{ id, name }` the instance belongs to; null while it is not connected. */
+  accountJson: text('account_json'),
+  /** The cloud services `[{ key, endpoint, limits }]` the account may use; null before the first sync. */
+  servicesJson: text('services_json'),
+  /** Why Charter last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
+  hostedRefusal: text('hosted_refusal', { enum: ['account-required', 'quota-exhausted'] }),
   syncedAt: integer('synced_at'),
-  /** The licence code this instance activated, masked but for its last characters. */
-  licenseCodeHint: text('license_code_hint'),
-  /** When an administrator activated the licence code. */
-  activatedAt: integer('activated_at'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),
@@ -297,7 +300,7 @@ export const instanceSettings = sqliteTable('instance_settings', {
 
 /**
  * Hosted-download traffic this instance metered, per UTC month (ADR 0010): the bytes the
- * hosted node downloaded and uploaded to storage, reported to Charter with each license sync.
+ * hosted node downloaded and uploaded to storage, shown beside the account's allowance (ADR 0011).
  */
 export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
   period: text('period').primaryKey(),

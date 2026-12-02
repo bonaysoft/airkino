@@ -161,24 +161,20 @@ function useLicense() {
   return { license, sync }
 }
 
-/** The hosted downloader the license provides; the license alone adds, changes or removes it. */
+/** The hosted downloader the cloud account provides; only the license sync adds, changes or removes it (ADR 0011). */
 function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDownloadTask[] }) {
   const { t, i18n } = useTranslation()
   const { license, sync } = useLicense()
   const edition = useEdition()
-  const granted = license.data?.license
+  const account = edition.data?.account
   const syncedAt = license.data?.syncedAt
   const usage = edition.data?.hostedDownload
   const purchaseUrl = edition.data?.hostedPurchaseUrl ?? null
   const terms = usage
     ? [
-        edition.data?.edition === 'pro' && usage.includedUntil
-          ? t('hostedIncludedWithPro')
-          : granted
-            ? t('hostedEdition', { edition: granted.edition })
-            : null,
+        account?.name ?? null,
         usage.allowanceBytes !== null ? t('hostedMonthlyAllowance', { size: formatSize(usage.allowanceBytes) }) : null,
-        usage.includedUntil ? t('hostedIncludedUntil', { date: longDay(usage.includedUntil, i18n.language, t) }) : null,
+        usage.concurrentTasks !== null ? t('hostedConcurrentTasks', { count: usage.concurrentTasks }) : null,
       ].filter(Boolean)
     : []
   return (
@@ -190,10 +186,7 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
           <small className="mt-0.5 block text-[13px] text-ink-3">
             {(terms.length
               ? terms
-              : [
-                  granted ? t('hostedEdition', { edition: granted.edition }) : null,
-                  syncedAt ? t('licenseSyncedAt', { time: fromNow(syncedAt, i18n.language) }) : null,
-                ]
+              : [syncedAt ? t('licenseSyncedAt', { time: fromNow(syncedAt, i18n.language) }) : null]
             )
               .filter(Boolean)
               .join(' · ') || t('hostedDownloadManaged')}
@@ -211,6 +204,15 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
           </button>
         ) : null}
       </div>
+      {usage?.refusal && node.enabled ? (
+        <p
+          role="status"
+          className="mt-3 flex gap-2 rounded-[10px] bg-glass p-3 text-[13px] text-in-flight leading-normal"
+        >
+          <AdminGlyph name="alert" className="mt-0.5 shrink-0" />
+          {t(`hostedRefusal_${usage.refusal}`)}
+        </p>
+      ) : null}
       {usage && node.enabled ? <HostedUsage usage={usage} /> : null}
       <p className="mt-2.5 text-[12px] text-ink-3 leading-normal">
         {node.enabled ? t('hostedDownloadManaged') : t('hostedDownloadEnded')}
@@ -232,24 +234,18 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
   )
 }
 
-/** This month's hosted traffic against the allowance, and the traffic packs left (admin-nodes.html `?hosted=on`). */
+/** This instance's hosted traffic this month against the account's monthly allowance (admin-nodes.html `?hosted=on`). */
 function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
   const { t, i18n } = useTranslation()
   const allowance = usage.allowanceBytes
-  const left = allowance === null ? null : Math.max(0, allowance - usage.usedBytes)
   const share = allowance ? Math.min(1, usage.usedBytes / allowance) : 0
   return (
     <div className="mt-[18px]">
       <div className="flex flex-wrap justify-between gap-2 text-[13px] text-ink-2">
         <span>{t('hostedUsedThisMonth', { size: formatSize(usage.usedBytes) })}</span>
-        <span className="tabular-nums">
-          {[
-            left !== null ? t('hostedAllowanceLeft', { size: formatSize(left) }) : null,
-            usage.packBytes !== null ? t('hostedPackLeft', { size: formatSize(usage.packBytes) }) : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+        {allowance !== null ? (
+          <span className="tabular-nums">{t('hostedAllowanceOf', { size: formatSize(allowance) })}</span>
+        ) : null}
       </div>
       {allowance !== null ? (
         <div aria-hidden="true" className="mt-2 flex h-2.5 overflow-hidden rounded-[5px] bg-glass">
@@ -269,10 +265,6 @@ function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
 /** A UTC calendar day as it is named, whatever the reader's time zone: a month resets on its first day. */
 function calendarDay(value: string) {
   return dayjs(value.slice(0, 10))
-}
-
-function longDay(value: string, language: string, t: Translate): string {
-  return calendarDay(value).locale(dateLocale(language)).format(t('licenseDayFormat'))
 }
 
 function shortDay(value: string, language: string, t: Translate): string {
@@ -297,11 +289,12 @@ function hostedStatus(node: DownloaderSummary, t: Translate): string {
   return t(`overviewNode_${node.healthStatus}`)
 }
 
-/** The offer of the hosted download, while the license grants none; 开通 explains how to get it. */
+/** The offer of the hosted download, while the cloud account provides none; 开通 explains how to get it. */
 function HostedPlan() {
   const { t } = useTranslation()
   const { license, sync } = useLicense()
   const [offering, setOffering] = useState(false)
+  const connected = Boolean(license.data?.account)
   return (
     <div className="grid items-center gap-5 rounded-2xl border border-line bg-[linear-gradient(135deg,color-mix(in_srgb,var(--brand)_7%,transparent),color-mix(in_srgb,var(--brand)_2%,transparent))] p-[22px] sm:grid-cols-[1fr_auto]">
       <div>
@@ -309,11 +302,15 @@ function HostedPlan() {
         <p className="mt-1.5 max-w-[64ch] text-[14px] text-ink-2 leading-relaxed">{t('hostedPlanBody')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {license.data?.configured ? (
+        {!license.data?.configured ? null : connected ? (
           <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
             {t('hostedPlanSync')}
           </button>
-        ) : null}
+        ) : (
+          <Link to="/admin/license" className={adminButtonClass}>
+            {t('cloudAccountConnect')}
+          </Link>
+        )}
         <button type="button" className={adminButtonLightClass} onClick={() => setOffering(true)}>
           {t('hostedPlanStart')}
         </button>
@@ -324,8 +321,8 @@ function HostedPlan() {
 }
 
 /**
- * How to start hosted download: buy it (usage-based), or get Pro, which includes a year of it.
- * A purchase lands in the license, so a refresh brings the hosted node in.
+ * How to start hosted download: connect a cloud account for the free allowance, buy a plan, or
+ * get Pro, which adds to it. The account's services come with the next sync, which brings the hosted node in.
  */
 function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
@@ -341,12 +338,14 @@ function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => vo
           <DialogDescription className="leading-relaxed">{t('hostedOfferBody')}</DialogDescription>
         </DialogHeader>
         <ul className="flex flex-col gap-2 text-[14px] text-ink">
-          {['hostedOfferUsage', 'hostedOfferOwnNode', isPro ? null : 'hostedOfferPro'].filter(Boolean).map((key) => (
-            <li key={key} className="flex gap-2.5">
-              <AdminGlyph name="check" className="mt-0.5 text-ready" />
-              <span>{t(key as string)}</span>
-            </li>
-          ))}
+          {['hostedOfferFree', 'hostedOfferUsage', 'hostedOfferOwnNode', isPro ? null : 'hostedOfferPro']
+            .filter(Boolean)
+            .map((key) => (
+              <li key={key} className="flex gap-2.5">
+                <AdminGlyph name="check" className="mt-0.5 text-ready" />
+                <span>{t(key as string)}</span>
+              </li>
+            ))}
         </ul>
         {license.data?.configured ? null : <p className="text-[13px] text-ink-3">{t('licenseNoCharter')}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">

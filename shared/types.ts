@@ -1376,8 +1376,8 @@ export interface HostedAttachment {
   error?: string
 }
 
-/** The entitlement that gives an instance the hosted downloader. */
-export const HOSTED_DOWNLOAD_ENTITLEMENT = 'hosted_download'
+/** The cloud service that gives an instance the hosted downloader. */
+export const HOSTED_DOWNLOAD_SERVICE = 'hosted_download'
 
 /** Why a download on the hosted downloader failed when the license stopped granting it. */
 export const ENTITLEMENT_ENDED_ERROR = 'entitlement_ended'
@@ -1388,7 +1388,11 @@ export interface InstanceLicense {
   configured: boolean
   /** Charter's id for this instance, once it has registered. */
   instanceId?: string
-  /** The license the last sync returned; absent for an anonymous instance. */
+  /** The Charter account the instance belongs to; absent while it is not connected (ADR 0011). */
+  account?: { id: string; name: string }
+  /** The cloud services the account may use, with their effective limits; a missing limit is unlimited. */
+  services: CloudServiceGrant[]
+  /** The license the last sync returned; absent for an instance without one. */
   license?: {
     id: string
     edition: string
@@ -1396,8 +1400,30 @@ export interface InstanceLicense {
     entitlements: string[]
     limits: Record<string, number>
   }
+  /** Why Charter last refused to attach the hosted node; absent once it attaches. */
+  hostedRefusal?: HostedRefusal
+  /** Where the administrator manages the account and its instances on Charter. */
+  manageUrl?: string
   syncedAt?: string
 }
+
+/** A cloud service the instance's account may use (ADR 0011). */
+export interface CloudServiceGrant {
+  key: string
+  limits: Record<string, number>
+}
+
+/** What an administrator starting a claim is shown: the code to approve on Charter, and where. */
+export interface InstanceClaim {
+  userCode: string
+  verificationUri: string
+  verificationUriComplete: string
+  expiresAt: string
+}
+
+/** Why Charter refuses the hosted-download attachment (ADR 0011). */
+export const HOSTED_REFUSALS = ['account-required', 'quota-exhausted'] as const
+export type HostedRefusal = (typeof HOSTED_REFUSALS)[number]
 
 export interface DownloaderNode {
   keyThumbprint: string

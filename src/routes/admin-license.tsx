@@ -1,16 +1,14 @@
 import type { EditionSummary, EditionUsageItem } from '@shared/editions'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
 import { AdminBar, AdminMain, AdminSection, adminButtonClass, adminButtonLightClass } from '@/components/admin/admin-ui'
 import { dateLocale } from '@/components/requests/request-status'
-import { Input } from '@/components/ui/input'
+import { CloudAccount, useLicenseRefresh } from '@/features/license/cloud-account'
 import { useEdition } from '@/features/license/pro-gate'
-import { ApiError, activateLicense, syncLicense } from '@/lib/api'
-import { queryKeys } from '@/lib/query-keys'
+import { syncLicense } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 /** What Pro adds, in the order the offer lists it (admin-license.html). */
@@ -28,8 +26,9 @@ const SHARED_FEATURES = [
 ]
 
 /**
- * Admin › License (admin-license.html). Community shows the usage against each limit beside what
- * Pro unlocks and the features both editions share; Pro shows the license and the usage.
+ * Admin › License (admin-license.html). The cloud account the instance is connected to comes
+ * first (ADR 0011). Community shows the usage against each limit beside what Pro unlocks and the
+ * features both editions share; Pro shows the license and the usage.
  */
 export function AdminLicensePage() {
   const { t } = useTranslation()
@@ -39,27 +38,16 @@ export function AdminLicensePage() {
       <AdminBar title={t('navAdminLicense')} />
       <AdminMain>
         {edition.isLoading ? <p className="text-[14px] text-ink-3">{t('loading')}</p> : null}
+        {edition.data ? (
+          <div className="mb-[18px]">
+            <CloudAccount summary={edition.data} />
+          </div>
+        ) : null}
         {edition.data?.edition === 'pro' ? <ProLicense summary={edition.data} /> : null}
         {edition.data?.edition === 'community' ? <CommunityLicense summary={edition.data} /> : null}
       </AdminMain>
     </>
   )
-}
-
-function useRefresh() {
-  const queryClient = useQueryClient()
-  return async () => {
-    await Promise.all(
-      [queryKeys.edition, queryKeys.license, queryKeys.downloaders].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
-      ),
-    )
-  }
-}
-
-/** A UTC calendar day as Charter names it, whatever the reader's time zone. */
-function formatDay(value: string, language: string, t: (key: string) => string): string {
-  return dayjs(value.slice(0, 10)).locale(dateLocale(language)).format(t('licenseDayFormat'))
 }
 
 function CommunityLicense({ summary }: { summary: EditionSummary }) {
@@ -132,10 +120,10 @@ function UsageRow({ item }: { item: EditionUsageItem }) {
   )
 }
 
-/** What Pro unlocks, with buying it or entering a license code (common.css `.offer`). */
+/** What Pro unlocks, with where to buy it on Charter and a sync for once it is bought (common.css `.offer`). */
 function ProOffer({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
-  const [entering, setEntering] = useState(!summary.proPurchaseUrl)
+  const sync = useSync()
   return (
     <section
       aria-labelledby="pro-title"
@@ -165,24 +153,26 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
       <div className="mt-auto flex flex-col gap-2.5">
         {!summary.licensing ? (
           <p className="text-[13px] text-ink-3">{t('licenseNoCharter')}</p>
-        ) : entering ? (
-          <LicenseCodeForm onCancel={summary.proPurchaseUrl ? () => setEntering(false) : undefined} />
         ) : (
           <>
-            <a
-              href={summary.proPurchaseUrl ?? undefined}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(adminButtonLightClass, 'h-[46px] justify-center text-[16px]')}
-            >
-              {t('proBuy')}
-            </a>
+            {summary.proPurchaseUrl ? (
+              <a
+                href={summary.proPurchaseUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(adminButtonLightClass, 'h-[46px] justify-center text-[16px]')}
+              >
+                {t('proBuy')}
+              </a>
+            ) : null}
+            <p className="text-center text-[13px] text-ink-3">{t('proBuyHint')}</p>
             <button
               type="button"
-              className="text-center text-[13px] text-ink-2 hover:text-ink"
-              onClick={() => setEntering(true)}
+              className="text-center text-[13px] text-ink-2 hover:text-ink disabled:opacity-40"
+              disabled={sync.isPending}
+              onClick={() => sync.mutate()}
             >
-              {t('proHaveCode')}
+              {t('proBoughtSync')}
             </button>
           </>
         )}
@@ -191,72 +181,10 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
   )
 }
 
-function LicenseCodeForm({ onCancel }: { onCancel?: () => void }) {
+function useSync() {
   const { t } = useTranslation()
-  const refresh = useRefresh()
-  const [code, setCode] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const activate = useMutation({
-    mutationFn: activateLicense,
-    onSuccess: async () => {
-      await refresh()
-      toast.success(t('licenseActivated'))
-    },
-    onError: (failure) => {
-      const type = failure instanceof ApiError ? failure.problemType : undefined
-      setError(
-        type === 'invalid-license-code'
-          ? t('licenseCodeInvalid')
-          : type === 'license-code-used'
-            ? t('licenseCodeUsed')
-            : t('licenseActivateFailed'),
-      )
-    },
-  })
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (code.trim().length < 4) {
-      setError(t('licenseCodeInvalid'))
-      return
-    }
-    setError(null)
-    activate.mutate(code.trim())
-  }
-  return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        <Input
-          aria-label={t('licenseCode')}
-          placeholder={t('licenseCodePlaceholder')}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          className="min-w-0 flex-1 font-mono tracking-[0.06em]"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button type="submit" className={cn(adminButtonLightClass, 'h-9')} disabled={activate.isPending}>
-          {t('licenseActivate')}
-        </button>
-      </div>
-      {error ? (
-        <p role="alert" className="text-[13px] text-danger">
-          {error}
-        </p>
-      ) : null}
-      {onCancel ? (
-        <button type="button" className="self-start text-[13px] text-ink-3 hover:text-ink" onClick={onCancel}>
-          {t('cancel')}
-        </button>
-      ) : null}
-    </form>
-  )
-}
-
-function ProLicense({ summary }: { summary: EditionSummary }) {
-  const { t, i18n } = useTranslation()
-  const refresh = useRefresh()
-  const sync = useMutation({
+  const refresh = useLicenseRefresh()
+  return useMutation({
     mutationFn: syncLicense,
     onSuccess: async () => {
       await refresh()
@@ -264,12 +192,15 @@ function ProLicense({ summary }: { summary: EditionSummary }) {
     },
     onError: () => toast.error(t('licenseSyncFailed')),
   })
+}
+
+function ProLicense({ summary }: { summary: EditionSummary }) {
+  const { t, i18n } = useTranslation()
+  const sync = useSync()
   const license = summary.license
-  const includedUntil = summary.hostedDownload.includedUntil
-  const details: Array<[string, string | null, boolean?]> = [
-    ['licenseHolder', license?.holder ?? null],
-    ['licenseGrantedAt', license?.grantedAt ? formatDay(license.grantedAt, i18n.language, t) : null],
-    ['licenseCode', license?.codeHint ?? null, true],
+  const details: Array<[string, string | null]> = [
+    ['cloudAccount', summary.account?.name ?? null],
+    ['licenseEdition', license?.edition ?? null],
     ['licenseLastSync', license?.syncedAt ? dayjs(license.syncedAt).locale(dateLocale(i18n.language)).fromNow() : null],
   ]
   return (
@@ -281,27 +212,18 @@ function ProLicense({ summary }: { summary: EditionSummary }) {
             <h2 id="pro-title" className="font-bold text-[24px] text-ink">
               Airkino Pro
             </h2>
-            <p className="mt-1 text-[14px] text-ink-3">
-              {[
-                t('proLicenseLead'),
-                includedUntil ? t('proHostedUntil', { date: formatDay(includedUntil, i18n.language, t) }) : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
+            <p className="mt-1 text-[14px] text-ink-3">{t('proLicenseLead')}</p>
           </div>
           <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
             <AdminGlyph name="refresh" />
             {t('licenseSyncNow')}
           </button>
         </div>
-        <dl className="mt-[18px] grid grid-cols-2 border-line border-t md:grid-cols-4">
-          {details.map(([key, value, mono]) => (
+        <dl className="mt-[18px] grid grid-cols-2 border-line border-t md:grid-cols-3">
+          {details.map(([key, value]) => (
             <div key={key} className="py-4">
               <dt className="text-[12px] text-ink-3">{t(key)}</dt>
-              <dd className={cn('mt-1 font-semibold text-[15px] text-ink', mono && 'font-mono text-[14px]')}>
-                {value ?? '—'}
-              </dd>
+              <dd className="mt-1 font-semibold text-[15px] text-ink">{value ?? '—'}</dd>
             </div>
           ))}
         </dl>

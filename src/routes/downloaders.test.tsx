@@ -144,7 +144,8 @@ function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [ru
       HttpResponse.json({
         configured: true,
         instanceId: 'ins_1',
-        license: { id: 'lic_1', edition: 'pro', status: 'active', entitlements: ['hosted_download'], limits: {} },
+        services: [],
+        license: { id: 'lic_1', edition: 'pro', status: 'active', entitlements: ['pro'], limits: {} },
         syncedAt: hoursAgo(1),
       }),
     ),
@@ -153,34 +154,44 @@ function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [ru
 }
 
 describe('Admin › Downloads › Nodes', () => {
-  it('shows this month’s hosted traffic, the allowance left and the pack balance [spec: editions/hosted-usage-card]', async () => {
+  it('shows this month’s hosted traffic against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
     serveNodes([hosted, nas], [])
+    const hostedDownload = {
+      period: '2026-12',
+      resetsAt: '2027-01-01T12:00:00.000Z',
+      downloadedBytes: 100 * GB,
+      uploadedBytes: 86 * GB,
+      usedBytes: 186 * GB,
+      available: true,
+      allowanceBytes: 300 * GB,
+      concurrentTasks: 3,
+      refusal: null,
+    }
+    let refusal: 'quota-exhausted' | null = null
     server.use(
       http.get('/api/edition', () =>
         HttpResponse.json(
           editionSummary({
             edition: 'pro',
+            account: { id: 'acc_1', name: 'Saltbo' },
             hostedPurchaseUrl: 'https://buy.test/traffic',
-            hostedDownload: {
-              period: '2026-12',
-              resetsAt: '2027-01-01T12:00:00.000Z',
-              downloadedBytes: 100 * GB,
-              uploadedBytes: 86 * GB,
-              usedBytes: 186 * GB,
-              allowanceBytes: 300 * GB,
-              packBytes: 200 * GB,
-              includedUntil: '2027-12-02T12:00:00.000Z',
-            },
+            hostedDownload: { ...hostedDownload, refusal },
           }),
         ),
       ),
     )
-    renderApp('/admin/downloaders')
-    expect(await screen.findByText('186 GB used this month')).toBeInTheDocument()
-    expect(screen.getByText('114 GB left · plus 200 GB in traffic packs')).toBeInTheDocument()
-    expect(screen.getByText('Included with Pro · 300 GB a month · until December 2, 2027')).toBeInTheDocument()
+    const { queryClient } = renderApp('/admin/downloaders')
+    expect(await screen.findByText('This instance used 186 GB this month')).toBeInTheDocument()
+    expect(screen.getByText('of 300 GB a month')).toBeInTheDocument()
+    expect(screen.getByText('Saltbo · 300 GB a month · 3 tasks at once')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Buy traffic' })).toHaveAttribute('href', 'https://buy.test/traffic')
-    expect(screen.getByText(/The monthly allowance resets on Jan 1/u)).toBeInTheDocument()
+    expect(screen.getByText(/The monthly allowance resets on Jan 1 and is shared/u)).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // Charter refused the attachment: the card says why.
+    refusal = 'quota-exhausted'
+    await queryClient.invalidateQueries()
+    expect(await screen.findByRole('status')).toHaveTextContent(/allowance is used up this month/u)
   })
 
   it('explains how to start hosted download from the offer', async () => {
@@ -189,7 +200,8 @@ describe('Admin › Downloads › Nodes', () => {
     renderApp('/admin/downloaders')
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
     const dialog = await screen.findByRole('dialog', { name: 'Start hosted download' })
-    expect(within(dialog).getByText('Pro includes a year of hosted download, 300 GB a month')).toBeInTheDocument()
+    expect(within(dialog).getByText('Connect a cloud account for a free monthly allowance')).toBeInTheDocument()
+    expect(within(dialog).getByText('Pro adds more hosted download every month')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
   })
 
@@ -226,7 +238,7 @@ describe('Admin › Downloads › Nodes', () => {
 
     const hostedSection = screen.getByRole('heading', { name: 'Hosted download', level: 2 }).closest('section')
     if (!hostedSection) throw new Error('Expected the hosted section.')
-    expect(within(hostedSection).getByText(/pro license/)).toBeInTheDocument()
+    expect(within(hostedSection).getByText(/^Synced/u)).toBeInTheDocument()
   })
 
   it('says where an offline node’s tasks go and that its version is old, with the update command [spec: admin/download-nodes]', async () => {
@@ -252,15 +264,22 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(card).getByText(/No other node is online/)).toBeInTheDocument()
     expect(within(card).getByText(/old agent token/)).toBeInTheDocument()
     expect(screen.getByText(/Rather not run a machine/)).toBeInTheDocument()
+    // Without a cloud account there is nothing to refresh: connecting it comes first.
+    expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/license')
   })
 
-  it('refreshes the license from the hosted download card [spec: hosted/provision-from-license]', async () => {
+  it('refreshes the license from the hosted download card [spec: hosted/provision-from-services]', async () => {
     let synced = false
     serveNodes([hosted, nas])
     server.use(
       http.post('/api/license/syncs', () => {
         synced = true
-        return HttpResponse.json({ configured: true, instanceId: 'ins_1', syncedAt: new Date().toISOString() })
+        return HttpResponse.json({
+          configured: true,
+          instanceId: 'ins_1',
+          services: [],
+          syncedAt: new Date().toISOString(),
+        })
       }),
     )
     renderApp('/admin/downloaders')

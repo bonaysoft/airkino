@@ -1,5 +1,5 @@
 import type { EditionSummary } from '@shared/editions'
-import type { InstanceLicense } from '@shared/types'
+import type { InstanceClaim, InstanceLicense } from '@shared/types'
 import { apiRequest } from './client'
 
 /** Administrators only: this instance's license as of the last sync. */
@@ -17,10 +17,9 @@ export async function getEdition() {
   return apiRequest<EditionSummary>('/api/edition', 'Failed to load the edition.')
 }
 
-/** Administrators only: activates a licence code at Charter and applies it at once. */
-export async function activateLicense(licenseCode: string) {
-  return apiRequest<InstanceLicense>('/api/license/activations', 'Failed to activate the licence code.', {
+/** Administrators only: starts connecting this instance to a Charter account; the code is approved on Charter. */
+export async function startLicenseClaim() {
+  return apiRequest<InstanceClaim>('/api/license/claims', 'Failed to start connecting the account.', {
     method: 'POST',
-    body: JSON.stringify({ licenseCode }),
   })
 }

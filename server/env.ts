@@ -27,7 +27,7 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   OIDC_ISSUER?: string
   /** Tests only: where AirMeta stands in. Deployments always read the built-in AirMeta origin. */
   AIRMETA_ORIGIN?: string
-  /** Where Admin › Licence links to buy Airkino Pro; unset, only a licence code can be entered. */
+  /** Where Admin › Licence links to buy Airkino Pro on Charter; unset, it links to no purchase. */
   PRO_PURCHASE_URL?: string
   /** Where the hosted-download card links to buy traffic; unset, the card offers no purchase. */
   HOSTED_DOWNLOAD_PURCHASE_URL?: string
