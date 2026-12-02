@@ -26,6 +26,7 @@ import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
+import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -175,6 +176,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
     playerPreferencesRepo: createPlayerPreferencesRepo(db),
+    accountPreferencesRepo: createAccountPreferencesRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
     storageScansRepo: createStorageScansRepo(db),
     storageScanFilesRepo: createStorageScanFilesRepo(db),

@@ -484,3 +484,97 @@ describe('Settings › Imports', () => {
     expect(await screen.findByText(/The administrator has not set up a Trakt app/)).toBeInTheDocument()
   })
 })
+
+describe('Settings › Account › Language', () => {
+  function serveLanguage() {
+    const interfacePuts: unknown[] = []
+    const displayPuts: unknown[] = []
+    let display: string | null = null
+    server.use(
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.put('/api/me/interface-language', async ({ request }) => {
+        const body = (await request.json()) as { language: string | null }
+        interfacePuts.push(body)
+        return HttpResponse.json(body)
+      }),
+      http.get('/api/me/metadata-preferences', () => HttpResponse.json({ language: display })),
+      http.put('/api/me/metadata-preferences', async ({ request }) => {
+        const body = (await request.json()) as { language: string | null }
+        displayPuts.push(body)
+        display = body.language
+        return HttpResponse.json(body)
+      }),
+    )
+    serveAccount()
+    return { interfacePuts, displayPuts }
+  }
+
+  function member(interfaceLanguage: string | null) {
+    return {
+      user: {
+        id: 'user-1',
+        name: 'Test User',
+        email: null,
+        image: null,
+        role: 'user',
+        mustChangePassword: false,
+        interfaceLanguage,
+      },
+      passwordReset: 'administrator',
+    }
+  }
+
+  it('saves the interface language on the account, and Browser goes back to the browser’s language [spec: settings/interface-language]', async () => {
+    const { interfacePuts } = serveLanguage()
+    renderApp('/settings', { session: member(null) })
+
+    const group = await screen.findByRole('group', { name: 'Interface language' })
+    expect(within(group).getByRole('radio', { name: 'Browser' })).toBeChecked()
+    fireEvent.click(within(group).getByRole('radio', { name: '中文' }))
+    await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }]))
+    const chinese = await screen.findByRole('group', { name: '界面语言' })
+    expect(within(chinese).getByRole('radio', { name: '中文' })).toBeChecked()
+    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+
+    // jsdom's browser speaks English, so following it switches back.
+    fireEvent.click(within(chinese).getByRole('radio', { name: '跟随浏览器' }))
+    await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }, { language: null }]))
+    const english = await screen.findByRole('group', { name: 'Interface language' })
+    expect(within(english).getByRole('radio', { name: 'Browser' })).toBeChecked()
+    expect(window.localStorage.getItem('airkino.language')).toBeNull()
+  })
+
+  it('opens in the account’s language on a device that never chose one [spec: settings/interface-language-account]', async () => {
+    serveLanguage()
+    renderApp('/settings', { session: member('zh-CN') })
+
+    const group = await screen.findByRole('group', { name: '界面语言' })
+    expect(within(group).getByRole('radio', { name: '中文' })).toBeChecked()
+    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+  })
+
+  it('keeps the language picked before signing in as the account’s choice', async () => {
+    window.localStorage.setItem('airkino.language', 'zh-CN')
+    const { interfacePuts } = serveLanguage()
+    renderApp('/settings', { session: member(null) })
+
+    expect(await screen.findByRole('group', { name: '界面语言' })).toBeInTheDocument()
+    await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }]))
+  })
+
+  it('sets the display language of titles apart from the interface language [spec: settings/display-language]', async () => {
+    const { displayPuts, interfacePuts } = serveLanguage()
+    renderApp('/settings', { session: member(null) })
+
+    const group = await screen.findByRole('group', { name: 'Display language' })
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Default' })).toBeChecked())
+    fireEvent.click(within(group).getByRole('radio', { name: 'Original' }))
+    await waitFor(() => expect(displayPuts).toEqual([{ language: 'original' }]))
+    await waitFor(() => expect(within(group).getByRole('radio', { name: 'Original' })).toBeChecked())
+    // The interface stays as it was.
+    expect(interfacePuts).toEqual([])
+    expect(screen.getByRole('group', { name: 'Interface language' })).toBeInTheDocument()
+  })
+})

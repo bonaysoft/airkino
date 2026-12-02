@@ -19,6 +19,7 @@ const user: AuthenticatedUser = {
   image: null,
   role: 'user',
   mustChangePassword: false,
+  interfaceLanguage: null,
 }
 
 describe('DPoP authentication middleware failures', () => {

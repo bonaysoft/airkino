@@ -91,6 +91,8 @@ const request: RequestSummary = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 }
 
+const TMDB_TITLES: Record<number, string> = { 95396: 'Severance', 693134: 'Dune: Part Two' }
+
 /** Home's lists; details read from TMDB carry no logo art. */
 function serveHome(options: {
   continueWatching?: ContinueWatchingItem[]
@@ -137,7 +139,11 @@ function serveHome(options: {
     }),
     http.get('/api/catalog/:resource/:id', ({ params }) =>
       HttpResponse.json({
-        ...media(Number(params.id), `TMDB ${params.id}`, params.resource === 'movies' ? 'movie' : 'tv'),
+        ...media(
+          Number(params.id),
+          TMDB_TITLES[Number(params.id)] ?? `TMDB ${params.id}`,
+          params.resource === 'movies' ? 'movie' : 'tv',
+        ),
         backdropUrl: null,
         logoUrl: null,
       }),
@@ -234,6 +240,62 @@ describe('Home', () => {
     ).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Continue watching' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Home in the reader’s language', () => {
+  it('names the stage title and episode in the display language, with its logo [spec: home/hero-logo-language]', async () => {
+    serveHome({ continueWatching: [severanceEpisode] })
+    const asked: string[] = []
+    server.use(
+      http.get('/api/catalog/series/95396', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('language') ?? '')
+        return HttpResponse.json({
+          ...media(95396, '人生切割术', 'tv'),
+          logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png',
+        })
+      }),
+      http.get('/api/catalog/series/95396/seasons/1', () =>
+        HttpResponse.json({
+          seriesId: 95396,
+          seasonNumber: 1,
+          episodes: [
+            {
+              id: 3,
+              episodeNumber: 3,
+              title: '永恒',
+              overview: '',
+              stillUrl: null,
+              airDate: null,
+              runtime: null,
+              rating: null,
+            },
+          ],
+        }),
+      ),
+    )
+    renderApp('/', {
+      session: {
+        user: {
+          id: 'user-1',
+          name: 'Test User',
+          email: null,
+          image: null,
+          role: 'user',
+          mustChangePassword: false,
+          interfaceLanguage: 'zh-CN',
+        },
+        passwordReset: 'administrator',
+      },
+    })
+
+    const logo = await screen.findByRole('img', { name: '人生切割术' })
+    expect(logo).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w500/severance-zh.png')
+    const stage = screen.getByRole('region', { name: '人生切割术' })
+    expect(await within(stage).findByText('永恒')).toBeInTheDocument()
+    // Without a display language of their own, titles are asked for in the interface language.
+    expect(asked).toContain('zh-CN')
+    expect(asked).not.toContain('en-US')
   })
 })
 

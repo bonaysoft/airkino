@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { isAdminUser, useAuth } from '@/contexts/auth'
+import { useInterfaceLanguageChoice } from '@/hooks/use-interface-language'
 import { getTmdbLanguage, supportedLanguages } from '@/i18n'
 import { signOut } from '@/lib/identity'
 
@@ -27,10 +28,8 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
   const currentLanguageLabel =
     supportedLanguages.find((language) => language.value === currentLanguage)?.label ?? currentLanguage
 
-  async function handleLanguageChange(language: string) {
-    window.localStorage.setItem('airkino.language', language)
-    await i18n.changeLanguage(language)
-  }
+  // The same choice as Settings › Account: saved on the account, so every device follows it.
+  const [, chooseLanguage] = useInterfaceLanguageChoice()
 
   async function handleSignOut() {
     await signOut()
@@ -94,7 +93,7 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
             <DropdownMenuSubContent side={isMobileMenu ? 'top' : 'right'} align={isMobileMenu ? 'start' : 'start'}>
               <DropdownMenuRadioGroup
                 value={currentLanguage}
-                onValueChange={(value) => void handleLanguageChange(value)}
+                onValueChange={(value) => chooseLanguage(value as (typeof supportedLanguages)[number]['value'])}
               >
                 {supportedLanguages.map((language) => (
                   <DropdownMenuRadioItem key={language.value} value={language.value}>

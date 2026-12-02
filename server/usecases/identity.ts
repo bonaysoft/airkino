@@ -1,3 +1,5 @@
+import type { InterfaceLanguage } from '@shared/types'
+
 export const MIN_PASSWORD_LENGTH = 8
 
 export interface AuthenticatedUser {
@@ -8,6 +10,8 @@ export interface AuthenticatedUser {
   role: 'admin' | 'user'
   /** An administrator chose this member's password; they must pick their own before using Airkino. */
   mustChangePassword: boolean
+  /** The interface language they chose for their account; null follows the browser. */
+  interfaceLanguage: InterfaceLanguage | null
 }
 
 export interface LocalSession {

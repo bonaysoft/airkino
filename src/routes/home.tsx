@@ -13,7 +13,7 @@ import { Poster, titlePath } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useCollection } from '@/hooks/use-collection-queries'
-import { useMediaDetails, useRecentLibraryTitles, useTrendingMedia } from '@/hooks/use-media-queries'
+import { useMediaDetails, useRecentLibraryTitles, useSeasonDetails, useTrendingMedia } from '@/hooks/use-media-queries'
 import { useContinueWatching } from '@/hooks/use-playback-queries'
 import { requestProgress, useRequests } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -138,9 +138,19 @@ export function HomePage() {
 
 // ─── Stage ──────────────────────────────────────────────────────────────────
 
+/** The episode's name in the reader's display language, else the one the library indexed. */
+function useLocalizedEpisodeTitle(item: ContinueWatchingItem): string | null {
+  const { i18n } = useTranslation()
+  const isEpisode = item.kind === 'episode' && item.seasonNumber !== null
+  const season = useSeasonDetails(isEpisode ? item.tmdbId : 0, item.seasonNumber ?? -1, getTmdbLanguage(i18n.language))
+  const episode = season.data?.episodes.find((candidate) => candidate.episodeNumber === item.episodeNumber)
+  return episode?.title || item.episodeTitle
+}
+
 /** The film or episode to pick up again, the most recently played one. */
 function ContinueStage({ item }: { item: ContinueWatchingItem }) {
   const { t } = useTranslation()
+  const episodeTitle = useLocalizedEpisodeTitle(item)
   const left = timeLeftLabel(item, t)
   const percent = watchedPercent(item)
   return (
@@ -153,7 +163,7 @@ function ContinueStage({ item }: { item: ContinueWatchingItem }) {
       {item.kind === 'episode' && item.seasonNumber !== null && item.episodeNumber !== null ? (
         <p className="font-semibold text-[16px] text-ink tabular-nums">
           {t('homeHeroEpisode', { season: item.seasonNumber, episode: item.episodeNumber })}
-          {item.episodeTitle ? <span className="ml-2 font-medium text-ink-2">{item.episodeTitle}</span> : null}
+          {episodeTitle ? <span className="ml-2 font-medium text-ink-2">{episodeTitle}</span> : null}
         </p>
       ) : null}
       {percent > 0 ? (
@@ -238,7 +248,8 @@ function Stage({
   // TMDB has the logo art, and a backdrop the built-in catalog may not have yet.
   const details = useMediaDetails(kind, tmdbId, getTmdbLanguage(i18n.language))
   const backdrop = details.data?.backdropUrl ?? backdropUrl
-  const name = title || details.data?.title || ''
+  // TMDB's title is in the reader's display language; the library's is whatever was indexed.
+  const name = details.data?.title || title
   return (
     <section
       aria-label={name}

@@ -302,6 +302,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
       '/me/player-preferences': playerPreferencesPath(),
       '/me/metadata-preferences': memberMetadataPreferencesPath(),
+      '/me/interface-language': interfaceLanguagePath(),
       ...notificationPaths(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
@@ -4388,6 +4389,18 @@ function schemas() {
       required: ['ok', 'error'],
       properties: { ok: { type: 'boolean' }, error: { type: ['string', 'null'] } },
     },
+    InterfaceLanguagePreference: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['language'],
+      properties: {
+        language: {
+          type: ['string', 'null'],
+          enum: ['zh-CN', 'en-US', null],
+          description: "Null follows the browser's language: Chinese for a Chinese browser, English otherwise.",
+        },
+      },
+    },
     MemberMetadataPreferences: {
       type: 'object',
       additionalProperties: false,
@@ -5982,6 +5995,31 @@ function playerPreferencesPath() {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/PlayerPreferences' } } },
       },
       responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+    },
+  }
+}
+
+function interfaceLanguagePath() {
+  return {
+    get: {
+      operationId: 'getInterfaceLanguage',
+      summary: 'The interface language chosen for your account',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...sessionErrors },
+    },
+    put: {
+      operationId: 'setInterfaceLanguage',
+      summary: 'Choose the interface language for your account, on every device',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/InterfaceLanguagePreference' } } },
+      },
+      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...sessionErrors },
     },
   }
 }

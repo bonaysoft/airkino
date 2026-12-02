@@ -4,6 +4,7 @@ import type { AppConfig } from '@server/config'
 import type { createDb } from '@server/db/client'
 import { account, passkey, requestPolicies, session, signInLockouts, user, verification } from '@server/db/schema'
 import { type Accounts, type AuthenticatedUser, MIN_PASSWORD_LENGTH } from '@server/usecases/identity'
+import { INTERFACE_LANGUAGES, type InterfaceLanguage } from '@shared/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
@@ -123,6 +124,8 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined) {
     user: {
       additionalFields: {
         mustChangePassword: { type: 'boolean', required: false, defaultValue: false, input: false },
+        // Changed through PUT /api/me/interface-language, which checks the value.
+        interfaceLanguage: { type: 'string', required: false, input: false },
       },
     },
     emailAndPassword: {
@@ -252,6 +255,7 @@ function toUser(row: {
   image?: string | null
   role?: string | null
   mustChangePassword?: boolean | null
+  interfaceLanguage?: string | null
 }): AuthenticatedUser {
   return {
     id: row.id,
@@ -260,5 +264,10 @@ function toUser(row: {
     image: row.image ?? null,
     role: row.role === 'admin' ? 'admin' : 'user',
     mustChangePassword: Boolean(row.mustChangePassword),
+    interfaceLanguage: toInterfaceLanguage(row.interfaceLanguage),
   }
+}
+
+function toInterfaceLanguage(value: string | null | undefined): InterfaceLanguage | null {
+  return INTERFACE_LANGUAGES.find((language) => language === value) ?? null
 }

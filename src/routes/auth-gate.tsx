@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { FullPageLoading } from '@/components/app-shell/full-page-loading'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import { useSession } from '@/lib/identity'
 const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password'])
 
 export function AuthGate() {
+  const { t } = useTranslation()
   const location = useLocation()
   const session = useSession()
   if (session.isPending) return <FullPageLoading />
@@ -25,13 +27,11 @@ export function AuthGate() {
       <main className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">
         <Card className="w-full max-w-sm space-y-4 p-6" role="alert">
           <div>
-            <h1 className="font-semibold text-lg">Session unavailable</h1>
-            <p className="text-muted-foreground text-sm">
-              Airkino could not verify your application session. Your sign-in state was not changed.
-            </p>
+            <h1 className="font-semibold text-lg">{t('sessionUnavailableTitle')}</h1>
+            <p className="text-muted-foreground text-sm">{t('sessionUnavailableBody')}</p>
           </div>
           <Button type="button" onClick={() => session.refetch()}>
-            Try again
+            {t('tryAgain')}
           </Button>
         </Card>
       </main>

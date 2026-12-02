@@ -35,6 +35,7 @@ import type {
   IndexerKind,
   IndexerMediaKind,
   IndexerSearchItem,
+  InterfaceLanguage,
   LibraryFilterKind,
   LibraryFilterStatus,
   LibraryKind,
@@ -2366,6 +2367,12 @@ export interface SubtitlesRepo {
   /** Subtitles stored next to a video, by the video's place in its storage. */
   listForVideo(storageId: string, objectKey: string): Promise<SubtitleRecord[]>
   get(id: string): Promise<SubtitleRecord | null>
+}
+
+/** A member's account-wide preferences that travel with them across devices. */
+export interface AccountPreferencesRepo {
+  getInterfaceLanguage(userId: string): Promise<InterfaceLanguage | null>
+  setInterfaceLanguage(userId: string, language: InterfaceLanguage | null): Promise<void>
 }
 
 export interface PlayerPreferencesRepo {

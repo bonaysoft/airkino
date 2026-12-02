@@ -39,5 +39,6 @@ export function mapUser(row: typeof user.$inferSelect): AuthenticatedUser {
     image: row.image,
     role: row.role === 'admin' ? 'admin' : 'user',
     mustChangePassword: row.mustChangePassword,
+    interfaceLanguage: row.interfaceLanguage ?? null,
   }
 }
