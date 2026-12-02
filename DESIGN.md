@@ -187,7 +187,7 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 ### Play row
 - **Primary:** projector white, 52px tall, 12px radius, icon plus verb. The verb follows state: 播放 / Play (web player), 用 IINA 播放 / Play in IINA (format the browser cannot play; an "other players" menu sits beside it with Copy playable address), 继续播放 · 剩 N / Resume, 立即播放 + inline progress / Play now, 获取 / Get it. When the state cannot play yet (requested, waiting), the button turns quiet (glass) and says where it is.
 - **Siblings:** 52px square glass icon buttons: My List, trailer, more. On phones the trailer folds into more.
-- **Status line** above the row: a coloured dot and one sentence ("在你的库里", "正在入库 · 62% · 约 9 分钟").
+- **No status line.** The primary action carries the state on its own (Play, Play in IINA, Resume · N left, Play now · 62% with a progress bar, Waiting for approval, Waiting for release, Get it); details live in its tooltip and in the play menu.
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
 ### Poster

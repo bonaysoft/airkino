@@ -13,7 +13,7 @@
 .meta .star{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}.meta .star svg{width:15px;height:15px;color:var(--amber)}
 .state{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;font-weight:600}
 .state .pip{width:8px;height:8px;border-radius:50%}
-.actions{position:relative;display:flex;align-items:center;gap:12px;margin-top:14px}
+.actions{position:relative;display:flex;align-items:center;gap:12px;margin-top:26px}
 .split{display:flex}.split .primary{border-radius:12px 0 0 12px}
 .split .caret{height:52px;width:44px;border-radius:0 12px 12px 0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;border-left:1px solid rgba(20,17,13,.2)}
 .menu{position:absolute;left:0;top:60px;z-index:5;width:300px;padding:6px;border-radius:12px;background:rgba(23,21,20,.96);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
@@ -52,7 +52,6 @@
 .pb.web{color:var(--ready);background:rgba(143,209,158,.12)}.pb.ext{color:var(--ink-2);background:var(--glass)}
 .vrow .sz{grid-column:3;font-size:13px;color:var(--ink-3);text-align:right}
 .vnote{padding:8px 12px 10px;font-size:12px;color:var(--ink-3);line-height:1.5}
-.why{margin-top:10px;font-size:13px;color:var(--ink-3)}
 .versions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .overview{margin-top:24px;font-size:17px;line-height:1.65;color:var(--ink-2);max-width:60ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .overview.open{-webkit-line-clamp:unset}
@@ -72,9 +71,7 @@
     <div class="info">
       <h1 id="h1"></h1>
       <div class="meta num"><span>2023</span><span>剧情</span><span>2 小时 4 分</span><span class="star" id="star"></span><span class="badge q">4K</span><span class="badge q">HDR</span></div>
-      <div class="state" id="state"></div>
       <div class="actions" id="actions"></div>
-      <div class="why" id="why"></div>
       <div class="versions" id="versions"></div>
       <p class="overview" id="ov">平山（役所广司 饰）是东京的一名公厕清洁工，对平凡而规律的工作生活感到满足。除此之外，他热爱磁带里的音乐、书籍，喜欢给树木拍照。一系列意外的相遇，渐渐揭开了他的过去……</p>
       <button class="more-btn" onclick="document.getElementById('ov').classList.toggle('open')">展开</button>
@@ -109,15 +106,14 @@ const S={
  web:{n:'浏览器可播',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="player.html">${ico('play')}播放</a>`,caret:true,why:'',v:true,q:true},
  extern:{n:'需外部播放器',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="#">${ico('ext')}用 IINA 播放</a>`,caret:true,why:'',v:true,q:true},
  resume:{n:'看了一半',pip:'var(--ready)',label:'已看 46 / 124 分钟',btn:`<a class="primary" href="player.html">${ico('play')}继续播放 · 剩 1 小时 18 分</a>`,caret:true,why:'',v:true,q:true},
- dl:{n:'下载中',pip:'var(--amber)',label:'正在入库 · 62% · 约 9 分钟',btn:`<a class="primary" href="player.html?mode=live">${ico('play')}立即播放 <span class="bar"><i style="width:62%"></i></span></a>`,caret:false,why:'',v:false,q:true},
- req:{n:'已请求',pip:'var(--ink-2)',label:'已请求 · 等待管理员批准',btn:`<span class="primary quiet">${ico('clock')}已请求</span>`,caret:false,why:'',v:false,q:false},
- wait:{n:'等资源',pip:'var(--amber)',label:'还没有可用的资源 · 一有就自动获取',btn:`<span class="primary quiet">${ico('clock')}等待资源</span>`,caret:false,why:'',v:false,q:false},
+ dl:{n:'下载中',pip:'var(--amber)',label:'正在入库 · 62% · 约 9 分钟',btn:`<a class="primary" href="player.html?mode=live" title="正在入库，约 9 分钟后完成">${ico('play')}立即播放 · 62% <span class="bar"><i style="width:62%"></i></span></a>`,caret:false,why:'',v:false,q:true},
+ req:{n:'已请求',pip:'var(--ink-2)',label:'已请求 · 等待管理员批准',btn:`<span class="primary quiet" title="你的请求在等管理员批准">${ico('clock')}等待批准</span>`,caret:false,why:'',v:false,q:false},
+ wait:{n:'等资源',pip:'var(--amber)',label:'还没有可用的资源 · 一有就自动获取',btn:`<span class="primary quiet" title="还没有可用的资源，一有就自动获取">${ico('clock')}等待资源</span>`,caret:false,why:'',v:false,q:false},
  none:{n:'不在库里',pip:'var(--ink-3)',label:'还不在你的库里',btn:`<a class="primary" href="#">${ico('down')}获取</a>`,caret:false,why:'',v:false,q:false},
 }
 let st='web',menu=false,open='',mark='none'
 function render(){
  const s=S[st]
- document.getElementById('state').innerHTML=`<span class="pip" style="background:${s.pip}"></span>${s.label}${mark==='seen'?' · <span style="color:var(--ink-2)">已看过</span>':''}`
  const pl=playerFor(),pn=PLAYERS.find(x=>x[0]===pl)
  if(st==='web'||st==='extern'){s.btn=pl==='web'?`<a class="primary" href="player.html">${ico('play')}播放</a>`:`<a class="primary" href="#">${ico('ext')}用 ${pn[1]} 播放</a>`}
  if(st==='resume'){s.btn=`<a class="primary" href="${pl==='web'?'player.html':'#'}">${ico(pl==='web'?'play':'ext')}继续播放 · 剩 1 小时 18 分${pl==='web'?'':' · '+pn[1]}</a>`}
@@ -139,8 +135,6 @@ function render(){
  document.querySelectorAll('[data-mark]').forEach(a=>a.onclick=e=>{e.preventDefault();mark=a.dataset.mark;open='';render()})
  document.getElementById('moreb').onclick=()=>{open=open==='more'?'':'more';menu=false;render()}
  const c=document.getElementById('caret');if(c)c.onclick=()=>{menu=!menu;open='';render()}
- const whyText=(st==='extern'||st==='web'||st==='resume')&&!V[vi].web&&pref==='web'?`这个版本是 ${V[vi].tech.split(' · ').slice(0,3).join(' · ')}，浏览器播不了，会交给 IINA 打开。`:''
- document.getElementById('why').textContent=whyText;document.getElementById('why').hidden=!whyText
  const v=V[vi]
  const vmenu=`<div class="vmenu" role="menu"><h5>共 ${V.length} 个版本 · 默认选浏览器能直接播的最高画质</h5>${V.map((x,i)=>`<button class="vrow" role="menuitemradio" aria-checked="${i===vi}" data-v="${i}"><span class="rd"></span><b>${x.q}<span>${x.src}</span></b><span class="pb ${x.web?'web':'ext'}">${x.web?'浏览器可播':'外部播放器'}</span><span class="tech">${x.tech}</span><span class="sz num">${x.size}</span><span class="loc">${x.loc.map(l=>`<span>${ico('cloud')}${l}</span>`).join('')}${x.loc.length>1?'<span>2 份相同文件，自动选可用的那份</span>':''}</span></button>`).join('')}<div class="vnote">Infuse、Jellyfin 客户端里也能看到这 ${V.length} 个版本，在播放器里切换。</div></div>`
  document.getElementById('versions').innerHTML=s.v?`<button class="chip ver" id="verb" aria-haspopup="menu">${ico('cloud')}${v.q} · ${v.src} · ${v.size}<em>· 共 ${V.length} 个版本</em>${ico('chevd')}</button><button class="chip">${ico('audio')}日语 5.1</button><button class="chip">${ico('cc')}简体中文</button>${open==='ver'?vmenu:''}`:''
