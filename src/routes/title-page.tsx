@@ -20,6 +20,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -197,6 +198,7 @@ function TitleStage({
               {media.rating.toFixed(1)}
             </span>
           ) : null}
+          <ExternalRatings ratings={media.externalRatings} />
           {best?.quality.resolution === '2160p' ? <QualityBadge>4K</QualityBadge> : null}
         </div>
 

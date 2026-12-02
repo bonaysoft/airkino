@@ -293,6 +293,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/media-files/{fileId}/subtitles': fileSubtitlesPath(),
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
       '/me/player-preferences': playerPreferencesPath(),
+      '/me/metadata-preferences': memberMetadataPreferencesPath(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -602,6 +603,34 @@ const sessionOperations: SessionOperation[] = [
     'admin',
   ],
 
+  ['get', '/metadata/addons', 'listMetadataAddons', 'List the optional metadata providers', 'configuration', 'admin'],
+  [
+    'patch',
+    '/metadata/addons/{id}',
+    'updateMetadataAddon',
+    'Turn an optional metadata provider on or off',
+    'configuration',
+    'admin',
+  ],
+  [
+    'get',
+    '/metadata/samples/{provider}',
+    'readMetadataSample',
+    'Read a sample through a metadata provider',
+    'configuration',
+    'admin',
+  ],
+  ['get', '/metadata/preferences', 'getMetadataPreferences', 'Read the metadata preferences', 'configuration', 'admin'],
+  [
+    'patch',
+    '/metadata/preferences',
+    'updateMetadataPreferences',
+    'Update the metadata preferences',
+    'configuration',
+    'admin',
+  ],
+  ['post', '/metadata/refreshes', 'refreshMetadata', 'Refresh library metadata now', 'configuration', 'admin'],
+
   ['get', '/downloaders', 'listDownloaders', 'List downloaders', 'configuration'],
   ['get', '/downloaders/{id}', 'getDownloader', 'Get a downloader', 'configuration'],
   ['post', '/downloaders', 'createDownloader', 'Create a downloader', 'configuration', 'admin'],
@@ -687,6 +716,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
   const overrides: Record<string, string> = {
     putConnectorPlaylistSelection: '200',
     putMusicCollectionSubscription: '202',
+    refreshMetadata: '202',
     deleteConnector: '204',
     deleteIndexer: '204',
     deleteNeverGet: '204',
@@ -748,6 +778,12 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listMembers: 'MemberCollection',
   getMember: 'MemberDetail',
   updateMember: 'MemberDetail',
+  listMetadataAddons: 'MetadataAddonCollection',
+  updateMetadataAddon: 'MetadataAddon',
+  readMetadataSample: 'MetadataSample',
+  getMetadataPreferences: 'MetadataPreferences',
+  updateMetadataPreferences: 'MetadataPreferences',
+  refreshMetadata: 'MetadataPreferences',
   listMediaSources: 'MediaSourceCollection',
   getMediaSource: 'MediaSource',
   createMediaSource: 'MediaSource',
@@ -775,6 +811,8 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   putNeverGet: '#/components/schemas/NeverGetInput',
   putRequestPolicy: '#/components/schemas/RequestPolicyInput',
   updateMember: '#/components/schemas/MemberPatch',
+  updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
+  updateMetadataPreferences: '#/components/schemas/MetadataPreferencesPatch',
   createMediaSource: '#/components/schemas/MediaSourceInput',
   updateMediaSource: '#/components/schemas/MediaSourcePatch',
   createDownloader: '#/components/schemas/DownloaderInput',
@@ -1276,6 +1314,20 @@ function schemas() {
               type: 'object',
               required: ['tmdb', 'imdb', 'tvdb'],
               properties: { tmdb: { type: 'string' }, imdb: nullableString, tvdb: nullableString },
+            },
+            externalRatings: {
+              type: 'array',
+              description: 'Scores from other sites, present when OMDb or Bangumi is turned on.',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['source', 'value', 'url'],
+                properties: {
+                  source: { type: 'string', enum: ['imdb', 'rottenTomatoes', 'metacritic', 'bangumi'] },
+                  value: { type: 'string' },
+                  url: { type: ['string', 'null'], format: 'uri' },
+                },
+              },
             },
           },
         },
@@ -2180,7 +2232,7 @@ function schemas() {
     AppRuntimeConfig: {
       type: 'object',
       additionalProperties: false,
-      required: ['tmdb', 'musicbrainz'],
+      required: ['tmdb', 'musicbrainz', 'openlibrary'],
       properties: {
         tmdb: {
           type: 'object',
@@ -2203,6 +2255,82 @@ function schemas() {
             configured: { type: 'boolean' },
           },
         },
+        openlibrary: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['mode', 'managedAvailable', 'configured'],
+          properties: {
+            mode: { type: 'string', enum: ['managed', 'custom'] },
+            managedAvailable: { type: 'boolean' },
+            configured: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    MetadataAddon: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'enabled', 'requiresKey', 'keyHint', 'updatedAt'],
+      properties: {
+        id: { type: 'string', enum: ['omdb', 'fanart', 'bangumi'] },
+        enabled: { type: 'boolean' },
+        requiresKey: { type: 'boolean' },
+        keyHint: { ...nullableString, description: "The stored key's last four characters." },
+        updatedAt: nullableDateTime,
+      },
+    },
+    MetadataAddonCollection: items('#/components/schemas/MetadataAddon'),
+    MetadataAddonPatch: {
+      type: 'object',
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        enabled: { type: 'boolean' },
+        apiKey: { type: 'string', description: 'A new key; an empty string removes the stored one.' },
+      },
+    },
+    MetadataSample: {
+      type: 'object',
+      required: ['ok', 'provider', 'latencyMs'],
+      description: 'One item read just now through the provider, or `message` saying why the read failed.',
+      properties: {
+        ok: { type: 'boolean' },
+        provider: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary', 'omdb', 'fanart', 'bangumi'] },
+        latencyMs: { type: 'integer' },
+        message: { type: 'string' },
+        title: { type: 'string' },
+        subtitle: nullableString,
+        imageUrl: { type: ['string', 'null'], format: 'uri' },
+        imageShape: { type: 'string', enum: ['poster', 'square', 'logo'] },
+        mode: { type: ['string', 'null'], enum: ['managed', 'custom', null] },
+        language: nullableString,
+      },
+    },
+    MetadataPreferences: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['language', 'localizedArtwork', 'refreshInterval', 'lastRefreshedAt', 'refreshRequestedAt'],
+      properties: {
+        language: {
+          type: ['string', 'null'],
+          enum: ['zh-CN', 'en-US', 'original', null],
+          description:
+            "The instance's default. A member's own choice comes first; with neither, titles follow the member's interface language.",
+        },
+        localizedArtwork: { type: 'boolean' },
+        refreshInterval: { type: 'string', enum: ['daily', 'weekly', 'monthly'] },
+        lastRefreshedAt: nullableDateTime,
+        refreshRequestedAt: nullableDateTime,
+      },
+    },
+    MetadataPreferencesPatch: {
+      type: 'object',
+      additionalProperties: false,
+      minProperties: 1,
+      properties: {
+        language: { type: ['string', 'null'], enum: ['zh-CN', 'en-US', 'original', null] },
+        localizedArtwork: { type: 'boolean' },
+        refreshInterval: { type: 'string', enum: ['daily', 'weekly', 'monthly'] },
       },
     },
     Health: health,
@@ -2566,7 +2694,7 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         enabled: { type: 'boolean' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
@@ -2585,7 +2713,7 @@ function schemas() {
       required: ['kind', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         credentials: stringMap,
         options: stringMap,
@@ -2598,7 +2726,7 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz'] },
+        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
         mode: { type: 'string', enum: ['managed', 'custom'] },
         credentials: stringMapPatch,
         options: stringMapPatch,
@@ -3271,6 +3399,18 @@ function schemas() {
       additionalProperties: false,
       required: ['items'],
       properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ExternalSubtitle' } } },
+    },
+    MemberMetadataPreferences: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['language'],
+      properties: {
+        language: {
+          type: ['string', 'null'],
+          enum: ['zh-CN', 'en-US', 'original', null],
+          description: "Null takes the instance's default display language.",
+        },
+      },
     },
     PlayerPreferences: {
       type: 'object',
@@ -4709,6 +4849,31 @@ function playerPreferencesPath() {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/PlayerPreferences' } } },
       },
       responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+    },
+  }
+}
+
+function memberMetadataPreferencesPath() {
+  return {
+    get: {
+      operationId: 'getMemberMetadataPreferences',
+      summary: 'Your own display language for titles',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
+    },
+    put: {
+      operationId: 'setMemberMetadataPreferences',
+      summary: 'Choose your own display language for titles',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/MemberMetadataPreferences' } } },
+      },
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
     },
   }
 }

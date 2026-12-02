@@ -408,7 +408,7 @@ export const mediaSources = sqliteTable(
   {
     id: text('id').primaryKey(),
     description: text('description'),
-    kind: text('kind', { enum: ['tmdb', 'musicbrainz'] }).notNull(),
+    kind: text('kind', { enum: ['tmdb', 'musicbrainz', 'openlibrary'] }).notNull(),
     credentialsJson: text('credentials_json').notNull().default('{}'),
     optionsJson: text('options_json').notNull().default('{}'),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
@@ -421,10 +421,68 @@ export const mediaSources = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
-    check('media_sources_kind_check', sql`${table.kind} IN ('tmdb', 'musicbrainz')`),
+    check('media_sources_kind_check', sql`${table.kind} IN ('tmdb', 'musicbrainz', 'openlibrary')`),
     check('media_sources_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
   ],
 )
+
+// Optional metadata providers (OMDb, fanart.tv, Bangumi), one row per provider.
+export const metadataAddons = sqliteTable(
+  'metadata_addons',
+  {
+    id: text('id', { enum: ['omdb', 'fanart', 'bangumi'] }).primaryKey(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    apiKey: text('api_key'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [check('metadata_addons_id_check', sql`${table.id} IN ('omdb', 'fanart', 'bangumi')`)],
+)
+
+// The instance's metadata preferences: a single row with id 'instance'.
+export const metadataPreferences = sqliteTable(
+  'metadata_preferences',
+  {
+    id: text('id').primaryKey(),
+    language: text('language', { enum: ['zh-CN', 'en-US', 'original'] }),
+    localizedArtwork: integer('localized_artwork', { mode: 'boolean' }).notNull().default(true),
+    refreshInterval: text('refresh_interval', { enum: ['daily', 'weekly', 'monthly'] })
+      .notNull()
+      .default('weekly'),
+    refreshRequestedAt: text('refresh_requested_at'),
+    lastRefreshedAt: text('last_refreshed_at'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check('metadata_preferences_language_check', sql`${table.language} IN ('zh-CN', 'en-US', 'original')`),
+    check(
+      'metadata_preferences_refresh_interval_check',
+      sql`${table.refreshInterval} IN ('daily', 'weekly', 'monthly')`,
+    ),
+  ],
+)
+
+// A member's own display language for titles, over the instance's (Settings › Account).
+export const memberMetadataPreferences = sqliteTable(
+  'member_metadata_preferences',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    language: text('language', { enum: ['zh-CN', 'en-US', 'original'] }).notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check('member_metadata_preferences_language_check', sql`${table.language} IN ('zh-CN', 'en-US', 'original')`),
+  ],
+)
+
+// Whether a library series still airs, by TMDB's status, as the last metadata refresh read it.
+// Airing series are refreshed daily; the rest at the instance's refresh interval.
+export const seriesAiringStatus = sqliteTable('series_airing_status', {
+  tmdbId: integer('tmdb_id').primaryKey(),
+  airing: integer('airing', { mode: 'boolean' }).notNull(),
+  checkedAt: text('checked_at').notNull(),
+})
 
 export const library = sqliteTable(
   'library',

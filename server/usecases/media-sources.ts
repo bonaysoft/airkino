@@ -9,6 +9,7 @@ import {
   type MediaSourceKind,
   type MediaSourceMode,
   type MediaSourceSummary,
+  type MetadataPreferences,
   type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
@@ -24,6 +25,7 @@ import { ResourceUnavailableError } from './resource-errors'
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
 export const MUSICBRAINZ_DIRECT_API_BASE = 'https://musicbrainz.org/ws/2'
 export const COVER_ART_ARCHIVE_DIRECT_BASE = 'https://coverartarchive.org'
+export const OPEN_LIBRARY_DIRECT_BASE = 'https://openlibrary.org'
 
 export async function listMediaSources(deps: Deps): Promise<MediaSourceSummary[]> {
   return (await deps.mediaSourcesRepo.list()).map(toSummary)
@@ -84,22 +86,34 @@ const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly MetadataProviderId[]> =
   tmdb: ['tmdb'],
   // Covers come from Cover Art Archive, which keys them by MusicBrainz ids.
   musicbrainz: ['musicbrainz', 'coverartarchive'],
+  openlibrary: ['openlibrary'],
 }
 
 const DIRECT_API_BASE: Record<MetadataProviderId, string> = {
   tmdb: TMDB_DIRECT_API_BASE,
   musicbrainz: MUSICBRAINZ_DIRECT_API_BASE,
   coverartarchive: COVER_ART_ARCHIVE_DIRECT_BASE,
+  openlibrary: OPEN_LIBRARY_DIRECT_BASE,
 }
 
 /** Providers that need the admin's own credentials when read directly. */
-const NEEDS_CREDENTIALS: Record<MediaSourceKind, boolean> = { tmdb: true, musicbrainz: false }
+const NEEDS_CREDENTIALS: Record<MediaSourceKind, boolean> = { tmdb: true, musicbrainz: false, openlibrary: false }
 
-const PROVIDER_NAMES: Record<MediaSourceKind, string> = { tmdb: 'TMDB', musicbrainz: 'MusicBrainz' }
+const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
+  tmdb: 'TMDB',
+  musicbrainz: 'MusicBrainz',
+  openlibrary: 'Open Library',
+}
 
 function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
   return provider === 'coverartarchive' ? 'musicbrainz' : provider
 }
+
+/**
+ * Who titles are read for: the reader's interface language, and, for a signed-in member, their
+ * id, so their own display language can be looked up. A bare string is the interface language.
+ */
+export type ReaderLanguage = string | { userId?: string; language?: string }
 
 /**
  * Where to send one provider's API requests. The official (managed) mode reads the Airkino
@@ -111,13 +125,39 @@ function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
 export async function resolveSourceTarget(
   deps: Deps,
   provider: MetadataProviderId,
-  requestedLanguage?: string,
+  reader?: ReaderLanguage,
 ): Promise<SourceTarget> {
   const kind = sourceKindOf(provider)
-  const record = await deps.mediaSourcesRepo.findEnabled(kind)
-  const language = requestedLanguage || record?.options.language || DEFAULT_METADATA_LANGUAGE
+  const { userId, language: interfaceLanguage } = typeof reader === 'string' ? { language: reader } : (reader ?? {})
+  const [record, preferences, memberLanguage] = await Promise.all([
+    deps.mediaSourcesRepo.findEnabled(kind),
+    readMetadataPreferences(deps),
+    userId ? readMemberLanguage(deps, userId) : null,
+  ])
+  // A member's own choice, then the instance's default (Admin › Metadata › Preferences), then
+  // the language the member reads the interface in.
+  const wanted =
+    memberLanguage ||
+    preferences?.language ||
+    interfaceLanguage ||
+    record?.options.language ||
+    DEFAULT_METADATA_LANGUAGE
+  const original = wanted === 'original'
+  const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
   const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind)
-  return targetFor(deps, kind, provider, mode, record?.credentials ?? {}, language)
+  const target = targetFor(deps, kind, provider, mode, record?.credentials ?? {}, language)
+  if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
+  if (original) target.originalLanguage = true
+  return target
+}
+
+async function readMemberLanguage(deps: Deps, userId: string): Promise<string | null> {
+  return (await deps.metadataSettingsRepo?.getMemberLanguage(userId)) ?? null
+}
+
+/** The instance's metadata preferences; null when this deployment keeps none (tests, older stores). */
+async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences | null> {
+  return (await deps.metadataSettingsRepo?.getPreferences()) ?? null
 }
 
 /** The MusicBrainz and Cover Art Archive targets music catalog requests use. */
@@ -169,15 +209,14 @@ async function isManagedAvailable(deps: Deps, kind: MediaSourceKind): Promise<bo
 }
 
 export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig> {
-  const [tmdb, musicbrainz] = await Promise.all([runtimeConfigFor(deps, 'tmdb'), runtimeConfigFor(deps, 'musicbrainz')])
-  return {
-    tmdb,
-    musicbrainz: {
-      mode: musicbrainz.mode,
-      managedAvailable: musicbrainz.managedAvailable,
-      configured: musicbrainz.configured,
-    },
-  }
+  const [tmdb, musicbrainz, openlibrary] = await Promise.all([
+    runtimeConfigFor(deps, 'tmdb'),
+    runtimeConfigFor(deps, 'musicbrainz'),
+    runtimeConfigFor(deps, 'openlibrary'),
+  ])
+  const { language: _musicLanguage, ...music } = musicbrainz
+  const { language: _bookLanguage, ...books } = openlibrary
+  return { tmdb, musicbrainz: music, openlibrary: books }
 }
 
 async function runtimeConfigFor(deps: Deps, kind: MediaSourceKind): Promise<TmdbRuntimeConfig> {
@@ -228,6 +267,7 @@ async function probeMediaSource(
       record.options.language || DEFAULT_METADATA_LANGUAGE,
     )
     if (record.kind === 'musicbrainz') await deps.musicProvider.probe(target)
+    else if (record.kind === 'openlibrary') await deps.bookProvider.probe(target)
     else await deps.mediaProvider.probe(target)
     return { status: 'online', message: 'Connection check succeeded.' }
   } catch (error) {

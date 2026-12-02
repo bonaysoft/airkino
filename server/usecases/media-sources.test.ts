@@ -59,6 +59,28 @@ describe('resolveSourceTarget', () => {
     })
   })
 
+  it("reads in the member's own language, then the instance's default, then the interface language [spec: admin/metadata-member-language]", async () => {
+    const members: Record<string, string> = { 'u-own': 'original' }
+    const deps = (instanceLanguage: string | null) =>
+      ({
+        ...depsWith({}, cloud([])),
+        metadataSettingsRepo: {
+          getPreferences: async () => ({ language: instanceLanguage, localizedArtwork: true }),
+          getMemberLanguage: async (userId: string) => members[userId] ?? null,
+        },
+      }) as never as Deps
+    await expect(
+      resolveSourceTarget(deps('en-US'), 'tmdb', { userId: 'u-own', language: 'zh-CN' }),
+    ).resolves.toMatchObject({ language: 'en-US', originalLanguage: true })
+    await expect(
+      resolveSourceTarget(deps('en-US'), 'tmdb', { userId: 'u-none', language: 'zh-CN' }),
+    ).resolves.toMatchObject({ language: 'en-US' })
+    await expect(
+      resolveSourceTarget(deps(null), 'tmdb', { userId: 'u-none', language: 'zh-CN' }),
+    ).resolves.toMatchObject({ language: 'zh-CN' })
+    await expect(resolveSourceTarget(deps(null), 'tmdb')).resolves.toMatchObject({ language: 'en-US' })
+  })
+
   it('fails when the official mode is selected but no cloud is configured', async () => {
     const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
     await expect(resolveSourceTarget(depsWith({ tmdb: managedRecord }), 'tmdb')).rejects.toThrow(
@@ -133,10 +155,12 @@ describe('getAppRuntimeConfig', () => {
     await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
       tmdb: { mode: 'managed', managedAvailable: false, configured: false, language: 'en-US' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb'])))).resolves.toEqual({
       tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
     // MusicBrainz covers come from Cover Art Archive, so the cloud must mirror both.
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb', 'musicbrainz'])))).resolves.toMatchObject({
@@ -153,6 +177,7 @@ describe('getAppRuntimeConfig', () => {
     await expect(getAppRuntimeConfig(depsWith({ tmdb, musicbrainz }))).resolves.toEqual({
       tmdb: { mode: 'custom', managedAvailable: false, configured: true, language: 'zh-CN' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
   })
 })

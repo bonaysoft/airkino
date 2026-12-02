@@ -4,7 +4,7 @@ import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogPage } from './catalog-representations'
-import type { AppEnv } from './context'
+import { type AppEnv, readerOf } from './context'
 import { openapiDocument } from './openapi'
 import { problem } from './protocol'
 
@@ -32,7 +32,7 @@ export function registerResourceApiRoutes(routes: Hono<AppEnv>) {
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     const input = parsed.data
     const kind = input.types === 'movie' ? 'movie' : input.types === 'series' ? 'tv' : undefined
-    const source = await resolveSourceTarget(c.get('deps'), 'tmdb', input.language)
+    const source = await resolveSourceTarget(c.get('deps'), 'tmdb', readerOf(c, input.language))
     const result = await c.get('deps').mediaProvider.searchPage(source, { query: input.q, page: input.page, kind })
     return c.json(catalogPage(c, result, input.pageSize, kind !== undefined))
   })

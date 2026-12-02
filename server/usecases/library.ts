@@ -30,7 +30,7 @@ export async function listLibrary(
 
   const page = Math.max(1, input.page)
   const pageSize = Math.min(60, Math.max(1, input.pageSize))
-  const source = await resolveSourceTarget(deps, 'tmdb', input.language)
+  const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
   await syncWatchedFromPlayback(deps, userId)
 
   const { rows, total } = await deps.libraryRepo.listPage(

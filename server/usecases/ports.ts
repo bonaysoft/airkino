@@ -34,6 +34,7 @@ import type {
   MediaDetails,
   MediaDiscoverInput,
   MediaDiscoverPage,
+  MediaExternalRating,
   MediaFileMediaType,
   MediaFileQuality,
   MediaGenre,
@@ -43,6 +44,9 @@ import type {
   MediaSeasonDetails,
   MediaSourceInput,
   MediaSourceKind,
+  MetadataAddonId,
+  MetadataLanguage,
+  MetadataPreferences,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicAvailabilityReason,
@@ -713,6 +717,46 @@ export interface MediaSourcesRepo {
   setHealth(id: string, health: ConnectorHealthPatch): Promise<MediaSourceRecord | null>
 }
 
+export interface MetadataAddonRecord {
+  id: MetadataAddonId
+  enabled: boolean
+  apiKey: string | null
+  updatedAt: string | null
+}
+
+/** The optional metadata providers and the instance's metadata preferences. */
+export interface MetadataSettingsRepo {
+  listAddons(): Promise<MetadataAddonRecord[]>
+  saveAddon(id: MetadataAddonId, input: { enabled: boolean; apiKey: string | null }): Promise<MetadataAddonRecord>
+  getPreferences(): Promise<MetadataPreferences>
+  savePreferences(input: Partial<MetadataPreferences>): Promise<MetadataPreferences>
+  /** A member's own display language; null when they take the instance's. */
+  getMemberLanguage(userId: string): Promise<MetadataLanguage | null>
+  saveMemberLanguage(userId: string, language: MetadataLanguage | null): Promise<void>
+}
+
+/** The fanart.tv lookup: a film by its TMDB id, a series by its TVDB id. */
+export type FanartTitle = { kind: 'movie'; tmdbId: number } | { kind: 'tv'; tvdbId: string }
+
+export interface BangumiSubject {
+  id: number
+  name: string
+  nameCn: string | null
+  score: number | null
+  imageUrl: string | null
+}
+
+/** The optional providers' own APIs. Each method throws when the provider cannot answer. */
+export interface MetadataAddonsProvider {
+  /** IMDb, Rotten Tomatoes and Metacritic scores for an IMDb id. */
+  omdbRatings(apiKey: string, imdbId: string): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
+  /** The best title logo, preferring `language` (a two-letter code) and then English. */
+  fanartLogo(apiKey: string, title: FanartTitle, language: string | null): Promise<string | null>
+  /** The anime Bangumi lists under this name, best match first; null when none. */
+  bangumiSearch(name: string): Promise<BangumiSubject | null>
+  bangumiSubject(id: number): Promise<BangumiSubject>
+}
+
 export interface LibraryRecord {
   id: string
   userId: string | null
@@ -1104,7 +1148,7 @@ export interface MusicDownloadKeysRepo {
 }
 
 /** A metadata provider whose API Airkino reads: directly, or through the Airkino cloud mirror. */
-export type MetadataProviderId = 'tmdb' | 'musicbrainz' | 'coverartarchive'
+export type MetadataProviderId = 'tmdb' | 'musicbrainz' | 'coverartarchive' | 'openlibrary'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1115,6 +1159,13 @@ export interface SourceTarget {
   /** The provider's own credentials, present only when the admin brought them. */
   auth?: { apiKey: string }
   language: string
+  /**
+   * Posters and title logos prefer the language's own version (the default). False prefers
+   * the original or English art.
+   */
+  localizedArtwork?: boolean
+  /** Titles show in their original language: `language` is then the fallback for the rest. */
+  originalLanguage?: boolean
 }
 
 /** Where the Airkino cloud metadata mirror is, when this instance uses one. */
@@ -1171,10 +1222,17 @@ export class BookProviderError extends Error {
 }
 
 export interface BookProvider {
-  search(query: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
-  discover(input: BookDiscoveryInput): Promise<ResourcePage<BookSearchItem>>
-  details(mediaKey: string): Promise<BookDetails>
-  editions(mediaKey: string, page: number, pageSize: number): Promise<ResourcePage<BookEditionSummary>>
+  search(source: SourceTarget, query: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
+  discover(source: SourceTarget, input: BookDiscoveryInput): Promise<ResourcePage<BookSearchItem>>
+  details(source: SourceTarget, mediaKey: string): Promise<BookDetails>
+  editions(
+    source: SourceTarget,
+    mediaKey: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ResourcePage<BookEditionSummary>>
+  /** Throws when Open Library is unreachable through this target. */
+  probe(source: SourceTarget): Promise<void>
 }
 
 export class MusicProviderError extends Error {
@@ -1842,6 +1900,13 @@ export interface MediaServerCatalog {
   }>
   /** Indexed archived files the libraries do not hold yet, oldest first. */
   listUncataloguedFiles(limit: number): Promise<MediaFileRecord[]>
+  /**
+   * Catalogued files whose title metadata was last written before `before`, or, for a series
+   * recorded as airing, before `airingBefore`; oldest first.
+   */
+  listStaleCataloguedFiles(stale: { before: string; airingBefore: string }, limit: number): Promise<MediaFileRecord[]>
+  /** Records whether a library series still airs, as TMDB said at `checkedAt`. */
+  recordSeriesAiring(tmdbId: number, airing: boolean, checkedAt: string): Promise<void>
 }
 
 export interface StorageScanRecord {

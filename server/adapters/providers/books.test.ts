@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { discoverBooks, getBookDetails, openLibraryBookProvider, searchBooks } from './books'
 
+const openLibrary = { baseUrl: 'https://openlibrary.org', language: 'en-US' }
+
 describe('Open Library book provider', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -209,10 +211,12 @@ describe('Open Library book provider', () => {
       discoverBooks({ mode: 'subject', subject: 'fiction', page: 1, pageSize: 20, period: 'daily' }),
     ).rejects.toMatchObject({ status: 502 })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ entries: [], size: -1 })))
-    await expect(openLibraryBookProvider.editions('openlibrary:work:OL1W', 1, 20)).rejects.toMatchObject({
+    await expect(openLibraryBookProvider.editions(openLibrary, 'openlibrary:work:OL1W', 1, 20)).rejects.toMatchObject({
       status: 502,
     })
-    await expect(openLibraryBookProvider.editions('openlibrary:edition:OL1M', 1, 20)).rejects.toMatchObject({
+    await expect(
+      openLibraryBookProvider.editions(openLibrary, 'openlibrary:edition:OL1M', 1, 20),
+    ).rejects.toMatchObject({
       status: 400,
     })
   })
@@ -258,6 +262,34 @@ describe('Open Library book provider', () => {
       status: 502,
       message: expect.stringContaining('Open Library returned invalid JSON'),
     })
+  })
+})
+
+describe('Open Library source target', () => {
+  it('reads search, discovery, details and the probe through the base URL it is given', async () => {
+    const mirror = { baseUrl: 'https://metadata.airkino.test/v1/openlibrary', language: 'en-US' }
+    const requested: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: URL | string) => {
+        const url = new URL(input.toString())
+        requested.push(url.pathname)
+        if (url.pathname.endsWith('/search.json')) return jsonResponse({ docs: [], numFound: 0 })
+        if (url.pathname.endsWith('/trending/daily.json')) return jsonResponse({ works: [] })
+        if (url.pathname.endsWith('/works/OL1W.json')) return jsonResponse({ key: '/works/OL1W', title: 'Mirror Book' })
+        if (url.pathname.endsWith('/works/OL1W/editions.json')) return jsonResponse({ entries: [], size: 0 })
+        throw new Error(`Unexpected URL ${url}`)
+      }),
+    )
+
+    await openLibraryBookProvider.search(mirror, 'dune', 1, 20)
+    await openLibraryBookProvider.discover(mirror, { mode: 'trending', period: 'daily', page: 1, pageSize: 20 })
+    await expect(openLibraryBookProvider.details(mirror, 'openlibrary:work:OL1W')).resolves.toMatchObject({
+      title: 'Mirror Book',
+    })
+    await openLibraryBookProvider.probe(mirror)
+    expect(requested.every((path) => path.startsWith('/v1/openlibrary/'))).toBe(true)
+    expect(requested).toContain('/v1/openlibrary/works/OL1W/editions.json')
   })
 })
 

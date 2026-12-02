@@ -54,6 +54,40 @@ Feature: Admin connectors
     When the Airkino cloud does not list a provider
     Then that provider offers only the custom mode
 
+  @admin/metadata-source-sample @web
+  Scenario: Each metadata source shows a sample read through its current settings
+    Given an authenticated administrator on Admin › Metadata › Sources
+    When they switch a source between official and custom
+    Then its card reads a sample item again through the new settings
+    And when the read fails, the card says why
+
+  @admin/metadata-addons @api
+  Scenario: Optional metadata providers add scores and logos to a title
+    Given an administrator who turned on OMDb with an API key and fanart.tv with an API key
+    When anyone opens a title that has an IMDb id and no TMDB logo
+    Then the title shows its IMDb, Rotten Tomatoes and Metacritic scores and the fanart.tv logo
+
+  @admin/metadata-display-language @api
+  Scenario: The instance's display language is the default language of titles and overviews
+    Given an administrator who sets the display language to English
+    When a member who reads Airkino in Chinese and has no display language of their own opens a title
+    Then its name and overview are in English
+
+  @admin/metadata-member-language @usecase
+  Scenario: A member's own display language comes before the instance's
+    Given an instance whose display language is English
+    When a member who chose their own display language opens a title
+    Then its name and overview are in the member's language
+    And a member with no choice of their own and no instance language sees their interface language
+
+  @admin/metadata-refresh-airing @usecase
+  Scenario: Airing series refresh daily, the rest at the chosen frequency
+    Given an administrator who refreshes library metadata monthly
+    When the scheduled refresh runs
+    Then series TMDB lists as still airing are refreshed when their metadata is a day old
+    And every other library item when its metadata is a month old
+    And Admin › Metadata › Preferences shows the date of the last full refresh
+
   @admin/metadata-source-legacy-variable @api
   Scenario: A deployment that sets only the deprecated TMDB mirror variable keeps working
     Given a deployment with AIRKINO_CLOUD_TMDB_BASE_URL set and AIRKINO_CLOUD_METADATA_URL unset

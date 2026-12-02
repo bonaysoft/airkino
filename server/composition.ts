@@ -18,6 +18,7 @@ import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
+import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
@@ -42,6 +43,7 @@ import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
+import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createPlayStateRepo } from './adapters/repos/play-state'
@@ -159,6 +161,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
+    metadataSettingsRepo: createMetadataSettingsRepo(db),
+    metadataAddons: metadataAddonsProvider,
     metadataCloud: createMetadataCloud(config.metadataCloud ?? {}),
     downloaderGateways,
     indexerGateways,

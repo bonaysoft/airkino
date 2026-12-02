@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { discoverBooks } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
@@ -6,7 +7,7 @@ import type { BookSearchItem, MediaSearchItem, MusicSearchItem, ResourcePage } f
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogItem } from './catalog-representations'
-import type { AppEnv } from './context'
+import { type AppEnv, readerOf } from './context'
 import { problem, setPageLinks } from './protocol'
 
 const entriesQuery = z
@@ -40,7 +41,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     try {
       const deps = c.get('deps')
       if (chart.source === 'tmdb') {
-        const source = await resolveSourceTarget(deps, 'tmdb', input.language)
+        const source = await resolveSourceTarget(deps, 'tmdb', readerOf(c, input.language))
         const chartPage = await deps.mediaProvider.chartPage(source, {
           chart: chart.id === 'screen-trending' ? 'trending' : 'popular',
           kind: chart.id === 'movies-popular' ? 'movie' : chart.id === 'series-popular' ? 'tv' : undefined,
@@ -51,7 +52,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
         ranks = chartPage.ranks
       } else if (chart.source === 'openlibrary') {
         const periods = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' } as const
-        result = await deps.bookProvider.discover({
+        result = await discoverBooks(deps, {
           mode: 'trending',
           period: periods[period as keyof typeof periods],
           page: input.page,

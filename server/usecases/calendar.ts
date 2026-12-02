@@ -14,7 +14,7 @@ export async function listCalendarEntries(
   )
   if (rows.length === 0) return []
 
-  const source = await resolveSourceTarget(deps, 'tmdb', input.language)
+  const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
   const range = { from: input.from, to: input.to }
   for (const row of rows) {
     if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)

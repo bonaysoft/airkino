@@ -27,6 +27,7 @@ import { syncLicense } from '@server/usecases/license'
 import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
 import { purgeRemovedMembers } from '@server/usecases/members'
+import { refreshLibraryMetadata } from '@server/usecases/metadata'
 import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 
@@ -188,6 +189,15 @@ async function runScheduled(env: Env): Promise<void> {
   await backfillMediaFiles(deps)
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
+  await refreshLibraryMetadata(deps, storageCredentialsSecret(env)).catch((error: unknown) => {
+    console.error(
+      JSON.stringify({
+        event: 'metadata.refresh.failed',
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    )
+  })
   await runLicenseSync(env, deps)
 }
 
