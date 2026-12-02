@@ -3,15 +3,34 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/adr/**'
+      - '**/README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+      - 'DESIGN.md'
+      - 'UX.md'
   pull_request:
+    paths-ignore:
+      - 'docs/adr/**'
+      - '**/README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+      - 'DESIGN.md'
+      - 'UX.md'
 
 # @bonaysoft/airfin-core is installed from GitHub Packages.
 permissions:
   contents: read
   packages: read
+  actions: read
 
 jobs:
-  verify:
+  # testing@1: the full suite finishes in about three minutes, so independent
+  # parts run as parallel jobs and the slowest one sets the time.
+  static:
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -60,20 +79,58 @@ jobs:
             exit 1
           fi
 
+      - name: Build
+        run: pnpm build
+
+  test:
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Test (unit + api)
         run: pnpm test:ci
 
       - name: Local download system handoff
         run: pnpm test:local-download
 
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Coverage report
         run: pnpm test:coverage
 
       - name: Changed architecture coverage threshold
         run: pnpm test:coverage:task
-
-      - name: Build
-        run: pnpm build
 
   downloader:
     runs-on: ubuntu-latest
@@ -97,11 +154,28 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  # The suite runs as groups of about equal length. A group names its spec
+  # files (E2E_ONLY); the catch-all group runs every other file (E2E_EXCLUDE),
+  # so a new spec always runs, and each group's report is checked for exactly
+  # the files it owns.
   e2e:
+    name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: stremio
+            only: stremio-live-stream
+          - group: streaming
+            only: stream-while-downloading,z-download-live
+          - group: rest
+            exclude: stremio-live-stream,stream-while-downloading,z-download-live
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      E2E_ONLY: ${{ matrix.only }}
+      E2E_EXCLUDE: ${{ matrix.exclude }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -116,7 +190,17 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm exec playwright install --with-deps chromium
+      # The runner image already has Chrome's system libraries; only the
+      # browser build is fetched, and it is cached per Playwright version.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - run: pnpm exec playwright install chromium
 
       # The streaming E2E builds and runs the real agent and a loopback seeder
       # from downloader/, and generates the video it seeds with ffmpeg.
@@ -125,8 +209,31 @@ jobs:
           go-version-file: downloader/go.mod
           cache-dependency-path: downloader/go.sum
 
-      - name: Install ffmpeg
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - uses: awalsh128/cache-apt-pkgs-action@v1.4.3
+        with:
+          packages: ffmpeg
+          version: 1
 
       - name: E2E (real stack)
         run: pnpm e2e:ci
+
+  # Time from the first job's start to the last job's end, so runner queueing
+  # before the run does not count, but a job waiting on another does.
+  budget:
+    needs: [static, test, coverage, downloader, e2e]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUDGET_SECONDS: 180
+    steps:
+      - name: CI finished within its time budget
+        run: |
+          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
+            --jq '[.jobs[] | select(.name != "budget" and .started_at != null and .completed_at != null)]')
+          span=$(jq -s 'add | (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min)' <<< "$jobs")
+          jq -rs 'add | .[] | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"' <<< "$jobs"
+          echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
+          if [ "$span" -gt "$BUDGET_SECONDS" ]; then
+            echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1). Parallelize, cache, or move tests to a cheaper layer."
+            exit 1
+          fi

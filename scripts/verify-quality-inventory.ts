@@ -133,9 +133,16 @@ function verifyPlaywrightReport(reportPath: string) {
   if (unexpected !== 0 || flaky !== 0 || skipped !== 0 || expected === 0) {
     fail(`Playwright report is not clean: ${expected} expected, ${unexpected} unexpected, ${flaky} flaky, ${skipped} skipped.`)
   }
+  // A CI group runs the files E2E_ONLY names, or every file E2E_EXCLUDE does not.
+  const only = specNames('E2E_ONLY')
+  const exclude = specNames('E2E_EXCLUDE')
   const expectedFiles = testFiles
     .filter((path) => path.startsWith(join(root, 'e2e')))
     .map((path) => relative(root, path))
+    .filter((path) => {
+      const name = path.replace(/^e2e\//, '').replace(/\.spec\.ts$/, '')
+      return (only.size === 0 || only.has(name)) && !exclude.has(name)
+    })
     .sort()
   const reportedFiles = [...new Set(report.suites.flatMap(playwrightFiles))].sort()
   if (JSON.stringify(reportedFiles) !== JSON.stringify(expectedFiles)) {
@@ -260,4 +267,13 @@ function files(directory: string): string[] {
 function fail(message: string): never {
   console.error(message)
   process.exit(1)
+}
+
+function specNames(variable: string): Set<string> {
+  return new Set(
+    (process.env[variable] ?? '')
+      .split(',')
+      .map((spec) => spec.trim())
+      .filter(Boolean),
+  )
 }
