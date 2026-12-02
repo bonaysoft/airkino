@@ -20795,6 +20795,213 @@
         }
       }
     },
+    "/instance-settings": {
+      "get": {
+        "operationId": "getInstanceSettings",
+        "summary": "Read the settings an administrator keeps for the instance",
+        "description": "The site origin and where it comes from, the mail sender, the Trakt app (its secret is never returned), music tagging and the Stremio stream limit.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateInstanceSettings",
+        "summary": "Change the settings an administrator keeps for the instance",
+        "description": "A JSON merge patch: a field left out is kept, null clears it. Passkeys are bound to the site origin’s host name, so changing the host leaves existing passkeys unusable.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceSettingsPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "site-origin-from-environment: PUBLIC_APP_ORIGIN sets the origin",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported-media-type: PATCH requires application/merge-patch+json",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid-instance-setting: a value is not valid",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/{downloaderId}/session": {
       "get": {
         "operationId": "getDownloaderSession",
@@ -32839,6 +33046,139 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "InstanceSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site",
+          "mail",
+          "trakt",
+          "musicAutoTagging",
+          "stremioLiveStreamLimit"
+        ],
+        "properties": {
+          "site": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "origin",
+              "source"
+            ],
+            "properties": {
+              "origin": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "environment",
+                  "setting",
+                  null
+                ]
+              }
+            }
+          },
+          "mail": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "available",
+              "from"
+            ],
+            "properties": {
+              "available": {
+                "type": "boolean",
+                "description": "Whether the Cloudflare Email Service binding is attached."
+              },
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "email"
+              }
+            }
+          },
+          "trakt": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "clientId",
+              "configured"
+            ],
+            "properties": {
+              "clientId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "configured": {
+                "type": "boolean"
+              }
+            }
+          },
+          "musicAutoTagging": {
+            "type": "boolean"
+          },
+          "stremioLiveStreamLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "InstanceSettingsPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "siteOrigin": {
+            "type": "string",
+            "format": "uri"
+          },
+          "mailFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "trakt": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "clientId"
+            ],
+            "properties": {
+              "clientId": {
+                "type": "string"
+              },
+              "clientSecret": {
+                "type": "string",
+                "writeOnly": true
+              }
+            }
+          },
+          "musicAutoTagging": {
+            "type": "boolean"
+          },
+          "stremioLiveStreamLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
           }
         }
       },

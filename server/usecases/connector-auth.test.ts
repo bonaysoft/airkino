@@ -117,7 +117,7 @@ describe('connector authentication state machine', () => {
     expect(await getConnectorChallengeResponse(f.deps, 'user-1', created.attempt.id)).toEqual(first.response)
     expect(f.record()?.responseHash).not.toContain('123456')
     await expect(
-      submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '654321' }),
+      submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '654321', remember: 'yes' }),
     ).rejects.toThrow('different accepted response')
     expect(continued).toHaveBeenCalledOnce()
   })

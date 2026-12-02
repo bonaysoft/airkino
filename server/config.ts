@@ -33,7 +33,7 @@ export function readResourceConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN'>): Resourc
   const value = env.PUBLIC_APP_ORIGIN?.trim()
   if (!value) {
     throw new Error(
-      'The site origin is not known yet: set it in Admin › Site, set PUBLIC_APP_ORIGIN, or open the site once.',
+      'The site origin is not known yet: set it in Admin › Instance, set PUBLIC_APP_ORIGIN, or open the site once.',
     )
   }
   const appOrigin = parseOrigin(value, 'PUBLIC_APP_ORIGIN')

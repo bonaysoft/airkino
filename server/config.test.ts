@@ -18,6 +18,10 @@ describe('readConfig', () => {
     expect(config.agentTokens?.allowedAlgorithms).not.toContain('HS256')
   })
 
+  it('says where to set the site origin while none is known', () => {
+    expect(() => readConfig({ ...validEnv, PUBLIC_APP_ORIGIN: undefined } as Env)).toThrow(/Admin › Instance/)
+  })
+
   it('accepts no Agent tokens when no issuer is configured', () => {
     expect(readConfig({ ...validEnv, OIDC_ISSUER: '' } as Env).agentTokens).toBeUndefined()
   })
