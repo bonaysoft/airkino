@@ -38,7 +38,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **My requests** | Every request I made, across kinds, with its state |
 | Admin (admin only) | **Overview** | Health of storages, download nodes, hosted download and license, indexers and metadata sources. A fresh instance shows a setup checklist in dependency order: storage → download node or hosted download → indexer → metadata sources. |
 | | **Request approvals** | Requests awaiting approval, and requests automatic fulfilment could not satisfy (with manual release search as the override). |
-| | **Storages** | Storages and their health. A storage scan imports existing files; anything the system cannot identify is skipped and reported as a count, not offered for manual fixing. |
+| | **Storages** | Storages and their health, and **storage scans**: importing files that were already in a storage. A scan's result lists the files the system could not identify, and each can be matched by hand there (search a title, pick the season and episode when it is a series). This is the only place manual matching exists (D9). |
 | | **Download nodes** | Nodes, join codes, hosted download and license. |
 | | **Indexers** | Unchanged. |
 | | **Metadata sources** | Unchanged. |
@@ -50,7 +50,7 @@ Not in the sidebar:
 - **Activity**: a top-bar indicator that appears while something is in flight (downloads with progress, background searches, recent failures). It opens a panel, which links to the full activity page (today's `/downloads`, with retry, cancel and remove).
 - **Settings**: the avatar menu. It holds profile and language, **Players** (the Jellyfin server address and app passwords, the Stremio addon link, how to connect Infuse or a TV), and **Imports** (Douban, Netease).
 
-There is **no library-organizing page**. Organizing is the system's job at ingest (PRODUCT.md principle 2).
+There is **no library-organizing page**. Organizing is the system's job at ingest (PRODUCT.md principle 2). The single exception is files imported by a storage scan that the system could not identify; they are matched by hand inside that scan's result (D9).
 
 ## Title page and playback
 
@@ -94,6 +94,7 @@ A fixed **Watch on other devices** entry explains how to open the library in Inf
 | G16 | **The web cannot tell whether the browser can play a file.** Airkino's index stores resolution and source only. airfin-core's `jf_media_files` has `container`, `codec` and `media_info_json`, and `jf_media_subtitles` has external subtitles. Whether these are filled for Airkino's files is unverified. | shared/types.ts `MediaFileQuality`; airfin-core schema | S–M | Expose container and codecs per file. Decide playability on the client with `canPlayType` / `MediaCapabilities`. |
 | G17 | **External player handoff.** No player URL schemes are wired. | | S | Add IINA first. Each player's URL scheme is verified against its documentation before use. |
 | G18 | **A complete web player.** Today's player is a plain `<video>` in a dialog. | download-player-dialog.tsx | L | Full-screen player route with tracks, external subtitles, resume (G4), next episode and keyboard control. |
+| G19 | **Storage scans do not keep unidentified files.** A scan hands each file to the Jellyfin catalog (`mediaServerCatalog.addScannedFile`), counts outcomes and keeps only the last error. Files that fail, or are neither added nor updated, are not recorded individually, so nothing can be matched later. | usecases/storage-scans.ts `processStorageScan` | M | Record unidentified files per scan, list them on the scan result, and accept a manual match (TMDB title, season, episode) that adds the file to the catalog and the media index. |
 | G11 | README claimed "a traditional download client". | | XS | Fixed. |
 
 ## Decisions
@@ -106,10 +107,7 @@ A fixed **Watch on other devices** entry explains how to open the library in Inf
 - **D6. Organized by media kind.** Films & Series, Music and Books each have Library · Discover · Saved.
 - **D7. No organizing UI.** The library only ever contains organized media. Unidentifiable imports are skipped and counted.
 - **D8. Airkino is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
-
-## Open questions
-
-- **O1.** Storage scan imports: is "skip what cannot be identified, show a count" the right behaviour?
+- **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
 ## Delivery plan
 
@@ -121,4 +119,4 @@ Visual work and backend slices run as two tracks. Each backend slice is its own 
 | 2 | Pilot in code: tokens, shell, title page on slice A. | Slice B: self-fulfilling requests (G12–G14). Slice F: library listing and playability (G15, G16). |
 | 3 | Web player (G18) with handoff (G17) and progress (G4). | Slice C: play state from airfin-core (G4). |
 | 4 | Home and the kind pages (Library · Discover · Saved). | Slice D: users, roles and approval policy (G8, G13). |
-| 5 | My requests, Calendar, Activity (G5), Admin pages, Settings. | Slice E: music requests (G7, D5). |
+| 5 | My requests, Calendar, Activity (G5), Admin pages (scan result with manual matching), Settings. | Slice E: music requests (G7, D5). Slice G: unidentified scan files and manual matching (G19). |
