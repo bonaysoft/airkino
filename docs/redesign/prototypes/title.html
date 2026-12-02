@@ -92,7 +92,7 @@ const cast=[['/r2WyVRyl6EJgyPKUJCB7D9cKYPE.jpg','役所广司','平山'],['/3rJv
 document.getElementById('cast').innerHTML=cast.map(([p,n,r])=>`<a class="person" href="#"><img src="${img(p,'w185')}" alt=""><b>${n}</b><span>${r}</span></a>`).join('')
 const more=[[655,'/sP27Qm4THyRZyHjHYMfIDtJP6YE.jpg','德州巴黎','1984','dl'],[144,'/iZQs2vUeCzvS1KfZJ6uYNCGJBBV.jpg','柏林苍穹下','1987','in'],[2204,'/lw22wORmENkTZHGXI6bKmAIHxjO.jpg','爱丽丝城市漫游记','1974',''],[265297,'/jRmQNj8NacAHJnzwfvFvglKSGB6.jpg','地球之盐','2014','req'],[11222,'/pBi7QjQJbyEKK7Y5B1vHaEaO3BS.jpg','美国朋友','1977',''],[11779,'/b8psTDXSelHiab1I7L8rFdYs0IC.jpg','乐士浮生录','1999','in']]
 const tag={in:'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>',req:'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>',dl:'<span class="tag"><i style="background:var(--amber)"></i>62%</span><div class="prog"><i style="width:62%;background:var(--amber)"></i></div>'}
-document.getElementById('more').innerHTML=more.map(([i,p,n,y,s])=>`<a class="poster" href="#"><div class="art"><img src="${img(p)}" alt="">${tag[s]||''}</div><b>${n}</b><span class="sub">${y}</span></a>`).join('')
+document.getElementById('more').innerHTML=more.map(([i,p,n,y,s])=>posterHTML({id:i,type:'movie',poster:p,title:n,year:y},{link:'#'})).join('')
 const V=[
  {q:'4K HDR',src:'BluRay REMUX',tech:'MKV · HEVC 10bit · Dolby Vision · TrueHD Atmos 7.1',size:'58.3 GB',loc:['Google Drive','OneDrive'],web:false},
  {q:'1080p',src:'WEB-DL',tech:'MP4 · H.264 · AAC 5.1',size:'6.1 GB',loc:['Google Drive'],web:true},

@@ -57,9 +57,24 @@ window.T=id=>DATA.titles.find(t=>t.id===id);
 window.href=t=>t.type==='tv'?(t.id===76331?'get.html':'series.html'):'title.html';
 // library state of a title in the sample data, and a poster with its state tag and hover action
 window.STATE=Object.assign({},...[976893,693134,792307,915935,758866,496243,843,144,11779,95396,136315,126308,87108,209867,85937,129,372058].map(i=>({[i]:'in'})),{655:'dl',872585:'dl',265297:'req',467244:'req',94605:'req'})
-window.posterHTML=(t,sub,link)=>{const s=STATE[t.id];const tag=s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='dl'?'<span class="tag"><i style="background:var(--amber)"></i>62%</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
- const quick=s==='in'||s==='dl'?`<span class="quick">${ico('play')}${s==='dl'?'立即播放':'播放'}</span>`:s==='req'?'':`<span class="quick">${ico('down')}获取</span>`
- return `<a class="poster" href="${link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${quick}</div><b>${t.title}</b><span class="sub num">${sub??t.year}</span></a>`}
+// save marks: want to watch / watched (watched implies saved)
+window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
+// a poster shows the art, its library state, and one control: the save mark
+window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
+ const s=STATE[t.id],m=MARK[t.id]
+ const tag=o.tag!==undefined?o.tag:s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='dl'?'<span class="tag"><i style="background:var(--amber)"></i>62%</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
+ const mk=`<button class="mk${m?' set':''}" data-id="${t.id}" aria-label="${m==='seen'?'已看':m==='want'?'想看':'收藏'}" aria-haspopup="menu">${ico(m==='seen'?'checkf':m==='want'?'bookmarkf':'bookmark')}</button>`
+ const vote=t.vote?` · <span class="vt">${ico('star')}${t.vote}</span>`:''
+ return `<a class="poster" href="${o.link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${mk}${o.prog?`<div class="prog"><i style="width:${o.prog}%"></i></div>`:''}</div><b>${t.title}</b><span class="sub num">${o.sub??(t.year+vote)}</span></a>`}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.mk');const old=document.getElementById('pmenu')
+ if(e.target.closest('#pmenu a')){e.preventDefault();const a=e.target.closest('#pmenu a'),id=+old.dataset.id,v=a.dataset.v;if(v==='none')delete MARK[id];else MARK[id]=v;const btn=document.querySelector(`.mk[data-id="${id}"]`);if(btn){btn.classList.toggle('set',v!=='none');btn.innerHTML=ico(v==='seen'?'checkf':v==='want'?'bookmarkf':'bookmark')}old.remove();return}
+ if(old)old.remove()
+ if(!b)return
+ e.preventDefault();e.stopPropagation()
+ const id=+b.dataset.id,m=MARK[id],r=b.getBoundingClientRect()
+ document.body.insertAdjacentHTML('beforeend',`<div class="menu pmenu" id="pmenu" data-id="${id}" style="position:fixed;top:${r.bottom+6}px;left:${Math.min(r.right-180,innerWidth-200)}px;width:180px">${[['want','想看','bookmark'],['seen','已看','checkc']].map(([k,v,i])=>`<a href="#" data-v="${k}" aria-checked="${m===k}">${ico(i)}${v}${m===k?`<small>${ico('check')}</small>`:''}</a>`).join('')}${m?`<hr><a href="#" data-v="none">${ico('x')}取消收藏</a>`:''}</div>`)
+},true)
 function shell(active,{solid=false,back=false,lead=''}={}){
   const a=k=>k===active?' aria-current="page"':'';
   document.body.insertAdjacentHTML('afterbegin',`

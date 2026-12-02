@@ -70,7 +70,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .poster:hover .art{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,.55)}
 .poster img{width:100%;height:100%;object-fit:cover;display:block}
 .poster b{display:block;margin-top:10px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.poster span.sub{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
+.poster span.sub{display:block;font-size:13px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tag{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);font-size:12px;font-weight:600}
 .tag i{width:6px;height:6px;border-radius:50%}
 .prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(243,239,233,.18)}
@@ -132,11 +132,12 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .fbar .count{margin-left:auto;font-size:14px;color:var(--ink-3)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px;padding:16px 56px 56px}
 .pgrid .poster{width:auto;min-width:0}
-/* quick action on hover for posters */
-.poster .quick{position:absolute;left:8px;right:8px;bottom:8px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:700;background:var(--brand);color:var(--brand-ink);opacity:0;transform:translateY(6px);transition:opacity .25s var(--ease),transform .25s var(--ease)}
-.poster .quick svg{width:14px;height:14px}
-.poster:hover .quick,.poster:focus-visible .quick{opacity:1;transform:none}
-.poster:hover .tag{opacity:0}
+.poster .mk{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}
+.poster .mk svg{width:16px;height:16px}
+.poster:hover .mk,.poster .mk.set,.poster .mk:focus-visible{opacity:1}
+.poster .mk:hover{background:rgba(12,11,10,.9)}
+.poster .vt{display:inline-flex;align-items:center;gap:3px}.poster .vt svg{width:12px;height:12px;color:var(--amber)}
+.pmenu small svg{width:14px;height:14px}
 /* search palette */
 .pal-scrim{position:fixed;inset:0;z-index:60;background:rgba(6,5,5,.55);backdrop-filter:blur(6px);display:flex;justify-content:center;padding-top:12vh}
 .pal{width:680px;max-height:72vh;display:flex;flex-direction:column;border-radius:18px;background:#1a1816;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}

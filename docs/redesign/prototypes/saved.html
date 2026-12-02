@@ -3,8 +3,7 @@
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tabs"><a href="library.html">库</a><a href="discover.html">发现</a><a href="saved.html" aria-current="page">收藏</a></nav></div>'})
-const want=[872585,467244,666277,76331,265297,94605,792307,758866,508883,1429]
-const seen=[496243,843,144,76331,129,1429,87108]
+const want=Object.keys(MARK).filter(k=>MARK[k]==='want').map(Number),seen=Object.keys(MARK).filter(k=>MARK[k]==='seen').map(Number)
 let m='want',onlyIn=false
 function render(){
  document.getElementById('fbar').innerHTML=`<div class="seg"><button aria-pressed="${m==='want'}" data-m="want">想看<em>${want.length}</em></button><button aria-pressed="${m==='seen'}" data-m="seen">已看<em>${seen.length}</em></button></div>

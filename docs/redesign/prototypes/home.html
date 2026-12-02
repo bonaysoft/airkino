@@ -54,8 +54,8 @@ document.getElementById('cont').innerHTML=cont.map(([id,s,p])=>{const t=T(id);re
 const reqs=[[872585,'正在入库 · 62% · 约 9 分钟','var(--amber)',62,true],[467244,'等待管理员批准','var(--ink-2)',0,false],[508883,'还没有可用的资源 · 一有就自动获取','var(--amber)',0,false]]
 document.getElementById('reqs').innerHTML=reqs.map(([id,s,c,p,go])=>{const t=T(id);return `<a class="req" href="${href(t)}"><img src="${img(t.poster,'w185')}" alt=""><div><b>${t.title}</b><div class="st"><i style="background:${c}"></i>${s}</div>${p?`<div class="pb"><i style="width:${p}%"></i></div>`:''}</div>${go?`<span class="go">${ico('play')}立即播放</span>`:''}</a>`}).join('')
 const newIds=[[792307,'今天','4K'],[915935,'今天',''],[758866,'昨天','4K'],[126308,'第 2 季 · 新增 3 集',''],[129,'3 天前',''],[372058,'3 天前','4K'],[843,'上周',''],[87108,'上周','']]
-document.getElementById('new').innerHTML=newIds.map(([id,s,q])=>{const t=T(id);return `<a class="poster" href="${href(t)}"><div class="art"><img src="${img(t.poster)}" alt="">${q?`<span class="corner">${q}</span>`:''}</div><b>${t.title}</b><span class="sub">${s}</span></a>`}).join('')
+document.getElementById('new').innerHTML=newIds.map(([id,s])=>{const t=T(id);return posterHTML(t,{sub:s,tag:''})}).join('')
 const tr=[[693134,'in'],[496243,'in'],[76331,''],[666277,''],[94605,'req'],[1429,''],[85937,'in'],[655,'']]
 const tagOf=s=>s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
-document.getElementById('trend').innerHTML=tr.map(([id,s])=>{const t=T(id);return `<a class="poster" href="${href(t)}"><div class="art"><img src="${img(t.poster)}" alt="">${tagOf(s)}</div><b>${t.title}</b><span class="sub">${t.year}</span></a>`}).join('')
+document.getElementById('trend').innerHTML=tr.map(([id])=>posterHTML(T(id))).join('')
 </script></body></html>

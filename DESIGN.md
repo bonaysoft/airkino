@@ -191,7 +191,12 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
 ### Poster
-2:3 artwork, 10px radius, soft shadow, title and year below. A state tag sits bottom-left on the art: a dot plus "在库里" / "In library", a percentage with a thin progress line, or "已请求" / "Requested". No tag means "not here".
+2:3 artwork, 10px radius, soft shadow; below it the title, and the year with the TMDB rating (★ 7.8). A poster carries exactly two things on the art and nothing else:
+
+- **Library state**, bottom-left, as information only: a dot plus "在库里" / "In library", a percentage while downloading, or "已请求" / "Requested". No tag means "not in the library". On the Library tab, where everything is in the library, the tag is used for "新入库" / "New" instead, and a thin bar shows watch progress.
+- **The save mark**, top-right: a round button that opens Want to watch / Watched / Remove. Unsaved, it appears on hover only; saved, it stays visible (filled bookmark for want, filled check for watched).
+
+No other buttons on a poster: playing and getting happen on the title page.
 
 ### Navigation rail
 Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
