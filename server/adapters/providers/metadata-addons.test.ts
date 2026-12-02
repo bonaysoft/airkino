@@ -3,6 +3,10 @@ import { metadataAddonsProvider, pickFanartLogo } from './metadata-addons'
 
 afterEach(() => vi.unstubAllGlobals())
 
+const omdb = (apiKey: string) => ({ baseUrl: 'https://www.omdbapi.com', apiKey })
+const fanart = (apiKey: string) => ({ baseUrl: 'https://webservice.fanart.tv/v3', apiKey })
+const AIRMETA = 'https://airmeta.airkino.test/v1'
+
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => handler(input.toString(), init))
   vi.stubGlobal('fetch', fetch)
@@ -24,7 +28,7 @@ describe('OMDb', () => {
         ],
       }),
     )
-    await expect(metadataAddonsProvider.omdbRatings('key', 'tt15239678')).resolves.toEqual({
+    await expect(metadataAddonsProvider.omdbRatings(omdb('key'), 'tt15239678')).resolves.toEqual({
       title: 'Dune: Part Two',
       ratings: [
         { source: 'imdb', value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' },
@@ -37,19 +41,78 @@ describe('OMDb', () => {
 
   it("says why OMDb refused, in OMDb's words", async () => {
     stubFetch(() => Response.json({ Response: 'False', Error: 'Invalid API key!' }, { status: 401 }))
-    await expect(metadataAddonsProvider.omdbRatings('bad', 'tt1')).rejects.toThrow(
+    await expect(metadataAddonsProvider.omdbRatings(omdb('bad'), 'tt1')).rejects.toThrow(
       'OMDb request failed: 401 (Invalid API key!)',
     )
     stubFetch(() => Response.json({ Response: 'False', Error: 'Incorrect IMDb ID.' }))
-    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb: Incorrect IMDb ID.')
+    await expect(metadataAddonsProvider.omdbRatings(omdb('key'), 'tt0')).rejects.toThrow('OMDb: Incorrect IMDb ID.')
     stubFetch(() => Response.json({ Response: 'False' }))
-    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb: no answer')
+    await expect(metadataAddonsProvider.omdbRatings(omdb('key'), 'tt0')).rejects.toThrow('OMDb: no answer')
     stubFetch(() => new Response('oops', { status: 500 }))
-    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb request failed: 500')
+    await expect(metadataAddonsProvider.omdbRatings(omdb('key'), 'tt0')).rejects.toThrow('OMDb request failed: 500')
     stubFetch(() => {
       throw new TypeError('network down')
     })
-    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb request failed.')
+    await expect(metadataAddonsProvider.omdbRatings(omdb('key'), 'tt0')).rejects.toThrow('OMDb request failed.')
+  })
+})
+
+describe('through AirMeta', () => {
+  it('reads OMDb, fanart.tv and MDBList at AirMeta without a key', async () => {
+    const fetch = stubFetch((url) => {
+      if (url.includes('/omdb/')) return Response.json({ Response: 'True', Title: 'Dune: Part Two', Ratings: [] })
+      if (url.includes('/fanart/'))
+        return Response.json({ hdmovielogo: [{ url: 'https://fanart/en.png', lang: 'en' }] })
+      return Response.json({ title: 'Dune: Part Two', ratings: [] })
+    })
+    await metadataAddonsProvider.omdbRatings({ baseUrl: `${AIRMETA}/omdb`, apiKey: null }, 'tt15239678')
+    await metadataAddonsProvider.fanartLogo(
+      { baseUrl: `${AIRMETA}/fanart`, apiKey: null },
+      { kind: 'movie', tmdbId: 693134 },
+      null,
+    )
+    await metadataAddonsProvider.mdblistRatings({ baseUrl: `${AIRMETA}/mdblist`, apiKey: null }, 'movie', 'tt15239678')
+    expect(fetch.mock.calls.map(([url]) => url.toString())).toEqual([
+      `${AIRMETA}/omdb/?i=tt15239678`,
+      `${AIRMETA}/fanart/movies/693134`,
+      `${AIRMETA}/mdblist/imdb/movie/tt15239678`,
+    ])
+  })
+})
+
+describe('MDBList', () => {
+  it('reads the scores it aggregates, in the form each site shows them', async () => {
+    const fetch = stubFetch(() =>
+      Response.json({
+        title: 'Dune: Part Two',
+        ratings: [
+          { source: 'imdb', value: 8.5, score: 85 },
+          { source: 'tomatoes', value: 92, score: 92 },
+          { source: 'metacritic', value: 79, score: 79 },
+          { source: 'letterboxd', value: 4.4, score: 88, url: 'https://letterboxd.com/film/dune-part-two/' },
+          { source: 'trakt', value: 86, score: 86 },
+          { source: 'tomatoesaudience', value: 95, score: 95 },
+          { source: 'tmdb', value: null, score: null },
+        ],
+      }),
+    )
+    await expect(
+      metadataAddonsProvider.mdblistRatings(
+        { baseUrl: 'https://api.mdblist.com', apiKey: 'key' },
+        'show',
+        'tt15239678',
+      ),
+    ).resolves.toEqual({
+      title: 'Dune: Part Two',
+      ratings: [
+        { source: 'imdb', value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' },
+        { source: 'rottenTomatoes', value: '92%', url: null },
+        { source: 'metacritic', value: '79/100', url: null },
+        { source: 'letterboxd', value: '4.4/5', url: 'https://letterboxd.com/film/dune-part-two/' },
+        { source: 'trakt', value: '86%', url: null },
+      ],
+    })
+    expect(String(fetch.mock.calls[0][0])).toBe('https://api.mdblist.com/imdb/show/tt15239678?apikey=key')
   })
 })
 
@@ -60,12 +123,12 @@ describe('fanart.tv', () => {
         ? Response.json({ hdmovielogo: [{ url: 'https://fanart/en.png', lang: 'en', likes: '3' }] })
         : Response.json({ clearlogo: [{ url: 'https://fanart/zh.png', lang: 'zh', likes: '1' }] }),
     )
-    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'movie', tmdbId: 693134 }, 'zh')).resolves.toBe(
-      'https://fanart/en.png',
-    )
-    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'tv', tvdbId: '424536' }, 'zh')).resolves.toBe(
-      'https://fanart/zh.png',
-    )
+    await expect(
+      metadataAddonsProvider.fanartLogo(fanart('key'), { kind: 'movie', tmdbId: 693134 }, 'zh'),
+    ).resolves.toBe('https://fanart/en.png')
+    await expect(
+      metadataAddonsProvider.fanartLogo(fanart('key'), { kind: 'tv', tvdbId: '424536' }, 'zh'),
+    ).resolves.toBe('https://fanart/zh.png')
     expect(fetch.mock.calls.map(([url]) => url.toString())).toEqual([
       'https://webservice.fanart.tv/v3/movies/693134?api_key=key',
       'https://webservice.fanart.tv/v3/tv/424536?api_key=key',
@@ -74,9 +137,11 @@ describe('fanart.tv', () => {
 
   it('answers no logo for a title fanart.tv does not know, and fails on other errors', async () => {
     stubFetch(() => Response.json({ status: 'error', 'error message': 'Not found' }, { status: 404 }))
-    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'movie', tmdbId: 1 }, null)).resolves.toBeNull()
+    await expect(
+      metadataAddonsProvider.fanartLogo(fanart('key'), { kind: 'movie', tmdbId: 1 }, null),
+    ).resolves.toBeNull()
     stubFetch(() => new Response('{}', { status: 401 }))
-    await expect(metadataAddonsProvider.fanartLogo('bad', { kind: 'movie', tmdbId: 1 }, null)).rejects.toThrow(
+    await expect(metadataAddonsProvider.fanartLogo(fanart('bad'), { kind: 'movie', tmdbId: 1 }, null)).rejects.toThrow(
       'fanart.tv request failed: 401',
     )
   })

@@ -63,9 +63,23 @@ Feature: Admin connectors
 
   @admin/metadata-addons @api
   Scenario: Optional metadata providers add scores and logos to a title
-    Given an administrator who turned on OMDb with an API key and fanart.tv with an API key
+    Given OMDb, fanart.tv and MDBList are turned on
     When anyone opens a title that has an IMDb id and no TMDB logo
-    Then the title shows its IMDb, Rotten Tomatoes and Metacritic scores and the fanart.tv logo
+    Then the title shows its IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt scores, each once, and the fanart.tv logo
+
+  @admin/metadata-addons-through-airmeta @usecase
+  Scenario: An add-on without the administrator's key reads AirMeta
+    Given AirMeta lists OMDb, fanart.tv and MDBList
+    When one of them is turned on without an API key
+    Then its reads go to AirMeta and carry no key
+    And once the administrator saves their own key, its reads go to the provider itself with that key
+
+  @admin/metadata-addons-default-on @usecase
+  Scenario: The add-ons AirMeta serves are on until the administrator turns them off
+    Given an instance whose administrator never changed the add-ons
+    When AirMeta lists OMDb, fanart.tv and MDBList
+    Then those add-ons are on without a key, and one the administrator turns off stays off
+    And an add-on that needs a key and that AirMeta does not list stays off until it gets one
 
   @admin/metadata-display-language @api
   Scenario: The instance's display language is the default language of titles and overviews

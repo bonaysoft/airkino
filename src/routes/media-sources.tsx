@@ -12,7 +12,7 @@ import type {
   MetadataSampleProvider,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Film, Image as ImageIcon, LoaderCircle, Music, RefreshCw, Sparkles, Star } from 'lucide-react'
+import { Award, BookOpen, Film, Image as ImageIcon, LoaderCircle, Music, RefreshCw, Sparkles, Star } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -57,6 +57,7 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
 const ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
   { id: 'omdb', name: 'OMDb', icon: <Star /> },
   { id: 'fanart', name: 'fanart.tv', icon: <ImageIcon /> },
+  { id: 'mdblist', name: 'MDBList', icon: <Award /> },
   { id: 'bangumi', name: 'Bangumi', icon: <Sparkles /> },
 ]
 
@@ -288,9 +289,11 @@ function AddonCard({
 
   return (
     <SourceCardShell icon={icon} name={name} description={t(`metadataAddonProvides_${id}`)}>
-      {addon?.requiresKey ? (
+      {addon?.requiresKey || addon?.servedByAirMeta ? (
         <label className="block">
-          <span className="mb-1.5 block text-[12px] text-ink-3">{t(`metadataAddonKey_${id}`)}</span>
+          <span className="mb-1.5 block text-[12px] text-ink-3">
+            {addon.requiresKey ? t(`metadataAddonKey_${id}`) : t('metadataAddonOwnKey')}
+          </span>
           <input
             type="password"
             autoComplete="off"
@@ -303,6 +306,11 @@ function AddonCard({
               if (event.key === 'Enter') commitKey()
             }}
           />
+          {addon.servedByAirMeta ? (
+            <span className="mt-1.5 block text-[12px] text-ink-3">
+              {t(hasKey ? 'metadataAddonViaOwnKey' : 'metadataAddonViaAirMeta')}
+            </span>
+          ) : null}
         </label>
       ) : null}
       {sample.isEnabled ? (

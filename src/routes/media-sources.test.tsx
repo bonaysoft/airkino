@@ -35,9 +35,10 @@ const runtimeConfig: AppRuntimeConfig = {
 }
 
 const addons: MetadataAddon[] = [
-  { id: 'omdb', enabled: false, requiresKey: true, keyHint: null, updatedAt: null },
-  { id: 'fanart', enabled: false, requiresKey: true, keyHint: null, updatedAt: null },
-  { id: 'bangumi', enabled: true, requiresKey: false, keyHint: null, updatedAt: null },
+  { id: 'omdb', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
+  { id: 'fanart', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
+  { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true, keyHint: null, updatedAt: null },
+  { id: 'bangumi', enabled: true, requiresKey: false, servedByAirMeta: false, keyHint: null, updatedAt: null },
 ]
 
 const preferences: MetadataPreferences = {
@@ -141,6 +142,19 @@ describe('MediaSourcesPage', () => {
     fireEvent.change(input, { target: { value: 'abcdef' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(saved).toEqual([{ id: 'omdb', apiKey: 'abcdef', enabled: true }]))
+  })
+
+  it("offers an add-on AirMeta serves without a key, and takes the administrator's own key as optional", async () => {
+    useSourcesApi()
+    renderApp('/admin/media-sources')
+
+    const mdblist = await screen.findByRole('article', { name: 'MDBList' })
+    expect(await within(mdblist).findByText('Your own API key (optional)')).toBeInTheDocument()
+    expect(within(mdblist).getByText('Reads AirMeta, no key needed')).toBeInTheDocument()
+    expect(within(mdblist).getByRole('switch', { name: 'Turn on MDBList' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('saves the display language and refresh interval on the Preferences tab', async () => {

@@ -11,6 +11,7 @@ const recordingId = '32345678-1234-4234-8234-123456789abc'
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
   coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+  listenBrainzBaseUrl: 'https://api.listenbrainz.org/1',
 }
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 

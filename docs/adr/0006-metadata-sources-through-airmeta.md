@@ -15,7 +15,8 @@ ADR 0002 gave TMDB alone a managed mode, configured by a full mirror base URL (`
 - A use case resolves a `SourceTarget` (`baseUrl`, optional `auth`, `language`) per provider; adapters read whatever target they are given and contain no mode branches.
 - The admin page offers the official mode only for a source whose providers all appear in `GET /v1/providers` (read once per isolate for ten minutes, one minute after a failure). Without a configured source, TMDB, which has no keyless custom mode, runs official; MusicBrainz runs official only while AirMeta lists it, so an unreachable AirMeta leaves it reading MusicBrainz directly.
 - The default metadata language is `en-US`, AirMeta's default.
-- Image URLs (TMDB posters, Cover Art Archive files) stay on the providers' public hosts; only API reads go through the target. ListenBrainz charts are read directly.
+- Image URLs (TMDB posters, Cover Art Archive files) stay on the providers' public hosts; only API reads go through the target.
+- The keyed add-ons (OMDb, fanart.tv, MDBList) read AirMeta without a key while it lists them, and are on by default until the administrator turns one off; the administrator's own key makes an add-on read the provider itself. A keyed add-on AirMeta does not list needs that key to be turned on. ListenBrainz charts read AirMeta while it lists ListenBrainz, and ListenBrainz itself otherwise. AirMeta lists only the providers it holds credentials for, so the listing is what decides.
 
 ## Consequences
 

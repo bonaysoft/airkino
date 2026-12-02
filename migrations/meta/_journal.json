@@ -407,6 +407,13 @@
       "when": 1796235582401,
       "tag": "20261202181942_book_library",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1796241140103,
+      "tag": "20261202195220_mdblist_addon",
+      "breakpoints": true
     }
   ]
 }
