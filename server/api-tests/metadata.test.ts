@@ -12,7 +12,7 @@ beforeEach(seedProLicense)
 afterEach(() => vi.unstubAllGlobals())
 
 const cloudEnv = {
-  AIRKINO_CLOUD_METADATA_URL: 'https://metadata.airkino.test',
+  AIRMETA_ORIGIN: 'https://metadata.airkino.test',
   CONNECTOR_CREDENTIALS_SECRET: 'api-test-connector-credentials-secret-0123456789',
 }
 

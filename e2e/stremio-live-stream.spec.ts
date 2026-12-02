@@ -163,7 +163,7 @@ interface OutsideServices {
 }
 
 /**
- * The indexer, the Airkino cloud TMDB mirror and S3, on the port the e2e runner reserved
+ * The indexer, AirMeta's TMDB mirror and S3, on the port the e2e runner reserved
  * for them, since the Worker reads the cloud's address from its configuration. Served on a public-DNS
  * name for loopback, since the Worker only fetches public names.
  */

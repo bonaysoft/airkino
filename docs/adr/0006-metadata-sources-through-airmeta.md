@@ -1,0 +1,24 @@
+# ADR 0006: Metadata providers read through AirMeta or directly
+
+- Status: accepted
+- Date: 2026-12-01
+- Supersedes: Contract 1 (TMDB managed proxy) of [ADR 0002](0002-self-hosted-architecture-and-zme-cloud-contract.md)
+
+## Context
+
+ADR 0002 gave TMDB alone a managed mode, configured by a full mirror base URL (`AIRKINO_CLOUD_TMDB_BASE_URL`). MusicBrainz and Cover Art Archive were read directly and could not use a mirror. AirMeta, a public metadata mirror run separately from Airkino, now mirrors several providers from one origin: each at `/v1/{provider}` with the provider's own API shape, and `GET /v1/providers` lists the ones it serves. Airkino needs one rule for every provider, without mirror-specific code in its adapters.
+
+## Decision
+
+- AirMeta's origin, `https://airmeta.tftt.cc`, is fixed in the code, so a deployment configures nothing to use it; only tests stand it in, through `AIRMETA_ORIGIN`. Airkino reads a provider's mirror at `{origin}/v1/{provider}`.
+- Each media source kind (`tmdb`, `musicbrainz`) runs in one of two modes. The official (`managed`) mode reads the AirMeta mirror and sends no credentials. The custom mode reads the provider's own API with the provider's own authentication: a TMDB key as a Bearer token, nothing for MusicBrainz. The `musicbrainz` source also governs Cover Art Archive, because covers are keyed by MusicBrainz ids and come with the same albums.
+- A use case resolves a `SourceTarget` (`baseUrl`, optional `auth`, `language`) per provider; adapters read whatever target they are given and contain no mode branches.
+- The admin page offers the official mode only for a source whose providers all appear in `GET /v1/providers` (read once per isolate for ten minutes, one minute after a failure). Without a configured source, TMDB, which has no keyless custom mode, runs official; MusicBrainz runs official only while AirMeta lists it, so an unreachable AirMeta leaves it reading MusicBrainz directly.
+- The default metadata language is `en-US`, AirMeta's default.
+- Image URLs (TMDB posters, Cover Art Archive files) stay on the providers' public hosts; only API reads go through the target. ListenBrainz charts are read directly.
+
+## Consequences
+
+- A new provider AirMeta mirrors needs a media source kind and a direct base URL in Airkino, not a new configuration variable.
+- AirMeta must keep each mirror path-compatible with the provider's API, since Airkino's adapters cannot tell the two apart.
+- `media_sources.kind` accepts `musicbrainz`; the migration rebuilds the table with the kind and health-status checks.

@@ -11,7 +11,7 @@ import { type Seeder, signIn, startAgent, startSeeder, type Video } from './supp
 // The real chain for music: Get it on an album page makes a request that fulfils itself; the
 // real node built from downloader/ fetches the release from a loopback seeder; the Worker files
 // the track under Music/Artist/Album (Year) and indexes it; the album then plays in the persistent
-// mini player, which keeps playing on another page. Stood in for: the indexer, the Airkino cloud
+// mini player, which keeps playing on another page. Stood in for: the indexer, AirMeta's
 // MusicBrainz mirror, and an S3 storage that keeps what is uploaded and serves it back.
 
 const RELEASE_GROUP = 'b1392450-e666-3926-a536-22c65f834433'
@@ -161,7 +161,7 @@ interface OutsideServices {
 }
 
 /**
- * The indexer, the Airkino cloud MusicBrainz mirror and S3, on the port the e2e runner reserved,
+ * The indexer, AirMeta's MusicBrainz mirror and S3, on the port the e2e runner reserved,
  * since the Worker reads the cloud's address from its configuration.
  */
 async function startOutsideServices(track: Video, seeder: Seeder): Promise<OutsideServices> {

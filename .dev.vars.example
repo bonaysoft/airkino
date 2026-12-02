@@ -16,10 +16,6 @@ DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secre
 # Streams MP3/FLAC files through Airkino only when standard music tags need to be added or corrected.
 MUSIC_AUTO_TAGGING_ENABLED=false
 
-# The Airkino cloud metadata mirror (origin only). Providers it lists in /v1/providers can run in
-# the official mode (Admin -> Media sources); leave it empty to read every provider directly.
-AIRKINO_CLOUD_METADATA_URL=https://airkino-metadata.saltbo.workers.dev
-
 # Charter's origin (ADR 0008): the instance registers its key there, syncs its license, and gets the
 # hosted downloader while the license grants hosted download. Leave it empty to register nowhere;
 # `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.

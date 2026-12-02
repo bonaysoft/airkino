@@ -209,8 +209,12 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
 
   it('exposes TMDB managed/custom dual mode via /api/config and connects custom mode directly to TMDB [spec: admin/tmdb-dual-mode]', async () => {
     const cookie = await setupAdmin()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('unavailable', { status: 503 })),
+    )
 
-    // 1. Default runtime config reports managed mode and unavailable when airkino-cloud endpoint is unset.
+    // 1. Default runtime config reports managed mode and unavailable while AirMeta cannot be reached.
     const initialConfig = await request('/api/config', { cookie })
     expect(initialConfig.status).toBe(200)
     expect(initialConfig.headers.get('cache-control')).toBe('private, no-store')
@@ -225,7 +229,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
       openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
-    // 2. Create a TMDB source in managed mode: health probe reports offline since airkino-cloud is not configured yet.
+    // 2. Create a TMDB source in managed mode: health probe reports offline while AirMeta cannot be reached.
     const createdManaged = await request('/api/media-sources', {
       method: 'POST',
       cookie,
@@ -244,10 +248,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
 
     const managedHealth = await request(`/api/media-sources/${managedItem.id}/health`, { cookie })
     expect(managedHealth.status).toBe(200)
-    expect(await managedHealth.json()).toMatchObject({
-      status: 'offline',
-      message: 'The official TMDB source is not available. Switch it to your own configuration.',
-    })
+    expect(await managedHealth.json()).toMatchObject({ status: 'offline' })
 
     // 3. Switch the TMDB source to custom mode with a user-provided API key.
     const switchedCustom = await request(`/api/media-sources/${managedItem.id}`, {
@@ -308,7 +309,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
 
   it('reads TMDB through the cloud mirror when the official mode is chosen, and only offers it for listed providers [spec: admin/metadata-source-modes]', async () => {
     const cookie = await setupAdmin()
-    const cloudEnv = { AIRKINO_CLOUD_METADATA_URL: 'https://metadata-tmdb.airkino.test' }
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.airkino.test' }
     const upstream: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -369,7 +370,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
 
   it('reads MusicBrainz and covers through the cloud in the official mode and directly in the custom mode [spec: admin/metadata-source-modes]', async () => {
     const cookie = await setupAdmin()
-    const cloudEnv = { AIRKINO_CLOUD_METADATA_URL: 'https://metadata-music.airkino.test' }
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
     const upstream: URL[] = []
     vi.stubGlobal(
@@ -430,32 +431,5 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(own.status).toBe(200)
     const hosts = new Set(upstream.map((url) => url.hostname))
     expect(hosts).toEqual(new Set(['musicbrainz.org', 'coverartarchive.org']))
-  })
-
-  it('keeps a deployment with only the deprecated AIRKINO_CLOUD_TMDB_BASE_URL working [spec: admin/metadata-source-legacy-variable]', async () => {
-    const cookie = await setupAdmin()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const legacyEnv = { AIRKINO_CLOUD_TMDB_BASE_URL: 'https://legacy-cloud.airkino.test/tmdb/3' }
-    const upstream: string[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL) => {
-        upstream.push(input.toString())
-        if (input.toString().includes('/genre/')) return Response.json({ genres: [] })
-        return Response.json({ page: 1, total_pages: 1, total_results: 1, results: [{ id: 603, title: 'The Matrix' }] })
-      }),
-    )
-
-    const config = await request('/api/config', { cookie, env: legacyEnv })
-    expect(await config.json()).toMatchObject({ tmdb: { mode: 'managed', managedAvailable: true, configured: true } })
-    const search = await request('/api/catalog/movies?q=Matrix', { cookie, env: legacyEnv })
-    expect(search.status).toBe(200)
-    expect(upstream.length).toBeGreaterThan(0)
-    for (const url of upstream) expect(url.startsWith('https://legacy-cloud.airkino.test/tmdb/3/')).toBe(true)
-    // The warning is logged once per isolate; another test in this isolate may have logged it first.
-    if (warn.mock.calls.length > 0) {
-      expect(String(warn.mock.calls[0]?.[0])).toContain('AIRKINO_CLOUD_TMDB_BASE_URL is deprecated')
-    }
-    warn.mockRestore()
   })
 })

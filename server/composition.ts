@@ -198,7 +198,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaSourcesRepo: createMediaSourcesRepo(db),
     metadataSettingsRepo: createMetadataSettingsRepo(db),
     metadataAddons: metadataAddonsProvider,
-    metadataCloud: createMetadataCloud(config.metadataCloud ?? {}),
+    metadataCloud: createMetadataCloud(config.metadataOrigin),
     downloaderGateways,
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
