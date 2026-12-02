@@ -116,7 +116,10 @@ function SeriesStage({
   const getSeasons = () => requestItem({ mediaKey: buildTmdbMediaKey('tv', media.id), kind: 'tv', title: media.title })
 
   return (
-    <section className="relative isolate flex min-h-[72vh] items-end px-4 pb-8 sm:min-h-[78vh] sm:px-[56px] sm:pb-12">
+    <section
+      data-theme="dark"
+      className="relative isolate flex min-h-[72vh] items-end bg-ground px-4 pb-8 text-ink sm:min-h-[78vh] sm:px-[56px] sm:pb-12"
+    >
       {media.backdropUrl ? (
         <div
           aria-hidden="true"
@@ -126,7 +129,7 @@ function SeriesStage({
       ) : null}
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--color-ground),var(--color-ground)_30%,rgba(12,11,10,.82)_55%,rgba(12,11,10,.15)_85%)] sm:bg-[linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6)_38%,rgba(12,11,10,0)_70%),linear-gradient(0deg,var(--color-ground),rgba(12,11,10,.55)_26%,rgba(12,11,10,0)_55%)]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),var(--ground)_30%,color-mix(in_srgb,var(--ground)_82%,transparent)_55%,color-mix(in_srgb,var(--ground)_15%,transparent)_85%)] sm:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_92%,transparent),color-mix(in_srgb,var(--ground)_60%,transparent)_38%,transparent_70%),linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_55%,transparent)_26%,transparent_55%)]"
       />
       <TopBar />
 
@@ -136,7 +139,7 @@ function SeriesStage({
             <img
               src={media.logoUrl}
               alt={media.title}
-              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_rgba(0,0,0,.5)] sm:max-h-[150px] sm:w-[min(420px,80%)]"
+              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:max-h-[150px] sm:w-[min(420px,80%)]"
             />
           ) : (
             <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
@@ -619,7 +622,7 @@ function EpisodeRow({
         </span>
       ) : null}
       {href ? (
-        <span className="absolute inset-0 grid place-items-center bg-[rgba(12,11,10,.35)] opacity-0 transition-opacity group-hover/episode:opacity-100">
+        <span className="absolute inset-0 grid place-items-center bg-shade/35 opacity-0 transition-opacity group-hover/episode:opacity-100">
           <Play className="size-[34px] fill-current text-ink" aria-hidden="true" />
         </span>
       ) : null}
@@ -636,12 +639,15 @@ function EpisodeRow({
         <Link
           to={href}
           aria-label={t('seriesPlayEpisodeLabel', { title: name })}
+          data-theme="dark"
           className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise"
         >
           {still}
         </Link>
       ) : (
-        <div className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise">{still}</div>
+        <div data-theme="dark" className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise">
+          {still}
+        </div>
       )}
       <div className="min-w-0">
         <h3 className="font-bold text-[15px] text-ink sm:text-[16px]">

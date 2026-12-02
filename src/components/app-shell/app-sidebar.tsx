@@ -7,10 +7,10 @@ import { useAuth } from '@/contexts/auth'
 import { usePendingRequestCount } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
 
-/** The fixed 232px rail (DESIGN.md, Layout): translucent over the content, content items first. */
+/** The fixed 232px rail (DESIGN.md, Layout): solid ground beside the content, content items first. */
 export function AppSidebar() {
   return (
-    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_72%,transparent),color-mix(in_srgb,var(--ground)_94%,transparent))] px-3.5 pt-[22px] pb-3.5 backdrop-blur-[24px] backdrop-saturate-[1.2] lg:flex">
+    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-ground px-3.5 pt-[22px] pb-3.5 lg:flex">
       <div className="px-2.5 pt-1 pb-[22px]">
         <AppBrand />
       </div>

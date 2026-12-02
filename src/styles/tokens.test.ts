@@ -11,8 +11,8 @@ const sources: Record<string, string> = import.meta.glob<string>(
 const LITERAL_COLOUR = [
   /#[0-9a-fA-F]{3,8}\b/,
   /#[0-9a-fA-F]{6}(?=_)/,
-  /\brgba?\(/,
-  /\b(?:hsla?|oklch|oklab)\(/,
+  /rgba?\(/,
+  /(?:hsla?|oklch|oklab)\(/,
   /\b(?:bg|text|border|ring|from|via|to|fill|stroke|outline|divide|decoration|shadow|accent|caret|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/,
 ]
 

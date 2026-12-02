@@ -193,7 +193,7 @@ The light appearance is the same room with the lights on: a warm white ground (n
 
 ## Layout
 
-A fixed 232px rail on the left (translucent over the content; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
+A fixed 232px rail on the left (solid `ground` beside the content; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
@@ -201,7 +201,7 @@ A fixed 232px rail on the left (translucent over the content; items per [the IA]
 
 ## Elevation & Depth
 
-Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (rail, top bar, activity, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
+Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (top bar, activity, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
 
 **The No-Card Rule.** Content is never boxed into cards on member surfaces. Sections are a heading and a rail.
 
