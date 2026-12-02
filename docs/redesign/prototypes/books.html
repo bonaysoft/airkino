@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>书 · Airkino</title></head><body>
+<main><div class="fbar" id="fbar"></div><div class="pgrid" id="grid"></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('books',{solid:true,lead:'<div class="lead"><h1>书</h1><nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>'})
+document.getElementById('fbar').innerHTML=`<div class="seg"><button aria-pressed="true">全部</button><button>在读</button><button>读完</button></div><button class="sel">类别：全部 ${ico('chevd')}</button><button class="sel">最近入库 ${ico('chevd')}</button><span class="count">共 ${DATA.books.length} 本</span>`
+const reading={0:42,4:78},done=new Set([2,6])
+document.getElementById('grid').innerHTML=DATA.books.map((b,i)=>`<a class="poster" href="book.html"><div class="art"><img src="${bcover(b.cover)}" alt="" loading="lazy"><button class="mk${done.has(i)?' set':''}" aria-label="收藏">${ico(done.has(i)?'checkf':'bookmark')}</button></div><b>${b.title}</b><span class="sub">${b.author}${reading[i]?' · 读到 '+reading[i]+'%':''}</span></a>`).join('')
+</script></body></html>

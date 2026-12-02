@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>三体 · Airkino</title>
+<style>
+.bhd{position:relative;display:grid;grid-template-columns:260px 1fr;gap:44px;align-items:end;padding:100px 56px 36px;isolation:isolate}
+.bhd .blur{position:absolute;inset:0;z-index:-1;background:center/cover;filter:blur(70px) saturate(1.2);opacity:.3;-webkit-mask-image:linear-gradient(#000 30%,transparent);mask-image:linear-gradient(#000 30%,transparent)}
+.bhd::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,var(--ground),rgba(12,11,10,.2))}
+.bhd img{width:260px;aspect-ratio:2/3;border-radius:8px;object-fit:cover;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.bhd h1{font-size:52px;font-weight:700;letter-spacing:-.02em}
+.bhd .by{margin-top:10px;font-size:17px;font-weight:600}
+.bhd .m{margin-top:6px;font-size:14px;color:var(--ink-2)}
+.bhd .actions{position:relative;display:flex;gap:12px;margin-top:24px}
+.bhd p{margin-top:22px;font-size:16px;line-height:1.7;color:var(--ink-2);max-width:62ch}
+.split{display:flex}.split .primary{border-radius:12px 0 0 12px}.split .caret{height:52px;width:44px;border-radius:0 12px 12px 0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;border-left:1px solid rgba(20,17,13,.2)}
+.prog2{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--ink-2)}.prog2 .b{width:180px;height:4px;border-radius:2px;background:rgba(243,239,233,.15)}.prog2 .b i{display:block;height:100%;border-radius:2px;background:var(--brand)}
+</style></head><body>
+<main>
+ <div class="bhd" id="hd"></div>
+ <section><div class="sec-h"><h2>刘慈欣的其他作品</h2></div><div class="row" id="more"></div></section>
+</main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('books',{back:true})
+const b=DATA.books[0]
+document.getElementById('hd').innerHTML=`<div class="blur" style="background-image:url(${bcover(b.cover,'M')})"></div><img src="${bcover(b.cover)}" alt=""><div><h1>${b.title}</h1><div class="by">${b.author}</div><div class="m num">${b.year} · 科幻 · ${b.pages||302} 页 · EPUB · 2.1 MB</div>
+ <div class="prog2"><span class="b"><i style="width:42%"></i></span>读到 42% · 第 17 章</div>
+ <div class="actions" id="acts"><div class="split"><a class="primary" href="#">${ico('bookopen')}继续阅读</a><button class="caret" id="caret" aria-label="更多方式">${ico('chevd')}</button></div><button class="icon-btn" aria-label="收藏">${ico('bookmarkf')}</button><button class="icon-btn" aria-label="更多">${ico('more')}</button></div>
+ <p>文化大革命期间，天体物理学家叶文洁向宇High宙发出了人类的第一声啼鸣。四十多年后，纳米材料科学家汪淼被卷入一系列科学家离奇自杀的调查，并在一款名为“三体”的游戏里，逐渐看清了一个即将到来的文明。</p></div>`
+document.querySelector('.bhd p').textContent=document.querySelector('.bhd p').textContent.replace('宇High宙','宇宙')
+document.getElementById('caret').onclick=()=>{const m=document.getElementById('bm');if(m){m.remove();return}document.getElementById('acts').insertAdjacentHTML('beforeend',`<div class="menu" id="bm" style="left:0;top:60px"><a href="#">${ico('bookopen')}在浏览器里阅读<small>默认</small></a><a href="#">${ico('down')}下载 EPUB<small>2.1 MB</small></a><a href="#">${ico('down')}下载 PDF<small>8.4 MB</small></a><hr><a href="#">${ico('copy')}复制下载地址</a></div>`)}
+document.getElementById('more').innerHTML=DATA.liu.filter(x=>x.cover).map(x=>`<a class="poster" href="#"><div class="art"><img src="${bcover(x.cover)}" alt=""></div><b>${x.title}</b><span class="sub">刘慈欣</span></a>`).join('')
+</script></body></html>

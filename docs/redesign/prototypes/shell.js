@@ -43,6 +43,11 @@ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 import:'<path d="M12 3v12M6 9l6 6 6-6M5 21h14"/>',
 link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 grid4:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+heart:'<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+heartf:'<path class="fill" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
+prev:'<path d="m19 20-10-8 10-8z"/><path d="M5 19V5"/>',
+queue:'<path d="M3 6h13M3 12h13M3 18h9M17 15v6l5-3z"/>',
+bookopen:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -72,6 +77,10 @@ window.STATE=Object.assign({},...[976893,693134,792307,915935,758866,496243,843,
 window.COL=id=>DATA.collections.find(c=>c.id===id)
 // library state of collection parts in the sample (Dune 2 in library, Dune 3 unreleased)
 Object.assign(window,{PART:{438631:'none',693134:'in',1170608:'soon'}})
+window.cover=(mbid,s=500)=>`https://coverartarchive.org/release-group/${mbid}/front-${s}`
+window.bcover=(id,s='L')=>`https://covers.openlibrary.org/b/id/${id}-${s}.jpg`
+// persistent mini player for music pages
+window.nowPlaying=()=>{const a=DATA.albums[0],tr=DATA.okc_tracks[1];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${cover(a.id,250)}" alt=""><div class="mt"><b>${tr.title}</b><small>${a.artist} · ${a.title}</small></div><div class="mc"><button aria-label="上一首">${ico('prev')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="下一首">${ico('next')}</button></div><div class="ms"><span class="num">2:14</span><div class="mbar"><i style="width:35%"></i></div><span class="num">6:23</span></div><div class="mr"><button aria-label="喜欢">${ico('heartf')}</button><button aria-label="播放队列">${ico('queue')}</button><button aria-label="音量">${ico('vol')}</button></div></div>`);document.body.classList.add('has-mini')}
 window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
 // a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
@@ -97,8 +106,8 @@ function shell(active,{solid=false,back=false,lead=''}={}){
   <div class="nav">
     <a href="home.html"${a('home')}>${ico('home')}<span>首页</span></a>
     <a href="library.html"${a('video')}>${ico('film')}<span>影视</span></a>
-    <a href="#"${a('music')}>${ico('music')}<span>音乐</span></a>
-    <a href="#"${a('books')}>${ico('book')}<span>书</span></a>
+    <a href="music.html"${a('music')}>${ico('music')}<span>音乐</span></a>
+    <a href="books.html"${a('books')}>${ico('book')}<span>书</span></a>
     <div class="group mine">我的</div>
     <a href="playlists.html" class="mine sm"${a('playlists')}>${ico('list')}<span>播放列表</span></a>
     <a href="calendar.html" class="mine sm"${a('calendar')}>${ico('cal')}<span>日历</span></a>

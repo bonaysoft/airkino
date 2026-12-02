@@ -20,6 +20,10 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `requests.html` | Mine → My requests: tabs on the way / recently added / following / not approved, shown as posters (default) or a list. A download shows its progress; nothing else is staged. The top-bar activity panel links here |
 | `calendar.html` | Mine → Calendar: a month of releases and air dates for saved and followed titles (sample dates) |
 | `settings.html` | Settings (the avatar at the bottom of the sidebar): players (server address, app passwords, Stremio, default web player), imports, account |
+| `music.html` | Music → Library: square album covers with the like mark; albums / artists / songs. A persistent mini player sits at the bottom of music pages while something plays |
+| `album.html` | An album: cover-tinted header, play / shuffle / like, the track list with the playing track marked and per-track likes |
+| `books.html` | Books → Library: covers with reading progress in the caption; all / reading / finished |
+| `book.html` | A book: continue reading in the browser, with a menu to download EPUB or PDF or copy the address; the author's other works |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
 
 The panels are prototype controls, not part of the design.

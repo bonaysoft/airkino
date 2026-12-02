@@ -198,3 +198,25 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .ccard span.sub{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
 .ccard.wide .art{aspect-ratio:16/9}
 .pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px 18px;padding:16px 56px 56px}
+
+/* music mini player */
+.has-mini main{padding-bottom:84px}
+.has-mini .rail{bottom:0}
+.mini{position:fixed;left:calc(var(--rail) + 16px);right:16px;bottom:16px;z-index:30;height:72px;display:grid;grid-template-columns:auto minmax(0,260px) auto 1fr auto;gap:20px;align-items:center;padding:0 18px 0 10px;border-radius:16px;background:rgba(30,27,25,.92);backdrop-filter:blur(24px);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.mini img{width:52px;height:52px;border-radius:8px;object-fit:cover}
+.mini b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mini small{display:block;font-size:12px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .mc{display:flex;align-items:center;gap:6px}.mini .mc button{width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+.mini .mc .pp{width:42px;height:42px;background:var(--brand);color:var(--brand-ink)}
+.mini .ms{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink-3)}
+.mbar{flex:1;height:4px;border-radius:2px;background:rgba(243,239,233,.15)}.mbar i{display:block;height:100%;border-radius:2px;background:var(--ink)}
+.mini .mr{display:flex;gap:4px}.mini .mr button{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:var(--ink-2)}.mini .mr button:hover{background:var(--glass)}
+/* square album card */
+.acard{display:block;min-width:0}
+.acard .art{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--ground-raise);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s var(--ease)}
+.acard:hover .art{transform:translateY(-4px)}
+.acard .art img{width:100%;height:100%;object-fit:cover;display:block}
+.acard b{display:block;margin-top:10px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard .sub{display:block;font-size:13px;color:var(--ink-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard .play{position:absolute;right:10px;bottom:10px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:var(--brand-ink);opacity:0;transform:translateY(6px);transition:all .25s var(--ease)}
+.acard:hover .play{opacity:1;transform:none}.acard .play svg{width:16px;height:16px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:28px 18px;padding:16px 56px 56px}
