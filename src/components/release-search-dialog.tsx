@@ -1212,7 +1212,7 @@ function ReleaseQualityTags({ analysis }: { analysis: IndexerReleaseAnalysis }) 
       ) : null}
       {hasResolution ? (
         <ReleaseTag
-          className="border-sky-500/30 bg-sky-500/10 font-semibold text-sky-700 dark:text-sky-300"
+          className="border-ink-2/30 bg-ink-2/10 font-semibold text-ink-2"
           tooltip={getReleaseResolutionTooltip(analysis.resolution.id, t)}
         >
           {analysis.resolution.label}
@@ -1277,16 +1277,15 @@ function ReleaseSpecTags({ analysis }: { analysis: IndexerReleaseAnalysis }) {
 
 function getQualityBadgeClassName(tier: ReleaseSourceTier) {
   if (tier === 'poor') return 'border-destructive/30 bg-destructive/10 text-destructive'
-  if (tier === 'watchable') return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-  if (tier === 'excellent' || tier === 'good')
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-  return 'border-slate-400/30 bg-slate-500/10 text-slate-600 dark:text-slate-300'
+  if (tier === 'watchable') return 'border-in-flight/30 bg-in-flight/10 text-in-flight'
+  if (tier === 'excellent' || tier === 'good') return 'border-ready/30 bg-ready/10 text-ready'
+  return 'border-ink-3/30 bg-ink-3/10 text-ink-3'
 }
 
 function getSourceBadgeClassName(tier: ReleaseSourceTier) {
   if (tier === 'poor') return 'border-destructive/25 bg-destructive/5 text-destructive'
-  if (tier === 'watchable') return 'border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-  if (tier === 'excellent' || tier === 'good') return 'border-white/15 bg-white/8 text-foreground'
+  if (tier === 'watchable') return 'border-in-flight/25 bg-in-flight/10 text-in-flight'
+  if (tier === 'excellent' || tier === 'good') return 'border-ink/15 bg-ink/8 text-foreground'
   return 'border-border bg-muted/50 text-muted-foreground'
 }
 

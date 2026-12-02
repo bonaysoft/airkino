@@ -264,7 +264,7 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
               error={errors.password}
             />
             {errors.form ? (
-              <p role="alert" className="text-[#f08a7e] text-sm">
+              <p role="alert" className="text-danger text-sm">
                 {errors.form}
               </p>
             ) : null}

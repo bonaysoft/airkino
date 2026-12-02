@@ -224,7 +224,10 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
 
   return (
     <article className="group">
-      <div className="relative min-h-44 overflow-hidden rounded-xl bg-card shadow-[0_18px_38px_rgba(33,22,47,0.14)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[0_24px_48px_rgba(33,22,47,0.2)] sm:aspect-[16/7] sm:min-h-0">
+      <div
+        data-theme="dark"
+        className="relative min-h-44 overflow-hidden rounded-xl bg-card shadow-[0_18px_38px_color-mix(in_srgb,var(--shade)_14%,transparent)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[0_24px_48px_color-mix(in_srgb,var(--shade)_20%,transparent)] sm:aspect-[16/7] sm:min-h-0"
+      >
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -233,22 +236,22 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
             loading="lazy"
           />
         ) : (
-          <div className="flex h-full items-center justify-center bg-[linear-gradient(155deg,#26231f_0%,#595245_52%,#171615_100%)] text-white">
-            <DownloadCloud className="size-14 text-white/36" />
+          <div className="flex h-full items-center justify-center bg-[linear-gradient(155deg,color-mix(in_srgb,var(--ink)_10%,var(--ground-raise))_0%,color-mix(in_srgb,var(--ink)_30%,var(--ground-raise))_52%,var(--ground-raise)_100%)] text-ink">
+            <DownloadCloud className="size-14 text-ink/36" />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-r from-black via-black/64 to-black/8" />
+        <div className="absolute inset-0 bg-gradient-to-r from-shade via-shade/64 to-shade/8" />
         <div className="absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
           <Badge
             className={cn(
-              'h-7 max-w-full gap-1 rounded-full border-white/16 bg-black/42 text-white backdrop-blur',
+              'h-7 max-w-full gap-1 rounded-full border-ink/16 bg-shade/42 text-ink backdrop-blur',
               status.className,
             )}
           >
             <status.icon className="size-3.5" />
             {status.label}
           </Badge>
-          <Badge className="h-7 max-w-full gap-1.5 rounded-full border-white/16 bg-black/42 text-white backdrop-blur">
+          <Badge className="h-7 max-w-full gap-1.5 rounded-full border-ink/16 bg-shade/42 text-ink backdrop-blur">
             <stageMetric.icon className={cn('size-3.5', stageMetric.className)} />
             {stageMetric.label}
           </Badge>
@@ -298,26 +301,26 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
             )}
           </div>
         ) : null}
-        <div className="absolute inset-x-0 bottom-1.5 max-w-2xl p-4 text-white sm:p-5">
+        <div className="absolute inset-x-0 bottom-1.5 max-w-2xl p-4 text-ink sm:p-5">
           <h2 className="line-clamp-2 text-balance font-semibold text-xl leading-tight drop-shadow">{displayTitle}</h2>
           {ended && task.errorMessage ? (
-            <p className="mt-2 line-clamp-2 max-w-md text-red-100 text-sm leading-5" title={task.errorMessage}>
+            <p className="mt-2 line-clamp-2 max-w-md text-danger text-sm leading-5" title={task.errorMessage}>
               {task.errorMessage}
             </p>
           ) : overview ? (
-            <p className="mt-2 line-clamp-1 max-w-xl text-sm text-white/76 leading-5">{overview}</p>
+            <p className="mt-2 line-clamp-1 max-w-xl text-sm text-ink/76 leading-5">{overview}</p>
           ) : null}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-white/72 text-xs">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink/72 text-xs">
             {mediaMeta ? <span>{mediaMeta}</span> : null}
-            {mediaMeta ? <span className="text-white/36">/</span> : null}
+            {mediaMeta ? <span className="text-ink/36">/</span> : null}
             <span className="line-clamp-1">{task.downloaderName}</span>
-            <span className="text-white/36">/</span>
+            <span className="text-ink/36">/</span>
             <span className="shrink-0">{formatTaskSize(task.totalBytes, t)}</span>
           </div>
         </div>
-        <div className="absolute inset-x-0 bottom-0 h-1.5 bg-white/18">
-          <div className="absolute inset-y-0 left-0 bg-sky-300" style={{ width: `${progress.download.value}%` }} />
-          <div className="absolute inset-y-0 left-0 bg-emerald-300" style={{ width: `${progress.upload.value}%` }} />
+        <div className="absolute inset-x-0 bottom-0 h-1.5 bg-ink/18">
+          <div className="absolute inset-y-0 left-0 bg-ink-2" style={{ width: `${progress.download.value}%` }} />
+          <div className="absolute inset-y-0 left-0 bg-ready" style={{ width: `${progress.upload.value}%` }} />
         </div>
       </div>
     </article>
@@ -359,13 +362,13 @@ function useDownloadResourceDetails(resource: ReturnType<typeof getDownloadCatal
 
 function getStatusMeta(status: DownloadTaskStatus, t: (key: string) => string) {
   if (status === 'completed') {
-    return { label: getStatusLabel(status, t), icon: CheckCircle2, className: 'text-emerald-100' }
+    return { label: getStatusLabel(status, t), icon: CheckCircle2, className: 'text-ready' }
   }
   if (status === 'failed' || status === 'canceled') {
     return {
       label: getStatusLabel(status, t),
       icon: AlertTriangle,
-      className: 'text-red-100',
+      className: 'text-danger',
     }
   }
   if (
@@ -375,9 +378,9 @@ function getStatusMeta(status: DownloadTaskStatus, t: (key: string) => string) {
     status === 'submitting' ||
     status === 'submissionUnknown'
   ) {
-    return { label: getStatusLabel(status, t), icon: Clock, className: 'text-amber-100' }
+    return { label: getStatusLabel(status, t), icon: Clock, className: 'text-in-flight' }
   }
-  return { label: getStatusLabel(status, t), icon: LoaderCircle, className: 'text-white' }
+  return { label: getStatusLabel(status, t), icon: LoaderCircle, className: 'text-ink' }
 }
 
 function getStatusLabel(status: DownloadTaskStatus, t: (key: string) => string) {
@@ -400,31 +403,31 @@ function getPrimaryProgress(
 
 function getStageMetric(task: DownloadSummary, progress: { value: number; label: string }, t: (key: string) => string) {
   if (!task.monitoringSupported && task.status === 'submitted')
-    return { icon: DownloadCloud, className: 'text-white/72', label: t('downloadHandedOff') }
+    return { icon: DownloadCloud, className: 'text-ink/72', label: t('downloadHandedOff') }
   if (task.status === 'running' && task.stage !== 'uploading') {
     return {
       icon: DownloadCloud,
-      className: 'text-sky-200',
+      className: 'text-ink-2',
       label: `${formatRate(task.downloadBps)}/s · ${progress.label}`,
     }
   }
   if (task.status === 'running' && task.stage === 'uploading') {
     return {
       icon: UploadCloud,
-      className: 'text-emerald-200',
+      className: 'text-ready',
       label: `${formatRate(task.storageUploadBps)}/s · ${progress.label}`,
     }
   }
   if (task.status === 'completed') {
     return {
       icon: CheckCircle2,
-      className: 'text-emerald-200',
+      className: 'text-ready',
       label: progress.label,
     }
   }
   return {
     icon: Gauge,
-    className: 'text-white/72',
+    className: 'text-ink/72',
     label: progress.label,
   }
 }

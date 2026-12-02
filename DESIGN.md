@@ -1,6 +1,6 @@
 ---
 name: Airkino
-description: A private media library in the cloud — dark, artwork-led, with one projector-white light for the action that plays or gets a title.
+description: A private media library in the cloud — artwork-led, dark by default with a warm light appearance, and one projector-white light for the action that plays or gets a title.
 colors:
   ground: "#0c0b0a"
   ground-raise: "#171514"
@@ -14,6 +14,8 @@ colors:
   line: "rgba(243,239,233,0.10)"
   glass: "rgba(243,239,233,0.08)"
   glass-hover: "rgba(243,239,233,0.14)"
+  danger: "#f08a7e"
+  shade: "#000000"
 typography:
   title:
     fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
@@ -111,12 +113,12 @@ components:
 
 **Creative North Star: "Artwork in a Dark Room"**
 
-Airkino is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.
+Airkino is a media library people mostly use in the evening, so the interface is by default a dark room in which the artwork is the only light. A light appearance serves daytime use with the same character (see [Colors](#colors)). The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.
 
 Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent "glass" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.
 
 **Key Characteristics:**
-- Dark by use scene: evenings, living room, lights low.
+- Dark by default for evenings, living room, lights low; light on request or when the device asks for it.
 - The film's artwork is the only large colour field on any page.
 - One projector-white action per view, and it follows the title's state.
 - State has a fixed colour vocabulary: green for in your library, warm amber for in flight.
@@ -126,8 +128,29 @@ Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art r
 
 Warm near-black and warm off-white, with two state colours and no decorative accent.
 
+### Two appearances, one set of tokens
+Every colour is a semantic token with a dark and a light value, and components use only the tokens (`bg-ground`, `text-ink-2`, `bg-ink/12`, …), never a literal colour; `src/styles/tokens.test.ts` fails on one. The front matter lists the dark values; the light ones are below. The appearance is chosen in Settings › Account (System, Light, Dark; System by default, and dark when the device states no preference), remembered in the browser, and applied before the first frame by `index.html`.
+
+| Token | Dark | Light |
+| --- | --- | --- |
+| `ground` | `#0c0b0a` | `#f5f2ec` |
+| `ground-raise` | `#171514` | `#ebe6de` |
+| `ink` | `#f3efe9` | `#1b1814` |
+| `ink-2` | `#b9b2a8` | `#4f4942` |
+| `ink-3` | `#857e75` | `#625b52` |
+| `brand` | `#f2ede4` | `#1b1814` |
+| `brand-ink` | `#14110d` | `#f7f4ef` |
+| `ready` | `#8fd19e` | `#2a7346` |
+| `in-flight` | `#d9b46a` | `#8a5a0e` |
+| `danger` | `#f08a7e` | `#b42318` |
+| `line` | ink at 10% | ink at 12% |
+| `glass` / `glass-hover` | ink at 8% / 14% | ink at 6% / 10% |
+| `shade` | `#000000` | `#2b2118` |
+
+The light appearance is the same room with the lights on: a warm white ground (never pure white), warm black ink, and the artwork still the only large colour field. Its primary action swaps projector white for warm black with white text. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`.
+
 ### Primary
-- **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), the logo mark, focus rings, text selection and progress fills. Its text is `brand-ink`.
+- **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), the logo mark, focus rings, text selection and progress fills. Its text is `brand-ink`. Warm black in the light appearance.
 
 ### Neutral
 - **Showtime Black** (`ground`): every page background. Warm, not pure black.
@@ -135,17 +158,21 @@ Warm near-black and warm off-white, with two state colours and no decorative acc
 - **Ink / Ink 2 / Ink 3** (`ink`, `ink-2`, `ink-3`): primary text; secondary text and inactive navigation; tertiary metadata, placeholders and group labels.
 - **Glass / Glass Hover** (`glass`, `glass-hover`): translucent fills for secondary buttons, chips, the active navigation item and hover states. They sit on artwork, so they stay translucent.
 - **Line** (`line`): dividers and the rail's edge.
+- **Shade** (`shade`): shadows and the scrims laid over artwork.
 
 ### Semantic
 - **Ready** (`ready`): "in your library". A dot or small mark, never a fill.
 - **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
+- **Danger** (`danger`): errors and destructive actions, only in operate surfaces.
 
 ### Named Rules
 **The One Light Rule.** Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.
 
 **The Artwork Owns Colour Rule.** No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork.
 
-**The State Colour Rule.** Green and amber mean state and nothing else. Errors use the system destructive red, only in operate surfaces.
+**The State Colour Rule.** Green and amber mean state and nothing else. Errors use `danger`, only in operate surfaces.
+
+**The Artwork Stays Dark Rule.** Whatever sits on artwork keeps the dark values in the light appearance: the title stage, the backdrop hero of a series, poster and card art with their marks, the player and the watch page, and the sign-in page. Such a region carries `data-theme="dark"`, so its scrim and its light text come from the same tokens. Menus and panels that open from it follow the page.
 
 ## Typography
 

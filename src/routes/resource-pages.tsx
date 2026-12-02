@@ -722,7 +722,7 @@ export function MusicDetailPage() {
 }
 
 const heroRequestClassName =
-  'h-11 rounded-xl border-0 bg-white/12 px-3.5 text-white backdrop-blur hover:bg-white/22 hover:text-white'
+  'h-11 rounded-xl border-0 bg-ink/12 px-3.5 text-ink backdrop-blur hover:bg-ink/22 hover:text-ink'
 
 export function BookDetailPage() {
   const location = useLocation()
@@ -881,7 +881,7 @@ function ResourceDetailLayout({
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
+      <section className="overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_30px_90px_color-mix(in_srgb,var(--shade)_28%,transparent)] sm:rounded-[34px]">
         <div className="relative">
           {imageUrl ? (
             <img
@@ -890,15 +890,15 @@ function ResourceDetailLayout({
               className="absolute inset-0 h-full w-full scale-110 object-cover opacity-22 blur-2xl"
             />
           ) : null}
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,21,20,.72)_0%,#171514_82%)] lg:bg-[linear-gradient(90deg,#171514_0%,rgba(23,21,20,.94)_34%,rgba(23,21,20,.74)_72%,#171514_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground-raise)_72%,transparent)_0%,var(--ground-raise)_82%)] lg:bg-[linear-gradient(90deg,var(--ground-raise)_0%,color-mix(in_srgb,var(--ground-raise)_94%,transparent)_34%,color-mix(in_srgb,var(--ground-raise)_74%,transparent)_72%,var(--ground-raise)_100%)]" />
 
           <div className="relative grid gap-5 p-4 sm:p-5 lg:min-h-[540px] lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:p-8">
             <div className="grid grid-cols-[116px_minmax(0,1fr)] gap-4 sm:grid-cols-[156px_minmax(0,1fr)] lg:block">
-              <div className="overflow-hidden rounded-[18px] bg-white/8 shadow-[0_24px_60px_rgba(0,0,0,0.44)] ring-1 ring-white/14 sm:rounded-[24px] lg:rounded-[30px]">
+              <div className="overflow-hidden rounded-[18px] bg-ink/8 shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_44%,transparent)] ring-1 ring-ink/14 sm:rounded-[24px] lg:rounded-[30px]">
                 {imageUrl ? (
                   <img src={imageUrl} alt={`${title} cover`} className="aspect-[2/3] w-full object-cover" />
                 ) : (
-                  <div className="flex aspect-[2/3] items-center justify-center bg-white/8 text-white/66">
+                  <div className="flex aspect-[2/3] items-center justify-center bg-ink/8 text-ink/66">
                     {kind === 'book' ? <BookOpen className="size-10" /> : <Disc3 className="size-10" />}
                   </div>
                 )}
@@ -906,7 +906,7 @@ function ResourceDetailLayout({
 
               <div className="min-w-0 lg:hidden">
                 <div className="flex items-start justify-between gap-2">
-                  <Badge variant="secondary" className="gap-2 bg-white/12 text-white/82 backdrop-blur">
+                  <Badge variant="secondary" className="gap-2 bg-ink/12 text-ink/82 backdrop-blur">
                     {kind === 'book' ? <BookOpen className="size-3.5" /> : <Disc3 className="size-3.5" />}
                     {kind === 'book' ? t('book') : t('music')}
                   </Badge>
@@ -915,14 +915,14 @@ function ResourceDetailLayout({
                 <h1 className="mt-4 text-balance font-semibold text-2xl leading-tight sm:text-4xl sm:leading-[0.98]">
                   {title}
                 </h1>
-                <p className="mt-3 line-clamp-2 text-sm text-white/68">{subtitle}</p>
+                <p className="mt-3 line-clamp-2 text-sm text-ink/68">{subtitle}</p>
                 <div className="mt-3 flex flex-wrap gap-2">{actions}</div>
               </div>
             </div>
 
             <div className="min-w-0 lg:pt-2">
               <div className="mb-8 hidden items-center justify-between gap-6 lg:flex">
-                <Badge variant="secondary" className="gap-2 bg-white/12 text-white/82 backdrop-blur">
+                <Badge variant="secondary" className="gap-2 bg-ink/12 text-ink/82 backdrop-blur">
                   {kind === 'book' ? <BookOpen className="size-3.5" /> : <Disc3 className="size-3.5" />}
                   {kind === 'book' ? t('book') : t('music')}
                 </Badge>
@@ -936,18 +936,18 @@ function ResourceDetailLayout({
                 <h1 className="max-w-4xl text-balance font-semibold text-4xl leading-none sm:text-5xl lg:text-6xl">
                   {title}
                 </h1>
-                <p className="mt-4 max-w-3xl text-lg text-white/70">{subtitle}</p>
+                <p className="mt-4 max-w-3xl text-lg text-ink/70">{subtitle}</p>
               </div>
 
               <div className="mt-5 flex flex-wrap gap-2 lg:mt-6">
                 {badges.map((badge) => (
-                  <Badge key={badge} variant="secondary" className="bg-white/12 text-white/76 backdrop-blur">
+                  <Badge key={badge} variant="secondary" className="bg-ink/12 text-ink/76 backdrop-blur">
                     {badge}
                   </Badge>
                 ))}
               </div>
               {description ? (
-                <p className="mt-5 line-clamp-6 max-w-4xl text-white/78 leading-7 sm:text-lg sm:leading-8 lg:line-clamp-7">
+                <p className="mt-5 line-clamp-6 max-w-4xl text-ink/78 leading-7 sm:text-lg sm:leading-8 lg:line-clamp-7">
                   {description}
                 </p>
               ) : null}
@@ -980,25 +980,25 @@ function ResourceStatusButton({
             type="button"
             variant={status === 'none' ? 'outline' : 'secondary'}
             size="icon-lg"
-            className="size-11 shrink-0 rounded-xl border-white/18 bg-white/12 text-white shadow-lg backdrop-blur hover:bg-white/20 hover:text-white"
+            className="size-11 shrink-0 rounded-xl border-ink/18 bg-ink/12 text-ink shadow-lg backdrop-blur hover:bg-ink/20 hover:text-ink"
             aria-label={t('mediaStatus')}
             title={t('mediaStatus')}
           />
         }
       >
         {status === 'watched' ? (
-          <CircleCheck className="fill-[#77d6a8] text-[#123524]" />
+          <CircleCheck className="fill-ready text-ground" />
         ) : (
-          <Heart className={cn(status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+          <Heart className={cn(status === 'saved' && 'fill-brand text-brand')} />
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuItem onClick={() => void onChange('saved')}>
-          <Heart className={cn(status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+          <Heart className={cn(status === 'saved' && 'fill-brand text-brand')} />
           {t('saveToLibrary')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void onChange('watched')}>
-          <CircleCheck className={cn(status === 'watched' && 'fill-[#77d6a8] text-[#123524]')} />
+          <CircleCheck className={cn(status === 'watched' && 'fill-ready text-ground')} />
           {kind === 'music' ? t('markListened') : t('markRead')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void onChange('none')} disabled={status === 'none'}>
@@ -1153,7 +1153,10 @@ function ResourceCard({
 
   return (
     <Card className="group gap-0 overflow-visible bg-transparent p-0 ring-0">
-      <CardContent className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_rgba(0,0,0,0.18)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_rgba(124,58,237,0.18)]">
+      <CardContent
+        data-theme="dark"
+        className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_color-mix(in_srgb,var(--shade)_18%,transparent)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_color-mix(in_srgb,var(--shade)_28%,transparent)]"
+      >
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -1166,13 +1169,13 @@ function ResourceCard({
             {kind === 'book' ? <BookOpen className="size-8" /> : <Disc3 className="size-8" />}
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#120c1d] via-[#120c1d]/18 to-transparent opacity-92" />
+        <div className="absolute inset-0 bg-gradient-to-t from-shade via-shade/18 to-transparent opacity-92" />
         <Link to={to} aria-label={title} className="absolute inset-0 z-10" />
         {statusControl ?? <ResourceCardStatusMenu kind={kind} status={status} onChange={handleStatusChange} />}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-4 text-white">
-          <div className="mb-2 flex items-center gap-2 text-white/72 text-xs">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-4 text-ink">
+          <div className="mb-2 flex items-center gap-2 text-ink/72 text-xs">
             {badge ? (
-              <Badge variant="secondary" className="bg-white/14 text-white backdrop-blur">
+              <Badge variant="secondary" className="bg-ink/14 text-ink backdrop-blur">
                 {badge}
               </Badge>
             ) : null}
@@ -1311,7 +1314,7 @@ function FavoriteSongButton({
       {pending ? (
         <LoaderCircle className="animate-spin" />
       ) : (
-        <Heart className={cn(selected && 'fill-[#f06595] text-[#f06595]')} />
+        <Heart className={cn(selected && 'fill-brand text-brand')} />
       )}
     </Button>
   )
@@ -1338,12 +1341,12 @@ function FavoriteSongIconButton({
       }}
       aria-label={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
       title={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
-      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 disabled:opacity-60"
+      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-ink drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 disabled:opacity-60"
     >
       {pending ? (
         <LoaderCircle className="size-5 animate-spin" />
       ) : (
-        <Heart className={cn('size-6', selected && 'fill-[#f06595] text-[#f06595]')} />
+        <Heart className={cn('size-6', selected && 'fill-brand text-brand')} />
       )}
     </button>
   )
@@ -1364,17 +1367,13 @@ function MusicAlbumLibraryButton({
       type="button"
       variant="secondary"
       size="icon-lg"
-      className="size-11 shrink-0 rounded-xl border-white/18 bg-white/12 text-white shadow-lg backdrop-blur hover:bg-white/20 hover:text-white"
+      className="size-11 shrink-0 rounded-xl border-ink/18 bg-ink/12 text-ink shadow-lg backdrop-blur hover:bg-ink/20 hover:text-ink"
       onClick={onToggle}
       disabled={pending}
       aria-label={saved ? t('removeFromLibrary') : t('saveToLibrary')}
       title={saved ? t('removeFromLibrary') : t('saveToLibrary')}
     >
-      {pending ? (
-        <LoaderCircle className="animate-spin" />
-      ) : (
-        <Heart className={cn(saved && 'fill-[#f06595] text-[#f06595]')} />
-      )}
+      {pending ? <LoaderCircle className="animate-spin" /> : <Heart className={cn(saved && 'fill-brand text-brand')} />}
     </Button>
   )
 }
@@ -1400,12 +1399,12 @@ function MusicAlbumLibraryIconButton({
       }}
       aria-label={saved ? t('removeFromLibrary') : t('saveToLibrary')}
       title={saved ? t('removeFromLibrary') : t('saveToLibrary')}
-      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 disabled:opacity-60"
+      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-ink drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 disabled:opacity-60"
     >
       {pending ? (
         <LoaderCircle className="size-5 animate-spin" />
       ) : (
-        <Heart className={cn('size-6', saved && 'fill-[#f06595] text-[#f06595]')} />
+        <Heart className={cn('size-6', saved && 'fill-brand text-brand')} />
       )}
     </button>
   )
@@ -1438,16 +1437,16 @@ function ResourceCardStatusMenu({
               aria-label={t('mediaStatus')}
               title={t('mediaStatus')}
               className={cn(
-                'flex size-10 items-center justify-center text-white/88 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:group-hover:opacity-100',
-                status === 'none' && 'opacity-100 hover:text-[#f06595] md:opacity-0',
-                status === 'saved' && 'text-[#f06595] opacity-100',
-                status === 'watched' && 'text-[#77d6a8] opacity-100',
+                'flex size-10 items-center justify-center text-ink/88 drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink md:group-hover:opacity-100',
+                status === 'none' && 'opacity-100 hover:text-brand md:opacity-0',
+                status === 'saved' && 'text-brand opacity-100',
+                status === 'watched' && 'text-ready opacity-100',
               )}
             >
               {status === 'watched' ? (
-                <CircleCheck className="size-6 fill-[#77d6a8] text-[#123524]" />
+                <CircleCheck className="size-6 fill-ready text-ground" />
               ) : (
-                <Heart className={cn('size-6', status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+                <Heart className={cn('size-6', status === 'saved' && 'fill-brand text-brand')} />
               )}
             </button>
           }
@@ -1459,7 +1458,7 @@ function ResourceCardStatusMenu({
               void onChange('saved')
             }}
           >
-            <Heart className={cn(status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+            <Heart className={cn(status === 'saved' && 'fill-brand text-brand')} />
             {t('saveToLibrary')}
           </DropdownMenuItem>
           <DropdownMenuItem
@@ -1468,7 +1467,7 @@ function ResourceCardStatusMenu({
               void onChange('watched')
             }}
           >
-            <CircleCheck className={cn(status === 'watched' && 'fill-[#77d6a8] text-[#123524]')} />
+            <CircleCheck className={cn(status === 'watched' && 'fill-ready text-ground')} />
             {kind === 'music' ? t('markListened') : t('markRead')}
           </DropdownMenuItem>
           <DropdownMenuItem
@@ -1489,8 +1488,8 @@ function ResourceCardStatusMenu({
 
 function ResourceFact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-xl bg-white/10 p-4 text-white backdrop-blur ring-1 ring-white/10">
-      <div className="flex items-center gap-2 text-white/58 text-xs">
+    <div className="min-w-0 rounded-xl bg-ink/10 p-4 text-ink backdrop-blur ring-1 ring-ink/10">
+      <div className="flex items-center gap-2 text-ink/58 text-xs">
         {icon}
         <span>{label}</span>
       </div>

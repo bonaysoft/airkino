@@ -476,7 +476,8 @@ export function WebPlayer({
   return (
     <div
       ref={rootRef}
-      className={cn('fixed inset-0 z-50 overflow-hidden bg-black text-ink', !chromeVisible && 'cursor-none')}
+      data-theme="dark"
+      className={cn('fixed inset-0 z-50 overflow-hidden bg-shade text-ink', !chromeVisible && 'cursor-none')}
       onPointerMove={showControls}
       onPointerDown={showControls}
     >
@@ -542,7 +543,7 @@ export function WebPlayer({
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.65),rgba(0,0,0,0)_22%,rgba(0,0,0,0)_62%,rgba(0,0,0,.8))] transition-opacity duration-300',
+          'pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--shade)_65%,transparent),color-mix(in_srgb,var(--shade)_0%,transparent)_22%,color-mix(in_srgb,var(--shade)_0%,transparent)_62%,color-mix(in_srgb,var(--shade)_80%,transparent))] transition-opacity duration-300',
           !chromeVisible && 'opacity-0',
         )}
       />
@@ -554,7 +555,7 @@ export function WebPlayer({
       ) : null}
       {failed ? (
         <div className="absolute inset-0 grid place-items-center p-6">
-          <p role="alert" className="max-w-md rounded-xl bg-[rgba(23,21,20,.92)] px-5 py-4 text-center text-ink-2">
+          <p role="alert" className="max-w-md rounded-xl bg-ground-raise/92 px-5 py-4 text-center text-ink-2">
             {t('playerFailed')}
           </p>
         </div>
@@ -572,7 +573,7 @@ export function WebPlayer({
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: a cue's lines have no identity of their own
               key={index}
-              className="whitespace-pre-line rounded-md bg-[rgba(0,0,0,.55)] px-3 py-1 font-semibold text-[clamp(18px,2.2vw,30px)] text-white leading-snug [text-shadow:0_1px_3px_rgba(0,0,0,.8)]"
+              className="whitespace-pre-line rounded-md bg-shade/55 px-3 py-1 font-semibold text-[clamp(18px,2.2vw,30px)] text-ink leading-snug [text-shadow:0_1px_3px_color-mix(in_srgb,var(--shade)_80%,transparent)]"
             >
               {line}
             </span>
@@ -591,7 +592,7 @@ export function WebPlayer({
             {subtitle ? <span className="block truncate text-[14px] text-ink-2">{subtitle}</span> : null}
           </div>
           {live ? (
-            <span className="ml-auto inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-[7px] bg-[rgba(217,180,106,.16)] px-2.5 font-bold text-[12px] text-in-flight">
+            <span className="ml-auto inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-[7px] bg-in-flight/16 px-2.5 font-bold text-[12px] text-in-flight">
               <Download className="size-3.5" strokeWidth={2} aria-hidden="true" />
               {live.progress === null
                 ? t('playerLiveArriving')
@@ -613,7 +614,7 @@ export function WebPlayer({
           <button
             type="button"
             aria-label={playing ? t('playerPause') : t('playerPlay')}
-            className={cn(ghostClassName, 'size-[84px] bg-[rgba(243,239,233,.16)]')}
+            className={cn(ghostClassName, 'size-[84px] bg-ink/16')}
             onClick={togglePlay}
           >
             {playing ? (
@@ -676,7 +677,7 @@ export function WebPlayer({
                   element.volume = Number(event.target.value)
                   element.muted = element.volume === 0
                 }}
-                className="w-0 accent-[var(--color-brand)] opacity-0 transition-all duration-200 focus-visible:w-24 focus-visible:opacity-100 group-hover/volume:w-24 group-hover/volume:opacity-100"
+                className="w-0 accent-[var(--brand)] opacity-0 transition-all duration-200 focus-visible:w-24 focus-visible:opacity-100 group-hover/volume:w-24 group-hover/volume:opacity-100"
               />
             </div>
             <span className="mx-2.5 font-semibold text-[14px] tabular-nums">
@@ -729,7 +730,7 @@ export function WebPlayer({
         <button
           type="button"
           onClick={() => seekTo(intro.end)}
-          className="absolute right-4 bottom-[118px] flex h-[46px] items-center gap-2 rounded-[10px] border border-[rgba(243,239,233,.25)] bg-[rgba(20,17,13,.72)] px-5 font-bold text-[15px] backdrop-blur-[12px] transition-colors hover:bg-brand hover:text-brand-ink sm:right-7"
+          className="absolute right-4 bottom-[118px] flex h-[46px] items-center gap-2 rounded-[10px] border border-ink/25 bg-brand-ink/72 px-5 font-bold text-[15px] backdrop-blur-[12px] transition-colors hover:bg-brand hover:text-brand-ink sm:right-7"
         >
           {t('playerSkipIntro')}
           <ChevronsRight className="size-5" aria-hidden="true" />
@@ -750,12 +751,12 @@ export function WebPlayer({
       {showNext && next ? (
         <section
           aria-label={t('playerNextEpisode')}
-          className="absolute right-4 bottom-[110px] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border border-line bg-[rgba(23,21,20,.92)] shadow-[0_20px_60px_rgba(0,0,0,.6)] backdrop-blur-[20px] sm:right-7"
+          className="absolute right-4 bottom-[110px] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
         >
           <div className="relative aspect-video bg-ground-raise">
             {next.stillUrl ? <img src={next.stillUrl} alt="" className="block size-full object-cover" /> : null}
             {countdown !== null ? (
-              <div className="absolute inset-x-0 bottom-0 h-1 bg-[rgba(243,239,233,.2)]">
+              <div className="absolute inset-x-0 bottom-0 h-1 bg-ink/20">
                 <i
                   className="block h-full bg-brand transition-[width] duration-1000 ease-linear"
                   style={{ width: `${(1 - countdown / NEXT_UP_COUNTDOWN_SECONDS) * 100}%` }}
@@ -795,7 +796,7 @@ export function WebPlayer({
 }
 
 const ghostClassName =
-  'grid size-11 shrink-0 place-items-center rounded-full bg-[rgba(0,0,0,.35)] backdrop-blur-[10px] transition-colors hover:bg-[rgba(243,239,233,.16)] focus-visible:outline-2 focus-visible:outline-brand'
+  'grid size-11 shrink-0 place-items-center rounded-full bg-shade/35 backdrop-blur-[10px] transition-colors hover:bg-ink/16 focus-visible:outline-2 focus-visible:outline-brand'
 
 function ControlButton({
   label,
@@ -818,8 +819,8 @@ function ControlButton({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-[9px] px-2.5 font-semibold text-[14px] transition-colors hover:bg-[rgba(243,239,233,.12)] focus-visible:outline-2 focus-visible:outline-brand [&_svg]:size-5',
-        pressed && 'bg-[rgba(243,239,233,.14)]',
+        'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-[9px] px-2.5 font-semibold text-[14px] transition-colors hover:bg-ink/12 focus-visible:outline-2 focus-visible:outline-brand [&_svg]:size-5',
+        pressed && 'bg-ink/14',
         wide && 'px-3',
       )}
     >
@@ -912,23 +913,20 @@ function ScrubBar({
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.preventDefault()
       }}
     >
-      <div className="relative h-1 w-full rounded-sm bg-[rgba(243,239,233,.22)] transition-[height] duration-200 group-hover/scrub:h-[7px]">
+      <div className="relative h-1 w-full rounded-sm bg-ink/22 transition-[height] duration-200 group-hover/scrub:h-[7px]">
         {buffered.map(([start, end]) => (
           <div
             key={`${start}-${end}`}
-            className={cn(
-              'absolute inset-y-0 rounded-sm',
-              live ? 'bg-[rgba(217,180,106,.55)]' : 'bg-[rgba(243,239,233,.38)]',
-            )}
+            className={cn('absolute inset-y-0 rounded-sm', live ? 'bg-in-flight/55' : 'bg-ink/38')}
             style={{ left: `${start * 100}%`, width: `${(end - start) * 100}%` }}
           />
         ))}
         <div className="absolute inset-y-0 left-0 rounded-sm bg-brand" style={{ width: `${share * 100}%` }} />
         {markShares.map((mark) => (
-          <div key={mark} className="absolute -inset-y-px w-[3px] bg-black" style={{ left: `${mark * 100}%` }} />
+          <div key={mark} className="absolute -inset-y-px w-[3px] bg-shade" style={{ left: `${mark * 100}%` }} />
         ))}
         <div
-          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-[0_2px_8px_rgba(0,0,0,.5)]"
+          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-[0_2px_8px_color-mix(in_srgb,var(--shade)_50%,transparent)]"
           style={{ left: `${share * 100}%` }}
         />
       </div>
@@ -945,10 +943,10 @@ function ScrubBar({
               preload="metadata"
               tabIndex={-1}
               aria-hidden="true"
-              className="block aspect-video w-[208px] rounded-lg border-2 border-[rgba(243,239,233,.85)] bg-black object-cover shadow-[0_10px_30px_rgba(0,0,0,.6)]"
+              className="block aspect-video w-[208px] rounded-lg border-2 border-ink/85 bg-shade object-cover shadow-[0_10px_30px_color-mix(in_srgb,var(--shade)_60%,transparent)]"
             />
           )}
-          <span className="mt-1.5 inline-block rounded-md bg-[rgba(0,0,0,.6)] px-2 py-0.5 font-bold text-[13px] tabular-nums">
+          <span className="mt-1.5 inline-block rounded-md bg-shade/60 px-2 py-0.5 font-bold text-[13px] tabular-nums">
             {formatClock(hover * duration)}
           </span>
         </div>
@@ -972,7 +970,7 @@ function TracksPanel({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-[rgba(23,21,20,.92)] shadow-[0_20px_60px_rgba(0,0,0,.6)] backdrop-blur-[20px] sm:right-7">
+    <div className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7">
       <section className="p-4" aria-label={t('playerAudio')}>
         <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerAudio')}</h4>
         {audio.length > 0 ? (
@@ -1039,7 +1037,7 @@ function EpisodesPanel({ episodes }: { episodes: readonly EpisodeEntry[] }) {
   return (
     <nav
       aria-label={t('playerEpisodes')}
-      className="absolute right-4 bottom-24 max-h-[60vh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-[14px] border border-line bg-[rgba(23,21,20,.92)] p-2 shadow-[0_20px_60px_rgba(0,0,0,.6)] backdrop-blur-[20px] sm:right-7"
+      className="absolute right-4 bottom-24 max-h-[60vh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-[14px] border border-line bg-ground-raise/92 p-2 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
     >
       {episodes.map((episode) =>
         episode.href && !episode.current ? (

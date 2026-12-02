@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './i18n'
 import './styles/globals.css'
+import { applyTheme, watchTheme } from './lib/theme'
+
+applyTheme()
+watchTheme()
 
 const root = document.getElementById('root')
 

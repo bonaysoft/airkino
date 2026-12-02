@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { KeyRound, LogOut, MonitorSmartphone, Plus, Trash2, UserRound } from 'lucide-react'
+import { KeyRound, LogOut, MonitorSmartphone, Plus, SunMoon, Trash2, UserRound } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { isAdminUser, useAuth } from '@/contexts/auth'
 import { authClient } from '@/lib/auth-client'
 import { sessionQueryKey, signOut } from '@/lib/identity'
+import { type ThemePreference, useThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 const passkeysQueryKey = ['account', 'passkeys'] as const
@@ -38,11 +39,56 @@ export function AccountSettings() {
         <Row icon={<UserRound />} title={user.name}>
           {user.email} · {isAdminUser(user) ? t('administrator') : t('standardUser')}
         </Row>
+        <AppearanceRow />
         <PasswordRow />
         <PasskeysRow />
         <DevicesRow />
       </CardContent>
     </Card>
+  )
+}
+
+const THEME_CHOICES: { value: ThemePreference; label: 'appearanceSystem' | 'appearanceLight' | 'appearanceDark' }[] = [
+  { value: 'system', label: 'appearanceSystem' },
+  { value: 'light', label: 'appearanceLight' },
+  { value: 'dark', label: 'appearanceDark' },
+]
+
+/** Light, dark, or the device's choice (the default); remembered in this browser. */
+function AppearanceRow() {
+  const { t } = useTranslation()
+  const [preference, setPreference] = useThemePreference()
+  return (
+    <Row
+      icon={<SunMoon />}
+      title={t('appearanceTitle')}
+      actions={
+        <fieldset className="inline-flex rounded-[10px] bg-glass p-[3px]">
+          <legend className="sr-only">{t('appearanceTitle')}</legend>
+          {THEME_CHOICES.map((choice) => (
+            <label
+              key={choice.value}
+              className={cn(
+                'grid h-8 cursor-pointer place-items-center rounded-lg px-3.5 font-semibold text-[13px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
+                preference === choice.value && 'bg-glass-hover text-ink',
+              )}
+            >
+              <input
+                type="radio"
+                name="appearance"
+                value={choice.value}
+                checked={preference === choice.value}
+                onChange={() => setPreference(choice.value)}
+                className="sr-only"
+              />
+              {t(choice.label)}
+            </label>
+          ))}
+        </fieldset>
+      }
+    >
+      {t('appearanceDescription')}
+    </Row>
   )
 }
 

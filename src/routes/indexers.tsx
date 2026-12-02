@@ -512,14 +512,12 @@ function IndexerRow({
           </small>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          <span
-            className={cn('inline-flex items-center gap-[7px] text-[13px] text-ink-2', failing && 'text-[#f08a7e]')}
-          >
+          <span className={cn('inline-flex items-center gap-[7px] text-[13px] text-ink-2', failing && 'text-danger')}>
             <i
               aria-hidden="true"
               className={cn(
                 'size-2 rounded-full',
-                item.healthStatus === 'online' ? 'bg-ready' : failing ? 'bg-[#f08a7e]' : 'bg-ink-3',
+                item.healthStatus === 'online' ? 'bg-ready' : failing ? 'bg-danger' : 'bg-ink-3',
               )}
             />
             {healthLine(item, activity, t, i18n.language)}
@@ -554,7 +552,7 @@ function IndexerRow({
       <HealthTicks checks={activity?.checks ?? []} />
       <div className="mt-1.5 flex justify-between text-[12px] text-ink-3">
         <span>{t('indexerHistoryStart')}</span>
-        <span className={cn(lastFailure && failing && 'text-[#f08a7e]')}>
+        <span className={cn(lastFailure && failing && 'text-danger')}>
           {lastFailure && failing ? t('indexerLastError', { message: lastFailure.message }) : t('indexerHistoryEvery')}
         </span>
         <span>{t('indexerHistoryNow')}</span>
@@ -613,7 +611,7 @@ function HealthTicks({ checks }: { checks: IndexerActivity['checks'] }) {
           data-state={slot}
           className={cn(
             'flex-1 rounded-[2px]',
-            slot === 'ok' ? 'bg-ready/70' : slot === 'bad' ? 'bg-[#f08a7e]' : 'bg-[rgba(243,239,233,.08)]',
+            slot === 'ok' ? 'bg-ready/70' : slot === 'bad' ? 'bg-danger' : 'bg-ink/8',
           )}
         />
       ))}

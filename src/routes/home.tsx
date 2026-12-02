@@ -161,7 +161,7 @@ function ContinueStage({ item }: { item: ContinueWatchingItem }) {
           aria-valuenow={percent}
           aria-valuemin={0}
           aria-valuemax={100}
-          className="mt-3.5 h-1 w-full max-w-[360px] rounded-sm bg-[rgba(243,239,233,.2)]"
+          className="mt-3.5 h-1 w-full max-w-[360px] rounded-sm bg-ink/20"
         >
           <span className="block h-full rounded-sm bg-brand" style={{ width: `${percent}%` }} />
         </div>
@@ -203,7 +203,7 @@ function AddedStage({ title }: { title: RecentLibraryTitle }) {
 }
 
 const primaryClassName =
-  'inline-flex h-[52px] min-w-0 items-center justify-center gap-2.5 rounded-xl bg-brand px-6 font-bold text-[17px] text-brand-ink leading-none whitespace-nowrap shadow-[0_0_32px_rgba(242,237,228,.18)] transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 max-sm:flex-1 sm:pr-[30px]'
+  'inline-flex h-[52px] min-w-0 items-center justify-center gap-2.5 rounded-xl bg-brand px-6 font-bold text-[17px] text-brand-ink leading-none whitespace-nowrap shadow-[0_0_32px_color-mix(in_srgb,var(--brand)_18%,transparent)] transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 max-sm:flex-1 sm:pr-[30px]'
 
 function DetailsLink({ to }: { to: string }) {
   const { t } = useTranslation()
@@ -212,7 +212,7 @@ function DetailsLink({ to }: { to: string }) {
       to={to}
       aria-label={t('homeTitleDetails')}
       title={t('homeTitleDetails')}
-      className="grid size-[52px] shrink-0 place-items-center rounded-xl bg-glass-hover text-ink backdrop-blur-xl transition-colors hover:bg-[rgba(243,239,233,.2)]"
+      className="grid size-[52px] shrink-0 place-items-center rounded-xl bg-glass-hover text-ink backdrop-blur-xl transition-colors hover:bg-ink/20"
     >
       <Info className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
     </Link>
@@ -241,7 +241,8 @@ function Stage({
   return (
     <section
       aria-label={name}
-      className="relative isolate flex h-[64vh] overflow-hidden min-h-[460px] items-end px-4 pb-7 sm:h-[72vh] sm:min-h-[520px] sm:px-[56px] sm:pb-12"
+      data-theme="dark"
+      className="relative isolate flex h-[64vh] bg-ground overflow-hidden min-h-[460px] items-end px-4 pb-7 sm:h-[72vh] sm:min-h-[520px] sm:px-[56px] sm:pb-12"
     >
       {backdrop ? (
         <div
@@ -252,7 +253,7 @@ function Stage({
       ) : null}
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(12,11,10,.9),rgba(12,11,10,.45)_40%,rgba(12,11,10,0)_70%),linear-gradient(0deg,var(--color-ground),rgba(12,11,10,0)_45%)]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_90%,transparent),color-mix(in_srgb,var(--ground)_45%,transparent)_40%,transparent_70%),linear-gradient(0deg,var(--ground),transparent_45%)]"
       />
       <header className="absolute inset-x-0 top-0 z-20 flex h-16 items-center justify-end gap-3 px-4 sm:px-8">
         <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
@@ -264,7 +265,7 @@ function Stage({
             <img
               src={details.data.logoUrl}
               alt={name}
-              className="block max-h-[100px] max-w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_rgba(0,0,0,.5)] sm:max-h-[130px] sm:max-w-[420px]"
+              className="block max-h-[100px] max-w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:max-h-[130px] sm:max-w-[420px]"
             />
           ) : (
             <span className="block font-bold text-[40px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[56px]">
@@ -364,11 +365,14 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
   return (
     <li className="w-[240px] flex-none snap-start sm:w-[300px]">
       <Link to={continueWatchingPath(item)} className="group block focus-visible:outline-none">
-        <div className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_rgba(0,0,0,.45)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-[3px] group-focus-visible:outline-2 group-focus-visible:outline-brand">
+        <div
+          data-theme="dark"
+          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-[3px] group-focus-visible:outline-2 group-focus-visible:outline-brand"
+        >
           {art ? <img src={art} alt="" loading="lazy" className="size-full object-cover" /> : null}
           <span
             aria-hidden="true"
-            className="absolute inset-0 bg-[linear-gradient(0deg,rgba(12,11,10,.75),rgba(12,11,10,0)_55%)]"
+            className="absolute inset-0 bg-[linear-gradient(0deg,color-mix(in_srgb,var(--ground)_75%,transparent),transparent_55%)]"
           />
           {logo ? (
             <img
@@ -383,7 +387,7 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="absolute inset-x-0 bottom-0 h-[3px] bg-[rgba(243,239,233,.2)]"
+            className="absolute inset-x-0 bottom-0 h-[3px] bg-ink/20"
           >
             <span className="block h-full bg-brand" style={{ width: `${percent}%` }} />
           </span>
@@ -439,7 +443,7 @@ function RequestCard({ request }: { request: RequestSummary }) {
           <span
             className={cn(
               'mt-1.5 flex items-center gap-[7px] text-[13px] text-ink-2',
-              isAlert(request) && 'text-[#f08a7e]',
+              isAlert(request) && 'text-danger',
             )}
           >
             <i
@@ -457,7 +461,7 @@ function RequestCard({ request }: { request: RequestSummary }) {
               aria-valuenow={progress}
               aria-valuemin={0}
               aria-valuemax={100}
-              className="mt-2 block h-[3px] w-40 max-w-full rounded-sm bg-[rgba(243,239,233,.15)]"
+              className="mt-2 block h-[3px] w-40 max-w-full rounded-sm bg-ink/15"
             >
               <span className="block h-full rounded-sm bg-in-flight" style={{ width: `${progress}%` }} />
             </span>

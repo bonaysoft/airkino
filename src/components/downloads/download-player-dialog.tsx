@@ -36,7 +36,10 @@ export function DownloadPlayerDialog({
         {selected ? (
           <VideoPlayer key={selected.links.stream} src={selected.links.stream} label={selected.path} />
         ) : (
-          <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-black text-sm text-white/72">
+          <div
+            data-theme="dark"
+            className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-shade text-sm text-ink/72"
+          >
             {files.error ? (
               t('playerUnavailable')
             ) : (

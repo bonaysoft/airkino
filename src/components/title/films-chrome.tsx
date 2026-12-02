@@ -38,7 +38,7 @@ export function FilmsHeader({ tab }: { tab: FilmsTab }) {
     ['saved', t('filmsTabSaved')],
   ]
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,rgba(12,11,10,.95),rgba(12,11,10,.75))] px-4 backdrop-blur-[16px] sm:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:px-8">
       <div className="flex h-full min-w-0 items-center gap-7">
         <h1 className="font-bold text-[22px] text-ink tracking-[-0.01em] max-md:hidden">{t('navFilmsSeries')}</h1>
         <nav aria-label={t('navFilmsSeries')} className="flex h-full items-stretch gap-1">
@@ -103,7 +103,14 @@ export function Segments<T extends string>({
           {option.count === undefined ? null : (
             <>
               {' '}
-              <em className="ml-1 font-medium text-ink-3 not-italic tabular-nums">{option.count}</em>
+              <em
+                className={cn(
+                  'ml-1 font-medium not-italic tabular-nums',
+                  option.value === value ? 'text-ink-2' : 'text-ink-3',
+                )}
+              >
+                {option.count}
+              </em>
             </>
           )}
         </button>

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 /** The fixed 232px rail (DESIGN.md, Layout): translucent over the content, content items first. */
 export function AppSidebar() {
   return (
-    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-[linear-gradient(180deg,rgba(12,11,10,.72),rgba(12,11,10,.94))] px-3.5 pt-[22px] pb-3.5 backdrop-blur-[24px] backdrop-saturate-[1.2] lg:flex">
+    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_72%,transparent),color-mix(in_srgb,var(--ground)_94%,transparent))] px-3.5 pt-[22px] pb-3.5 backdrop-blur-[24px] backdrop-saturate-[1.2] lg:flex">
       <div className="px-2.5 pt-1 pb-[22px]">
         <AppBrand />
       </div>
@@ -27,8 +27,8 @@ export function AppSidebar() {
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 28 28" aria-hidden="true" className={cn('size-[26px] shrink-0', className)}>
-      <rect x="1" y="1" width="26" height="26" rx="7" fill="var(--color-brand)" />
-      <path d="M8 9.5 20 14 8 18.5z" fill="var(--color-brand-ink)" />
+      <rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)" />
+      <path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)" />
     </svg>
   )
 }

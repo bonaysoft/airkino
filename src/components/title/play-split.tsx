@@ -142,7 +142,7 @@ export function PlaySplit({
               type="button"
               aria-label={t('playerChoose')}
               title={t('playerChoose')}
-              className="grid h-[52px] w-11 shrink-0 place-items-center rounded-r-xl border-[rgba(20,17,13,.2)] border-l bg-brand text-brand-ink transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-brand"
+              className="grid h-[52px] w-11 shrink-0 place-items-center rounded-r-xl border-brand-ink/20 border-l bg-brand text-brand-ink transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-brand"
             >
               <ChevronDown className="size-5" strokeWidth={2} aria-hidden="true" />
             </button>

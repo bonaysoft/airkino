@@ -7,6 +7,7 @@ import { requestHref, requestLine, requestScope, retryLabel } from '@/components
 import { useAuth } from '@/contexts/auth'
 import { useRunningDownloadCount } from '@/hooks/use-download-task-queries'
 import { requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
+import { usePageTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 const pollIntervalMs = 15_000
@@ -20,6 +21,8 @@ const queuedDownloads = new Set(['queued', 'submitting', 'submitted', 'submissio
  */
 export function ActivityIndicator({ className }: { className?: string }) {
   const { t } = useTranslation()
+  // The pill can sit on a dark artwork stage; its panel follows the page.
+  const pageTheme = usePageTheme()
   const { user } = useAuth()
   const running = useRunningDownloadCount(pollIntervalMs)
   const activity = useActivityRequests(user.id)
@@ -65,12 +68,14 @@ export function ActivityIndicator({ className }: { className?: string }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-[38px] items-center gap-2.5 rounded-full border border-line bg-[rgba(12,11,10,.45)] px-3.5 font-medium text-[14px] text-ink backdrop-blur-[12px] transition-colors hover:bg-[rgba(12,11,10,.6)]"
+        className="inline-flex h-[38px] items-center gap-2.5 rounded-full border border-line bg-ground/45 px-3.5 font-medium text-[14px] text-ink backdrop-blur-[12px] transition-colors hover:bg-ground/60"
       >
         <span
           className={cn(
             'size-2 rounded-full',
-            downloading > 0 ? 'bg-in-flight shadow-[0_0_0_3px_rgba(217,180,106,.2)]' : 'bg-[#f08a7e]',
+            downloading > 0
+              ? 'bg-in-flight shadow-[0_0_0_3px_color-mix(in_srgb,var(--in-flight)_20%,transparent)]'
+              : 'bg-danger',
           )}
           aria-hidden="true"
         />
@@ -79,8 +84,9 @@ export function ActivityIndicator({ className }: { className?: string }) {
       {open ? (
         <section
           id={panelId}
+          data-theme={pageTheme}
           aria-label={t('activity')}
-          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_rgba(0,0,0,.55)]"
+          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_55%,transparent)]"
         >
           <h2 className="px-3 pt-2.5 pb-1.5 font-bold text-[13px] text-ink-2">{t('activity')}</h2>
           {inFlight.length === 0 && attention.length === 0 ? (
@@ -142,13 +148,11 @@ function ActivityRow({ request, onNavigate }: { request: RequestSummary; onNavig
           {request.title}
           {scope ? <span className="ml-1.5 font-medium text-[13px] text-ink-3">{scope}</span> : null}
         </Link>
-        <small
-          className={cn('block truncate text-[12.5px] text-ink-3', request.stage === 'failed' && 'text-[#f08a7e]')}
-        >
+        <small className={cn('block truncate text-[12.5px] text-ink-3', request.stage === 'failed' && 'text-danger')}>
           {sub}
         </small>
         {progress !== null ? (
-          <span className="mt-1.5 block h-[3px] rounded-sm bg-[rgba(243,239,233,.12)]">
+          <span className="mt-1.5 block h-[3px] rounded-sm bg-ink/12">
             <span className="block h-full rounded-sm bg-in-flight" style={{ width: `${progress}%` }} />
           </span>
         ) : null}

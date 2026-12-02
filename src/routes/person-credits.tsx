@@ -80,24 +80,24 @@ export function PersonCreditsPage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="mb-6 overflow-hidden rounded-[24px] bg-[#171514] text-white shadow-[0_22px_60px_rgba(0,0,0,0.24)] ring-1 ring-white/10 lg:hidden">
+      <section className="mb-6 overflow-hidden rounded-[24px] bg-ground-raise text-ink shadow-[0_22px_60px_color-mix(in_srgb,var(--shade)_24%,transparent)] ring-1 ring-ink/10 lg:hidden">
         <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[164px_minmax(0,1fr)] sm:gap-5 sm:p-5">
-          <div className="overflow-hidden rounded-[18px] bg-white/8 shadow-[0_18px_40px_rgba(0,0,0,0.34)] ring-1 ring-white/12">
+          <div className="overflow-hidden rounded-[18px] bg-ink/8 shadow-[0_18px_40px_color-mix(in_srgb,var(--shade)_34%,transparent)] ring-1 ring-ink/12">
             {person.portraitUrl ? (
               <img src={person.portraitUrl} alt={person.name} className="aspect-[2/3] w-full object-cover" />
             ) : (
-              <div className="flex aspect-[2/3] w-full items-center justify-center text-white/50 text-xs">
+              <div className="flex aspect-[2/3] w-full items-center justify-center text-ink/50 text-xs">
                 {t('noPortrait')}
               </div>
             )}
           </div>
           <div className="min-w-0 self-center">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-white/12 px-2.5 py-1 font-medium text-white/72 text-xs">
+              <span className="rounded-full bg-ink/12 px-2.5 py-1 font-medium text-ink/72 text-xs">
                 {t('personCreditsSubtitle', { count: results.length })}
               </span>
               {person.knownForDepartment ? (
-                <span className="rounded-full bg-white/14 px-2.5 py-1 font-medium text-white text-xs">
+                <span className="rounded-full bg-ink/14 px-2.5 py-1 font-medium text-ink text-xs">
                   {person.knownForDepartment}
                 </span>
               ) : null}
@@ -109,25 +109,23 @@ export function PersonCreditsPage() {
         {facts.length > 0 ? (
           <dl className="grid gap-2 px-4 pb-4 sm:grid-cols-3 sm:px-5 sm:pb-5">
             {facts.map((fact) => (
-              <div key={fact.label} className="min-w-0 rounded-xl bg-white/10 p-3">
-                <dt className="font-medium text-white/54 text-xs">{fact.label}</dt>
-                <dd className="mt-1 line-clamp-2 font-medium text-sm text-white/90">{fact.value}</dd>
+              <div key={fact.label} className="min-w-0 rounded-xl bg-ink/10 p-3">
+                <dt className="font-medium text-ink/54 text-xs">{fact.label}</dt>
+                <dd className="mt-1 line-clamp-2 font-medium text-sm text-ink/90">{fact.value}</dd>
               </div>
             ))}
           </dl>
         ) : null}
 
-        <div className="border-white/10 border-t px-4 py-4 sm:px-5">
-          <p
-            className={`${bioExpanded ? '' : 'line-clamp-4'} text-white/76 text-sm leading-6 sm:text-base sm:leading-7`}
-          >
+        <div className="border-ink/10 border-t px-4 py-4 sm:px-5">
+          <p className={`${bioExpanded ? '' : 'line-clamp-4'} text-ink/76 text-sm leading-6 sm:text-base sm:leading-7`}>
             {bioText}
           </p>
           {canToggleBio ? (
             <button
               type="button"
               onClick={() => setBioExpanded((value) => !value)}
-              className="mt-3 font-medium text-[#c4b5fd] text-sm transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c4b5fd]"
+              className="mt-3 font-medium text-ink-2 text-sm transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
             >
               {bioExpanded ? t('showLess') : t('showMore')}
             </button>
@@ -135,7 +133,7 @@ export function PersonCreditsPage() {
         </div>
       </section>
 
-      <section className="relative mb-6 hidden overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_28px_80px_rgba(0,0,0,0.28)] ring-1 ring-white/10 lg:block">
+      <section className="relative mb-6 hidden overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_28px_80px_color-mix(in_srgb,var(--shade)_28%,transparent)] ring-1 ring-ink/10 lg:block">
         {person.portraitUrl ? (
           <img
             src={person.portraitUrl}
@@ -143,28 +141,28 @@ export function PersonCreditsPage() {
             className="absolute inset-0 h-full w-full object-cover opacity-18 blur-2xl"
           />
         ) : null}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(243,239,233,.1),transparent_34%),linear-gradient(120deg,#171514_0%,rgba(23,21,20,.94)_48%,rgba(23,21,20,.72)_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,color-mix(in_srgb,var(--ink)_10%,transparent),transparent_34%),linear-gradient(120deg,var(--ground-raise)_0%,color-mix(in_srgb,var(--ground-raise)_94%,transparent)_48%,color-mix(in_srgb,var(--ground-raise)_72%,transparent)_100%)]" />
 
         <div className="relative grid gap-0 lg:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
           <div className="relative min-h-[520px] overflow-hidden">
             {person.portraitUrl ? (
               <img src={person.portraitUrl} alt={person.name} className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center bg-white/8 text-white/50 text-sm">
+              <div className="flex h-full w-full items-center justify-center bg-ink/8 text-ink/50 text-sm">
                 {t('noPortrait')}
               </div>
             )}
-            <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(23,21,20,.08)_62%,#171514_100%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,color-mix(in_srgb,var(--ground-raise)_8%,transparent)_62%,var(--ground-raise)_100%)]" />
           </div>
 
           <div className="relative flex min-w-0 flex-col justify-end p-10">
             <div className="max-w-4xl">
               <div className="mb-4 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-white/12 px-3 py-1 font-medium text-white/72 text-xs backdrop-blur">
+                <span className="rounded-full bg-ink/12 px-3 py-1 font-medium text-ink/72 text-xs backdrop-blur">
                   {t('personCreditsSubtitle', { count: results.length })}
                 </span>
                 {person.knownForDepartment ? (
-                  <span className="rounded-full bg-white/14 px-3 py-1 font-medium text-white text-xs">
+                  <span className="rounded-full bg-ink/14 px-3 py-1 font-medium text-ink text-xs">
                     {person.knownForDepartment}
                   </span>
                 ) : null}
@@ -173,14 +171,14 @@ export function PersonCreditsPage() {
               {facts.length > 0 ? (
                 <dl className="mt-5 grid gap-2 sm:grid-cols-3">
                   {facts.map((fact) => (
-                    <div key={fact.label} className="min-w-0 rounded-xl bg-white/10 p-3 backdrop-blur">
-                      <dt className="font-medium text-white/54 text-xs">{fact.label}</dt>
-                      <dd className="mt-1 line-clamp-2 font-medium text-sm text-white/90">{fact.value}</dd>
+                    <div key={fact.label} className="min-w-0 rounded-xl bg-ink/10 p-3 backdrop-blur">
+                      <dt className="font-medium text-ink/54 text-xs">{fact.label}</dt>
+                      <dd className="mt-1 line-clamp-2 font-medium text-sm text-ink/90">{fact.value}</dd>
                     </div>
                   ))}
                 </dl>
               ) : null}
-              <p className="mt-5 line-clamp-6 max-w-3xl text-base text-white/76 leading-7">{bioText}</p>
+              <p className="mt-5 line-clamp-6 max-w-3xl text-base text-ink/76 leading-7">{bioText}</p>
             </div>
           </div>
         </div>

@@ -19,7 +19,7 @@ export function VideoPlayer({ src, label, className }: { src: string; label: str
         playsInline
         preload="auto"
         aria-label={label}
-        className={cn('aspect-video w-full rounded-lg bg-black', className)}
+        className={cn('aspect-video w-full rounded-lg bg-shade', className)}
         onError={() => setFailed(true)}
         onPlaying={() => setFailed(false)}
       />

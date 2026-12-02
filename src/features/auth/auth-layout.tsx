@@ -10,14 +10,15 @@ const SLIDE_MS = 8000
 /** The signed-out screens: a dark room with one glass panel (docs/redesign/prototypes/login.html). */
 export function AuthLayout({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-ground text-ink">
+    // The sign-in screens sit on artwork, so they stay dark in either theme.
+    <div data-theme="dark" className="relative min-h-dvh overflow-hidden bg-ground text-ink">
       <SignInBackdrops />
-      <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_rgba(0,0,0,0.5)] sm:top-10 sm:left-12">
+      <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:top-10 sm:left-12">
         <BrandMark className="size-[34px]" />
         Airkino
       </div>
       <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">
-        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-[rgba(243,239,233,0.16)] bg-[rgba(18,16,15,0.38)] px-6 pt-9 pb-8 shadow-[0_40px_100px_rgba(0,0,0,0.55)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
+        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-ink/16 bg-ground/38 px-6 pt-9 pb-8 shadow-[0_40px_100px_color-mix(in_srgb,var(--shade)_55%,transparent)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
           <h1 className="font-bold text-[26px] tracking-[-0.01em]">{title}</h1>
           {lead ? <p className="-mt-3 text-[14px] text-ink-2 leading-relaxed">{lead}</p> : null}
           {children}
@@ -45,7 +46,7 @@ function SignInBackdrops() {
   const shown = slides[current % Math.max(slides.length, 1)]
   return (
     <>
-      <div aria-hidden className="absolute inset-0 overflow-hidden bg-black" data-testid="sign-in-backdrops">
+      <div aria-hidden className="absolute inset-0 overflow-hidden bg-shade" data-testid="sign-in-backdrops">
         {slides.map((slide) => (
           <i
             key={slide.backdropUrl}
@@ -57,18 +58,18 @@ function SignInBackdrops() {
       </div>
       <div
         aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(70%_90%_at_72%_50%,rgba(12,11,10,0.15),rgba(12,11,10,0.55)_70%),linear-gradient(0deg,rgba(12,11,10,0.85),rgba(12,11,10,0)_45%),linear-gradient(180deg,rgba(12,11,10,0.6),rgba(12,11,10,0)_25%)]"
+        className="absolute inset-0 bg-[radial-gradient(70%_90%_at_72%_50%,color-mix(in_srgb,var(--ground)_15%,transparent),color-mix(in_srgb,var(--ground)_55%,transparent)_70%),linear-gradient(0deg,color-mix(in_srgb,var(--ground)_85%,transparent),transparent_45%),linear-gradient(180deg,color-mix(in_srgb,var(--ground)_60%,transparent),transparent_25%)]"
       />
       {shown ? (
         <>
-          <div className="absolute bottom-6 left-4 z-10 flex items-center gap-2.5 text-[13px] text-[rgba(243,239,233,0.7)] [text-shadow:0_2px_12px_rgba(0,0,0,0.6)] sm:bottom-11 sm:left-12">
+          <div className="absolute bottom-6 left-4 z-10 flex items-center gap-2.5 text-[13px] text-ink/70 [text-shadow:0_2px_12px_color-mix(in_srgb,var(--shade)_60%,transparent)] sm:bottom-11 sm:left-12">
             <span>{t('authTrendingNow')}</span>
             {shown.logoUrl && !brokenLogos.has(shown.logoUrl) ? (
               <img
                 src={shown.logoUrl}
                 onError={() => setBrokenLogos((urls) => new Set(urls).add(shown.logoUrl as string))}
                 alt={shown.title}
-                className="h-[26px] max-w-[150px] object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+                className="h-[26px] max-w-[150px] object-contain drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--shade)_60%,transparent)]"
               />
             ) : (
               <span className="font-semibold text-ink">{shown.title}</span>
@@ -79,7 +80,7 @@ function SignInBackdrops() {
               {slides.map((slide) => (
                 <i
                   key={slide.backdropUrl}
-                  className={cn('h-[3px] w-[18px] rounded-sm bg-[rgba(243,239,233,0.3)]', slide === shown && 'bg-ink')}
+                  className={cn('h-[3px] w-[18px] rounded-sm bg-ink/30', slide === shown && 'bg-ink')}
                 />
               ))}
             </div>
@@ -134,9 +135,9 @@ export function AuthField({
           aria-invalid={error || invalid ? true : undefined}
           aria-describedby={described}
           className={cn(
-            'h-11 w-full rounded-[11px] border border-line bg-[rgba(12,11,10,0.35)] px-3.5 font-medium text-[15px] text-ink outline-none transition-[border-color,box-shadow] focus:border-[rgba(243,239,233,0.45)] focus:shadow-[0_0_0_3px_rgba(242,237,228,0.1)]',
+            'h-11 w-full rounded-[11px] border border-line bg-ground/35 px-3.5 font-medium text-[15px] text-ink outline-none transition-[border-color,box-shadow] focus:border-ink/45 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_10%,transparent)]',
             password && 'pr-11',
-            (error || invalid) && 'border-[#f08a7e]',
+            (error || invalid) && 'border-danger',
           )}
           {...input}
         />
@@ -152,7 +153,7 @@ export function AuthField({
         ) : null}
       </div>
       {error || hint ? (
-        <span id={described} className={cn('text-[12px]', error ? 'text-[#f08a7e]' : 'text-ink-3')}>
+        <span id={described} className={cn('text-[12px]', error ? 'text-danger' : 'text-ink-3')}>
           {error ?? hint}
         </span>
       ) : null}
@@ -167,7 +168,7 @@ export function PasswordMeter({ password }: { password: string }) {
   return (
     <div className="-mt-2 grid grid-cols-4 gap-1" title={t('authPasswordStrength')} aria-hidden="true">
       {[1, 2, 3, 4].map((step) => (
-        <i key={step} className={cn('h-1 rounded-sm bg-[rgba(243,239,233,0.12)]', step <= score && 'bg-ready')} />
+        <i key={step} className={cn('h-1 rounded-sm bg-ink/12', step <= score && 'bg-ready')} />
       ))}
     </div>
   )
@@ -203,8 +204,8 @@ export function AuthNotice({ tone, children }: { tone: 'error' | 'ok' | 'neutral
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
         'flex items-start gap-2.5 rounded-[11px] px-3.5 py-3 text-[14px] leading-normal',
-        tone === 'error' && 'bg-[rgba(240,138,126,0.1)] text-[#f4a79e]',
-        tone === 'ok' && 'bg-[rgba(143,209,158,0.1)] text-[#b4e2be]',
+        tone === 'error' && 'bg-danger/10 text-danger',
+        tone === 'ok' && 'bg-ready/10 text-ready',
         tone === 'neutral' && 'bg-glass text-ink-2',
       )}
     >

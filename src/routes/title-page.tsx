@@ -121,7 +121,7 @@ export function TopBar() {
         type="button"
         onClick={() => navigate(-1)}
         aria-label={t('back')}
-        className="grid size-[38px] shrink-0 place-items-center rounded-full bg-[rgba(12,11,10,.45)] text-ink backdrop-blur-[12px] transition-colors hover:bg-[rgba(12,11,10,.6)]"
+        className="grid size-[38px] shrink-0 place-items-center rounded-full bg-ground/45 text-ink backdrop-blur-[12px] transition-colors hover:bg-ground/60"
       >
         <ArrowLeft className="size-[18px]" strokeWidth={1.8} />
       </button>
@@ -154,7 +154,10 @@ function TitleStage({
   const best = availability?.versions[0]
 
   return (
-    <section className="relative isolate flex min-h-[80vh] items-end overflow-x-clip px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
+    <section
+      data-theme="dark"
+      className="relative isolate flex min-h-[80vh] items-end overflow-x-clip bg-ground px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]"
+    >
       {media.backdropUrl ? (
         <div
           aria-hidden="true"
@@ -164,7 +167,7 @@ function TitleStage({
       ) : null}
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--color-ground),var(--color-ground)_30%,rgba(12,11,10,.82)_55%,rgba(12,11,10,.15)_85%)] sm:bg-[linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6)_38%,rgba(12,11,10,0)_70%),linear-gradient(0deg,var(--color-ground),rgba(12,11,10,.55)_26%,rgba(12,11,10,0)_55%)]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),var(--ground)_30%,color-mix(in_srgb,var(--ground)_82%,transparent)_55%,color-mix(in_srgb,var(--ground)_15%,transparent)_85%)] sm:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_92%,transparent),color-mix(in_srgb,var(--ground)_60%,transparent)_38%,transparent_70%),linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_55%,transparent)_26%,transparent_55%)]"
       />
       <TopBar />
 
@@ -174,7 +177,7 @@ function TitleStage({
             <img
               src={media.logoUrl}
               alt={media.title}
-              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_rgba(0,0,0,.5)] sm:max-h-[170px] sm:w-[min(440px,80%)]"
+              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:max-h-[170px] sm:w-[min(440px,80%)]"
             />
           ) : (
             <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
@@ -278,7 +281,7 @@ export function QualityBadge({ children }: { children: ReactNode }) {
 export const primaryClassName =
   'inline-flex h-[52px] min-w-0 items-center justify-center gap-2.5 rounded-xl px-6 font-bold text-[17px] leading-none whitespace-nowrap transition max-sm:flex-1 max-sm:px-3.5 sm:pr-[30px]'
 export const brandClassName =
-  'bg-brand text-brand-ink shadow-[0_0_32px_rgba(242,237,228,.18)] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+  'bg-brand text-brand-ink shadow-[0_0_32px_color-mix(in_srgb,var(--brand)_18%,transparent)] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 export const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
 
 /** The one projector-white action (DESIGN.md, One Light Rule); quiet while it cannot play yet. */
@@ -650,7 +653,10 @@ function TitleRows({ media }: { media: MediaDetails }) {
 
 export function StageSkeleton() {
   return (
-    <section className="relative flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
+    <section
+      data-theme="dark"
+      className="relative flex min-h-[80vh] items-end bg-ground px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]"
+    >
       <TopBar />
       <div className="grid w-full max-w-[620px] gap-5">
         <Skeleton className="h-24 w-72 bg-glass" />

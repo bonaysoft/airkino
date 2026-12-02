@@ -169,7 +169,7 @@ function getTaskStatus(task: ReleaseSearchTask, t: (key: string) => string) {
     return {
       icon: CheckCircle2,
       label: t('releaseSearchTaskCompleted'),
-      className: 'border-emerald-500/25 bg-emerald-500/8 text-emerald-700 dark:text-emerald-300',
+      className: 'border-ready/25 bg-ready/8 text-ready',
     }
   }
   if (task.status === 'failed') {

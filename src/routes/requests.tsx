@@ -122,7 +122,7 @@ export function RequestsPage() {
       />
       <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 pt-4 pb-14 sm:px-6 lg:px-8">
         {requests.error ? (
-          <p role="alert" className="text-[#f08a7e] text-sm">
+          <p role="alert" className="text-danger text-sm">
             {requests.error instanceof Error ? requests.error.message : t('requestsLoadFailed')}
           </p>
         ) : null}
@@ -187,7 +187,7 @@ function ProgressBar({ value, className }: { value: number; className?: string }
       aria-valuenow={value}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cn('block h-[3px] rounded-sm bg-[rgba(243,239,233,.12)]', className)}
+      className={cn('block h-[3px] rounded-sm bg-ink/12', className)}
     >
       <span className="block h-full rounded-sm bg-in-flight" style={{ width: `${value}%` }} />
     </span>
@@ -204,7 +204,7 @@ function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyReque
         <RequestArt
           request={request}
           className={cn(
-            'overflow-hidden rounded-[10px] shadow-[0_12px_28px_rgba(0,0,0,.45)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-1',
+            'overflow-hidden rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-1',
             request.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]',
           )}
         />
@@ -212,7 +212,7 @@ function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyReque
           {request.title}
           {scope ? ` · ${scope}` : ''}
         </b>
-        <span className={cn('mt-[3px] block truncate text-[13px] text-ink-3', isAlert(request) && 'text-[#f08a7e]')}>
+        <span className={cn('mt-[3px] block truncate text-[13px] text-ink-3', isAlert(request) && 'text-danger')}>
           {statusLine(request, tab, t, i18n.language)}
         </span>
         {progress !== null ? <ProgressBar value={progress} className="mt-2" /> : null}
@@ -242,7 +242,7 @@ function RequestRow({ request, tab }: { request: RequestSummary; tab: MyRequestT
           {scope ? <span className="ml-1.5 font-medium text-[14px] text-ink-3">{scope}</span> : null}
         </Link>
         <small
-          className={cn('mt-1 flex items-center gap-2.5 text-[13px] text-ink-2', isAlert(request) && 'text-[#f08a7e]')}
+          className={cn('mt-1 flex items-center gap-2.5 text-[13px] text-ink-2', isAlert(request) && 'text-danger')}
         >
           <span className="truncate">{statusLine(request, tab, t, i18n.language)}</span>
           {progress !== null ? <ProgressBar value={progress} className="w-[120px] shrink-0" /> : null}

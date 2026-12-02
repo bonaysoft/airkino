@@ -73,7 +73,7 @@ export function GlobalSearchTrigger({ className }: { className?: string }) {
       onClick={context.openSearch}
       aria-keyshortcuts="Meta+K Control+K /"
       className={cn(
-        'h-[38px] justify-start gap-2.5 rounded-full border border-line bg-[rgba(12,11,10,.45)] pr-3 pl-3.5 font-normal text-[14px] text-ink-3 backdrop-blur-[12px] hover:bg-[rgba(12,11,10,.6)] hover:text-ink-2',
+        'h-[38px] justify-start gap-2.5 rounded-full border border-line bg-ground/45 pr-3 pl-3.5 font-normal text-[14px] text-ink-3 backdrop-blur-[12px] hover:bg-ground/60 hover:text-ink-2',
         className,
       )}
     >
