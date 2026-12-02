@@ -21,7 +21,8 @@ export async function discoverBooks(input: BookDiscoveryInput) {
   }
   return apiResourcePage<BookSearchItem>(
     `/api/catalog/books${query({
-      subject: input.subject,
+      subject: input.mode === 'author' ? undefined : input.subject,
+      author: input.mode === 'author' ? input.author : undefined,
       page: input.page,
       pageSize: input.pageSize,
     })}`,

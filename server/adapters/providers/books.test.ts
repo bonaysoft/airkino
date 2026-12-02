@@ -80,6 +80,27 @@ describe('Open Library book provider', () => {
     ])
   })
 
+  it("lists an author's works by name, the most-edited first", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        numFound: 1,
+        docs: [{ key: '/works/OL1W', title: 'The Dark Forest', author_name: ['Liu Cixin'], first_publish_year: 2008 }],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const page = await discoverBooks({ mode: 'author', author: 'Liu Cixin', period: 'weekly', page: 2, pageSize: 12 })
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]))
+    expect(url.pathname).toBe('/search.json')
+    expect(url.searchParams.get('author')).toBe('Liu Cixin')
+    expect(url.searchParams.get('sort')).toBe('editions')
+    expect(url.searchParams.get('q')).toBeNull()
+    expect(url.searchParams.get('page')).toBe('2')
+    expect(page.results.map((item) => item.mediaKey)).toEqual(['openlibrary:work:OL1W'])
+    expect(page.totalResults).toBe(1)
+  })
+
   it('loads ISBN details from edition and work responses', async () => {
     stubOpenLibrary({
       '/isbn/9780140328721.json': {

@@ -84,8 +84,22 @@ export async function searchBooks(
   pageSize = 20,
   base = OPEN_LIBRARY_DIRECT_BASE,
 ): Promise<ResourcePage<BookSearchItem>> {
+  return searchWorks(base, { q: query }, page, pageSize)
+}
+
+/** Search works by keyword (`q`) or by author name (`author`, the most-edited first). */
+async function searchWorks(
+  base: string,
+  filter: { q: string } | { author: string },
+  page: number,
+  pageSize: number,
+): Promise<ResourcePage<BookSearchItem>> {
   const url = new URL(`${base}/search.json`)
-  url.searchParams.set('q', query)
+  if ('q' in filter) url.searchParams.set('q', filter.q)
+  else {
+    url.searchParams.set('author', filter.author)
+    url.searchParams.set('sort', 'editions')
+  }
   url.searchParams.set(
     'fields',
     [
@@ -118,6 +132,9 @@ export async function discoverBooks(
   input: BookDiscoveryInput,
   base = OPEN_LIBRARY_DIRECT_BASE,
 ): Promise<ResourcePage<BookSearchItem>> {
+  if (input.mode === 'author' && input.author) {
+    return searchWorks(base, { author: input.author }, input.page, input.pageSize)
+  }
   if (input.mode === 'subject' && input.subject) {
     const url = new URL(`${base}/subjects/${encodeURIComponent(input.subject)}.json`)
     url.searchParams.set('limit', String(input.pageSize))

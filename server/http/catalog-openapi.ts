@@ -68,7 +68,14 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
   if (operationId === 'listPeople') return [{ ...q, required: true }, language]
   if (operationId === 'listGenres')
     return [query('mediaType', { type: 'string', enum: ['movie', 'series'] }, true), language]
-  if (operationId === 'listBooks') return [q, query('subject', { type: 'string', minLength: 1 }), page, pageSize]
+  if (operationId === 'listBooks')
+    return [
+      q,
+      query('subject', { type: 'string', minLength: 1 }),
+      query('author', { type: 'string', minLength: 1, maxLength: 300 }),
+      page,
+      pageSize,
+    ]
   if (operationId === 'listBookEditionsByIsbn')
     return [query('isbn', { type: 'string', pattern: '^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$' }, true)]
   if (operationId === 'listAlbums')

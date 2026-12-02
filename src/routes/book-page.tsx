@@ -30,6 +30,7 @@ import {
   audiobookParts,
   useAudiobookFileChapters,
   useLibraryBook,
+  useLibraryBooks,
   usePlayAudiobook,
 } from '@/hooks/use-book-queries'
 import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
@@ -271,20 +272,16 @@ function BookActions({
     primary = (
       <button
         type="button"
-        onClick={() => (listening ? player.toggle() : playAudiobook())}
+        // A loaded audiobook resumes where the player is; otherwise it starts from the saved place.
+        onClick={() => {
+          if (!listening) playAudiobook()
+          else if (!player.playing) player.toggle()
+        }}
         className={cn(primaryClassName, brandClassName, 'rounded-r-none')}
       >
-        {listening && player.playing ? (
-          <Headphones className="size-5 shrink-0" aria-hidden="true" />
-        ) : (
-          <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
-        )}
+        <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
         <span className="min-w-0 truncate">
-          {listening && player.playing
-            ? t('bookListening')
-            : started
-              ? t('bookContinueListening')
-              : t('bookStartListening')}
+          {started || listening ? t('bookContinueListening') : t('bookStartListening')}
         </span>
       </button>
     )
@@ -538,13 +535,13 @@ function lastChapterBefore(chapters: ReturnType<typeof audiobookChapters>, part:
   return found
 }
 
-/** Other books by the author, from Open Library. */
+/** Other works by the author (book.html "more"), from Open Library; the ones the drive holds say so. */
 function MoreByAuthor({ author, current }: { author: string; current: string }) {
   const { t } = useTranslation()
-  const search = useBookSearch(author, { mode: 'trending', period: 'weekly', pageSize: 12 })
-  const items = (search.data?.pages[0]?.results ?? []).filter(
-    (item) => item.mediaKey !== current && item.authors.includes(author),
-  )
+  const search = useBookSearch('', { mode: 'author', author, period: 'weekly', pageSize: 12 })
+  const library = useLibraryBooks()
+  const held = new Set((library.data ?? []).map((book) => book.mediaKey))
+  const items = (search.data?.pages[0]?.results ?? []).filter((item) => item.mediaKey !== current)
   if (items.length === 0) return null
   return (
     <section aria-label={t('bookMoreBy', { author })} className="pb-12">
@@ -558,7 +555,13 @@ function MoreByAuthor({ author, current }: { author: string; current: string }) 
             title={item.title}
             author={item.authors[0] ?? null}
             coverUrl={item.coverUrl}
-            sub={item.firstPublishYear ? String(item.firstPublishYear) : null}
+            sub={
+              held.has(item.mediaKey)
+                ? t('bookInLibrary')
+                : item.firstPublishYear
+                  ? String(item.firstPublishYear)
+                  : null
+            }
           />
         ))}
       </div>

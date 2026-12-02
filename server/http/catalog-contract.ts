@@ -57,7 +57,7 @@ export const catalogOperations = [
     'PersonCreditCollection',
     'catalog',
   ],
-  ['/catalog/books', 'listBooks', 'Query book works by keyword or subject', 'BookPage', 'catalog'],
+  ['/catalog/books', 'listBooks', 'Query book works by keyword, subject or author', 'BookPage', 'catalog'],
   ['/catalog/books/{mediaKey}', 'getBook', 'Get a book work', 'Book', 'catalog'],
   [
     '/catalog/books/{mediaKey}/editions',

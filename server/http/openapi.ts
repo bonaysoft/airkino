@@ -809,7 +809,7 @@ function sessionApiPaths() {
       operation['x-airkino-query-constraint'] = { atLeastOne: ['q', 'artist', 'title', 'genre', 'year'] }
     }
     if (operationId === 'listBooks')
-      operation.description = 'Provide exactly one of q or subject. Returns book works, not ISBN editions.'
+      operation.description = 'Provide exactly one of q, subject or author. Returns book works, not ISBN editions.'
     if (operationId === 'listChartEntries')
       operation.description =
         'Choose chartId and period from listCharts. Screen charts use pageSize=20. Unsupported periods and irrelevant filters return 422. Totals are omitted when the provider does not report exact counts.'

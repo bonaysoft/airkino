@@ -65,7 +65,7 @@ export const navigationGroups: NavigationGroup[] = [
       },
       // Imported music playlists and albums are Music's saved collections, not Mine → Playlists.
       { labelKey: 'navMusic', icon: Music, to: '/music', matchPrefixes: ['/music', '/library/music'] },
-      { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books', '/library/books'] },
+      { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books'] },
     ],
   },
   {

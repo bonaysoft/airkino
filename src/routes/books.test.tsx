@@ -201,6 +201,47 @@ describe('books', () => {
     expect(within(chapters).getByRole('button', { current: true })).toHaveTextContent('Three Body')
   })
 
+  it("lists the author's other works under the book, marking the ones the drive holds", async () => {
+    serveBook()
+    const authors: Array<string | null> = []
+    const work = (id: string, title: string, year: number) => ({
+      mediaKey: `openlibrary:work:${id}`,
+      title,
+      authors: ['Liu Cixin'],
+      languages: ['eng'],
+      firstPublishYear: year,
+      coverUrl: null,
+      isbnCandidates: [],
+      editionKeys: [],
+      aliases: [],
+    })
+    server.use(
+      http.get('/api/catalog/books', ({ request }) => {
+        authors.push(new URL(request.url).searchParams.get('author'))
+        return HttpResponse.json({
+          items: [
+            work('OL17267881W', 'The Three-Body Problem', 2008),
+            work('OL1W', 'The Dark Forest', 2008),
+            work('OL2W', 'Ball Lightning', 2004),
+          ],
+          pagination: { page: 1, pageSize: 12, totalItems: 3 },
+        })
+      }),
+      http.get('/api/book-library/books', () =>
+        HttpResponse.json({ items: [heldBook([]), { ...heldBook([]), mediaKey: 'openlibrary:work:OL1W' }] }),
+      ),
+    )
+    renderApp(path, { role: 'user' })
+    const more = await screen.findByRole('region', { name: 'More by Liu Cixin' })
+    expect(authors).toContain('Liu Cixin')
+    const posters = await within(more).findAllByRole('link')
+    // The book itself is left out; a held work says so, the others show their year.
+    expect(posters.map((poster) => poster.textContent)).toEqual([
+      'The Dark ForestLiu CixinIn library',
+      'Ball LightningLiu Cixin2004',
+    ])
+  })
+
   it('reads the ebook in the browser from where the member stopped, and keeps the new place [spec: books/read-in-browser]', async () => {
     const { saves } = serveBook()
     const { router } = renderApp(path, { role: 'user' })
@@ -243,6 +284,8 @@ describe('books', () => {
     renderApp(`${path}?f=audio`, { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'Continue listening' }))
     const bar = await screen.findByRole('region', { name: 'Now listening' })
+    // While it plays, the primary action still reads as listening on, not as a state.
+    expect(screen.getByRole('button', { name: 'Continue listening' })).toBeInTheDocument()
     // It resumes the part the member stopped in.
     await waitFor(() => expect(played.at(-1)).toContain(`/files/${PART2}/content`))
     expect(within(bar).getByText('Three Body')).toBeInTheDocument()
@@ -287,6 +330,8 @@ describe('books', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start listening' }))
     const bar = await screen.findByRole('region', { name: 'Now listening' })
     await waitFor(() => expect(played.at(-1)).toContain(`/files/${PART1}/content`))
+    // Once it has started, the action continues it.
+    expect(screen.getByRole('button', { name: 'Continue listening' })).toBeInTheDocument()
     fireEvent.click(within(bar).getByRole('button', { name: 'Sleep timer' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'End of chapter' }))
     const pause = vi.mocked(HTMLMediaElement.prototype.pause)

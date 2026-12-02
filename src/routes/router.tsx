@@ -20,7 +20,6 @@ import { FilmsLibraryPage } from '@/routes/films-library'
 import { FilmsSavedPage } from '@/routes/films-saved'
 import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
-import { LibraryBooksPage } from '@/routes/library'
 import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicDiscoverPage, MusicLibraryPage, MusicSavedPage } from '@/routes/music'
@@ -182,10 +181,10 @@ export const appRoutes: RouteObject[] = [
             path: 'library/media',
             element: <Navigate to="/films/saved" replace />,
           },
+          // Saved books are Books → Saved now.
           {
             path: 'library/books',
-            handle: pageHeaderRoute,
-            element: <LibraryBooksPage />,
+            element: <Navigate to="/books/saved" replace />,
           },
           // Liked albums and synced playlists are Music → Saved now.
           {

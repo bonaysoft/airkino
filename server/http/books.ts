@@ -17,9 +17,13 @@ const bookQuery = paging
   .extend({
     q: z.string().trim().min(1).optional(),
     subject: z.string().trim().min(1).optional(),
+    author: z.string().trim().min(1).max(300).optional(),
   })
   .strict()
-  .refine((value) => Boolean(value.q) !== Boolean(value.subject), 'Provide either q or subject')
+  .refine(
+    (value) => [value.q, value.subject, value.author].filter(Boolean).length === 1,
+    'Provide exactly one of q, subject or author',
+  )
 export const mediaKeyParamsSchema = z.object({ mediaKey: z.string().trim().min(1) })
 const workParams = z.object({ mediaKey: z.string().regex(/^openlibrary:work:OL[0-9]+W$/) })
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
@@ -31,8 +35,9 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
       const result = input.q
         ? await searchBooks(c.get('deps'), input.q, input.page, input.pageSize)
         : await discoverBooks(c.get('deps'), {
-            mode: 'subject',
+            mode: input.author ? 'author' : 'subject',
             subject: input.subject,
+            author: input.author,
             period: 'daily',
             page: input.page,
             pageSize: input.pageSize,

@@ -2003,7 +2003,7 @@
     "/catalog/books": {
       "get": {
         "operationId": "listBooks",
-        "summary": "Query book works by keyword or subject",
+        "summary": "Query book works by keyword, subject or author",
         "tags": [
           "catalog"
         ],
@@ -2041,6 +2041,16 @@
             "schema": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
             }
           },
           {
@@ -2118,7 +2128,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "description": "Provide exactly one of q or subject. Returns book works, not ISBN editions."
+        "description": "Provide exactly one of q, subject or author. Returns book works, not ISBN editions."
       }
     },
     "/catalog/books/{mediaKey}": {

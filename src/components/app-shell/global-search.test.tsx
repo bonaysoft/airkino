@@ -23,7 +23,7 @@ describe('global search palette', () => {
   it('opens from the top-bar button, Cmd/Ctrl+K and slash on first-level pages, and Escape closes it [spec: search/open-palette]', async () => {
     for (const [path, heading] of [
       ['/downloads', 'Downloads'],
-      ['/library/books', 'Library'],
+      ['/books/saved', 'Books'],
     ] as const) {
       const view = renderApp(path)
       await screen.findByRole('heading', { level: 1, name: heading })
@@ -103,7 +103,7 @@ describe('global search palette', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/movies/2'))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull())
 
-    await act(() => router.navigate('/library/books'))
+    await act(() => router.navigate('/books/saved'))
     await openPalette()
     fireEvent.change(searchInput(), { target: { value: 'Downloads' } })
     await screen.findByText('Downloads for Dummies')

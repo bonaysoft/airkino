@@ -41,13 +41,15 @@ export interface BookSearchItem {
   aliases: string[]
 }
 
-export type BookDiscoveryMode = 'trending' | 'subject'
+export type BookDiscoveryMode = 'trending' | 'subject' | 'author'
 export type BookTrendingPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 export interface BookDiscoveryInput {
   mode: BookDiscoveryMode
   period: BookTrendingPeriod
   subject?: string
+  /** The author's name, for `author` mode: the works Open Library credits to them. */
+  author?: string
   page: number
   pageSize: number
 }
