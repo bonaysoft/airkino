@@ -82,6 +82,61 @@ describe('media index', () => {
     ])
   })
 
+  it('places an anime episode numbered from the start of the series at the TMDB episode that aired that day [spec: library/anime-absolute-number]', async () => {
+    const { deps, created } = depsWith([], { 'tv:37854': 'tt0388629' })
+    const schedule = vi.fn(async () => ({
+      title: 'One Piece',
+      posterUrl: null,
+      animation: true,
+      releases: [],
+      externalIds: null,
+      episodes: [
+        { date: '2024-03-31', seasonNumber: 21, episodeNumber: 99, episodeTitle: null, seasonFinale: false },
+        { date: '2024-04-07', seasonNumber: 22, episodeNumber: 2, episodeTitle: null, seasonFinale: false },
+        { date: '2024-04-07', seasonNumber: 22, episodeNumber: 1, episodeTitle: null, seasonFinale: false },
+      ],
+    }))
+    const airing = vi.fn(async (_baseUrl: string, _tmdbId: number, absolute: number) =>
+      absolute === 1100 ? { date: '2024-04-07', sameDayBefore: 1 } : null,
+    )
+    const anime = {
+      ...deps,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['tmdb', 'anizip'],
+      },
+      mediaProvider: { ...deps.mediaProvider, schedule },
+      animeEpisodes: { airing },
+    } as unknown as Deps
+    const onePiece = (fileName: string) =>
+      archived({ mediaKey: 'tmdb:tv:37854', releaseTitle: null, fileName, objectKey: `k/${fileName}` })
+
+    await indexCompletedUpload(anime, 'credentials-secret', onePiece('[SubsPlease] One Piece - 1100 (1080p).mkv'))
+    await indexCompletedUpload(anime, 'credentials-secret', onePiece('[SubsPlease] One Piece - 1101 (1080p).mkv'))
+    await indexCompletedUpload(anime, 'credentials-secret', onePiece('One Piece - S22E03.mkv'))
+
+    expect(created.map((row) => [row.fileName, row.seasonNumber, row.episodeNumber])).toEqual([
+      ['[SubsPlease] One Piece - 1100 (1080p).mkv', 22, 2],
+      ['[SubsPlease] One Piece - 1101 (1080p).mkv', null, null],
+      ['One Piece - S22E03.mkv', 22, 3],
+    ])
+    expect(airing.mock.calls).toEqual([
+      ['https://airmeta.test/v1/anizip', 37854, 1100],
+      ['https://airmeta.test/v1/anizip', 37854, 1101],
+    ])
+    expect(schedule).toHaveBeenCalledTimes(1)
+    expect(schedule.mock.calls[0]).toEqual([expect.anything(), 'tv', 37854, { from: '2024-04-07', to: '2024-04-07' }])
+
+    airing.mockClear()
+    const unlisted = {
+      ...anime,
+      metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    } as unknown as Deps
+    await indexCompletedUpload(unlisted, 'credentials-secret', onePiece('One Piece - 1102.mkv'))
+    expect(created.at(-1)).toMatchObject({ seasonNumber: null, episodeNumber: null })
+    expect(airing).not.toHaveBeenCalled()
+  })
+
   it('sends an album track to the music index, and defers it without failing when MusicBrainz is down', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { deps, created } = depsWith([], {})

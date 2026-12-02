@@ -19,6 +19,7 @@ import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
+import { aniZipEpisodes } from './adapters/providers/anizip'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
@@ -208,6 +209,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicProvider: musicBrainzMusicProvider,
     artistProfile: artistProfileProvider,
     airTimes: tvmazeAirTimes,
+    animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),
     importListsRepo: createImportListsRepo(db),

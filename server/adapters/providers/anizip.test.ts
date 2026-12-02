@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { aniZipEpisodes } from './anizip'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const BASE = 'https://airmeta.airkino.test/v1/anizip'
+
+describe('ani.zip episodes', () => {
+  it('gives the air date of an absolute episode and how many aired before it that day', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        episodes: {
+          '1099': { absoluteEpisodeNumber: 1099, airDate: '2024-03-31' },
+          '1100': { absoluteEpisodeNumber: 1100, airDate: '2024-04-07' },
+          '1101': { absoluteEpisodeNumber: 1101, airDate: '2024-04-07' },
+          S1: { airDate: '2024-04-07' },
+        },
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    await expect(aniZipEpisodes.airing(BASE, 37854, 1101)).resolves.toEqual({ date: '2024-04-07', sameDayBefore: 1 })
+    await expect(aniZipEpisodes.airing(BASE, 37854, 1099)).resolves.toEqual({ date: '2024-03-31', sameDayBefore: 0 })
+    await expect(aniZipEpisodes.airing(BASE, 37854, 2000)).resolves.toBeNull()
+    expect((fetch.mock.calls as unknown as [string][])[0][0]).toBe(`${BASE}/mappings?themoviedb_id=37854`)
+  })
+
+  it('knows nothing when ani.zip does not know the series or cannot be reached', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ code: 404 }, { status: 404 })),
+    )
+    await expect(aniZipEpisodes.airing(BASE, 1, 1)).resolves.toBeNull()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('offline')
+      }),
+    )
+    await expect(aniZipEpisodes.airing(BASE, 1, 1)).resolves.toBeNull()
+  })
+})

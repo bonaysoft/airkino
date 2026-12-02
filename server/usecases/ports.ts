@@ -1289,6 +1289,19 @@ export interface AirTimeProvider {
   airTimes(baseUrl: string, ids: { tvdb: number | null; imdb: string | null }): Promise<Map<string, string>>
 }
 
+/** ani.zip's anime episode mappings, read to place an episode its file numbers from the start of the series. */
+export interface AnimeEpisodeProvider {
+  /**
+   * When the series' episode with this absolute number aired, and how many of its episodes aired
+   * earlier that same day; null when ani.zip does not know the series, the episode or its date.
+   */
+  airing(
+    baseUrl: string,
+    tmdbId: number,
+    absoluteNumber: number,
+  ): Promise<{ date: string; sameDayBefore: number } | null>
+}
+
 /** A metadata provider whose API Airkino reads: directly, or through the AirMeta mirror. */
 export type MetadataProviderId =
   | 'tmdb'
@@ -1303,6 +1316,7 @@ export type MetadataProviderId =
   | 'wikidata'
   | 'wikipedia'
   | 'tvmaze'
+  | 'anizip'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
