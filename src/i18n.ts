@@ -2152,7 +2152,8 @@ const resources = {
       usersAddMethod_inviteHint: '对方点链接，自己设置密码',
       usersInviteUnavailable: '邀请链接还没有上线，先直接添加吧。',
       hostedMonthlyAllowance: '每月 {{size}}',
-      hostedConcurrentTasks: '同时 {{count}} 个任务',
+      hostedConcurrentTasks_one: '同时 {{count}} 个任务',
+      hostedConcurrentTasks_other: '同时 {{count}} 个任务',
       hostedAllowanceOf: '每月额度 {{size}}',
       'hostedRefusal_quota-exhausted':
         '云账户本月的托管下载额度已用完。额度重置或购买更多之前，新任务交给你自己的节点。',
@@ -4538,7 +4539,8 @@ const resources = {
       usersAddMethod_inviteHint: 'They follow a link and set their own password',
       usersInviteUnavailable: 'Invite links are not available yet. Add the member directly for now.',
       hostedMonthlyAllowance: '{{size}} a month',
-      hostedConcurrentTasks: '{{count}} tasks at once',
+      hostedConcurrentTasks_one: '{{count}} task at once',
+      hostedConcurrentTasks_other: '{{count}} tasks at once',
       hostedAllowanceOf: 'of {{size}} a month',
       'hostedRefusal_quota-exhausted':
         "Your cloud account's hosted download allowance is used up this month. New tasks go to your own nodes until it resets or you buy more.",
