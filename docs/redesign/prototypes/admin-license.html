@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>授权 · 管理 · Airkino</title></head><body>
+<main><div class="adm" id="pg"></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+const Q=new URLSearchParams(location.search),pro=Q.get('pro')==='1'
+shell('a-license',{solid:true,lead:'<div class="lead"><h1>授权</h1></div>'})
+const ck=ico('check')
+const use=[['存储',1,1,'Google Drive'],['下载节点',1,1,'家里的 NAS'],['成员',5,5,'saltbo、妈妈、小林、阿杰、爸爸'],['索引器',1,1,'Prowlarr（内置 Knaben 不算）'],['通知渠道',1,1,'Telegram'],['同步的片单',1,1,'Letterboxd · 2020 年代最佳']]
+const usage=use.map(([k,u,m,d])=>{const full=!pro&&u>=m;return `<div class="ur${full?' full':''}"><span>${k}</span><div class="q"><i style="width:${pro?Math.min(u*6,100):u/m*100}%"></i></div><b>${u} / ${pro?'不限':m}</b><small>${d}</small></div>`}).join('')
+const core=['请求和自动获取','边下边播','网页播放器','Jellyfin 客户端','Stremio','豆瓣、网易云、Trakt 导入','自动找字幕','影视、音乐、书']
+document.getElementById('pg').innerHTML=pro?`
+<div class="usage card2" style="padding:26px"><div style="display:flex;align-items:center;gap:14px"><span class="pg">${ico('key')}</span><div style="flex:1"><h2 style="font-size:24px;font-weight:700">Airkino Pro</h2><div style="font-size:14px;color:var(--ink-3);margin-top:4px">一次买断，永久有效 · 所有功能都已解锁 · 托管下载赠送到 2027 年 12 月 2 日</div></div><button class="btn">${ico('refresh')}现在同步</button></div>
+ <div class="kvg"><div><span>授权给</span><b>saltbo</b></div><div><span>购买于</span><b>2026 年 12 月 2 日</b></div><div><span>授权码</span><b style="font-family:ui-monospace,Menlo,monospace;font-size:14px">AK-PRO-••••-7Q2M</b></div><div><span>上次同步</span><b>今天 08:00</b></div></div></div>
+<h3>用量</h3><div class="meter" style="grid-template-columns:repeat(6,1fr)">${use.map(([k,u,m,d])=>`<div class="mt"><span>${k}</span><b>${u}</b><span style="font-size:12px">${d}</span></div>`).join('')}</div>`:`
+<div class="lic">
+ <div class="usage"><h2>社区版</h2><p>免费使用。下面 6 项有数量上限，现在都已经用满</p>${usage}</div>
+ <div class="offer"><h2>Airkino Pro</h2><div class="sub3">一次买断，永久使用，不需要重新部署</div>
+  <ul><li>${ck}<span>存储、下载节点、索引器、通知渠道、片单都不限数量</span></li><li>${ck}<span>不限成员人数，可以用邀请链接让家人朋友自己注册加入</span></li><li>${ck}<span>按人、按类型设每周请求额度</span></li><li>${ck}<span>找到更好的版本时自动升级，同一部片可以保留多个版本</span></li><li>${ck}<span>机器翻译字幕</span></li><li>${ck}<span>赠送一年托管下载，每月 300 GB<br><small>不需要自己的机器也能下载</small></span></li></ul>
+  ${Q.get('code')?`<div class="code"><input class="inp" placeholder="粘贴授权码" value="AK-PRO-"><button class="btn light">激活</button></div><a href="?" style="font-size:13px;color:var(--ink-3)">取消</a>`:`<div class="acts"><a class="primary" href="?pro=1">购买 Pro</a></div><a href="?code=1" style="font-size:13px;color:var(--ink-2);text-align:center">已经买了？输入授权码</a>`}
+ </div>
+</div>
+<h3>两个版本都有</h3><div class="both">${core.map(c=>`<span>${ck}${c}</span>`).join('')}</div>`
+</script></body></html>

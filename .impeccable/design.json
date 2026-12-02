@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T03:33:53.625818+00:00",
+  "title": "Design System: Airkino",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Showtime Black"
+      },
+      "ground-raise": {
+        "role": "neutral",
+        "displayName": "Raised Black"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2"
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3"
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "Projector White"
+      },
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Projector Ink"
+      },
+      "ready": {
+        "role": "semantic",
+        "displayName": "Ready"
+      },
+      "in-flight": {
+        "role": "semantic",
+        "displayName": "In Flight"
+      }
+    },
+    "shadows": [
+      {
+        "name": "poster",
+        "value": "0 12px 28px rgba(0,0,0,.45)",
+        "purpose": "Posters at rest; lift 4px with 0 20px 40px rgba(0,0,0,.55) on hover."
+      },
+      {
+        "name": "play-glow",
+        "value": "0 10px 30px rgba(242,237,228,.14)",
+        "purpose": "The play button's own light."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "All state transitions."
+      },
+      {
+        "name": "stage-reveal",
+        "value": "1.6s",
+        "purpose": "Backdrop fade-and-settle on entering a title."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Play",
+      "kind": "button",
+      "refersTo": "button-play",
+      "description": "The one light: plays or gets the film.",
+      "html": "<button class=\"ds-play\">▶ 播放</button>",
+      "css": ".ds-play{height:52px;padding:0 30px 0 24px;border:0;border-radius:12px;background:#f2ede4;color:#14110d;font:700 17px 'Hanken Grotesk','PingFang SC',sans-serif;box-shadow:0 10px 30px rgba(242,237,228,.14);transition:transform .3s,box-shadow .3s}.ds-play:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(242,237,228,.22)}.ds-play:focus-visible{outline:2px solid #f2ede4;outline-offset:3px}"
+    },
+    {
+      "name": "Quiet action",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "The play slot when the title cannot play yet.",
+      "html": "<button class=\"ds-quiet\">已请求</button>",
+      "css": ".ds-quiet{height:52px;padding:0 24px;border:0;border-radius:12px;background:rgba(243,239,233,.14);color:#f3efe9;font:700 17px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-quiet:hover{background:rgba(243,239,233,.2)}.ds-quiet:focus-visible{outline:2px solid #f2ede4;outline-offset:3px}"
+    },
+    {
+      "name": "Version chip",
+      "kind": "chip",
+      "refersTo": "chip-version",
+      "description": "Source, quality, audio, subtitles.",
+      "html": "<button class=\"ds-chip\">Google Drive · 4K HDR · 18.2 GB</button>",
+      "css": ".ds-chip{height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(243,239,233,.08);color:#b9b2a8;font:600 13px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-chip:hover{background:rgba(243,239,233,.14);color:#f3efe9}"
+    },
+    {
+      "name": "Search",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Pill search in the floating top bar.",
+      "html": "<div class=\"ds-search\">搜索电影、剧集、影人<kbd>⌘K</kbd></div>",
+      "css": ".ds-search{display:flex;align-items:center;gap:10px;width:320px;height:38px;padding:0 14px;border-radius:999px;background:rgba(12,11,10,.45);border:1px solid rgba(243,239,233,.1);color:#857e75;font:500 14px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-search kbd{margin-left:auto;font:500 12px 'Hanken Grotesk','PingFang SC',sans-serif}"
+    },
+    {
+      "name": "Navigation rail",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Cinema items, then the admin Projection Room group.",
+      "html": "<nav class=\"ds-nav\"><a>首页</a><a class=\"on\">浏览</a><a>我的片单</a><p>放映机房</p><a>总览</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:232px;padding:14px;background:#0c0b0a;font:500 15px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-nav a{padding:9px 10px;border-radius:10px;color:#b9b2a8}.ds-nav a:hover{background:rgba(243,239,233,.08);color:#f3efe9}.ds-nav a.on{background:rgba(243,239,233,.14);color:#f3efe9}.ds-nav p{margin:16px 10px 4px;font-size:12px;font-weight:600;color:#857e75}"
+    },
+    {
+      "name": "Poster",
+      "kind": "card",
+      "refersTo": "poster",
+      "description": "2:3 art with a state tag.",
+      "html": "<div class=\"ds-poster\"><div class=\"art\"><span class=\"tag\"><i></i>在影院</span></div><b>柏林苍穹下</b></div>",
+      "css": ".ds-poster{width:168px;font-family:'Hanken Grotesk','PingFang SC',sans-serif;color:#f3efe9}.ds-poster .art{position:relative;aspect-ratio:2/3;border-radius:10px;background:linear-gradient(160deg,#3a3f52,#171514);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s}.ds-poster:hover .art{transform:translateY(-4px)}.ds-poster .tag{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;background:rgba(12,11,10,.72);font:600 12px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-poster .tag i{width:6px;height:6px;border-radius:50%;background:#8fd19e}.ds-poster b{display:block;margin-top:10px;font-size:14px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Artwork in a Dark Room",
+    "overview": "Airkino is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
+    "keyCharacteristics": [
+      "Dark by use scene: evenings, living room, lights low.",
+      "The film's artwork is the only large colour field on any page.",
+      "One projector-white action per view, and it follows the title's state.",
+      "State has a fixed colour vocabulary: green for in your library, warm amber for in flight.",
+      "Bilingual by default: every layout is checked in zh-CN and en-US."
+    ],
+    "rules": [
+      {
+        "name": "The One Light Rule",
+        "body": "Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.",
+        "section": "colors"
+      },
+      {
+        "name": "The Artwork Owns Colour Rule",
+        "body": "No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork.",
+        "section": "colors"
+      },
+      {
+        "name": "The State Colour Rule",
+        "body": "Green and amber mean state and nothing else. Errors use the system destructive red, only in operate surfaces.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Runtimes, years, ratings, sizes, progress and counts use tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Card Rule",
+        "body": "Content is never boxed into cards on the cinema side. Sections are a heading and a rail.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** let the backdrop fill the stage and use the title's logo art.",
+      "**Do** give every title a visible state, on its page and on its poster.",
+      "**Do** keep projector white to the one action that plays or gets the film.",
+      "**Do** check every surface in Chinese and English at desktop and phone widths."
+    ],
+    "donts": [
+      "**Don't** add a decorative accent colour; the brand colour is a token decision, not a page decision.",
+      "**Don't** box member-facing content into cards, or use stage-sized blur and glass as decoration.",
+      "**Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can play.",
+      "**Don't** use cinema metaphors in copy (影院, 放映); the product is a library.",
+      "**Don't** use emoji or Unicode glyphs as icons; icons are one stroked SVG set (1.8px stroke)."
+    ]
+  }
+}

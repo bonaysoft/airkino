@@ -2,7 +2,7 @@
 
 # Airkino
 
-**A private media desk — discover movies, series, anime, music, and books, then download and deliver releases straight to your cloud storage or download client.**
+**Your private cinema in the cloud — no NAS, just a large cloud drive. Discover movies, series and anime, and watch them from your own storage, even while they download.**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#license)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
@@ -16,7 +16,7 @@
 
 ## What is Airkino?
 
-Airkino is a self-hosted web app that unifies media **discovery**, **release search**, and **acquisition** in one private desk. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer once an administrator enables it (or your own Prowlarr instance), and dispatch downloads either to a pure-outbound **Airkino Agent** (`downloader/`) that uploads directly to your storage, or to a traditional download client.
+Airkino (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airkino only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer once an administrator enables it (or your own Prowlarr instance), and dispatch downloads to a pure-outbound **Airkino downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
 
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-airkino-downloader-streaming-and-opt-in-indexers.md)).
 

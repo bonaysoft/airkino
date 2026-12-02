@@ -1,0 +1,160 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的完美日常 · Airkino</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
+<style>
+.stage{position:relative;min-height:88vh;display:flex;align-items:flex-end;padding:0 56px 56px;isolation:isolate}
+.backdrop{position:absolute;inset:0;z-index:-2;background:center/cover no-repeat;animation:reveal 1.6s var(--ease) both}
+@keyframes reveal{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+.stage::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6) 38%,rgba(12,11,10,0) 70%),linear-gradient(0deg,var(--ground),rgba(12,11,10,.55) 26%,rgba(12,11,10,0) 55%)}
+.info{max-width:620px;width:100%}
+.logo{display:block;width:min(440px,80%);max-height:170px;object-fit:contain;object-position:left bottom;margin-bottom:26px;filter:drop-shadow(0 4px 24px rgba(0,0,0,.5))}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--ink-2);font-size:15px;font-weight:500}
+.meta .star{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}.meta .star svg{width:15px;height:15px;color:var(--amber)}
+.state{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;font-weight:600}
+.state .pip{width:8px;height:8px;border-radius:50%}
+.actions{position:relative;display:flex;align-items:center;gap:12px;margin-top:26px}
+.split{display:flex}.split .primary{border-radius:12px 0 0 12px}
+.split .caret{height:52px;width:44px;border-radius:0 12px 12px 0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;border-left:1px solid rgba(20,17,13,.2)}
+.menu{position:absolute;left:0;top:60px;z-index:5;width:300px;padding:6px;border-radius:12px;background:rgba(23,21,20,.96);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.menu a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;font-size:14px;color:var(--ink-2)}
+.menu a:hover{background:var(--glass);color:var(--ink)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px}
+.menu small{margin-left:auto;color:var(--ink-3);font-size:12px}
+.bar{position:relative;width:96px;height:4px;border-radius:2px;background:rgba(20,17,13,.18);overflow:hidden}.bar i{position:absolute;inset:0 auto 0 0;background:var(--brand-ink)}
+.act{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px}
+.act .lbl{display:none;font-size:11px;font-weight:600;color:var(--ink-2)}
+.act[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:60px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 9px;border-radius:7px;background:rgba(23,21,20,.96);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--ink);pointer-events:none;z-index:6}
+.act.open::after{display:none}
+.icon-btn.on{background:var(--glass-hover)}
+.icon-btn.on svg{color:var(--ink)}
+.watched-pill{display:inline-flex;align-items:center;gap:8px;height:52px;padding:0 18px;border-radius:12px;background:var(--glass-hover);font-weight:600;font-size:15px}
+.menu.r{left:auto;right:0}
+.menu h5{padding:8px 10px 4px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.menu a.dim{color:var(--ink-3)}
+.menu a.danger{color:#f08a7e}
+.menu a[aria-checked=true]{color:var(--ink);font-weight:600}
+.menu a .ck{margin-left:auto;opacity:0}.menu a[aria-checked=true] .ck{opacity:1}
+.versions{position:relative}
+.chip.ver{color:var(--ink)}.chip.ver em{font-style:normal;color:var(--ink-3);margin-left:2px}
+.vmenu{position:absolute;left:0;top:40px;z-index:6;width:560px;padding:6px;border-radius:14px;background:rgba(23,21,20,.97);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.vmenu h5{padding:10px 12px 6px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.vrow{display:grid;grid-template-columns:22px 1fr auto;gap:4px 12px;align-items:start;width:100%;padding:12px;border-radius:10px;text-align:left}
+.vrow:hover{background:var(--glass)}
+.vrow .rd{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink-3);margin-top:3px}
+.vrow[aria-checked=true] .rd{border:5px solid var(--brand)}
+.vrow b{font-size:15px;font-weight:700}.vrow b span{font-weight:500;color:var(--ink-2);margin-left:6px}
+.vrow .tech{grid-column:2;font-size:13px;color:var(--ink-2)}
+.vrow .loc{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.vrow .loc span{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;background:var(--glass);font-size:12px;color:var(--ink-2)}
+.vrow .loc svg{width:12px;height:12px}
+.vrow .pb{grid-row:1;grid-column:3;font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px}
+.pb.web{color:var(--ready);background:rgba(143,209,158,.12)}.pb.ext{color:var(--ink-2);background:var(--glass)}
+.vrow .sz{grid-column:3;font-size:13px;color:var(--ink-3);text-align:right}
+.vnote{padding:8px 12px 10px;font-size:12px;color:var(--ink-3);line-height:1.5}
+.versions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.overview{margin-top:24px;font-size:17px;line-height:1.65;color:var(--ink-2);max-width:60ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.overview.open{-webkit-line-clamp:unset}
+.more-btn{margin-top:6px;font-size:14px;font-weight:600}
+.credits{margin-top:14px;font-size:14px;color:var(--ink-3)}.credits b{color:var(--ink-2);font-weight:600}
+.person{flex:none;width:132px}.person img{width:132px;height:176px;object-fit:cover;border-radius:10px;display:block;background:var(--ground-raise)}
+.person b{display:block;margin-top:10px;font-size:14px}.person span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
+.proto{position:fixed;right:20px;bottom:20px;z-index:30;padding:12px;border-radius:14px;background:rgba(23,21,20,.92);border:1px solid var(--line);backdrop-filter:blur(16px);font-size:13px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.proto summary{cursor:pointer;font-weight:700;color:var(--ink-2);list-style:none}
+.proto .b{display:flex;gap:4px;flex-wrap:wrap;max-width:360px;margin-top:8px}.proto button{padding:6px 10px;border-radius:8px;color:var(--ink-2)}.proto button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
+@media (max-width:860px){.act .lbl{display:block}.act[data-tip]:hover::after{display:none}.actions{align-items:flex-start}.split .primary,.split .caret,.primary{margin-bottom:0}.stage{padding:0 16px 32px;min-height:80vh}.stage::before{background:linear-gradient(0deg,var(--ground),var(--ground) 30%,rgba(12,11,10,.82) 55%,rgba(12,11,10,.15) 85%)}
+ .backdrop{background-position:62% center}.logo{width:72%;max-height:120px;margin-bottom:18px}.actions{gap:8px}.split{flex:1}.split .primary{flex:1;justify-content:center;padding:0 14px}
+ .act.tr{display:none}.overview{-webkit-line-clamp:2;font-size:15px}.credits{display:none}.versions{flex-wrap:nowrap;overflow-x:auto}.proto{left:16px;right:16px;bottom:76px}}
+</style></head><body>
+<main>
+  <div class="stage"><div class="backdrop" id="bd"></div>
+    <div class="info">
+      <h1 id="h1"></h1>
+      <div class="meta num"><span>2023</span><span>剧情</span><span>2 小时 4 分</span><span class="star" id="star"></span><span class="badge q">4K</span><span class="badge q">HDR</span></div>
+      <div class="actions" id="actions"></div>
+      <div class="versions" id="versions"></div>
+      <p class="overview" id="ov">平山（役所广司 饰）是东京的一名公厕清洁工，对平凡而规律的工作生活感到满足。除此之外，他热爱磁带里的音乐、书籍，喜欢给树木拍照。一系列意外的相遇，渐渐揭开了他的过去……</p>
+      <button class="more-btn" onclick="document.getElementById('ov').classList.toggle('open')">展开</button>
+      <p class="credits"><b>导演</b> 维姆·文德斯 · <b>主演</b> 役所广司、柄本时生、中野有纱</p>
+    </div></div>
+  <section id="colsec" hidden><div class="sec-h"><h2 id="colh"></h2><a href="collection.html?id=726871">查看合集</a></div><div class="row" id="colrow"></div></section>
+  <section><div class="sec-h"><h2>演员</h2></div><div class="row" id="cast"></div></section>
+  <section><div class="sec-h"><h2>维姆·文德斯的其他作品</h2></div><div class="row" id="more"></div></section>
+</main>
+<details class="proto" id="proto"><summary>原型 · 片子状态</summary><div class="b" id="sw"></div></details>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('video',{back:true})
+const t=T(976893)
+document.getElementById('bd').style.backgroundImage=`url(${img(t.backdrop,'original')})`
+document.getElementById('h1').innerHTML=`<img class="logo" src="${img(t.logo,'w500')}" alt="${t.title}">`
+document.getElementById('star').innerHTML=ico('star')+'7.8'
+const cast=[['/r2WyVRyl6EJgyPKUJCB7D9cKYPE.jpg','役所广司','平山'],['/3rJvkwGgA4IQWh5kxKEWjungq8m.jpg','柄本时生','孝志'],['/q5mHmgPUGF3HBWsccog3z3B9y6p.jpg','中野有纱','妮可'],['/4VJzAyq9gZxUxdzk0u8bNwGkhDS.jpg','山田葵','阿彩'],['/d6vyAvyu3RJ0lmZjMTi2fFTnkhD.jpg','麻生祐未','惠子'],['/biwFKSLsFezvuk1MBoDXt6fY7bp.jpg','石川小百合','妈妈'],['/2tKusMF6dzGOfH7MM73FCsJzRoJ.jpg','三浦友和','友山']]
+document.getElementById('cast').innerHTML=cast.map(([p,n,r])=>`<a class="person" href="#"><img src="${img(p,'w185')}" alt=""><b>${n}</b><span>${r}</span></a>`).join('')
+const more=[[655,'/sP27Qm4THyRZyHjHYMfIDtJP6YE.jpg','德州巴黎','1984','dl'],[144,'/iZQs2vUeCzvS1KfZJ6uYNCGJBBV.jpg','柏林苍穹下','1987','in'],[2204,'/lw22wORmENkTZHGXI6bKmAIHxjO.jpg','爱丽丝城市漫游记','1974',''],[265297,'/jRmQNj8NacAHJnzwfvFvglKSGB6.jpg','地球之盐','2014','req'],[11222,'/pBi7QjQJbyEKK7Y5B1vHaEaO3BS.jpg','美国朋友','1977',''],[11779,'/b8psTDXSelHiab1I7L8rFdYs0IC.jpg','乐士浮生录','1999','in']]
+const tag={in:'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>',req:'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>',dl:'<span class="tag"><i style="background:var(--amber)"></i>62%</span><div class="prog"><i style="width:62%;background:var(--amber)"></i></div>'}
+document.getElementById('more').innerHTML=more.map(([i,p,n,y,s])=>posterHTML({id:i,type:'movie',poster:p,title:n,year:y},{link:'#'})).join('')
+const V=[
+ {q:'4K HDR',src:'BluRay REMUX',tech:'MKV · HEVC 10bit · Dolby Vision · TrueHD Atmos 7.1',size:'58.3 GB',loc:['Google Drive','OneDrive'],web:false},
+ {q:'1080p',src:'WEB-DL',tech:'MP4 · H.264 · AAC 5.1',size:'6.1 GB',loc:['Google Drive'],web:true},
+ {q:'1080p',src:'BluRay',tech:'MKV · H.264 · DTS-HD MA 5.1',size:'14.2 GB',loc:['OneDrive'],web:false}]
+let vi=1
+const PLAYERS=[['web','浏览器','play'],['iina','IINA','ext'],['vlc','VLC','ext'],['infuse','Infuse','ext']]
+let pref='web'   // the user's chosen default player, remembered
+const playerFor=()=>pref==='web'&&!V[vi].web?'iina':pref
+function playMenu(){const cur=playerFor();return PLAYERS.map(([k,n,i])=>{const off=k==='web'&&!V[vi].web;return `<a href="#" data-pl="${k}" aria-checked="${k===cur}" class="${off?'dim':''}">${ico(i)}${k==='web'?'在浏览器播放':'用 '+n+' 播放'}${off?'<small>此版本不支持</small>':''}${ico('check','ck')}</a>`}).join('')+`<hr><a href="#">${ico('copy')}复制播放地址</a><a href="#">${ico('tvs')}在其他设备上看…</a>`}
+const S={
+ web:{n:'浏览器可播',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="player.html">${ico('play')}播放</a>`,caret:true,why:'',v:true,q:true},
+ extern:{n:'需外部播放器',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="#">${ico('ext')}用 IINA 播放</a>`,caret:true,why:'',v:true,q:true},
+ resume:{n:'看了一半',pip:'var(--ready)',label:'已看 46 / 124 分钟',btn:`<a class="primary" href="player.html">${ico('play')}继续播放 · 剩 1 小时 18 分</a>`,caret:true,why:'',v:true,q:true},
+ dl:{n:'下载中',pip:'var(--amber)',label:'正在入库 · 62% · 约 9 分钟',btn:`<a class="primary" href="player.html?mode=live" title="正在入库，约 9 分钟后完成">${ico('play')}立即播放 · 62% <span class="bar"><i style="width:62%"></i></span></a>`,caret:false,why:'',v:false,q:true},
+ req:{n:'已请求',pip:'var(--ink-2)',label:'已请求 · 等待管理员批准',btn:`<span class="primary quiet" title="你的请求在等管理员批准">${ico('clock')}等待批准</span>`,caret:false,why:'',v:false,q:false},
+ wait:{n:'等资源',pip:'var(--amber)',label:'还没有可用的资源 · 一有就自动获取',btn:`<span class="primary quiet" title="还没有可用的资源，一有就自动获取">${ico('clock')}等待资源</span>`,caret:false,why:'',v:false,q:false},
+ none:{n:'不在库里',pip:'var(--ink-3)',label:'还不在你的库里',btn:`<a class="primary" href="#">${ico('down')}获取</a>`,caret:false,why:'',v:false,q:false},
+}
+let st='web',menu=false,open='',mark='none'
+function render(){
+ const s=S[st]
+ const pl=playerFor(),pn=PLAYERS.find(x=>x[0]===pl)
+ if(st==='web'||st==='extern'){s.btn=pl==='web'?`<a class="primary" href="player.html">${ico('play')}播放</a>`:`<a class="primary" href="#">${ico('ext')}用 ${pn[1]} 播放</a>`}
+ if(st==='resume'){s.btn=`<a class="primary" href="${pl==='web'?'player.html':'#'}">${ico(pl==='web'?'play':'ext')}继续播放 · 剩 1 小时 18 分${pl==='web'?'':' · '+pn[1]}</a>`}
+ const head=s.caret?`<div class="split">${s.btn}<button class="caret" aria-label="选择播放器" id="caret">${ico('chevd')}</button></div>`:s.btn
+ const save={none:['bookmark','收藏',''],want:['bookmarkf','想看','on'],seen:['checkf','已看','on']}[mark]
+ const saveMenu=`<div class="menu" style="left:0;top:60px;width:200px">${[['want','想看','bookmark'],['seen','已看','checkc']].map(([k,v,i])=>`<a href="#" data-mark="${k}" aria-checked="${mark===k}">${ico(i)}${v}${ico('check','ck')}</a>`).join('')}${mark!=='none'?`<hr><a href="#" data-mark="none" class="dim">${ico('trash')}取消收藏</a>`:''}</div>`
+ const moreMenu=`<div class="menu r" style="top:60px;width:260px">
+   ${s.v?`<a href="#">${ico('info')}文件信息<small>${V[vi].tech.split(' · ').slice(0,2).join(' · ')}</small></a>`:''}
+   <a href="#">${ico('listplus')}加入播放列表…</a>
+   <a href="#">${ico('globe')}在 TMDB 打开</a><a href="#">${ico('globe')}在 IMDb 打开</a>
+   <hr><h5>管理员</h5>
+   <a href="#">${ico('search')}手动搜索 release</a>
+   ${s.v?`<a href="#" class="danger">${ico('trash')}从库中移除</a>`:''}</div>`
+ document.getElementById('actions').innerHTML=head+
+  `<div class="act${open==='save'?' open':''}" data-tip="${mark==='none'?'收藏':'收藏：'+save[1]}"><button class="icon-btn ${save[2]}" id="saveb" aria-label="收藏：${save[1]}" aria-haspopup="menu">${ico(save[0])}</button><span class="lbl">${save[1]}</span>${open==='save'?saveMenu:''}</div>`+
+  `<div class="act tr" data-tip="预告片"><button class="icon-btn" aria-label="预告片">${ico('trailer')}</button><span class="lbl">预告片</span></div>`+
+  `<div class="act${open==='more'?' open':''}" data-tip="更多"><button class="icon-btn${open==='more'?' on':''}" id="moreb" aria-label="更多" aria-haspopup="menu">${ico('more')}</button><span class="lbl">更多</span>${open==='more'?moreMenu:''}</div>`+
+  (menu&&s.caret?`<div class="menu">${playMenu()}</div>`:'')
+ document.getElementById('saveb').onclick=()=>{open=open==='save'?'':'save';menu=false;render()}
+ document.querySelectorAll('[data-mark]').forEach(a=>a.onclick=e=>{e.preventDefault();mark=a.dataset.mark;open='';render()})
+ document.getElementById('moreb').onclick=()=>{open=open==='more'?'':'more';menu=false;render()}
+ const c=document.getElementById('caret');if(c)c.onclick=()=>{menu=!menu;open='';render()}
+ const v=V[vi]
+ const vmenu=`<div class="vmenu" role="menu"><h5>共 ${V.length} 个版本 · 默认选浏览器能直接播的最高画质</h5>${V.map((x,i)=>`<button class="vrow" role="menuitemradio" aria-checked="${i===vi}" data-v="${i}"><span class="rd"></span><b>${x.q}<span>${x.src}</span></b><span class="pb ${x.web?'web':'ext'}">${x.web?'浏览器可播':'外部播放器'}</span><span class="tech">${x.tech}</span><span class="sz num">${x.size}</span><span class="loc">${x.loc.map(l=>`<span>${ico('cloud')}${l}</span>`).join('')}${x.loc.length>1?'<span>2 份相同文件，自动选可用的那份</span>':''}</span></button>`).join('')}<div class="vnote">Infuse、Jellyfin 客户端里也能看到这 ${V.length} 个版本，在播放器里切换。</div></div>`
+ document.getElementById('versions').innerHTML=s.v?`<button class="chip ver" id="verb" aria-haspopup="menu">${ico('cloud')}${v.q} · ${v.src} · ${v.size}<em>· 共 ${V.length} 个版本</em>${ico('chevd')}</button><button class="chip">${ico('audio')}日语 5.1</button><button class="chip">${ico('cc')}简体中文</button>${open==='ver'?vmenu:''}`:''
+ document.querySelectorAll('[data-pl]').forEach(a=>a.onclick=e=>{e.preventDefault();if(a.classList.contains('dim'))return;pref=a.dataset.pl;menu=false;render()})
+ const vb=document.getElementById('verb');if(vb)vb.onclick=()=>{open=open==='ver'?'':'ver';menu=false;render()}
+ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{vi=+b.dataset.v;st=V[vi].web?'web':'extern';open='';render()})
+ document.querySelectorAll('.q').forEach(b=>b.hidden=!s.q)
+ document.getElementById('sw').innerHTML=Object.entries(S).map(([k,v])=>`<button aria-pressed="${k===st}" data-k="${k}">${v.n}</button>`).join('')
+ document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{st=b.dataset.k;if(st==='extern')vi=0;if(st==='web')vi=1;menu=false;open='';render()})
+}
+const q=new URLSearchParams(location.search);if(q.get('state'))st=q.get('state');if(q.get('menu'))menu=true;if(q.get('open'))open=q.get('open');if(q.get('mark'))mark=q.get('mark');if(q.get('v')){vi=+q.get('v');st=V[vi].web?'web':'extern'}
+if(new URLSearchParams(location.search).get('id')==='693134'){const t2=T(693134),D=DATA.dune
+ document.title=t2.title+' · Airkino';document.getElementById('bd').style.backgroundImage=`url(${img(t2.backdrop,'original')})`
+ document.querySelector('.logo').src=img(t2.logo,'w500');document.querySelector('.meta').innerHTML=`<span>2024</span><span>${D.genres.join(' · ')}</span><span>2 小时 46 分</span><span class="star">${ico('star')}${t2.vote}</span><span class="badge q">4K</span><span class="badge q">HDR</span>`
+ document.getElementById('ov').textContent=D.overview;document.querySelector('.credits').innerHTML=`<b>导演</b> ${D.director.join('、')} · <b>主演</b> ${D.cast.slice(0,3).map(x=>x.name).join('、')}`
+ document.getElementById('cast').innerHTML=D.cast.map(x=>`<a class="person" href="#"><img src="${img(x.profile,'w185')}" alt=""><b>${x.name}</b><span>${x.role}</span></a>`).join('')
+ const c=COL(726871);document.getElementById('colsec').hidden=false;document.getElementById('colh').textContent='沙丘系列 · 3 部'
+ document.getElementById('colrow').innerHTML=c.parts.map((p,i)=>posterHTML({...p,type:'movie'},{sub:`第 ${i+1} 部 · ${p.year}${p.id===693134?' · 当前':''}`,link:p.id===693134?'#':'collection.html?id=726871'})).join('')
+ document.querySelectorAll('section .sec-h h2')[2].textContent='丹尼斯·维伦纽瓦的其他作品';document.getElementById('more').closest('section').hidden=true}
+render();if(innerWidth>860)document.getElementById('proto').open=true
+</script></body></html>

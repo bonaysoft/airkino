@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>我的请求 · Airkino</title>
+<style>
+.top2{display:flex;align-items:center;gap:10px;padding:84px 56px 4px}
+.top2 .sp{flex:1}
+.vw{display:inline-flex;padding:3px;border-radius:10px;background:var(--glass)}
+.vw button{width:36px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink-3)}
+.vw button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
+.vw svg{width:16px;height:16px}
+/* list */
+.list{max-width:860px;padding:16px 56px 56px}
+.li{display:grid;grid-template-columns:40px minmax(0,1fr) 112px;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.li img{width:40px;height:60px;border-radius:5px;object-fit:cover}
+.li b{font-size:15px;font-weight:600}.li b span{font-weight:500;color:var(--ink-3);margin-left:6px;font-size:14px}
+.li small{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-2);margin-top:4px}
+.li .pb{width:120px;height:3px;border-radius:2px;background:rgba(243,239,233,.12)}.li .pb i{display:block;height:100%;border-radius:2px;background:var(--amber)}
+.li small.err,.rp .st.err{color:#f08a7e}
+.li .ac{justify-self:end}
+/* posters */
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px;padding:16px 56px 56px}
+.rp{display:block;min-width:0}
+.rp .art{aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--ground-raise);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s var(--ease)}
+.rp:hover .art{transform:translateY(-4px)}
+.rp .art img{width:100%;height:100%;object-fit:cover;display:block}
+.rp b{display:block;margin-top:10px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp .st{display:block;font-size:13px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp .pb{height:3px;border-radius:2px;background:rgba(243,239,233,.12);margin-top:8px}.rp .pb i{display:block;height:100%;border-radius:2px;background:var(--amber)}
+</style></head><body>
+<main><div class="top2" id="bar"></div><div id="body"></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('requests',{solid:true,lead:'<div class="lead"><h1>我的请求</h1></div>'})
+// id, scope, status, progress, action, error
+const R={
+ now:[[872585,'','正在入库 · 约 9 分钟',62,'play'],[95396,'第 2 季','第 7 集正在入库',60,'play'],[467244,'','等管理员批准',0,'x'],[508883,'','还没有可用的资源',0,'x']],
+ done:[[792307,'','今天入库',0,'play'],[126308,'第 1 季','11 月 12 日入库',0,'play']],
+ follow:[[95396,'第 3 季','还没有播出',0,'un'],[126308,'第 2 季','下一集 12 月 11 日',0,'un']],
+ no:[[94605,'第 1–2 季','管理员：这部太大了，先下第 1 季吧',0,'again',1]]}
+const N={now:'在路上',done:'最近入库',follow:'追更',no:'未通过'}
+const AC={play:`<a class="ebtn light" href="#">${ico('play')}播放</a>`,x:'<button class="ebtn">撤回</button>',again:'<button class="ebtn">重新请求</button>',un:'<button class="ebtn">取消追更</button>'}
+let f='now',v=new URLSearchParams(location.search).get('v')||'grid'
+function render(){
+ document.getElementById('bar').innerHTML=`<div class="seg">${Object.entries(N).map(([k,n])=>`<button aria-pressed="${k===f}" data-k="${k}">${n}<em>${R[k].length}</em></button>`).join('')}</div><span class="sp"></span><div class="vw"><button aria-pressed="${v==='grid'}" data-v="grid" aria-label="海报">${ico('grid4')}</button><button aria-pressed="${v==='list'}" data-v="list" aria-label="列表">${ico('list')}</button></div>`
+ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{f=b.dataset.k;render()})
+ document.querySelectorAll('.vw button').forEach(b=>b.onclick=()=>{v=b.dataset.v;render()})
+ const rows=R[f]
+ document.getElementById('body').innerHTML=v==='grid'
+  ?'<div class="rgrid">'+rows.map(([id,sc,st,p,,err])=>{const t=T(id);return `<a class="rp" href="${href(t)}"><div class="art"><img src="${img(t.poster)}" alt=""></div><b>${t.title}${sc?' · '+sc:''}</b><span class="st${err?' err':''}">${p?st+' · '+p+'%':st}</span>${p?`<div class="pb"><i style="width:${p}%"></i></div>`:''}</a>`}).join('')+'</div>'
+  :'<div class="list">'+rows.map(([id,sc,st,p,a,err])=>{const t=T(id);return `<div class="li"><img src="${img(t.poster,'w92')}" alt=""><div><b>${t.title}${sc?`<span>${sc}</span>`:''}</b><small class="${err?'err':''}">${st}${p?`<span class="pb"><i style="width:${p}%"></i></span>`:''}</small></div><div class="ac">${AC[a]}</div></div>`}).join('')+'</div>'
+}
+render()
+</script></body></html>

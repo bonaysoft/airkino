@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>发现 · 影视 · Airkino</title></head><body>
+<main>
+  <div class="fbar" id="fbar"></div>
+  <div id="body"></div>
+</main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tabs"><a href="library.html">库</a><a href="discover.html" aria-current="page">发现</a><a href="saved.html">收藏</a></nav></div>'})
+const Dv=DATA.discover
+let kind='all',grid=new URLSearchParams(location.search).get('grid')==='1'
+const asT=x=>({...x,type:x.type==='tv'?'tv':'movie'})
+function render(){
+ document.getElementById('fbar').innerHTML=`<div class="seg">${[['all','全部'],['movie','电影'],['tv','剧集'],['anime','动画']].map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('')}</div>
+  <button class="sel${grid?' on':''}" id="genre">${grid?'类型：剧情':'类型'} ${ico('chevd')}</button><button class="sel">年份 ${ico('chevd')}</button><button class="sel">地区 ${ico('chevd')}</button><button class="sel">${grid?'排序：评分':'排序'} ${ico('chevd')}</button>
+  ${grid?'<a class="sel" href="discover.html">清除筛选 '+ico('x')+'</a>':''}<span class="count">来自 TMDB</span>`
+ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()})
+ document.getElementById('genre').onclick=()=>{grid=!grid;render()}
+ const body=document.getElementById('body')
+ if(grid){const all=[...DATA.titles.filter(t=>t.genres.includes('剧情')),...Dv.movies.map(asT)];body.innerHTML='<div class="pgrid">'+all.slice(0,24).map(t=>posterHTML(t)).join('')+'</div>';return}
+ const rail=(h,list,more)=>`<section><div class="sec-h"><h2>${h}</h2><a href="#">${more}</a></div><div class="row">${list.map(t=>posterHTML(t)).join('')}</div></section>`
+ body.innerHTML='<div style="height:8px"></div>'+rail('本周流行',[T(693134),T(76331),...Dv.trending.map(asT)].slice(0,12),'全部')+rail('热门电影',[T(872585),T(915935),...Dv.movies.map(asT)].slice(0,12),'全部')+rail('热门剧集',[T(126308),T(94605),...Dv.tv.map(asT)].slice(0,12),'全部')+rail('高分动画',['209867','1429','129','372058','508883','85937'].map(i=>T(+i)),'全部')
+}
+render()
+</script></body></html>

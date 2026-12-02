@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据 · 管理 · Airkino</title></head><body>
+<main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+const tab=new URLSearchParams(location.search).get('tab')||'src'
+shell('a-sources',{solid:true,lead:adminLead('元数据',[['src','来源'],['subs','字幕'],['pref','偏好']],tab)})
+const d=T(693134),a=DATA.albums[0],b=DATA.books[0]
+const prefHtml=`<h3>显示语言</h3>
+<div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">优先用中文的片名、简介和海报</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">没有中文时退回原语言。每个成员也可以在自己的设置里改</div></div><div class="seg"><button aria-pressed="true">中文</button><button>English</button><button>原语言</button></div></div><h3>图片</h3><div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">海报和片名图优先用同语言版本</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">比如中文环境下优先显示中文海报和中文片名 Logo</div></div><span class="sw2 on"><i></i></span></div>
+<h3>更新</h3><div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">多久刷新一次库里条目的元数据</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">更新中的剧集每天刷新，其余按这里的频率。上次全量刷新：11 月 30 日</div></div><div class="seg"><button>每天</button><button aria-pressed="true">每周</button><button>每月</button></div><button class="btn">${ico('refresh')}现在刷新</button></div>
+`
+const subsHtml=`
+<h3>覆盖情况<span class="r"><button class="btn">${ico('refresh')}给缺字幕的全部再找一次</button></span></h3>
+<div class="card2"><div class="kv"><div><b>92%</b><span>影视有中文字幕</span></div><div><b>1,148</b><span>外挂字幕</span></div><div><b>214</b><span>内嵌字幕</span></div><div><b>96</b><span>还缺中文字幕</span></div></div>
+ <div style="margin-top:18px;display:flex;align-items:center;gap:14px"><span style="font-size:13px;color:var(--ink-3);flex:none">还缺的</span><div class="strip" style="flex:1">${[467244,508883,666277,94605,1429,85937,87108,843].map(i=>`<img src="${img(T(i).poster,'w92')}" alt="" style="width:48px">`).join('')}</div><a class="btn" href="#">查看全部 96 部</a></div></div>
+<h3>要什么字幕</h3>
+<div class="card2"><p class="rule">每部影视都找 <span class="tk">简体中文 ${ico('chevd')}</span>，没有就要 <span class="tk">繁体中文 ${ico('chevd')}</span>；顺便要 <span class="tk">英文 ${ico('chevd')}</span>。有 <span class="tk">中英双语 ${ico('chevd')}</span> 时优先用它。片子自带的内嵌中文字幕 <span class="tk">也算 ${ico('chevd')}</span>。入库时自动找，找不到 <span class="tk">每天 ${ico('chevd')}</span> 再找一次，最多找 <span class="tk">30 天 ${ico('chevd')}</span>。</p></div>
+<h3>字幕来源<span class="r"><button class="btn">${ico('plus')}添加来源</button></span></h3>
+<div style="display:flex;flex-direction:column;gap:14px">
+ <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>伪射手（assrt.net）</b><small>中文字幕为主 · 需要 API Token</small></div><div class="r"><span class="dotl ok"><i></i>正常 · 本周找到 38 个</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
+ <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>OpenSubtitles</b><small>多语言 · 需要账号和 API Key · 免费账号每天 20 次下载</small></div><div class="r"><span class="dotl warn"><i></i>今天额度已用完 · 明天 08:00 恢复</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
+ <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>字幕库（zimuku）</b><small>中文字幕 · 不需要 Key</small></div><div class="r"><span class="dotl off"><i></i>未开启</span><span class="sw2"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
+</div>
+<h3>找到之后</h3>
+<div class="card2" style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">自动对齐时间轴</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">字幕和库里的版本对不上时，按音轨自动调整时间</div></div><span class="sw2 on"><i></i></span></div>
+<h3>找不到时</h3>
+<div class="card2" style="display:flex;flex-direction:column;gap:0;padding:0">
+ <div style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">用英文字幕机器翻译成中文</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">需要一个兼容 OpenAI 的接口。翻译出的字幕会标注“机翻”，找到人工字幕后自动替换</div></div><input class="inp" placeholder="接口地址和 Key" style="min-width:280px"><span class="sw2"><i></i></span></div>
+</div>`
+
+if(tab==='subs')document.getElementById('pg').innerHTML=subsHtml
+else if(tab==='pref')document.getElementById('pg').innerHTML=prefHtml
+else document.getElementById('pg').innerHTML=`
+<h3>来源</h3>
+<div class="srcs">
+ <div class="src"><div class="h"><span class="pg">${ico('film')}</span><div><b>TMDB</b><small>电影 · 剧集 · 动画 · 影人</small></div></div>
+  <div class="seg"><button aria-pressed="false">官方</button><button aria-pressed="true">自定义</button></div>
+  <div><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">TMDB API Key</div><input class="inp" style="min-width:0;width:100%" value="••••••••••••••••3f9a"></div>
+  <div class="sample"><img src="${img(d.poster,'w92')}" alt=""><div><b>${d.title}</b><small>刚刚从你的 Key 取到 · 中文 · 312 ms</small></div></div>
+  <span class="dotl ok"><i></i>正常</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('music')}</span><div><b>MusicBrainz</b><small>专辑 · 艺术家 · 曲目 · 封面</small></div></div>
+  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
+  <div class="sample"><img class="sq" src="${cover(a.id,250)}" alt=""><div><b>${a.title}</b><small>${a.artist} · 官方源 · 540 ms</small></div></div>
+  <span class="dotl ok"><i></i>正常</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('book')}</span><div><b>Open Library</b><small>书 · 作者 · 封面</small></div></div>
+  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
+  <div class="sample"><img src="${bcover(b.cover,'S')}" alt=""><div><b>${b.title}</b><small>${b.author} · 官方源 · 820 ms</small></div></div>
+  <span class="dotl warn"><i></i>偶尔超时 · 今天 2 次</span></div>
+</div>
+<h3>补充来源<small>可选，开启后补充评分、图片和动画信息</small></h3>
+<div class="srcs">
+ <div class="src"><div class="h"><span class="pg">${ico('star')}</span><div><b>OMDb</b><small>IMDb、烂番茄、Metacritic 评分</small></div></div><div><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">API Key（免费，每天 1000 次）</div><input class="inp" style="min-width:0;width:100%" placeholder="粘贴 API Key"></div><span class="dotl off"><i></i>未开启</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('pip')}</span><div><b>fanart.tv</b><small>透明片名 Logo、背景图、光盘图</small></div></div><div class="sample"><img src="${img(d.logo,'w185')}" alt="" style="width:88px;height:44px;object-fit:contain"><div><b>片名 Logo</b><small>没有 TMDB Logo 时用它补</small></div></div><span class="dotl ok"><i></i>已开启</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('sparkle')}</span><div><b>Bangumi</b><small>动画的中文名、集数对应、评分</small></div></div><div class="sample"><img src="${img(T(209867).poster,'w92')}" alt=""><div><b>葬送的芙莉莲</b><small>Bangumi 评分 9.0</small></div></div><span class="dotl ok"><i></i>已开启</span></div>
+</div>
+
+`
+</script></body></html>

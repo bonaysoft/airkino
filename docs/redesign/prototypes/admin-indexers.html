@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>索引 · 管理 · Airkino</title></head><body>
+<main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<script>
+const tab=new URLSearchParams(location.search).get('tab')||'list'
+shell('a-indexers',{solid:true,lead:adminLead('索引',[['list','索引器'],['rules','规则']],tab)})
+const t=(n,bad)=>Array.from({length:48},(_,i)=>`<i class="${bad&&i>=n?'b':bad&&i===n-1?'s':''}"></i>`).join('')
+const z=T(467244)
+const rulesHtml=`<h3>影视</h3>
+<div class="card2"><p class="rule">优先选 <span class="tk">4K HDR ${ico('chevd')}</span>，找不到就退到 <span class="tk">1080p ${ico('chevd')}</span>，再找不到用 <span class="tk">720p ${ico('chevd')}</span>。同档里 <span class="tk">浏览器能直接播的优先 ${ico('chevd')}</span>，做种少于 <span class="tk">5 个 ${ico('chevd')}</span> 的不要，单集超过 <span class="tk">8 GB ${ico('chevd')}</span> 的不要。音轨要有 <span class="tk">原声 ${ico('chevd')}</span>，最好带 <span class="tk">中文字幕 ${ico('chevd')}</span>；名字里有 <span class="tk">CAM、TS ${ico('chevd')}</span> 的不要。已入库的片子，找到 <span class="tk">更高一档 ${ico('chevd')}</span> 的版本时 <span class="tk">自动替换 ${ico('chevd')}</span>，到 <span class="tk">4K HDR ${ico('chevd')}</span> 就不再升级。都不满足时 <span class="tk">每天 ${ico('chevd')}</span> 再找一次。</p>
+ <div class="preview"><img src="${img(z.poster,'w185')}" alt=""><div><small>按这段规则，现在给《${z.title}》会选</small><b>4K · WEB-DL · DV HDR · 14.8 GB · 486 做种 · 来自 Knaben</b><code>The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX</code></div></div></div><h3>音乐</h3><div class="card2"><p class="rule">优先选 <span class="tk">FLAC 无损 ${ico('chevd')}</span>，找不到就用 <span class="tk">320 kbps MP3 ${ico('chevd')}</span>。整张专辑优先于单曲，做种少于 <span class="tk">3 个 ${ico('chevd')}</span> 的不要。</p></div>
+<h3>从不获取<small>这些片子即使出现在导入的片单里也不会被请求</small><span class="r"><button class="btn">${ico('plus')}添加</button></span></h3><div class="card2" style="display:flex;gap:10px;align-items:center"><span class="chip2" style="height:28px;padding:0 10px">复仇者联盟 5 · 不感兴趣</span><span class="chip2" style="height:28px;padding:0 10px">饥饿游戏：收获日出 · 已有蓝光</span><span style="font-size:13px;color:var(--ink-3)">也可以在详情页的“更多”里加</span></div>
+<h3>书</h3><div class="card2"><p class="rule">电子书优先 <span class="tk">EPUB ${ico('chevd')}</span>，其次 <span class="tk">PDF ${ico('chevd')}</span>；有声书优先 <span class="tk">M4B 带章节 ${ico('chevd')}</span>。</p></div>
+`
+if(tab==='rules')document.getElementById('pg').innerHTML=rulesHtml
+else document.getElementById('pg').innerHTML=`
+<h3>索引器<span class="r"><button class="btn">${ico('plus')}添加 Prowlarr / Jackett / Torznab</button></span></h3>
+<div style="display:flex;flex-direction:column;gap:14px">
+ <div class="ix"><div class="h"><span class="pg">${ico('search')}</span><div><b>Knaben <span class="chip2" style="margin-left:6px">内置</span></b><small>公开种子聚合 · knaben.org</small></div><div class="r"><span class="dotl ok"><i></i>正常 · 平均 320 ms</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div>
+  <div class="ticks">${t(48,false)}</div><div class="ticksl"><span>24 小时前</span><span>每 30 分钟检查一次</span><span>现在</span></div>
+  <div class="stats"><div><b>26</b>本周找到资源的请求</div><div><b>4.2</b>平均每次结果数</div><div><b>优先级 1</b>先在这里找</div><div><b>影视 · 音乐 · 书</b>用于</div></div></div>
+ <div class="ix"><div class="h"><span class="pg">${ico('server')}</span><div><b>Prowlarr</b><small>私有站点 · nas.local:9696 · 12 个站点</small></div><div class="r"><span class="dotl bad"><i></i>连接失败 · 从 40 分钟前开始</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div>
+  <div class="ticks">${t(46,true)}</div><div class="ticksl"><span>24 小时前</span><span class="bad">最后一次：connect ECONNREFUSED 192.168.1.20:9696</span><span>现在</span></div>
+  <div class="stats"><div><b>5</b>本周找到资源的请求</div><div><b>11.8</b>平均每次结果数</div><div><b>优先级 2</b></div><div><b>影视 · 动画</b>用于</div></div></div>
+</div>
+`
+</script></body></html>

@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>用户 · 管理 · Airkino</title></head><body>
+<main><div class="adm" id="pg"></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('a-users',{solid:true,lead:'<div class="lead"><h1>用户</h1></div>'})
+const P=id=>img(T(id).poster,'w92')
+// name, initial, colour, role, auto, last, watching [id, text], month requests, month watched, recent requests, devices
+const U=[
+ ['saltbo','S','#e8c27a','管理员',true,'刚刚',[95396,'人生切割术 S1E3'],12,9,[792307,915935,872585,693134],['MacBook · IINA','客厅 Apple TV · Infuse']],
+ ['妈妈','M','#9fb8d8','成员',true,'昨天',[126308,'幕府将军 S2E3'],6,14,[126308,94605,976893],['iPad · Infuse']],
+ ['小林','X','#c49ad0','成员',false,'2 小时前',[693134,'沙丘2'],5,4,[467244,76331,666277,508883],['网页','Android · Findroid']],
+ ['阿杰','J','#8fd19e','成员',true,'11 月 20 日',null,1,2,[129],['网页']],
+ ['爸爸','B','#d9a07a','成员',true,'11 月 26 日',[843,'花样年华'],2,6,[843,655],['小米电视 · Jellyfin']]]
+let sel=+(new URLSearchParams(location.search).get('u')||0)
+function row(u,i){const [n,a,c,role,auto,last,w,req]=u
+ return `<div class="prw${i===sel?' on':''}" data-i="${i}"><span class="av3" style="background:${c}">${a}</span><div><b>${n}${role==='管理员'?' <span class="chip2" style="margin-left:6px">管理员</span>':''}</b><small>最近活动 ${last}</small></div>
+ <div class="num">${auto?'<span class="dotl ok"><i></i>自动批准</span>':'<span class="dotl warn"><i></i>需要批准</span>'}</div>
+ <div class="now">${w?`<img src="${P(w[0])}" alt=""><span>在看 ${w[1]}</span>`:'<span style="color:var(--ink-3)">—</span>'}</div>
+ <div class="num" style="text-align:right">本月请求 ${req}</div></div>`}
+function detail(){const [n,a,c,role,auto,last,w,req,watched,rec,dev]=U[sel]
+ return `<aside class="pdet"><div class="ptop"><span class="av3" style="background:${c}">${a}</span><div><b>${n}</b><small>${role} · ${n==='saltbo'?'saltbo@example.com':'最近活动 '+last}</small></div></div>
+ <div class="stat3"><div><b>${req}</b><span>本月请求</span></div><div><b>${watched}</b><span>本月看了</span></div><div><b>${dev.length}</b><span>设备</span></div></div>
+ <h5>最近请求</h5><div class="posters">${rec.map(i=>`<img src="${P(i)}" alt="">`).join('')}</div>
+ <div class="rowx"><div class="l">自动批准<small>关掉后，他的请求要等你批准</small></div><span class="sw2${auto?' on':''}"><i></i></span></div>
+ <div class="rowx"><div class="l">每周额度<small>${role==='管理员'?'管理员不受额度限制':'不限'}</small></div>${role==='管理员'?'':`<button class="btn" onclick="needPro('每周额度是 Pro 功能','升级到 Pro 后，可以为每位成员分别设置电影、剧集、音乐和书的每周请求数量。')">设置</button>`}</div>
+ <div class="rowx"><div class="l">设备<small>${dev.join(' · ')}</small></div></div>
+ ${role==='管理员'?'':`<div class="rowx"><div class="l">角色</div><div class="seg"><button aria-pressed="true">成员</button><button>管理员</button></div></div>
+ <div class="rowx"><div class="l" style="color:#f08a7e">移出这个媒体库<small>他的收藏和观看记录会保留 30 天</small></div><button class="btn danger">移出</button></div>`}</aside>`}
+function render(){
+ document.getElementById('pg').innerHTML=`<h3 style="margin-top:0">成员<small>5 / 5</small><span class="r"><button class="btn light">${ico('plus')}添加成员</button></span></h3><div class="ppl"><div class="plist">
+ <div class="phd"><span></span><span>成员</span><span>请求</span><span>正在看</span><span style="text-align:right">本月</span></div>
+ ${U.map(row).join('')}</div>${detail()}</div>`
+ document.querySelectorAll('.prw[data-i]').forEach(r=>r.onclick=()=>{sel=+r.dataset.i;render()})
+}
+render()
+</script></body></html>

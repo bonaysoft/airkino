@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>合集 · Airkino</title></head><body>
+<main>
+ <div class="stage"><div class="backdrop" id="bd"></div><div class="info" style="max-width:680px">
+  <h1 class="big" id="nm"></h1><div class="meta num" id="meta"></div>
+  <div class="actions" id="acts"></div><p class="ov" id="ov"></p></div></div>
+ <section><div class="lrows" id="rows"></div></section>
+</main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('video',{back:true})
+const c=COL(+(new URLSearchParams(location.search).get('id')||726871))
+document.getElementById('bd').style.backgroundImage=`url(${img(c.backdrop,'original')})`
+document.getElementById('nm').textContent=c.name.replace('（系列）','')
+const st=p=>c.id===726871?(PART[p.id]||'none'):(p.year>'2025'?'soon':'in')
+const inN=c.parts.filter(p=>st(p)==='in').length,miss=c.parts.filter(p=>st(p)==='none').length
+document.getElementById('meta').innerHTML=`<span>系列 · ${c.parts.length} 部</span><span>${inN} 部在库里</span><span>${c.parts[0].year}–${c.parts.at(-1).year}</span>`
+document.getElementById('ov').textContent=c.overview
+document.getElementById('acts').innerHTML=(inN?`<a class="primary" href="title.html?id=693134">${ico('play')}播放${c.parts.findIndex(p=>st(p)==='in')>0?'第 '+(c.parts.findIndex(p=>st(p)==='in')+1)+' 部':''}</a>`:'')+(miss?`<button class="sbtn2">${ico('down')}获取缺少的 ${miss} 部</button>`:'')
+document.getElementById('rows').innerHTML=c.parts.map((p,i)=>{const s=st(p)
+ const right={in:`<a class="ebtn light" href="title.html?id=693134">${ico('play')}播放</a>`,none:`<button class="ebtn">${ico('down')}获取</button>`,soon:`<span>${p.year} 年上映 · 上映后自动获取</span>`}[s]
+ return `<div class="lrow${s==='soon'?' dim':''}"><span class="n num">${i+1}</span><a href="${p.id===693134?'title.html?id=693134':'#'}"><img src="${img(p.poster,'w185')}" alt=""></a><div><h3>${p.title}<span>${p.year}</span></h3><p>${p.overview}</p></div><div class="r">${p.vote?`<span class="vt num">${ico('star')}${p.vote}</span>`:''}${right}</div></div>`}).join('')
+</script></body></html>
