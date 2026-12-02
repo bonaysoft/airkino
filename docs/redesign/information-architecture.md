@@ -65,6 +65,13 @@ The primary action follows the title's state:
 | Requested / waiting for release | Quiet button stating where it is | |
 | Not in library | **Get it** | Creates a request (D1) |
 
+**Several files for one title.** A title can have several files: different versions (4K HDR REMUX, 1080p WEB-DL, ...) and identical copies of one version in different storages.
+
+- Files with the same content are one **version** with several **locations**. The system plays from whichever location is available; the user never picks a storage.
+- Different versions are listed in the version chip ("1080p · WEB-DL · 6.1 GB · 3 versions"), which opens a version picker: quality and source, container and codecs, size, locations, and whether the browser can play it.
+- The default version for Play is the highest quality the browser can play. Picking a version the browser cannot play turns the primary action into Play in IINA. Jellyfin clients see the same versions as media sources and switch in their own player.
+- Series episodes follow the same rules, per episode.
+
 A fixed **Watch on other devices** entry explains how to open the library in Infuse, a Jellyfin client or Stremio.
 
 **The web player is complete, not minimal.** When the browser can play a file, it gets a full-screen player: scrubbing with preview, audio and subtitle tracks (including external subtitles), resume, next episode and skip intro for series, keyboard shortcuts, and play while downloading. When it cannot, there is no web player at all.
@@ -96,6 +103,7 @@ A fixed **Watch on other devices** entry explains how to open the library in Inf
 | G18 | **A complete web player.** Today's player is a plain `<video>` in a dialog. | download-player-dialog.tsx | L | Full-screen player route with tracks, external subtitles, resume (G4), next episode and keyboard control. |
 | G19 | **Storage scans do not keep unidentified files.** A scan hands each file to the Jellyfin catalog (`mediaServerCatalog.addScannedFile`), counts outcomes and keeps only the last error. Files that fail, or are neither added nor updated, are not recorded individually, so nothing can be matched later. | usecases/storage-scans.ts `processStorageScan` | M | Record unidentified files per scan, list them on the scan result, and accept a manual match (TMDB title, season, episode) that adds the file to the catalog and the media index. |
 | G20 | **Watched has two sources.** The library state (`savedAt` / `watchedAt`, server/domain/library-state.ts) and the Jellyfin play state (`jf_user_playback.is_played`) are separate, so finishing a title in Infuse does not mark it watched in Airkino. | library-state.ts; airfin-core schema | S–M | Finishing playback in any client sets watched in the library state; marking watched on the web sets the play state too. |
+| G21 | **Versions and locations are not modelled.** Slice A returns a flat `files` list per title (sorted by quality) without codecs, storage names or grouping, so identical copies in two storages show as two files. | shared/types.ts `PlayableFile` | M | Group files into versions (same content → one version, several locations), expose storage display names and codecs (with G16), and pick the default version by browser playability. |
 | G11 | README claimed "a traditional download client". | | XS | Fixed. |
 
 ## Decisions
