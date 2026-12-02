@@ -16,6 +16,9 @@ colors:
   glass-hover: "rgba(243,239,233,0.14)"
   danger: "#f08a7e"
   shade: "#000000"
+  kind-movie: "#e8c27a"
+  kind-series: "#9fb8d8"
+  kind-other: "#6d665e"
 typography:
   title:
     fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
@@ -146,6 +149,7 @@ Every colour is a semantic token with a dark and a light value, and components u
 | `line` | ink at 10% | ink at 12% |
 | `glass` / `glass-hover` | ink at 8% / 14% | ink at 6% / 10% |
 | `shade` | `#000000` | `#2b2118` |
+| `kind-movie` / `kind-series` / `kind-other` | `#e8c27a` / `#9fb8d8` / `#6d665e` | `#a8731a` / `#4a6d99` / `#8c8379` |
 
 The light appearance is the same room with the lights on: a warm white ground (never pure white), warm black ink, and the artwork still the only large colour field. Its primary action swaps projector white for warm black with white text. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`.
 
@@ -164,6 +168,7 @@ The light appearance is the same room with the lights on: a warm white ground (n
 - **Ready** (`ready`): "in your library". A dot or small mark, never a fill.
 - **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
 - **Danger** (`danger`): errors and destructive actions, only in operate surfaces.
+- **Capacity kinds** (`kind-movie`, `kind-series`, `kind-other`): what fills a storage, in the admin capacity bar and its legend, and nowhere else. Each keeps at least 3:1 against `ground-raise` in its appearance.
 
 ### Named Rules
 **The One Light Rule.** Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.

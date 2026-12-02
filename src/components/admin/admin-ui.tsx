@@ -18,7 +18,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
  */
 export function AdminBar({ title }: { title: string }) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,rgba(12,11,10,.95),rgba(12,11,10,.75))] px-4 backdrop-blur-[16px] sm:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:px-8">
       <h1 className="shrink-0 font-bold text-[22px] text-ink tracking-[-0.01em]">{title}</h1>
       <span className="flex-1 max-md:hidden" />
       <GlobalSearchTrigger className="h-10 min-w-0 flex-1 md:hidden" />
@@ -63,7 +63,7 @@ export function AdminSection({
 
 export const adminCardClass = 'rounded-2xl border border-line bg-ground-raise p-5'
 export const adminButtonClass =
-  'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-glass-hover px-3.5 font-semibold text-[13px] text-ink transition-colors hover:bg-[rgba(243,239,233,.2)] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
+  'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-glass-hover px-3.5 font-semibold text-[13px] text-ink transition-colors hover:bg-ink/20 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
 export const adminButtonLightClass =
   'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-brand px-3.5 font-semibold text-[13px] text-brand-ink transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
 
@@ -87,9 +87,9 @@ export function DotLabel({ tone, children }: { tone: 'ok' | 'warn' | 'off'; chil
 
 /** What fills a storage, in the colours the legend names (common.css `.k-*`). */
 export const CAPACITY_KINDS = [
-  { key: 'movie', className: 'bg-[#e8c27a]' },
-  { key: 'series', className: 'bg-[#9fb8d8]' },
-  { key: 'unidentified', className: 'bg-[#6d665e]' },
+  { key: 'movie', className: 'bg-kind-movie' },
+  { key: 'series', className: 'bg-kind-series' },
+  { key: 'unidentified', className: 'bg-kind-other' },
 ] as const
 
 /** A storage is nearly full from this share of its quota on. */
@@ -134,7 +134,7 @@ export function CapacityBar({ usage, className }: { usage: StorageUsage | undefi
     <div
       role="img"
       aria-label={label || t('capacityEmpty')}
-      className={cn('flex h-2.5 overflow-hidden rounded-[5px] bg-[rgba(243,239,233,.08)]', className)}
+      className={cn('flex h-2.5 overflow-hidden rounded-[5px] bg-glass', className)}
     >
       {scale > 0
         ? CAPACITY_KINDS.map(({ key, className: color }) => {

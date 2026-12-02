@@ -120,7 +120,7 @@ function SetupChecklist({ steps }: { steps: SetupStep[] }) {
             aria-current={step.key === current ? 'step' : undefined}
             className={cn(
               'flex min-h-[150px] flex-col gap-2 rounded-[14px] border border-line bg-ground-raise p-4',
-              step.key === current && 'border-[rgba(243,239,233,.35)]',
+              step.key === current && 'border-ink/35',
               step.done && 'opacity-70',
             )}
           >
@@ -226,7 +226,7 @@ function AttentionCard({
   return (
     <Link
       to={to}
-      className="flex flex-col gap-3 rounded-[14px] border border-line bg-ground-raise p-4 transition-colors hover:border-[rgba(243,239,233,.25)]"
+      className="flex flex-col gap-3 rounded-[14px] border border-line bg-ground-raise p-4 transition-colors hover:border-ink/25"
     >
       <div className="flex h-[66px] items-center">{art}</div>
       <div>
@@ -335,7 +335,7 @@ function LibrarySection({ storages }: { storages: StorageSummary[] }) {
         ) : null}
         {storages.length > 0 && usage.data ? <CapacityLegend /> : null}
         {usage.error ? (
-          <p role="alert" className="text-[#f08a7e] text-sm">
+          <p role="alert" className="text-danger text-sm">
             {usage.error instanceof Error ? usage.error.message : t('overviewUsageFailed')}
           </p>
         ) : null}
@@ -501,7 +501,7 @@ function DownloadRow({ task, poster }: { task: DownloadSummary; poster: string |
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progress === null ? undefined : Math.round(progress)}
-          className="mt-1.5 h-[3px] rounded-sm bg-[rgba(243,239,233,.12)]"
+          className="mt-1.5 h-[3px] rounded-sm bg-ink/12"
         >
           <i className="block h-full rounded-sm bg-in-flight" style={{ width: `${progress ?? 0}%` }} />
         </div>

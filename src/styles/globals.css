@@ -27,6 +27,9 @@
   --color-glass: var(--glass);
   --color-glass-hover: var(--glass-hover);
   --color-shade: var(--shade);
+  --color-kind-movie: var(--kind-movie);
+  --color-kind-series: var(--kind-series);
+  --color-kind-other: var(--kind-other);
 }
 
 @theme {
@@ -49,6 +52,9 @@
   --glass: rgba(243, 239, 233, 0.08);
   --glass-hover: rgba(243, 239, 233, 0.14);
   --shade: #000;
+  --kind-movie: #e8c27a;
+  --kind-series: #9fb8d8;
+  --kind-other: #6d665e;
   color-scheme: dark;
 }
 
@@ -67,6 +73,9 @@
   --glass: rgba(27, 24, 20, 0.06);
   --glass-hover: rgba(27, 24, 20, 0.1);
   --shade: #2b2118;
+  --kind-movie: #a8731a;
+  --kind-series: #4a6d99;
+  --kind-other: #8c8379;
   color-scheme: light;
 }
 
