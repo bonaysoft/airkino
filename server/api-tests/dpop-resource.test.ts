@@ -466,7 +466,7 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   expect(insufficientLocal.status).toBe(403)
 
   const torrentReference = await issueTorrentResourceRef(
-    fixture.env.DOWNLOAD_RESOURCE_REF_SECRET,
+    fixture.env.downloadResourceRefSecret,
     agentUserId,
     'tmdb:movie:550',
     {
@@ -596,7 +596,7 @@ async function dpopFixture() {
   const requestEnv = {
     ...env,
     OIDC_ISSUER: issuer,
-    DOWNLOAD_RESOURCE_REF_SECRET: 'dpop-resource-ref-secret',
+    downloadResourceRefSecret: 'dpop-resource-ref-secret',
   }
   let upstreamFetch: ((request: Request) => Promise<Response>) | undefined
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

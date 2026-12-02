@@ -64,7 +64,8 @@ export function createNotifier(mailer: Mailer | undefined): NotifierGateway {
           return
         }
         case 'email': {
-          if (!mailer) throw new Error('This instance has no email sender (RESEND_API_KEY and MAIL_FROM are not set).')
+          if (!mailer)
+            throw new Error('This instance has no email sender (no sender address is set in Admin › Instance).')
           await mailer.send({ to: config.email as string, subject: message.title, text: message.text })
           return
         }

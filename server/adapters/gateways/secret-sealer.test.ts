@@ -15,6 +15,6 @@ describe('createSecretSealer', () => {
 
   it('reads the secret only when used, and refuses one that is too short', async () => {
     const sealer = createSecretSealer(() => 'short')
-    await expect(sealer.seal('x')).rejects.toThrow(/CONNECTOR_CREDENTIALS_SECRET/)
+    await expect(sealer.seal('x')).rejects.toThrow(/connector credentials secret/)
   })
 })

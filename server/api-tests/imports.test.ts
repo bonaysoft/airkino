@@ -14,9 +14,7 @@ type Session = { userId: string; cookie: string }
 const sent: Array<Record<string, unknown>> = []
 const testEnv = {
   ...env,
-  CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef',
-  TRAKT_CLIENT_ID: 'trakt-client',
-  TRAKT_CLIENT_SECRET: 'trakt-secret',
+  settings: { ...env.settings, trakt: { clientId: 'trakt-client', clientSecret: 'trakt-secret' } },
   MEDIA_DOWNLOAD_DISPATCH: {
     send: async (message: Record<string, unknown>) => {
       sent.push(message)
@@ -141,12 +139,27 @@ describe('imports', () => {
       .run()
     admin = await signIn('Admin', 'admin')
     member = await signIn('Member', 'user')
+    // The Trakt app as an administrator saves it in Admin › Instance, for the queue's requests.
+    const saved = await api('/api/instance-settings', admin, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify({ trakt: { clientId: 'trakt-client', clientSecret: 'trakt-secret' } }),
+    })
+    expect(saved.status).toBe(200)
   })
 
   afterEach(() => vi.unstubAllGlobals())
 
   it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in [spec: imports/trakt-sync]', async () => {
-    const unconfigured = await api('/api/trakt-logins', member, { method: 'POST' }, { ...testEnv, TRAKT_CLIENT_ID: '' })
+    const unconfigured = await api(
+      '/api/trakt-logins',
+      member,
+      { method: 'POST' },
+      {
+        ...testEnv,
+        settings: { ...testEnv.settings, trakt: null },
+      },
+    )
     expect(unconfigured.status).toBe(503)
 
     const providers = (await (await api('/api/connectors/providers', member)).json()) as {

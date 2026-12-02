@@ -419,7 +419,7 @@ async function syncMusicConnector(
   if (!connector.credentialsEncrypted) throw new Error(`${connector.kind} connector has no credentials.`)
   const module = getMusicConnector(deps, connector.kind)
   const session = module.open(
-    await decryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, connector.credentialsEncrypted),
+    await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted),
   )
   const remotePlaylists = await session.listPlaylists()
   const existing = await deps.musicCollectionsRepo.listForConnector(connector.userId, connector.id)

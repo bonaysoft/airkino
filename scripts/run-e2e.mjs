@@ -15,10 +15,7 @@ const cloudflareEnv = `e2e-${process.pid}-${Date.now()}`
 const devVarsPath = join(process.cwd(), `.dev.vars.${cloudflareEnv}`)
 const e2eVars = {
   PUBLIC_APP_ORIGIN: appOrigin,
-  BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
-  CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
-  MUSIC_AUTO_TAGGING_ENABLED: 'true',
-  DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
+  AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   // The specs stand AirMeta (/v1/providers, /v1/tmdb/...) in on the outside port.
   AIRMETA_ORIGIN: `http://outside.localtest.me:${outsidePort}`,
   CHARTER_URL: `http://localhost:${charterPort}`,

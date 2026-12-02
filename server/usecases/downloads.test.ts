@@ -408,8 +408,8 @@ function testEnv(secret: string): Env {
   return {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://id.test',
-    BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
-    DOWNLOAD_RESOURCE_REF_SECRET: secret,
+    authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
+    downloadResourceRefSecret: secret,
   } as Env
 }
 

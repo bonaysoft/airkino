@@ -17,7 +17,8 @@ const env = {
   ),
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://issuer.airkino.test',
-  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
+  authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
+  settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
 } as unknown as Env
 
 function request(path: string, init?: RequestInit) {

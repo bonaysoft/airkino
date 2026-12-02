@@ -1,0 +1,100 @@
+// One-time move from the old per-purpose secrets to the instance secret (AIRKINO_SECRET, or one
+// generated and kept in D1). Every value sealed with the old CONNECTOR_CREDENTIALS_SECRET is
+// opened and sealed again with the secret derived from the instance secret.
+//
+//   OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote
+//   OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
+//
+// Without AIRKINO_SECRET a new instance secret is generated and stored in instance_settings;
+// with it, set the same value as the Worker secret (`wrangler secret put AIRKINO_SECRET`).
+// Run it after `pnpm db:migrate:remote`, as soon as the new Worker is deployed. Sessions are
+// signed with a new secret too, so everyone signs in again.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { decryptConnectorPayload, encryptConnectorPayload } from '../server/domain/connector-credentials'
+import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '../server/domain/instance-secret'
+
+/** Every column sealed with the connector credentials secret. */
+const SEALED_COLUMNS = [
+  ['instance_registrations', 'private_key_encrypted'],
+  ['connectors', 'credentials_encrypted'],
+  ['connector_login_attempts', 'state_encrypted'],
+  ['music_download_keys', 'resource_encrypted'],
+  ['storages', 'credentials_encrypted'],
+  ['subtitle_preferences', 'translation_key_encrypted'],
+  ['subtitle_sources', 'credentials_encrypted'],
+  ['notification_channels', 'secrets_encrypted'],
+] as const
+
+const target = process.argv.includes('--remote') ? '--remote' : process.argv.includes('--local') ? '--local' : null
+if (!target) fail('Pass --remote (production D1) or --local.')
+const persistIndex = process.argv.indexOf('--persist-to')
+const location = [target as string, ...(persistIndex > 0 ? ['--persist-to', process.argv[persistIndex + 1]] : [])]
+
+const oldSecret = process.env.OLD_CONNECTOR_CREDENTIALS_SECRET?.trim()
+if (!oldSecret) fail('Set OLD_CONNECTOR_CREDENTIALS_SECRET to the secret the values are sealed with now.')
+
+const statements: string[] = []
+let instanceSecret = process.env.AIRKINO_SECRET?.trim()
+if (!instanceSecret) {
+  const [stored] = wrangler<{ value: string }>(["SELECT value FROM instance_settings WHERE key = 'secret'"])
+  instanceSecret = stored?.value
+  if (!instanceSecret) {
+    instanceSecret = generateInstanceSecret()
+    statements.push(
+      `INSERT INTO instance_settings (key, value, updated_at) VALUES ('secret', ${quote(instanceSecret)}, ${Date.now()});`,
+    )
+  }
+}
+validateInstanceSecret(instanceSecret)
+const newSecret = await deriveSecret(instanceSecret, 'connector-credentials')
+
+let resealed = 0
+for (const [table, column] of SEALED_COLUMNS) {
+  const rows = wrangler<{ rid: number; sealed: string }>([
+    `SELECT rowid AS rid, ${column} AS sealed FROM ${table} WHERE ${column} IS NOT NULL`,
+  ])
+  for (const row of rows) {
+    let value: unknown
+    try {
+      value = await decryptConnectorPayload(oldSecret as string, row.sealed)
+    } catch {
+      fail(`${table}.${column} row ${row.rid} does not open with OLD_CONNECTOR_CREDENTIALS_SECRET; nothing was changed.`)
+    }
+    const next = await encryptConnectorPayload(newSecret, value)
+    statements.push(`UPDATE ${table} SET ${column} = ${quote(next)} WHERE rowid = ${row.rid};`)
+    resealed += 1
+  }
+}
+
+if (statements.length === 0) {
+  console.log('Nothing is sealed yet; there is nothing to move.')
+  process.exit(0)
+}
+const directory = mkdtempSync(join(tmpdir(), 'airkino-rekey-'))
+try {
+  const file = join(directory, 'rekey.sql')
+  writeFileSync(file, statements.join('\n'), { mode: 0o600 })
+  wrangler([], file)
+} finally {
+  rmSync(directory, { recursive: true, force: true })
+}
+console.log(`Sealed ${resealed} values again with the secret derived from the instance secret.`)
+
+function wrangler<T>(command: string[], file?: string): T[] {
+  const args = ['exec', 'wrangler', 'd1', 'execute', 'airkino', ...location, '--json']
+  args.push(...(file ? ['--file', file] : ['--command', command[0]]))
+  const output = execFileSync('pnpm', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  return (JSON.parse(output) as Array<{ results: T[] }>).flatMap((result) => result.results ?? [])
+}
+
+function quote(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
+function fail(message: string): never {
+  console.error(message)
+  process.exit(1)
+}

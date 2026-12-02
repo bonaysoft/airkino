@@ -15,9 +15,10 @@ const secret = 'local-download-source-test-secret'
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://id.test',
-  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
-  DOWNLOAD_RESOURCE_REF_SECRET: secret,
-  CONNECTOR_CREDENTIALS_SECRET: secret,
+  authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
+  settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
+  downloadResourceRefSecret: secret,
+  connectorCredentialsSecret: secret,
 } as Env
 const torrent = new TextEncoder().encode('d4:infod4:name4:testee')
 

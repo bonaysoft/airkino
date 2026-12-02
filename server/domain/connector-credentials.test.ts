@@ -22,7 +22,7 @@ describe('connector credentials', () => {
 
   it('requires an independent secret with at least 32 characters', async () => {
     await expect(encryptConnectorCredentials('too-short', [])).rejects.toThrow(
-      'CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.',
+      'The connector credentials secret must be at least 32 characters.',
     )
   })
 })

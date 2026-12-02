@@ -136,7 +136,7 @@ export function viewer(c: Context<AppEnv>): Viewer {
 }
 
 export function credentialsSecret(c: Context<AppEnv>): string {
-  const secret = c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
-  if (!secret || secret.length < 32) throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')
+  const secret = c.env.connectorCredentialsSecret?.trim()
+  if (!secret || secret.length < 32) throw new Error('The connector credentials secret must be at least 32 characters.')
   return secret
 }

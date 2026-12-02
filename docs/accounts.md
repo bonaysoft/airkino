@@ -8,12 +8,12 @@ Agents do not use these accounts. They call `/api` with DPoP access tokens from 
 
 | Variable | Meaning |
 | --- | --- |
-| `PUBLIC_APP_ORIGIN` | Exact public origin, with no path. It is the cookie and passkey origin, and the passkey relying-party ID is its host name. |
-| `BETTER_AUTH_SECRET` | Secret of at least 32 characters that signs session cookies. Changing it signs everyone out. |
-| `RESEND_API_KEY`, `MAIL_FROM` | Optional, set together. With them, a forgotten password is reset through a mailed link that lasts 30 minutes. Without them, the reset screen tells people to ask the administrator, who sets a new initial password from Admin › Users. |
+| `PUBLIC_APP_ORIGIN` | Optional. Exact public origin, with no path. It is the cookie and passkey origin, and the passkey relying-party ID is its host name. Unset, it is the origin saved in Admin › Instance, which the first request sets until an administrator changes it. |
+| `AIRKINO_SECRET` | Optional. The instance secret, at least 32 characters, that the session, credential and download-reference secrets are derived from. Unset, one is generated on first use and kept in D1. Changing it signs everyone out and makes stored credentials unreadable. |
+| `EMAIL` binding | Cloudflare Email Service. With it and a sender address set in Admin › Instance, a forgotten password is reset through a mailed link that lasts 30 minutes. Without a sender, the reset screen tells people to ask the administrator, who sets a new initial password from Admin › Users. |
 | `OIDC_ISSUER` | Optional. The authorization server whose DPoP tokens Agents present. Unset, `/api` accepts no Agent tokens. |
 
-Keep `BETTER_AUTH_SECRET` and `RESEND_API_KEY` as Worker secrets (`wrangler secret put`).
+Keep `AIRKINO_SECRET` as a Worker secret (`wrangler secret put`).
 
 ## Sign-in rules
 
@@ -27,7 +27,7 @@ Keep `BETTER_AUTH_SECRET` and `RESEND_API_KEY` as Worker secrets (`wrangler secr
 An instance from the external-OIDC era (ADR 0001) keeps every user ID, so every record a user owns, their Jellyfin app passwords, their Stremio addon link and their Agent tokens stay theirs. The users only lack a password, which the operator issues once after the migration.
 
 1. Export the D1 database and keep the export as the rollback point.
-2. Before deploying, set `BETTER_AUTH_SECRET` as a Worker secret, and the mail variables if wanted; the new Worker refuses every request without the secret. Keep `OIDC_ISSUER` set so existing Agent tokens keep working. Remove `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_TOKEN_ENDPOINT_AUTH_METHOD`, `OIDC_ADMIN_SUBJECTS` and `OIDC_LEGACY_BINDINGS_JSON`, which nothing reads any more.
+2. Before deploying, optionally set `AIRKINO_SECRET` as a Worker secret; without it the instance generates one. Set the mail sender in Admin › Instance afterwards if wanted. Keep `OIDC_ISSUER` set so existing Agent tokens keep working. Remove `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_TOKEN_ENDPOINT_AUTH_METHOD`, `OIDC_ADMIN_SUBJECTS` and `OIDC_LEGACY_BINDINGS_JSON`, which nothing reads any more.
 3. Deploy, and apply the migrations with `pnpm db:migrate:remote` straight away: until they run, the new Worker fails against the old schema. They rename `users.oidc_email` to `email` in lowercase, add the account tables, and drop the OIDC sessions and login transactions, which signs everyone out. Emails are lowercased before the unique email index is built, so two users whose emails differ only in case stop the migration; merge or rename one first. Roles stay as they were, so the OIDC-era administrator remains administrator.
 4. Issue initial passwords with `pnpm accounts:issue-passwords --remote`. It gives every active user without a password a random initial one, prints each email with its password once, and stores only the hash. Hand them out privately; each user replaces theirs at the first sign-in. A user without an email stops the script; set one with `UPDATE users SET email = '…' WHERE id = '…'` and run it again.
 5. Sign in as the administrator, replace the initial password, and add a passkey under Settings › Account.

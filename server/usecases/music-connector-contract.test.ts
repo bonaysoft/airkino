@@ -111,7 +111,7 @@ describe('music connector contract', () => {
     } as never as Deps
 
     await expect(
-      syncConnector(deps, { CONNECTOR_CREDENTIALS_SECRET: secret } as Env, 'user-1', connector.id, 'manual'),
+      syncConnector(deps, { connectorCredentialsSecret: secret } as Env, 'user-1', connector.id, 'manual'),
     ).resolves.toEqual({ capability: 'music.playlists.read', playlists: 1, selectedPlaylists: 1, tracks: 1 })
     expect(replaceTracks).toHaveBeenCalledWith('collection-1', [
       expect.objectContaining({ provider: 'fake-music', externalId: 'track-1' }),

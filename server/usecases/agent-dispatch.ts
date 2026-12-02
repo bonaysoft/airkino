@@ -15,9 +15,7 @@ export async function dispatchToHub(
   if (!deps.downloaderHub) throw new ResourceUpstreamError('Downloader hub is not configured.')
   if (!record.storageId) throw new ResourceConflictError('An enabled storage is required for airkino_agent downloads.')
   const config = readConfig(env)
-  const tokenSecret = config.downloadResourceRefSecret || env.CONNECTOR_CREDENTIALS_SECRET?.trim()
-  if (!tokenSecret) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET or CONNECTOR_CREDENTIALS_SECRET is required.')
-  const uploadToken = await issueDownloadUploadToken(tokenSecret, {
+  const uploadToken = await issueDownloadUploadToken(env.downloadResourceRefSecret, {
     downloadId: record.id,
     storageId: record.storageId,
     downloaderId: record.downloaderId,

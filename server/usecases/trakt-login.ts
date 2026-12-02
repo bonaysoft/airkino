@@ -1,6 +1,6 @@
 // Connecting Trakt with the OAuth device flow: the member enters a short code on trakt.tv, and
 // the settings page checks back until Trakt says yes. The device code and the tokens are kept
-// encrypted with CONNECTOR_CREDENTIALS_SECRET; the API never returns them.
+// encrypted with the connector credentials secret; the API never returns them.
 
 import {
   decryptConnectorPayload,
@@ -20,7 +20,7 @@ type DeviceChallenge = Extract<ConnectorAuthChallenge, { type: 'device' }>
 /** Starts a Trakt sign-in; the member enters the returned code at the returned address. */
 export async function startTraktLogin(deps: Deps, env: Env, userId: string): Promise<TraktDeviceLogin> {
   const trakt = requireTrakt(deps)
-  validateConnectorCredentialsSecret(env.CONNECTOR_CREDENTIALS_SECRET)
+  validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
   const code = await trakt.startDeviceLogin()
   const now = new Date()
   const challenge: DeviceChallenge = {
@@ -35,7 +35,7 @@ export async function startTraktLogin(deps: Deps, env: Env, userId: string): Pro
     userId,
     kind: 'trakt',
     method: 'device',
-    stateEncrypted: await encryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, { deviceCode: code.deviceCode }),
+    stateEncrypted: await encryptConnectorPayload(env.connectorCredentialsSecret, { deviceCode: code.deviceCode }),
     challenge,
     status: 'pending',
     expiresAt: challenge.expiresAt,
@@ -69,7 +69,7 @@ export async function checkTraktLogin(
   }
 
   const trakt = requireTrakt(deps)
-  const { deviceCode } = (await decryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, attempt.stateEncrypted)) as {
+  const { deviceCode } = (await decryptConnectorPayload(env.connectorCredentialsSecret, attempt.stateEncrypted)) as {
     deviceCode: string
   }
   const poll = await trakt.pollDeviceLogin(deviceCode)
@@ -98,7 +98,7 @@ export async function checkTraktLogin(
     displayName: account.name,
     avatarUrl: account.avatarUrl,
     settings: { ...current?.settings, requestPolicy: current ? (connectorPolicy(current) ?? 'save') : 'save' },
-    credentialsEncrypted: await encryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, poll.tokens),
+    credentialsEncrypted: await encryptConnectorPayload(env.connectorCredentialsSecret, poll.tokens),
     status: 'connected',
     enabled: true,
   })

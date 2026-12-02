@@ -7,7 +7,7 @@ import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
-import { createResendMailer } from './adapters/gateways/mailer'
+import { createCloudflareMailer } from './adapters/gateways/mailer'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
@@ -53,6 +53,7 @@ import { createImportItemsRepo, createImportListsRepo, createImportRefCache } fr
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
 import { createIndexersRepo } from './adapters/repos/indexers'
 import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
+import { createInstanceSettingsRepo } from './adapters/repos/instance-settings'
 import { createLibraryRepo } from './adapters/repos/library'
 import {
   createDispatchLanesRepo,
@@ -82,22 +83,50 @@ import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
-import type { Env } from './env'
+import type { Env, RawEnv } from './env'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import type { ImportListSyncMessage } from './usecases/import-lists'
+import { resolveRuntime } from './usecases/instance-settings'
 import { resolveSourceTarget } from './usecases/media-sources'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
 import type { StorageScanMessage } from './usecases/storage-scans'
 
+/**
+ * The environment with the secrets, the site origin and the Admin › Instance settings filled in
+ * from D1 (see usecases/instance-settings). `requestOrigin` is the origin a request came in on,
+ * which names the site when nothing else does.
+ */
+export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Promise<Env> {
+  const runtime = await resolveRuntime(
+    { instanceSettingsRepo: createInstanceSettingsRepo(createDb(env)) },
+    {
+      instanceSecret: env.AIRKINO_SECRET?.trim() || undefined,
+      siteOrigin: env.PUBLIC_APP_ORIGIN?.trim() || undefined,
+    },
+    requestOrigin,
+    Date.now(),
+  )
+  return {
+    ...env,
+    authSecret: runtime.authSecret,
+    connectorCredentialsSecret: runtime.connectorCredentialsSecret,
+    downloadResourceRefSecret: runtime.downloadResourceRefSecret,
+    PUBLIC_APP_ORIGIN: runtime.siteOrigin,
+    siteOriginSource: runtime.siteOriginSource,
+    settings: runtime.settings,
+  }
+}
+
 export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
-  const mailer = config.mail ? createResendMailer(config.mail) : undefined
+  const mailer =
+    env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   return {
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
@@ -161,6 +190,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     },
     downloadersRepo: createDownloadersRepo(db),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
+    instanceSettingsRepo: createInstanceSettingsRepo(db),
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: config.charterUrl
       ? { charter: createCharter(config.charterUrl), instanceUrl: config.appOrigin, version }
@@ -221,10 +251,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
-    trakt:
-      env.TRAKT_CLIENT_ID?.trim() && env.TRAKT_CLIENT_SECRET?.trim()
-        ? createTraktGateway({ clientId: env.TRAKT_CLIENT_ID.trim(), clientSecret: env.TRAKT_CLIENT_SECRET.trim() })
-        : undefined,
+    trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
     musicConnectors: createMusicConnectorRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),
@@ -244,7 +271,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
 
 /** The secret storage credentials are encrypted with. */
 export function storageCredentialsSecret(env: Env): string {
-  const secret = env.CONNECTOR_CREDENTIALS_SECRET?.trim() ?? ''
+  const secret = env.connectorCredentialsSecret?.trim() ?? ''
   validateConnectorCredentialsSecret(secret)
   return secret
 }

@@ -5,7 +5,7 @@ import { SESSION_COOKIE } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }
-type TestEnv = typeof env & { RESEND_API_KEY?: string; MAIL_FROM?: string }
+type TestEnv = typeof env
 
 afterEach(() => {
   vi.useRealTimers()
@@ -145,20 +145,21 @@ describe('password sign-in', () => {
 })
 
 describe('password reset', () => {
-  const mailEnv: TestEnv = { ...env, RESEND_API_KEY: 're_test', MAIL_FROM: 'Airkino <no-reply@airkino.test>' }
+  const sent: Array<{ to: string; text: string }> = []
+  const mailEnv: TestEnv = {
+    ...env,
+    EMAIL: {
+      async send(message: { from: { email: string }; to: string; text: string }) {
+        expect(message.from.email).toBe('no-reply@airkino.test')
+        sent.push({ to: message.to, text: message.text })
+        return { messageId: 'message-1' }
+      },
+    } as unknown as SendEmail,
+    settings: { ...env.settings, mailFrom: 'no-reply@airkino.test' },
+  }
 
   function captureMail() {
-    const sent: Array<{ to: string[]; text: string }> = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const outgoing = new Request(input, init)
-        if (outgoing.url !== 'https://api.resend.com/emails') return new Response(null, { status: 404 })
-        expect(outgoing.headers.get('authorization')).toBe('Bearer re_test')
-        sent.push((await outgoing.json()) as { to: string[]; text: string })
-        return Response.json({ id: 'email-1' })
-      }),
-    )
+    sent.length = 0
     return sent
   }
 
@@ -186,7 +187,7 @@ describe('password reset', () => {
     )
     expect(asked.status).toBe(200)
     expect(sent).toHaveLength(1)
-    expect(sent[0].to).toEqual([ADMIN.email])
+    expect(sent[0].to).toBe(ADMIN.email)
     expect(sent[0].text).toContain('30')
     const token = await mailedToken(sent)
 

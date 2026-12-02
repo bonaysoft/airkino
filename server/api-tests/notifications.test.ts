@@ -12,7 +12,7 @@ beforeEach(seedProLicense)
 
 afterEach(() => vi.unstubAllGlobals())
 
-const testEnv = { ...env, CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef' }
+const testEnv = { ...env, connectorCredentialsSecret: '0123456789abcdef0123456789abcdef' }
 
 type Session = { userId: string; cookie: string }
 

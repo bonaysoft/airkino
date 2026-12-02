@@ -8,17 +8,16 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>
 }
 
-/** Sends mail through Resend's HTTP API. */
-export function createResendMailer(config: { resendApiKey: string; from: string }): Mailer {
+/** Sends mail through Cloudflare Email Service from the address set in Admin › Instance. */
+export function createCloudflareMailer(binding: SendEmail, from: string): Mailer {
   return {
     async send(message) {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${config.resendApiKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ from: config.from, to: [message.to], subject: message.subject, text: message.text }),
-        signal: AbortSignal.timeout(10_000),
+      await binding.send({
+        from: { email: from, name: 'Airkino' },
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
       })
-      if (!response.ok) throw new Error(`Resend rejected the message with HTTP ${response.status}.`)
     },
   }
 }

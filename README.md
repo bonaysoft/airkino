@@ -23,7 +23,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 - **Opt-in torrent search**: no indexer is enabled on a new instance; an administrator can turn on the built-in Knaben adapter (with a custom base URL) and degrade gracefully on upstream failures, or add Prowlarr for private or custom trackers.
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
 - **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
-- **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (`STREMIO_LIVE_STREAM_LIMIT` changes it), and resetting the link revokes the old one.
+- **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (Admin › Instance changes it), and resetting the link revokes the old one.
 - **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
 
 ## Screenshots
@@ -48,13 +48,10 @@ cd airkino
 pnpm install
 ```
 
-Copy `.dev.vars.example` to `.dev.vars` and set its secrets:
+Copy `.dev.vars.example` to `.dev.vars`. Every variable in it is optional: without them, the instance secret is generated on first use and kept in D1, and the site origin is the first request's, which an administrator can change in Admin › Instance. The mail sender, the Trakt app, music tags and the Stremio stream limit are set there too.
 
-```dotenv
-PUBLIC_APP_ORIGIN=http://localhost:7171
-BETTER_AUTH_SECRET=replace-with-a-32-character-secret
-CONNECTOR_CREDENTIALS_SECRET=replace-with-a-different-32-character-secret
-DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
+```bash
+cp .dev.vars.example .dev.vars
 ```
 
 Apply local D1 migrations and start the dev server:
@@ -97,11 +94,22 @@ node scripts/e2e-self-hosted-stack.mjs
 ### 4. Deploy to Cloudflare
 
 ```bash
-wrangler secret put CONNECTOR_CREDENTIALS_SECRET
-wrangler secret put DOWNLOAD_RESOURCE_REF_SECRET
-wrangler secret put BETTER_AUTH_SECRET
 pnpm db:migrate:remote
 pnpm deploy
+```
+
+No secret is required. To keep the instance secret out of D1, set one as a Worker secret before the first deploy; the session, credential and download-reference secrets are derived from it:
+
+```bash
+wrangler secret put AIRKINO_SECRET   # at least 32 random characters
+```
+
+Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (the `EMAIL` binding in `wrangler.toml`): onboard the sending domain, then set the sender address in Admin › Instance.
+
+An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After `pnpm db:migrate:remote`, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
+
+```bash
+OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote
 ```
 
 Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).

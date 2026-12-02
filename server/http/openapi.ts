@@ -325,6 +325,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/license/syncs': licenseSyncsPath(),
       '/license/activations': licenseActivationsPath(),
       '/edition': editionPath(),
+      '/instance-settings': instanceSettingsPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
       '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
@@ -4508,6 +4509,55 @@ function schemas() {
       required: ['ok', 'error'],
       properties: { ok: { type: 'boolean' }, error: { type: ['string', 'null'] } },
     },
+    InstanceSettings: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['site', 'mail', 'trakt', 'musicAutoTagging', 'stremioLiveStreamLimit'],
+      properties: {
+        site: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['origin', 'source'],
+          properties: {
+            origin: { type: ['string', 'null'], format: 'uri' },
+            source: { type: ['string', 'null'], enum: ['environment', 'setting', null] },
+          },
+        },
+        mail: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['available', 'from'],
+          properties: {
+            available: { type: 'boolean', description: 'Whether the Cloudflare Email Service binding is attached.' },
+            from: { type: ['string', 'null'], format: 'email' },
+          },
+        },
+        trakt: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['clientId', 'configured'],
+          properties: { clientId: { type: ['string', 'null'] }, configured: { type: 'boolean' } },
+        },
+        musicAutoTagging: { type: 'boolean' },
+        stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+    },
+    InstanceSettingsPatch: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        siteOrigin: { type: 'string', format: 'uri' },
+        mailFrom: { type: ['string', 'null'], format: 'email' },
+        trakt: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['clientId'],
+          properties: { clientId: { type: 'string' }, clientSecret: { type: 'string', writeOnly: true } },
+        },
+        musicAutoTagging: { type: 'boolean' },
+        stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+    },
     InterfaceLanguagePreference: {
       type: 'object',
       additionalProperties: false,
@@ -6717,6 +6767,43 @@ function downloaderJoinCodesPath() {
       responses: {
         '201': { ...success('#/components/schemas/DownloaderJoinCode'), description: 'Join code issued' },
         ...sessionErrors,
+      },
+    },
+  }
+}
+
+function instanceSettingsPath() {
+  return {
+    get: {
+      operationId: 'getInstanceSettings',
+      summary: 'Read the settings an administrator keeps for the instance',
+      description:
+        'The site origin and where it comes from, the mail sender, the Trakt app (its secret is never returned), music tagging and the Stremio stream limit.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/InstanceSettings'), ...sessionErrors },
+    },
+    patch: {
+      operationId: 'updateInstanceSettings',
+      summary: 'Change the settings an administrator keeps for the instance',
+      description:
+        'A JSON merge patch: a field left out is kept, null clears it. Passkeys are bound to the site origin’s host name, so changing the host leaves existing passkeys unusable.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/merge-patch+json': { schema: { $ref: '#/components/schemas/InstanceSettingsPatch' } } },
+      },
+      responses: {
+        '200': success('#/components/schemas/InstanceSettings'),
+        ...sessionErrors,
+        '409': problemResponse('site-origin-from-environment: PUBLIC_APP_ORIGIN sets the origin'),
+        '415': problemResponse('unsupported-media-type: PATCH requires application/merge-patch+json'),
+        '422': problemResponse('invalid-instance-setting: a value is not valid'),
       },
     },
   }

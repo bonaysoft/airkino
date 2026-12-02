@@ -1,4 +1,3 @@
-import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { issueLocalDownloadTicket } from '@server/security/local-download-ticket'
@@ -56,7 +55,5 @@ export async function prepareLocalDownload(deps: Deps, env: Env, userId: string,
 export class LocalDownloadUnavailableError extends Error {}
 
 export function localDownloadSecret(env: Env): string {
-  const secret = readConfig(env).downloadResourceRefSecret
-  if (!secret) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET is required.')
-  return secret
+  return env.downloadResourceRefSecret
 }

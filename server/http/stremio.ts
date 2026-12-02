@@ -1,4 +1,3 @@
-import { readStremioLiveStreamLimit } from '@server/config'
 import { stremioManifest } from '@server/domain/stremio'
 import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
 import {
@@ -88,7 +87,7 @@ export function registerStremioAddonRoutes(routes: Hono<AppEnv>) {
         ticket,
         range: c.req.header('Range'),
         method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
-        limit: readStremioLiveStreamLimit(c.env),
+        limit: c.env.settings.stremioLiveStreamLimit,
       })
       return respondWithStream(c, stream)
     } catch (error) {

@@ -10,8 +10,8 @@ beforeEach(seedProLicense)
 
 const testEnv = {
   ...env,
-  CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef',
-  DOWNLOAD_RESOURCE_REF_SECRET: 'fedcba9876543210fedcba9876543210',
+  connectorCredentialsSecret: '0123456789abcdef0123456789abcdef',
+  downloadResourceRefSecret: 'fedcba9876543210fedcba9876543210',
 }
 
 type Session = { userId: string; cookie: string }

@@ -11,8 +11,8 @@ const MOCK_S3_ORIGIN = 'https://s3.stremio.test'
 
 const testEnv = {
   ...env,
-  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
-  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+  connectorCredentialsSecret: CREDENTIALS_SECRET,
+  downloadResourceRefSecret: RESOURCE_REF_SECRET,
 }
 
 afterEach(() => vi.unstubAllGlobals())

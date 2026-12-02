@@ -1,10 +1,10 @@
 import type { Env } from '@server/env'
 import { describe, expect, it } from 'vitest'
-import { readConfig, readStremioLiveStreamLimit } from './config'
+import { readConfig } from './config'
 
 const validEnv = {
   PUBLIC_APP_ORIGIN: 'https://airkino.example',
-  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
+  authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   OIDC_ISSUER: 'https://identity.example/tenant',
 } as unknown as Env
 
@@ -12,28 +12,19 @@ describe('readConfig', () => {
   it('reads the account secret, the Agent token issuer, and the resource URL', () => {
     const config = readConfig(validEnv)
 
-    expect(config.authSecret).toBe(validEnv.BETTER_AUTH_SECRET)
+    expect(config.authSecret).toBe(validEnv.authSecret)
     expect(config.resourceUrl).toBe('https://airkino.example/api')
     expect(config.agentTokens?.issuer).toBe('https://identity.example/tenant')
     expect(config.agentTokens?.allowedAlgorithms).not.toContain('HS256')
-    expect(config.mail).toBeUndefined()
   })
 
   it('accepts no Agent tokens when no issuer is configured', () => {
     expect(readConfig({ ...validEnv, OIDC_ISSUER: '' } as Env).agentTokens).toBeUndefined()
   })
 
-  it('reads the mail sender only as a complete pair', () => {
-    expect(readConfig({ ...validEnv, RESEND_API_KEY: 're_key', MAIL_FROM: 'Airkino <a@b.test>' } as Env).mail).toEqual({
-      resendApiKey: 're_key',
-      from: 'Airkino <a@b.test>',
-    })
-    expect(() => readConfig({ ...validEnv, RESEND_API_KEY: 're_key' } as Env)).toThrow(/together/)
-  })
-
   it.each([
-    ['missing account secret', { BETTER_AUTH_SECRET: '' }],
-    ['short account secret', { BETTER_AUTH_SECRET: 'too-short' }],
+    ['missing account secret', { authSecret: '' }],
+    ['short account secret', { authSecret: 'too-short' }],
     ['insecure non-local issuer', { OIDC_ISSUER: 'http://identity.example' }],
     ['issuer query', { OIDC_ISSUER: 'https://identity.example/tenant?unexpected=true' }],
   ])('fails fast for %s', (_name, override) => {
@@ -59,15 +50,5 @@ describe('readConfig', () => {
 
   it('leaves AirMeta at its built-in origin when no stand-in is set', () => {
     expect(readConfig(validEnv as Env).metadataOrigin).toBeUndefined()
-  })
-})
-
-describe('readStremioLiveStreamLimit', () => {
-  it('is 2 unless the server configures a positive whole number', () => {
-    expect(readStremioLiveStreamLimit({})).toBe(2)
-    expect(readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: ' ' })).toBe(2)
-    expect(readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '5' })).toBe(5)
-    expect(() => readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '0' })).toThrow(/positive integer/)
-    expect(() => readStremioLiveStreamLimit({ STREMIO_LIVE_STREAM_LIMIT: '1.5' })).toThrow(/positive integer/)
   })
 })

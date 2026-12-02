@@ -19,6 +19,7 @@ import { registerFulfilmentRoutes } from './http/fulfilment-rules'
 import { registerIdentityRoutes } from './http/identity'
 import { registerImportListRoutes } from './http/import-lists'
 import { registerIndexerRoutes } from './http/indexers'
+import { registerInstanceSettingsRoutes } from './http/instance-settings'
 import { registerLibraryRoutes } from './http/library'
 import { registerLicenseRoutes } from './http/license'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
@@ -117,6 +118,7 @@ registerNotificationRoutes(routes)
 registerMemberNotificationRoutes(routes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
+registerInstanceSettingsRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
 registerNodeTaskRoutes(routes)

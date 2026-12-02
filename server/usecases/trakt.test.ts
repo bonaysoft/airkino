@@ -22,7 +22,7 @@ import { TraktNotConfiguredError } from './trakt'
 import { checkTraktLogin, startTraktLogin } from './trakt-login'
 
 const SECRET = 'connector-secret-0123456789abcdef0123456789'
-const env = { CONNECTOR_CREDENTIALS_SECRET: SECRET } as Env
+const env = { connectorCredentialsSecret: SECRET } as Env
 
 const emptyLibrary: TraktLibrary = { watchlist: [], watched: [], inProgress: [], lists: [] }
 

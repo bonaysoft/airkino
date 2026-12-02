@@ -347,7 +347,7 @@ export async function resolveMusicTrackDownload(
 
   if (access.resourceEncrypted) {
     const stored = parseStoredMusicResource(
-      await decryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, access.resourceEncrypted),
+      await decryptConnectorPayload(env.connectorCredentialsSecret, access.resourceEncrypted),
       track,
     )
     return stored
@@ -403,7 +403,7 @@ async function resolveTrackResource(
   if (!connector.credentialsEncrypted) throw new Error(`${connector.kind} connector has no credentials.`)
   const module = deps.musicConnectors.get(connector.kind)
   if (!module) throw new Error(`Unsupported music connector: ${connector.kind}.`)
-  const credentials = await decryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, connector.credentialsEncrypted)
+  const credentials = await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted)
   return module.open(credentials).resolve({
     trackId: track.externalId,
     quality,

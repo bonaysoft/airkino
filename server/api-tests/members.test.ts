@@ -15,7 +15,7 @@ const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-la
 const MEMBER = { name: 'Mama', email: 'mama@airkino.test', password: 'mama-own-pass-1' }
 const DAY = 24 * 60 * 60 * 1000
 const STREMIO_TOKEN = 'memberStremioToken_0123456789abcdefghijklmn'
-const jellyfinEnv = { ...env, CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef' }
+const jellyfinEnv = env
 
 function request(path: string, init: RequestInit & { cookie?: string } = {}) {
   const headers = new Headers(init.headers)

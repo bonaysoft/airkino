@@ -41,7 +41,7 @@ export async function startConnectorLogin(
   userId: string,
   input: { kind: string } & ConnectorAuthStartInput,
 ): Promise<ConnectorLoginResult> {
-  validateConnectorCredentialsSecret(env.CONNECTOR_CREDENTIALS_SECRET)
+  validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
   const module = getMusicConnector(deps, input.kind)
   if (!module.definition.authModes.includes(input.method)) {
     throw new Error(`Connector ${input.kind} does not support ${input.method} authentication.`)
@@ -129,7 +129,7 @@ async function applyConnectorChallengeResponse(
 ) {
   const current = await getAttempt(deps, userId, attemptId)
   const responseHash = await hashSecret(
-    `${env.CONNECTOR_CREDENTIALS_SECRET}:${JSON.stringify(Object.entries(input).sort(([a], [b]) => a.localeCompare(b)))}`,
+    `${env.connectorCredentialsSecret}:${JSON.stringify(Object.entries(input).sort(([a], [b]) => a.localeCompare(b)))}`,
   )
   if (current.responseHash) {
     if (current.responseHash !== responseHash)
@@ -168,7 +168,7 @@ export async function continueConnectorLogin(
   attemptId: string,
   input: ConnectorAuthContinueInput,
 ): Promise<ConnectorLoginResult> {
-  validateConnectorCredentialsSecret(env.CONNECTOR_CREDENTIALS_SECRET)
+  validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
   const current = await getAttempt(deps, userId, attemptId)
   const attempt = await expireAttemptIfNeeded(deps, current)
   if (attempt.status !== 'pending') {
@@ -178,7 +178,7 @@ export async function continueConnectorLogin(
   if (!attempt.stateEncrypted) throw new Error('Connector login attempt has no provider state.')
 
   const module = getMusicConnector(deps, attempt.kind)
-  const state = await decryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, attempt.stateEncrypted)
+  const state = await decryptConnectorPayload(env.connectorCredentialsSecret, attempt.stateEncrypted)
   const transition = await module.auth.continue(state, input)
   const connector = await completeConnectorLogin(deps, env, userId, module, transition, attempt.id)
   const updated = await updateAttempt(deps, env, attempt, transition)
@@ -262,7 +262,7 @@ function transitionRecord(
 
 function encryptTransitionState(env: Env, transition: ConnectorAuthTransition): Promise<string | null> {
   return transition.status === 'pending'
-    ? encryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, transition.state)
+    ? encryptConnectorPayload(env.connectorCredentialsSecret, transition.state)
     : Promise.resolve(null)
 }
 
@@ -275,7 +275,7 @@ async function completeConnectorLogin(
   attemptId: string,
 ): Promise<ConnectorSummary | null> {
   if (transition.status !== 'connected') return null
-  const credentialsEncrypted = await encryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, transition.credentials)
+  const credentialsEncrypted = await encryptConnectorPayload(env.connectorCredentialsSecret, transition.credentials)
   return saveConnectedConnector(deps, userId, module, transition.account, credentialsEncrypted, attemptId)
 }
 

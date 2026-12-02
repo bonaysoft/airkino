@@ -269,7 +269,7 @@ export const downloaders = sqliteTable(
 export const instanceRegistrations = sqliteTable('instance_registrations', {
   id: text('id').primaryKey(),
   keyThumbprint: text('key_thumbprint').notNull(),
-  /** The private JWK, encrypted with CONNECTOR_CREDENTIALS_SECRET. */
+  /** The private JWK, encrypted with the connector credentials secret. */
   privateKeyEncrypted: text('private_key_encrypted').notNull(),
   instanceId: text('instance_id'),
   /** The license, with its certificate, as the last sync returned it; null without one. */
@@ -282,6 +282,17 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),
+})
+
+/**
+ * Instance-wide settings, one row per key: the instance secret generated when no AIRKINO_SECRET
+ * is set (`secret`), and what an administrator sets in Admin › Instance (site origin, mail
+ * sender, Trakt app, music tagging, Stremio stream limit).
+ */
+export const instanceSettings = sqliteTable('instance_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: integer('updated_at').notNull(),
 })
 
 /**
@@ -1453,7 +1464,7 @@ export type StremioTokenRow = typeof stremioTokens.$inferSelect
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
 // member's own (one per member, with the events they want on it). config is the kind's settings
 // without its credentials; those (bot tokens, keys, webhook URLs, signing secrets) are sealed with
-// CONNECTOR_CREDENTIALS_SECRET in secrets_encrypted, and secret_hints keeps them masked for display.
+// connectorCredentialsSecret in secrets_encrypted, and secret_hints keeps them masked for display.
 export const notificationChannels = sqliteTable(
   'notification_channels',
   {
