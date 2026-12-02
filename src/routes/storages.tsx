@@ -2,7 +2,6 @@ import {
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
   type StorageCredentialsInput,
-  type StorageInput,
   type StorageKind,
   type StorageScan,
   type StorageScanCollectionType,
@@ -16,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { AddStorageWizard } from '@/components/admin/add-storage-wizard'
 import { AdminGlyph, GlyphTile, STORAGE_GLYPHS } from '@/components/admin/admin-glyphs'
 import {
   AdminBar,
@@ -51,14 +51,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedFiles } from '@/hooks/use-storage-queries'
-import {
-  checkStorageHealth,
-  createStorage,
-  createStorageScan,
-  deleteStorage,
-  getStorage,
-  updateStorage,
-} from '@/lib/api'
+import { checkStorageHealth, createStorageScan, deleteStorage, getStorage, updateStorage } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { StorageMatchWorkspace } from '@/routes/storage-match'
@@ -125,7 +118,6 @@ export function StoragesPage() {
   const [selectedEtag, setSelectedEtag] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
   const [scanning, setScanning] = useState<StorageSummary | null>(null)
-  const [createForm, setCreateForm] = useState<StorageFormState>(() => createInitialForm('s3'))
   const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
   const [searchParams] = useSearchParams()
   const matching = searchParams.get('match') === '1'
@@ -150,32 +142,18 @@ export function StoragesPage() {
     }
   }, [storages.error, t])
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    try {
-      const payload: StorageInput = {
-        name: createForm.name.trim(),
-        kind: createForm.kind,
-        ...(createForm.endpoint.trim() ? { endpoint: createForm.endpoint.trim() } : {}),
-        ...(createForm.bucket.trim() ? { bucket: createForm.bucket.trim() } : {}),
-        ...(createForm.kind === 's3' ? { region: createForm.region.trim() || 'auto' } : {}),
-        prefix: createForm.prefix.trim() || null,
-        ...(createForm.kind === 's3' ? { forcePathStyle: createForm.forcePathStyle } : {}),
-        isDefault: createForm.isDefault,
-        isEnabled: createForm.isEnabled,
-        credentials: buildCredentialsPayload(createForm),
-      }
-      await createStorage(payload)
-      setCreateForm(createInitialForm('s3'))
-      await queryClient.invalidateQueries({ queryKey: queryKeys.storages })
-      setCreateOpen(false)
-      toast.success(t('storageCreated'))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('storageCreateFailed'))
-    } finally {
-      setSaving(false)
-    }
+  function handleCreated(item: StorageSummary) {
+    queryClient.setQueryData<StorageSummary[]>(queryKeys.storages, (current = []) => {
+      const exists = current.some((entry) => entry.id === item.id)
+      const next = exists
+        ? current.map((entry) =>
+            entry.id === item.id ? item : item.isDefault ? { ...entry, isDefault: false } : entry,
+          )
+        : [...current.map((entry) => (item.isDefault ? { ...entry, isDefault: false } : entry)), item]
+      return next
+    })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.storages })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.storageUsage })
   }
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
@@ -266,8 +244,6 @@ export function StoragesPage() {
   }
 
   function openCreate() {
-    // The first storage is where every download goes, so it starts as the default.
-    setCreateForm({ ...createInitialForm('s3'), isDefault: items.length === 0 })
     setCreateOpen(true)
   }
 
@@ -277,22 +253,14 @@ export function StoragesPage() {
     <>
       <AdminBar title={t('navAdminStorages')} />
       <AdminMain>
-        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-            <SheetHeader>
-              <SheetTitle>{t('addStorage')}</SheetTitle>
-              <SheetDescription>{t('addStorageDescription')}</SheetDescription>
-            </SheetHeader>
-            <StorageForm
-              form={createForm}
-              saving={saving}
-              isEdit={false}
-              submitLabel={t('addStorage')}
-              onChange={setCreateForm}
-              onSubmit={handleCreate}
-            />
-          </SheetContent>
-        </Sheet>
+        <AddStorageWizard
+          open={createOpen}
+          existingCount={items.length}
+          onOpenChange={setCreateOpen}
+          onCreated={handleCreated}
+          onScanCreated={(storage) => setScanning(storage)}
+          onEditCreated={(storage) => void openEdit(storage)}
+        />
 
         <Sheet open={editOpen} onOpenChange={setEditOpen}>
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
@@ -858,31 +826,6 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
 
 function FieldHint({ children }: { children: ReactNode }) {
   return <p className="mt-1.5 text-muted-foreground text-xs">{children}</p>
-}
-
-function buildCredentialsPayload(form: StorageFormState): StorageCredentialsInput {
-  if (form.kind === 's3') {
-    return {
-      accessKeyId: form.accessKeyId.trim(),
-      secretAccessKey: form.secretAccessKey.trim(),
-    }
-  }
-  if (form.kind === 'zpan') {
-    return { apiKey: form.apiKey.trim() }
-  }
-  if (form.kind === 'google_drive') {
-    return {
-      clientId: form.clientId.trim(),
-      clientSecret: form.clientSecret.trim(),
-      refreshToken: form.refreshToken.trim(),
-    }
-  }
-  return {
-    clientId: form.clientId.trim(),
-    refreshToken: form.refreshToken.trim(),
-    ...(form.clientSecret.trim() ? { clientSecret: form.clientSecret.trim() } : {}),
-    ...(form.tenantId.trim() ? { tenantId: form.tenantId.trim() } : {}),
-  }
 }
 
 function buildCredentialsPatch(form: StorageFormState): Partial<StorageCredentialsInput> | undefined {

@@ -1,0 +1,1301 @@
+import type { StorageHealth, StorageSummary } from '@shared/types'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ClipboardPaste,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderSearch,
+  LoaderCircle,
+  PlugZap,
+  Sparkles,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
+import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
+import {
+  buildWizardStorageInput,
+  createWizardForm,
+  extractB2Region,
+  getStoragePreset,
+  isRegionDrivenPreset,
+  parseRcloneConfig,
+  resolveWizardEndpoint,
+  resolveWizardPrefix,
+  STORAGE_PRESETS,
+  type StoragePreset,
+  type StoragePresetId,
+  type WizardFormState,
+} from '@/components/admin/storage-presets'
+import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Switch } from '@/components/ui/switch'
+import { checkStorageHealth, createStorage } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+type WizardStep = 'choose' | 'connect' | 'location' | 'done'
+
+type TestStatus =
+  | { state: 'idle' }
+  | { state: 'testing' }
+  | { state: 'ok'; message: string }
+  | { state: 'validated'; message: string }
+  | { state: 'error'; message: string }
+
+interface AddStorageWizardProps {
+  open: boolean
+  existingCount: number
+  onOpenChange: (open: boolean) => void
+  onCreated: (storage: StorageSummary, health?: StorageHealth) => void
+  onScanCreated: (storage: StorageSummary) => void
+  onEditCreated: (storage: StorageSummary) => void
+}
+
+const STEPS: readonly { id: Exclude<WizardStep, 'done'>; labelKey: string }[] = [
+  { id: 'choose', labelKey: 'storageWizardStepChoose' },
+  { id: 'connect', labelKey: 'storageWizardStepConnect' },
+  { id: 'location', labelKey: 'storageWizardStepLocation' },
+]
+
+export function AddStorageWizard({
+  open,
+  existingCount,
+  onOpenChange,
+  onCreated,
+  onScanCreated,
+  onEditCreated,
+}: AddStorageWizardProps) {
+  const { t } = useTranslation()
+  const isFirstStorage = existingCount === 0
+
+  const [step, setStep] = useState<WizardStep>('choose')
+  const [form, setForm] = useState<WizardFormState>(() => createWizardForm('s3_r2', isFirstStorage))
+  const [rcloneOpen, setRcloneOpen] = useState(false)
+  const [rcloneText, setRcloneText] = useState('')
+  const [rcloneError, setRcloneError] = useState<string | null>(null)
+  const [rcloneImportedFrom, setRcloneImportedFrom] = useState<string | null>(null)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [showSecret, setShowSecret] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [oauthHint, setOauthHint] = useState<string | null>(null)
+  const [testStatus, setTestStatus] = useState<TestStatus>({ state: 'idle' })
+  const [saving, setSaving] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [createdStorage, setCreatedStorage] = useState<StorageSummary | null>(null)
+  const [createdHealth, setCreatedHealth] = useState<StorageHealth | null>(null)
+  const [checkingCreated, setCheckingCreated] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setStep('choose')
+      setForm(createWizardForm('s3_r2', existingCount === 0))
+      setRcloneOpen(false)
+      setRcloneText('')
+      setRcloneError(null)
+      setRcloneImportedFrom(null)
+      setAdvancedOpen(false)
+      setShowSecret(false)
+      setFieldErrors({})
+      setOauthHint(null)
+      setTestStatus({ state: 'idle' })
+      setSaving(false)
+      setSubmitError(null)
+      setCreatedStorage(null)
+      setCreatedHealth(null)
+      setCheckingCreated(false)
+    }
+  }, [open, existingCount])
+
+  const preset = getStoragePreset(form.presetId)
+  const drivePresets = STORAGE_PRESETS.filter((item) => item.group === 'drive')
+  const objectPresets = STORAGE_PRESETS.filter((item) => item.group === 'object')
+
+  function selectPreset(presetId: StoragePresetId) {
+    setForm(createWizardForm(presetId, isFirstStorage))
+    setFieldErrors({})
+    setOauthHint(null)
+    setTestStatus({ state: 'idle' })
+    setAdvancedOpen(false)
+    setRcloneImportedFrom(null)
+    setStep('connect')
+  }
+
+  function handleImportRclone() {
+    const parsed = parseRcloneConfig(rcloneText, isFirstStorage)
+    if (!parsed) {
+      setRcloneError(t('storageWizardRcloneInvalid'))
+      return
+    }
+    setForm(parsed.form)
+    setRcloneImportedFrom(parsed.sectionName)
+    setRcloneError(null)
+    setFieldErrors({})
+    setTestStatus({ state: 'idle' })
+    setStep('connect')
+  }
+
+  function validateConnectStep(): Record<string, string> {
+    const errors: Record<string, string> = {}
+    const endpoint = resolveWizardEndpoint(form)
+
+    if (preset.kind === 's3') {
+      if (form.presetId === 's3_r2' && !form.endpointOverridden && !form.r2AccountId.trim()) {
+        errors.r2AccountId = t('storageWizardFieldRequired')
+      } else if (!endpoint) {
+        errors.endpoint = t('storageWizardFieldRequired')
+      } else if (!isValidHttpUrl(endpoint)) {
+        errors.endpoint = t('storageWizardInvalidUrl')
+      }
+      if (!form.bucket.trim()) errors.bucket = t('storageWizardFieldRequired')
+      if (!form.accessKeyId.trim()) errors.accessKeyId = t('storageWizardFieldRequired')
+      if (!form.secretAccessKey.trim()) errors.secretAccessKey = t('storageWizardFieldRequired')
+    } else if (preset.kind === 'zpan') {
+      if (!form.apiKey.trim()) errors.apiKey = t('storageWizardFieldRequired')
+      if (endpoint && !isValidHttpUrl(endpoint)) errors.endpoint = t('storageWizardInvalidUrl')
+    } else if (preset.kind === 'google_drive') {
+      if (!form.clientId.trim()) errors.clientId = t('storageWizardFieldRequired')
+      if (!form.clientSecret.trim()) errors.clientSecret = t('storageWizardFieldRequired')
+      if (!form.refreshToken.trim()) errors.refreshToken = t('storageWizardOAuthRequired')
+    } else if (preset.kind === 'onedrive') {
+      if (!form.clientId.trim()) errors.clientId = t('storageWizardFieldRequired')
+      if (!form.refreshToken.trim()) errors.refreshToken = t('storageWizardOAuthRequired')
+    }
+    return errors
+  }
+
+  async function handleTestConnection() {
+    const errors = validateConnectStep()
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+
+    setTestStatus({ state: 'testing' })
+    try {
+      const payload = buildWizardStorageInput(form)
+      const response = await fetch('/api/storages/test', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (response.status === 404 || response.status === 405) {
+        setTestStatus({ state: 'validated', message: t('storageWizardTestPendingBackend') })
+        return
+      }
+      const data = (await response.json().catch(() => ({}))) as {
+        status?: string
+        message?: string
+        detail?: string
+        error?: string
+      }
+      if (!response.ok || data.status === 'offline') {
+        setTestStatus({
+          state: 'error',
+          message: data.message || data.detail || data.error || t('storageHealthCheckFailed'),
+        })
+        return
+      }
+      setTestStatus({ state: 'ok', message: data.message || t('storageWizardTestSuccess') })
+    } catch {
+      setTestStatus({ state: 'validated', message: t('storageWizardTestPendingBackend') })
+    }
+  }
+
+  function handleContinueToLocation() {
+    const errors = validateConnectStep()
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    setSubmitError(null)
+    setStep('location')
+  }
+
+  function handleOAuthAuthorize() {
+    const errors: Record<string, string> = {}
+    if (!form.clientId.trim()) errors.clientId = t('storageWizardFieldRequired')
+    if (preset.kind === 'google_drive' && !form.clientSecret.trim()) {
+      errors.clientSecret = t('storageWizardFieldRequired')
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    setOauthHint(t('storageWizardOAuthBackendHint'))
+  }
+
+  async function handleSubmit() {
+    setSubmitError(null)
+    setSaving(true)
+    try {
+      const payload = buildWizardStorageInput(form)
+      const { item } = await createStorage(payload)
+      setCreatedStorage(item)
+      setStep('done')
+      onCreated(item)
+
+      setCheckingCreated(true)
+      try {
+        const health = await checkStorageHealth(item.id)
+        setCreatedHealth(health)
+        onCreated(
+          {
+            ...item,
+            healthStatus: health.status,
+            healthMessage: health.message,
+            healthCheckedAt: health.checkedAt,
+          },
+          health,
+        )
+      } catch {
+        // Keep the created storage; health remains unchecked.
+      } finally {
+        setCheckingCreated(false)
+      }
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : t('storageCreateFailed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function updateForm(patch: Partial<WizardFormState>) {
+    setForm((current) => ({ ...current, ...patch }))
+    setTestStatus({ state: 'idle' })
+    setSubmitError(null)
+  }
+
+  function clearFieldError(field: string) {
+    if (!fieldErrors[field]) return
+    setFieldErrors((current) => {
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
+  }
+
+  const stepIndex = STEPS.findIndex((item) => item.id === step)
+  const resolvedEndpoint = resolveWizardEndpoint(form)
+  const resolvedPrefix = resolveWizardPrefix(form)
+  const oauthCallbackUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/storages/oauth/callback`
+      : '/api/storages/oauth/callback'
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full gap-0 bg-ground-raise p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="shrink-0 gap-1.5 border-line border-b px-6 pt-5 pr-14 pb-4">
+          <SheetTitle className="font-bold text-[18px] text-ink tracking-[-0.01em]">{t('addStorage')}</SheetTitle>
+          <SheetDescription className="text-[13px] text-ink-3">
+            {step === 'choose'
+              ? t('storageWizardChooseDesc')
+              : step === 'connect'
+                ? t('storageWizardConnectDesc', { provider: t(preset.labelKey) })
+                : step === 'location'
+                  ? t('storageWizardLocationDesc')
+                  : t('storageWizardDoneDesc')}
+          </SheetDescription>
+          {step !== 'done' ? (
+            <nav aria-label={t('addStorage')} className="mt-2 flex items-center gap-2 pt-1">
+              {STEPS.map((item, idx) => {
+                const active = item.id === step
+                const completed = idx < stepIndex
+                return (
+                  <div key={item.id} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!completed}
+                      onClick={() => {
+                        if (completed) setStep(item.id)
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors',
+                        active && 'bg-brand text-brand-ink',
+                        completed && 'bg-glass-hover text-ink hover:bg-ink/20',
+                        !active && !completed && 'bg-glass text-ink-3',
+                      )}
+                    >
+                      <span className="tabular-nums">{completed ? <Check className="size-3" /> : idx + 1}</span>
+                      {t(item.labelKey)}
+                    </button>
+                    {idx < STEPS.length - 1 ? (
+                      <ChevronRight className="size-3.5 text-ink-3" aria-hidden="true" />
+                    ) : null}
+                  </div>
+                )
+              })}
+            </nav>
+          ) : null}
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {step === 'choose' ? (
+            <div className="flex flex-col gap-5">
+              <div>
+                <h3 className="mb-2.5 font-semibold text-[12px] text-ink-3 uppercase tracking-[0.08em]">
+                  {t('storageWizardGroupDrives')}
+                </h3>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {drivePresets.map((item) => (
+                    <ProviderCard key={item.id} preset={item} onSelect={() => selectPreset(item.id)} />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="mb-2.5 font-semibold text-[12px] text-ink-3 uppercase tracking-[0.08em]">
+                  {t('storageWizardGroupObject')}
+                </h3>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {objectPresets.map((item) => (
+                    <ProviderCard key={item.id} preset={item} onSelect={() => selectPreset(item.id)} />
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-line bg-glass p-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRcloneOpen((current) => !current)
+                    setRcloneError(null)
+                  }}
+                  className="flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <span className="flex items-center gap-2 font-semibold text-[13px] text-ink">
+                    <ClipboardPaste className="size-4 text-ink-2" aria-hidden="true" />
+                    {t('storageWizardRcloneTitle')}
+                  </span>
+                  <ChevronDown
+                    className={cn('size-4 text-ink-3 transition-transform', rcloneOpen && 'rotate-180')}
+                    aria-hidden="true"
+                  />
+                </button>
+                {rcloneOpen ? (
+                  <div className="mt-3 flex flex-col gap-2.5">
+                    <p className="text-[12px] text-ink-3">{t('storageWizardRcloneHint')}</p>
+                    <textarea
+                      rows={5}
+                      value={rcloneText}
+                      onChange={(event) => {
+                        setRcloneText(event.target.value)
+                        setRcloneError(null)
+                      }}
+                      placeholder={
+                        '[my-r2]\ntype = s3\nprovider = Cloudflare\naccess_key_id = ...\nsecret_access_key = ...\nendpoint = https://<account-id>.r2.cloudflarestorage.com'
+                      }
+                      className="w-full rounded-lg border border-line bg-ground px-3 py-2 font-mono text-[12px] text-ink outline-none placeholder:text-ink-3 focus:border-ink/40"
+                    />
+                    {rcloneError ? <p className="text-[12px] text-danger">{rcloneError}</p> : null}
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={!rcloneText.trim()}
+                        onClick={handleImportRclone}
+                        className={adminButtonLightClass}
+                      >
+                        {t('storageWizardRcloneParse')}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {step === 'connect' ? (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-glass p-3">
+                <GlyphTile name={preset.glyph} />
+                <div className="min-w-0 flex-1">
+                  <b className="block truncate font-semibold text-[14px] text-ink">{t(preset.labelKey)}</b>
+                  <span className="block truncate text-[12px] text-ink-3">{t(preset.descKey)}</span>
+                </div>
+                <button type="button" className={adminButtonClass} onClick={() => setStep('choose')}>
+                  {t('storageWizardChangeProvider')}
+                </button>
+              </div>
+
+              {rcloneImportedFrom ? (
+                <div className="flex items-center gap-2 rounded-lg border border-line bg-glass px-3 py-2 text-[12px]">
+                  <DotLabel tone="ok">{t('storageWizardRcloneParsed', { name: rcloneImportedFrom })}</DotLabel>
+                </div>
+              ) : null}
+
+              <ProviderGuideCard preset={preset} oauthCallbackUrl={oauthCallbackUrl} />
+
+              {form.presetId === 's3_r2' ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <WizardField
+                    label={t('storageWizardR2AccountId')}
+                    error={fieldErrors.r2AccountId}
+                    hint={
+                      resolvedEndpoint ? (
+                        <span className="font-mono text-[11px]">{resolvedEndpoint}</span>
+                      ) : (
+                        t('storageWizardR2AccountIdHint')
+                      )
+                    }
+                  >
+                    <Input
+                      value={form.r2AccountId}
+                      onChange={(event) => {
+                        clearFieldError('r2AccountId')
+                        updateForm({ r2AccountId: event.target.value, endpointOverridden: false })
+                      }}
+                      placeholder="a1b2c3d4e5f6..."
+                    />
+                  </WizardField>
+                  <WizardField label={t('storageBucket')} error={fieldErrors.bucket}>
+                    <Input
+                      value={form.bucket}
+                      onChange={(event) => {
+                        clearFieldError('bucket')
+                        updateForm({ bucket: event.target.value })
+                      }}
+                      placeholder="airkino-media"
+                    />
+                  </WizardField>
+                </div>
+              ) : null}
+
+              {isRegionDrivenPreset(form.presetId) ? (
+                <div className="flex flex-col gap-3">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <WizardField
+                      label={t('storageRegion')}
+                      error={fieldErrors.region}
+                      hint={<span className="font-mono text-[11px]">{resolvedEndpoint}</span>}
+                    >
+                      <Input
+                        value={form.region}
+                        onChange={(event) => {
+                          clearFieldError('region')
+                          updateForm({ region: event.target.value, endpointOverridden: false })
+                        }}
+                        placeholder={preset.defaultRegion}
+                      />
+                    </WizardField>
+                    <WizardField label={t('storageBucket')} error={fieldErrors.bucket}>
+                      <Input
+                        value={form.bucket}
+                        onChange={(event) => {
+                          clearFieldError('bucket')
+                          updateForm({ bucket: event.target.value })
+                        }}
+                        placeholder={form.presetId === 's3_cos' ? 'airkino-1250000000' : 'airkino-media'}
+                      />
+                    </WizardField>
+                  </div>
+                  {preset.regionSuggestions ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {preset.regionSuggestions.map((region) => (
+                        <button
+                          key={region}
+                          type="button"
+                          onClick={() => updateForm({ region, endpointOverridden: false })}
+                          className={cn(
+                            'rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors',
+                            form.region === region
+                              ? 'bg-brand font-semibold text-brand-ink'
+                              : 'bg-glass text-ink-2 hover:bg-glass-hover',
+                          )}
+                        >
+                          {region}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {form.presetId === 's3_b2' || form.presetId === 's3_minio' || form.presetId === 's3_other' ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <WizardField label={t('endpoint')} error={fieldErrors.endpoint}>
+                    <Input
+                      type="url"
+                      value={form.endpoint}
+                      onChange={(event) => {
+                        clearFieldError('endpoint')
+                        const nextEndpoint = event.target.value
+                        if (form.presetId === 's3_b2') {
+                          const detectedRegion = extractB2Region(nextEndpoint)
+                          updateForm({
+                            endpoint: nextEndpoint,
+                            ...(detectedRegion ? { region: detectedRegion } : {}),
+                          })
+                        } else {
+                          updateForm({ endpoint: nextEndpoint })
+                        }
+                      }}
+                      placeholder={
+                        form.presetId === 's3_b2'
+                          ? 'https://s3.us-west-004.backblazeb2.com'
+                          : form.presetId === 's3_minio'
+                            ? 'https://minio.example.com'
+                            : 'https://s3.example.com'
+                      }
+                    />
+                  </WizardField>
+                  <WizardField label={t('storageBucket')} error={fieldErrors.bucket}>
+                    <Input
+                      value={form.bucket}
+                      onChange={(event) => {
+                        clearFieldError('bucket')
+                        updateForm({ bucket: event.target.value })
+                      }}
+                      placeholder="airkino-media"
+                    />
+                  </WizardField>
+                </div>
+              ) : null}
+
+              {preset.kind === 's3' ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <WizardField
+                    label={
+                      form.presetId === 's3_cos'
+                        ? 'SecretId'
+                        : form.presetId === 's3_b2'
+                          ? 'keyID'
+                          : t('storageAccessKeyId')
+                    }
+                    error={fieldErrors.accessKeyId}
+                  >
+                    <Input
+                      value={form.accessKeyId}
+                      onChange={(event) => {
+                        clearFieldError('accessKeyId')
+                        updateForm({ accessKeyId: event.target.value })
+                      }}
+                      placeholder={
+                        form.presetId === 's3_cos' ? 'AKID...' : form.presetId === 's3_b2' ? '004...' : 'AKIA...'
+                      }
+                    />
+                  </WizardField>
+                  <WizardField
+                    label={
+                      form.presetId === 's3_cos'
+                        ? 'SecretKey'
+                        : form.presetId === 's3_b2'
+                          ? 'applicationKey'
+                          : t('storageSecretAccessKey')
+                    }
+                    error={fieldErrors.secretAccessKey}
+                  >
+                    <SecretInput
+                      value={form.secretAccessKey}
+                      show={showSecret}
+                      onToggle={() => setShowSecret((current) => !current)}
+                      onChange={(value) => {
+                        clearFieldError('secretAccessKey')
+                        updateForm({ secretAccessKey: value })
+                      }}
+                      placeholder="••••••••"
+                    />
+                  </WizardField>
+                </div>
+              ) : null}
+
+              {preset.kind === 'zpan' ? (
+                <WizardField label={t('storageApiKey')} error={fieldErrors.apiKey} hint={t('storageWizardZpanKeyHint')}>
+                  <SecretInput
+                    value={form.apiKey}
+                    show={showSecret}
+                    onToggle={() => setShowSecret((current) => !current)}
+                    onChange={(value) => {
+                      clearFieldError('apiKey')
+                      updateForm({ apiKey: value })
+                    }}
+                    placeholder="zpan_..."
+                  />
+                </WizardField>
+              ) : null}
+
+              {preset.kind === 'google_drive' || preset.kind === 'onedrive' ? (
+                <div className="flex flex-col gap-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <WizardField label={t('storageClientId')} error={fieldErrors.clientId}>
+                      <Input
+                        value={form.clientId}
+                        onChange={(event) => {
+                          clearFieldError('clientId')
+                          updateForm({ clientId: event.target.value })
+                        }}
+                        placeholder="OAuth Client ID"
+                      />
+                    </WizardField>
+                    <WizardField
+                      label={t('storageClientSecret')}
+                      error={fieldErrors.clientSecret}
+                      hint={preset.kind === 'onedrive' ? t('storageWizardOptional') : undefined}
+                    >
+                      <SecretInput
+                        value={form.clientSecret}
+                        show={showSecret}
+                        onToggle={() => setShowSecret((current) => !current)}
+                        onChange={(value) => {
+                          clearFieldError('clientSecret')
+                          updateForm({ clientSecret: value })
+                        }}
+                        placeholder="••••••••"
+                      />
+                    </WizardField>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-glass p-3.5">
+                    {form.refreshToken.trim() ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <DotLabel tone="ok">{t('storageWizardAuthorized')}</DotLabel>
+                        <button type="button" onClick={handleOAuthAuthorize} className={adminButtonClass}>
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          {t('storageWizardReauthorize')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="block font-semibold text-[13px] text-ink">
+                            {preset.kind === 'google_drive'
+                              ? t('storageWizardAuthorizeGoogle')
+                              : t('storageWizardAuthorizeMicrosoft')}
+                          </span>
+                          <span className="block text-[12px] text-ink-3">{t('storageWizardAuthorizeDesc')}</span>
+                        </div>
+                        <button type="button" onClick={handleOAuthAuthorize} className={adminButtonLightClass}>
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          {t('storageWizardAuthorizeAction')}
+                        </button>
+                      </div>
+                    )}
+                    {fieldErrors.refreshToken ? (
+                      <p className="text-[12px] text-danger">{fieldErrors.refreshToken}</p>
+                    ) : null}
+                    {oauthHint ? (
+                      <p className="rounded-lg bg-ground px-3 py-2 text-[12px] text-ink-2">{oauthHint}</p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Collapsible advanced options */}
+              {preset.kind !== 'google_drive' ? (
+                <div className="rounded-xl border border-line bg-glass px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedOpen((current) => !current)}
+                    className="flex w-full items-center justify-between text-[13px] font-medium text-ink-2 hover:text-ink"
+                  >
+                    <span>{t('storageWizardAdvanced')}</span>
+                    <ChevronDown
+                      className={cn('size-4 text-ink-3 transition-transform', advancedOpen && 'rotate-180')}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {advancedOpen ? (
+                    <div className="mt-3 flex flex-col gap-3.5 border-line border-t pt-3">
+                      {form.presetId === 's3_r2' || isRegionDrivenPreset(form.presetId) || preset.kind === 'zpan' ? (
+                        <WizardField label={t('endpoint')} error={fieldErrors.endpoint}>
+                          <Input
+                            type="url"
+                            value={form.endpointOverridden || preset.kind === 'zpan' ? form.endpoint : resolvedEndpoint}
+                            onChange={(event) => {
+                              clearFieldError('endpoint')
+                              updateForm({ endpoint: event.target.value, endpointOverridden: true })
+                            }}
+                            placeholder={preset.defaultEndpoint || 'https://...'}
+                          />
+                        </WizardField>
+                      ) : null}
+                      {preset.kind === 's3' && !isRegionDrivenPreset(form.presetId) ? (
+                        <WizardField label={t('storageRegion')}>
+                          <Input
+                            value={form.region}
+                            onChange={(event) => updateForm({ region: event.target.value })}
+                            placeholder={preset.defaultRegion}
+                          />
+                        </WizardField>
+                      ) : null}
+                      {preset.kind === 's3' ? (
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <label htmlFor="wizard-force-path-style" className="block font-medium text-[13px] text-ink">
+                              {t('storageForcePathStyle')}
+                            </label>
+                            <span className="block text-[12px] text-ink-3">{t('storageWizardForcePathStyleHint')}</span>
+                          </div>
+                          <Switch
+                            id="wizard-force-path-style"
+                            checked={form.forcePathStyle}
+                            onCheckedChange={(checked) => updateForm({ forcePathStyle: checked })}
+                          />
+                        </div>
+                      ) : null}
+                      {preset.kind === 'onedrive' ? (
+                        <WizardField label={t('storageTenantId')}>
+                          <Input
+                            value={form.tenantId}
+                            onChange={(event) => updateForm({ tenantId: event.target.value })}
+                            placeholder="common"
+                          />
+                        </WizardField>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Inline test connection status */}
+              {testStatus.state !== 'idle' ? (
+                <div
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px]',
+                    testStatus.state === 'ok' && 'border-ready/30 bg-ready/10 text-ink',
+                    testStatus.state === 'validated' && 'border-line bg-glass text-ink-2',
+                    testStatus.state === 'error' && 'border-danger/30 bg-danger/10 text-danger',
+                    testStatus.state === 'testing' && 'border-line bg-glass text-ink-2',
+                  )}
+                >
+                  {testStatus.state === 'testing' ? (
+                    <>
+                      <LoaderCircle className="size-4 animate-spin text-ink-2" aria-hidden="true" />
+                      <span>{t('storageChecking')}</span>
+                    </>
+                  ) : testStatus.state === 'ok' ? (
+                    <DotLabel tone="ok">{testStatus.message}</DotLabel>
+                  ) : testStatus.state === 'validated' ? (
+                    <DotLabel tone="off">{testStatus.message}</DotLabel>
+                  ) : (
+                    <>
+                      <AdminGlyph name="alert" className="text-danger" />
+                      <span>{testStatus.message}</span>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {step === 'location' ? (
+            <div className="flex flex-col gap-5">
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-glass p-3">
+                <GlyphTile name={preset.glyph} />
+                <div className="min-w-0 flex-1">
+                  <b className="block truncate font-semibold text-[14px] text-ink">{t(preset.labelKey)}</b>
+                  <span className="block truncate font-mono text-[12px] text-ink-3">
+                    {preset.kind === 's3' ? `${form.bucket} · ${resolvedEndpoint}` : resolvedEndpoint}
+                  </span>
+                </div>
+                {testStatus.state === 'ok' ? <DotLabel tone="ok">{t('storageHealthy')}</DotLabel> : null}
+              </div>
+
+              <WizardField label={t('storageName')}>
+                <Input
+                  value={form.name}
+                  onChange={(event) => updateForm({ name: event.target.value })}
+                  placeholder={preset.defaultName}
+                />
+              </WizardField>
+
+              {preset.kind === 'google_drive' ? (
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">
+                    {t('storageWizardLocationLabel')}
+                  </span>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <LocationOptionCard
+                      selected={form.locationMode === 'root'}
+                      title={t('storageWizardLocationRoot')}
+                      description={t('storageWizardGdriveRootDesc')}
+                      onClick={() => updateForm({ locationMode: 'root', bucket: 'root' })}
+                    />
+                    <LocationOptionCard
+                      selected={form.locationMode === 'custom'}
+                      title={t('storageWizardGdriveCustom')}
+                      description={t('storageWizardGdriveCustomDesc')}
+                      onClick={() =>
+                        updateForm({
+                          locationMode: 'custom',
+                          bucket: form.bucket === 'root' ? '' : form.bucket,
+                        })
+                      }
+                    />
+                  </div>
+                  {form.locationMode === 'custom' ? (
+                    <WizardField label={t('storageFolderId')} hint={t('storageWizardGdrivePasteHint')}>
+                      <Input
+                        value={form.bucket}
+                        onChange={(event) => updateForm({ bucket: extractGoogleDriveFolderId(event.target.value) })}
+                        placeholder="1A2B3C... 或粘贴 Google Drive 文件夹链接"
+                      />
+                    </WizardField>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">
+                    {t('storageWizardLocationLabel')}
+                  </span>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <LocationOptionCard
+                      selected={form.locationMode === 'airkino'}
+                      badge={t('storageWizardRecommended')}
+                      title="/Airkino"
+                      description={t('storageWizardLocationAirkinoDesc')}
+                      onClick={() => updateForm({ locationMode: 'airkino' })}
+                    />
+                    <LocationOptionCard
+                      selected={form.locationMode === 'root'}
+                      title={t('storageWizardLocationRoot')}
+                      description={t('storageWizardLocationRootDesc')}
+                      onClick={() => updateForm({ locationMode: 'root' })}
+                    />
+                    <LocationOptionCard
+                      selected={form.locationMode === 'custom'}
+                      title={t('storageWizardLocationCustom')}
+                      description={t('storageWizardLocationCustomDesc')}
+                      onClick={() => updateForm({ locationMode: 'custom' })}
+                    />
+                  </div>
+                  {form.locationMode === 'custom' ? (
+                    <WizardField label={t('storagePrefix')}>
+                      <Input
+                        value={form.prefix}
+                        onChange={(event) => updateForm({ prefix: event.target.value })}
+                        placeholder="media/library"
+                      />
+                    </WizardField>
+                  ) : null}
+                  <div className="flex items-center gap-2 rounded-lg bg-glass px-3 py-2 text-[12px] text-ink-2">
+                    <Folder className="size-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                    <span className="truncate">
+                      {t('storageWizardPathPreview', {
+                        path: resolvedPrefix ? `/${resolvedPrefix}/Movies/...` : '/Movies/...',
+                      })}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Storage role */}
+              {isFirstStorage ? (
+                <div className="flex items-center gap-2.5 rounded-xl border border-line bg-glass px-3.5 py-3 text-[13px] text-ink-2">
+                  <Sparkles className="size-4 shrink-0 text-ready" aria-hidden="true" />
+                  <span>{t('storageWizardFirstDefaultHint')}</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3.5 py-3">
+                  <div>
+                    <label htmlFor="wizard-is-default" className="block font-semibold text-[13px] text-ink">
+                      {t('storageWizardSetDefaultTitle')}
+                    </label>
+                    <span className="block text-[12px] text-ink-3">{t('storageWizardSetDefaultDesc')}</span>
+                  </div>
+                  <Switch
+                    id="wizard-is-default"
+                    checked={form.isDefault}
+                    onCheckedChange={(checked) => updateForm({ isDefault: checked })}
+                  />
+                </div>
+              )}
+
+              {submitError ? (
+                <div className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+                  <AdminGlyph name="alert" className="text-danger" />
+                  <span>{submitError}</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {step === 'done' && createdStorage ? (
+            <div className="flex flex-col gap-4 py-1">
+              <div className="flex items-center gap-3.5 rounded-2xl border border-line bg-glass p-4">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-ready/15 text-ready">
+                  <Check className="size-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <b className="block truncate font-semibold text-[16px] text-ink">
+                    {t('storageWizardDoneTitle', { name: createdStorage.name })}
+                  </b>
+                  <div className="mt-1">
+                    {checkingCreated ? (
+                      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
+                        <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                        {t('storageChecking')}
+                      </span>
+                    ) : createdHealth?.status === 'online' ? (
+                      <DotLabel tone="ok">{t('storageHealthy')}</DotLabel>
+                    ) : createdHealth?.status === 'offline' ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <DotLabel tone="warn">{createdHealth.message || t('storageUnreachable')}</DotLabel>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onOpenChange(false)
+                            onEditCreated(createdStorage)
+                          }}
+                          className="text-[12px] font-semibold text-ink underline underline-offset-2"
+                        >
+                          {t('editStorage')}
+                        </button>
+                      </div>
+                    ) : (
+                      <DotLabel tone="off">{t('storageNotChecked')}</DotLabel>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-2xl border border-line bg-ground p-4 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <b className="block font-semibold text-[14px] text-ink">{t('storageWizardScanPromptTitle')}</b>
+                  <p className="mt-0.5 text-[12px] text-ink-3">{t('storageWizardScanPromptDesc')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenChange(false)
+                    onScanCreated(createdStorage)
+                  }}
+                  className={adminButtonLightClass}
+                >
+                  <FolderSearch className="size-3.5" aria-hidden="true" />
+                  {t('storageWizardScanNow')}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-line border-t bg-glass px-6 py-3.5">
+          {step === 'choose' ? (
+            <>
+              <span className="text-[12px] text-ink-3">{t('storageWizardChooseFootnote')}</span>
+              <button type="button" className={adminButtonClass} onClick={() => onOpenChange(false)}>
+                {t('cancel')}
+              </button>
+            </>
+          ) : null}
+
+          {step === 'connect' ? (
+            <>
+              <button type="button" className={adminButtonClass} onClick={() => setStep('choose')}>
+                <AdminGlyph name="back" />
+                {t('storageWizardBack')}
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={testStatus.state === 'testing'}
+                  onClick={() => void handleTestConnection()}
+                  className={adminButtonClass}
+                >
+                  {testStatus.state === 'testing' ? (
+                    <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <PlugZap className="size-3.5" aria-hidden="true" />
+                  )}
+                  {t('storageWizardTestConnection')}
+                </button>
+                <button type="button" onClick={handleContinueToLocation} className={adminButtonLightClass}>
+                  {t('storageWizardNext')}
+                  <AdminGlyph name="chev" />
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {step === 'location' ? (
+            <>
+              <button type="button" className={adminButtonClass} disabled={saving} onClick={() => setStep('connect')}>
+                <AdminGlyph name="back" />
+                {t('storageWizardBack')}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSubmit()}
+                className={adminButtonLightClass}
+              >
+                {saving ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                {t('storageWizardFinish')}
+              </button>
+            </>
+          ) : null}
+
+          {step === 'done' ? (
+            <>
+              <span />
+              <button type="button" className={adminButtonClass} onClick={() => onOpenChange(false)}>
+                {t('storageWizardDoneAction')}
+              </button>
+            </>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function ProviderCard({ preset, onSelect }: { preset: StoragePreset; onSelect: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="group flex items-start gap-3 rounded-xl border border-line bg-ground p-3.5 text-left transition-colors hover:border-ink/25 hover:bg-glass-hover"
+    >
+      <GlyphTile name={preset.glyph} />
+      <div className="min-w-0 flex-1">
+        <b className="block truncate font-semibold text-[14px] text-ink">{t(preset.labelKey)}</b>
+        <span className="mt-0.5 block text-[12px] text-ink-3 leading-snug">{t(preset.descKey)}</span>
+      </div>
+    </button>
+  )
+}
+
+function ProviderGuideCard({ preset, oauthCallbackUrl }: { preset: StoragePreset; oauthCallbackUrl: string }) {
+  const { t } = useTranslation()
+  const isOAuth = preset.kind === 'google_drive' || preset.kind === 'onedrive'
+
+  const guideConfig: Record<
+    StoragePresetId,
+    {
+      titleKey: string
+      consoleLabelKey?: string
+      secondaryLabelKey?: string
+      steps: readonly string[]
+    }
+  > = {
+    google_drive: {
+      titleKey: 'storageWizardGdriveGuideTitle',
+      consoleLabelKey: 'storageWizardGdriveConsoleLink',
+      secondaryLabelKey: 'storageWizardGdriveApiLink',
+      steps: ['storageWizardGdriveGuideStep1', 'storageWizardGdriveGuideStep2', 'storageWizardGdriveGuideStep3'],
+    },
+    onedrive: {
+      titleKey: 'storageWizardOneDriveGuideTitle',
+      consoleLabelKey: 'storageWizardOneDriveConsoleLink',
+      steps: ['storageWizardOneDriveGuideStep1', 'storageWizardOneDriveGuideStep2', 'storageWizardOneDriveGuideStep3'],
+    },
+    zpan: {
+      titleKey: 'storageWizardZpanGuideTitle',
+      consoleLabelKey: 'storageWizardZpanConsoleLink',
+      steps: ['storageWizardZpanGuideStep1', 'storageWizardZpanGuideStep2'],
+    },
+    s3_r2: {
+      titleKey: 'storageWizardR2GuideTitle',
+      consoleLabelKey: 'storageWizardR2ConsoleLink',
+      secondaryLabelKey: 'storageWizardR2TokenLink',
+      steps: ['storageWizardR2GuideStep1', 'storageWizardR2GuideStep2', 'storageWizardR2GuideStep3'],
+    },
+    s3_b2: {
+      titleKey: 'storageWizardB2GuideTitle',
+      consoleLabelKey: 'storageWizardB2ConsoleLink',
+      secondaryLabelKey: 'storageWizardB2KeyLink',
+      steps: ['storageWizardB2GuideStep1', 'storageWizardB2GuideStep2', 'storageWizardB2GuideStep3'],
+    },
+    s3_aws: {
+      titleKey: 'storageWizardAwsGuideTitle',
+      consoleLabelKey: 'storageWizardAwsConsoleLink',
+      secondaryLabelKey: 'storageWizardAwsIamLink',
+      steps: ['storageWizardAwsGuideStep1', 'storageWizardAwsGuideStep2', 'storageWizardAwsGuideStep3'],
+    },
+    s3_oss: {
+      titleKey: 'storageWizardOssGuideTitle',
+      consoleLabelKey: 'storageWizardOssConsoleLink',
+      secondaryLabelKey: 'storageWizardOssRamLink',
+      steps: ['storageWizardOssGuideStep1', 'storageWizardOssGuideStep2', 'storageWizardOssGuideStep3'],
+    },
+    s3_cos: {
+      titleKey: 'storageWizardCosGuideTitle',
+      consoleLabelKey: 'storageWizardCosConsoleLink',
+      secondaryLabelKey: 'storageWizardCosCamLink',
+      steps: ['storageWizardCosGuideStep1', 'storageWizardCosGuideStep2', 'storageWizardCosGuideStep3'],
+    },
+    s3_minio: {
+      titleKey: 'storageWizardMinioGuideTitle',
+      consoleLabelKey: 'storageWizardMinioDocsLink',
+      steps: ['storageWizardMinioGuideStep1', 'storageWizardMinioGuideStep2', 'storageWizardMinioGuideStep3'],
+    },
+    s3_other: {
+      titleKey: 'storageWizardS3OtherGuideTitle',
+      steps: ['storageWizardS3OtherGuideStep1', 'storageWizardS3OtherGuideStep2'],
+    },
+  }
+
+  const config = guideConfig[preset.id]
+
+  return (
+    <div className="rounded-xl border border-line bg-glass p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-[13px] text-ink">{t(config.titleKey)}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {preset.consoleUrl && config.consoleLabelKey ? (
+            <a
+              href={preset.consoleUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-md bg-glass-hover px-2.5 py-1 font-semibold text-[11px] text-ink hover:bg-ink/20"
+            >
+              {t(config.consoleLabelKey)}
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+          ) : null}
+          {preset.secondaryConsoleUrl && config.secondaryLabelKey ? (
+            <a
+              href={preset.secondaryConsoleUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-md bg-glass-hover px-2.5 py-1 font-semibold text-[11px] text-ink hover:bg-ink/20"
+            >
+              {t(config.secondaryLabelKey)}
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
+      </div>
+
+      <ol className="mt-2.5 list-decimal space-y-1 pl-4 text-[12px] text-ink-2 leading-relaxed">
+        {config.steps.map((stepKey) => (
+          <li key={stepKey}>{t(stepKey)}</li>
+        ))}
+      </ol>
+
+      {isOAuth ? (
+        <div className="mt-3 border-line border-t pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[12px] text-ink-2">{t('storageWizardCallbackUrl')}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(oauthCallbackUrl)
+                toast.success(t('storageWizardCopied'))
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-glass-hover px-2 py-1 font-semibold text-[11px] text-ink hover:bg-ink/20"
+            >
+              <Copy className="size-3" aria-hidden="true" />
+              {t('storageWizardCopy')}
+            </button>
+          </div>
+          <code className="mt-1.5 block truncate rounded-md bg-ground px-2.5 py-1.5 font-mono text-[11px] text-ink-2">
+            {oauthCallbackUrl}
+          </code>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function LocationOptionCard({
+  selected,
+  badge,
+  title,
+  description,
+  onClick,
+}: {
+  selected: boolean
+  badge?: string
+  title: string
+  description: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'flex flex-col items-start rounded-xl border p-3 text-left transition-colors',
+        selected ? 'border-ink/40 bg-glass-hover' : 'border-line bg-ground hover:border-ink/20 hover:bg-glass',
+      )}
+    >
+      <div className="flex w-full items-center justify-between gap-1.5">
+        <b className="font-semibold text-[13px] text-ink">{title}</b>
+        {badge ? (
+          <span className="rounded-full bg-brand px-1.5 py-0.5 font-semibold text-[10px] text-brand-ink">{badge}</span>
+        ) : null}
+      </div>
+      <span className="mt-1 text-[12px] text-ink-3 leading-snug">{description}</span>
+    </button>
+  )
+}
+
+function WizardField({
+  label,
+  error,
+  hint,
+  children,
+}: {
+  label: string
+  error?: string
+  hint?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div>
+      <span className="mb-1.5 block font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">{label}</span>
+      {children}
+      {error ? (
+        <p className="mt-1 text-[12px] text-danger">{error}</p>
+      ) : hint ? (
+        <p className="mt-1 text-[12px] text-ink-3">{hint}</p>
+      ) : null}
+    </div>
+  )
+}
+
+function SecretInput({
+  value,
+  show,
+  onToggle,
+  onChange,
+  placeholder,
+}: {
+  value: string
+  show: boolean
+  onToggle: () => void
+  onChange: (value: string) => void
+  placeholder: string
+}) {
+  return (
+    <div className="relative">
+      <Input
+        type={show ? 'text' : 'password'}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className="pr-9"
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={show ? 'Hide secret' : 'Show secret'}
+        onClick={onToggle}
+        className="absolute top-1/2 right-2.5 -translate-y-1/2 text-ink-3 hover:text-ink"
+      >
+        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  )
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/** Extracts the folder ID if the user pastes a full Google Drive folder URL. */
+function extractGoogleDriveFolderId(raw: string): string {
+  const match = /\/folders\/([a-zA-Z0-9_-]+)/u.exec(raw)
+  return match ? match[1]! : raw.trim()
+}
