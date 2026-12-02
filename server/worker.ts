@@ -349,7 +349,6 @@ async function runLicenseSync(env: Env, deps: ReturnType<typeof createDeps>): Pr
     console.log(
       JSON.stringify({
         event: 'license.sync.completed',
-        configured: license.configured,
         edition: license.license?.edition,
       }),
     )

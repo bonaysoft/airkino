@@ -1,7 +1,7 @@
 import { CharterRefusedError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
 import { describe, expect, it } from 'vitest'
 import { createFakeCharter, FREE_HOSTED_LIMITS } from '../../../scripts/fake-charter/charter'
-import { createCharter } from './charter'
+import { CHARTER_ORIGIN, charterPages, createCharter } from './charter'
 
 const ORIGIN = 'https://charter.test'
 const INPUT = { instanceUrl: 'https://airkino.test', version: '1.0.0' }
@@ -118,5 +118,14 @@ describe('Charter gateway', () => {
       }),
     )
     expect((await mixed.sync(key, INPUT)).services).toEqual([hosted])
+  })
+
+  it('is built in at cloud.tftt.cc, with its account and purchase pages under it [spec: hosted/built-in-charter]', () => {
+    expect(CHARTER_ORIGIN).toBe('https://cloud.tftt.cc')
+    expect(charterPages(CHARTER_ORIGIN)).toEqual({
+      manageUrl: 'https://cloud.tftt.cc/instances',
+      proPurchaseUrl: 'https://cloud.tftt.cc/billing',
+      hostedPurchaseUrl: 'https://cloud.tftt.cc/billing',
+    })
   })
 })

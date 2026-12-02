@@ -12,6 +12,18 @@ import { z } from 'zod'
 
 const PRODUCT_LINE = 'airkino'
 
+/** The Charter every instance registers with (ADR 0012); tests stand one in with CHARTER_ORIGIN. */
+export const CHARTER_ORIGIN = 'https://cloud.tftt.cc'
+
+/** Charter's dashboard pages an administrator is sent to, under its origin. */
+export function charterPages(origin: string) {
+  return {
+    manageUrl: `${origin}/instances`,
+    proPurchaseUrl: `${origin}/billing`,
+    hostedPurchaseUrl: `${origin}/billing`,
+  }
+}
+
 const licenseSchema = z.object({
   id: z.string().min(1),
   edition: z.string().min(1),

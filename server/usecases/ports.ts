@@ -749,6 +749,10 @@ export interface Licensing {
   version: string
   /** Charter's page where an account holder manages their instances. */
   manageUrl: string
+  /** Charter's page where an account holder buys Pro for an instance. */
+  proPurchaseUrl: string
+  /** Charter's page where an account holder buys a hosted-download plan. */
+  hostedPurchaseUrl: string
 }
 
 /** Why Charter refuses a claim or an attachment (ADR 0011). */

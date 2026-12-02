@@ -7,6 +7,8 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
+/** Stands the Charter double in for the built-in origin (CHARTER_ORIGIN is a test-only variable). */
+const charterAt = (origin: string) => ({ CHARTER_ORIGIN: origin })
 const SECRET = 'editions-api-test-secret-0123456789abcdef'
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
@@ -23,7 +25,7 @@ function withCharter(): Harness {
     if (new URL(request.url).origin !== CHARTER) return originalFetch(input, init)
     return charter.handle(request)
   })
-  return { charter, env: { ...env, CHARTER_URL: CHARTER, connectorCredentialsSecret: SECRET } }
+  return { charter, env: { ...env, ...charterAt(CHARTER), connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -226,14 +228,10 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     )
   })
 
-  it('needs an administrator, and Charter to start a claim', async () => {
+  it('needs an administrator to read the edition or start a claim', async () => {
     const { cookie } = await createUser('user')
-    const testEnv = { ...env, CHARTER_URL: '', connectorCredentialsSecret: SECRET }
+    const testEnv = { ...env, connectorCredentialsSecret: SECRET }
     expect((await apiFetch(testEnv, '/api/edition', { cookie })).status).toBe(403)
     expect((await apiFetch(testEnv, '/api/license/claims', { method: 'POST', cookie })).status).toBe(403)
-    const admin = await createUser('admin')
-    const response = await apiFetch(testEnv, '/api/license/claims', { method: 'POST', cookie: admin.cookie })
-    expect(response.status).toBe(503)
-    expect((await edition(testEnv, admin.cookie)).edition).toBe('community')
   })
 })

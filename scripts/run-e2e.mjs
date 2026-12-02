@@ -18,7 +18,7 @@ const e2eVars = {
   AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   // The specs stand AirMeta (/v1/providers, /v1/tmdb/...) in on the outside port.
   AIRMETA_ORIGIN: `http://outside.localtest.me:${outsidePort}`,
-  CHARTER_URL: `http://localhost:${charterPort}`,
+  CHARTER_ORIGIN: `http://localhost:${charterPort}`,
 }
 
 try {

@@ -101,7 +101,7 @@ The primary action follows the title's state:
 | G7 | Music download is disabled, and its i18n key is missing. | resource-pages.tsx:652-661, 704 | M–L | Built through requests (D5). |
 | G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | Include, on Better Auth (D11): its admin plugin provides user creation, roles and bans. |
 | G24 | **Identity moves from external OIDC to Better Auth** (D11): email and password, passkeys, sessions on D1; admin-created members; email invitations (Pro) need an email sender. The resource API's DPoP Agent tokens and the Jellyfin and Stremio credentials must keep working on the new identity. | ADR 0001; `server/http/identity.ts` | L | Include. Needs a new ADR superseding 0001, and a migration for existing instances. |
-| G10 | Hosted download exists but is not live (`CHARTER_URL` unset). | wrangler.toml:11 | — | Rendered only when the license says it is available. |
+| G10 | Hosted download exists but was not live (no Charter configured); Charter is built in since ADR 0012. | ADR 0012 | — | Rendered only when the license says it is available. |
 | G12 | Approved requests are fulfilled by hand. | `usecases/requests.ts` | M | Include. Reuse the Stremio addon's release selection rules. |
 | G13 | No approval policy. | pending → approved/rejected only | S–M | Include, with G8. |
 | G14 | No monitoring for waiting requests or airing series. | | M | Include, on the existing cron. |

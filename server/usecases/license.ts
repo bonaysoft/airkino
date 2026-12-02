@@ -25,22 +25,17 @@ const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
 /** The license, account and services as last synced, without calling Charter. */
 export async function getLicense(deps: Deps): Promise<InstanceLicense> {
-  if (!deps.licensing) return { configured: false, services: [] }
   return toInstanceLicense(deps.licensing, await deps.instanceRegistrationsRepo.get())
 }
 
 /**
  * Registers the instance key with Charter when it is not registered (or no
  * longer known), syncs the license, and provisions or ends hosted download to
- * match the services its account may use (ADR 0011). Without Charter, or
- * without hosted download among those services, hosted download ends.
+ * match the services its account may use (ADR 0011). Without hosted download
+ * among those services, hosted download ends.
  */
 export async function syncLicense(deps: Deps, secret: string, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
-  if (!licensing) {
-    await endHostedDownload(deps, now)
-    return getLicense(deps)
-  }
   const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
   const synced = await withRegistration(deps, licensing, key, registration, now, () =>
     licensing.charter.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
@@ -56,7 +51,6 @@ export async function syncLicense(deps: Deps, secret: string, now = Date.now()):
  */
 export async function startClaim(deps: Deps, secret: string, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
-  if (!licensing) throw new LicensingUnavailableError()
   const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
   try {
     const claim = await withRegistration(deps, licensing, key, registration, now, () => licensing.charter.claim(key))
@@ -72,14 +66,6 @@ export async function startClaim(deps: Deps, secret: string, now = Date.now()): 
       await syncLicense(deps, secret, now).catch(() => undefined)
     }
     throw error
-  }
-}
-
-/** No Charter is configured, so there is no account to connect to. */
-export class LicensingUnavailableError extends Error {
-  constructor() {
-    super('This instance is not connected to Charter.')
-    this.name = 'LicensingUnavailableError'
   }
 }
 
@@ -212,7 +198,6 @@ async function endHostedDownload(deps: Deps, now: number) {
 function toInstanceLicense(licensing: Licensing, registration: InstanceRegistrationRecord | null): InstanceLicense {
   const license = registration?.license
   return {
-    configured: true,
     manageUrl: licensing.manageUrl,
     ...(registration?.instanceId ? { instanceId: registration.instanceId } : {}),
     ...(registration?.account ? { account: { id: registration.account.id, name: registration.account.name } } : {}),

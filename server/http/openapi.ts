@@ -3726,14 +3726,10 @@ function schemas() {
     License: {
       type: 'object',
       additionalProperties: false,
-      required: ['configured', 'services'],
+      required: ['services', 'manageUrl'],
       description:
         'This instance’s registration, account, services and license at Charter, as of the last sync (ADR 0011).',
       properties: {
-        configured: {
-          type: 'boolean',
-          description: 'Whether Charter is configured. Without it the instance registers nowhere.',
-        },
         instanceId: { type: 'string', description: 'Charter’s id for this instance, once registered.' },
         account: {
           type: 'object',
@@ -3796,7 +3792,6 @@ function schemas() {
       required: [
         'edition',
         'usage',
-        'licensing',
         'account',
         'manageUrl',
         'proPurchaseUrl',
@@ -3823,10 +3818,6 @@ function schemas() {
             },
           },
         },
-        licensing: {
-          type: 'boolean',
-          description: 'Whether Charter is configured, so the instance can be connected to an account.',
-        },
         account: {
           type: ['object', 'null'],
           additionalProperties: false,
@@ -3834,9 +3825,9 @@ function schemas() {
           description: 'The Charter account the instance belongs to; null while it is not connected.',
           properties: { id: { type: 'string' }, name: { type: 'string' } },
         },
-        manageUrl: { type: ['string', 'null'], format: 'uri' },
-        proPurchaseUrl: { type: ['string', 'null'], format: 'uri' },
-        hostedPurchaseUrl: { type: ['string', 'null'], format: 'uri' },
+        manageUrl: { type: 'string', format: 'uri', description: 'Charter’s page to manage the account’s instances.' },
+        proPurchaseUrl: { type: 'string', format: 'uri', description: 'Charter’s page to buy Pro.' },
+        hostedPurchaseUrl: { type: 'string', format: 'uri', description: 'Charter’s page to buy hosted download.' },
         license: {
           type: ['object', 'null'],
           additionalProperties: false,
@@ -6935,7 +6926,6 @@ function licenseClaimsPath() {
         ...sessionErrors,
         '409': problemResponse('instance-claimed: the instance already belongs to an account'),
         '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
-        '503': problemResponse('licensing-unavailable: no Charter is configured'),
       },
     },
   }

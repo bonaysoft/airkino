@@ -16,11 +16,10 @@ export function editionSummary(
       max: edition === 'pro' ? null : COMMUNITY_LIMITS[limit],
       names: Array.from({ length: used[limit] ?? 0 }, (_, index) => `${limit} ${index + 1}`),
     })),
-    licensing: true,
     account: null,
     manageUrl: 'https://charter.test/instances',
-    proPurchaseUrl: null,
-    hostedPurchaseUrl: null,
+    proPurchaseUrl: 'https://charter.test/billing',
+    hostedPurchaseUrl: 'https://charter.test/billing',
     license: null,
     hostedDownload: {
       period: '2026-12',

@@ -1,5 +1,5 @@
 // Runs the Charter test double for local proof: `pnpm exec tsx scripts/fake-charter/serve.ts`.
-// Point the instance at it with CHARTER_URL=http://localhost:7190. Besides Charter's own
+// Point the instance at it with CHARTER_ORIGIN=http://localhost:7190 (tests only; deployments use the built-in origin). Besides Charter's own
 // endpoints it serves GET /admin/instances, GET /admin/attachments,
 // PUT /admin/claims/{userCode}/approval ({ "id"?, "name"? }) to approve a claim,
 // DELETE /admin/instances/{instanceId}/account to release an instance, and

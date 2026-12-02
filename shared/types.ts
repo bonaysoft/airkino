@@ -1384,8 +1384,6 @@ export const ENTITLEMENT_ENDED_ERROR = 'entitlement_ended'
 
 /** The administrator's view of this instance's license (ADR 0008 Contract 5). */
 export interface InstanceLicense {
-  /** Whether Charter is configured; without it the instance registers nowhere. */
-  configured: boolean
   /** Charter's id for this instance, once it has registered. */
   instanceId?: string
   /** The Charter account the instance belongs to; absent while it is not connected (ADR 0011). */
@@ -1403,7 +1401,7 @@ export interface InstanceLicense {
   /** Why Charter last refused to attach the hosted node; absent once it attaches. */
   hostedRefusal?: HostedRefusal
   /** Where the administrator manages the account and its instances on Charter. */
-  manageUrl?: string
+  manageUrl: string
   syncedAt?: string
 }
 

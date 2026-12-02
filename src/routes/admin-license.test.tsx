@@ -21,13 +21,17 @@ function serveEdition(initial: EditionSummary) {
   server.use(
     http.get('/api/edition', () => HttpResponse.json(state.edition)),
     http.get('/api/license', () =>
-      HttpResponse.json({ configured: true, services: [], ...(state.edition.account ? { account: ACCOUNT } : {}) }),
+      HttpResponse.json({
+        manageUrl: 'https://charter.test/instances',
+        services: [],
+        ...(state.edition.account ? { account: ACCOUNT } : {}),
+      }),
     ),
     http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
     http.post('/api/license/syncs', () => {
       state.syncs += 1
       return HttpResponse.json({
-        configured: true,
+        manageUrl: 'https://charter.test/instances',
         services: [],
         ...(state.edition.account ? { account: state.edition.account } : {}),
       })
@@ -38,7 +42,7 @@ function serveEdition(initial: EditionSummary) {
 
 describe('Admin › License', () => {
   it('shows Community usage against each limit beside what Pro unlocks, bought on Charter with no code [spec: editions/license-page]', async () => {
-    const state = serveEdition(editionSummary({ used: full, proPurchaseUrl: 'https://buy.test/pro' }))
+    const state = serveEdition(editionSummary({ used: full }))
     renderApp('/admin/license')
 
     const community = await screen.findByRole('region', { name: 'Community' })
@@ -52,7 +56,7 @@ describe('Admin › License', () => {
     expect(within(community).getByText('(the built-in Knaben is not counted)', { exact: false })).toBeInTheDocument()
 
     const offer = screen.getByRole('region', { name: 'Airkino Pro' })
-    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://buy.test/pro')
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://charter.test/billing')
     expect(within(offer).getByText('Machine-translated subtitles')).toBeInTheDocument()
     expect(within(offer).getByText(/Buy Pro for this instance in your cloud account/u)).toBeInTheDocument()
     expect(within(offer).queryByRole('textbox')).not.toBeInTheDocument()
@@ -127,14 +131,4 @@ describe('Admin › License', () => {
     expect(within(released).queryByText('WDJB-MJHT')).not.toBeInTheDocument()
     expect(within(released).getByRole('button', { name: 'Connect cloud account' })).toBeInTheDocument()
   }, 15_000)
-
-  it('cannot connect an account or buy Pro when no Charter is configured', async () => {
-    serveEdition(editionSummary({ licensing: false, manageUrl: null }))
-    renderApp('/admin/license')
-    expect(
-      await screen.findAllByText('This instance is not set up with the licensing service', { exact: false }),
-    ).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Connect cloud account' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Bought it? Sync now' })).not.toBeInTheDocument()
-  })
 })

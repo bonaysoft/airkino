@@ -142,7 +142,7 @@ function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [ru
     http.get('/api/downloaders', () => HttpResponse.json({ items })),
     http.get('/api/license', () =>
       HttpResponse.json({
-        configured: true,
+        manageUrl: 'https://charter.test/instances',
         instanceId: 'ins_1',
         services: [],
         license: { id: 'lic_1', edition: 'pro', status: 'active', entitlements: ['pro'], limits: {} },
@@ -174,7 +174,7 @@ describe('Admin › Downloads › Nodes', () => {
           editionSummary({
             edition: 'pro',
             account: { id: 'acc_1', name: 'Saltbo' },
-            hostedPurchaseUrl: 'https://buy.test/traffic',
+            hostedPurchaseUrl: 'https://charter.test/billing',
             hostedDownload: { ...hostedDownload, refusal },
           }),
         ),
@@ -184,7 +184,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(await screen.findByText('This instance used 186 GB this month')).toBeInTheDocument()
     expect(screen.getByText('of 300 GB a month')).toBeInTheDocument()
     expect(screen.getByText('Saltbo · 300 GB a month · 3 tasks at once')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Buy traffic' })).toHaveAttribute('href', 'https://buy.test/traffic')
+    expect(screen.getByRole('link', { name: 'Buy traffic' })).toHaveAttribute('href', 'https://charter.test/billing')
     expect(screen.getByText(/The monthly allowance resets on Jan 1 and is shared/u)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
@@ -275,7 +275,7 @@ describe('Admin › Downloads › Nodes', () => {
       http.post('/api/license/syncs', () => {
         synced = true
         return HttpResponse.json({
-          configured: true,
+          manageUrl: 'https://charter.test/instances',
           instanceId: 'ins_1',
           services: [],
           syncedAt: new Date().toISOString(),
@@ -297,7 +297,7 @@ describe('Admin › Downloads › Nodes', () => {
     let body: unknown = null
     server.use(
       http.get('/api/downloaders', () => HttpResponse.json({ items })),
-      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/license', () => HttpResponse.json({ manageUrl: 'https://charter.test/instances', services: [] })),
       http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
       http.post('/api/downloaders', async ({ request }) => {
         body = await request.json()
@@ -342,7 +342,7 @@ describe('Admin › Downloads › Nodes', () => {
     let deleted = false
     server.use(
       http.get('/api/downloaders', () => HttpResponse.json({ items: [nas] })),
-      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/license', () => HttpResponse.json({ manageUrl: 'https://charter.test/instances', services: [] })),
       http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
       http.post('/api/downloaders', () => HttpResponse.json(created, { status: 201 })),
       http.post(`/api/downloaders/${created.id}/join-codes`, () => HttpResponse.json(joinCode, { status: 201 })),
@@ -366,7 +366,7 @@ describe('Admin › Downloads › Nodes', () => {
     let issuedFor = ''
     server.use(
       http.get('/api/downloaders', () => HttpResponse.json({ items: [nas, pending] })),
-      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/license', () => HttpResponse.json({ manageUrl: 'https://charter.test/instances', services: [] })),
       http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
       http.post('/api/downloaders', () => {
         creates += 1

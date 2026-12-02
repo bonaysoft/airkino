@@ -40,6 +40,16 @@ describe('readConfig', () => {
     expect(readConfig({ ...validEnv, OIDC_ISSUER: issuer } as Env).agentTokens?.issuer).toBe(issuer)
   })
 
+  it('reads CHARTER_ORIGIN, the test stand-in for Charter, and has none by default', () => {
+    expect(readConfig(validEnv as Env).charterOrigin).toBeUndefined()
+    expect(readConfig({ ...validEnv, CHARTER_ORIGIN: 'https://charter.airkino.app/' } as Env).charterOrigin).toBe(
+      'https://charter.airkino.app',
+    )
+    expect(() => readConfig({ ...validEnv, CHARTER_ORIGIN: 'https://charter.airkino.app/v1' } as Env)).toThrow(
+      'CHARTER_ORIGIN must be an origin without a path, query, or fragment.',
+    )
+  })
+
   it('reads AIRMETA_ORIGIN, the test stand-in for AirMeta, and rejects anything but an origin', () => {
     const config = readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.airkino.app/' } as Env)
     expect(config.metadataOrigin).toBe('https://metadata.airkino.app')

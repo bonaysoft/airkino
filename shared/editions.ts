@@ -79,16 +79,14 @@ export interface HostedDownloadUsage {
 export interface EditionSummary {
   edition: 'community' | 'pro'
   usage: EditionUsageItem[]
-  /** Whether Charter is configured, so the instance can be connected to an account at all. */
-  licensing: boolean
   /** The Charter account the instance belongs to; null while it is not connected. */
   account: { id: string; name: string } | null
-  /** Where the account holder manages their instances on Charter; null without Charter. */
-  manageUrl: string | null
-  /** Where to buy Pro, when configured. */
-  proPurchaseUrl: string | null
-  /** Where to buy hosted download, when configured. */
-  hostedPurchaseUrl: string | null
+  /** Where the account holder manages their instances on Charter. */
+  manageUrl: string
+  /** Where to buy Pro on Charter. */
+  proPurchaseUrl: string
+  /** Where to buy hosted download on Charter. */
+  hostedPurchaseUrl: string
   /** The license's details, on Pro. */
   license: {
     id: string

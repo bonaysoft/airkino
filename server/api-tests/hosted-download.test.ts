@@ -8,6 +8,8 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
+/** Stands the Charter double in for the built-in origin (CHARTER_ORIGIN is a test-only variable). */
+const charterAt = (origin: string) => ({ CHARTER_ORIGIN: origin })
 const SECRET = env.connectorCredentialsSecret
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
@@ -34,7 +36,7 @@ function withCharter(): Harness {
     calls.push({ method: request.method, url: request.url, headers: request.headers })
     return charter.handle(request)
   })
-  return { charter, calls, env: { ...env, CHARTER_URL: CHARTER, connectorCredentialsSecret: SECRET } }
+  return { charter, calls, env: { ...env, ...charterAt(CHARTER), connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -67,7 +69,6 @@ async function syncLicense(h: Harness, cookie: string) {
   const response = await apiFetch(h.env, '/api/license/syncs', { method: 'POST', cookie })
   expect(response.status).toBe(200)
   return (await response.json()) as {
-    configured: boolean
     instanceId?: string
     account?: { id: string; name: string }
     services: Array<{ key: string; limits: Record<string, number> }>
@@ -133,28 +134,37 @@ async function provision(h: Harness, cookie: string) {
 
 describe('hosted download', () => {
   // First in the file: the instance has no hosted downloader yet.
-  it('registers nowhere and has no hosted downloader without Charter [spec: hosted/no-charter]', async () => {
+  it('registers with the built-in Charter, links to its pages, and survives it being unreachable [spec: hosted/built-in-charter]', async () => {
     const { cookie } = await createAdmin()
+    // No CHARTER_ORIGIN of its own: the test environment's stand-in for the built-in origin.
+    const charter = (env as { CHARTER_ORIGIN?: string }).CHARTER_ORIGIN as string
     const calls: string[] = []
     const originalFetch = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      calls.push(new Request(input, init).url)
-      return originalFetch(input, init)
+      const url = new Request(input, init).url
+      if (new URL(url).origin !== charter) return originalFetch(input, init)
+      calls.push(url)
+      throw new TypeError('fetch failed')
     })
-    const testEnv = { ...env, CHARTER_URL: '', connectorCredentialsSecret: SECRET }
+    const testEnv = { ...env, connectorCredentialsSecret: SECRET }
 
     const pending: Promise<unknown>[] = []
-    await worker.scheduled({} as ScheduledController, testEnv, {
+    await worker.scheduled({ cron: '0 */6 * * *' } as ScheduledController, testEnv, {
       waitUntil: (promise: Promise<unknown>) => pending.push(promise),
       passThroughOnException: () => {},
     } as unknown as ExecutionContext)
     await Promise.all(pending)
 
-    expect(calls).toEqual([])
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM instance_registrations').first('n')).toBe(0)
+    expect(calls).toEqual([`${charter}/v1/instances`])
     expect(await hostedDownloader(testEnv, cookie)).toBeNull()
     const license = await apiFetch(testEnv, '/api/license', { cookie })
-    expect(await license.json()).toEqual({ configured: false, services: [] })
+    expect(await license.json()).toEqual({ manageUrl: `${charter}/instances`, services: [] })
+    const edition = await apiFetch(testEnv, '/api/edition', { cookie })
+    expect(await edition.json()).toMatchObject({
+      manageUrl: `${charter}/instances`,
+      proPurchaseUrl: `${charter}/billing`,
+      hostedPurchaseUrl: `${charter}/billing`,
+    })
   })
 
   it('provisions the hosted downloader on the free allowance and asks Charter to attach a node with a join code [spec: hosted/provision-from-services]', async () => {
@@ -163,7 +173,6 @@ describe('hosted download', () => {
 
     const synced = await provision(h, cookie)
     expect(synced).toMatchObject({
-      configured: true,
       account: ACCOUNT,
       services: [{ key: 'hosted_download', limits: FREE_HOSTED_LIMITS }],
     })

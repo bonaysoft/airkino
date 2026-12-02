@@ -20656,22 +20656,7 @@
             }
           },
           "503": {
-            "description": "licensing-unavailable: no Charter is configured",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -30826,15 +30811,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "configured",
-          "services"
+          "services",
+          "manageUrl"
         ],
         "description": "This instance’s registration, account, services and license at Charter, as of the last sync (ADR 0011).",
         "properties": {
-          "configured": {
-            "type": "boolean",
-            "description": "Whether Charter is configured. Without it the instance registers nowhere."
-          },
           "instanceId": {
             "type": "string",
             "description": "Charter’s id for this instance, once registered."
@@ -30967,7 +30948,6 @@
         "required": [
           "edition",
           "usage",
-          "licensing",
           "account",
           "manageUrl",
           "proPurchaseUrl",
@@ -31026,10 +31006,6 @@
               }
             }
           },
-          "licensing": {
-            "type": "boolean",
-            "description": "Whether Charter is configured, so the instance can be connected to an account."
-          },
           "account": {
             "type": [
               "object",
@@ -31051,25 +31027,19 @@
             }
           },
           "manageUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri"
+            "type": "string",
+            "format": "uri",
+            "description": "Charter’s page to manage the account’s instances."
           },
           "proPurchaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri"
+            "type": "string",
+            "format": "uri",
+            "description": "Charter’s page to buy Pro."
           },
           "hostedPurchaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri"
+            "type": "string",
+            "format": "uri",
+            "description": "Charter’s page to buy hosted download."
           },
           "license": {
             "type": [

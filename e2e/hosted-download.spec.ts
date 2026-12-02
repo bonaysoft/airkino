@@ -8,7 +8,7 @@ import { signIn, startAgent } from './support/stream-fixtures'
 
 // The real chain: the Airkino Worker with local D1 and the real node built from
 // downloader/. Stood in for: Charter, served by its test double on the port
-// scripts/run-e2e.mjs configured as CHARTER_URL. The administrator approves the
+// scripts/run-e2e.mjs configured as CHARTER_ORIGIN. The administrator approves the
 // claim's code on Charter through the double, and the node is started with the
 // join code the instance handed Charter, as Charter's own node would join.
 

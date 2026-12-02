@@ -1,6 +1,6 @@
 # ADR 0011: Instances belong to cloud accounts, and cloud services follow the account
 
-- Status: accepted
+- Status: accepted; `CHARTER_URL` and the purchase-page variables replaced by [ADR 0012](0012-charter-origin-is-built-in.md)
 - Date: 2026-12-02
 - Supersedes: in [ADR 0008](0008-hosted-download-is-a-charter-service.md), the `entitlement-required` rule of Contract 4, the sync response of Contract 5 where it decides hosted download, and "Hosted download in the instance"; in [ADR 0010](0010-editions-and-hosted-download-usage.md), decision 3 (licence codes), the usage report of decision 4, the licence activation call and the licence fields `services[].validUntil`, `balances`, `holder` and `grantedAt`
 

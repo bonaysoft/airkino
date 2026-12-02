@@ -12,17 +12,6 @@ PUBLIC_APP_ORIGIN=
 # derived from it, so changing it signs everyone out and makes stored credentials unreadable.
 AIRKINO_SECRET=
 
-# Charter's origin (ADR 0008, ADR 0011): the instance registers its key there, is connected to a cloud
-# account from Admin -> License, syncs its license, and gets the hosted downloader while its account
-# may use hosted download. Leave it empty to register nowhere;
-# `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.
-CHARTER_URL=
-
 # The OAuth authorization server whose DPoP access tokens Agents use on /api (Realmroot). Empty,
 # the resource API accepts no Agent tokens.
 OIDC_ISSUER=
-
-# Where Admin -> License links to buy Pro, and where the hosted-download card links to buy more
-# (ADR 0011), both on Charter. Empty, neither page links to a purchase.
-PRO_PURCHASE_URL=
-HOSTED_DOWNLOAD_PURCHASE_URL=

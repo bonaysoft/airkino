@@ -41,8 +41,10 @@ Feature: Hosted download
     Then the sync succeeds and the license shows the reason
     And the next sync that attaches clears it
 
-  @hosted/no-charter @api
-  Scenario: Without Charter there is no hosted download
-    Given an instance with no Charter configured
+  @hosted/built-in-charter @api
+  Scenario: Every instance uses the built-in Charter
+    Given an instance with no configuration
     When the scheduled sync runs
-    Then the instance registers nowhere and has no hosted downloader
+    Then the instance registers with Charter at its built-in origin
+    And while Charter cannot be reached the sync fails, there is no hosted downloader, and the next sync tries again
+    And the edition links to Charter's pages to manage the account and to buy Pro or hosted download

@@ -1,5 +1,5 @@
-import { getEditionSummary, type PurchaseLinks } from '@server/usecases/editions'
-import { getLicense, LicensingUnavailableError, startClaim, syncLicense } from '@server/usecases/license'
+import { getEditionSummary } from '@server/usecases/editions'
+import { getLicense, startClaim, syncLicense } from '@server/usecases/license'
 import { CharterRefusedError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
 import type { Context, Hono } from 'hono'
 import type { AppEnv } from './context'
@@ -15,7 +15,7 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
 
   routes.get('/edition', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await getEditionSummary(c.get('deps'), purchaseLinks(c)))
+    return c.json(await getEditionSummary(c.get('deps')))
   })
 
   routes.post('/license/syncs', requireAdminMiddleware, async (c) => {
@@ -35,9 +35,6 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
       c.header('Cache-Control', 'private, no-store')
       return c.json(claim, 201)
     } catch (error) {
-      if (error instanceof LicensingUnavailableError) {
-        return problem(c, 503, 'licensing-unavailable', 'Licensing is not configured', error.message)
-      }
       if (error instanceof CharterRefusedError && error.reason === 'instance-claimed') {
         return problem(c, 409, 'instance-claimed', 'The instance is already connected', error.message)
       }
@@ -58,23 +55,6 @@ function charterProblem(c: Context<AppEnv>, error: unknown) {
     )
   }
   throw error
-}
-
-function purchaseLinks(c: Context<AppEnv>): PurchaseLinks {
-  const pro = httpsUrl(c.env.PRO_PURCHASE_URL)
-  const hosted = httpsUrl(c.env.HOSTED_DOWNLOAD_PURCHASE_URL)
-  return { ...(pro ? { proPurchaseUrl: pro } : {}), ...(hosted ? { hostedPurchaseUrl: hosted } : {}) }
-}
-
-function httpsUrl(value: string | undefined): string | undefined {
-  const trimmed = value?.trim()
-  if (!trimmed) return undefined
-  try {
-    const url = new URL(trimmed)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined
-  } catch {
-    return undefined
-  }
 }
 
 function credentialsSecret(c: Context<AppEnv>): string {

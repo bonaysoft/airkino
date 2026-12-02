@@ -169,7 +169,7 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
   const account = edition.data?.account
   const syncedAt = license.data?.syncedAt
   const usage = edition.data?.hostedDownload
-  const purchaseUrl = edition.data?.hostedPurchaseUrl ?? null
+  const purchaseUrl = edition.data?.hostedPurchaseUrl
   const terms = usage
     ? [
         account?.name ?? null,
@@ -193,15 +193,14 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
           </small>
         </div>
         <DotLabel tone={hostedTone(node)}>{hostedStatus(node, t)}</DotLabel>
+        <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
+          <AdminGlyph name="refresh" />
+          {t('licenseRefresh')}
+        </button>
         {purchaseUrl ? (
           <a href={purchaseUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
             {t('hostedBuyTraffic')}
           </a>
-        ) : license.data?.configured ? (
-          <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
-            <AdminGlyph name="refresh" />
-            {t('licenseRefresh')}
-          </button>
         ) : null}
       </div>
       {usage?.refusal && node.enabled ? (
@@ -302,7 +301,7 @@ function HostedPlan() {
         <p className="mt-1.5 max-w-[64ch] text-[14px] text-ink-2 leading-relaxed">{t('hostedPlanBody')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {!license.data?.configured ? null : connected ? (
+        {!license.data ? null : connected ? (
           <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
             {t('hostedPlanSync')}
           </button>
@@ -326,9 +325,8 @@ function HostedPlan() {
  */
 function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
-  const { license } = useLicense()
   const edition = useEdition()
-  const purchaseUrl = edition.data?.hostedPurchaseUrl ?? null
+  const purchaseUrl = edition.data?.hostedPurchaseUrl
   const isPro = edition.data?.edition === 'pro'
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
@@ -347,7 +345,6 @@ function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => vo
               </li>
             ))}
         </ul>
-        {license.data?.configured ? null : <p className="text-[13px] text-ink-3">{t('licenseNoCharter')}</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {isPro ? null : (
             <Link to="/admin/license" className={adminButtonClass} onClick={onClose}>

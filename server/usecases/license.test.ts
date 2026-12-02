@@ -1,7 +1,7 @@
 import type { HostedRefusal } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getLicense, LicensingUnavailableError, startClaim, syncLicense } from './license'
+import { getLicense, startClaim, syncLicense } from './license'
 import {
   type Charter,
   type CharterAccount,
@@ -59,7 +59,6 @@ function setup(
     services?: CharterService[]
     license?: CharterLicense | null
     hosted?: DownloaderRecord | null
-    charter?: boolean
   } = {},
 ) {
   let registration: InstanceRegistrationRecord | null = null
@@ -94,10 +93,14 @@ function setup(
     attach: vi.fn(async () => ({ attachmentId: 'att_1', status: 'pending' as const })),
   } satisfies Charter
   const deps = {
-    licensing:
-      options.charter === false
-        ? undefined
-        : { charter, instanceUrl: 'https://airkino.test', version: '1.0.0', manageUrl: MANAGE_URL },
+    licensing: {
+      charter,
+      instanceUrl: 'https://airkino.test',
+      version: '1.0.0',
+      manageUrl: MANAGE_URL,
+      proPurchaseUrl: 'https://charter.test/billing',
+      hostedPurchaseUrl: 'https://charter.test/billing',
+    },
     instanceRegistrationsRepo: {
       get: async () => registration,
       create: async (input: { id: string; keyThumbprint: string; privateKeyEncrypted: string }) => {
@@ -153,17 +156,9 @@ function setup(
 }
 
 describe('license sync', () => {
-  it('registers nowhere and ends hosted download without Charter', async () => {
-    const t = setup({ charter: false, hosted: hostedDownloader() })
-    expect(await syncLicense(t.deps, SECRET, NOW)).toEqual({ configured: false, services: [] })
-    expect(await getLicense(t.deps)).toEqual({ configured: false, services: [] })
-    expect(t.fakes.downloadersRepo.revokeHosted).toHaveBeenCalledWith('hosted-1', NOW)
-  })
-
   it('registers a new key anonymously, stores it encrypted, and has no hosted downloader while unclaimed', async () => {
     const t = setup({ license: proLicense })
     expect(await syncLicense(t.deps, SECRET, NOW)).toEqual({
-      configured: true,
       manageUrl: MANAGE_URL,
       instanceId: 'ins_1',
       services: [],
@@ -314,10 +309,5 @@ describe('claims (ADR 0011)', () => {
     await expect(claim).rejects.toBeInstanceOf(CharterRefusedError)
     await expect(claim).rejects.toMatchObject({ reason: 'instance-claimed' })
     expect((await getLicense(t.deps)).account).toEqual(ACCOUNT)
-  })
-
-  it('cannot claim without Charter', async () => {
-    const t = setup({ charter: false })
-    await expect(startClaim(t.deps, SECRET, NOW)).rejects.toBeInstanceOf(LicensingUnavailableError)
   })
 })

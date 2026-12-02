@@ -70,17 +70,15 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
             {account ? account.name : t('cloudAccountNotConnected')}
           </h2>
         </div>
-        {!summary.licensing ? null : account ? (
+        {account ? (
           <>
             <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
               <AdminGlyph name="refresh" />
               {t('licenseSyncNow')}
             </button>
-            {summary.manageUrl ? (
-              <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
-                {t('cloudAccountManage')}
-              </a>
-            ) : null}
+            <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
+              {t('cloudAccountManage')}
+            </a>
           </>
         ) : claim ? null : (
           <button
@@ -94,7 +92,7 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
         )}
       </div>
       <p className="mt-2.5 max-w-[72ch] text-[13px] text-ink-3 leading-normal">
-        {!summary.licensing ? t('licenseNoCharter') : account ? t('cloudAccountConnectedLead') : t('cloudAccountLead')}
+        {account ? t('cloudAccountConnectedLead') : t('cloudAccountLead')}
       </p>
       {claim && !account ? <PendingClaim claim={claim} onRestart={() => setClaim(null)} /> : null}
     </section>

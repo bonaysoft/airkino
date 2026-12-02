@@ -1,6 +1,6 @@
 # ADR 0008: Hosted download is a Charter cloud service
 
-- Status: accepted; amended by [ADR 0011](0011-instances-belong-to-cloud-accounts.md)
+- Status: accepted; amended by [ADR 0011](0011-instances-belong-to-cloud-accounts.md); its `CHARTER_URL` replaced by the built-in origin in [ADR 0012](0012-charter-origin-is-built-in.md)
 - Date: 2026-12-02
 - Supersedes: in [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md), decisions 4–6 where they name `airkino-cloud`, Contract 3, Contract 4, Contract 5, and "Hosted download in the instance"
 

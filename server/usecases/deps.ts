@@ -107,8 +107,8 @@ export interface Deps {
   instanceSettingsRepo: InstanceSettingsRepo
   /** Hosted-download traffic per month; absent in tests that do not meter it. */
   hostedUsageRepo?: HostedUsageRepo
-  /** Charter licensing; absent when CHARTER_URL is unset, so the instance registers nowhere. */
-  licensing?: Licensing
+  /** Charter licensing: every instance registers with the built-in Charter (ADR 0012). */
+  licensing: Licensing
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo
   mediaFilesRepo: MediaFilesRepo
