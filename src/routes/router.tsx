@@ -17,14 +17,16 @@ import { FilmsSavedPage } from '@/routes/films-saved'
 import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
 import { LibraryBooksPage } from '@/routes/library'
-import { MusicCollectionDetailPage, MusicLibraryCollectionsPage } from '@/routes/library-music'
+import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
+import { MusicDiscoverPage, MusicLibraryPage, MusicSavedPage } from '@/routes/music'
+import { MusicAlbumPage, MusicArtistPage } from '@/routes/music-album'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
 import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
-import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
+import { BookDetailPage, BooksPage } from '@/routes/resource-pages'
 import { SeriesTitlePage } from '@/routes/series-page'
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
@@ -96,11 +98,27 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'music',
             handle: pageHeaderRoute,
-            element: <MusicPage />,
+            element: <MusicLibraryPage />,
+          },
+          {
+            path: 'music/discover',
+            handle: pageHeaderRoute,
+            element: <MusicDiscoverPage />,
+          },
+          {
+            path: 'music/saved',
+            handle: pageHeaderRoute,
+            element: <MusicSavedPage />,
+          },
+          {
+            path: 'music/artists/:key',
+            handle: pageHeaderRoute,
+            element: <MusicArtistPage />,
           },
           {
             path: 'music/:key',
-            element: <MusicDetailPage />,
+            handle: pageHeaderRoute,
+            element: <MusicAlbumPage />,
           },
           {
             path: 'music/:key/releases',
@@ -150,14 +168,14 @@ export const appRoutes: RouteObject[] = [
             handle: pageHeaderRoute,
             element: <LibraryBooksPage />,
           },
+          // Liked albums and synced playlists are Music → Saved now.
           {
             path: 'library/music',
-            element: <Navigate to="/library/music/playlists" replace />,
+            element: <Navigate to="/music/saved?view=playlists" replace />,
           },
           {
             path: 'library/music/playlists',
-            handle: pageHeaderRoute,
-            element: <MusicLibraryCollectionsPage kind="playlist" />,
+            element: <Navigate to="/music/saved?view=playlists" replace />,
           },
           {
             path: 'library/music/playlists/:collectionId',
@@ -165,8 +183,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'library/music/albums',
-            handle: pageHeaderRoute,
-            element: <MusicLibraryCollectionsPage kind="album" />,
+            element: <Navigate to="/music/saved" replace />,
           },
           {
             path: 'library/music/albums/:collectionId',

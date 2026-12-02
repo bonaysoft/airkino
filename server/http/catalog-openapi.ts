@@ -27,6 +27,7 @@ export function catalogPathParameter(operationId: string, name: string): object 
     listAlbumDiscTracks: 'musicbrainz:release:',
     getAlbumDiscTrack: 'musicbrainz:release:',
     getRecording: 'musicbrainz:recording:',
+    getMusicArtist: 'musicbrainz:artist:',
   }
   const prefix = prefixes[operationId]
   if (!prefix) return undefined
@@ -300,6 +301,35 @@ export function catalogSchemas() {
     },
     AlbumDiscCollection: list('MusicMedium'),
     AlbumTrackCollection: list('MusicTrack'),
+    MusicArtist: {
+      type: 'object',
+      required: [
+        'mediaKey',
+        'mbid',
+        'name',
+        'type',
+        'country',
+        'disambiguation',
+        'beginYear',
+        'endYear',
+        'genres',
+        'albums',
+        'links',
+      ],
+      properties: {
+        mediaKey: string,
+        mbid: string,
+        name: string,
+        type: { type: ['string', 'null'] },
+        country: { type: ['string', 'null'] },
+        disambiguation: { type: ['string', 'null'] },
+        beginYear: { type: ['string', 'null'] },
+        endYear: { type: ['string', 'null'] },
+        genres: strings,
+        albums: { type: 'array', items: ref('AlbumSummary') },
+        links,
+      },
+    },
     Recording: {
       type: 'object',
       required: ['mediaKey', 'title', 'artists', 'durationMs', 'isrcs', 'albumEditions', 'links'],

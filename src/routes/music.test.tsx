@@ -1,0 +1,419 @@
+import type {
+  LibraryAlbum,
+  LibraryArtist,
+  LibraryTrack,
+  MusicCollectionDetails,
+  MusicCollectionSummary,
+  RequestSummary,
+} from '@shared/types'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+
+const OK = 'b1392450-e666-3926-a536-22c65f834433'
+const KID_A = 'b8048f24-c026-3398-b23a-b5e50716cbc7'
+const BLUE = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
+const RADIOHEAD = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const okKey = `musicbrainz:release-group:${OK}`
+const kidAKey = `musicbrainz:release-group:${KID_A}`
+const blueKey = `musicbrainz:release-group:${BLUE}`
+
+function album(mediaKey: string, title: string, overrides: Partial<LibraryAlbum> = {}): LibraryAlbum {
+  return {
+    mediaKey,
+    title,
+    artist: 'Radiohead',
+    artistKey: RADIOHEAD,
+    releaseYear: '1997',
+    coverUrl: `https://covers.test/${title}.jpg`,
+    genres: ['art rock'],
+    trackCount: 2,
+    durationMs: 667000,
+    formats: ['flac'],
+    addedAt: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function track(id: string, albumKey: string, number: number, title: string): LibraryTrack {
+  return {
+    id,
+    albumKey,
+    albumTitle: albumKey === okKey ? 'OK Computer' : 'Kid A',
+    artist: 'Radiohead',
+    artistKey: RADIOHEAD,
+    coverUrl: 'https://covers.test/ok.jpg',
+    discNumber: 1,
+    trackNumber: number,
+    title,
+    recordingKey: `musicbrainz:recording:${id}`,
+    durationMs: 200000 + number,
+    format: 'flac',
+    bitDepth: 16,
+    sampleRateHz: 44100,
+    sizeBytes: 10,
+    addedAt: '2026-12-01T00:00:00.000Z',
+    streamUrl: `https://airkino.test/api/music-library/tracks/${id}/stream`,
+  }
+}
+
+const okTracks = [track('t1', okKey, 1, 'Airbag'), track('t2', okKey, 2, 'Paranoid Android')]
+
+/** The MusicBrainz album resource the catalogue answers for an album page. */
+function catalogAlbum(mbid: string, title: string, tracks: Array<[string, string | null]>) {
+  const edition = {
+    mediaKey: `musicbrainz:release:${mbid}`,
+    provider: 'musicbrainz',
+    resourceType: 'release',
+    mbid,
+    releaseGroupMbid: mbid,
+    title,
+    artist: 'Radiohead',
+    artists: [{ id: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', name: 'Radiohead', joinPhrase: '' }],
+    firstReleaseDate: '1997-05-21',
+    releaseYear: '1997',
+    releaseDate: '1997-05-21',
+    country: 'GB',
+    primaryType: 'Album',
+    secondaryTypes: [],
+    disambiguation: null,
+    coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+    albumMediaKey: `musicbrainz:release-group:${mbid}`,
+    aliases: [],
+    formats: ['CD'],
+    barcode: null,
+    status: 'Official',
+    discs: [
+      {
+        position: 1,
+        format: 'CD',
+        title: null,
+        trackCount: tracks.length,
+        tracks: tracks.map(([name, recording], index) => ({
+          position: index + 1,
+          number: String(index + 1),
+          title: name,
+          lengthMs: 200000 + index + 1,
+          recordingMbid: recording,
+          recordingMediaKey: recording ? `musicbrainz:recording:${recording}` : null,
+          isrcs: [],
+        })),
+      },
+    ],
+    links: {},
+  }
+  return {
+    ...edition,
+    mediaKey: `musicbrainz:release-group:${mbid}`,
+    resourceType: 'release-group',
+    preferredEdition: edition,
+  }
+}
+
+function favorites(tracks: MusicCollectionDetails['tracks']): MusicCollectionDetails {
+  return {
+    id: 'fav',
+    kind: 'favorites',
+    provider: 'airkino',
+    externalId: 'favorite-songs',
+    title: 'Favorite Songs',
+    description: null,
+    coverUrl: null,
+    ownerName: null,
+    trackCount: tracks.length,
+    libraryAddedAt: null,
+    remoteUpdatedAt: null,
+    lastSyncedAt: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    tracks,
+    subscription: null,
+  }
+}
+
+function collection(overrides: Partial<MusicCollectionSummary> & Pick<MusicCollectionSummary, 'id' | 'title'>) {
+  return {
+    kind: 'playlist',
+    provider: 'netease',
+    externalId: overrides.id,
+    description: null,
+    coverUrl: null,
+    ownerName: 'saltbo',
+    trackCount: 12,
+    libraryAddedAt: '2026-12-01T00:00:00.000Z',
+    remoteUpdatedAt: null,
+    lastSyncedAt: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  } as MusicCollectionSummary
+}
+
+const played: string[] = []
+
+beforeEach(() => {
+  played.length = 0
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+    played.push(this.src)
+    this.dispatchEvent(new Event('play'))
+    return Promise.resolve()
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+    this.dispatchEvent(new Event('pause'))
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
+})
+afterEach(() => vi.restoreAllMocks())
+
+/** The drive holds OK Computer and Kid A by Radiohead; the member liked nothing yet. */
+function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
+  const liked = [...likedSongs]
+  const likes: string[] = []
+  server.use(
+    http.get('/api/music-library/albums', () =>
+      HttpResponse.json({
+        items: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A', { releaseYear: '2000', genres: ['electronic'] })],
+      }),
+    ),
+    http.get('/api/music-library/artists', () =>
+      HttpResponse.json({
+        items: [
+          { artistKey: RADIOHEAD, name: 'Radiohead', albumCount: 2, trackCount: 4, coverUrl: null },
+        ] satisfies LibraryArtist[],
+      }),
+    ),
+    http.get('/api/music-library/tracks', () =>
+      HttpResponse.json({ items: [...okTracks, track('t3', kidAKey, 1, 'Everything In Its Right Place')] }),
+    ),
+    http.get('/api/music-library/albums/:key', ({ params }) =>
+      params.key === okKey
+        ? HttpResponse.json({ album: album(okKey, 'OK Computer'), tracks: okTracks })
+        : HttpResponse.json({ type: 'not-found' }, { status: 404 }),
+    ),
+    http.get('/api/library/music/favorites', () =>
+      liked.length ? HttpResponse.json(favorites(liked)) : HttpResponse.json({ error: 'none' }, { status: 404 }),
+    ),
+    http.put('/api/library/music/favorites/tracks/:key', async ({ request }) => {
+      const body = (await request.json()) as { track: MusicCollectionDetails['tracks'][number] }
+      likes.push(body.track.mediaKey)
+      liked.push({ ...body.track, id: body.track.mediaKey, position: liked.length } as never)
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.get('/api/catalog/artists/:key', () =>
+      HttpResponse.json({
+        mediaKey: RADIOHEAD,
+        mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        name: 'Radiohead',
+        type: 'Group',
+        country: 'GB',
+        disambiguation: null,
+        beginYear: '1991',
+        endYear: null,
+        genres: ['alternative rock'],
+        albums: [
+          catalogAlbum(KID_A, 'Kid A', []),
+          { ...catalogAlbum(OK, 'OK Computer', []), releaseYear: '1997' },
+          { ...catalogAlbum(BLUE, 'The Bends', []), releaseYear: '1995' },
+        ],
+        links: {},
+      }),
+    ),
+  )
+  return { likes }
+}
+
+describe('Music', () => {
+  it('browses the drive by album, artist and song [spec: music/library-browse]', async () => {
+    serveLibrary()
+    const { router } = renderApp('/music', { role: 'user' })
+
+    const albums = await screen.findByRole('region', { name: 'Albums' })
+    expect(await within(albums).findAllByRole('link', { name: /OK Computer|Kid A/ })).not.toHaveLength(0)
+    expect(screen.getByText('2 albums')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Library', current: 'page' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
+    const artists = await screen.findByRole('region', { name: 'Artists' })
+    expect(within(artists).getByRole('link', { name: /Radiohead/ })).toHaveAttribute(
+      'href',
+      `/music/artists/${encodeURIComponent(RADIOHEAD)}`,
+    )
+    expect(router.state.location.search).toBe('?view=artists')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Songs' }))
+    const songs = await screen.findByRole('region', { name: 'Songs' })
+    expect(await within(songs).findByText('Everything In Its Right Place')).toBeInTheDocument()
+    expect(screen.getByText('3 songs')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?view=songs')
+  })
+
+  it('plays a held album and gets one the drive does not hold [spec: music/album-page]', async () => {
+    serveLibrary()
+    const asked: unknown[] = []
+    server.use(
+      http.get('/api/catalog/albums/:key', ({ params }) =>
+        params.key === okKey
+          ? HttpResponse.json(
+              catalogAlbum(OK, 'OK Computer', [
+                ['Airbag', 't1'],
+                ['Paranoid Android', 't2'],
+                ['Subterranean Homesick Alien', null],
+              ]),
+            )
+          : HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
+    )
+    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'OK Computer' })).toBeInTheDocument()
+    expect(await screen.findByText(/1997 · 3 songs · 11 min · FLAC 16-bit \/ 44\.1 kHz/)).toBeInTheDocument()
+    const tracks = screen.getByRole('region', { name: 'Track list' })
+    expect(within(tracks).getAllByText('FLAC')).toHaveLength(2)
+    // The track the drive does not hold cannot play.
+    expect(within(tracks).queryByRole('button', { name: 'Play Subterranean Homesick Alien' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'More by Radiohead' })).toBeInTheDocument()
+
+    await act(() => router.navigate(`/music/${encodeURIComponent(blueKey)}`))
+    expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: blueKey }]))
+    expect(screen.queryByRole('button', { name: 'Shuffle' })).toBeNull()
+  })
+
+  it('keeps the mini player and its song across pages [spec: music/mini-player]', async () => {
+    serveLibrary()
+    server.use(
+      http.get('/api/catalog/albums/:key', () =>
+        HttpResponse.json(
+          catalogAlbum(OK, 'OK Computer', [
+            ['Airbag', 't1'],
+            ['Paranoid Android', 't2'],
+          ]),
+        ),
+      ),
+    )
+    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Play' }))
+    const bar = await screen.findByRole('region', { name: 'Now playing' })
+    expect(within(bar).getByText('Airbag')).toBeInTheDocument()
+    await waitFor(() => expect(played).toEqual(['https://airkino.test/api/music-library/tracks/t1/stream']))
+
+    // Another page: the bar and its song stay, and the audio is not reloaded.
+    await act(() => router.navigate('/music?view=artists'))
+    await screen.findByRole('region', { name: 'Artists' })
+    const still = screen.getByRole('region', { name: 'Now playing' })
+    expect(within(still).getByText('Airbag')).toBeInTheDocument()
+    expect(played).toHaveLength(1)
+    expect(within(still).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+
+    fireEvent.click(within(still).getByRole('button', { name: 'Next' }))
+    expect(await within(still).findByText('Paranoid Android')).toBeInTheDocument()
+    await waitFor(() => expect(played.at(-1)).toBe('https://airkino.test/api/music-library/tracks/t2/stream'))
+    fireEvent.click(within(still).getByRole('button', { name: 'Pause' }))
+    expect(await within(still).findByRole('button', { name: 'Play' })).toBeInTheDocument()
+    fireEvent.click(within(still).getByRole('button', { name: 'Close the player' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull())
+  })
+
+  it('lists a liked song in Saved and plays it from there [spec: music/liked-songs-saved]', async () => {
+    const { likes } = serveLibrary()
+    server.use(
+      http.get('/api/catalog/albums/:key', () =>
+        HttpResponse.json(
+          catalogAlbum(OK, 'OK Computer', [
+            ['Airbag', 't1'],
+            ['Paranoid Android', 't2'],
+          ]),
+        ),
+      ),
+    )
+    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+
+    const tracks = await screen.findByRole('region', { name: 'Track list' })
+    await within(tracks).findByText('Paranoid Android')
+    // The second track's like.
+    fireEvent.click(within(tracks).getAllByRole('button', { name: 'Like' })[1])
+    await waitFor(() => expect(likes).toEqual(['musicbrainz:recording:t2']))
+
+    await act(() => router.navigate('/music/saved?view=songs'))
+    const saved = await screen.findByRole('region', { name: 'Liked songs' })
+    expect(await within(saved).findByText('Paranoid Android')).toBeInTheDocument()
+    fireEvent.click(await within(saved).findByRole('button', { name: 'Play Paranoid Android' }))
+    const bar = await screen.findByRole('region', { name: 'Now playing' })
+    expect(within(bar).getByText('Paranoid Android')).toBeInTheDocument()
+  })
+
+  it("shows an artist's albums in the drive and the rest to get [spec: music/artist-page]", async () => {
+    serveLibrary()
+    renderApp(`/music/artists/${encodeURIComponent(RADIOHEAD)}`, { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
+    expect(screen.getByText(/Group · GB · 1991–/)).toBeInTheDocument()
+    const held = await screen.findByRole('region', { name: 'In the library · 2' })
+    expect(within(held).getAllByRole('link', { name: 'OK Computer' })).not.toHaveLength(0)
+    const more = screen.getByRole('region', { name: 'More albums' })
+    expect(within(more).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
+    expect(within(more).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+  })
+
+  it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {
+    serveLibrary()
+    const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
+    // After renderApp, which serves no collections by default.
+    server.use(
+      http.get('/api/library/music/collections', ({ request }) =>
+        HttpResponse.json({
+          items:
+            new URL(request.url).searchParams.get('kind') === 'playlist'
+              ? [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })]
+              : [],
+        }),
+      ),
+    )
+
+    const lists = await screen.findByRole('region', { name: 'Playlists' })
+    const link = (await within(lists).findAllByRole('link', { name: '跑步歌单' }))[0]
+    expect(link).toHaveAttribute('href', '/library/music/playlists/np-1')
+    expect(within(lists).getByText('30 songs · saltbo')).toBeInTheDocument()
+
+    // Mine → Playlists lists it as a music playlist too.
+    server.use(http.get('/api/playlists', () => HttpResponse.json({ items: [] })))
+    await act(() => router.navigate('/playlists?kind=music'))
+    const mine = await screen.findByRole('region', { name: 'Playlists' })
+    expect(await within(mine).findByRole('link', { name: /跑步歌单/ })).toHaveAttribute(
+      'href',
+      '/library/music/playlists/np-1',
+    )
+  })
+
+  it('says how far the request for an album has come', async () => {
+    serveLibrary()
+    const request: Partial<RequestSummary> = {
+      id: 'r1',
+      mediaKey: blueKey,
+      stage: 'downloading',
+      status: 'approved',
+      download: { id: 'd1', status: 'running', downloadedBytes: 40, totalBytes: 100 },
+    }
+    server.use(
+      http.get('/api/catalog/albums/:key', () =>
+        HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])),
+      ),
+      http.get('/api/requests', () =>
+        HttpResponse.json({ items: [request], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      ),
+    )
+    renderApp(`/music/${encodeURIComponent(blueKey)}`, { role: 'user' })
+
+    expect(await screen.findByText('Arriving · 40%')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
+  })
+})

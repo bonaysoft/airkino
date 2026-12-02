@@ -82,6 +82,35 @@ describe('media index', () => {
     ])
   })
 
+  it('sends an album track to the music index, and defers it without failing when MusicBrainz is down', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { deps, created } = depsWith([], {})
+    const createFile = vi.fn(async () => true)
+    Object.assign(deps, {
+      metadataCloud: {
+        baseUrl: () => 'https://mb.managed.test',
+        providers: async () => ['musicbrainz', 'coverartarchive'],
+      },
+      musicLibraryRepo: {
+        findAlbum: async () => ({ id: 'album-1', tracks: [{ discNumber: 1, trackNumber: 1, title: 'Airbag' }] }),
+        createFile,
+      },
+    })
+    const track = archived({
+      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+      fileName: '01 Airbag.flac',
+      objectKey: 'Music/Radiohead/OK Computer (1997)/01 Airbag.flac',
+      contentType: 'audio/flac',
+    })
+    await indexCompletedUpload(deps, 'credentials-secret', track)
+    expect(createFile).toHaveBeenCalledWith(expect.objectContaining({ albumId: 'album-1', title: 'Airbag' }))
+    expect(created).toEqual([])
+
+    createFile.mockRejectedValueOnce(new Error('D1 is down'))
+    await expect(indexCompletedUpload(deps, 'credentials-secret', track)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('music_file.index.deferred'))
+  })
+
   it('leaves the upload unindexed, without failing it, when TMDB cannot be reached', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { deps, created } = depsWith([], {})

@@ -25,7 +25,8 @@ test.describe('mobile search regressions', () => {
       await test.step(`opens a result at ${viewport.width}px`, async () => {
         await page.setViewportSize(viewport)
         await page.goto('/music')
-        await expect(page.getByRole('heading', { name: 'Music', exact: true })).toBeVisible()
+        // Music's top bar: its tabs show at every width, its title from 768px.
+        await expect(page.getByRole('navigation', { name: 'Music', exact: true })).toBeVisible()
         if (viewport.width < 768) await expectNoHorizontalOverflow(page)
 
         const trigger = await visibleLocator(page.getByRole('button', { name: SEARCH_TRIGGER }))

@@ -52,6 +52,7 @@ import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
+import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
@@ -150,6 +151,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),
+    musicLibraryRepo: createMusicLibraryRepo(db),
     mediaServerCatalog: createMediaServerCatalog(db),
     playStateRepo: createPlayStateRepo(db),
     collectionsRepo: createCollectionsRepo(db),

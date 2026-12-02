@@ -4,12 +4,13 @@ import {
   type MusicSourceTargets,
   type SourceTarget,
 } from '@server/usecases/ports'
-import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicAlias,
   MusicArtistCredit,
+  MusicArtistDetails,
   MusicCoverArt,
   MusicDiscoveryInput,
   MusicMedium,
@@ -35,6 +36,26 @@ interface MusicBrainzReleaseGroup {
   'artist-credit'?: MusicBrainzArtistCredit[]
   releases?: MusicBrainzRelease[]
   aliases?: MusicBrainzAlias[]
+  genres?: MusicBrainzGenre[]
+}
+
+interface MusicBrainzGenre {
+  name?: string
+  count?: number
+}
+
+interface MusicBrainzArtist {
+  id?: string
+  name?: string
+  type?: string | null
+  country?: string | null
+  disambiguation?: string
+  'life-span'?: { begin?: string | null; end?: string | null }
+  genres?: MusicBrainzGenre[]
+}
+
+interface MusicBrainzReleaseGroupBrowse {
+  'release-groups'?: MusicBrainzReleaseGroup[]
 }
 
 interface MusicBrainzRelease {
@@ -287,13 +308,75 @@ export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey
   }
 
   const release = await lookupRelease(targets.musicbrainz, preferredRelease.id)
-  return detailsFromRelease(targets.coverArt, mediaKey, release, releaseGroup)
+  return {
+    ...(await detailsFromRelease(targets.coverArt, mediaKey, release, releaseGroup)),
+    genres: genreNames(releaseGroup.genres),
+  }
+}
+
+/** The names of the genres MusicBrainz lists, most voted first. */
+function genreNames(genres: MusicBrainzGenre[] | undefined): string[] {
+  return [...(genres ?? [])]
+    .filter((genre): genre is MusicBrainzGenre & { name: string } => Boolean(genre.name))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+    .map((genre) => genre.name)
+    .slice(0, 5)
+}
+
+/** A MusicBrainz artist with their albums and EPs (studio releases, no compilations or lives). */
+export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: string): Promise<MusicArtistDetails> {
+  const mbid = parseMusicBrainzArtistKey(mediaKey)
+  if (!mbid) throw new MusicProviderError('Unsupported music artist key.', 400, 'INVALID_MUSIC_MEDIA_KEY')
+  const lookup = new URL(`${targets.musicbrainz.baseUrl}/artist/${mbid}`)
+  lookup.searchParams.set('fmt', 'json')
+  lookup.searchParams.set('inc', 'genres')
+  const artist = (await fetchMusicBrainzJson(lookup)) as MusicBrainzArtist
+  if (!artist.id || !artist.name) {
+    throw new MusicProviderError(
+      'MusicBrainz artist response is missing required fields.',
+      502,
+      'MUSIC_PROVIDER_FAILED',
+    )
+  }
+  const browse = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
+  browse.searchParams.set('fmt', 'json')
+  browse.searchParams.set('artist', mbid)
+  browse.searchParams.set('type', 'album|ep')
+  browse.searchParams.set('inc', 'artist-credits')
+  browse.searchParams.set('limit', '100')
+  const groups = ((await fetchMusicBrainzJson(browse)) as MusicBrainzReleaseGroupBrowse)['release-groups'] ?? []
+  const albums = groups
+    .filter((group) => (group['secondary-types'] ?? []).length === 0)
+    .flatMap((group) => {
+      // Covers load in the browser straight from the Cover Art Archive; a missing one falls back.
+      const item = toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? ''))
+      return item ? [item] : []
+    })
+    .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
+  return {
+    mediaKey,
+    mbid,
+    name: artist.name,
+    type: artist.type ?? null,
+    country: artist.country ?? null,
+    disambiguation: artist.disambiguation?.trim() || null,
+    beginYear: artist['life-span']?.begin?.slice(0, 4) ?? null,
+    endYear: artist['life-span']?.end?.slice(0, 4) ?? null,
+    genres: genreNames(artist.genres),
+    albums,
+  }
+}
+
+function releaseGroupCoverArt(mbid: string): MusicCoverArt {
+  if (!MBID_PATTERN.test(mbid)) return emptyCoverArt()
+  const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release-group/${mbid}`
+  return { frontUrl: `${base}/front`, frontThumbnailUrl: `${base}/front-250`, backUrl: null, backThumbnailUrl: null }
 }
 
 async function lookupReleaseGroup(target: SourceTarget, mbid: string): Promise<MusicBrainzReleaseGroup> {
   const url = new URL(`${target.baseUrl}/release-group/${mbid}`)
   url.searchParams.set('fmt', 'json')
-  url.searchParams.set('inc', 'artist-credits+releases')
+  url.searchParams.set('inc', 'artist-credits+releases+genres')
 
   const payload = (await fetchMusicBrainzJson(url)) as MusicBrainzReleaseGroup
   if (!payload.id || !payload.title) {
@@ -816,6 +899,7 @@ export const musicBrainzMusicProvider: MusicProvider = {
   search: (targets, input) => searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }),
   discover: (targets, input) => discoverMusicAlbums(targets, input),
   details: (targets, mediaKey) => getMusicAlbumDetails(targets, mediaKey),
+  artist: (targets, mediaKey) => getMusicArtist(targets, mediaKey),
   async editions(targets, mediaKey, page, pageSize) {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType !== 'release-group')

@@ -40,6 +40,7 @@ import type {
   MusicCollectionsRepo,
   MusicConnectorModule,
   MusicDownloadKeysRepo,
+  MusicLibraryRepo,
   MusicProvider,
   NeverGetRepo,
   NodeProofVerifier,
@@ -95,6 +96,8 @@ export interface Deps {
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo
   mediaFilesRepo: MediaFilesRepo
+  /** Albums and tracks the drive holds (Music → Library). */
+  musicLibraryRepo: MusicLibraryRepo
   mediaServerCatalog: MediaServerCatalog
   /** The built-in Jellyfin server's play state, shared with Jellyfin clients. */
   playStateRepo: PlayStateRepo

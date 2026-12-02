@@ -3,6 +3,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
 import { resolveSourceTarget } from './media-sources'
+import { indexArchivedMusicFile, isAlbumKey } from './music-files'
 import type { MediaFileRecord } from './ports'
 
 /** How many unindexed uploads one backfill run reads, and how many of them it indexes. */
@@ -51,6 +52,19 @@ export async function indexArchivedFile(
  * add the file later.
  */
 export async function indexCompletedUpload(deps: Deps, credentialsSecret: string, file: ArchivedFile): Promise<void> {
+  if (isAlbumKey(file.mediaKey)) {
+    // An album's tracks go to the music index; the scheduled backfill retries a failure.
+    await indexArchivedMusicFile(deps, file).catch((error: unknown) => {
+      console.warn(
+        JSON.stringify({
+          event: 'music_file.index.deferred',
+          downloadId: file.downloadId,
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    })
+    return
+  }
   let record: MediaFileRecord | null
   try {
     record = await indexArchivedFile(deps, file)

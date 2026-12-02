@@ -1,0 +1,225 @@
+// The music index (R16, IA D5 and G7): albums the drive holds, filled as the files of an
+// album request's download are archived, and listed as Music → Library.
+
+import type { ArchivedFile } from '@server/domain/media-file'
+import { type AlbumTrack, isAudioFile, placeAudioFile, readAudioResolution } from '@server/domain/music-file'
+import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
+import type { Deps } from './deps'
+import { type DownloadStream, openArchivedFile } from './download-streams'
+import { resolveMusicTargets } from './media-sources'
+import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
+import { ResourceNotFoundError } from './resource-errors'
+
+/** How many unindexed album uploads one backfill run indexes. */
+const BACKFILL_LIMIT = 30
+
+export interface MusicLibraryLinks {
+  trackStream(trackId: string): string
+}
+
+/** Whether a download's media key is a MusicBrainz album or album edition. */
+export function isAlbumKey(mediaKey: string): boolean {
+  const key = parseMusicBrainzMediaKey(mediaKey)
+  return key?.resourceType === 'release-group' || key?.resourceType === 'release'
+}
+
+/** The album and the folder an album download's files are archived under: `Music/Artist/Album (Year)`. */
+export async function albumArchiveFolder(deps: Deps, mediaKey: string): Promise<string | null> {
+  try {
+    const album = await indexedAlbum(deps, mediaKey)
+    const name = album.releaseYear ? `${album.title} (${album.releaseYear})` : album.title
+    return ['Music', album.artist ?? 'Unknown Artist', name].join('/')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Adds an archived audio file of an album download to the music index, placed on the album's
+ * track list. Returns false for a file the index does not hold (not audio, or not an album);
+ * indexing a file that is already indexed changes nothing.
+ */
+export async function indexArchivedMusicFile(deps: Deps, file: ArchivedFile, now = Date.now()): Promise<boolean> {
+  if (!isAlbumKey(file.mediaKey) || !isAudioFile(file.fileName, file.contentType)) return false
+  const album = await indexedAlbum(deps, file.mediaKey, now)
+  const placement = placeAudioFile(file.objectKey, album.tracks)
+  await deps.musicLibraryRepo.createFile({
+    id: crypto.randomUUID(),
+    albumId: album.id,
+    ...placement,
+    ...readAudioResolution(placement.format, file.releaseTitle, file.objectKey),
+    storageId: file.storageId,
+    objectKey: file.objectKey,
+    fileName: file.fileName,
+    sizeBytes: file.sizeBytes,
+    downloadId: file.downloadId,
+    createdAt: now,
+  })
+  return true
+}
+
+/** Indexes album uploads that have no music index entry yet, such as those MusicBrainz failed for. */
+export async function backfillMusicFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
+  let indexed = 0
+  let failed = 0
+  for (const file of await deps.musicLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)) {
+    try {
+      if (await indexArchivedMusicFile(deps, file)) indexed += 1
+    } catch (error) {
+      failed += 1
+      console.warn(
+        JSON.stringify({
+          event: 'music_file.backfill.failed',
+          downloadId: file.downloadId,
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    }
+  }
+  return { indexed, failed }
+}
+
+/**
+ * The indexed album a media key names. An album already indexed is read from the index, so
+ * the files of one download do not each ask MusicBrainz again.
+ */
+async function indexedAlbum(deps: Deps, mediaKey: string, now = Date.now()): Promise<MusicLibraryAlbumRecord> {
+  const key = parseMusicBrainzMediaKey(mediaKey)
+  if (key?.resourceType === 'release-group') {
+    const known = await deps.musicLibraryRepo.findAlbum(mediaKey)
+    if (known && known.tracks.length > 0) return known
+  }
+  const details = await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)
+  return deps.musicLibraryRepo.upsertAlbum(albumRecord(details), now)
+}
+
+function albumRecord(details: MusicAlbumDetails): Omit<MusicLibraryAlbumRecord, 'id' | 'createdAt' | 'updatedAt'> {
+  const artistId = details.artists.find((artist) => artist.id)?.id ?? null
+  return {
+    albumKey: buildMusicBrainzMediaKey('release-group', details.releaseGroupMbid),
+    title: details.title,
+    artist: details.artist,
+    artistKey: artistId ? buildMusicBrainzArtistKey(artistId) : null,
+    releaseYear: details.releaseYear,
+    coverUrl: details.coverArt.frontUrl ?? details.coverArt.frontThumbnailUrl,
+    genres: details.genres ?? [],
+    tracks: details.media.flatMap((medium) =>
+      medium.tracks.map(
+        (track): AlbumTrack => ({
+          discNumber: medium.position,
+          trackNumber: track.position,
+          title: track.title,
+          recordingKey: track.recordingMediaKey ?? null,
+          durationMs: track.lengthMs,
+        }),
+      ),
+    ),
+  }
+}
+
+// ─── Listing ────────────────────────────────────────────────────────────────
+
+/** Every album the drive holds, newest addition first. */
+export async function listLibraryAlbums(deps: Deps): Promise<LibraryAlbum[]> {
+  return groupAlbums(await deps.musicLibraryRepo.listTracks())
+}
+
+/** Every artist with albums in the drive, by name. */
+export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
+  const artists = new Map<string, LibraryArtist>()
+  for (const album of await listLibraryAlbums(deps)) {
+    const id = album.artistKey ?? `name:${album.artist ?? ''}`
+    const current = artists.get(id)
+    if (current) {
+      current.albumCount += 1
+      current.trackCount += album.trackCount
+      continue
+    }
+    artists.set(id, {
+      artistKey: album.artistKey,
+      name: album.artist ?? '',
+      albumCount: 1,
+      trackCount: album.trackCount,
+      coverUrl: album.coverUrl,
+    })
+  }
+  return [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Every track the drive holds, newest album first and in track order. */
+export async function listLibraryTracks(deps: Deps, links: MusicLibraryLinks): Promise<LibraryTrack[]> {
+  return (await deps.musicLibraryRepo.listTracks()).map((row) => toTrack(row, links))
+}
+
+/** An album the drive holds, with its tracks in order; null when the drive holds none of it. */
+export async function getLibraryAlbum(
+  deps: Deps,
+  albumKey: string,
+  links: MusicLibraryLinks,
+): Promise<LibraryAlbumDetails | null> {
+  const rows = await deps.musicLibraryRepo.listTracks(albumKey)
+  const [album] = groupAlbums(rows)
+  if (!album) return null
+  return { album, tracks: rows.map((row) => toTrack(row, links)) }
+}
+
+/** Opens an indexed track for the browser's audio player. */
+export async function openLibraryTrack(
+  deps: Deps,
+  credentialsSecret: string,
+  input: { trackId: string; range?: string; method: 'GET' | 'HEAD' },
+): Promise<DownloadStream> {
+  const track = await deps.musicLibraryRepo.getFile(input.trackId)
+  if (!track) throw new ResourceNotFoundError('Track not found.')
+  return openArchivedFile(deps, credentialsSecret, {
+    storageId: track.storageId,
+    objectKey: track.objectKey,
+    range: input.range,
+    method: input.method,
+  })
+}
+
+function groupAlbums(rows: MusicLibraryTrackRow[]): LibraryAlbum[] {
+  const albums = new Map<string, { album: MusicLibraryAlbumRecord; rows: MusicLibraryTrackRow[] }>()
+  for (const row of rows) {
+    const entry = albums.get(row.album.id)
+    if (entry) entry.rows.push(row)
+    else albums.set(row.album.id, { album: row.album, rows: [row] })
+  }
+  return [...albums.values()].map(({ album, rows: files }) => ({
+    mediaKey: album.albumKey,
+    title: album.title,
+    artist: album.artist,
+    artistKey: album.artistKey,
+    releaseYear: album.releaseYear,
+    coverUrl: album.coverUrl,
+    genres: album.genres,
+    trackCount: files.length,
+    durationMs: files.reduce((total, file) => total + (file.durationMs ?? 0), 0),
+    formats: [...new Set(files.map((file) => file.format))],
+    addedAt: new Date(Math.max(...files.map((file) => file.createdAt))).toISOString(),
+  }))
+}
+
+function toTrack(row: MusicLibraryTrackRow, links: MusicLibraryLinks): LibraryTrack {
+  return {
+    id: row.id,
+    albumKey: row.album.albumKey,
+    albumTitle: row.album.title,
+    artist: row.album.artist,
+    artistKey: row.album.artistKey,
+    coverUrl: row.album.coverUrl,
+    discNumber: row.discNumber,
+    trackNumber: row.trackNumber,
+    title: row.title,
+    recordingKey: row.recordingKey,
+    durationMs: row.durationMs,
+    format: row.format,
+    bitDepth: row.bitDepth,
+    sampleRateHz: row.sampleRateHz,
+    sizeBytes: row.sizeBytes,
+    addedAt: new Date(row.createdAt).toISOString(),
+    streamUrl: links.trackStream(row.id),
+  }
+}

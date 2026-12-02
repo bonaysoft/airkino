@@ -46,6 +46,17 @@ export function parseMusicBrainzMediaKey(
   return { resourceType: parts.resourceType, mbid: parts.id }
 }
 
+/** A MusicBrainz artist, `musicbrainz:artist:<mbid>`. */
+export function buildMusicBrainzArtistKey(mbid: string): string {
+  return buildMediaKey({ provider: 'musicbrainz', resourceType: 'artist', id: mbid })
+}
+
+export function parseMusicBrainzArtistKey(value: string): string | null {
+  const parts = parseMediaKey(value)
+  if (parts?.provider !== 'musicbrainz' || parts.resourceType !== 'artist') return null
+  return MUSICBRAINZ_MBID_PATTERN.test(parts.id) ? parts.id : null
+}
+
 export function parseTmdbMediaKey(value: string): { kind: MediaKind; tmdbId: number } | null {
   const parts = parseMediaKey(value)
   if (parts?.provider !== 'tmdb') return null

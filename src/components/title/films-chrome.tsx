@@ -38,27 +38,44 @@ export function FilmsHeader({ tab }: { tab: FilmsTab }) {
     ['saved', t('filmsTabSaved')],
   ]
   return (
+    <KindHeader
+      title={t('navFilmsSeries')}
+      tabs={tabs.map(([key, label]) => ({ to: filmsTabPaths[key], label, current: key === tab }))}
+    />
+  )
+}
+
+/** A media kind's top bar: its name and tabs, with search and activity on the right. */
+export function KindHeader({
+  title,
+  tabs,
+}: {
+  title: string
+  tabs: Array<{ to: string; label: string; current: boolean }>
+}) {
+  return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:px-8">
       <div className="flex h-full min-w-0 items-center gap-7">
-        <h1 className="font-bold text-[22px] text-ink tracking-[-0.01em] max-md:hidden">{t('navFilmsSeries')}</h1>
-        <nav aria-label={t('navFilmsSeries')} className="flex h-full items-stretch gap-1">
-          {tabs.map(([key, label]) => (
+        <h1 className="font-bold text-[22px] text-ink tracking-[-0.01em] max-md:hidden">{title}</h1>
+        <nav aria-label={title} className="flex h-full items-stretch gap-1">
+          {tabs.map((tab) => (
             <Link
-              key={key}
-              to={filmsTabPaths[key]}
-              aria-current={key === tab ? 'page' : undefined}
+              key={tab.to}
+              to={tab.to}
+              aria-current={tab.current ? 'page' : undefined}
               className={cn(
                 '-mb-px flex items-center border-transparent border-b-2 px-3 font-semibold text-[15px] text-ink-3 transition-colors hover:text-ink',
-                key === tab && 'border-ink text-ink',
+                tab.current && 'border-ink text-ink',
               )}
             >
-              {label}
+              {tab.label}
             </Link>
           ))}
         </nav>
       </div>
       <span className="flex-1" />
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
+      <GlobalSearchTrigger compact className="md:hidden" />
       <ActivityIndicator />
     </header>
   )

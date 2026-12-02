@@ -5,33 +5,8 @@ import type {
   BookTrendingPeriod,
   LibraryKind,
   LibraryResourceInput,
-  MusicAlbumDetails,
-  MusicAlbumSearchItem,
-  MusicChartType,
-  MusicDiscoveryInput,
-  MusicDiscoveryMode,
-  MusicDiscoveryRange,
-  MusicFavoriteTrackInput,
-  MusicGenre,
-  MusicReleaseKind,
-  MusicReleaseType,
-  MusicSearchItem,
-  MusicTrackSearchItem,
 } from '@shared/types'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  BookOpen,
-  CalendarDays,
-  CircleCheck,
-  Disc3,
-  Download,
-  Heart,
-  Languages,
-  ListMusic,
-  LoaderCircle,
-  RotateCcw,
-  Search,
-} from 'lucide-react'
+import { BookOpen, CalendarDays, CircleCheck, Disc3, Heart, Languages, RotateCcw, Search } from 'lucide-react'
 import type { MouseEvent, ReactNode, RefObject } from 'react'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -49,21 +24,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
-import { useBookDetails, useBookSearch, useMusicAlbumDetails, useMusicSearch } from '@/hooks/use-resource-queries'
-import {
-  getFavoriteSongs,
-  listMusicCollections,
-  removeMusicCollection,
-  saveMusicAlbum,
-  setFavoriteSong,
-} from '@/lib/api'
-import { queryKeys } from '@/lib/query-keys'
+import { useBookDetails, useBookSearch } from '@/hooks/use-resource-queries'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import {
   compareResourceTitle,
   getResourceSearchSort,
   getResourceSearchSortOptions,
-  parseResourceYear,
   type ResourceSearchSort,
 } from '@/lib/resource-search-sort'
 import { cn } from '@/lib/utils'
@@ -80,102 +46,7 @@ const resourceSkeletonKeys = [
 ]
 
 const RESOURCE_PAGE_SIZE = 30
-const currentYear = new Date().getFullYear()
-const musicYearOptions = Array.from({ length: currentYear - 1949 }, (_, index) => String(currentYear - index))
-
 const bookSubjectOptions = ['fiction', 'fantasy', 'romance', 'science_fiction', 'business', 'history', 'biography']
-const musicGenreOptions: MusicGenre[] = ['rock', 'jazz', 'electronic', 'hip-hop', 'classical', 'pop', 'metal']
-
-export function MusicPage() {
-  const { t } = useTranslation()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const query = searchParams.get('q')?.trim() ?? ''
-  const mode = getMusicModeParam(searchParams.get('mode'))
-  const range = getMusicRangeParam(searchParams.get('range'))
-  const chartType = getMusicChartTypeParam(searchParams.get('chart'))
-  const genre = getMusicGenreParam(searchParams.get('genre'))
-  const releaseType = getMusicReleaseTypeParam(searchParams.get('type'))
-  const year = getYearParam(searchParams.get('year'))
-  const sort = getResourceSearchSort(searchParams.get('sort'))
-  const discovery = useMemo(
-    () => ({ mode, range, chartType, genre, releaseType, year, pageSize: RESOURCE_PAGE_SIZE }),
-    [chartType, genre, mode, range, releaseType, year],
-  )
-  const search = useMusicSearch(query, discovery)
-  const rawItems = search.data?.pages.flatMap((page) => page.results) ?? []
-  const items = query ? sortMusicSearchResults(rawItems, sort) : rawItems
-
-  useEffect(() => {
-    if (search.error) toast.error(search.error instanceof Error ? search.error.message : t('searchFailed'))
-  }, [search.error, t])
-
-  useInfiniteResourceLoader(loadMoreRef, search.hasNextPage, search.isFetchingNextPage, search.fetchNextPage)
-
-  function updateMusicDiscovery(nextInput: Partial<Omit<typeof discovery, 'pageSize'>>) {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current)
-      const nextMode = nextInput.mode ?? mode
-      const nextRange = nextInput.range ?? range
-      const nextChartType = nextInput.chartType ?? chartType
-      const nextGenre = nextInput.genre ?? genre
-      const nextReleaseType = nextInput.releaseType ?? releaseType
-      const nextYear = nextInput.year ?? year
-      if (nextMode === 'popular') next.delete('mode')
-      else next.set('mode', nextMode)
-      if (nextRange === 'all_time') next.delete('range')
-      else next.set('range', nextRange)
-      if (nextChartType === 'albums') next.delete('chart')
-      else next.set('chart', nextChartType)
-      if (nextGenre) next.set('genre', nextGenre)
-      else next.delete('genre')
-      if (nextReleaseType === 'album') next.delete('type')
-      else next.set('type', nextReleaseType)
-      if (nextYear) next.set('year', nextYear)
-      else next.delete('year')
-      return next
-    })
-  }
-
-  return (
-    <ResourceSearchPage
-      title={t('music')}
-      toolbar={
-        query ? null : (
-          <MusicToolbar
-            mode={mode}
-            range={range}
-            chartType={chartType}
-            genre={genre}
-            releaseType={releaseType}
-            year={year}
-            onChange={updateMusicDiscovery}
-          />
-        )
-      }
-      emptyTitle={t('searchMusic')}
-      emptyDescription={t('searchMusicDescription')}
-      query={query}
-      loading={search.isLoading}
-      loadingMore={search.isFetchingNextPage}
-      hasNextPage={search.hasNextPage}
-      loadMoreRef={loadMoreRef}
-      items={items.map((item) => ({
-        key: item.mediaKey,
-        node: item.resourceType === 'recording' ? <MusicTrackCard item={item} /> : <MusicAlbumCard item={item} />,
-      }))}
-      filters={
-        query ? (
-          <ResourceSearchSortBar
-            value={sort}
-            onChange={(value) => updateSearchParam(setSearchParams, 'sort', value === 'best' ? undefined : value)}
-          />
-        ) : null
-      }
-    />
-  )
-}
-
 export function BooksPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -289,19 +160,6 @@ function updateSearchParam(
   })
 }
 
-function sortMusicSearchResults(items: MusicSearchItem[], sort: ResourceSearchSort) {
-  if (sort === 'best') return items
-
-  return [...items].sort((left, right) => {
-    if (sort === 'title') return compareResourceTitle(left.title, right.title)
-
-    const leftYear = parseResourceYear(left.resourceType === 'recording' ? null : left.releaseYear)
-    const rightYear = parseResourceYear(right.resourceType === 'recording' ? null : right.releaseYear)
-    const yearComparison = sort === 'newest' ? rightYear - leftYear : leftYear - rightYear
-    return yearComparison || compareResourceTitle(left.title, right.title)
-  })
-}
-
 function sortBookSearchResults(items: BookSearchItem[], sort: ResourceSearchSort) {
   if (sort === 'best') return items
 
@@ -386,101 +244,6 @@ function ResourceSearchPage({
   )
 }
 
-function MusicToolbar({
-  mode,
-  range,
-  chartType,
-  genre,
-  releaseType,
-  year,
-  onChange,
-}: {
-  mode: MusicDiscoveryMode
-  range: MusicDiscoveryRange
-  chartType: MusicChartType
-  genre?: MusicGenre
-  releaseType: MusicReleaseType
-  year: string
-  onChange: (next: Partial<Omit<MusicDiscoveryInput, 'page' | 'pageSize'>>) => void
-}) {
-  const { t } = useTranslation()
-  const modeOptions: Array<{ value: MusicDiscoveryMode; label: string }> = [
-    { value: 'popular', label: t('popular') },
-    { value: 'genre', label: t('genreBrowse') },
-  ]
-  const rangeOptions: Array<{ value: MusicDiscoveryRange; label: string }> = [
-    { value: 'all_time', label: t('allTime') },
-    { value: 'year', label: t('thisYear') },
-    { value: 'month', label: t('thisMonth') },
-    { value: 'week', label: t('thisWeek') },
-  ]
-  const chartOptions: Array<{ value: MusicChartType; label: string }> = [
-    { value: 'albums', label: t('albums') },
-    { value: 'tracks', label: t('single') },
-  ]
-  const genreOptions = musicGenreOptions.map((value) => ({ value, label: t(`musicGenre.${value}`) }))
-  const releaseTypeOptions: Array<{ value: MusicReleaseType; label: string }> = [
-    { value: 'album', label: t('album') },
-    { value: 'ep', label: 'EP' },
-    { value: 'single', label: t('single') },
-  ]
-  const yearOptions = [{ value: 'all', label: t('all') }, ...musicYearOptions.map((value) => ({ value, label: value }))]
-
-  return (
-    <>
-      {mode === 'popular' ? (
-        <>
-          <SegmentedControl
-            label={t('chart')}
-            value={chartType}
-            options={chartOptions}
-            onValueChange={(value) => onChange({ chartType: value })}
-          />
-          <ToolbarDivider />
-        </>
-      ) : null}
-      <ToolbarSelect
-        label={t('source')}
-        value={mode}
-        options={modeOptions}
-        onValueChange={(value) => onChange({ mode: value })}
-      />
-      {mode === 'popular' ? (
-        <ToolbarSelect
-          label={t('range')}
-          value={range}
-          options={rangeOptions}
-          onValueChange={(value) => onChange({ range: value })}
-          changed={range !== 'all_time'}
-        />
-      ) : (
-        <>
-          <ToolbarSelect
-            label={t('genre')}
-            value={genre ?? 'rock'}
-            options={genreOptions}
-            onValueChange={(value) => onChange({ mode: 'genre', genre: value })}
-          />
-          <ToolbarSelect
-            label={t('releaseType')}
-            value={releaseType}
-            options={releaseTypeOptions}
-            onValueChange={(value) => onChange({ releaseType: value })}
-            changed={releaseType !== 'album'}
-          />
-          <ToolbarSelect
-            label={t('year')}
-            value={year || 'all'}
-            options={yearOptions}
-            onValueChange={(value) => onChange({ year: value === 'all' ? '' : value })}
-            changed={year.length > 0}
-          />
-        </>
-      )}
-    </>
-  )
-}
-
 function BookToolbar({
   mode,
   period,
@@ -555,36 +318,6 @@ function useInfiniteResourceLoader(
   }, [fetchNextPage, hasNextPage, isFetchingNextPage, loadMoreRef])
 }
 
-function getMusicRangeParam(value: string | null): MusicDiscoveryRange {
-  if (value === 'week' || value === 'month' || value === 'year') return value
-  return 'all_time'
-}
-
-function getMusicModeParam(value: string | null): MusicDiscoveryMode {
-  if (value === 'genre') return 'genre'
-  return 'popular'
-}
-
-function getMusicChartTypeParam(value: string | null): MusicChartType {
-  if (value === 'tracks') return 'tracks'
-  return 'albums'
-}
-
-function getMusicGenreParam(value: string | null): MusicGenre | undefined {
-  if (!value) return undefined
-  return musicGenreOptions.includes(value as MusicGenre) ? (value as MusicGenre) : undefined
-}
-
-function getMusicReleaseTypeParam(value: string | null): MusicReleaseType {
-  if (value === 'ep' || value === 'single') return value
-  return 'album'
-}
-
-function getYearParam(value: string | null): string {
-  if (!value) return ''
-  return /^\d{1,4}$/.test(value) ? value : ''
-}
-
 function getBookModeParam(value: string | null): BookDiscoveryMode {
   if (value === 'subject') return 'subject'
   return 'trending'
@@ -598,127 +331,6 @@ function getBookPeriodParam(value: string | null): BookTrendingPeriod {
 function getBookSubjectParam(value: string | null): string | undefined {
   if (!value) return undefined
   return bookSubjectOptions.includes(value) ? value : undefined
-}
-
-export function MusicDetailPage() {
-  const location = useLocation()
-  const { key } = useParams()
-  const { setTopbarOverride } = useOutletContext<AppOutletContext>()
-  const { t } = useTranslation()
-  const mediaKey = key ?? ''
-  const details = useMusicAlbumDetails(mediaKey)
-  const album = details.data ?? null
-  const albumLibrary = useMusicAlbumLibrary(album ? { mediaKey: album.detailMediaKey } : null)
-  const favoriteSongs = useFavoriteSongs()
-
-  useEffect(() => {
-    if (!album) return
-    setTopbarOverride({
-      pathname: location.pathname,
-      title: album.title,
-      subtitle: `${t('music')} / ${album.artist ?? album.releaseYear ?? t('unknown')}`,
-    })
-    return () => setTopbarOverride(null)
-  }, [album, location.pathname, setTopbarOverride, t])
-
-  if (details.isLoading) return <ResourceDetailSkeleton />
-  if (!album)
-    return <ResourceDetailError message={details.error instanceof Error ? details.error.message : t('mediaNotFound')} />
-
-  const statusInput = { kind: 'music' as const, mediaKey: album.mediaKey }
-  return (
-    <ResourceDetailLayout
-      kind="music"
-      imageUrl={album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl}
-      title={album.title}
-      subtitle={album.artist ?? t('unknown')}
-      description={album.disambiguation}
-      badges={[album.releaseYear, album.primaryType, album.country, ...album.secondaryTypes].filter(isString)}
-      statusInput={statusInput}
-      statusControl={
-        <MusicAlbumLibraryButton
-          saved={albumLibrary.saved}
-          pending={albumLibrary.pending}
-          onToggle={albumLibrary.toggle}
-        />
-      }
-      actions={
-        <>
-          <RequestButton
-            target={{ mediaKey: album.mediaKey, kind: 'music', title: album.title }}
-            variant="secondary"
-            className={heroRequestClassName}
-          />
-          <Button
-            type="button"
-            size="icon-lg"
-            disabled
-            className="size-11 rounded-xl shadow-lg shadow-primary/25"
-            aria-label={t('downloadComingSoon')}
-            title={t('downloadComingSoon')}
-          >
-            <Download />
-          </Button>
-        </>
-      }
-      meta={
-        <>
-          <ResourceFact
-            icon={<CalendarDays />}
-            label={t('releaseDate')}
-            value={album.releaseDate ?? t('unknownDate')}
-          />
-          <ResourceFact icon={<Disc3 />} label={t('formats')} value={album.formats.join(', ') || t('unknown')} />
-          <ResourceFact icon={<ListMusic />} label={t('tracks')} value={String(getTrackCount(album))} />
-        </>
-      }
-      sections={
-        <ResourceSection title={t('trackList')}>
-          {album.media.length > 0 ? (
-            <div className="space-y-4">
-              {album.media.map((medium) => (
-                <div key={medium.position} className="rounded-xl border p-4">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <h3 className="font-semibold text-sm">
-                      {medium.title ?? medium.format ?? `${t('disc')} ${medium.position}`}
-                    </h3>
-                    <Badge variant="secondary">{medium.trackCount}</Badge>
-                  </div>
-                  <div className="space-y-2">
-                    {medium.tracks.map((track) => {
-                      const favoriteInput = toFavoriteTrackInput(album, medium.position, track.position)
-                      return (
-                        <div
-                          key={`${medium.position}-${track.position}`}
-                          className="grid grid-cols-[3rem_minmax(0,1fr)_4rem_auto] items-center gap-3 text-sm"
-                        >
-                          <span className="text-muted-foreground">{track.number ?? track.position}</span>
-                          <span className="truncate">{track.title}</span>
-                          <span className="text-right text-muted-foreground">{formatTrackLength(track.lengthMs)}</span>
-                          <div className="flex items-center gap-1">
-                            <FavoriteSongButton
-                              selected={favoriteSongs.has(favoriteInput.mediaKey)}
-                              pending={favoriteSongs.pendingMediaKey === favoriteInput.mediaKey}
-                              onToggle={() => favoriteSongs.toggle(favoriteInput)}
-                            />
-                            <Button size="icon-sm" variant="ghost" disabled title={t('downloadComingSoon')}>
-                              <Download />
-                            </Button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyResourceSection />
-          )}
-        </ResourceSection>
-      }
-    />
-  )
 }
 
 const heroRequestClassName =
@@ -1010,74 +622,6 @@ function ResourceStatusButton({
   )
 }
 
-function MusicAlbumCard({ item }: { item: MusicAlbumSearchItem }) {
-  const library = useMusicAlbumLibrary(item)
-  return (
-    <ResourceCard
-      kind="music"
-      mediaKey={item.mediaKey}
-      to={`/music/${encodeURIComponent(item.mediaKey)}`}
-      imageUrl={item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl}
-      title={item.title}
-      overlayMeta={item.releaseYear ?? item.artist ?? null}
-      badge={item.secondaryTypes[0] ?? item.primaryType ?? null}
-      score={item.scoreLabel ?? item.releaseYear ?? 'NR'}
-      statusControl={
-        <MusicAlbumLibraryIconButton saved={library.saved} pending={library.pending} onToggle={library.toggle} />
-      }
-    />
-  )
-}
-
-function MusicTrackCard({ item }: { item: MusicTrackSearchItem }) {
-  const { t } = useTranslation()
-  const favorites = useFavoriteSongs()
-  const favoriteInput: MusicFavoriteTrackInput = {
-    provider: 'musicbrainz',
-    externalId: item.recordingMbid ?? item.mediaKey,
-    mediaKey: item.mediaKey,
-    title: item.title,
-    artists: item.artists.map((artist) => artist.name),
-    release: item.releaseMbid
-      ? {
-          id: `musicbrainz:${item.releaseMbid}`,
-          provider: 'musicbrainz',
-          externalId: item.releaseMbid,
-          title: item.albumTitle ?? item.title,
-          artists: item.artists.map((artist) => artist.name),
-          releaseDate: null,
-          releaseType: 'unknown',
-          providerReleaseType: null,
-          coverUrl: item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl,
-          discNumber: null,
-          trackNumber: null,
-        }
-      : null,
-    coverUrl: item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl,
-    durationMs: item.durationMs,
-    isrcs: item.isrcs,
-  }
-  return (
-    <ResourceCard
-      kind="music"
-      mediaKey={item.mediaKey}
-      to={`/music/${encodeURIComponent(item.releaseMediaKey)}`}
-      imageUrl={item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl}
-      title={item.title}
-      overlayMeta={item.artist}
-      badge={t('track')}
-      score={item.scoreLabel ?? 'NR'}
-      statusControl={
-        <FavoriteSongIconButton
-          selected={favorites.has(item.mediaKey)}
-          pending={favorites.pendingMediaKey === item.mediaKey}
-          onToggle={() => favorites.toggle(favoriteInput)}
-        />
-      }
-    />
-  )
-}
-
 function BookCard({ item }: { item: BookSearchItem }) {
   return (
     <ResourceCard
@@ -1094,11 +638,9 @@ function BookCard({ item }: { item: BookSearchItem }) {
 }
 
 export function LibraryResourceCard({ kind, mediaKey }: { kind: ResourceKind; mediaKey: string }) {
-  const music = useMusicAlbumDetails(mediaKey, { enabled: kind === 'music' })
   const book = useBookDetails(mediaKey, { enabled: kind === 'book' })
-  const loading = kind === 'music' ? music.isLoading : book.isLoading
 
-  if (loading) {
+  if (book.isLoading) {
     return (
       <div className="flex flex-col gap-3">
         <Skeleton className="aspect-[2/3] rounded-xl" />
@@ -1108,7 +650,6 @@ export function LibraryResourceCard({ kind, mediaKey }: { kind: ResourceKind; me
     )
   }
 
-  if (kind === 'music' && music.data) return <MusicAlbumCard item={music.data} />
   if (kind === 'book' && book.data) return <BookCard item={book.data} />
 
   return (
@@ -1198,215 +739,6 @@ function ResourceCard({
         </div>
       </CardContent>
     </Card>
-  )
-}
-
-function useMusicAlbumLibrary(album: Pick<MusicAlbumSearchItem, 'mediaKey'> | null) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const collections = useQuery({
-    queryKey: queryKeys.music.library('album'),
-    queryFn: async () => (await listMusicCollections('album')).items,
-    enabled: Boolean(album),
-  })
-  const collection = collections.data?.find((item) => item.externalId === album?.mediaKey) ?? null
-  const mutation = useMutation({
-    mutationFn: async () => {
-      if (!album) throw new Error('Music album is unavailable.')
-      return collection ? removeMusicCollection(collection.id) : saveMusicAlbum(album.mediaKey)
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') })
-      toast.success(collection ? t('collectionRemoved') : t('albumSaved'))
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('albumSaveFailed')),
-  })
-  return { saved: Boolean(collection), pending: mutation.isPending, toggle: () => mutation.mutate() }
-}
-
-function useFavoriteSongs() {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const favorites = useQuery({
-    queryKey: queryKeys.music.favorites,
-    queryFn: async () => await getFavoriteSongs(),
-  })
-  const mutation = useMutation({
-    mutationFn: ({ track, selected }: { track: MusicFavoriteTrackInput; selected: boolean }) =>
-      setFavoriteSong(track, selected),
-    onSuccess: async (_payload, variables) => {
-      await queryClient.invalidateQueries({ queryKey: ['music', 'library'] })
-      toast.success(variables.selected ? t('favoriteSongAdded') : t('favoriteSongRemoved'))
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('favoriteSongFailed')),
-  })
-  const has = (mediaKey: string) => favorites.data?.tracks.some((track) => track.mediaKey === mediaKey) ?? false
-  return {
-    has,
-    pendingMediaKey: mutation.isPending ? mutation.variables?.track.mediaKey : null,
-    toggle: (track: MusicFavoriteTrackInput) => mutation.mutate({ track, selected: !has(track.mediaKey) }),
-  }
-}
-
-function toFavoriteTrackInput(
-  album: MusicAlbumDetails,
-  mediumPosition: number,
-  trackPosition: number,
-): MusicFavoriteTrackInput {
-  const track = album.media
-    .find((medium) => medium.position === mediumPosition)
-    ?.tracks.find((item) => item.position === trackPosition)
-  if (!track) throw new Error('Music track is unavailable.')
-  const externalId = track.recordingMbid ?? `${album.releaseGroupMbid}:${mediumPosition}:${trackPosition}`
-  return {
-    provider: 'musicbrainz',
-    externalId,
-    mediaKey: track.recordingMediaKey ?? `musicbrainz:recording:${externalId}`,
-    title: track.title,
-    artists: album.artist ? [album.artist] : [],
-    release: {
-      id: `musicbrainz:${album.releaseGroupMbid}`,
-      provider: 'musicbrainz',
-      externalId: album.releaseGroupMbid,
-      title: album.title,
-      artists: album.artist ? [album.artist] : [],
-      releaseDate: album.releaseDate ?? album.firstReleaseDate,
-      releaseType: normalizeReleaseType(album.primaryType),
-      providerReleaseType: album.primaryType,
-      coverUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-      discNumber: mediumPosition,
-      trackNumber: trackPosition,
-    },
-    coverUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-    durationMs: track.lengthMs,
-    isrcs: track.isrcs,
-  }
-}
-
-function normalizeReleaseType(value: string | null): MusicReleaseKind {
-  const normalized = value?.trim().toLowerCase()
-  if (normalized === 'album') return 'album'
-  if (normalized === 'single') return 'single'
-  if (normalized === 'ep') return 'ep'
-  if (normalized === 'broadcast') return 'broadcast'
-  return normalized ? 'other' : 'unknown'
-}
-
-function FavoriteSongButton({
-  selected,
-  pending,
-  onToggle,
-}: {
-  selected: boolean
-  pending: boolean
-  onToggle: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      disabled={pending}
-      onClick={onToggle}
-      title={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
-      aria-label={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
-    >
-      {pending ? (
-        <LoaderCircle className="animate-spin" />
-      ) : (
-        <Heart className={cn(selected && 'fill-brand text-brand')} />
-      )}
-    </Button>
-  )
-}
-
-function FavoriteSongIconButton({
-  selected,
-  pending,
-  onToggle,
-}: {
-  selected: boolean
-  pending: boolean
-  onToggle: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <button
-      type="button"
-      disabled={pending}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation()
-        onToggle()
-      }}
-      aria-label={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
-      title={selected ? t('removeFavoriteSong') : t('addFavoriteSong')}
-      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-ink drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 disabled:opacity-60"
-    >
-      {pending ? (
-        <LoaderCircle className="size-5 animate-spin" />
-      ) : (
-        <Heart className={cn('size-6', selected && 'fill-brand text-brand')} />
-      )}
-    </button>
-  )
-}
-
-function MusicAlbumLibraryButton({
-  saved,
-  pending,
-  onToggle,
-}: {
-  saved: boolean
-  pending: boolean
-  onToggle: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="icon-lg"
-      className="size-11 shrink-0 rounded-xl border-ink/18 bg-ink/12 text-ink shadow-lg backdrop-blur hover:bg-ink/20 hover:text-ink"
-      onClick={onToggle}
-      disabled={pending}
-      aria-label={saved ? t('removeFromLibrary') : t('saveToLibrary')}
-      title={saved ? t('removeFromLibrary') : t('saveToLibrary')}
-    >
-      {pending ? <LoaderCircle className="animate-spin" /> : <Heart className={cn(saved && 'fill-brand text-brand')} />}
-    </Button>
-  )
-}
-
-function MusicAlbumLibraryIconButton({
-  saved,
-  pending,
-  onToggle,
-}: {
-  saved: boolean
-  pending: boolean
-  onToggle: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <button
-      type="button"
-      disabled={pending}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation()
-        onToggle()
-      }}
-      aria-label={saved ? t('removeFromLibrary') : t('saveToLibrary')}
-      title={saved ? t('removeFromLibrary') : t('saveToLibrary')}
-      className="absolute top-2 right-2 z-30 flex size-10 items-center justify-center text-ink drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 disabled:opacity-60"
-    >
-      {pending ? (
-        <LoaderCircle className="size-5 animate-spin" />
-      ) : (
-        <Heart className={cn('size-6', saved && 'fill-brand text-brand')} />
-      )}
-    </button>
   )
 }
 
@@ -1552,18 +884,6 @@ function ResourceDetailError({ message }: { message: string }) {
       <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">{message}</Card>
     </div>
   )
-}
-
-function getTrackCount(album: MusicAlbumDetails) {
-  return album.media.reduce((total, medium) => total + medium.trackCount, 0)
-}
-
-function formatTrackLength(lengthMs: number | null) {
-  if (!lengthMs) return ''
-  const totalSeconds = Math.round(lengthMs / 1000)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = String(totalSeconds % 60).padStart(2, '0')
-  return `${minutes}:${seconds}`
 }
 
 function isString(value: string | null | undefined): value is string {

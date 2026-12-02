@@ -125,6 +125,13 @@ export const catalogOperations = [
     'catalog',
   ],
   [
+    '/catalog/artists/{mediaKey}',
+    'getMusicArtist',
+    'Get a MusicBrainz artist with their albums and EPs, newest first',
+    'MusicArtist',
+    'catalog',
+  ],
+  [
     '/catalog/recordings/{mediaKey}',
     'getRecording',
     'Get a recording referenced by album tracks',

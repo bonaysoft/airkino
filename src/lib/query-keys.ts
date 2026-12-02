@@ -112,6 +112,13 @@ export const queryKeys = {
     library: (kind: 'playlist' | 'album') => ['music', 'library', kind] as const,
     collection: (id: string) => ['music', 'library', 'collection', id] as const,
     favorites: ['music', 'library', 'favorites'] as const,
+    drive: {
+      albums: ['music', 'drive', 'albums'] as const,
+      artists: ['music', 'drive', 'artists'] as const,
+      tracks: ['music', 'drive', 'tracks'] as const,
+      album: (albumKey: string) => ['music', 'drive', 'album', albumKey] as const,
+    },
+    artist: (artistKey: string) => ['music', 'artist', artistKey] as const,
   },
   globalSearch: (scope: 'people' | 'music' | 'books', query: string, language?: string) =>
     ['global-search', scope, query, language ?? null] as const,

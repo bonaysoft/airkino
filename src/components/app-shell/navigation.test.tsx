@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
@@ -79,18 +79,17 @@ describe('app navigation', () => {
     const { router } = renderApp('/library/books')
     await screen.findByRole('heading', { level: 1, name: 'Library' })
 
-    for (const [label, pathname, railItem] of [
-      ['Music', '/library/music/playlists', 'Music'],
-      ['Books', '/library/books', 'Books'],
-    ] as const) {
-      const sections = screen.getByRole('navigation', { name: 'Library sections' })
-      fireEvent.click(within(sections).getByRole('link', { name: new RegExp(`^${label}`) }))
-      await waitFor(() => expect(router.state.location.pathname).toBe(pathname))
-      const currentSections = screen.getByRole('navigation', { name: 'Library sections' })
-      expect(within(currentSections).getByRole('link', { current: 'page' })).toHaveTextContent(label)
-      const menu = screen.getByRole('list', { name: 'Main navigation' })
-      expect(activeItems(menu)).toEqual([railItem])
-    }
+    expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Books'])
+
+    // Liked music lives in Music → Saved.
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Library sections' })).getByRole('link', { name: /^Music/ }),
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe('/music/saved'))
+    expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
+    expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Music'])
+    await act(() => router.navigate('/library/books'))
+    await screen.findByRole('heading', { level: 1, name: 'Library' })
 
     // Saved films and series live in Films & Series → Saved.
     const sections = screen.getByRole('navigation', { name: 'Library sections' })

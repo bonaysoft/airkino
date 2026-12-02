@@ -1,0 +1,61 @@
+Feature: Music
+  Music has the same three tabs as Films & Series: Library (what the drive holds), Discover (the
+  MusicBrainz and ListenBrainz catalogue) and Saved (the member's liked albums and songs, and the
+  playlists synced from their music connectors). An album is got the way a film is: Get it makes a
+  request, which fulfils itself, and the album is filed in the library once it downloads (IA D5).
+  A persistent mini player plays the library's songs while the member moves around the app.
+
+  @music/library-browse @web
+  Scenario: Music → Library browses the drive by album, artist and song
+    Given albums by an artist in the library
+    When a member opens Music
+    Then the Library tab shows the albums as square covers with a count
+    And Artists lists each artist, and Songs lists every track, the choice kept in the address
+
+  @music/album-auto-library @api
+  Scenario: An album that is got is downloaded and filed in the library
+    Given a member asked for an album and the request is approved
+    When its release downloads
+    Then its audio files are filed under Music/Artist/Album (Year), each placed on its MusicBrainz track, and other files are left out
+    And the album, its artist and its songs are listed in Music → Library and play from the storage
+    And the request is completed
+
+  @music/get-album-plays @e2e
+  Scenario: A member gets an album, and it plays from the library once it downloads
+    Given an instance with a download node, a storage and an indexer that lists the album
+    When a member chooses Get it on the album page
+    Then the request is fulfilled on its own, and the album's track is filed in the storage
+    And the album page plays it in the mini player, which keeps playing on another page
+
+  @music/album-page @web
+  Scenario: An album page plays the album, or gets it when the drive does not hold it
+    Given an album in the library and one that is not
+    When a member opens each album page
+    Then the held album offers Play and Shuffle and shows each held track's quality, and a track the drive does not hold cannot play
+    And the other offers Get it, which asks for the album, and then says how far the request has come
+    And both list the artist's other albums
+
+  @music/mini-player @web
+  Scenario: The mini player stays while the member moves around the app
+    Given a member who plays an album from its page
+    When they go to another page
+    Then the mini player stays at the bottom with the song, and the song keeps playing without reloading
+    And next, pause and close work from the bar
+
+  @music/liked-songs-saved @web
+  Scenario: A liked song is in Music → Saved
+    Given a member on an album page
+    When they like a track
+    Then Saved → Liked songs lists it, and plays it when the drive holds it
+
+  @music/artist-page @web
+  Scenario: An artist page shows their albums in the drive and the rest to get
+    Given an artist with albums in the library and others on MusicBrainz
+    When a member opens the artist page
+    Then it shows who the artist is, their albums in the library, and their other albums and EPs, each once
+
+  @music/synced-playlists @web
+  Scenario: Playlists synced from Netease are in Music → Saved
+    Given a member whose Netease playlists are synced
+    When they open Saved → Playlists
+    Then each playlist is listed with its song count and owner, and opens its track list

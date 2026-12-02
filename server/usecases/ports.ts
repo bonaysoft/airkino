@@ -1,6 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
+import type { AlbumTrack } from '@server/domain/music-file'
 import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
@@ -52,6 +53,7 @@ import type {
   MetadataPreferences,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
+  MusicArtistDetails,
   MusicAvailabilityReason,
   MusicCollectionDetails,
   MusicCollectionKind,
@@ -1320,6 +1322,8 @@ export interface MusicProvider {
   search(source: MusicSourceTargets, input: MusicSearchInput): Promise<ResourcePage<MusicAlbumSearchItem>>
   discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
+  /** A MusicBrainz artist (`musicbrainz:artist:<mbid>`) with their albums. */
+  artist(source: MusicSourceTargets, mediaKey: string): Promise<MusicArtistDetails>
   editions(
     source: MusicSourceTargets,
     mediaKey: string,
@@ -1828,6 +1832,63 @@ export interface StremioTokensRepo {
   put(record: StremioTokenRecord): Promise<void>
   /** Creates the user's token unless one exists; returns the stored one. */
   ensure(record: StremioTokenRecord): Promise<StremioTokenRecord>
+}
+
+/** An album the music index holds, named by MusicBrainz (instance-wide). */
+export interface MusicLibraryAlbumRecord {
+  id: string
+  albumKey: string
+  title: string
+  artist: string | null
+  artistKey: string | null
+  releaseYear: string | null
+  coverUrl: string | null
+  genres: string[]
+  /** The MusicBrainz track list the album's files are placed on. */
+  tracks: AlbumTrack[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** An audio file archived to a storage, placed on its album. */
+export interface MusicLibraryFileRecord {
+  id: string
+  albumId: string
+  discNumber: number
+  trackNumber: number | null
+  title: string
+  recordingKey: string | null
+  durationMs: number | null
+  format: string
+  bitDepth: number | null
+  sampleRateHz: number | null
+  storageId: string
+  objectKey: string
+  fileName: string
+  sizeBytes: number
+  downloadId: string | null
+  createdAt: number
+}
+
+/** A file of the music index with the album it belongs to. */
+export interface MusicLibraryTrackRow extends MusicLibraryFileRecord {
+  album: MusicLibraryAlbumRecord
+}
+
+export interface MusicLibraryRepo {
+  /** Writes an album's MusicBrainz details, keeping its id when it is already indexed. */
+  upsertAlbum(
+    album: Omit<MusicLibraryAlbumRecord, 'id' | 'createdAt' | 'updatedAt'>,
+    now: number,
+  ): Promise<MusicLibraryAlbumRecord>
+  /** Returns false when the stored file is already indexed. */
+  createFile(record: MusicLibraryFileRecord): Promise<boolean>
+  findAlbum(albumKey: string): Promise<MusicLibraryAlbumRecord | null>
+  getFile(id: string): Promise<MusicLibraryTrackRow | null>
+  /** Every indexed track on an enabled storage, optionally of one album, in album and track order. */
+  listTracks(albumKey?: string): Promise<MusicLibraryTrackRow[]>
+  /** Completed uploads of album downloads with no music index entry yet, oldest first. */
+  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
 }
 
 export interface MediaFilesRepo {
