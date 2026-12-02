@@ -41,7 +41,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Request approvals** | Requests awaiting approval, and requests automatic fulfilment could not satisfy (with manual release search as the override). |
 | | **Storages** | Storages and their health, and **storage scans**: importing files that were already in a storage. A scan's result lists the files the system could not identify, and each can be matched by hand there (search a title, pick the season and episode when it is a series). This is the only place manual matching exists (D9). |
 | | **Downloads** | Tabs: Nodes (hosted download and license, own nodes, join codes) and Tasks (every download with its torrent details, speed, peers and destination). |
-| | **Indexers** | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
+| | **Indexing** (索引) | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
 | | **Metadata** | Tabs: Sources (per provider, official or custom; optional OMDb, fanart.tv, Bangumi), Subtitles (coverage, wanted languages, subtitle sources, timing sync, optional machine translation) and Preferences (language, artwork, refresh). |
 | | **Notifications** | Channels (Telegram, Bark, WeCom, email, ntfy, Discord, webhook) and an event × channel matrix; member-facing events go to each member's own channel. |
 | | **Users** | Who has signed in, their role and approval policy (G8, G13). |

@@ -1,8 +1,8 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>索引器 · 管理 · Airkino</title></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>索引 · 管理 · Airkino</title></head><body>
 <main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
 const tab=new URLSearchParams(location.search).get('tab')||'list'
-shell('a-indexers',{solid:true,lead:adminLead('索引器',[['list','索引器'],['rules','规则']],tab)})
+shell('a-indexers',{solid:true,lead:adminLead('索引',[['list','索引器'],['rules','规则']],tab)})
 const t=(n,bad)=>Array.from({length:48},(_,i)=>`<i class="${bad&&i>=n?'b':bad&&i===n-1?'s':''}"></i>`).join('')
 const z=T(467244)
 const rulesHtml=`<h3>影视</h3>
