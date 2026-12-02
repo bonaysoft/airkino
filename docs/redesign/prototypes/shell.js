@@ -30,6 +30,7 @@ tvs:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/>'
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+checkf:'<circle class="fill" cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6" stroke="var(--ground)" stroke-width="2.4"/>',
 checkc:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
 info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
 globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',

@@ -102,7 +102,6 @@ function render(){
  const head=s.caret?`<div class="split">${s.btn}<button class="caret" aria-label="选择播放器" id="caret">${ico('chevd')}</button></div>`:s.btn
  const save=want?['bookmarkf','已收藏','on']:['bookmark','收藏','']
  const moreMenu=`<div class="menu r" style="top:60px;width:260px">
-   <a href="#" id="seenb">${ico(seen?'eye':'checkc')}${seen?'标记为未看':'标记为已看'}</a>
    ${s.v?`<a href="#">${ico('info')}文件信息<small>${st==="extern"?"MKV · HEVC · DTS":"MP4 · H.264 · AAC"}</small></a>`:''}
    <a href="#">${ico('globe')}在 TMDB 打开</a><a href="#">${ico('globe')}在 IMDb 打开</a>
    <hr><h5>管理员</h5>
@@ -110,11 +109,12 @@ function render(){
    ${s.v?`<a href="#" class="danger">${ico('trash')}从库中移除</a>`:''}</div>`
  document.getElementById('actions').innerHTML=head+
   `<div class="act" data-tip="${want?'已收藏，点击取消':'收藏'}"><button class="icon-btn ${save[2]}" id="saveb" aria-pressed="${want}" aria-label="${save[1]}">${ico(save[0])}</button><span class="lbl">${save[1]}</span></div>`+
+  `<div class="act" data-tip="${seen?'已看过，点击改为未看':'标记为已看'}"><button class="icon-btn${seen?' on':''}" id="seenb" aria-pressed="${seen}" aria-label="${seen?'已看':'标记为已看'}">${ico(seen?'checkf':'checkc')}</button><span class="lbl">已看</span></div>`+
   `<div class="act tr" data-tip="预告片"><button class="icon-btn" aria-label="预告片">${ico('trailer')}</button><span class="lbl">预告片</span></div>`+
   `<div class="act${open==='more'?' open':''}" data-tip="更多"><button class="icon-btn${open==='more'?' on':''}" id="moreb" aria-label="更多" aria-haspopup="menu">${ico('more')}</button><span class="lbl">更多</span>${open==='more'?moreMenu:''}</div>`+
   (menu&&s.caret?`<div class="menu">${st==='extern'?'':`<a href="player.html">${ico('play')}在浏览器播放</a><hr>`}${ext}</div>`:'')
  document.getElementById('saveb').onclick=()=>{want=!want;open='';render()}
- const sb=document.getElementById('seenb');if(sb)sb.onclick=e=>{e.preventDefault();seen=!seen;open='';render()}
+ document.getElementById('seenb').onclick=()=>{seen=!seen;open='';render()}
  document.getElementById('moreb').onclick=()=>{open=open==='more'?'':'more';menu=false;render()}
  const c=document.getElementById('caret');if(c)c.onclick=()=>{menu=!menu;open='';render()}
  document.getElementById('why').textContent=s.why;document.getElementById('why').hidden=!s.why
