@@ -153,3 +153,24 @@ HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has abou
 Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), password, 2FA and local-network sign-in (identity is OIDC), VPN, plugins and remote access.
 
 Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).
+
+## Editions (proposal, 2026-12-02)
+
+Two editions. Community is free with scale limits; Pro is bought as a licence (synced from Charter) and lifts every limit without redeploying. The core loop (request, automatic fulfilment, play while downloading, web player, Jellyfin and Stremio, Douban, Netease and Trakt imports, subtitles) is never limited.
+
+| | Community | Pro |
+|---|---|---|
+| Storages | 1 | unlimited |
+| Own download nodes (hosted download is a separate subscription) | 1 | unlimited |
+| Members, including the admin | 5 | unlimited |
+| Indexers besides the built-in Knaben | 1 | unlimited |
+| Notification channels | 1 | unlimited |
+| Synced list links | 1 | unlimited |
+| Approval | auto-approve switch per member | plus per-member, per-kind weekly quotas |
+| Upgrade to a better version automatically | — | yes |
+| Keep several versions of one title | — | yes |
+| Machine-translated subtitles | — | yes |
+
+Behaviour at a limit: existing items keep working. Adding one more shows the add button with a PRO mark and an inline explanation. A person who signs in beyond the member limit can browse but not request or play; the admin sees them on Users and can swap a member out or upgrade. Members never see upgrade prompts; only admin pages do.
+
+Admin → Licence shows the edition, usage against each limit, and the comparison. Prices are not decided.

@@ -5,7 +5,8 @@ shell('a-storages',{solid:true,lead:'<div class="lead"><h1>存储</h1></div>'})
 const Q=new URLSearchParams(location.search),match=Q.get('match')==='1'
 const P=id=>img(T(id).poster,'w342')
 function storages(){return `
-<h3>存储<span class="r"><button class="btn light">${ico('plus')}添加存储</button></span></h3>
+<h3>存储<span class="r"><button class="btn">${ico('plus')}添加存储 <span class="pro">PRO</span></button></span></h3>
+<div class="lock" style="margin-bottom:14px">${ico('db')}<span>社区版只能连接 1 个存储。要把片子分到多个网盘，或者加一个备用盘，需要 Pro</span><span class="r"><a class="btn light" href="admin-license.html">了解 Pro</a></span></div>
 <div class="stor">
  <div class="sc"><div class="h"><span class="pg">${ico('gdrive')}</span><div><b>Google Drive</b><small>/Airkino · 主存储，新内容默认存这里</small></div><div class="r"><span class="dotl ok"><i></i>连接正常 · 5 分钟前检查</span><button class="btn">${ico('more')}</button></div></div>
   <div class="cap"><i class="k-film" style="width:26%"></i><i class="k-tv" style="width:12%"></i><i class="k-music" style="width:3%"></i><i class="k-book" style="width:1%"></i></div>

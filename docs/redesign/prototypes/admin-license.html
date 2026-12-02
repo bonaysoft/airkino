@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>授权 · 管理 · Airkino</title></head><body>
+<main><div class="adm" id="pg"></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+const pro=new URLSearchParams(location.search).get('pro')==='1'
+shell('a-license',{solid:true,lead:'<div class="lead"><h1>授权</h1></div>'})
+const y=ico('check'),n='<span style="color:var(--ink-3)">—</span>'
+const rows=[
+ ['g','规模'],
+ ['存储','',"1 个","不限"],
+ ['自己的下载节点','托管下载另外订阅，不占这个名额',"1 个","不限"],
+ ['成员','含管理员',"5 人","不限"],
+ ['索引器','内置 Knaben 不算',"1 个","不限"],
+ ['通知渠道','',"1 个","不限"],
+ ['g','获取'],
+ ['请求、自动获取、边下边播','',y,y],
+ ['审批和每周额度','',"只能开关自动批准","按人按类型设额度"],
+ ['找到更好的版本时自动升级','',n,y],
+ ['同一部片保留多个版本','比如同时留 4K 和 1080p',n,y],
+ ['g','导入和字幕'],
+ ['豆瓣、网易云、Trakt','',y,y],
+ ['片单链接自动同步','Letterboxd、IMDb、TMDB、MDBList',"1 个片单","不限"],
+ ['自动找字幕、对齐时间轴','',y,y],
+ ['机器翻译字幕','',n,y],
+ ['g','播放'],
+ ['网页播放、Jellyfin 客户端、Stremio','',y,y]]
+document.getElementById('pg').innerHTML=`
+<div class="card2" style="display:flex;align-items:center;gap:18px"><span class="pg">${ico('key')}</span><div style="flex:1"><b style="font-size:18px">${pro?'Airkino Pro':'社区版'}</b>${pro?' <span class="pro">PRO</span>':''}<div style="font-size:13px;color:var(--ink-3);margin-top:4px">${pro?'授权给 saltbo · 永久有效 · 今天 08:00 同步':'免费使用，有规模限制。购买 Pro 后输入授权码即可解锁，不需要重新部署'}</div></div>${pro?`<button class="btn">${ico('refresh')}现在同步</button>`:`<button class="btn">输入授权码</button><a class="btn light" href="?pro=1">购买 Pro</a>`}</div>
+<h3>用量</h3>
+<div class="meter">
+ ${[['存储',1,1],['下载节点',1,1],['成员',5,5],['通知渠道',1,1]].map(([k,u,m])=>`<div class="mt${!pro&&u>=m?' full':''}"><span>${k}</span><b>${u} <small>/ ${pro?'不限':m}</small></b><div class="q"><i style="width:${pro?Math.min(u*8,100):u/m*100}%"></i></div></div>`).join('')}
+</div>
+<h3>版本对比</h3>
+<div class="card2" style="padding:0;overflow:hidden"><table class="cmp"><tr><th></th><th class="c">社区版${pro?'':'<br><small style="font-weight:500">当前</small>'}</th><th class="c col-pro"><b>Pro <span class="pro">PRO</span></b>${pro?'<small style="font-weight:500">当前</small>':''}</th></tr>
+${rows.map(r=>r[0]==='g'?`<tr class="g"><td colspan="3">${r[1]}</td></tr>`:`<tr><td>${r[0]}${r[1]?`<small>${r[1]}</small>`:''}</td><td class="c">${r[2]}</td><td class="c y col-pro">${r[3]}</td></tr>`).join('')}
+</table></div>`
+</script></body></html>

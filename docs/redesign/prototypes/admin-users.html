@@ -6,9 +6,10 @@ const P=id=>img(T(id).poster,'w92')
 const U=[['saltbo','S','#e8c27a','管理员 · 你','自动批准','不限额',null,'刚刚',[792307,915935,872585,693134]],
 ['妈妈','M','#9fb8d8','成员','自动批准','每周 10 个',[6,10],'昨天',[126308,94605,976893]],
 ['小林','X','#c49ad0','成员','需要你批准','每周 5 个',[5,5],'2 小时前',[467244,76331,666277,508883]],
-['阿杰','J','#8fd19e','成员','自动批准','不限额',null,'11 月 20 日',[129]]]
+['阿杰','J','#8fd19e','成员','自动批准','不限额',null,'11 月 20 日',[129]],['爸爸','B','#d9a07a','成员','自动批准','不限额',null,'11 月 26 日',[843,655]]]
 document.getElementById('pg').innerHTML=`
-<h3>成员<span class="r"><button class="btn">新用户默认：需要批准 ${ico('chevd')}</button></span></h3>
+<h3>成员<small>5 / 5</small><span class="r"><button class="btn">新用户默认：需要批准 ${ico('chevd')}</button></span></h3>
+<div class="lock" style="margin-bottom:14px">${ico('users')}<span><b style="color:var(--ink)">阿凯</b> 昨天登录了，但社区版最多 5 人，已经满了。他现在只能浏览，不能请求和播放</span><span class="r"><button class="btn">换掉一个成员</button><a class="btn light" href="admin-license.html">升级到 Pro</a></span></div>
 <div class="ucards">${U.map(([n,a,c,role,pol,quota,q,t,rec])=>`<div class="uc"><div class="h"><span class="av2" style="background:${c}">${a}</span><div><b>${n}</b><small>${role} · 最近活动 ${t}</small></div>${role.startsWith('管理员')?'':`<span class="r"><button class="btn">${ico('edit')}编辑</button></span>`}</div>
  <div class="pol"><div><span>请求</span><b>${pol==='自动批准'?'<span class="dotl ok"><i></i>自动批准</span>':'<span class="dotl warn"><i></i>需要你批准</span>'}</b></div><div><span>本周额度</span><b class="num">${q?q[0]+' / '+q[1]:quota}</b>${q?`<div class="q"><i style="width:${q[0]/q[1]*100}%;${q[0]>=q[1]?'background:var(--amber)':''}"></i></div>`:''}</div></div>
  <div class="rec"><span>最近请求</span>${rec.map(i=>`<img src="${P(i)}" alt="">`).join('')}</div></div>`).join('')}</div>`
