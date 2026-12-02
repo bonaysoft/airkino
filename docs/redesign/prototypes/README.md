@@ -6,6 +6,10 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 |---|---|
 | `home.html` | Home: continue watching, my requests, recently added, trending |
 | `library.html` | Films & Series → Library tab, with the kind filter |
+| `discover.html` | Films & Series → Discover: catalogue rails with library state on every poster and a hover action (Play / Get it); `?grid=1` shows a filtered grid |
+| `saved.html` | Films & Series → Saved: want to watch / watched, with library state |
+| `person.html` | A person: biography, works as director or actor, "only what is in my library" |
+| Search | ⌘K or the search pill on any page opens the palette; `?search=沙丘` opens it with results across films, people, music and books |
 | `title.html` | A title page. The panel at the bottom right switches the title's state, including "needs an external player" with the player menu |
 | `series.html` | A series: continue, follow new episodes, seasons with per-episode state (`?s=2` shows downloading and queued episodes) |
 | `get.html` | Getting a series: choose seasons, follow new episodes for airing series, auto-approved or needs approval |

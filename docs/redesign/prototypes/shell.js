@@ -55,6 +55,11 @@ window.img=(p,size='w342')=>p?`https://image.tmdb.org/t/p/${size}${p}`:'';
 window.T=id=>DATA.titles.find(t=>t.id===id);
 // prototype routing: series open the series page (the one sample series), films the title page; Succession is the not-in-library sample
 window.href=t=>t.type==='tv'?(t.id===76331?'get.html':'series.html'):'title.html';
+// library state of a title in the sample data, and a poster with its state tag and hover action
+window.STATE=Object.assign({},...[976893,693134,792307,915935,758866,496243,843,144,11779,95396,136315,126308,87108,209867,85937,129,372058].map(i=>({[i]:'in'})),{655:'dl',872585:'dl',265297:'req',467244:'req',94605:'req'})
+window.posterHTML=(t,sub,link)=>{const s=STATE[t.id];const tag=s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='dl'?'<span class="tag"><i style="background:var(--amber)"></i>62%</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
+ const quick=s==='in'||s==='dl'?`<span class="quick">${ico('play')}${s==='dl'?'立即播放':'播放'}</span>`:s==='req'?'':`<span class="quick">${ico('down')}获取</span>`
+ return `<a class="poster" href="${link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${quick}</div><b>${t.title}</b><span class="sub num">${sub??t.year}</span></a>`}
 function shell(active,{solid=false,back=false,lead=''}={}){
   const a=k=>k===active?' aria-current="page"':'';
   document.body.insertAdjacentHTML('afterbegin',`
@@ -81,10 +86,41 @@ function shell(active,{solid=false,back=false,lead=''}={}){
 </nav>
 <header class="top${solid?' solid':''}">
   ${back?`<a class="round" href="javascript:history.back()" aria-label="返回">${ico('back')}</a>`:''}${lead}
-  <div class="pill search">${ico('search')}<span>搜索影视、音乐、书、影人</span><kbd>⌘K</kbd></div>
+  <button class="pill search" id="srch">${ico('search')}<span>搜索影视、音乐、书、影人</span><kbd>⌘K</kbd></button>
   <button class="pill activity" id="actb" aria-label="活动：1 个下载中" aria-expanded="false"><span class="dot"></span>1 个下载中</button>
 </header>
-<div class="actpanel" id="actp" hidden></div>`);
+<div class="actpanel" id="actp" hidden></div>
+<div class="pal-scrim" id="pal" hidden></div>`);
+  // search palette
+  const pal=document.getElementById('pal')
+  const stTag=(c,l)=>`<span class="st"><i style="background:${c}"></i>${l}</span>`
+  function renderPal(q){
+    const recent=!q
+    const sd=DATA.search,d2=T(693134)
+    pal.innerHTML=`<div class="pal" role="dialog" aria-label="搜索"><div class="in">${ico('search')}<input id="pq" value="${q}" placeholder="搜索影视、音乐、书、影人" autofocus><kbd>esc</kbd></div><div class="res">${recent?`
+      <h5>最近搜索</h5>
+      <a class="pr" href="series.html"><img src="${img(T(95396).poster,'w92')}" alt=""><div><b>人生切割术</b><small>剧集 · 2022</small></div>${stTag('var(--ready)','在库里')}</a>
+      <a class="pr" href="person.html"><img class="rd" src="${img(DATA.person.profile,'w185')}" alt=""><div><b>${DATA.person.name}</b><small>导演</small></div></a>
+      <h5>跳转</h5>
+      <a class="pr" href="activity.html"><span class="ph sq" style="display:grid;place-items:center">${ico('down')}</span><div><b>活动</b><small>下载和需要处理的事</small></div></a>
+      <a class="pr" href="#"><span class="ph sq" style="display:grid;place-items:center">${ico('req')}</span><div><b>我的请求</b></div></a>`:`
+      <h5>影视</h5>
+      <a class="pr on" href="title.html"><img src="${img(d2.poster,'w92')}" alt=""><div><b>${d2.title}</b><small>电影 · 2024 · 丹尼斯·维伦纽瓦</small></div>${stTag('var(--ready)','在库里')}</a>
+      <a class="pr" href="title.html"><img src="${img(sd.dune1.poster,'w92')}" alt=""><div><b>${sd.dune1.title}</b><small>电影 · ${sd.dune1.year}</small></div>${stTag('var(--ink-3)','不在库里')}</a>
+      <h5>影人</h5>
+      ${sd.people.map(p=>`<a class="pr" href="person.html"><img class="rd" src="${img(p.profile,'w185')}" alt=""><div><b>${p.name}</b><small>${p.known}</small></div></a>`).join('')}
+      <h5>音乐</h5>
+      <a class="pr" href="#"><img class="sq" src="https://coverartarchive.org/release-group/${sd.album?sd.album.mbid:''}/front-250" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph sq'}))"><div><b>${sd.album?sd.album.title:'Dune'}</b><small>专辑 · Hans Zimmer</small></div></a>
+      <h5>书</h5>
+      <a class="pr" href="#"><img src="https://covers.openlibrary.org/b/isbn/9780441013593-M.jpg" alt=""><div><b>沙丘</b><small>书 · 弗兰克·赫伯特 · 1965</small></div>${stTag('var(--ready)','在库里')}</a>`}
+    </div><div class="ft"><span><kbd>↑↓</kbd>选择</span><span><kbd>↵</kbd>打开</span><span><kbd>esc</kbd>关闭</span></div></div>`
+    const i=document.getElementById('pq');i.focus();i.setSelectionRange(q.length,q.length);i.oninput=()=>renderPal(i.value)
+  }
+  const openPal=q=>{pal.hidden=false;renderPal(q||'')}
+  document.getElementById('srch').onclick=()=>openPal('')
+  pal.onclick=e=>{if(e.target===pal)pal.hidden=true}
+  document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();openPal('')}if(e.key==='Escape')pal.hidden=true})
+  const sq=new URLSearchParams(location.search).get('search');if(sq!==null)openPal(sq)
   const ap=document.getElementById('actp'),ab=document.getElementById('actb')
   const row=(id,t,sub,right,bar)=>{const x=T(id);return `<a class="arow" href="${href(x)}"><img src="${img(x.poster,'w92')}" alt=""><div><b>${x.title}${t?` <span>${t}</span>`:''}</b><small>${sub}</small>${bar!=null?`<div class="abar"><i style="width:${bar}%"></i></div>`:''}</div>${right}</a>`}
   ap.innerHTML=`<div class="ah">活动</div>
