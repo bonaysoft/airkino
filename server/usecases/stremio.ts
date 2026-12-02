@@ -264,7 +264,13 @@ export async function openLiveStream(
   return openDownloadStream(
     deps,
     credentialsSecret,
-    { userId: ticket.userId, downloadId: download.id, fileIdx: file.fileIdx, range: input.range, method: input.method },
+    {
+      viewer: { userId: ticket.userId, isAdmin: false },
+      downloadId: download.id,
+      fileIdx: file.fileIdx,
+      range: input.range,
+      method: input.method,
+    },
     timing,
   )
 }
@@ -297,7 +303,7 @@ async function waitForFile(
   for (;;) {
     const current = await deps.downloadsRepo.get(ticket.userId, download.id)
     if (current?.status === 'completed') {
-      return pickOrFail(await listStreamableFiles(deps, ticket.userId, current.id), ticket)
+      return pickOrFail(await listStreamableFiles(deps, { userId: ticket.userId, isAdmin: false }, current.id), ticket)
     }
     if (!current || !ACTIVE_STATUSES.includes(current.status)) {
       throw new DownloadStreamError('not-streamable', 'The download stopped before it could be played.')

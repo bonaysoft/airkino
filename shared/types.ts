@@ -1288,6 +1288,96 @@ export interface MediaFile {
   createdAt: string
 }
 
+/**
+ * Where a film, series, season or episode stands for the person asking, most advanced first:
+ * `available` (files are in the drive), `downloading` (a download that will bring it is in
+ * flight), `requested` (the person's own request is open), `none`.
+ */
+export const AVAILABILITY_STATES = ['available', 'downloading', 'requested', 'none'] as const
+export type AvailabilityState = (typeof AVAILABILITY_STATES)[number]
+
+/** An indexed film or episode file any member can play from the drive. */
+export interface PlayableFile {
+  id: string
+  fileName: string
+  sizeBytes: number
+  quality: MediaFileQuality
+  seasonNumber: number | null
+  episodeNumber: number | null
+  links: { stream: string }
+}
+
+/** A download in flight that will bring a title into the drive, whoever started it. */
+export interface AvailabilityDownload {
+  id: string
+  status: DownloadTaskStatus
+  stage: 'downloading' | 'uploading' | null
+  downloadedBytes: number
+  totalBytes: number | null
+  /** Downloaded share from 0 to 1, or null while the size is unknown. */
+  progress: number | null
+  /** Whether the person asking may play it now, while it downloads. */
+  playable: boolean
+  /** Present when playable: the download's playable files. */
+  links: { files: string } | null
+}
+
+/** The asker's own latest request for the item (or for one season of a series). */
+export interface AvailabilityRequest {
+  id: string
+  status: RequestStatus
+  seasonNumber: number | null
+  rejectionReason: string | null
+}
+
+/** A film's or series' availability, as a poster or title page shows it. */
+export interface TitleAvailability {
+  mediaKey: string
+  kind: 'movie' | 'tv'
+  state: AvailabilityState
+  /** A film's indexed files, best quality first. Empty for a series: ask per season. */
+  files: PlayableFile[]
+  /** A series' seasons with indexed files, and how many distinct episodes each holds. Empty for a film. */
+  seasons: Array<{ seasonNumber: number; episodeCount: number }>
+  downloads: AvailabilityDownload[]
+  /** The asker's latest request per item (per season for a series). */
+  requests: AvailabilityRequest[]
+}
+
+/** Where an episode's in-flight download keeps it, and whether the asker can play it now. */
+export interface EpisodeDownload {
+  downloadId: string
+  /** The episode's file in the torrent, once the torrent's file list is known. */
+  fileIdx: number | null
+  playable: boolean
+  /** Present when playable and the file is known. */
+  links: { stream: string } | null
+}
+
+export interface EpisodeAvailability {
+  episodeNumber: number
+  state: AvailabilityState
+  files: PlayableFile[]
+  download: EpisodeDownload | null
+}
+
+/** One season of a series, episode by episode. */
+export interface SeasonAvailability {
+  mediaKey: string
+  seasonNumber: number
+  state: AvailabilityState
+  /** Episodes with indexed files or a known place in an in-flight download, by episode number. */
+  episodes: EpisodeAvailability[]
+  /** The state of every episode not listed in `episodes`. */
+  otherEpisodes: AvailabilityState
+  /** Indexed files of the season whose names name no episode. */
+  unplacedFiles: PlayableFile[]
+  /** In-flight downloads that hold this season. */
+  downloads: AvailabilityDownload[]
+  /** The asker's latest request for this season. */
+  request: AvailabilityRequest | null
+}
+
 /** A password a person creates to sign in to the built-in Jellyfin server from a Jellyfin client. */
 export interface AppPassword {
   id: string

@@ -1,12 +1,15 @@
 import { zValidator } from '@hono/zod-validator'
+import { openIndexedFile } from '@server/usecases/download-streams'
 import type { MediaFileRecord } from '@server/usecases/ports'
 import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
+import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { requireAdminMiddleware } from './middleware'
-import { pageRepresentation, setPageLinks } from './protocol'
+import { pageRepresentation, problem, setPageLinks } from './protocol'
 
+const fileParamsSchema = z.object({ fileId: z.string().uuid() })
 const listQuerySchema = z
   .object({
     tmdbId: z.coerce.number().int().positive().optional(),
@@ -37,6 +40,22 @@ export function registerMediaFileRoutes(routes: Hono<AppEnv>) {
     const result = await c.get('deps').mediaFilesRepo.list(query)
     setPageLinks(c, query, result.total)
     return c.json(pageRepresentation(result.items.map(representation), query.page, query.pageSize, result.total))
+  })
+
+  // Every signed-in member plays what the drive holds; only listing the index is for administrators.
+  routes.get('/media-files/:fileId/stream', async (c) => {
+    const params = fileParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 404, 'not-found', 'File not found')
+    try {
+      const stream = await openIndexedFile(c.get('deps'), credentialsSecret(c), {
+        fileId: params.data.fileId,
+        range: c.req.header('Range'),
+        method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
+      })
+      return respondWithStream(c, stream)
+    } catch (error) {
+      return streamError(c, error)
+    }
   })
 }
 

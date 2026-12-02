@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
-import { and, count, desc, eq, isNull, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -98,6 +98,28 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         .where(
           and(eq(requests.downloadId, fromDownloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)),
         )
+    },
+
+    async listForRequester(requestedByUserId, mediaKeys) {
+      if (mediaKeys.length === 0) return []
+      const rows = await selectRequests()
+        .where(
+          and(
+            eq(requests.requestedByUserId, requestedByUserId),
+            inArray(requests.mediaKey, [...mediaKeys]),
+            isNull(requests.deletedAt),
+          ),
+        )
+        .orderBy(desc(requests.createdAt), desc(requests.id))
+      return rows.map(toRecord)
+    },
+
+    async listByDownloads(downloadIds) {
+      if (downloadIds.length === 0) return []
+      const rows = await selectRequests().where(
+        and(inArray(requests.downloadId, [...downloadIds]), isNull(requests.deletedAt)),
+      )
+      return rows.map(toRecord)
     },
 
     async withdraw(id, requestedByUserId, now) {
