@@ -35,6 +35,7 @@ export const queryKeys = {
   },
   importLists: ['import-lists'] as const,
   myNeverGet: ['me', 'never-get'] as const,
+  neverGet: ['never-get'] as const,
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   license: ['license'] as const,

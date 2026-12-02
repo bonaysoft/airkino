@@ -29,6 +29,7 @@ Feature: Imports
     Given a signed-in member on a film or series page, whether or not the library holds it
     When they choose "Never get" in its More menu
     Then the title is on their own Never get, and the menu offers "Remove from Never get" to undo it
+    And for an administrator the item is "Never get (everyone)", which puts the title on the instance list every member's imports respect, and they can see and undo it there
 
   @imports/settings @web
   Scenario: Settings › Imports lists the sources with their policy

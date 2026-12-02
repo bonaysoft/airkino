@@ -482,7 +482,7 @@ export function MoreMenu({
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
-          <NeverGetMenuItem media={media} />
+          <NeverGetMenuItem media={media} scope={isAdmin ? 'instance' : 'member'} />
           {isAdmin ? (
             <>
               <DropdownMenuSeparator />
