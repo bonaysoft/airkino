@@ -1079,6 +1079,10 @@ export interface DownloaderNode {
   nodeName: string | null
   joinedAt: string
   agentVersion: string | null
+  /** The node's `GOOS/GOARCH`, such as `linux/amd64`, when it reported one. */
+  platform: string | null
+  /** When the node was last heard from, as its session opened or closed. */
+  lastSeenAt: string | null
 }
 
 /** A one-time code a node joins a downloader with; `<instanceUrl>#<joinCode>` is the join token. */
@@ -1324,6 +1328,20 @@ export const FULFILMENT_MESSAGES = [
 ] as const
 export type FulfilmentMessage = (typeof FULFILMENT_MESSAGES)[number]
 
+/** Why the fulfilment rules turn a release down. */
+export const REJECTION_REASONS = [
+  'no-magnet',
+  'wrong-season',
+  'excluded-word',
+  'too-few-seeders',
+  'too-large',
+  'tier-not-wanted',
+  'dubbed',
+  'no-chinese-subtitles',
+  'format-not-wanted',
+] as const
+export type RejectionReason = (typeof REJECTION_REASONS)[number]
+
 /**
  * Where a request stands, as one value: waiting for approval, being searched, waiting for a
  * release, unable to start, downloading, in the library, or not approved.
@@ -1368,6 +1386,11 @@ export interface RequestSummary {
   follow: boolean
   /** Why automatic fulfilment has not started a download yet. */
   fulfilmentMessage: FulfilmentMessage | null
+  /**
+   * With `no-release`: how many releases the last search found, and why the rules turned them
+   * down, most common first. Null when the search found nothing or predates this record.
+   */
+  fulfilmentDetail: { found: number; rejections: RejectionReason[] } | null
   /** When the request is searched again, while it waits. */
   nextSearchAt: string | null
   /** A followed season: when its next episode airs (YYYY-MM-DD). */
@@ -1581,10 +1604,92 @@ export interface StorageScan {
   addedCount: number
   updatedCount: number
   failedCount: number
+  /** Video files the scan could not identify as a TMDB title; they wait in the match workspace. */
+  unidentifiedCount: number
   /** Why the scan failed, or the last file that could not be added. */
   lastError: string | null
   createdAt: string
   finishedAt: string | null
+}
+
+export const STORAGE_SCAN_FILE_STATUSES = ['unidentified', 'matched', 'skipped'] as const
+/** Unidentified files wait for a match; matched ones joined the library; skipped ones are not offered again. */
+export type StorageScanFileStatus = (typeof STORAGE_SCAN_FILE_STATUSES)[number]
+
+/** What the scan read from a file's path: the title it searched TMDB for. */
+export interface StorageScanFileGuess {
+  title: string
+  year: number | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+}
+
+/** The TMDB title a file was matched to. */
+export type StorageScanFileMatch =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'tv'; tmdbId: number; seasonNumber: number; episodeNumber: number }
+
+/** What a storage reports about a video file: Google Drive its picture size and length, OneDrive also its codecs. */
+export interface StorageScanFileMedia {
+  width: number | null
+  height: number | null
+  durationSeconds: number | null
+  /** The video codec as the storage names it, such as a FourCC (`H264`). */
+  videoCodec: string | null
+  /** The audio format as the storage names it, such as `AAC`. */
+  audioCodec: string | null
+  audioChannels: number | null
+}
+
+/** A video file a storage scan could not identify (G19). */
+export interface StorageScanFile {
+  id: string
+  scanId: string
+  storageId: string
+  /** The file's path from the storage root. */
+  path: string
+  name: string
+  sizeBytes: number
+  collectionType: StorageScanCollectionType
+  status: StorageScanFileStatus
+  /** Why it is unidentified: TMDB had no match for its name, or adding it failed. */
+  reason: 'no_match' | 'failed'
+  error: string | null
+  guess: StorageScanFileGuess
+  /** A TMDB search for the guessed title found a likely match when the scan recorded the file. */
+  guessed: boolean
+  /** What the storage reports about the video; null when it reports nothing (S3, ZPan). */
+  media: StorageScanFileMedia | null
+  match: StorageScanFileMatch | null
+  /** When the latest scan found it. */
+  scannedAt: string
+}
+
+export const STORAGE_SCAN_CANDIDATE_REASONS = ['title_and_year', 'title', 'year', 'search'] as const
+/** Why a candidate is offered: its title and year match the file name, only one of them, or TMDB returned it. */
+export type StorageScanCandidateReason = (typeof STORAGE_SCAN_CANDIDATE_REASONS)[number]
+
+/** A TMDB title the system guesses an unidentified file is, best first. */
+export interface StorageScanFileCandidate {
+  media: MediaSearchItem
+  reason: StorageScanCandidateReason
+  /** The single most likely candidate, chosen in the workspace by default. */
+  best: boolean
+}
+
+/** How much of a storage each kind of content takes, and the drive's quota when it reports one. */
+export interface StorageUsage {
+  storageId: string
+  /** Null when the storage does not report a quota (S3, ZPan) or could not be reached. */
+  totalBytes: number | null
+  usedBytes: number | null
+  byKind: { movie: number; series: number; unidentified: number }
+}
+
+/** The instance's capacity and library totals, for Admin › Overview and Storages. */
+export interface StorageUsageReport {
+  storages: StorageUsage[]
+  library: { movies: number; series: number; episodes: number }
 }
 
 /** The signed-in user's Stremio addon links; both carry the user's addon token. */

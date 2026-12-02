@@ -76,6 +76,7 @@ function toRecord(row: typeof storageScans.$inferSelect): StorageScanRecord {
     addedCount: row.addedCount,
     updatedCount: row.updatedCount,
     failedCount: row.failedCount,
+    unidentifiedCount: row.unidentifiedCount,
     lastError: row.lastError,
     finishedAt: row.finishedAt,
     createdAt: row.createdAt,

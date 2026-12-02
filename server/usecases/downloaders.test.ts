@@ -16,6 +16,7 @@ import {
   listDownloaderChoices,
   listDownloaders,
   ManagedDownloaderError,
+  recordNodePresence,
   submitDownload,
   updateDownloader,
 } from './downloaders'
@@ -315,7 +316,9 @@ describe('legacy agent token sessions and hub health', () => {
         keyThumbprint: 'thumb-a',
         nodeName: null,
         agentVersion: null,
+        platform: null,
         joinedAt: '2026-12-01T00:00:00.000Z',
+        lastSeenAt: null,
       },
     }
     await expect(authenticateDownloaderSession(deps, record.id, token)).resolves.toBeNull()
@@ -452,7 +455,9 @@ describe('download node joins', () => {
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
       agentVersion: '0.3.0',
+      platform: null,
       joinedAt: '2026-12-01T00:00:00.000Z',
+      lastSeenAt: null,
     })
     expect(fake.recordDpopProof).toHaveBeenCalledWith(
       'airkino-node',
@@ -473,12 +478,21 @@ describe('download node joins', () => {
     fake.setProof(proofFor('key-b', 'thumb-b'))
     const rejoined = await joinDownloader(
       fake.deps,
-      { joinCode: second.joinCode, nodePublicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-b' } },
+      {
+        joinCode: second.joinCode,
+        nodePublicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-b' },
+        platform: ' linux/arm64 ',
+      },
       { ...request, url: 'http://localhost:8787/api/downloaders/joins' },
       NOW,
     )
     expect(rejoined.sessionUrl).toBe('ws://localhost:8787/api/downloaders/dl-1/session')
-    expect(fake.record().node).toMatchObject({ keyThumbprint: 'thumb-b', nodeName: null, agentVersion: null })
+    expect(fake.record().node).toMatchObject({
+      keyThumbprint: 'thumb-b',
+      nodeName: null,
+      agentVersion: null,
+      platform: 'linux/arm64',
+    })
     expect(fake.closeSessions).toHaveBeenCalledWith('dl-1', 'thumb-a')
   })
 
@@ -597,7 +611,9 @@ describe('download node joins', () => {
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
       agentVersion: null,
+      platform: null,
       joinedAt: '2026-12-01T00:00:00.000Z',
+      lastSeenAt: null,
     }
     const fake = fakeDeps({ node })
     const session = { method: 'GET', url: 'https://airkino.test/api/downloaders/dl-1/session', proof: 'p' }
@@ -621,7 +637,9 @@ describe('download node joins', () => {
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
       agentVersion: '0.3.0',
+      platform: null,
       joinedAt: '2026-12-01T00:00:00.000Z',
+      lastSeenAt: null,
     }
     const closeSessions = vi.fn(async () => undefined)
     const disabled = { ...downloader, enabled: false, node }
@@ -645,7 +663,14 @@ describe('download node joins', () => {
     expect(closeSessions).toHaveBeenCalledTimes(2)
     const [withNode, legacy] = await listDownloaders(deps)
     expect(withNode).toMatchObject({
-      node: { keyThumbprint: 'thumb-a', nodeName: 'nas', agentVersion: '0.3.0', joinedAt: '2026-12-01T00:00:00.000Z' },
+      node: {
+        keyThumbprint: 'thumb-a',
+        nodeName: 'nas',
+        agentVersion: '0.3.0',
+        platform: null,
+        joinedAt: '2026-12-01T00:00:00.000Z',
+        lastSeenAt: null,
+      },
       usesLegacyToken: false,
     })
     expect(withNode?.node).not.toHaveProperty('publicKey')
@@ -670,4 +695,20 @@ it('refuses to change, delete or issue join codes for the hosted downloader', as
   expect(update).not.toHaveBeenCalled()
   expect(remove).not.toHaveBeenCalled()
   expect(issueJoinCode).not.toHaveBeenCalled()
+})
+
+it("records a node's session opening and closing, trimming what it reports", async () => {
+  const presence = vi.fn(async () => {})
+  const deps = { downloadersRepo: { recordNodePresence: presence } } as unknown as Deps
+  await recordNodePresence(deps, 'dl-1', {
+    online: true,
+    at: '2026-12-01T00:00:00.000Z',
+    agentVersion: ' 0.9.2 ',
+    platform: ' linux/amd64 ',
+  })
+  await recordNodePresence(deps, 'dl-1', { online: false, at: '2026-12-02T00:00:00.000Z' })
+  expect(presence.mock.calls).toEqual([
+    ['dl-1', { online: true, at: '2026-12-01T00:00:00.000Z', agentVersion: '0.9.2', platform: 'linux/amd64' }],
+    ['dl-1', { online: false, at: '2026-12-02T00:00:00.000Z', agentVersion: null, platform: null }],
+  ])
 })

@@ -58,6 +58,7 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         downloadId: null,
         download: null,
         downloadOwnerId: null,
+        fulfilmentDetail: null,
         follow: input.follow ?? false,
         fulfilment: null,
         fulfilmentMessage: null,

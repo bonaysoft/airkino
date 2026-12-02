@@ -1,8 +1,9 @@
+import { rankScanCandidates } from '@server/domain/scan-match'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import type { StorageScanCollectionType } from '@shared/types'
+import type { StorageScanCollectionType, StorageScanFileGuess } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
-import type { SourceTarget, StorageScanPatch, StorageScanRecord, StoredFilePage } from './ports'
+import type { SourceTarget, StorageScanPatch, StorageScanRecord, StoredFile, StoredFilePage } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
 import { requireStorageGateway } from './stored-files'
@@ -38,6 +39,7 @@ export async function createStorageScan(
     addedCount: 0,
     updatedCount: 0,
     failedCount: 0,
+    unidentifiedCount: 0,
     lastError: null,
     finishedAt: null,
     createdAt: now,
@@ -68,6 +70,7 @@ export async function processStorageScan(
     addedCount: scan.addedCount,
     updatedCount: scan.updatedCount,
     failedCount: scan.failedCount,
+    unidentifiedCount: scan.unidentifiedCount,
     lastError: scan.lastError,
     finishedAt: null,
     updatedAt: now(),
@@ -95,19 +98,25 @@ export async function processStorageScan(
 
   const patch = { ...base }
   for (const file of page.files) {
+    let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
     try {
-      const outcome = await deps.mediaServerCatalog.addScannedFile(source, scan.collectionType, {
+      const result = await deps.mediaServerCatalog.addScannedFile(source, scan.collectionType, {
         storageId: scan.storageId,
         key: file.key,
         path: file.key,
         name: file.name,
         sizeBytes: file.sizeBytes,
       })
-      if (outcome === 'added') patch.addedCount += 1
-      else if (outcome === 'updated') patch.updatedCount += 1
+      if (result.outcome === 'added') patch.addedCount += 1
+      else if (result.outcome === 'updated') patch.updatedCount += 1
+      if (!result.identified) unidentified = { reason: 'no_match', error: null }
     } catch (error) {
       patch.failedCount += 1
       patch.lastError = `${file.key}: ${errorMessage(error)}`
+      unidentified = { reason: 'failed', error: errorMessage(error) }
+    }
+    if (unidentified && (await recordUnidentifiedFile(deps, source, scan, file, unidentified, now()))) {
+      patch.unidentifiedCount += 1
     }
   }
 
@@ -120,6 +129,58 @@ export async function processStorageScan(
     updatedAt: now(),
   })
   return !done
+}
+
+/**
+ * Keeps a video file the scan could not identify, so an administrator can match it later.
+ * Returns false for a file that is not a video, or one skipped or matched before.
+ */
+async function recordUnidentifiedFile(
+  deps: Deps,
+  source: SourceTarget,
+  scan: StorageScanRecord,
+  file: StoredFile,
+  unidentified: { reason: 'no_match' | 'failed'; error: string | null },
+  now: number,
+): Promise<boolean> {
+  const guess = deps.mediaServerCatalog.readScannedFile(scan.collectionType, file.key)
+  if (!guess) return false
+  const guessed = await hasLikelyMatch(deps, source, scan.collectionType, guess)
+  return deps.storageScanFilesRepo.record({
+    id: generateUuidV7(now),
+    scanId: scan.id,
+    storageId: scan.storageId,
+    objectKey: file.key,
+    path: file.key,
+    name: file.name,
+    sizeBytes: file.sizeBytes,
+    collectionType: scan.collectionType,
+    status: 'unidentified',
+    reason: unidentified.reason,
+    error: unidentified.error,
+    guess,
+    guessed,
+    media: file.media ?? null,
+    match: null,
+    createdAt: now,
+    updatedAt: now,
+  })
+}
+
+/** Whether a TMDB search for the guessed title finds a candidate the workspace would pick first. */
+async function hasLikelyMatch(
+  deps: Deps,
+  source: SourceTarget,
+  collectionType: StorageScanCollectionType,
+  guess: StorageScanFileGuess,
+): Promise<boolean> {
+  if (!guess.title.trim()) return false
+  try {
+    const results = await deps.mediaProvider.search(source, guess.title)
+    return rankScanCandidates(guess, collectionType, results).some((candidate) => candidate.best)
+  } catch {
+    return false
+  }
 }
 
 export function getStorageScan(deps: Deps, id: string): Promise<StorageScanRecord | null> {

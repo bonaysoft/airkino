@@ -504,6 +504,7 @@ function requestSummary(seasonNumber: number): RequestSummary {
     download: null,
     follow: false,
     fulfilmentMessage: null,
+    fulfilmentDetail: null,
     nextSearchAt: null,
     nextAirDate: null,
     createdAt: now,

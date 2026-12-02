@@ -227,14 +227,58 @@ describe('OneDrive listing and links', () => {
   }
   const nextPage: Route = (url) =>
     url.searchParams.get('page') === '2'
-      ? Response.json({ value: [{ id: 'i2', name: 'B.mkv', size: 6, file: {} }] })
+      ? Response.json({
+          value: [
+            {
+              id: 'i2',
+              name: 'B.mkv',
+              size: 6,
+              file: {},
+              video: {
+                width: 1920,
+                height: 800,
+                duration: 7_500_000,
+                fourCC: 'H264',
+                audioFormat: 'DTS',
+                audioChannels: 6,
+              },
+            },
+            { id: 'i4', name: 'C.mkv', size: 7, file: {}, video: {} },
+          ],
+        })
       : undefined
 
   it('lists the drive tree by path, following next links', async () => {
     const { fetchMock } = fakeFetch(token, nextPage, graph)
     expect(await listAll(createOneDriveStorageGateway(fetchMock), config, '')).toEqual([
       { key: 'A.mkv', name: 'A.mkv', sizeBytes: 5 },
-      { key: 'B.mkv', name: 'B.mkv', sizeBytes: 6 },
+      {
+        key: 'B.mkv',
+        name: 'B.mkv',
+        sizeBytes: 6,
+        // OneDrive's video facet: picture size, length and codecs.
+        media: {
+          width: 1920,
+          height: 800,
+          durationSeconds: 7500,
+          videoCodec: 'H264',
+          audioCodec: 'DTS',
+          audioChannels: 6,
+        },
+      },
+      {
+        key: 'C.mkv',
+        name: 'C.mkv',
+        sizeBytes: 7,
+        media: {
+          width: null,
+          height: null,
+          durationSeconds: null,
+          videoCodec: null,
+          audioCodec: null,
+          audioChannels: null,
+        },
+      },
       { key: 'Shows/S01E01.mkv', name: 'S01E01.mkv', sizeBytes: 0 },
     ])
   })
@@ -286,7 +330,16 @@ describe('Google Drive listing', () => {
       return url.searchParams.get('pageToken')
         ? Response.json({ files: [{ id: 'sub', name: 'Sub', mimeType: folder }] })
         : Response.json({
-            files: [{ id: 'file-a', name: 'A.mkv', mimeType: 'video/x-matroska', size: '5' }],
+            files: [
+              {
+                id: 'file-a',
+                name: 'A.mkv',
+                mimeType: 'video/x-matroska',
+                size: '5',
+                videoMediaMetadata: { width: 1920, height: 800, durationMillis: '7500000' },
+              },
+              { id: 'file-c', name: 'C.mkv', mimeType: 'video/x-matroska', size: '6', videoMediaMetadata: {} },
+            ],
             nextPageToken: 't2',
           })
     }
@@ -299,7 +352,33 @@ describe('Google Drive listing', () => {
     const { fetchMock } = fakeFetch(token, files)
     const gateway = createGoogleDriveStorageGateway(fetchMock)
     expect(await listAll(gateway, config, 'Movies')).toEqual([
-      { key: 'Movies/A.mkv', name: 'A.mkv', sizeBytes: 5 },
+      {
+        key: 'Movies/A.mkv',
+        name: 'A.mkv',
+        sizeBytes: 5,
+        // Drive reports a processed video's picture size and length, not its codecs.
+        media: {
+          width: 1920,
+          height: 800,
+          durationSeconds: 7500,
+          videoCodec: null,
+          audioCodec: null,
+          audioChannels: null,
+        },
+      },
+      {
+        key: 'Movies/C.mkv',
+        name: 'C.mkv',
+        sizeBytes: 6,
+        media: {
+          width: null,
+          height: null,
+          durationSeconds: null,
+          videoCodec: null,
+          audioCodec: null,
+          audioChannels: null,
+        },
+      },
       { key: 'Movies/Sub/B.mkv', name: 'B.mkv', sizeBytes: 0 },
     ])
     await expect(gateway.listFiles(config, { path: 'Nope', cursor: null })).rejects.toThrow(

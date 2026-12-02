@@ -4,7 +4,7 @@
 
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
-import type { IndexerSearchItem } from './types'
+import type { IndexerSearchItem, RejectionReason } from './types'
 
 /** Video quality tiers, best first. */
 export const VIDEO_TIERS = ['2160p-hdr', '2160p', '1080p', '720p'] as const
@@ -98,16 +98,7 @@ export interface FulfilmentTarget {
   episodeCount?: number | null
 }
 
-export type RejectionReason =
-  | 'no-magnet'
-  | 'wrong-season'
-  | 'excluded-word'
-  | 'too-few-seeders'
-  | 'too-large'
-  | 'tier-not-wanted'
-  | 'dubbed'
-  | 'no-chinese-subtitles'
-  | 'format-not-wanted'
+export type { RejectionReason }
 
 export interface ReleaseVerdict {
   release: IndexerSearchItem
@@ -160,6 +151,27 @@ export function rankReleases(
       (b.release.seeders ?? 0) - (a.release.seeders ?? 0) ||
       analyzeIndexerRelease(b.release).score - analyzeIndexerRelease(a.release).score,
   )
+}
+
+/** How many releases a search found, and why the rules turned them down, most common reason first. */
+export interface RejectionSummary {
+  found: number
+  rejections: RejectionReason[]
+}
+
+/** The reasons the rules turned down `releases`, most common first; null when there were none. */
+export function summarizeRejections(
+  rules: FulfilmentRules,
+  target: FulfilmentTarget,
+  releases: readonly IndexerSearchItem[],
+): RejectionSummary | null {
+  if (releases.length === 0) return null
+  const counts = new Map<RejectionReason, number>()
+  for (const verdict of releases.map((release) => judgeRelease(rules, target, release))) {
+    if (verdict.reason) counts.set(verdict.reason, (counts.get(verdict.reason) ?? 0) + 1)
+  }
+  const rejections = [...counts].sort((a, b) => b[1] - a[1]).map(([reason]) => reason)
+  return { found: releases.length, rejections }
 }
 
 /** Whether one release passes the rules, and why not when it does not. */

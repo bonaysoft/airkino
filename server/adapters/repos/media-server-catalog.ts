@@ -1,9 +1,17 @@
-import { createDefaultPluginRegistry, MediaCatalog, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
+import {
+  classifyFile,
+  createDefaultPluginRegistry,
+  MediaCatalog,
+  MemoryCache,
+  parseVideoPath,
+  TmdbClient,
+} from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
-import { jfLibraries, jfMediaFiles, mediaFiles } from '@server/db/schema'
+import { jfLibraries, jfMediaFiles, jfMediaItems, mediaFiles } from '@server/db/schema'
 import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
-import { and, asc, eq, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { toMediaFileRecord } from './media-files'
 
 type Db = ReturnType<typeof createDb>
@@ -55,6 +63,29 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
     return librariesReady
   }
 
+  /** The item a stored file plays as, with the TMDB id of its series for an episode. */
+  const fileItem = async (storageId: string, key: string) => {
+    const series = alias(jfMediaItems, 'series_item')
+    const [row] = await db
+      .select({
+        id: jfMediaItems.id,
+        seasonId: jfMediaItems.seasonId,
+        seriesId: jfMediaItems.seriesId,
+        tmdbId: sql<number | null>`coalesce(${series.tmdbId}, ${jfMediaItems.tmdbId})`,
+      })
+      .from(jfMediaFiles)
+      .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.mediaItemId))
+      .leftJoin(series, eq(series.id, jfMediaItems.seriesId))
+      .where(and(eq(jfMediaFiles.storageId, storageId), eq(jfMediaFiles.remoteId, key)))
+      .limit(1)
+    return row ?? null
+  }
+
+  const deleteIfEmpty = async (id: string, children: ReturnType<typeof eq>) => {
+    const [child] = await db.select({ id: jfMediaItems.id }).from(jfMediaItems).where(children).limit(1)
+    if (!child) await db.delete(jfMediaItems).where(inArray(jfMediaItems.id, [id]))
+  }
+
   return {
     async addKnownFile(source, title, file) {
       await ensureLibraries()
@@ -88,13 +119,86 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
     async addScannedFile(source, collectionType, file) {
       await ensureLibraries()
       const [library] = await db.select().from(jfLibraries).where(eq(jfLibraries.id, LIBRARIES[collectionType].id))
-      return catalogFor(source).catalog.upsertFile(library, {
+      const outcome = await catalogFor(source).catalog.upsertFile(library, {
         storageId: file.storageId,
         remoteId: file.key,
         path: file.path,
         name: file.name,
         size: file.sizeBytes,
       })
+      if (outcome === 'ignored' || classifyFile(file.path) !== 'video') return { outcome, identified: true }
+      const item = await fileItem(file.storageId, file.key)
+      return { outcome, identified: item?.tmdbId != null }
+    },
+
+    readScannedFile(collectionType, path) {
+      if (classifyFile(path) !== 'video') return null
+      const parsed = parseVideoPath(path, collectionType)
+      if (parsed.mediaType === 'movie') {
+        return { title: parsed.title, year: parsed.year ?? null, seasonNumber: null, episodeNumber: null }
+      }
+      return {
+        title: parsed.seriesTitle,
+        year: parsed.seriesYear ?? null,
+        seasonNumber: parsed.seasonNumber,
+        episodeNumber: parsed.episodeNumber,
+      }
+    },
+
+    async removeUnidentifiedFile(storageId, key) {
+      const item = await fileItem(storageId, key)
+      if (!item || item.tmdbId !== null) return
+      // Deleting the placeholder item deletes its file; then its season and series once empty.
+      await db.delete(jfMediaItems).where(eq(jfMediaItems.id, item.id))
+      if (item.seasonId) await deleteIfEmpty(item.seasonId, eq(jfMediaItems.seasonId, item.seasonId))
+      if (item.seriesId) await deleteIfEmpty(item.seriesId, eq(jfMediaItems.seriesId, item.seriesId))
+    },
+
+    async usage() {
+      const series = alias(jfMediaItems, 'series_item')
+      const tmdbId = sql<number | null>`coalesce(${series.tmdbId}, ${jfMediaItems.tmdbId})`
+      const identified = sql<number>`(${tmdbId} is not null)`
+      const [bytes, titles] = await Promise.all([
+        db
+          .select({
+            storageId: jfMediaFiles.storageId,
+            type: jfMediaItems.type,
+            identified,
+            bytes: sql<number>`coalesce(sum(${jfMediaFiles.size}), 0)`,
+          })
+          .from(jfMediaFiles)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.mediaItemId))
+          .leftJoin(series, eq(series.id, jfMediaItems.seriesId))
+          .groupBy(jfMediaFiles.storageId, jfMediaItems.type, identified),
+        db
+          .select({
+            type: jfMediaItems.type,
+            items: sql<number>`count(distinct ${jfMediaItems.id})`,
+            series: sql<number>`count(distinct ${series.id})`,
+          })
+          .from(jfMediaFiles)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.mediaItemId))
+          .leftJoin(series, eq(series.id, jfMediaItems.seriesId))
+          .where(sql`${tmdbId} is not null`)
+          .groupBy(jfMediaItems.type),
+      ])
+      const storages = new Map<string, { storageId: string; movie: number; series: number; unidentified: number }>()
+      for (const row of bytes) {
+        const entry = storages.get(row.storageId) ?? { storageId: row.storageId, movie: 0, series: 0, unidentified: 0 }
+        const kind = !row.identified ? 'unidentified' : row.type === 'Episode' ? 'series' : 'movie'
+        entry[kind] += Number(row.bytes)
+        storages.set(row.storageId, entry)
+      }
+      const movies = titles.find((row) => row.type === 'Movie')
+      const episodes = titles.find((row) => row.type === 'Episode')
+      return {
+        storages: [...storages.values()],
+        library: {
+          movies: Number(movies?.items ?? 0),
+          series: Number(episodes?.series ?? 0),
+          episodes: Number(episodes?.items ?? 0),
+        },
+      }
     },
 
     async listUncataloguedFiles(limit) {

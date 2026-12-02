@@ -28,3 +28,31 @@ Feature: Storage management
     When they configure a OneDrive storage with OAuth refresh credentials and probe its health
     Then the refresh token is stored encrypted and never echoed or exposed to the downloader
     And the agent receives a Microsoft Graph uploadUrl with Content-Range part grants and completes the upload
+
+  @storages/scan-unidentified-files @usecase
+  Scenario: A scan keeps each video file it could not identify
+    Given a storage folder with videos TMDB knows, a video it does not, and a file that is not a video
+    When an administrator scans the folder
+    Then the scan counts the unidentified video and records it with the title its name gives, whether TMDB has a likely match, and what the storage reports about the video
+    And a later scan does not offer it again once it was skipped
+
+  @storages/match-unidentified-files @api
+  Scenario: Matching an unidentified file moves it into the library
+    Given a scan left two video files it could not identify
+    When the administrator asks for the system's guesses for one and matches it to a TMDB film, and skips the other
+    Then the matched file joins the library and plays as that film in Jellyfin clients
+    And neither file is offered again by the next scan, and members cannot reach the workspace
+
+  @storages/capacity-by-kind @web
+  Scenario: Storage cards show what fills each storage
+    Given an administrator with a drive that reports its quota and holds films, series and unidentified files
+    When they open Admin › Storages
+    Then each card shows the space each kind of content takes in its own colour, and the free space
+    And a storage that is nearly full is marked, and a storage with unidentified files links to the match workspace
+
+  @storages/match-workspace @web
+  Scenario: The match workspace pairs files with the system's guesses
+    Given unidentified files from a scan
+    When an administrator opens the match workspace
+    Then the files are listed on the left, those with a guess marked, and the selected file's guesses on the right with poster and reason
+    And matching or skipping a file removes it from the list and selects the next one

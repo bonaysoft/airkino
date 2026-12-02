@@ -264,7 +264,7 @@ async function readJsonBody(c: Context<AppEnv>): Promise<unknown> {
   }
 }
 
-function credentialsSecret(c: Context<AppEnv>): string {
+export function credentialsSecret(c: Context<AppEnv>): string {
   const secret = c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
   if (!secret || secret.length < 32) {
     throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')

@@ -1,5 +1,5 @@
 import type { StorageConfig, StorageGateway } from '@server/usecases/ports'
-import type { DownloadUploadPartGrant } from '@shared/types'
+import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types'
 import { joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
@@ -34,6 +34,18 @@ export function createOneDriveStorageGateway(
       if (!response.ok) {
         throw new OneDriveStorageError(`OneDrive probe failed with HTTP ${response.status}.`, response.status)
       }
+    },
+
+    async readQuota(config) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = await graphJson<{ quota?: { total?: number; used?: number } }>(
+        fetchImpl,
+        accessToken,
+        `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}?$select=quota`,
+        'OneDrive quota',
+      )
+      if (!drive.quota?.total) return null
+      return { totalBytes: drive.quota.total, usedBytes: drive.quota.used ?? 0 }
     },
 
     async createMultipartUpload(config, input) {
@@ -126,16 +138,21 @@ export function createOneDriveStorageGateway(
       const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
       return walkFolders(trimPath(input.path), input.cursor, async (folder, page) => {
         const children = folder ? `root:/${encodeGraphItemPath(folder)}:/children` : 'root/children'
-        const url = page ?? `${drive}/${children}?$select=id,name,size,folder,file&$top=200`
+        const url = page ?? `${drive}/${children}?$select=id,name,size,folder,file,video&$top=200`
         const payload = await graphJson<{
-          value?: Array<{ id: string; name: string; size?: number; folder?: unknown }>
+          value?: Array<{ id: string; name: string; size?: number; folder?: unknown; video?: GraphVideo }>
           '@odata.nextLink'?: string
         }>(fetchImpl, accessToken, url, 'OneDrive list children')
         const items = payload.value ?? []
         return {
           files: items
             .filter((item) => !item.folder)
-            .map((item) => ({ key: joinPath(folder, item.name), name: item.name, sizeBytes: item.size ?? 0 })),
+            .map((item) => ({
+              key: joinPath(folder, item.name),
+              name: item.name,
+              sizeBytes: item.size ?? 0,
+              ...(item.video ? { media: graphMedia(item.video) } : {}),
+            })),
           folders: items.filter((item) => item.folder).map((item) => joinPath(folder, item.name)),
           next: payload['@odata.nextLink'] ?? null,
         }
@@ -237,4 +254,26 @@ function byteRangeForPart(
     throw new OneDriveStorageError(`Part ${partNumber} is outside totalBytes (${totalBytes}).`)
   }
   return { start, end, length: end - start + 1 }
+}
+
+/** The `video` facet OneDrive gives a video file it has analysed. */
+interface GraphVideo {
+  width?: number
+  height?: number
+  /** Milliseconds. */
+  duration?: number
+  fourCC?: string
+  audioFormat?: string
+  audioChannels?: number
+}
+
+function graphMedia(video: GraphVideo): StorageScanFileMedia {
+  return {
+    width: video.width || null,
+    height: video.height || null,
+    durationSeconds: video.duration ? Math.round(video.duration / 1000) : null,
+    videoCodec: video.fourCC?.trim() || null,
+    audioCodec: video.audioFormat?.trim() || null,
+    audioChannels: video.audioChannels || null,
+  }
 }

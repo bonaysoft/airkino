@@ -29,7 +29,7 @@ import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundary
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
-import { registerStorageScanRoutes } from './http/storage-scans'
+import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
 import { registerTorrentRoutes } from './http/torrents'
@@ -102,6 +102,7 @@ registerAvailabilityRoutes(routes)
 registerPlaybackRoutes(routes)
 registerAppPasswordRoutes(routes)
 registerStorageScanRoutes(routes)
+registerStorageScanFileRoutes(routes)
 registerStremioSettingsRoutes(routes)
 
 app.route('/api', routes)

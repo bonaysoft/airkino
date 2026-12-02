@@ -27,6 +27,12 @@ export const queryKeys = {
   license: ['license'] as const,
   storages: ['storages'] as const,
   storageScans: ['storage-scans'] as const,
+  storageUsage: ['storage-usage'] as const,
+  scanFiles: {
+    root: ['storage-scan-files'] as const,
+    list: (storageId: string | undefined) => ['storage-scan-files', 'list', storageId ?? 'all'] as const,
+    candidates: (fileId: string) => ['storage-scan-files', 'candidates', fileId] as const,
+  },
   appPasswords: ['app-passwords'] as const,
   storageChoices: ['storages', 'choices'] as const,
   downloadTasksRoot: ['downloads'] as const,

@@ -1,7 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
-import type { FulfilmentRules } from '@shared/fulfilment-rules'
+import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
   BookDetails,
   BookDiscoveryInput,
@@ -69,6 +69,10 @@ import type {
   StorageCredentialsInput,
   StorageKind,
   StorageScanCollectionType,
+  StorageScanFileGuess,
+  StorageScanFileMatch,
+  StorageScanFileMedia,
+  StorageScanFileStatus,
   StorageScanStatus,
 } from '@shared/types'
 
@@ -179,6 +183,8 @@ export interface RequestRecord {
   follow: boolean
   fulfilment: RequestFulfilmentState | null
   fulfilmentMessage: string | null
+  /** With `no-release`: what the last search found and why the rules turned it down. */
+  fulfilmentDetail: RejectionSummary | null
   lastSearchedAt: number | null
   nextSearchAt: number | null
   nextAirDate: string | null
@@ -205,6 +211,8 @@ export type { RequestListGroup }
 export interface RequestFulfilmentPatch {
   fulfilment: RequestFulfilmentState | null
   fulfilmentMessage: string | null
+  /** Cleared unless given: it describes the search this patch records. */
+  fulfilmentDetail?: RejectionSummary | null
   lastSearchedAt: number | null
   nextSearchAt: number | null
   nextAirDate?: string | null
@@ -412,7 +420,19 @@ export interface DownloaderNodeRecord {
   keyThumbprint: string
   nodeName: string | null
   agentVersion: string | null
+  /** The node's `GOOS/GOARCH`, as it reported when it joined or last said hello. */
+  platform: string | null
   joinedAt: string
+  /** When the node was last heard from, as its session opened or closed. */
+  lastSeenAt: string | null
+}
+
+/** What a node's session tells about it as it opens (hello) or closes. */
+export interface DownloaderNodePresence {
+  online: boolean
+  at: string
+  agentVersion?: string | null
+  platform?: string | null
 }
 
 /** Downloaders are instance-wide; only administrators manage them. */
@@ -425,6 +445,8 @@ export interface DownloadersRepo {
   update(id: string, input: DownloaderInput, expectedUpdatedAt: string): Promise<DownloaderRecord | null>
   delete(id: string, expectedUpdatedAt: string): Promise<boolean>
   setHealth(id: string, health: ConnectorHealthPatch): Promise<DownloaderRecord | null>
+  /** Records a joined node's session opening or closing: when, its version and platform, and its health. */
+  recordNodePresence(id: string, presence: DownloaderNodePresence): Promise<void>
   /** Stores a join code's hash for the downloader and revokes its unused codes, at once. */
   issueJoinCode(input: {
     id: string
@@ -1436,6 +1458,8 @@ export interface StorageGateway {
    * the key differs from the upload's objectKey.
    */
   locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
+  /** The drive's quota in bytes. Absent for a storage that has none to report (S3, ZPan). */
+  readQuota?(config: StorageConfig): Promise<{ totalBytes: number; usedBytes: number } | null>
 }
 
 /** A file in a storage, as a listing reports it. */
@@ -1444,6 +1468,8 @@ export interface StoredFile {
   key: string
   name: string
   sizeBytes: number
+  /** What the storage reports about a video, when it reports anything (Google Drive, OneDrive). */
+  media?: StorageScanFileMedia
 }
 
 /** An authorized request for a stored file's bytes. */
@@ -1751,12 +1777,24 @@ export type MediaServerTitle =
 export interface MediaServerCatalog {
   /** Adds a file whose title is known, with its metadata from TMDB. */
   addKnownFile(source: SourceTarget, title: MediaServerTitle, file: MediaServerFile): Promise<void>
-  /** Identifies a file by its path, searching TMDB, and adds it. */
+  /**
+   * Identifies a file by its path, searching TMDB, and adds it. `identified` is false for a
+   * video added under its file name because TMDB had no title for it.
+   */
   addScannedFile(
     source: SourceTarget,
     collectionType: StorageScanCollectionType,
     file: MediaServerFile,
-  ): Promise<'added' | 'updated' | 'ignored'>
+  ): Promise<{ outcome: 'added' | 'updated' | 'ignored'; identified: boolean }>
+  /** What a file's path says it is; null for a file that is not a video (subtitles, artwork, extras). */
+  readScannedFile(collectionType: StorageScanCollectionType, path: string): StorageScanFileGuess | null
+  /** Takes a file added under its file name out of the libraries, before it is added again as a known title. */
+  removeUnidentifiedFile(storageId: string, key: string): Promise<void>
+  /** Bytes each kind of content takes per storage, and how many titles the libraries hold. */
+  usage(): Promise<{
+    storages: Array<{ storageId: string; movie: number; series: number; unidentified: number }>
+    library: { movies: number; series: number; episodes: number }
+  }>
   /** Indexed archived files the libraries do not hold yet, oldest first. */
   listUncataloguedFiles(limit: number): Promise<MediaFileRecord[]>
 }
@@ -1772,6 +1810,7 @@ export interface StorageScanRecord {
   addedCount: number
   updatedCount: number
   failedCount: number
+  unidentifiedCount: number
   lastError: string | null
   finishedAt: number | null
   createdAt: number
@@ -1780,7 +1819,15 @@ export interface StorageScanRecord {
 
 export type StorageScanPatch = Pick<
   StorageScanRecord,
-  'status' | 'cursor' | 'addedCount' | 'updatedCount' | 'failedCount' | 'lastError' | 'finishedAt' | 'updatedAt'
+  | 'status'
+  | 'cursor'
+  | 'addedCount'
+  | 'updatedCount'
+  | 'failedCount'
+  | 'unidentifiedCount'
+  | 'lastError'
+  | 'finishedAt'
+  | 'updatedAt'
 >
 
 export interface StorageScansRepo {
@@ -1791,6 +1838,44 @@ export interface StorageScansRepo {
   update(id: string, expectedUpdatedAt: number, patch: StorageScanPatch): Promise<StorageScanRecord | null>
   /** Queued or running scans last changed before `before`, oldest first. */
   listStalled(before: number, limit: number): Promise<StorageScanRecord[]>
+}
+
+export interface StorageScanFileRecord {
+  id: string
+  scanId: string
+  storageId: string
+  objectKey: string
+  path: string
+  name: string
+  sizeBytes: number
+  collectionType: StorageScanCollectionType
+  status: StorageScanFileStatus
+  reason: 'no_match' | 'failed'
+  error: string | null
+  guess: StorageScanFileGuess
+  /** A TMDB search for the guessed title found a likely match when the scan recorded the file. */
+  guessed: boolean
+  media: StorageScanFileMedia | null
+  match: StorageScanFileMatch | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface StorageScanFilesRepo {
+  /**
+   * Records an unidentified file a scan found. A file already recorded keeps its id; an
+   * unidentified one takes the new scan's details, a skipped or matched one is left alone.
+   * Returns false when the file was skipped or matched before, so it is not counted again.
+   */
+  record(record: StorageScanFileRecord): Promise<boolean>
+  get(id: string): Promise<StorageScanFileRecord | null>
+  /** Files of one status on enabled storages, optionally of one storage, oldest found first. */
+  list(input: { status: StorageScanFileStatus; storageId?: string; limit: number }): Promise<StorageScanFileRecord[]>
+  /** Moves an unidentified file to matched or skipped; false when it is no longer unidentified. */
+  resolve(
+    id: string,
+    patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },
+  ): Promise<boolean>
 }
 
 export interface StorageScanQueue {

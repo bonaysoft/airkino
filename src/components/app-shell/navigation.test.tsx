@@ -3,6 +3,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
+import { isNavigationItemActive, navigationGroups } from './navigation'
 
 const contentItems = ['Home', 'Films & Series', 'Music', 'Books']
 const mineItems = ['Playlists', 'Calendar', 'My requests']
@@ -205,3 +206,15 @@ function download(id: string, status: 'running' | 'completed' | 'failed', downlo
     links: {},
   }
 }
+
+describe('isNavigationItemActive', () => {
+  it('highlights the admin overview only on its own address, not on the admin pages under it', () => {
+    const overview = navigationGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.labelKey === 'navAdminOverview')
+    if (!overview) throw new Error('Expected the overview item.')
+    expect(overview.to).toBe('/admin')
+    expect(isNavigationItemActive(overview, { pathname: '/admin' }, true)).toBe(true)
+    expect(isNavigationItemActive(overview, { pathname: '/admin/storages' }, true)).toBe(false)
+  })
+})

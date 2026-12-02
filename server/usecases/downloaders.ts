@@ -17,6 +17,7 @@ import {
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import {
+  type DownloaderNodePresence,
   type DownloaderNodeRecord,
   type DownloaderRecord,
   DownloadSubmissionRejectedError,
@@ -175,6 +176,19 @@ async function probeDownloader(
   }
 }
 
+/** Records a node's session opening (online) or its last session closing (offline). */
+export async function recordNodePresence(
+  deps: Deps,
+  downloaderId: string,
+  presence: DownloaderNodePresence,
+): Promise<void> {
+  await deps.downloadersRepo.recordNodePresence(downloaderId, {
+    ...presence,
+    agentVersion: presence.agentVersion?.trim() || null,
+    platform: presence.platform?.trim().slice(0, 100) || null,
+  })
+}
+
 /** The credentials an agent token issued before node keys left on its downloader. */
 const AGENT_TOKEN_CREDENTIALS = ['tokenHash', 'tokenPrefix', 'tokenIssuedAt']
 
@@ -267,7 +281,9 @@ export async function joinDownloader(
     keyThumbprint: proof.keyThumbprint,
     nodeName: input.nodeName?.trim() || null,
     agentVersion: input.agentVersion?.trim() || null,
+    platform: input.platform?.trim() || null,
     joinedAt: new Date(now).toISOString(),
+    lastSeenAt: null,
   }
   const downloader =
     'joinCode' in input
@@ -401,6 +417,8 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
           nodeName: record.node.nodeName,
           joinedAt: record.node.joinedAt,
           agentVersion: record.node.agentVersion,
+          platform: record.node.platform,
+          lastSeenAt: record.node.lastSeenAt,
         }
       : null,
     usesLegacyToken: !record.node && Boolean(record.config.credentials.tokenHash),

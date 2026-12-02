@@ -1,6 +1,14 @@
-import type { StorageSummary } from '@shared/types'
+import type {
+  MediaSearchItem,
+  StorageScan,
+  StorageScanFile,
+  StorageScanFileCandidate,
+  StorageSummary,
+  StorageUsageReport,
+} from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { HttpResponse, http } from 'msw'
+import dayjs from 'dayjs'
+import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
@@ -82,10 +90,71 @@ const sampleStorages: StorageSummary[] = [
   },
 ]
 
+const GB = 1000 ** 3
+
+/** What the storages page reads besides the storages: usage, scans and unidentified files. */
+function storageExtras(
+  input: { usage?: StorageUsageReport; scans?: StorageScan[]; files?: StorageScanFile[] } = {},
+): HttpHandler[] {
+  return [
+    http.get('/api/storage-usage', () =>
+      HttpResponse.json(input.usage ?? { storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
+    ),
+    http.get('/api/storage-scans', () =>
+      HttpResponse.json({
+        items: input.scans ?? [],
+        pagination: { page: 1, pageSize: 20, totalItems: input.scans?.length ?? 0, totalPages: 1 },
+      }),
+    ),
+    http.get('/api/storage-scan-files', ({ request }) => {
+      const storageId = new URL(request.url).searchParams.get('storageId')
+      const files = input.files ?? []
+      return HttpResponse.json({ items: storageId ? files.filter((file) => file.storageId === storageId) : files })
+    }),
+  ]
+}
+
+function scanFile(id: string, name: string, overrides: Partial<StorageScanFile> = {}): StorageScanFile {
+  return {
+    id,
+    scanId: 'scan-1',
+    storageId: sampleStorages[3]!.id,
+    path: `Movies/${name}`,
+    name,
+    sizeBytes: 2 * GB,
+    collectionType: 'movies',
+    status: 'unidentified',
+    reason: 'no_match',
+    error: null,
+    guess: { title: 'Zone of Interest', year: 2023, seasonNumber: null, episodeNumber: null },
+    guessed: false,
+    media: null,
+    match: null,
+    scannedAt: new Date(now - 86_400_000).toISOString(),
+    ...overrides,
+  }
+}
+
+function media(id: number, title: string, kind: MediaSearchItem['kind'] = 'movie'): MediaSearchItem {
+  return {
+    id,
+    kind,
+    title,
+    originalTitle: title,
+    overview: '',
+    posterUrl: `https://image.tmdb.org/t/p/w342/${id}.jpg`,
+    backdropUrl: null,
+    releaseYear: '2023',
+    rating: null,
+    genres: [],
+  }
+}
+
 describe('StoragesPage', () => {
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(
+      ...storageExtras(),
       http.get('/api/storages', () =>
         HttpResponse.json({
           items: sampleStorages,
@@ -104,22 +173,25 @@ describe('StoragesPage', () => {
 
     renderApp('/admin/storages')
 
-    const header = (await screen.findByRole('heading', { level: 1, name: 'Storages' })).closest('header')
-    if (!header) throw new Error('Expected the storages page header.')
-    expect(within(header).getByText('Where finished downloads are uploaded, shared by all users')).toBeInTheDocument()
-    expect(within(header).getByRole('button', { name: 'Add storage' })).toBeInTheDocument()
     expect(await screen.findByText('Primary S3')).toBeInTheDocument()
-    expect(within(header).getByText('4')).toBeInTheDocument()
-    expect(screen.getByText('s3://airkino-media/downloads')).toBeInTheDocument()
-    expect(screen.getByText('Personal ZPan')).toBeInTheDocument()
-    expect(screen.getByText('drive.zpan.space/movies')).toBeInTheDocument()
-    expect(screen.getByText('Archive GDrive')).toBeInTheDocument()
-    expect(screen.getByText('gdrive://folder_root')).toBeInTheDocument()
-    expect(screen.getByText('Media OneDrive')).toBeInTheDocument()
-    expect(screen.getByText('onedrive://me/drive/airkino')).toBeInTheDocument()
+    // The title sits in the top bar; there is no headline or description below it.
+    expect(screen.getByRole('heading', { level: 1, name: 'Storages' })).toBeInTheDocument()
+    expect(screen.queryByText('Where finished downloads are uploaded, shared by all users')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Storages' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add storage' })).toBeInTheDocument()
+    // Each card says where the media lives and its role, and how the connection was last found.
+    const primary = screen.getByRole('article', { name: 'Primary S3' })
+    expect(within(primary).getByText('/downloads · Main storage; new content goes here')).toBeInTheDocument()
+    expect(within(primary).getByText(/^Connected · checked /)).toBeInTheDocument()
+    const zpan = screen.getByRole('article', { name: 'Personal ZPan' })
+    expect(within(zpan).getByText('/movies')).toBeInTheDocument()
+    expect(within(zpan).getByText('Connection not checked')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: 'Archive GDrive' })).getByText('/')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: 'Media OneDrive' })).getByText('/airkino')).toBeInTheDocument()
 
-    const checkButtons = screen.getAllByRole('button', { name: /check connection|测试连接/i })
-    fireEvent.click(checkButtons[1]!)
+    // Checking the connection sits in the card's more menu.
+    fireEvent.click(within(zpan).getByRole('button', { name: 'More for Personal ZPan' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Check connection' }))
     await waitFor(() => {
       expect(probedId).toBe(sampleStorages[1]!.id)
     })
@@ -133,6 +205,7 @@ describe('StoragesPage', () => {
     const target = sampleStorages[1]!
 
     server.use(
+      ...storageExtras(),
       http.get('/api/storages', () =>
         HttpResponse.json({
           items: [target],
@@ -158,7 +231,8 @@ describe('StoragesPage', () => {
 
     renderApp('/admin/storages')
 
-    fireEvent.click(await screen.findByText('Personal ZPan'))
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Personal ZPan' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
     const nameInput = await screen.findByDisplayValue('Personal ZPan')
     const apiKeyInput = screen.getByPlaceholderText(/leave blank|留空/i)
     expect((apiKeyInput as HTMLInputElement).value).toBe('')
@@ -173,5 +247,214 @@ describe('StoragesPage', () => {
       expect(patchBody).toMatchObject({ name: 'Updated ZPan' })
       expect(patchBody).not.toHaveProperty('credentials')
     })
+  })
+
+  it('shows what fills each storage, marks a nearly full one and links to its unidentified files [spec: storages/capacity-by-kind]', async () => {
+    const drive = sampleStorages[3]!
+    server.use(
+      ...storageExtras({
+        usage: {
+          storages: [
+            {
+              storageId: drive.id,
+              totalBytes: 1000 * GB,
+              usedBytes: 920 * GB,
+              byKind: { movie: 610 * GB, series: 250 * GB, unidentified: 20 * GB },
+            },
+            {
+              storageId: sampleStorages[0]!.id,
+              totalBytes: null,
+              usedBytes: null,
+              byKind: { movie: 3 * GB, series: 0, unidentified: 0 },
+            },
+          ],
+          library: { movies: 3, series: 1, episodes: 8 },
+        },
+        scans: [
+          {
+            id: 'scan-1',
+            storageId: drive.id,
+            path: 'Movies',
+            collectionType: 'movies',
+            status: 'completed',
+            addedCount: 128,
+            updatedCount: 0,
+            failedCount: 0,
+            unidentifiedCount: 2,
+            lastError: null,
+            createdAt: new Date(now - 86_400_000).toISOString(),
+            finishedAt: new Date(now - 86_400_000).toISOString(),
+          },
+          {
+            id: 'scan-2',
+            storageId: sampleStorages[0]!.id,
+            path: '',
+            collectionType: 'movies',
+            status: 'completed',
+            addedCount: 1204,
+            updatedCount: 0,
+            failedCount: 0,
+            unidentifiedCount: 0,
+            lastError: null,
+            createdAt: new Date(now - 10 * 86_400_000).toISOString(),
+            finishedAt: new Date(now - 10 * 86_400_000).toISOString(),
+          },
+        ],
+        files: [scanFile('f1', 'a.mkv'), scanFile('f2', 'b.mkv')],
+      }),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [sampleStorages[0], drive],
+          pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+        }),
+      ),
+    )
+
+    renderApp('/admin/storages')
+
+    const card = await screen.findByRole('article', { name: 'Media OneDrive' })
+    expect(await within(card).findByText('Nearly full')).toBeInTheDocument()
+    // Decimal units, as the drive states its quota; the share shows only when it is nearly full.
+    expect(within(card).getByText('0.92 TB used · 92%')).toBeInTheDocument()
+    expect(within(card).getByText('1 TB total · 80 GB free')).toBeInTheDocument()
+    expect(
+      within(card).getByRole('img', { name: 'Films 610 GB, Series 250 GB, Unidentified 20 GB' }),
+    ).toBeInTheDocument()
+    expect(within(card).getByText('2 not identified')).toBeInTheDocument()
+    expect(within(card).getByText(/^Scanned yesterday · 128 files imported/)).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Match them' })).toHaveAttribute(
+      'href',
+      `/admin/storages?match=1&storage=${drive.id}`,
+    )
+
+    const bucket = screen.getByRole('article', { name: 'Primary S3' })
+    expect(within(bucket).getByText('3 GB used')).toBeInTheDocument()
+    expect(within(bucket).getByText('This storage reports no total size')).toBeInTheDocument()
+    expect(within(bucket).queryByText('Nearly full')).not.toBeInTheDocument()
+    expect(
+      within(bucket).getByText(
+        `Last scanned ${dayjs(now - 10 * 86_400_000).format('MMM D')} · 1,204 files imported · all identified`,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('pairs each unidentified file with the guesses, and matches or skips it [spec: storages/match-workspace]', async () => {
+    const drive = sampleStorages[3]!
+    let files = [
+      scanFile('f1', 'Zone.of.Interest.2023.mkv', {
+        guessed: true,
+        media: {
+          width: 1920,
+          height: 800,
+          durationSeconds: 7500,
+          videoCodec: 'H264',
+          audioCodec: 'DTS',
+          audioChannels: 6,
+        },
+      }),
+      scanFile('f2', 'S01E03.1080p.mkv', {
+        path: 'Movies/Severance/S01E03.1080p.mkv',
+        guessed: true,
+        collectionType: 'tvshows',
+        guess: { title: 'Severance', year: null, seasonNumber: 1, episodeNumber: 3 },
+      }),
+      scanFile('f3', 'VTS_01_1.VOB', {
+        guess: { title: 'VTS 01 1', year: null, seasonNumber: null, episodeNumber: null },
+      }),
+    ]
+    const candidates: Record<string, StorageScanFileCandidate[]> = {
+      f1: [
+        { media: media(467244, 'The Zone of Interest'), reason: 'title_and_year', best: true },
+        { media: media(915935, 'Anatomy of a Fall'), reason: 'year', best: false },
+      ],
+      f2: [{ media: media(95396, 'Severance', 'tv'), reason: 'title', best: true }],
+      f3: [],
+    }
+    const matched: unknown[] = []
+    const skipped: string[] = []
+    server.use(
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [drive], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.get('/api/storage-usage', () =>
+        HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
+      ),
+      http.get('/api/storage-scans', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.get('/api/storage-scan-files', () => HttpResponse.json({ items: files })),
+      http.get('/api/storage-scan-files/:id/candidates', ({ params }) =>
+        HttpResponse.json({ items: candidates[String(params.id)] ?? [] }),
+      ),
+      http.post('/api/storage-scan-files/:id/match', async ({ params, request }) => {
+        matched.push({ id: params.id, body: await request.json() })
+        files = files.filter((file) => file.id !== params.id)
+        return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'matched' })
+      }),
+      http.post('/api/storage-scan-files/:id/skip', ({ params }) => {
+        skipped.push(String(params.id))
+        files = files.filter((file) => file.id !== params.id)
+        return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'skipped' })
+      }),
+      http.get('/api/catalog/items', () => HttpResponse.json({ items: [media(1, 'Concert Film')] })),
+      http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })),
+    )
+
+    renderApp(`/admin/storages?match=1&storage=${drive.id}`)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Match' })).toBeInTheDocument()
+    expect(await screen.findByText('Media OneDrive · scanned yesterday · 3 unidentified files')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Unidentified files' })
+    const rows = within(list).getAllByRole('button')
+    expect(rows.map((button) => button.querySelector('code')?.textContent)).toEqual([
+      'Zone.of.Interest.2023.mkv',
+      'S01E03.1080p.mkv',
+      'VTS_01_1.VOB',
+    ])
+    // Files the system has a guess for say so; folders read from the root.
+    expect(rows.map((row) => within(row).queryByText('Has a guess') !== null)).toEqual([true, true, false])
+    expect(within(rows[1] as HTMLElement).getByText('/Movies/Severance')).toBeInTheDocument()
+
+    // The first file is selected and its best guess is chosen, with its poster and reason.
+    const panel = await screen.findByRole('region', { name: 'Zone.of.Interest.2023.mkv' })
+    const best = await within(panel).findByRole('button', { name: /The Zone of Interest/ })
+    expect(best).toHaveAttribute('aria-pressed', 'true')
+    expect(within(best).getByText('Title and year match')).toBeInTheDocument()
+    expect(best.querySelector('img')).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w342/467244.jpg')
+    expect(within(panel).getByRole('button', { name: /Anatomy of a Fall/ })).toHaveTextContent(
+      'A film from the same year',
+    )
+    // The file as the storage reports it, and the search box holds the best guess.
+    expect(within(panel).getByText('/Movies/Zone.of.Interest.2023.mkv')).toBeInTheDocument()
+    expect(within(panel).getByText('2 GB · 1920×800 · H264 · DTS 5.1 · 2 h 5 min')).toBeInTheDocument()
+    expect(within(panel).getByLabelText('Search for a title')).toHaveValue('The Zone of Interest')
+    expect(within(panel).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Match and add · next' }))
+
+    await waitFor(() => expect(matched).toEqual([{ id: 'f1', body: { kind: 'movie', tmdbId: 467244 } }]))
+    // The next file follows: a series episode, matched with its season and episode.
+    const episode = await screen.findByRole('region', { name: 'S01E03.1080p.mkv' })
+    const severance = await within(episode).findByRole('button', { name: /Severance/ })
+    expect(severance).toHaveAttribute('aria-pressed', 'true')
+    expect(severance).toHaveTextContent('The folder is named Severance')
+    expect(within(episode).getByLabelText('Season')).toHaveValue(1)
+    fireEvent.change(within(episode).getByLabelText('Episode'), { target: { value: '4' } })
+    fireEvent.click(within(episode).getByRole('button', { name: 'Match and add · next' }))
+    await waitFor(() =>
+      expect(matched[1]).toEqual({ id: 'f2', body: { kind: 'tv', tmdbId: 95396, seasonNumber: 1, episodeNumber: 4 } }),
+    )
+
+    // No guesses: searching finds a title; skipping instead leaves the workspace empty.
+    const dvd = await screen.findByRole('region', { name: 'VTS_01_1.VOB' })
+    expect(await within(dvd).findByText('No guesses. Try searching for the title.')).toBeInTheDocument()
+    expect(within(dvd).getByRole('button', { name: 'Match and add · next' })).toBeDisabled()
+    // Enter searches what the box holds, even the guessed title itself.
+    const box = within(dvd).getByLabelText('Search for a title')
+    expect(box).toHaveValue('VTS 01 1')
+    fireEvent.submit(box)
+    expect(await within(dvd).findByRole('button', { name: /Concert Film/ })).toBeInTheDocument()
+    fireEvent.click(within(dvd).getByRole('button', { name: 'Skip this file' }))
+    await waitFor(() => expect(skipped).toEqual(['f3']))
+    expect(await screen.findByText('No files wait for a match')).toBeInTheDocument()
   })
 })

@@ -22,9 +22,16 @@ describe('personal settings', () => {
     expect(within(main).queryByText(/downloader/i)).toBeNull()
     settings.unmount()
 
-    server.use(http.get('/api/storages', () => HttpResponse.json(emptyStorages)))
+    server.use(
+      http.get('/api/storages', () => HttpResponse.json(emptyStorages)),
+      http.get('/api/storage-usage', () =>
+        HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
+      ),
+      http.get('/api/storage-scans', () => HttpResponse.json(emptyStorages)),
+      http.get('/api/storage-scan-files', () => HttpResponse.json({ items: [] })),
+    )
     const legacy = renderApp('/storages')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Storages' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Storages' })).toBeInTheDocument()
     expect(legacy.router.state.location.pathname).toBe('/admin/storages')
   })
 })

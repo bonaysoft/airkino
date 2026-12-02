@@ -233,7 +233,7 @@ async function configureSharedAgent() {
   const ws = wsRes.webSocket!
   ws.accept()
   const welcome = nextWsMessage(ws)
-  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0', platform: 'linux/amd64' }))
   await welcome
   return { admin, storage, downloader, ws }
 }
@@ -1610,8 +1610,20 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
 
   it('serves storages and downloaders configured by an administrator to every user [spec: admin/shared-storages]', async () => {
     installMockS3()
-    const { storage, downloader, ws } = await configureSharedAgent()
+    const { admin, storage, downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('shared-reader', 'user')
+
+    // Administrators see where the node runs and when it was last heard from.
+    const adminView = (await (
+      await apiFetch(`/api/downloaders/${downloader.id}`, { cookie: admin.cookie })
+    ).json()) as {
+      healthStatus: string
+      node: { agentVersion: string | null; platform: string | null; lastSeenAt: string | null }
+    }
+    expect(adminView).toMatchObject({
+      healthStatus: 'online',
+      node: { agentVersion: '2.0.0', platform: 'linux/amd64', lastSeenAt: expect.any(String) },
+    })
 
     const downloaders = (await (await apiFetch('/api/downloaders', { cookie: user.cookie })).json()) as {
       items: Array<Record<string, unknown>>
@@ -1623,7 +1635,8 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         kind: 'airkino_agent',
         supportedSourceTypes: expect.any(Array),
         enabled: true,
-        healthStatus: 'unknown',
+        // The agent's session said hello, so its node shows online without a manual check.
+        healthStatus: 'online',
       },
     ])
     const storages = (await (await apiFetch('/api/storages', { cookie: user.cookie })).json()) as {

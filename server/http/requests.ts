@@ -282,6 +282,7 @@ function representation(c: Context<AppEnv>, item: RequestRecord, includeDownload
     ...(includeDownload ? { download: item.download } : {}),
     follow: item.follow,
     fulfilmentMessage: item.fulfilmentMessage,
+    fulfilmentDetail: item.fulfilmentDetail,
     nextSearchAt: item.nextSearchAt === null ? null : new Date(item.nextSearchAt).toISOString(),
     nextAirDate: item.nextAirDate,
     ...(c.get('principal').role === 'admin'

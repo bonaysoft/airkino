@@ -4,22 +4,38 @@ import {
   type StorageCredentialsInput,
   type StorageInput,
   type StorageKind,
+  type StorageScan,
   type StorageScanCollectionType,
   type StorageSummary,
+  type StorageUsage,
 } from '@shared/types'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import dayjs from 'dayjs'
-import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, FolderOpen, FolderSearch, LoaderCircle, Plus, RefreshCw, Star } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { FolderSearch, LoaderCircle } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { AdminGlyph, GlyphTile, STORAGE_GLYPHS } from '@/components/admin/admin-glyphs'
+import {
+  AdminBar,
+  AdminMain,
+  AdminSection,
+  adminButtonClass,
+  adminButtonLightClass,
+  adminCardClass,
+  CapacityBar,
+  CapacityLegend,
+  DotLabel,
+  formatSize,
+  formatSizeLike,
+  fromNow,
+  isRecentDay,
+  spokenDay,
+  storageCapacity,
+} from '@/components/admin/admin-ui'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -28,27 +44,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { useStorages } from '@/hooks/use-storage-queries'
+import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedFiles } from '@/hooks/use-storage-queries'
 import {
   checkStorageHealth,
   createStorage,
   createStorageScan,
   deleteStorage,
   getStorage,
-  listStorageScans,
   updateStorage,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-
-dayjs.extend(relativeTime)
+import { StorageMatchWorkspace } from '@/routes/storage-match'
 
 type StorageFormState = {
   name: string
@@ -114,6 +127,22 @@ export function StoragesPage() {
   const [scanning, setScanning] = useState<StorageSummary | null>(null)
   const [createForm, setCreateForm] = useState<StorageFormState>(() => createInitialForm('s3'))
   const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
+  const [searchParams] = useSearchParams()
+  const matching = searchParams.get('match') === '1'
+  const usage = useStorageUsage()
+  const scans = useStorageScans()
+  const unidentified = useUnidentifiedFiles()
+  const scanRunning = scans.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ?? false
+
+  // A finished scan changes what fills the storages and which files wait for a match.
+  const wasRunning = useRef(scanRunning)
+  useEffect(() => {
+    if (wasRunning.current && !scanRunning) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scanFiles.root })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.storageUsage })
+    }
+    wasRunning.current = scanRunning
+  }, [scanRunning, queryClient])
 
   useEffect(() => {
     if (storages.error) {
@@ -236,31 +265,18 @@ export function StoragesPage() {
     }
   }
 
+  function openCreate() {
+    // The first storage is where every download goes, so it starts as the default.
+    setCreateForm({ ...createInitialForm('s3'), isDefault: items.length === 0 })
+    setCreateOpen(true)
+  }
+
+  if (matching) return <StorageMatchWorkspace storages={items} />
+
   return (
     <>
-      <PageHeader
-        title={t('storages')}
-        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
-        toolbar={
-          <>
-            <ToolbarText>{t('storagesDescription')}</ToolbarText>
-            <ToolbarSpacer />
-            <Button
-              type="button"
-              className="h-[34px] shrink-0 rounded-[10px]"
-              onClick={() => {
-                // The first storage is where every download goes, so it starts as the default.
-                setCreateForm({ ...createInitialForm('s3'), isDefault: items.length === 0 })
-                setCreateOpen(true)
-              }}
-            >
-              <Plus data-icon="inline-start" />
-              {t('addStorage')}
-            </Button>
-          </>
-        }
-      />
-      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
+      <AdminBar title={t('navAdminStorages')} />
+      <AdminMain>
         <Sheet open={createOpen} onOpenChange={setCreateOpen}>
           <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
             <SheetHeader>
@@ -311,104 +327,204 @@ export function StoragesPage() {
           </SheetContent>
         </Sheet>
 
-        {loading ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardContent className="flex flex-col gap-3">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-4 w-72" />
-              </CardContent>
-            </Card>
-          </div>
-        ) : items.length === 0 ? (
-          <Empty className="min-h-[240px] w-full border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Database />
-              </EmptyMedia>
-              <EmptyTitle>{t('noStorages')}</EmptyTitle>
-              <EmptyDescription>{t('noStoragesDescription')}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <TooltipProvider>
-            <div className="grid gap-4 md:grid-cols-2">
+        <AdminSection
+          title={t('storages')}
+          actions={
+            <button type="button" className={adminButtonLightClass} onClick={openCreate}>
+              <AdminGlyph name="plus" />
+              {t('addStorage')}
+            </button>
+          }
+        >
+          {loading ? (
+            <Skeleton className="h-[220px] rounded-2xl" />
+          ) : items.length === 0 ? (
+            <div className={cn(adminCardClass, 'flex flex-col items-start gap-3 sm:flex-row sm:items-center')}>
+              <GlyphTile name="db" />
+              <div className="min-w-0 flex-1">
+                <b className="block font-semibold text-[16px] text-ink">{t('noStorages')}</b>
+                <p className="mt-1 text-[13px] text-ink-3 leading-normal">{t('noStoragesDescription')}</p>
+              </div>
+              <button type="button" className={adminButtonLightClass} onClick={openCreate}>
+                <AdminGlyph name="plus" />
+                {t('addStorage')}
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-3.5">
               {items.map((item) => (
-                <Card
+                <StorageCard
                   key={item.id}
-                  className="cursor-pointer transition-colors hover:bg-muted/30"
-                  onClick={() => void openEdit(item)}
-                >
-                  <CardHeader>
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/40">
-                        <Database className="size-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                          <span className="truncate">{item.name}</span>
-                          {item.isDefault ? (
-                            <Badge variant="outline" className="gap-1">
-                              <Star className="size-3" />
-                              {t('defaultStorage')}
-                            </Badge>
-                          ) : null}
-                        </CardTitle>
-                        <CardDescription className="truncate">{storageKindLabel(item.kind, t)}</CardDescription>
-                      </div>
-                    </div>
-                    <CardAction className="flex items-center gap-2">
-                      {item.isEnabled ? null : <Badge variant="secondary">{t('disabled')}</Badge>}
-                      <StorageHealthBadge item={item} />
-                    </CardAction>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
-                      <FolderOpen className="size-4 shrink-0" />
-                      <span className="min-w-0 truncate font-mono text-foreground">{formatStorageLocation(item)}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={checkingId === item.id}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          void handleHealthCheck(item.id)
-                        }}
-                      >
-                        {checkingId === item.id ? (
-                          <LoaderCircle data-icon="inline-start" className="animate-spin" />
-                        ) : (
-                          <RefreshCw data-icon="inline-start" />
-                        )}
-                        {t('checkConnection')}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setScanning(item)
-                        }}
-                      >
-                        <FolderSearch data-icon="inline-start" />
-                        {t('scanToJellyfin')}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                  item={item}
+                  usage={usage.data?.storages.find((report) => report.storageId === item.id)}
+                  scan={scans.data?.find((scan) => scan.storageId === item.id)}
+                  unidentified={unidentified.data?.filter((file) => file.storageId === item.id).length ?? 0}
+                  checking={checkingId === item.id}
+                  onCheck={() => void handleHealthCheck(item.id)}
+                  onEdit={() => void openEdit(item)}
+                  onScan={() => setScanning(item)}
+                />
               ))}
             </div>
-          </TooltipProvider>
-        )}
+          )}
+        </AdminSection>
         <StorageScanDialog storage={scanning} onClose={() => setScanning(null)} />
-        <StorageScans storages={items} />
-      </main>
+      </AdminMain>
     </>
   )
+}
+
+function StorageCard({
+  item,
+  usage,
+  scan,
+  unidentified,
+  checking,
+  onCheck,
+  onEdit,
+  onScan,
+}: {
+  item: StorageSummary
+  usage: StorageUsage | undefined
+  scan: StorageScan | undefined
+  unidentified: number
+  checking: boolean
+  onCheck: () => void
+  onEdit: () => void
+  onScan: () => void
+}) {
+  const { t, i18n } = useTranslation()
+  const capacity = storageCapacity(usage)
+  const scanning = scan?.status === 'queued' || scan?.status === 'running'
+  return (
+    <article aria-label={item.name} className={cn(adminCardClass, !item.isEnabled && 'opacity-70')}>
+      <div className="flex flex-wrap items-center gap-3.5">
+        <GlyphTile name={STORAGE_GLYPHS[item.kind]} />
+        <div className="min-w-0 flex-1">
+          <b className="block truncate font-semibold text-[17px] text-ink">{item.name}</b>
+          <small className="mt-[3px] block truncate text-[13px] text-ink-3">{storageSubtitle(item, t)}</small>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {capacity.nearlyFull ? (
+            <DotLabel tone="warn">{t('storageNearlyFull')}</DotLabel>
+          ) : (
+            <StorageHealth item={item} checking={checking} language={i18n.language} />
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button type="button" aria-label={t('storageMore', { name: item.name })} className={adminButtonClass}>
+                  <AdminGlyph name="more" />
+                </button>
+              }
+            />
+            <DropdownMenuContent align="end" sideOffset={6} className="w-[180px] rounded-xl p-1.5">
+              <DropdownMenuItem disabled={checking} onClick={onCheck}>
+                <AdminGlyph name="refresh" />
+                {t('checkConnection')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onEdit}>
+                <AdminGlyph name="edit" />
+                {t('editStorage')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      <CapacityBar usage={usage} className="mt-[18px]" />
+      <div className="mt-2 flex flex-wrap justify-between gap-x-4 text-[13px] text-ink-2 tabular-nums">
+        <span className={cn(capacity.nearlyFull && 'text-in-flight')}>
+          {capacity.nearlyFull && capacity.ratio !== null && capacity.totalBytes !== null
+            ? t('capacityUsedPercent', {
+                used: formatSizeLike(capacity.usedBytes, capacity.totalBytes),
+                percent: Math.round(capacity.ratio * 100),
+              })
+            : t('capacityUsed', {
+                used:
+                  capacity.totalBytes === null
+                    ? formatSize(capacity.usedBytes)
+                    : formatSizeLike(capacity.usedBytes, capacity.totalBytes),
+              })}
+        </span>
+        <span>
+          {capacity.totalBytes === null || capacity.freeBytes === null
+            ? t('capacityNoQuota')
+            : t('capacityTotalFree', {
+                total: formatSize(capacity.totalBytes),
+                free: formatSize(capacity.freeBytes),
+              })}
+        </span>
+      </div>
+      <CapacityLegend usage={usage} sizes />
+      <div className="mt-4 flex flex-wrap items-center gap-3.5 border-line border-t pt-3.5 text-[13px] text-ink-3">
+        <AdminGlyph name={unidentified > 0 || scan?.status === 'failed' ? 'alert' : 'refresh'} />
+        <span className="min-w-0 flex-1">
+          {scan ? scanLine(scan, unidentified, t, i18n.language) : t('storageNeverScanned')}
+          {unidentified > 0 && scan?.status !== 'queued' && scan?.status !== 'running' ? (
+            <>
+              {' · '}
+              <b className="font-semibold text-ink">{t('storageUnidentified', { count: unidentified })}</b>
+            </>
+          ) : null}
+        </span>
+        <span className="ml-auto flex gap-2">
+          {unidentified > 0 ? (
+            <Link to={`/admin/storages?match=1&storage=${item.id}`} className={adminButtonLightClass}>
+              {t('storageGoMatch')}
+            </Link>
+          ) : null}
+          <button type="button" className={adminButtonClass} disabled={!item.isEnabled || scanning} onClick={onScan}>
+            {scanning ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+            {scanning ? t('storageScanning') : t('storageScan')}
+          </button>
+        </span>
+      </div>
+    </article>
+  )
+}
+
+/** `/Airkino · 主存储，新内容默认存这里`: the folder a storage keeps media in, and its role. */
+function storageSubtitle(item: StorageSummary, t: (key: string) => string): string {
+  const parts = [item.prefix ? `/${item.prefix.replace(/^\/+|\/+$/gu, '')}` : '/']
+  if (item.isDefault) parts.push(t('storageDefaultRole'))
+  if (!item.isEnabled) parts.push(t('disabled'))
+  return parts.join(' · ')
+}
+
+/** The connection as last checked: `连接正常 · 5 分钟前检查`. */
+function StorageHealth({ item, checking, language }: { item: StorageSummary; checking: boolean; language: string }) {
+  const { t } = useTranslation()
+  if (checking) return <DotLabel tone="off">{t('storageChecking')}</DotLabel>
+  const when = item.healthCheckedAt ? fromNow(item.healthCheckedAt, language) : null
+  if (item.healthStatus === 'online') {
+    return <DotLabel tone="ok">{when ? t('storageHealthyAt', { when }) : t('storageHealthy')}</DotLabel>
+  }
+  if (item.healthStatus === 'offline') {
+    return (
+      <span title={item.healthMessage ?? undefined}>
+        <DotLabel tone="warn">{when ? t('storageUnreachableAt', { when }) : t('storageUnreachable')}</DotLabel>
+      </span>
+    )
+  }
+  return <DotLabel tone="off">{t('storageNotChecked')}</DotLabel>
+}
+
+/** The latest scan of a storage in one line: when, what it imported, and whether it failed. */
+function scanLine(
+  scan: StorageScan,
+  unidentified: number,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  language: string,
+): string {
+  if (scan.status === 'queued' || scan.status === 'running') return t('storageScanRunning', { path: `/${scan.path}` })
+  const at = scan.finishedAt ?? scan.createdAt
+  const when = isRecentDay(at)
+    ? t('storageScannedOn', { day: spokenDay(at, t, language) })
+    : t('storageScannedLast', { day: spokenDay(at, t, language) })
+  if (scan.status === 'failed') return t('storageScanFailedLine', { when, error: scan.lastError ?? '' })
+  const count = scan.addedCount + scan.updatedCount
+  const line = t('storageScanDoneLine', { when, count, number: count.toLocaleString('en-US') })
+  return unidentified === 0 && count > 0 ? `${line} · ${t('storageAllIdentified')}` : line
 }
 
 function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | null; onClose: () => void }) {
@@ -479,52 +595,6 @@ function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | nul
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function StorageScans({ storages }: { storages: StorageSummary[] }) {
-  const { t } = useTranslation()
-  const scans = useQuery({
-    queryKey: queryKeys.storageScans,
-    queryFn: () => listStorageScans({ page: 1, pageSize: 10 }),
-    refetchInterval: (query) =>
-      query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ? 3000 : false,
-  })
-  if (!scans.data?.length) return null
-  const storageName = (id: string) => storages.find((storage) => storage.id === id)?.name ?? id
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('storageScans')}</CardTitle>
-        <CardDescription>{t('storageScansDescription')}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ul className="grid gap-2">
-          {scans.data.map((scan) => (
-            <li key={scan.id} className="grid gap-1 rounded-lg border p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{storageName(scan.storageId)}</span>
-                <span className="truncate font-mono text-muted-foreground">/{scan.path}</span>
-                <Badge variant="outline">{t(`storageScan_${scan.collectionType}`)}</Badge>
-                <Badge variant={scan.status === 'failed' ? 'destructive' : 'secondary'}>
-                  {t(`storageScanStatus_${scan.status}`)}
-                </Badge>
-                <span className="ml-auto text-muted-foreground text-xs">{dayjs(scan.createdAt).fromNow()}</span>
-              </div>
-              <div className="text-muted-foreground text-xs">
-                {t('storageScanCounts', {
-                  added: scan.addedCount,
-                  updated: scan.updatedCount,
-                  failed: scan.failedCount,
-                })}
-              </div>
-              {scan.lastError ? <div className="truncate text-destructive text-xs">{scan.lastError}</div> : null}
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
   )
 }
 
@@ -775,36 +845,6 @@ function StorageForm({
   )
 }
 
-function StorageHealthBadge({ item }: { item: StorageSummary }) {
-  const { t } = useTranslation()
-  const label =
-    item.healthStatus === 'online'
-      ? t('healthOnline')
-      : item.healthStatus === 'offline'
-        ? t('healthOffline')
-        : t('healthUnknown')
-  const checkedAt = item.healthCheckedAt ? dayjs(item.healthCheckedAt).fromNow() : t('neverChecked')
-  const message = item.healthMessage || t('noHealthMessage')
-
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        onClick={(event) => event.stopPropagation()}
-        render={
-          <Badge
-            variant={item.healthStatus === 'online' ? 'outline' : 'secondary'}
-            className={cn(item.healthStatus === 'offline' && 'text-destructive')}
-          />
-        }
-      >
-        <Activity />
-        {label}
-      </TooltipTrigger>
-      <TooltipContent>{t('healthDetails', { checkedAt, message })}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 function Field({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div>
@@ -818,14 +858,6 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
 
 function FieldHint({ children }: { children: ReactNode }) {
   return <p className="mt-1.5 text-muted-foreground text-xs">{children}</p>
-}
-
-function formatStorageLocation(item: StorageSummary): string {
-  const prefix = item.prefix ? `/${item.prefix.replace(/^\/+|\/+$/gu, '')}` : ''
-  if (item.kind === 's3') return `s3://${item.bucket}${prefix}`
-  if (item.kind === 'zpan') return `${item.endpoint.replace(/^https?:\/\//u, '')}${prefix || '/'}`
-  if (item.kind === 'google_drive') return `gdrive://${item.bucket || 'root'}${prefix}`
-  return `onedrive://${item.bucket}${prefix}`
 }
 
 function buildCredentialsPayload(form: StorageFormState): StorageCredentialsInput {

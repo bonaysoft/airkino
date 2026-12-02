@@ -13,8 +13,10 @@ import {
   isUpgrade,
   pickRelease,
   RETRY_INTERVAL_MS,
+  type RejectionSummary,
   type ReleasePick,
   releaseMagnet,
+  summarizeRejections,
   type VideoTier,
 } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
@@ -246,7 +248,8 @@ export async function fulfilRequest(
         : plan.unreleased
           ? 'not-released'
           : 'no-release'
-      return settle(deps, request, now, { kind: 'waiting', message }, now + interval)
+      const detail = message === 'no-release' ? summarizeRejections(rules, plan.target, outcome.releases) : null
+      return settle(deps, request, now, { kind: 'waiting', message }, now + interval, detail)
     }
     const download = await startDownload(deps, env, request, outcome.choice, `${now}`)
     await deps.requestsRepo.attachDownload(request.id, download.id, now, {
@@ -589,10 +592,17 @@ async function settle(
   now: number,
   outcome: { kind: 'waiting' | 'failed'; message: FulfilmentMessage },
   nextSearchAt: number | null,
+  detail: RejectionSummary | null = null,
 ): Promise<FulfilmentOutcome> {
   await deps.requestsRepo.setFulfilment(
     request.id,
-    { fulfilment: outcome.kind, fulfilmentMessage: outcome.message, lastSearchedAt: now, nextSearchAt },
+    {
+      fulfilment: outcome.kind,
+      fulfilmentMessage: outcome.message,
+      fulfilmentDetail: detail,
+      lastSearchedAt: now,
+      nextSearchAt,
+    },
     now,
   )
   return outcome

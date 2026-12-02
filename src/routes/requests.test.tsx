@@ -133,6 +133,7 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     download: null,
     follow: false,
     fulfilmentMessage: null,
+    fulfilmentDetail: null,
     nextSearchAt: null,
     nextAirDate: null,
     createdAt: new Date().toISOString(),
@@ -303,6 +304,7 @@ describe('requests', () => {
         title: 'Iron Man',
         status: 'approved',
         fulfilmentMessage: 'no-release',
+        fulfilmentDetail: null,
         mediaKey: 'tmdb:movie:1726',
       }),
       requestFixture({ id: 'request-done', title: 'Arrival', status: 'completed' }),
@@ -372,6 +374,7 @@ describe('requests', () => {
         title: 'The Zone of Interest',
         status: 'approved',
         fulfilmentMessage: 'no-release',
+        fulfilmentDetail: null,
         mediaKey: 'tmdb:movie:467244',
         requester: { id: 'other-1', name: 'Mum' },
       }),
@@ -427,6 +430,7 @@ describe('requests', () => {
         title: 'Iron Man',
         status: 'approved',
         fulfilmentMessage: 'no-release',
+        fulfilmentDetail: null,
       }),
     ])
     api.as('user')

@@ -1,0 +1,115 @@
+import type { StorageKind } from '@shared/types'
+import { cn } from '@/lib/utils'
+
+/** The stroked glyphs of the admin prototypes (shell.js), drawn at a 1.8px stroke. */
+const GLYPHS = {
+  db: (
+    <>
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3" />
+    </>
+  ),
+  gdrive: (
+    <>
+      <path d="M8 3h8l6 11-4 7H6l-4-7z" />
+      <path d="M8 3l6 11M16 3 10 14M2 14h20" />
+    </>
+  ),
+  onedrive: <path d="M7 18a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.6 7 4.5 4.5 0 0 1 18 18z" />,
+  bucket: (
+    <>
+      <path d="M4 6h16l-2 14H6z" />
+      <ellipse cx="12" cy="6" rx="8" ry="2.5" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+      <path d="m3 8 9 5 9-5M12 13v8" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="2" y="3" width="20" height="8" rx="2" />
+      <rect x="2" y="13" width="20" height="8" rx="2" />
+      <path d="M6 7h.01M6 17h.01" />
+    </>
+  ),
+  chev: <path d="m9 18 6-6-6-6" />,
+  back: <path d="m15 18-6-6 6-6" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+      <path d="M21 3v5h-5" />
+    </>
+  ),
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4M12 16h.01" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="M20 6 9 17l-5-5" />,
+  edit: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-4.3-4.3" />
+    </>
+  ),
+} as const
+
+export type AdminGlyphName = keyof typeof GLYPHS
+
+export function AdminGlyph({ name, className }: { name: AdminGlyphName; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn('size-4 shrink-0', className)}
+    >
+      {GLYPHS[name]}
+    </svg>
+  )
+}
+
+/** The glyph of each kind of storage. */
+export const STORAGE_GLYPHS: Record<StorageKind, AdminGlyphName> = {
+  google_drive: 'gdrive',
+  onedrive: 'onedrive',
+  s3: 'bucket',
+  zpan: 'box',
+}
+
+/** The 44px rounded tile a card's glyph sits in (common.css `.pg`). */
+export function GlyphTile({ name }: { name: AdminGlyphName }) {
+  return (
+    <span className="grid size-11 flex-none place-items-center rounded-xl bg-glass-hover">
+      <AdminGlyph name={name} className="size-[22px]" />
+    </span>
+  )
+}

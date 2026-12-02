@@ -98,6 +98,7 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
     follow: false,
     fulfilment: null,
     fulfilmentMessage: null,
+    fulfilmentDetail: null,
     lastSearchedAt: null,
     nextSearchAt: null,
     nextAirDate: null,
@@ -286,6 +287,25 @@ describe('automatic fulfilment', () => {
     expect(await fulfilRequest(deps, env, pending.id)).toEqual({ kind: 'skipped' })
   })
 
+  it('a search whose releases all fail the rules records how many it found and why', async () => {
+    const { deps, rows } = createDeps({
+      releases: {
+        'The Zone of Interest 2023': [
+          release('The.Zone.of.Interest.2023.1080p.WEB-DL', { seeders: 0 }),
+          release('The.Zone.of.Interest.2023.2160p.WEB-DL', { seeders: 1 }),
+          release('The.Zone.of.Interest.2023.CAM', { seeders: 300 }),
+        ],
+      },
+    })
+    rows.set('request-1', requestRecord())
+
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(rows.get('request-1')?.fulfilmentDetail).toEqual({
+      found: 3,
+      rejections: ['too-few-seeders', 'excluded-word'],
+    })
+  })
+
   it('a request with no acceptable release waits and is searched again after the interval [spec: requests/wait-and-retry]', async () => {
     const found: Record<string, IndexerSearchItem[]> = {}
     const { deps, rows, searches } = createDeps({ releases: found })
@@ -295,6 +315,7 @@ describe('automatic fulfilment', () => {
     expect(rows.get('request-1')).toMatchObject({
       fulfilment: 'waiting',
       fulfilmentMessage: 'no-release',
+      fulfilmentDetail: null,
       lastSearchedAt: NOW,
       nextSearchAt: NOW + DAY,
     })

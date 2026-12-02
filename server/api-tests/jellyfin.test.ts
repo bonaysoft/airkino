@@ -4,7 +4,13 @@ import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { processStorageScan } from '@server/usecases/storage-scans'
 import worker from '@server/worker'
-import type { CreatedAppPassword, StorageScan } from '@shared/types'
+import type {
+  CreatedAppPassword,
+  StorageScan,
+  StorageScanFile,
+  StorageScanFileCandidate,
+  StorageUsageReport,
+} from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -142,6 +148,15 @@ function stubUpstreams(stored: Record<string, number> = {}) {
 function tmdb(url: URL): Response {
   const path = url.pathname.replace(/^\/3/u, '')
   if (path.includes('/genre/')) return Response.json({ genres: [] })
+  // A home video no TMDB title is named after; the match workspace's search finds Fight Club.
+  if (path.startsWith('/search/') && /mystery/iu.test(url.searchParams.get('query') ?? '')) {
+    return Response.json({
+      results:
+        path === '/search/multi'
+          ? [{ id: 550, media_type: 'movie', title: 'Fight Club', release_date: '1999-10-15', poster_path: '/fc.jpg' }]
+          : [],
+    })
+  }
   const routes: Record<string, unknown> = {
     '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
     '/tv/1399/external_ids': { id: 1399, imdb_id: 'tt0944947' },
@@ -458,6 +473,121 @@ describe('built-in Jellyfin server', () => {
     expect(decodeURIComponent(new URL(stream.headers.get('Location') ?? '').pathname)).toBe(
       '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
     )
+  })
+
+  it('keeps the files a scan could not identify until they are matched or skipped [spec: storages/match-unidentified-files]', async () => {
+    stubUpstreams({
+      'Uploads/Movies/Mystery Home Video.mkv': 7_000,
+      'Uploads/Movies/Mystery Other.mkv': 3_000,
+      'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
+    })
+    const instance = await configureInstance()
+    const scanFolder = async () => {
+      const created = await apiFetch('/api/storage-scans', {
+        method: 'POST',
+        cookie: instance.admin.cookie,
+        body: JSON.stringify({ storageId: instance.storage.id, path: 'Uploads/Movies', collectionType: 'movies' }),
+      })
+      const scan = (await created.json()) as StorageScan
+      while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
+        // One page per call, as the queue consumer does.
+      }
+      return (await (
+        await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
+      ).json()) as StorageScan
+    }
+    const unidentified = async () =>
+      (
+        (await (
+          await apiFetch(`/api/storage-scan-files?storageId=${instance.storage.id}`, { cookie: instance.admin.cookie })
+        ).json()) as { items: StorageScanFile[] }
+      ).items
+
+    expect(await scanFolder()).toMatchObject({ status: 'completed', addedCount: 3, unidentifiedCount: 2 })
+    const [home, other] = await unidentified()
+    expect(home).toMatchObject({
+      path: 'Uploads/Movies/Mystery Home Video.mkv',
+      name: 'Mystery Home Video.mkv',
+      sizeBytes: 7_000,
+      status: 'unidentified',
+      reason: 'no_match',
+      guess: { title: 'Mystery Home Video', year: null },
+      // TMDB's only result for the name matches neither title nor year, and S3 reports nothing about the video.
+      guessed: false,
+      media: null,
+    })
+    expect(other).toMatchObject({ name: 'Mystery Other.mkv' })
+
+    // Capacity: Inception counts as a film, the two placeholders as unidentified.
+    const usage = (await (
+      await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
+    ).json()) as StorageUsageReport
+    expect(usage.storages.find((entry) => entry.storageId === instance.storage.id)).toEqual({
+      storageId: instance.storage.id,
+      totalBytes: null,
+      usedBytes: null,
+      byKind: { movie: 4_000, series: 0, unidentified: 10_000 },
+    })
+
+    const candidates = (await (
+      await apiFetch(`/api/storage-scan-files/${home.id}/candidates`, { cookie: instance.admin.cookie })
+    ).json()) as { items: StorageScanFileCandidate[] }
+    expect(candidates.items).toEqual([
+      expect.objectContaining({
+        media: expect.objectContaining({ id: 550, kind: 'movie', title: 'Fight Club' }),
+        reason: 'search',
+      }),
+    ])
+
+    const matched = await apiFetch(`/api/storage-scan-files/${home.id}/match`, {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ kind: 'movie', tmdbId: 550 }),
+    })
+    expect(matched.status).toBe(200)
+    expect(await matched.json()).toMatchObject({ status: 'matched', match: { kind: 'movie', tmdbId: 550 } })
+    const skipped = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+    })
+    expect(skipped.status).toBe(200)
+    const again = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+    })
+    expect(again.status).toBe(409)
+
+    // The matched file is in the library and plays as Fight Club in Jellyfin clients.
+    const titles = (await (
+      await apiFetch('/api/library/titles?kind=movie', { cookie: instance.admin.cookie })
+    ).json()) as {
+      items: Array<{ id: number }>
+    }
+    expect(titles.items.map((title) => title.id)).toContain(550)
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('matcher')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const movies = await listItems(client, userId as string, 'Movie')
+    expect(movies.find((item) => item.ProviderIds.Tmdb === '550')).toMatchObject({ Name: 'Fight Club' })
+    expect(movies.some((item) => item.Name === 'Mystery Home Video')).toBe(false)
+
+    // A new scan offers neither again: one is in the library, the other was skipped.
+    expect(await scanFolder()).toMatchObject({ status: 'completed', unidentifiedCount: 0 })
+    expect(await unidentified()).toEqual([])
+    const after = (await (
+      await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
+    ).json()) as StorageUsageReport
+    expect(after.storages.find((entry) => entry.storageId === instance.storage.id)?.byKind).toEqual({
+      movie: 11_000,
+      series: 0,
+      unidentified: 3_000,
+    })
+    expect(after.library).toMatchObject({ movies: 2 })
+
+    // Members cannot reach the workspace.
+    const member = await signIn(`member-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    expect((await apiFetch('/api/storage-scan-files', { cookie: member.cookie })).status).toBe(403)
+    expect((await apiFetch('/api/storage-usage', { cookie: member.cookie })).status).toBe(403)
   })
 
   it('plays a Google Drive file through the Worker, answering a range request with 206', async () => {

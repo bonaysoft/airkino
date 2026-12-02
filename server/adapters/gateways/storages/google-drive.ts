@@ -1,5 +1,5 @@
 import type { StorageConfig, StorageGateway } from '@server/usecases/ports'
-import type { DownloadUploadPartGrant } from '@shared/types'
+import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types'
 import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_API_ENDPOINT = 'https://www.googleapis.com'
@@ -60,6 +60,21 @@ export function createGoogleDriveStorageGateway(
           throw new GoogleDriveStorageError('Google Drive target is not a folder.')
         }
       }
+    },
+
+    async readQuota(config) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const response = await fetchImpl(`${apiBaseUrl(config)}/drive/v3/about?fields=storageQuota`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      })
+      if (!response.ok) {
+        throw new GoogleDriveStorageError(`Google Drive quota failed with HTTP ${response.status}.`, response.status)
+      }
+      const { storageQuota } = (await response.json()) as { storageQuota?: { limit?: string; usage?: string } }
+      // An unlimited account (some Workspace plans) reports no limit.
+      if (!storageQuota?.limit) return null
+      return { totalBytes: Number(storageQuota.limit), usedBytes: Number(storageQuota.usage ?? 0) }
     },
 
     async createMultipartUpload(config, input) {
@@ -147,6 +162,7 @@ export function createGoogleDriveStorageGateway(
               key: joinPath(folder.path, file.name),
               name: file.name,
               sizeBytes: Number(file.size ?? 0),
+              ...driveMedia(file),
             })),
           folders: result.files
             .filter((file) => file.mimeType === FOLDER_MIME_TYPE)
@@ -198,6 +214,24 @@ interface DriveFile {
   name: string
   mimeType: string
   size?: string
+  videoMediaMetadata?: { width?: number; height?: number; durationMillis?: string }
+}
+
+/** Drive reports a video's picture size and length once it has processed it. */
+function driveMedia(file: DriveFile): { media?: StorageScanFileMedia } {
+  const video = file.videoMediaMetadata
+  if (!video) return {}
+  const millis = Number(video.durationMillis)
+  return {
+    media: {
+      width: video.width ?? null,
+      height: video.height ?? null,
+      durationSeconds: Number.isFinite(millis) && millis > 0 ? Math.round(millis / 1000) : null,
+      videoCodec: null,
+      audioCodec: null,
+      audioChannels: null,
+    },
+  }
 }
 
 class DriveFiles {
@@ -210,7 +244,7 @@ class DriveFiles {
   async list(query: string, pageToken: string | null) {
     const params = new URLSearchParams({
       q: query,
-      fields: 'nextPageToken,files(id,name,mimeType,size)',
+      fields: 'nextPageToken,files(id,name,mimeType,size,videoMediaMetadata)',
       pageSize: '200',
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true',

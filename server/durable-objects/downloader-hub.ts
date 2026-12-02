@@ -2,6 +2,7 @@ import { createDeps } from '@server/composition'
 import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
+import { recordNodePresence } from '@server/usecases/downloaders'
 import type {
   AgentTaskAssignment,
   DownloaderHubStatus,
@@ -226,6 +227,12 @@ export class DownloaderHub {
         }),
       )
       this.flushPendingAssignments(ws)
+      await this.recordPresence(attachment.downloaderId, {
+        online: true,
+        at: nowIso,
+        agentVersion: attachment.agentVersion,
+        platform: typeof parsed.platform === 'string' ? parsed.platform : null,
+      })
       return
     }
 
@@ -238,19 +245,41 @@ export class DownloaderHub {
     await this.applyTaskEvent(attachment.downloaderId, parsed)
   }
 
-  webSocketClose(ws: WebSocket, code: number, reason: string): void {
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     try {
       ws.close(code, reason)
     } catch {
       // Socket already closed.
     }
+    await this.recordClosed(ws)
   }
 
-  webSocketError(ws: WebSocket): void {
+  async webSocketError(ws: WebSocket): Promise<void> {
     try {
       ws.close(1011, 'WebSocket error')
     } catch {
       // Socket already closed.
+    }
+    await this.recordClosed(ws)
+  }
+
+  /** When a downloader's last session closes, its node is offline from the time it was last heard. */
+  private async recordClosed(ws: WebSocket): Promise<void> {
+    const attachment = ws.deserializeAttachment() as AgentSocketAttachment | null
+    if (!attachment) return
+    const open = this.ctx.getWebSockets(AGENT_TAG).filter((socket) => socket !== ws && socket.readyState === 1)
+    if (open.length > 0) return
+    await this.recordPresence(attachment.downloaderId, { online: false, at: attachment.lastSeenAt })
+  }
+
+  private async recordPresence(
+    downloaderId: string,
+    presence: { online: boolean; at: string; agentVersion?: string | null; platform?: string | null },
+  ): Promise<void> {
+    try {
+      await recordNodePresence(createDeps(this.env), downloaderId, presence)
+    } catch (error) {
+      console.warn('Could not record node presence', error)
     }
   }
 

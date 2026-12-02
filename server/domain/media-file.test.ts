@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ArchivedFile, placeArchivedFile, readEpisode } from './media-file'
+import { type ArchivedFile, placeArchivedFile, placeMatchedFile, readEpisode } from './media-file'
 
 function file(overrides: Partial<ArchivedFile>): ArchivedFile {
   return {
@@ -70,5 +70,20 @@ describe('readEpisode', () => {
     ['Show Season 1.mkv', null],
   ])('reads %s', (fileName, expected) => {
     expect(readEpisode(fileName)).toEqual(expected)
+  })
+})
+
+describe('placeMatchedFile', () => {
+  it('places a hand-matched film or episode with the quality its name gives', () => {
+    expect(placeMatchedFile('Zone.of.Interest.2023.2160p.WEB-DL.mkv', { kind: 'movie', tmdbId: 467244 })).toEqual({
+      tmdbId: 467244,
+      mediaType: 'movie',
+      seasonNumber: null,
+      episodeNumber: null,
+      quality: { resolution: '2160p', source: 'webdl' },
+    })
+    expect(
+      placeMatchedFile('S01E03.1080p.mkv', { kind: 'tv', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3 }),
+    ).toMatchObject({ tmdbId: 95396, mediaType: 'series', seasonNumber: 1, episodeNumber: 3 })
   })
 })

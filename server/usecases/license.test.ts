@@ -149,7 +149,16 @@ describe('license sync', () => {
     // With a bound node the sync only confirms the attachment, and Charter is not re-registered.
     const node = { publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' }, keyThumbprint: 'n' }
     t.fakes.downloadersRepo.ensureHosted.mockResolvedValueOnce(
-      hostedDownloader({ node: { ...node, nodeName: null, agentVersion: null, joinedAt: '2026-12-02T10:00:00Z' } }),
+      hostedDownloader({
+        node: {
+          ...node,
+          nodeName: null,
+          agentVersion: null,
+          platform: null,
+          joinedAt: '2026-12-02T10:00:00Z',
+          lastSeenAt: null,
+        },
+      }),
     )
     await syncLicense(t.deps, SECRET, NOW)
     expect(t.charter.attach).toHaveBeenLastCalledWith(

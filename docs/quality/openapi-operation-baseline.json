@@ -12194,6 +12194,432 @@
         }
       }
     },
+    "/storage-scan-files": {
+      "get": {
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "listUnidentifiedFiles",
+        "summary": "List the video files scans could not identify, oldest found first (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "storageId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One storage only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageScanFiles"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storage-scan-files/{fileId}/candidates": {
+      "get": {
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "listScanFileCandidates",
+        "summary": "The system's guesses for an unidentified file, from a TMDB search for its name (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageScanFileCandidates"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storage-scan-files/{fileId}/match": {
+      "post": {
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "matchScanFile",
+        "summary": "Match an unidentified file to a TMDB title, adding it to the library (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageScanFileMatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageScanFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storage-scan-files/{fileId}/skip": {
+      "post": {
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "skipScanFile",
+        "summary": "Skip an unidentified file; later scans do not offer it again (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageScanFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storage-usage": {
+      "get": {
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "getStorageUsage",
+        "summary": "How full each storage is by kind of content, and the library totals (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/requests": {
       "get": {
         "operationId": "listRequests",
@@ -21444,7 +21870,9 @@
           "keyThumbprint",
           "nodeName",
           "joinedAt",
-          "agentVersion"
+          "agentVersion",
+          "platform",
+          "lastSeenAt"
         ],
         "properties": {
           "keyThumbprint": {
@@ -21466,6 +21894,21 @@
               "string",
               "null"
             ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The node's GOOS/GOARCH, such as linux/amd64."
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the node was last heard from."
           }
         }
       },
@@ -23815,6 +24258,7 @@
           "addedCount",
           "updatedCount",
           "failedCount",
+          "unidentifiedCount",
           "lastError",
           "createdAt",
           "finishedAt"
@@ -23858,6 +24302,11 @@
           "failedCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "unidentifiedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Video files the scan could not identify; they wait in the match workspace."
           },
           "lastError": {
             "type": [
@@ -23944,6 +24393,385 @@
           }
         }
       },
+      "StorageScanFileMatch": {
+        "description": "The TMDB film, or the episode of a TMDB series, a file is.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "tmdbId"
+            ],
+            "properties": {
+              "kind": {
+                "const": "movie"
+              },
+              "tmdbId": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "tmdbId",
+              "seasonNumber",
+              "episodeNumber"
+            ],
+            "properties": {
+              "kind": {
+                "const": "tv"
+              },
+              "tmdbId": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "seasonNumber": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "episodeNumber": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        ]
+      },
+      "StorageScanFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A video file a storage scan could not identify as a TMDB title.",
+        "required": [
+          "id",
+          "scanId",
+          "storageId",
+          "path",
+          "name",
+          "sizeBytes",
+          "collectionType",
+          "status",
+          "reason",
+          "error",
+          "guess",
+          "guessed",
+          "media",
+          "match",
+          "scannedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storageId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "The file from the storage root."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collectionType": {
+            "type": "string",
+            "enum": [
+              "movies",
+              "tvshows"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unidentified",
+              "matched",
+              "skipped"
+            ],
+            "description": "Skipped and matched files are not offered again by later scans."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_match",
+              "failed"
+            ],
+            "description": "TMDB had no title for the file name, or adding the file failed."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guess": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What the file path says: the title the scan searched TMDB for.",
+            "required": [
+              "title",
+              "year",
+              "seasonNumber",
+              "episodeNumber"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "year": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "seasonNumber": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "episodeNumber": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "guessed": {
+            "type": "boolean",
+            "description": "A TMDB search for the guessed title found a likely match when the scan recorded the file."
+          },
+          "media": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "What the storage reports about the video (Google Drive, OneDrive); null when nothing.",
+            "required": [
+              "width",
+              "height",
+              "durationSeconds",
+              "videoCodec",
+              "audioCodec",
+              "audioChannels"
+            ],
+            "properties": {
+              "width": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "height": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "durationSeconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "videoCodec": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "audioCodec": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "audioChannels": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "match": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageScanFileMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scannedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the latest scan found the file."
+          }
+        }
+      },
+      "StorageScanFiles": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageScanFile"
+            }
+          }
+        }
+      },
+      "StorageScanFileCandidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A TMDB title the system guesses a file is, best first.",
+        "required": [
+          "media",
+          "reason",
+          "best"
+        ],
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/ScreenTitleSummary"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "title_and_year",
+              "title",
+              "year",
+              "search"
+            ],
+            "description": "Its title and year match the file name, one of them does, or TMDB only returned it."
+          },
+          "best": {
+            "type": "boolean",
+            "description": "The most likely candidate."
+          }
+        }
+      },
+      "StorageScanFileCandidates": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageScanFileCandidate"
+            }
+          }
+        }
+      },
+      "StorageUsageReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "How full each enabled storage is, by kind of content, and how many titles the library holds.",
+        "required": [
+          "storages",
+          "library"
+        ],
+        "properties": {
+          "storages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "storageId",
+                "totalBytes",
+                "usedBytes",
+                "byKind"
+              ],
+              "properties": {
+                "storageId": {
+                  "type": "string"
+                },
+                "totalBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The drive quota; null for a storage that reports none (S3, ZPan) or could not be reached."
+                },
+                "usedBytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "byKind": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "movie",
+                    "series",
+                    "unidentified"
+                  ],
+                  "properties": {
+                    "movie": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "series": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unidentified": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "library": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "movies",
+              "series",
+              "episodes"
+            ],
+            "properties": {
+              "movies": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "series": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "episodes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
       "Request": {
         "type": "object",
         "additionalProperties": false,
@@ -23962,6 +24790,7 @@
           "requester",
           "follow",
           "fulfilmentMessage",
+          "fulfilmentDetail",
           "nextSearchAt",
           "nextAirDate",
           "createdAt",
@@ -24070,6 +24899,41 @@
               "never-get",
               null
             ]
+          },
+          "fulfilmentDetail": {
+            "description": "With no-release: how many releases the last search found, and why the rules turned them down, most common first.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "rejections"
+            ],
+            "properties": {
+              "found": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "rejections": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "no-magnet",
+                    "wrong-season",
+                    "excluded-word",
+                    "too-few-seeders",
+                    "too-large",
+                    "tier-not-wanted",
+                    "dubbed",
+                    "no-chinese-subtitles",
+                    "format-not-wanted"
+                  ]
+                }
+              }
+            }
           },
           "nextSearchAt": {
             "type": [

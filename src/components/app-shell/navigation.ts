@@ -22,6 +22,8 @@ export interface NavigationItem {
   to: string
   /** Paths under any of these prefixes highlight the item; defaults to the path of `to`. */
   matchPrefixes?: string[]
+  /** Only the path of `to` itself highlights the item, not the paths under it. */
+  exact?: boolean
   /**
    * A query parameter that tells two items on one path apart, for administrators only:
    * the item is active when the parameter has this value (null: when it is absent).
@@ -44,7 +46,7 @@ export interface NavigationGroup {
  * point at the existing page that does that job today.
  */
 /** Where an administrator lands after creating a fresh instance. */
-export const ADMIN_OVERVIEW_PATH = '/downloads'
+export const ADMIN_OVERVIEW_PATH = '/admin'
 
 export const navigationGroups: NavigationGroup[] = [
   {
@@ -78,7 +80,7 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupAdmin',
     adminOnly: true,
     items: [
-      { labelKey: 'navAdminOverview', icon: Monitor, to: ADMIN_OVERVIEW_PATH },
+      { labelKey: 'navAdminOverview', icon: Monitor, to: ADMIN_OVERVIEW_PATH, exact: true },
       { labelKey: 'navAdminRequests', icon: Inbox, to: '/admin/requests', badge: 'pendingRequests' },
       { labelKey: 'navAdminStorages', icon: Database, to: '/admin/storages' },
       { labelKey: 'navAdminDownloads', icon: Server, to: '/admin/downloaders' },
@@ -101,6 +103,7 @@ export function isNavigationItemActive(
   const [path] = item.to.split('?')
   const prefixes = item.matchPrefixes ?? [path]
   const { pathname } = location
+  if (item.exact) return pathname === path
   const onPath = prefixes.some((prefix) =>
     prefix === '/' ? pathname === '/' : pathname === prefix || pathname.startsWith(`${prefix}/`),
   )
