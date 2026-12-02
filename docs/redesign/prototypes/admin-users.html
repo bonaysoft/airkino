@@ -27,11 +27,23 @@ function detail(){const [n,a,c,role,auto,last,w,req,watched,rec,dev]=U[sel]
  ${role==='管理员'?'':`<div class="rowx"><div class="l">角色</div><div class="seg"><button aria-pressed="true">成员</button><button>管理员</button></div></div>
  <div class="rowx"><div class="l" style="color:#f08a7e">移出这个媒体库<small>他的收藏和观看记录会保留 30 天</small></div><button class="btn danger">移出</button></div>`}</aside>`}
 function render(){
- document.getElementById('pg').innerHTML=`<h3 style="margin-top:0">成员<small>5 / 5</small><span class="r"><button class="btn" onclick="needPro('邀请链接','升级到 Pro 后可以生成邀请链接，对方用链接自己注册加入。社区版由你直接添加成员。')">${ico('link')}邀请</button><button class="btn light" onclick="addMember()">${ico('plus')}添加成员</button></span></h3><div class="ppl"><div class="plist">
+ document.getElementById('pg').innerHTML=`<h3 style="margin-top:0">成员<small>5 / 5</small><span class="r"><button class="btn light" onclick="addMember(false)">${ico('plus')}添加成员</button></span></h3><div class="ppl"><div class="plist">
  <div class="phd"><span></span><span>成员</span><span>请求</span><span>正在看</span><span style="text-align:right">本月</span></div>
  ${U.map(row).join('')}</div>${detail()}</div>`
  document.querySelectorAll('.prw[data-i]').forEach(r=>r.onclick=()=>{sel=+r.dataset.i;render()})
 }
-window.addMember=()=>{if(U.length>=5)return needPro('第 6 位成员','社区版最多 5 位成员（含管理员）。升级到 Pro 后不限人数。')}
+window.addMember=(full)=>{if(full&&U.length>=5)return needPro('第 6 位成员','社区版最多 5 位成员（含管理员）。升级到 Pro 后不限人数。')
+ let mode='direct'
+ const draw=()=>{document.getElementById('am')?.remove();document.body.insertAdjacentHTML('beforeend',`<div class="dlg2-scrim" id="am"><div class="dlg2" style="width:520px"><header><div><h3>添加成员</h3></div><button class="x" onclick="document.getElementById('am').remove()">${ico('x')}</button></header>
+  <div style="padding:20px 22px;display:flex;flex-direction:column;gap:16px">
+   <div><div style="font-size:13px;color:var(--ink-3);margin-bottom:6px">邮箱</div><input class="inp" style="width:100%" placeholder="name@example.com"></div>
+   <div style="display:flex;flex-direction:column;gap:8px">
+    ${[['direct','直接添加','对方用这个邮箱登录 Realmroot 后即可使用'],['mail','发送邀请链接','给这个邮箱发一封邮件，对方点链接注册后加入']].map(([k,n,d])=>`<button class="opt" role="radio" aria-checked="${mode===k}" data-m="${k}" style="border:1px solid ${mode===k?'rgba(243,239,233,.35)':'var(--line)'};border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start;text-align:left"><span style="width:18px;height:18px;border-radius:50%;flex:none;margin-top:2px;border:${mode===k?'5px solid var(--brand)':'2px solid var(--ink-3)'}"></span><span><b style="display:block;font-size:15px">${n}</b><small style="display:block;font-size:13px;color:var(--ink-3);margin-top:3px">${d}</small></span></button>`).join('')}
+   </div>
+   <div style="display:flex;align-items:center;gap:12px"><span style="font-size:14px;flex:1">自动批准他的请求</span><span class="sw2 on"><i></i></span></div></div>
+  <footer><button class="btn" onclick="document.getElementById('am').remove()">取消</button><button class="btn light">${mode==='mail'?'发送邀请':'添加'}</button></footer></div></div>`)
+  document.querySelectorAll('#am [data-m]').forEach(b=>b.onclick=()=>{if(b.dataset.m==='mail')return needPro('用邮件发送邀请链接','社区版由你直接添加成员。升级到 Pro 后，可以给对方发邀请邮件，让他自己注册加入。');mode=b.dataset.m;draw()})}
+ draw()}
 render()
+if(new URLSearchParams(location.search).get('add'))addMember(false)
 </script></body></html>

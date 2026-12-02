@@ -162,7 +162,7 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 |---|---|---|
 | Storages | 1 | unlimited |
 | Own download nodes (hosted download is a separate subscription) | 1 | unlimited |
-| Members, including the admin | 5, added by the admin | unlimited, plus invite links |
+| Members, including the admin | 5, added by the admin | unlimited, plus email invite links |
 | Indexers besides the built-in Knaben | 1 | unlimited |
 | Notification channels | 1 | unlimited |
 | Synced list links | 1 | unlimited |
@@ -171,6 +171,6 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 | Keep several versions of one title | — | yes |
 | Machine-translated subtitles | — | yes |
 
-Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open: in Community the admin adds each member; Pro adds invite links that let someone register themselves. Members never see upgrade prompts; only admin pages do.
+Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open. One "Add member" dialog takes an email; "add directly" is available in both editions, "send an invite link by email" only in Pro (choosing it in Community explains that it needs Pro). Members never see upgrade prompts; only admin pages do.
 
 Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Prices are not decided. The relationship between Pro and hosted download is undecided.
