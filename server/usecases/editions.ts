@@ -27,8 +27,8 @@ export class ProRequiredError extends Error {
 }
 
 /**
- * Whether the license last synced from Charter is Pro. Pro is perpetual, so a synced Pro
- * license keeps counting while Charter is unreachable or no longer configured.
+ * Whether the license last synced from the cloud is Pro. Pro is perpetual, so a synced Pro
+ * license keeps counting while the cloud is unreachable or no longer configured.
  */
 export async function isPro(deps: Deps): Promise<boolean> {
   const registration = await deps.instanceRegistrationsRepo.get()

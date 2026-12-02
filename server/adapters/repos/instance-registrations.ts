@@ -1,9 +1,9 @@
 import type { createDb } from '@server/db/client'
 import { type InstanceRegistrationRow, instanceRegistrations } from '@server/db/schema'
 import type {
-  CharterAccount,
-  CharterLicense,
-  CharterService,
+  CloudAccount,
+  CloudLicense,
+  CloudService,
   InstanceRegistrationRecord,
   InstanceRegistrationsRepo,
 } from '@server/usecases/ports'
@@ -78,9 +78,9 @@ function toRecord(row: InstanceRegistrationRow): InstanceRegistrationRecord {
     keyThumbprint: row.keyThumbprint,
     privateKeyEncrypted: row.privateKeyEncrypted,
     instanceId: row.instanceId,
-    license: row.licenseJson ? (JSON.parse(row.licenseJson) as CharterLicense) : null,
-    account: row.accountJson ? (JSON.parse(row.accountJson) as CharterAccount) : null,
-    services: row.servicesJson ? (JSON.parse(row.servicesJson) as CharterService[]) : [],
+    license: row.licenseJson ? (JSON.parse(row.licenseJson) as CloudLicense) : null,
+    account: row.accountJson ? (JSON.parse(row.accountJson) as CloudAccount) : null,
+    services: row.servicesJson ? (JSON.parse(row.servicesJson) as CloudService[]) : [],
     hostedRefusal: row.hostedRefusal,
     syncedAt: row.syncedAt,
   }

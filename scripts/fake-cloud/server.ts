@@ -1,15 +1,15 @@
-// Serves the Charter test double over HTTP on a local port, for the e2e specs and `serve.ts`.
+// Serves the cloud test double over HTTP on a local port, for the e2e specs and `serve.ts`.
 import { createServer } from 'node:http'
-import { createFakeCharter, type FakeCharter } from './charter'
+import { createFakeCloud, type FakeCloud } from './cloud'
 
-export interface FakeCharterServer {
-  charter: FakeCharter
+export interface FakeCloudServer {
+  cloud: FakeCloud
   close(): Promise<void>
 }
 
-export function startFakeCharterServer(port: number, log = false): Promise<FakeCharterServer> {
+export function startFakeCloudServer(port: number, log = false): Promise<FakeCloudServer> {
   const origin = `http://localhost:${port}`
-  const charter = createFakeCharter({ origin })
+  const cloud = createFakeCloud({ origin })
   const server = createServer(async (incoming, outgoing) => {
     const chunks: Buffer[] = []
     for await (const chunk of incoming) chunks.push(chunk as Buffer)
@@ -22,7 +22,7 @@ export function startFakeCharterServer(port: number, log = false): Promise<FakeC
       headers,
       body: incoming.method === 'GET' || incoming.method === 'HEAD' ? undefined : Buffer.concat(chunks),
     })
-    const response = await charter.handle(request)
+    const response = await cloud.handle(request)
     outgoing.writeHead(response.status, Object.fromEntries(response.headers))
     outgoing.end(Buffer.from(await response.arrayBuffer()))
     if (log) console.log(`${request.method} ${new URL(request.url).pathname} -> ${response.status}`)
@@ -31,7 +31,7 @@ export function startFakeCharterServer(port: number, log = false): Promise<FakeC
     server.once('error', reject)
     server.listen(port, () =>
       resolve({
-        charter,
+        cloud,
         close: () => new Promise((done) => server.close(() => done())),
       }),
     )

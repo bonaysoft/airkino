@@ -248,7 +248,7 @@ export const downloaders = sqliteTable(
     nodeJoinedAt: text('node_joined_at'),
     /** When the node's last session was last heard from; set as it connects and as it closes. */
     nodeLastSeenAt: text('node_last_seen_at'),
-    /** The hosted downloader's attachment at Charter's hosted-download service. */
+    /** The hosted downloader's attachment at the cloud's hosted-download service. */
     attachmentId: text('attachment_id'),
     attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
     attachmentError: text('attachment_error'),
@@ -262,8 +262,8 @@ export const downloaders = sqliteTable(
 )
 
 /**
- * This instance's registration with Charter: its Ed25519 key, the instance id
- * Charter registered that key as, and what the last sync returned: the account
+ * This instance's registration with the cloud: its Ed25519 key, the instance id
+ * The cloud registered that key as, and what the last sync returned: the account
  * the instance belongs to, the cloud services that account may use, and the
  * license (ADR 0011). The oldest live row is the registration.
  */
@@ -279,7 +279,7 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   accountJson: text('account_json'),
   /** The cloud services `[{ key, endpoint, limits }]` the account may use; null before the first sync. */
   servicesJson: text('services_json'),
-  /** Why Charter last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
+  /** Why the cloud last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
   hostedRefusal: text('hosted_refusal', { enum: ['account-required', 'quota-exhausted'] }),
   syncedAt: integer('synced_at'),
   /**

@@ -710,13 +710,13 @@ func TestNodeWithoutCloudConfigNeverContactsACloud(t *testing.T) {
 	if cfg, err := parseNodeConfig(nil, env(map[string]string{})); err != nil || cfg.Cloud != nil {
 		t.Fatalf("no CLOUD_URL: cloud = %+v err=%v, want no channel", cfg.Cloud, err)
 	}
-	for _, vars := range []map[string]string{{"NODE_TOKEN": "t"}, {"CLOUD_URL": "https://charter.example/v1/hosted-download"}, {"CLOUD_URL": "ftp://x", "NODE_TOKEN": "t"}} {
+	for _, vars := range []map[string]string{{"NODE_TOKEN": "t"}, {"CLOUD_URL": "https://cloud.example/v1/hosted-download"}, {"CLOUD_URL": "ftp://x", "NODE_TOKEN": "t"}} {
 		if _, err := parseNodeConfig(nil, env(vars)); err == nil {
 			t.Errorf("%v: want a configuration error", vars)
 		}
 	}
-	if cfg, err := parseNodeConfig(nil, env(map[string]string{"CLOUD_URL": "https://charter.example/v1/hosted-download/", "NODE_TOKEN": "t"})); err != nil ||
-		cfg.Cloud == nil || cfg.Cloud.URL != "https://charter.example/v1/hosted-download" || cfg.Cloud.Token != "t" {
+	if cfg, err := parseNodeConfig(nil, env(map[string]string{"CLOUD_URL": "https://cloud.example/v1/hosted-download/", "NODE_TOKEN": "t"})); err != nil ||
+		cfg.Cloud == nil || cfg.Cloud.URL != "https://cloud.example/v1/hosted-download" || cfg.Cloud.Token != "t" {
 		t.Fatalf("CLOUD_URL and NODE_TOKEN: cloud = %+v err=%v", cfg.Cloud, err)
 	}
 

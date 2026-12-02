@@ -1,6 +1,6 @@
-# ADR 0007: Download nodes join instances, and hosted download is licensed through Charter
+# ADR 0007: Download nodes join instances, and hosted download is licensed through the cloud
 
-- Status: accepted; partly superseded by [ADR 0008](0008-hosted-download-is-a-charter-service.md) (hosted download is a Charter service: Contracts 3, 4 and 5 are replaced, an anonymous instance has no license, the instance key is its only credential, and `airkino-cloud` has no part in hosted download); its `CHARTER_URL` replaced by the built-in origin in [ADR 0012](0012-charter-origin-is-built-in.md)
+- Status: accepted; partly superseded by [ADR 0008](0008-hosted-download-is-a-cloud-service.md) (hosted download is a cloud service: Contracts 3, 4 and 5 are replaced, an anonymous instance has no license, the instance key is its only credential, and `airkino-cloud` has no part in hosted download); its `CLOUD_URL` replaced by the built-in origin in [ADR 0012](0012-cloud-origin-is-built-in.md)
 - Date: 2026-12-01
 - Supersedes: in [ADR 0002](0002-self-hosted-architecture-and-zme-cloud-contract.md), Contract 2 (the `zme_cloud` downloader and quota/plan ownership), Contract 3's session credential (`AGENT_TOKEN`) and its claim that the cloud terminates the session itself, and Contract 4 (metering by the cloud's control plane); in [ADR 0003](0003-instance-wide-storages-and-downloaders.md) and [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md), the agent token an administrator issues for a downloader
 
@@ -8,21 +8,21 @@
 
 The downloader authenticated with a bearer `AGENT_TOKEN` that one instance issued for one downloader. That ties a process to a single instance and makes the credential a shared secret that anyone who reads the container's environment can replay. ADR 0002 then planned a second path for hosting: a `zme_cloud` downloader kind whose cloud control plane would schedule tasks, own quotas and plans, and terminate the same WebSocket protocol itself.
 
-The product now needs one downloader binary for three cases: a node a user runs, a node we run for a paying instance, and later nodes run by the community. Billing and licensing move to a separate platform, Charter, shared by several product lines. The official hosting service is `airkino-cloud` (repository `bonaysoft/airkino-cloud`). Charter is not built in this phase: `airkino-cloud` serves a mock of the Charter endpoints below, so Airkino integrates against the final contract and only `CHARTER_URL` changes later.
+The product now needs one downloader binary for three cases: a node a user runs, a node we run for a paying instance, and later nodes run by the community. Billing and licensing move to a separate platform, the cloud, shared by several product lines. The official hosting service is `airkino-cloud` (repository `bonaysoft/airkino-cloud`). The cloud is not built in this phase: `airkino-cloud` serves a mock of the cloud endpoints below, so Airkino integrates against the final contract and only `CLOUD_URL` changes later.
 
 ## Decision
 
 1. **A download node has one mode.** It always dials out to an instance's `DownloaderHub` and speaks the task protocol of ADRs 0002, 0004 and 0005 (`task.assign`, progress, manifest, `stream.want`, direct uploads with task-scoped upload tokens). Whether a node is self-hosted or official is configuration, not code.
 2. **A node is identified by its own Ed25519 key**, generated on first start and kept in its state directory. Its id is the key's JWK thumbprint (RFC 7638). An instance stores the node's public key, never a secret it issued.
 3. **A node joins an instance with a one-time join code** the instance generates. The join binds the node's key to one downloader of that instance. One node process holds any number of such attachments, one downloader per instance.
-4. **Every request in which a party proves its key is a DPoP proof** (RFC 9449 §4): node to instance, node to `airkino-cloud`, and instance to Charter. This reuses Airkino's DPoP proof validator and its replay store.
-5. **Hosted download is a Charter entitlement.** An instance registers with Charter anonymously, syncs its license, and, while the license grants `hosted_download`, creates an `airkino_cloud` downloader and asks `airkino-cloud` to attach an official node to it. The official node joins like any other node. Quota and limits come from Charter's license, carried in a short-lived service token; `airkino-cloud` meters usage and enforces the limits by telling its node to abort a task.
+4. **Every request in which a party proves its key is a DPoP proof** (RFC 9449 §4): node to instance, node to `airkino-cloud`, and instance to the cloud. This reuses Airkino's DPoP proof validator and its replay store.
+5. **Hosted download is a cloud entitlement.** An instance registers with the cloud anonymously, syncs its license, and, while the license grants `hosted_download`, creates an `airkino_cloud` downloader and asks `airkino-cloud` to attach an official node to it. The official node joins like any other node. Quota and limits come from the cloud's license, carried in a short-lived service token; `airkino-cloud` meters usage and enforces the limits by telling its node to abort a task.
 6. **Task data never passes through `airkino-cloud`.** A node exchanges task frames, manifests and stream pieces only with the instance, and file bytes only with the instance's storage through presigned uploads. `airkino-cloud` sees join requests, byte counts and abort decisions.
 
 ```mermaid
 flowchart LR
   Admin["Administrator"] -->|Add downloader| Inst["Airkino instance"]
-  Inst -->|register, sync, token exchange| Charter["Charter (mocked by airkino-cloud)"]
+  Inst -->|register, sync, token exchange| Platform["The cloud (mocked by airkino-cloud)"]
   Inst -->|POST /v1/attachments| Cloud["airkino-cloud"]
   Cloud -->|join.request, task.abort| Node["airkino-downloader"]
   Node -->|usage.report| Cloud
@@ -113,21 +113,21 @@ Cloud to node:
 
 ## Contract 4: Airkino → airkino-cloud attachments
 
-The service's base URL is the `endpoint` of the `hosted_download` service in the license (Contract 5). Every request carries `Authorization: Bearer <service token>` for that service. `airkino-cloud` verifies the token offline against Charter's JWKS, requires `hosted_download` in its `entitlements`, and requires `instanceUrl` to equal its `instance_url` claim.
+The service's base URL is the `endpoint` of the `hosted_download` service in the license (Contract 5). Every request carries `Authorization: Bearer <service token>` for that service. `airkino-cloud` verifies the token offline against the cloud's JWKS, requires `hosted_download` in its `entitlements`, and requires `instanceUrl` to equal its `instance_url` claim.
 
 - `POST /v1/attachments` `{ instanceUrl, downloaderId, joinCode? }` creates or refreshes the instance's one attachment, keyed by the token's license and instance, and returns `201` when created or `200` when refreshed, with `{ attachmentId, status, downloaderId, error? }`, where `status` is `pending`, `joined` or `failed`. With a `joinCode`, the cloud sends a `join.request` to one of its nodes; without one, it only refreshes the limits it holds from the token.
 - `GET /v1/attachments/{attachmentId}` returns the same body, or `404`.
 - `DELETE /v1/attachments/{attachmentId}` detaches it and returns `204`.
 
-## Contract 5: Charter, as Airkino consumes it
+## Contract 5: The cloud, as Airkino consumes it
 
-Configured by `CHARTER_URL` (an origin). Without it, the instance does not register and has no hosted download. The issuer of every Charter token is `CHARTER_URL`.
+Configured by `CLOUD_URL` (an origin). Without it, the instance does not register and has no hosted download. The issuer of every cloud token is `CLOUD_URL`.
 
 ### Instance identity and registration
 
 The instance generates an Ed25519 key when it first needs one and stores it in D1, encrypted with `CONNECTOR_CREDENTIALS_SECRET`.
 
-`POST {CHARTER_URL}/v1/instances`, with a `DPoP` proof and no `Authorization`:
+`POST {CLOUD_URL}/v1/instances`, with a `DPoP` proof and no `Authorization`:
 
 ```json
 { "productLine": "airkino", "instanceUrl": "https://airkino.example", "version": "1.4.0" }
@@ -139,11 +139,11 @@ The instance generates an Ed25519 key when it first needs one and stores it in D
 { "instanceId": "ins_...", "certificate": "<JWT>", "license": { "...": "as in License below" } }
 ```
 
-No account is involved. The **license certificate** is a JWT signed by Charter (`typ: "license+jwt"`, `alg: "EdDSA"`, `kid`) with claims `iss`, `sub` (instance id), `iat`, `exp` (30 days), `license_id`, `product_line`, `instance_url`, `tier` (`community` for an anonymous instance), and `cnf: { jkt }`, the instance key's thumbprint (RFC 7800).
+No account is involved. The **license certificate** is a JWT signed by the cloud (`typ: "license+jwt"`, `alg: "EdDSA"`, `kid`) with claims `iss`, `sub` (instance id), `iat`, `exp` (30 days), `license_id`, `product_line`, `instance_url`, `tier` (`community` for an anonymous instance), and `cnf: { jkt }`, the instance key's thumbprint (RFC 7800).
 
 ### License sync
 
-`POST {CHARTER_URL}/v1/license/sync` with `Authorization: DPoP <certificate>` and a `DPoP` proof (with `ath`) by the key in `cnf.jkt`. Body `{ instanceUrl, version }`. Returns `200` `{ certificate, license }`, where `certificate` is a fresh one. An expired certificate returns `401`, and the instance registers again, which returns the same instance.
+`POST {CLOUD_URL}/v1/license/sync` with `Authorization: DPoP <certificate>` and a `DPoP` proof (with `ath`) by the key in `cnf.jkt`. Body `{ instanceUrl, version }`. Returns `200` `{ certificate, license }`, where `certificate` is a fresh one. An expired certificate returns `401`, and the instance registers again, which returns the same instance.
 
 ```json
 {
@@ -159,7 +159,7 @@ No account is involved. The **license certificate** is a JWT signed by Charter (
 
 ### Service token (RFC 8693 token exchange)
 
-`POST {CHARTER_URL}/v1/oauth/token`, `application/x-www-form-urlencoded`, with a `DPoP` proof by the instance key (no `ath`):
+`POST {CLOUD_URL}/v1/oauth/token`, `application/x-www-form-urlencoded`, with a `DPoP` proof by the instance key (no `ath`):
 
 ```
 grant_type=urn:ietf:params:oauth:grant-type:token-exchange
@@ -173,7 +173,7 @@ requested_token_type=urn:ietf:params:oauth:token-type:access_token
 
 The access token is a JWT (`typ: "at+jwt"`, `alg: "EdDSA"`, `kid`, RFC 9068) with `iss`, `sub` (instance id), `aud` (the audience), `iat`, `exp` (at most 15 minutes), `jti`, `license_id`, `product_line`, `instance_url`, `entitlements`, and `limits`. It is a plain bearer token, so a service needs nothing but the JWKS to check it.
 
-`GET {CHARTER_URL}/.well-known/jwks.json` serves Charter's public signing keys, which services cache.
+`GET {CLOUD_URL}/.well-known/jwks.json` serves the cloud's public signing keys, which services cache.
 
 ### Designed for, not built in this phase
 
@@ -190,6 +190,6 @@ On every scheduled run and when an administrator refreshes the license, the inst
 
 - Nothing secret is issued to a node or stored for it, so a leaked environment no longer grants a session.
 - One node can serve a household's several instances, and the official fleet runs the same image as everyone else.
-- Airkino holds no quota, plan or billing state. Limits change at Charter and reach `airkino-cloud` at the next token.
+- Airkino holds no quota, plan or billing state. Limits change in the cloud and reach `airkino-cloud` at the next token.
 - Agents released before this change keep working for one release and migrate themselves when updated. A node that loses `STATE_DIR` must be joined again.
-- These five contracts are shared with `airkino-cloud` and the future Charter, and change only compatibly once either is deployed.
+- These five contracts are shared with `airkino-cloud` and the future cloud, and change only compatibly once either is deployed.

@@ -1,7 +1,7 @@
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
 import { createMembersRepo } from '@server/adapters/repos/members'
 import { version } from '../package.json'
-import { CHARTER_ORIGIN, charterPages, createCharter } from './adapters/gateways/charter'
+import { CLOUD_ORIGIN, cloudPages, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
@@ -125,7 +125,7 @@ export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Pr
 export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
-  const charterOrigin = config.charterOrigin ?? CHARTER_ORIGIN
+  const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   return {
@@ -194,10 +194,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     instanceSettingsRepo: createInstanceSettingsRepo(db),
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: {
-      charter: createCharter(charterOrigin),
+      cloud: createCloud(cloudOrigin),
       instanceUrl: config.appOrigin,
       version,
-      ...charterPages(charterOrigin),
+      ...cloudPages(cloudOrigin),
     },
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),

@@ -1,31 +1,31 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFakeCharter, type FakeCharter } from '../../scripts/fake-charter/charter'
+import { createFakeCloud, type FakeCloud } from '../../scripts/fake-cloud/cloud'
 import { nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
-const CHARTER = 'https://charter.test'
-/** Stands the Charter double in for the built-in origin (CHARTER_ORIGIN is a test-only variable). */
-const charterAt = (origin: string) => ({ CHARTER_ORIGIN: origin })
+const CLOUD = 'https://cloud.test'
+/** Stands the cloud double in for the built-in origin (CLOUD_ORIGIN is a test-only variable). */
+const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const SECRET = 'editions-api-test-secret-0123456789abcdef'
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 interface Harness {
-  charter: FakeCharter
+  cloud: FakeCloud
   env: Cloudflare.Env
 }
 
-function withCharter(): Harness {
-  const charter = createFakeCharter({ origin: CHARTER })
+function withCloud(): Harness {
+  const cloud = createFakeCloud({ origin: CLOUD })
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
-    if (new URL(request.url).origin !== CHARTER) return originalFetch(input, init)
-    return charter.handle(request)
+    if (new URL(request.url).origin !== CLOUD) return originalFetch(input, init)
+    return cloud.handle(request)
   })
-  return { charter, env: { ...env, ...charterAt(CHARTER), connectorCredentialsSecret: SECRET } }
+  return { cloud, env: { ...env, ...cloudAt(CLOUD), connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -86,18 +86,18 @@ async function sync(testEnv: Cloudflare.Env, cookie: string) {
   return (await response.json()) as { instanceId: string; account?: { id: string; name: string } }
 }
 
-/** Connects the instance to an account as an administrator does: starts a claim here, approves it on Charter, syncs. */
+/** Connects the instance to an account as an administrator does: starts a claim here, approves it in the cloud, syncs. */
 async function connect(h: Harness, cookie: string) {
   const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
   expect(started.status).toBe(201)
   const claim = (await started.json()) as { userCode: string }
-  h.charter.approveClaim(claim.userCode, ACCOUNT)
+  h.cloud.approveClaim(claim.userCode, ACCOUNT)
   return sync(h.env, cookie)
 }
 
 describe('editions (ADR 0010, ADR 0011)', () => {
-  it('refuses a second own node on Community, then Pro bought on Charter unlocks at the next sync [spec: editions/pro-from-sync]', async () => {
-    const h = withCharter()
+  it('refuses a second own node on Community, then Pro bought in the cloud unlocks at the next sync [spec: editions/pro-from-sync]', async () => {
+    const h = withCloud()
     const { cookie } = await createUser('admin')
 
     expect((await addNode(h.env, cookie)).status).toBe(201)
@@ -112,19 +112,19 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     const { instanceId } = await sync(h.env, cookie)
     expect((await edition(h.env, cookie)).edition).toBe('community')
 
-    // Pro is bought for the instance on Charter; the next sync brings it, with no redeploy.
-    h.charter.grant(instanceId, ['pro'])
+    // Pro is bought for the instance in the cloud; the next sync brings it, with no redeploy.
+    h.cloud.grant(instanceId, ['pro'])
     await sync(h.env, cookie)
     const pro = await edition(h.env, cookie)
     expect(pro.edition).toBe('pro')
     expect(pro.usage.every((item) => item.max === null)).toBe(true)
     expect((await addNode(h.env, cookie)).status).toBe(201)
     // A license alone grants no cloud service: hosted download needs an account.
-    expect(h.charter.attachmentRequests).toHaveLength(0)
+    expect(h.cloud.attachmentRequests).toHaveLength(0)
   })
 
-  it('connects the instance to an account with a claim the administrator approves on Charter [spec: hosted/claim]', async () => {
-    const h = withCharter()
+  it('connects the instance to an account with a claim the administrator approves in the cloud [spec: hosted/claim]', async () => {
+    const h = withCloud()
     const { cookie } = await createUser('admin')
     const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
     expect(started.status).toBe(201)
@@ -132,18 +132,18 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     const claim = (await started.json()) as Record<string, string>
     expect(claim).toEqual({
       userCode: expect.stringMatching(/^[A-Z]{4}-[A-Z]{4}$/u),
-      verificationUri: `${CHARTER}/claim`,
-      verificationUriComplete: `${CHARTER}/claim?code=${encodeURIComponent(claim.userCode as string)}`,
+      verificationUri: `${CLOUD}/claim`,
+      verificationUriComplete: `${CLOUD}/claim?code=${encodeURIComponent(claim.userCode as string)}`,
       expiresAt: expect.any(String),
     })
     expect(Date.parse(claim.expiresAt as string) - Date.now()).toBeGreaterThan(14 * 60_000)
     // The instance registered to start it, and belongs to no account until the code is approved.
-    expect(h.charter.instances.size).toBe(1)
+    expect(h.cloud.instances.size).toBe(1)
     const before = (await (await apiFetch(h.env, '/api/license', { cookie })).json()) as Record<string, unknown>
     expect(before.account).toBeUndefined()
-    expect(before.manageUrl).toBe(`${CHARTER}/instances`)
+    expect(before.manageUrl).toBe(`${CLOUD}/instances`)
 
-    h.charter.approveClaim(claim.userCode as string, ACCOUNT)
+    h.cloud.approveClaim(claim.userCode as string, ACCOUNT)
     expect((await sync(h.env, cookie)).account).toEqual(ACCOUNT)
     expect(await (await apiFetch(h.env, '/api/edition', { cookie })).json()).toMatchObject({ account: ACCOUNT })
 
@@ -153,7 +153,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
   })
 
   it('meters hosted traffic per instance and no longer reports it with the sync [spec: editions/hosted-metering]', async () => {
-    const h = withCharter()
+    const h = withCloud()
     const { cookie, userId } = await createUser('admin')
     await connect(h, cookie)
     const listed = (await (await apiFetch(h.env, '/api/downloaders', { cookie })).json()) as {
@@ -161,12 +161,12 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     }
     const hosted = listed.items.find((item) => item.kind === 'airkino_cloud') as { id: string }
 
-    // The official node joins with the code the instance handed Charter, and connects.
+    // The official node joins with the code the instance handed the cloud, and connects.
     const node = await nodeKey()
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {
       method: 'POST',
       headers: { DPoP: await nodeProof(node, 'POST', `${ORIGIN}/api/downloaders/joins`) },
-      body: JSON.stringify({ joinCode: h.charter.attachmentRequests.at(-1)?.joinCode, nodePublicKey: node.publicJwk }),
+      body: JSON.stringify({ joinCode: h.cloud.attachmentRequests.at(-1)?.joinCode, nodePublicKey: node.publicJwk }),
     })
     expect(joined.status).toBe(201)
     const sessionPath = `/api/downloaders/${hosted.id}/session`
@@ -212,7 +212,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
   })
 
   it('refuses a sixth member on Community before the account is created [spec: editions/community-limit]', async () => {
-    const h = withCharter()
+    const h = withCloud()
     const { cookie } = await createUser('admin')
     const before = (await edition(h.env, cookie)).usage.find((item) => item.limit === 'members')?.used ?? 0
     for (let i = before; i < 5; i++) await createUser('user')

@@ -107,7 +107,7 @@ export interface Deps {
   instanceSettingsRepo: InstanceSettingsRepo
   /** Hosted-download traffic per month; absent in tests that do not meter it. */
   hostedUsageRepo?: HostedUsageRepo
-  /** Charter licensing: every instance registers with the built-in Charter (ADR 0012). */
+  /** cloud licensing: every instance registers with the built-in cloud (ADR 0012). */
   licensing: Licensing
   storagesRepo?: StoragesRepo
   downloadUploadsRepo?: DownloadUploadsRepo

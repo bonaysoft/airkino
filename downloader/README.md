@@ -14,7 +14,7 @@ Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://
 
 ## Quick Start
 
-A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-join-instances-and-charter-licensing.md)). Airkino stores the node's public key, never a secret it issued.
+A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-join-instances-and-cloud-licensing.md)). Airkino stores the node's public key, never a secret it issued.
 
 1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it shows the downloader's **join token**, `<instance-url>#<join-code>`, which works once within 24 hours. **New join code** on the downloader issues another and makes unused ones stop working.
 2. Start the node with the join token in `AIRKINO_JOIN`, using [docker-compose.yml](./docker-compose.yml):
@@ -35,10 +35,10 @@ The node keeps its key and attachments in `STATE_DIR`, so that directory must pe
 
 ## Hosted download
 
-A hosted-download service, such as Charter's, runs its own nodes and steers them over a channel ([ADR 0008](../docs/adr/0008-hosted-download-is-a-charter-service.md), Contract 3). Such a node is configured with the service endpoint in `CLOUD_URL` and the token the service issued for it in `NODE_TOKEN`:
+A hosted-download service, such as the cloud's, runs its own nodes and steers them over a channel ([ADR 0008](../docs/adr/0008-hosted-download-is-a-cloud-service.md), Contract 3). Such a node is configured with the service endpoint in `CLOUD_URL` and the token the service issued for it in `NODE_TOKEN`:
 
 ```bash
-CLOUD_URL=https://charter.example/v1/hosted-download NODE_TOKEN=... docker compose up -d
+CLOUD_URL=https://cloud.example/v1/hosted-download NODE_TOKEN=... docker compose up -d
 ```
 
 Over the channel the service has the node join instances with join codes, and the node saves those attachments with source `cloud`. For their tasks the node reports the bytes it downloaded and uploaded every 15 seconds and once when a task ends, and the service can abort a task, for example with the reason `quota_exceeded`, which the instance then shows on the canceled download. Manifests, stream pieces and file bytes still go only to the instance and its storage. A node without `CLOUD_URL` and `NODE_TOKEN` opens no channel and meters nothing.

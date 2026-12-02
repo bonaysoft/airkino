@@ -22,7 +22,7 @@ function serveEdition(initial: EditionSummary) {
     http.get('/api/edition', () => HttpResponse.json(state.edition)),
     http.get('/api/license', () =>
       HttpResponse.json({
-        manageUrl: 'https://charter.test/instances',
+        manageUrl: 'https://cloud.test/instances',
         services: [],
         ...(state.edition.account ? { account: ACCOUNT } : {}),
       }),
@@ -31,7 +31,7 @@ function serveEdition(initial: EditionSummary) {
     http.post('/api/license/syncs', () => {
       state.syncs += 1
       return HttpResponse.json({
-        manageUrl: 'https://charter.test/instances',
+        manageUrl: 'https://cloud.test/instances',
         services: [],
         ...(state.edition.account ? { account: state.edition.account } : {}),
       })
@@ -41,7 +41,7 @@ function serveEdition(initial: EditionSummary) {
 }
 
 describe('Admin › License', () => {
-  it('shows Community usage against each limit beside what Pro unlocks, bought on Charter with no code [spec: editions/license-page]', async () => {
+  it('shows Community usage against each limit beside what Pro unlocks, bought in the cloud with no code [spec: editions/license-page]', async () => {
     const state = serveEdition(editionSummary({ used: full }))
     renderApp('/admin/license')
 
@@ -56,14 +56,14 @@ describe('Admin › License', () => {
     expect(within(community).getByText('(the built-in Knaben is not counted)', { exact: false })).toBeInTheDocument()
 
     const offer = screen.getByRole('region', { name: 'Airkino Pro' })
-    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://charter.test/billing')
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/billing')
     expect(within(offer).getByText('Machine-translated subtitles')).toBeInTheDocument()
     expect(within(offer).getByText(/Buy Pro for this instance in your cloud account/u)).toBeInTheDocument()
     expect(within(offer).queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'In both editions' })).toBeInTheDocument()
     expect(screen.getByText('Play while downloading')).toBeInTheDocument()
 
-    // Bought on Charter: a sync brings Pro in, with no redeploy.
+    // Bought in the cloud: a sync brings Pro in, with no redeploy.
     state.edition = pro
     fireEvent.click(within(offer).getByRole('button', { name: 'Bought it? Sync now' }))
     await screen.findByText(/Everything is unlocked/u)
@@ -82,7 +82,7 @@ describe('Admin › License', () => {
     expect(screen.queryByRole('region', { name: 'Community' })).not.toBeInTheDocument()
   })
 
-  it('connects the instance to a cloud account with a code approved on Charter [spec: hosted/connect-account]', async () => {
+  it('connects the instance to a cloud account with a code approved in the cloud [spec: hosted/connect-account]', async () => {
     const state = serveEdition(editionSummary())
     let claims = 0
     server.use(
@@ -91,8 +91,8 @@ describe('Admin › License', () => {
         return HttpResponse.json(
           {
             userCode: 'WDJB-MJHT',
-            verificationUri: 'https://charter.test/claim',
-            verificationUriComplete: 'https://charter.test/claim?code=WDJB-MJHT',
+            verificationUri: 'https://cloud.test/claim',
+            verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
             expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
           },
           { status: 201 },
@@ -105,25 +105,25 @@ describe('Admin › License', () => {
     expect(within(account).getByText(/free monthly allowance of hosted download/u)).toBeInTheDocument()
     fireEvent.click(within(account).getByRole('button', { name: 'Connect cloud account' }))
 
-    // The code and the link to approve it on Charter; the page syncs until the account appears.
+    // The code and the link to approve it in the cloud; the page syncs until the account appears.
     expect(await within(account).findByText('WDJB-MJHT')).toBeInTheDocument()
     expect(within(account).getByRole('link', { name: 'Approve in your cloud account' })).toHaveAttribute(
       'href',
-      'https://charter.test/claim?code=WDJB-MJHT',
+      'https://cloud.test/claim?code=WDJB-MJHT',
     )
     await waitFor(() => expect(state.syncs).toBeGreaterThan(0))
     expect(claims).toBe(1)
 
-    // Approved on Charter: the next sync names the account.
+    // Approved in the cloud: the next sync names the account.
     state.edition = editionSummary({ account: ACCOUNT })
     const connected = await screen.findByRole('region', { name: 'Saltbo' }, { timeout: 8_000 })
     expect(within(connected).getByRole('link', { name: 'Manage account' })).toHaveAttribute(
       'href',
-      'https://charter.test/instances',
+      'https://cloud.test/instances',
     )
     expect(within(connected).queryByText('WDJB-MJHT')).not.toBeInTheDocument()
 
-    // Released on Charter: a sync shows it is not connected again.
+    // Released in the cloud: a sync shows it is not connected again.
     state.edition = editionSummary()
     fireEvent.click(within(connected).getByRole('button', { name: 'Sync now' }))
     const released = await screen.findByRole('region', { name: 'No cloud account connected' })

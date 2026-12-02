@@ -120,7 +120,7 @@ function UsageRow({ item }: { item: EditionUsageItem }) {
   )
 }
 
-/** What Pro unlocks, with where to buy it on Charter and a sync for once it is bought (common.css `.offer`). */
+/** What Pro unlocks, with where to buy it in the cloud and a sync for once it is bought (common.css `.offer`). */
 function ProOffer({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
   const sync = useSync()

@@ -1,6 +1,6 @@
 # ADR 0004: One Airkino downloader, R2 stream buffering, and opt-in indexers
 
-- Status: accepted; the agent token of decision 1 was replaced by node keys and join codes in [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md)
+- Status: accepted; the agent token of decision 1 was replaced by node keys and join codes in [ADR 0007](0007-download-nodes-join-instances-and-cloud-licensing.md)
 - Date: 2026-12-01
 - Supersedes: in ADR 0002, "Media bytes never traverse Cloudflare Workers" and the always-on, undeletable built-in Knaben indexer; in ADR 0003, the external downloader kinds
 

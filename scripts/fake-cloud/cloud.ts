@@ -1,4 +1,4 @@
-// A test double of Charter (ADR 0008 Contract 4 and 5, as ADR 0011 amends them): instance
+// A test double of the cloud (ADR 0008 Contract 4 and 5, as ADR 0011 amends them): instance
 // registration, claims by an account, license sync and hosted-download attachments, each
 // authenticated by a DPoP proof (RFC 9449) of the instance key alone. An instance belongs to no
 // account and holds no license until the double says so. An account holds the free allowance of
@@ -7,7 +7,7 @@
 
 import { base64url, calculateJwkThumbprint, decodeProtectedHeader, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 
-export interface FakeCharterOptions {
+export interface FakeCloudOptions {
   origin: string
   clock?: () => number
 }
@@ -62,7 +62,7 @@ export const FREE_HOSTED_LIMITS = {
   'hosted_download.concurrent_tasks': 2,
 }
 
-export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptions) {
+export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) {
   const instances = new Map<string, Instance>()
   const claims = new Map<string, Claim>()
   const seenProofs = new Set<string>()
@@ -90,7 +90,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
     const proof = request.headers.get('DPoP')
     if (!proof) return problem(401, 'invalid-dpop-proof', 'A DPoP proof is required.')
     if (request.headers.has('Authorization')) {
-      return problem(400, 'unexpected-authorization', 'Charter calls carry no Authorization header.')
+      return problem(400, 'unexpected-authorization', 'The cloud calls carry no Authorization header.')
     }
     try {
       const header = decodeProtectedHeader(proof)
@@ -136,7 +136,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
       entitlements: instance.license.entitlements,
       cnf: { jkt: instance.keyThumbprint },
     })
-      .setProtectedHeader({ typ: 'license+jwt', alg: 'EdDSA', kid: 'fake-charter-1' })
+      .setProtectedHeader({ typ: 'license+jwt', alg: 'EdDSA', kid: 'fake-cloud-1' })
       .setIssuer(origin)
       .setSubject(instance.instanceId)
       .setIssuedAt(Math.floor(clock() / 1000))
@@ -162,7 +162,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
     }
   }
 
-  /** Gives the instance to the account, as approving its claim on Charter does. */
+  /** Gives the instance to the account, as approving its claim in the cloud does. */
   function connect(instanceId: string, account: FakeAccount) {
     instanceOf(instanceId).account = account
   }
@@ -304,7 +304,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
       return json({ attachmentId, status: 'pending', downloaderId: body.downloaderId }, previous ? 200 : 201)
     }
 
-    return problem(404, 'not-found', `${route} is not served by the fake Charter.`)
+    return problem(404, 'not-found', `${route} is not served by the fake cloud.`)
   }
 
   return {
@@ -317,7 +317,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
     approveClaim,
     /** The user codes of the claims still waiting for approval. */
     pendingClaims: () => [...claims.keys()],
-    /** Takes the instance away from its account, as releasing it on Charter does. */
+    /** Takes the instance away from its account, as releasing it in the cloud does. */
     release(instanceId: string) {
       instanceOf(instanceId).account = null
     },
@@ -330,7 +330,7 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
       if (used) exhausted.add(accountId)
       else exhausted.delete(accountId)
     },
-    /** Grants (or replaces) the instance's license, as buying Pro on Charter does. */
+    /** Grants (or replaces) the instance's license, as buying Pro in the cloud does. */
     grant(instanceId: string, entitlements: string[] = ['pro'], extras: Partial<Omit<FakeLicense, 'id' | 'entitlements'>> = {}) {
       const instance = instanceOf(instanceId)
       instance.license = {
@@ -347,14 +347,14 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
   }
 }
 
-export type FakeCharter = ReturnType<typeof createFakeCharter>
+export type FakeCloud = ReturnType<typeof createFakeCloud>
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
 function problem(status: number, type: string, detail: string) {
-  return new Response(JSON.stringify({ type: `https://charter.test/problems/${type}`, title: type, status, detail }), {
+  return new Response(JSON.stringify({ type: `https://cloud.test/problems/${type}`, title: type, status, detail }), {
     status,
     headers: { 'Content-Type': 'application/problem+json' },
   })

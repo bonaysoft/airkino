@@ -21,8 +21,8 @@ export interface ResourceConfig {
 export interface AppConfig extends ResourceConfig {
   /** AIRMETA_ORIGIN: tests only, to stand AirMeta in; deployments always read the built-in origin. */
   metadataOrigin?: string
-  /** CHARTER_ORIGIN: tests only, to stand Charter in; deployments always use the built-in origin. */
-  charterOrigin?: string
+  /** CLOUD_ORIGIN: tests only, to stand the cloud in; deployments always use the built-in origin. */
+  cloudOrigin?: string
   /** authSecret: signs account session cookies. */
   authSecret: string
   /** OIDC_ISSUER: the authorization server whose DPoP access tokens Agents present (ADR 0001). */
@@ -64,7 +64,7 @@ export function readConfig(env: Env): AppConfig {
       ? { agentTokens: { issuer: parseIssuer(issuer), allowedAlgorithms: [...ASYMMETRIC_JWT_ALGORITHMS] } }
       : {}),
     ...(env.AIRMETA_ORIGIN?.trim() ? { metadataOrigin: parseOrigin(env.AIRMETA_ORIGIN.trim(), 'AIRMETA_ORIGIN') } : {}),
-    ...(env.CHARTER_ORIGIN?.trim() ? { charterOrigin: parseOrigin(env.CHARTER_ORIGIN.trim(), 'CHARTER_ORIGIN') } : {}),
+    ...(env.CLOUD_ORIGIN?.trim() ? { cloudOrigin: parseOrigin(env.CLOUD_ORIGIN.trim(), 'CLOUD_ORIGIN') } : {}),
   }
 }
 

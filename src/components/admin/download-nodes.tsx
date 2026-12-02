@@ -270,7 +270,7 @@ function shortDay(value: string, language: string, t: Translate): string {
   return calendarDay(value).locale(dateLocale(language)).format(t('requestDayFormat'))
 }
 
-/** Online wins: a joined node works whatever Charter last said of its attachment. */
+/** Online wins: a joined node works whatever the cloud last said of its attachment. */
 function hostedTone(node: DownloaderSummary): 'ok' | 'warn' | 'off' {
   if (!node.enabled) return 'off'
   if (node.healthStatus === 'online') return 'ok'

@@ -3,40 +3,40 @@ import { app } from '@server/app'
 import worker from '@server/worker'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFakeCharter, type FakeCharter, FREE_HOSTED_LIMITS } from '../../scripts/fake-charter/charter'
+import { createFakeCloud, type FakeCloud, FREE_HOSTED_LIMITS } from '../../scripts/fake-cloud/cloud'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
-const CHARTER = 'https://charter.test'
-/** Stands the Charter double in for the built-in origin (CHARTER_ORIGIN is a test-only variable). */
-const charterAt = (origin: string) => ({ CHARTER_ORIGIN: origin })
+const CLOUD = 'https://cloud.test'
+/** Stands the cloud double in for the built-in origin (CLOUD_ORIGIN is a test-only variable). */
+const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const SECRET = env.connectorCredentialsSecret
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
-interface CharterCall {
+interface CloudCall {
   method: string
   url: string
   headers: Headers
 }
 
 interface Harness {
-  charter: FakeCharter
-  /** Every request the instance sent to Charter. */
-  calls: CharterCall[]
+  cloud: FakeCloud
+  /** Every request the instance sent to the cloud. */
+  calls: CloudCall[]
   env: Cloudflare.Env
 }
 
-function withCharter(): Harness {
-  const charter = createFakeCharter({ origin: CHARTER })
-  const calls: CharterCall[] = []
+function withCloud(): Harness {
+  const cloud = createFakeCloud({ origin: CLOUD })
+  const calls: CloudCall[] = []
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
-    if (new URL(request.url).origin !== CHARTER) return originalFetch(input, init)
+    if (new URL(request.url).origin !== CLOUD) return originalFetch(input, init)
     calls.push({ method: request.method, url: request.url, headers: request.headers })
-    return charter.handle(request)
+    return cloud.handle(request)
   })
-  return { charter, calls, env: { ...env, ...charterAt(CHARTER), connectorCredentialsSecret: SECRET } }
+  return { cloud, calls, env: { ...env, ...cloudAt(CLOUD), connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -121,28 +121,28 @@ function closed(ws: WebSocket): Promise<number> {
   })
 }
 
-/** Registers the instance, connects it to an account on Charter, and syncs again: the free allowance gives it hosted download. */
+/** Registers the instance, connects it to an account in the cloud, and syncs again: the free allowance gives it hosted download. */
 async function provision(h: Harness, cookie: string) {
   const anonymous = await syncLicense(h, cookie)
   expect(anonymous.instanceId).toMatch(/^ins_/u)
   expect(anonymous).toMatchObject({ services: [] })
   expect(anonymous.account).toBeUndefined()
   expect(await hostedDownloader(h.env, cookie)).toBeNull()
-  h.charter.connect(anonymous.instanceId as string, ACCOUNT)
+  h.cloud.connect(anonymous.instanceId as string, ACCOUNT)
   return syncLicense(h, cookie)
 }
 
 describe('hosted download', () => {
   // First in the file: the instance has no hosted downloader yet.
-  it('registers with the built-in Charter, links to its pages, and survives it being unreachable [spec: hosted/built-in-charter]', async () => {
+  it('registers with the built-in cloud, links to its pages, and survives it being unreachable [spec: hosted/built-in-cloud]', async () => {
     const { cookie } = await createAdmin()
-    // No CHARTER_ORIGIN of its own: the test environment's stand-in for the built-in origin.
-    const charter = (env as { CHARTER_ORIGIN?: string }).CHARTER_ORIGIN as string
+    // No CLOUD_ORIGIN of its own: the test environment's stand-in for the built-in origin.
+    const cloud = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
     const calls: string[] = []
     const originalFetch = globalThis.fetch
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new Request(input, init).url
-      if (new URL(url).origin !== charter) return originalFetch(input, init)
+      if (new URL(url).origin !== cloud) return originalFetch(input, init)
       calls.push(url)
       throw new TypeError('fetch failed')
     })
@@ -155,20 +155,20 @@ describe('hosted download', () => {
     } as unknown as ExecutionContext)
     await Promise.all(pending)
 
-    expect(calls).toEqual([`${charter}/v1/instances`])
+    expect(calls).toEqual([`${cloud}/v1/instances`])
     expect(await hostedDownloader(testEnv, cookie)).toBeNull()
     const license = await apiFetch(testEnv, '/api/license', { cookie })
-    expect(await license.json()).toEqual({ manageUrl: `${charter}/instances`, services: [] })
+    expect(await license.json()).toEqual({ manageUrl: `${cloud}/instances`, services: [] })
     const edition = await apiFetch(testEnv, '/api/edition', { cookie })
     expect(await edition.json()).toMatchObject({
-      manageUrl: `${charter}/instances`,
-      proPurchaseUrl: `${charter}/billing`,
-      hostedPurchaseUrl: `${charter}/billing`,
+      manageUrl: `${cloud}/instances`,
+      proPurchaseUrl: `${cloud}/billing`,
+      hostedPurchaseUrl: `${cloud}/billing`,
     })
   })
 
-  it('provisions the hosted downloader on the free allowance and asks Charter to attach a node with a join code [spec: hosted/provision-from-services]', async () => {
-    const h = withCharter()
+  it('provisions the hosted downloader on the free allowance and asks the cloud to attach a node with a join code [spec: hosted/provision-from-services]', async () => {
+    const h = withCloud()
     const { cookie } = await createAdmin()
 
     const synced = await provision(h, cookie)
@@ -179,7 +179,7 @@ describe('hosted download', () => {
     expect(synced.license).toBeUndefined()
 
     // Registered anonymously, with its own key, and every call proved that key alone.
-    const [registration] = [...h.charter.instances.values()]
+    const [registration] = [...h.cloud.instances.values()]
     expect(registration).toMatchObject({ productLine: 'airkino', instanceUrl: ORIGIN, version: expect.any(String) })
     expect(h.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
       'POST /v1/instances',
@@ -215,8 +215,8 @@ describe('hosted download', () => {
     expect(await hostedDownloader(h.env, cookie)).toMatchObject({ id, enabled: true })
 
     // The attachment names the downloader, the join URL and a one-hour join code that a node can use.
-    expect(h.charter.attachmentRequests).toHaveLength(1)
-    const [attachment] = h.charter.attachmentRequests
+    expect(h.cloud.attachmentRequests).toHaveLength(1)
+    const [attachment] = h.cloud.attachmentRequests
     expect(attachment).toMatchObject({
       instanceUrl: ORIGIN,
       joinUrl: `${ORIGIN}/api/downloaders/joins`,
@@ -242,8 +242,8 @@ describe('hosted download', () => {
 
     // Once a node is bound, a sync only confirms the attachment.
     await syncLicense(h, cookie)
-    expect(h.charter.attachmentRequests).toHaveLength(2)
-    expect(h.charter.attachmentRequests[1]).not.toHaveProperty('joinCode')
+    expect(h.cloud.attachmentRequests).toHaveLength(2)
+    expect(h.cloud.attachmentRequests[1]).not.toHaveProperty('joinCode')
     expect(await listDownloaders(h.env, cookie)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id, node: expect.objectContaining({ keyThumbprint: node.thumbprint }) }),
@@ -253,7 +253,7 @@ describe('hosted download', () => {
   })
 
   it('disables the hosted downloader, refuses its node and fails its downloads when the instance leaves its account [spec: hosted/service-removed]', async () => {
-    const h = withCharter()
+    const h = withCloud()
     const { cookie, userId } = await createAdmin()
     await provision(h, cookie)
     const hosted = (await hostedDownloader(h.env, cookie)) as DownloaderView
@@ -261,7 +261,7 @@ describe('hosted download', () => {
 
     // A node joined with the submitted code and is connected.
     const node = await nodeKey()
-    const joinCode = h.charter.attachmentRequests.at(-1)?.joinCode
+    const joinCode = h.cloud.attachmentRequests.at(-1)?.joinCode
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {
       method: 'POST',
       headers: { DPoP: await proof(node, 'POST', `${ORIGIN}/api/downloaders/joins`) },
@@ -287,14 +287,14 @@ describe('hosted download', () => {
       ).bind(id, userId, `key-${id}`, hosted.id, status, now, now)
     await env.DB.batch([insert(running, 'running'), insert(finished, 'completed')])
 
-    // The instance is released on Charter; it syncs without calling the service.
-    const registration = [...h.charter.instances.values()][0]
-    h.charter.release(registration?.instanceId as string)
-    const attachmentsBefore = h.charter.attachmentRequests.length
+    // The instance is released in the cloud; it syncs without calling the service.
+    const registration = [...h.cloud.instances.values()][0]
+    h.cloud.release(registration?.instanceId as string)
+    const attachmentsBefore = h.cloud.attachmentRequests.length
     const synced = await syncLicense(h, cookie)
     expect(synced.account).toBeUndefined()
     expect(synced.services).toEqual([])
-    expect(h.charter.attachmentRequests).toHaveLength(attachmentsBefore)
+    expect(h.cloud.attachmentRequests).toHaveLength(attachmentsBefore)
 
     // The downloader is disabled and forgets its node; the node's session is closed and refused.
     expect(await sessionClosed).toBe(4401)
@@ -343,23 +343,23 @@ describe('hosted download', () => {
     expect(await retried.json()).toMatchObject({ downloaderId: otherId })
   })
   it('shows a refused attachment and keeps the sync, then clears it once the node attaches [spec: hosted/refused]', async () => {
-    const h = withCharter()
+    const h = withCloud()
     const { cookie } = await createAdmin()
     await provision(h, cookie)
-    const attached = h.charter.attachmentRequests.length
+    const attached = h.cloud.attachmentRequests.length
 
-    // The account's allowance is used up for the month: Charter refuses the attachment.
-    h.charter.exhaust(ACCOUNT.id)
+    // The account's allowance is used up for the month: Cloud refuses the attachment.
+    h.cloud.exhaust(ACCOUNT.id)
     const refused = await syncLicense(h, cookie)
     expect(refused).toMatchObject({ account: ACCOUNT, hostedRefusal: 'quota-exhausted' })
-    expect(h.charter.attachmentRequests).toHaveLength(attached)
+    expect(h.cloud.attachmentRequests).toHaveLength(attached)
     expect(await hostedDownloader(h.env, cookie)).toMatchObject({ enabled: true })
     const edition = await apiFetch(h.env, '/api/edition', { cookie })
     expect(await edition.json()).toMatchObject({ hostedDownload: { available: true, refusal: 'quota-exhausted' } })
 
-    h.charter.exhaust(ACCOUNT.id, false)
+    h.cloud.exhaust(ACCOUNT.id, false)
     const cleared = await syncLicense(h, cookie)
     expect(cleared.hostedRefusal).toBeUndefined()
-    expect(h.charter.attachmentRequests).toHaveLength(attached + 1)
+    expect(h.cloud.attachmentRequests).toHaveLength(attached + 1)
   })
 })

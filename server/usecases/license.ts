@@ -9,51 +9,51 @@ import {
 import type { Deps } from './deps'
 import { issueJoinCode } from './downloaders'
 import {
-  type Charter,
-  CharterRefusedError,
-  type CharterService,
-  type CharterSync,
-  CharterUnauthorizedError,
+  type Cloud,
+  CloudRefusedError,
+  type CloudService,
+  type CloudSync,
+  CloudUnauthorizedError,
   type InstanceKey,
   type InstanceRegistrationRecord,
   type Licensing,
 } from './ports'
 
-/** How long the join code handed to Charter for the hosted downloader is valid (ADR 0007 Contract 1). */
+/** How long the join code handed to the cloud for the hosted downloader is valid (ADR 0007 Contract 1). */
 const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
 const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
-/** The license, account and services as last synced, without calling Charter. */
+/** The license, account and services as last synced, without calling the cloud. */
 export async function getLicense(deps: Deps): Promise<InstanceLicense> {
   return toInstanceLicense(deps.licensing, await deps.instanceRegistrationsRepo.get())
 }
 
 /**
- * Registers the instance key with Charter when it is not registered (or no
+ * Registers the instance key with the cloud when it is not registered (or no
  * longer known), syncs the license, and provisions or ends hosted download to
  * match the services its account may use (ADR 0011). Without hosted download
  * among those services, hosted download ends.
  */
 export async function syncLicense(deps: Deps, secret: string, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
-  const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
+  const { registration, key } = await registeredKey(deps, licensing.cloud, secret, now)
   const synced = await withRegistration(deps, licensing, key, registration, now, () =>
-    licensing.charter.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
+    licensing.cloud.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
   )
   await applySync(deps, licensing, key, registration, synced, now)
   return getLicense(deps)
 }
 
 /**
- * Starts a claim of this instance by a Charter account (ADR 0011): the administrator approves the
- * returned code on Charter, and the next sync shows the account. When the instance already
+ * Starts a claim of this instance by a cloud account (ADR 0011): the administrator approves the
+ * returned code in the cloud, and the next sync shows the account. When the instance already
  * belongs to an account, it syncs so the account shows, and the refusal is rethrown.
  */
 export async function startClaim(deps: Deps, secret: string, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
-  const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
+  const { registration, key } = await registeredKey(deps, licensing.cloud, secret, now)
   try {
-    const claim = await withRegistration(deps, licensing, key, registration, now, () => licensing.charter.claim(key))
+    const claim = await withRegistration(deps, licensing, key, registration, now, () => licensing.cloud.claim(key))
     return {
       userCode: claim.userCode,
       verificationUri: claim.verificationUri,
@@ -61,7 +61,7 @@ export async function startClaim(deps: Deps, secret: string, now = Date.now()): 
       expiresAt: new Date(now + claim.expiresIn * 1000).toISOString(),
     }
   } catch (error) {
-    if (error instanceof CharterRefusedError && error.reason === 'instance-claimed') {
+    if (error instanceof CloudRefusedError && error.reason === 'instance-claimed') {
       // Best effort: the account shows once a sync lands; the refusal is what the caller needs.
       await syncLicense(deps, secret, now).catch(() => undefined)
     }
@@ -69,9 +69,9 @@ export async function startClaim(deps: Deps, secret: string, now = Date.now()): 
   }
 }
 
-async function registeredKey(deps: Deps, charter: Charter, secret: string, now: number) {
+async function registeredKey(deps: Deps, cloud: Cloud, secret: string, now: number) {
   const registration =
-    (await deps.instanceRegistrationsRepo.get()) ?? (await createRegistration(deps, charter, secret, now))
+    (await deps.instanceRegistrationsRepo.get()) ?? (await createRegistration(deps, cloud, secret, now))
   const key: InstanceKey = {
     privateJwk: (await decryptConnectorPayload(secret, registration.privateKeyEncrypted)) as JsonWebKey,
     thumbprint: registration.keyThumbprint,
@@ -80,7 +80,7 @@ async function registeredKey(deps: Deps, charter: Charter, secret: string, now: 
 }
 
 /**
- * Saves what Charter returned and provisions or ends hosted download to match the account's
+ * Saves what the cloud returned and provisions or ends hosted download to match the account's
  * services. A refused attachment is saved for the administrator to see; the sync still succeeds.
  */
 async function applySync(
@@ -88,7 +88,7 @@ async function applySync(
   licensing: Licensing,
   key: InstanceKey,
   registration: InstanceRegistrationRecord,
-  synced: CharterSync,
+  synced: CloudSync,
   now: number,
 ) {
   await deps.instanceRegistrationsRepo.saveSync(registration.id, { ...synced, now })
@@ -105,13 +105,13 @@ async function applySync(
     await provisionHostedDownload(deps, licensing, key, service, now)
     await clearRefusal()
   } catch (error) {
-    if (!(error instanceof CharterRefusedError) || error.reason === 'instance-claimed') throw error
+    if (!(error instanceof CloudRefusedError) || error.reason === 'instance-claimed') throw error
     await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, error.reason, now)
   }
 }
 
-async function createRegistration(deps: Deps, charter: Charter, secret: string, now: number) {
-  const key = await charter.generateKey()
+async function createRegistration(deps: Deps, cloud: Cloud, secret: string, now: number) {
+  const key = await cloud.generateKey()
   return deps.instanceRegistrationsRepo.create({
     id: generateUuidV7(),
     keyThumbprint: key.thumbprint,
@@ -120,7 +120,7 @@ async function createRegistration(deps: Deps, charter: Charter, secret: string, 
   })
 }
 
-/** Calls Charter, registering first when the key is not registered yet or Charter no longer knows it. */
+/** Calls the cloud, registering first when the key is not registered yet or the cloud no longer knows it. */
 async function withRegistration<T>(
   deps: Deps,
   licensing: Licensing,
@@ -131,14 +131,14 @@ async function withRegistration<T>(
 ): Promise<T> {
   const input = { instanceUrl: licensing.instanceUrl, version: licensing.version }
   const register = async () => {
-    const { instanceId } = await licensing.charter.register(key, input)
+    const { instanceId } = await licensing.cloud.register(key, input)
     await deps.instanceRegistrationsRepo.saveRegistration(registration.id, instanceId, now)
   }
   if (!registration.instanceId) await register()
   try {
     return await call()
   } catch (error) {
-    if (!(error instanceof CharterUnauthorizedError) || !registration.instanceId) throw error
+    if (!(error instanceof CloudUnauthorizedError) || !registration.instanceId) throw error
   }
   await register()
   return call()
@@ -152,7 +152,7 @@ async function provisionHostedDownload(
   deps: Deps,
   licensing: Licensing,
   key: InstanceKey,
-  service: CharterService,
+  service: CloudService,
   now: number,
 ) {
   const timestamp = new Date(now).toISOString()
@@ -160,14 +160,14 @@ async function provisionHostedDownload(
     description: HOSTED_DOWNLOADER_DESCRIPTION,
     now: timestamp,
   })
-  // Enabled before Charter hears of it, so the node it sends can join at once.
+  // Enabled before the cloud hears of it, so the node it sends can join at once.
   const downloader = existing.enabled
     ? existing
     : ((await deps.downloadersRepo.provisionHosted(existing.id, existing.attachment, timestamp)) ?? existing)
   const joinCode = downloader.node
     ? undefined
     : (await issueJoinCode(deps, downloader.id, licensing.instanceUrl, HOSTED_JOIN_CODE_TTL_MS, now)).joinCode
-  const attachment = await licensing.charter.attach(key, service.endpoint, {
+  const attachment = await licensing.cloud.attach(key, service.endpoint, {
     instanceUrl: licensing.instanceUrl,
     joinUrl: `${licensing.instanceUrl}/api/downloaders/joins`,
     downloaderId: downloader.id,
@@ -179,7 +179,7 @@ async function provisionHostedDownload(
 /**
  * Disables the hosted downloader, forgets its node and unused join codes,
  * closes its sessions and fails its unfinished downloads with
- * `entitlement_ended`, so they can be retried on another downloader. Charter
+ * `entitlement_ended`, so they can be retried on another downloader. The cloud
  * is not called: it has already stopped serving the attachment.
  */
 async function endHostedDownload(deps: Deps, now: number) {

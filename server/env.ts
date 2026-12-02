@@ -18,8 +18,8 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   OIDC_ISSUER?: string
   /** Tests only: where AirMeta stands in. Deployments always read the built-in AirMeta origin. */
   AIRMETA_ORIGIN?: string
-  /** Tests only: where Charter stands in. Deployments always use the built-in Charter origin. */
-  CHARTER_ORIGIN?: string
+  /** Tests only: where the cloud stands in. Deployments always use the built-in cloud origin. */
+  CLOUD_ORIGIN?: string
   /** Cloudflare Email Service; mail goes out once Admin › Instance names the sender. */
   EMAIL?: SendEmail
 }

@@ -14,7 +14,7 @@ import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
 import { updateMember } from './members'
 import { createNotificationChannel } from './notifications'
-import type { CharterAccount, CharterLicense, CharterService, HostedUsageRecord } from './ports'
+import type { CloudAccount, CloudLicense, CloudService, HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
@@ -22,7 +22,7 @@ import { updateSubtitlePreferences } from './subtitles'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
 const SECRET = 'editions-usecase-test-secret-0123456789'
 
-const proLicense: CharterLicense = {
+const proLicense: CloudLicense = {
   id: 'lic_pro',
   edition: 'pro',
   status: 'active',
@@ -30,18 +30,18 @@ const proLicense: CharterLicense = {
   limits: {},
 }
 
-const ACCOUNT: CharterAccount = { id: 'acc_1', name: 'Saltbo' }
-const hostedService: CharterService = {
+const ACCOUNT: CloudAccount = { id: 'acc_1', name: 'Saltbo' }
+const hostedService: CloudService = {
   key: 'hosted_download',
-  endpoint: 'https://charter.test/v1/hosted-download',
+  endpoint: 'https://cloud.test/v1/hosted-download',
   limits: { 'hosted_download.bytes_per_month': 300 * 1024 ** 3, 'hosted_download.concurrent_tasks': 3 },
 }
 
 function setup(
   options: {
-    license?: CharterLicense | null
-    account?: CharterAccount | null
-    services?: CharterService[]
+    license?: CloudLicense | null
+    account?: CloudAccount | null
+    services?: CloudService[]
     hostedRefusal?: HostedRefusal | null
   } = {},
 ) {
@@ -57,12 +57,12 @@ function setup(
   const members = ['saltbo', 'mum', 'lin', 'jie', 'dad'].map((name) => ({ id: name, name, email: `${name}@x.test` }))
   const deps = {
     licensing: {
-      charter: {},
+      cloud: {},
       instanceUrl: 'https://a.test',
       version: '1',
-      manageUrl: 'https://charter.test/instances',
-      proPurchaseUrl: 'https://charter.test/billing',
-      hostedPurchaseUrl: 'https://charter.test/billing',
+      manageUrl: 'https://cloud.test/instances',
+      proPurchaseUrl: 'https://cloud.test/billing',
+      hostedPurchaseUrl: 'https://cloud.test/billing',
     },
     instanceRegistrationsRepo: {
       get: async () => ({
@@ -197,7 +197,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
   })
 
   it('stays Pro on the synced licence, and is Community with a licence that only grants hosted download', async () => {
-    // Pro is perpetual: a synced Pro licence keeps counting while Charter is unreachable.
+    // Pro is perpetual: a synced Pro licence keeps counting while the cloud is unreachable.
     expect((await getEditionSummary(setup({ license: proLicense }).deps)).edition).toBe('pro')
     expect((await getEditionSummary(setup().deps)).edition).toBe('community')
     const hostedOnly = { ...proLicense, entitlements: ['hosted_download'] }
@@ -253,9 +253,9 @@ describe('edition summary [spec: editions/license-page]', () => {
     expect(summary.usage.every((item) => item.max === null)).toBe(true)
     expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
     expect(summary.account).toEqual(ACCOUNT)
-    expect(summary.manageUrl).toBe('https://charter.test/instances')
-    expect(summary.proPurchaseUrl).toBe('https://charter.test/billing')
-    expect(summary.hostedPurchaseUrl).toBe('https://charter.test/billing')
+    expect(summary.manageUrl).toBe('https://cloud.test/instances')
+    expect(summary.proPurchaseUrl).toBe('https://cloud.test/billing')
+    expect(summary.hostedPurchaseUrl).toBe('https://cloud.test/billing')
   })
 
   it('has no licence details or account on an unconnected Community instance', async () => {

@@ -3,30 +3,30 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getLicense, startClaim, syncLicense } from './license'
 import {
-  type Charter,
-  type CharterAccount,
-  type CharterLicense,
-  CharterRefusedError,
-  type CharterService,
-  type CharterSync,
-  CharterUnauthorizedError,
+  type Cloud,
+  type CloudAccount,
+  type CloudLicense,
+  CloudRefusedError,
+  type CloudService,
+  type CloudSync,
+  CloudUnauthorizedError,
   type DownloaderRecord,
   type InstanceRegistrationRecord,
 } from './ports'
 
 const SECRET = 'license-usecase-test-secret-0123456789'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
-const SERVICE = 'https://charter.test/v1/hosted-download'
-const MANAGE_URL = 'https://charter.test/instances'
-const ACCOUNT: CharterAccount = { id: 'acc_1', name: 'Saltbo' }
+const SERVICE = 'https://cloud.test/v1/hosted-download'
+const MANAGE_URL = 'https://cloud.test/instances'
+const ACCOUNT: CloudAccount = { id: 'acc_1', name: 'Saltbo' }
 
-const hostedService: CharterService = {
+const hostedService: CloudService = {
   key: 'hosted_download',
   endpoint: SERVICE,
   limits: { 'hosted_download.bytes_per_month': 107374182400, 'hosted_download.concurrent_tasks': 2 },
 }
 
-const proLicense: CharterLicense = {
+const proLicense: CloudLicense = {
   id: 'lic_pro',
   edition: 'pro',
   status: 'active',
@@ -55,51 +55,50 @@ function hostedDownloader(patch: Partial<DownloaderRecord> = {}): DownloaderReco
 
 function setup(
   options: {
-    account?: CharterAccount | null
-    services?: CharterService[]
-    license?: CharterLicense | null
+    account?: CloudAccount | null
+    services?: CloudService[]
+    license?: CloudLicense | null
     hosted?: DownloaderRecord | null
   } = {},
 ) {
   let registration: InstanceRegistrationRecord | null = null
   let hosted = options.hosted ?? null
-  const state: Omit<CharterSync, 'instanceId'> & { known: boolean } = {
+  const state: Omit<CloudSync, 'instanceId'> & { known: boolean } = {
     account: options.account ?? null,
     services: options.services ?? [],
     license: options.license ?? null,
     known: true,
   }
-  const charter = {
+  const cloud = {
     generateKey: vi.fn(async () => ({ privateJwk: { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }, thumbprint: 'tp' })),
     register: vi.fn(async () => {
       state.known = true
       return { instanceId: 'ins_1' }
     }),
     claim: vi.fn(async () => {
-      if (!state.known) throw new CharterUnauthorizedError('unknown key')
-      if (state.account)
-        throw new CharterRefusedError('instance-claimed', 'The instance already belongs to an account.')
+      if (!state.known) throw new CloudUnauthorizedError('unknown key')
+      if (state.account) throw new CloudRefusedError('instance-claimed', 'The instance already belongs to an account.')
       return {
         userCode: 'WDJB-MJHT',
-        verificationUri: 'https://charter.test/claim',
-        verificationUriComplete: 'https://charter.test/claim?code=WDJB-MJHT',
+        verificationUri: 'https://cloud.test/claim',
+        verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
         expiresIn: 900,
       }
     }),
-    sync: vi.fn(async (): Promise<CharterSync> => {
-      if (!state.known) throw new CharterUnauthorizedError('unknown key')
+    sync: vi.fn(async (): Promise<CloudSync> => {
+      if (!state.known) throw new CloudUnauthorizedError('unknown key')
       return { instanceId: 'ins_1', account: state.account, services: state.services, license: state.license }
     }),
     attach: vi.fn(async () => ({ attachmentId: 'att_1', status: 'pending' as const })),
-  } satisfies Charter
+  } satisfies Cloud
   const deps = {
     licensing: {
-      charter,
+      cloud,
       instanceUrl: 'https://airkino.test',
       version: '1.0.0',
       manageUrl: MANAGE_URL,
-      proPurchaseUrl: 'https://charter.test/billing',
-      hostedPurchaseUrl: 'https://charter.test/billing',
+      proPurchaseUrl: 'https://cloud.test/billing',
+      hostedPurchaseUrl: 'https://cloud.test/billing',
     },
     instanceRegistrationsRepo: {
       get: async () => registration,
@@ -118,7 +117,7 @@ function setup(
       saveRegistration: async (_id: string, instanceId: string) => {
         if (registration) registration = { ...registration, instanceId }
       },
-      saveSync: async (_id: string, input: CharterSync & { now: number }) => {
+      saveSync: async (_id: string, input: CloudSync & { now: number }) => {
         if (registration) registration = { ...registration, ...input, syncedAt: input.now }
       },
       saveHostedRefusal: vi.fn(async (_id: string, hostedRefusal: HostedRefusal | null) => {
@@ -148,7 +147,7 @@ function setup(
   return {
     deps: deps as unknown as Deps,
     fakes: deps,
-    charter,
+    cloud,
     state,
     hosted: () => hosted,
     registration: () => registration,
@@ -167,14 +166,14 @@ describe('license sync', () => {
     })
     expect(t.registration()?.privateKeyEncrypted).toMatch(/^v1\./u)
     expect(t.registration()?.privateKeyEncrypted).not.toContain('"d"')
-    expect(t.charter.register).toHaveBeenCalledOnce()
-    expect(t.charter.sync).toHaveBeenCalledWith(expect.anything(), {
+    expect(t.cloud.register).toHaveBeenCalledOnce()
+    expect(t.cloud.sync).toHaveBeenCalledWith(expect.anything(), {
       instanceUrl: 'https://airkino.test',
       version: '1.0.0',
     })
     // A license alone grants no cloud service (ADR 0011).
     expect(t.fakes.downloadersRepo.ensureHosted).not.toHaveBeenCalled()
-    expect(t.charter.attach).not.toHaveBeenCalled()
+    expect(t.cloud.attach).not.toHaveBeenCalled()
   })
 
   it('provisions the hosted downloader from the account’s services, with no license, and a one-hour join code until a node is bound', async () => {
@@ -188,7 +187,7 @@ describe('license sync', () => {
     expect(t.fakes.downloadersRepo.issueJoinCode).toHaveBeenCalledWith(
       expect.objectContaining({ downloaderId: 'hosted-1', expiresAt: NOW + 3_600_000 }),
     )
-    expect(t.charter.attach).toHaveBeenCalledWith(expect.anything(), SERVICE, {
+    expect(t.cloud.attach).toHaveBeenCalledWith(expect.anything(), SERVICE, {
       instanceUrl: 'https://airkino.test',
       joinUrl: 'https://airkino.test/api/downloaders/joins',
       downloaderId: 'hosted-1',
@@ -196,7 +195,7 @@ describe('license sync', () => {
     })
     expect(t.hosted()?.attachment).toEqual({ attachmentId: 'att_1', status: 'pending' })
 
-    // With a bound node the sync only confirms the attachment, and Charter is not re-registered.
+    // With a bound node the sync only confirms the attachment, and the cloud is not re-registered.
     const node = { publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' }, keyThumbprint: 'n' }
     t.fakes.downloadersRepo.ensureHosted.mockResolvedValueOnce(
       hostedDownloader({
@@ -211,22 +210,22 @@ describe('license sync', () => {
       }),
     )
     await syncLicense(t.deps, SECRET, NOW)
-    expect(t.charter.attach).toHaveBeenLastCalledWith(
+    expect(t.cloud.attach).toHaveBeenLastCalledWith(
       expect.anything(),
       SERVICE,
       expect.not.objectContaining({ joinCode: expect.anything() }),
     )
-    expect(t.charter.register).toHaveBeenCalledOnce()
+    expect(t.cloud.register).toHaveBeenCalledOnce()
   })
 
-  it('enables a disabled hosted downloader before Charter sends a node to it', async () => {
+  it('enables a disabled hosted downloader before the cloud sends a node to it', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService], hosted: hostedDownloader({ enabled: false }) })
     await syncLicense(t.deps, SECRET, NOW)
     const [first, second] = t.fakes.downloadersRepo.provisionHosted.mock.calls
     expect(first?.[1]).toBeNull()
     expect(second?.[1]).toEqual({ attachmentId: 'att_1', status: 'pending' })
     expect(t.fakes.downloadersRepo.provisionHosted.mock.invocationCallOrder[0]).toBeLessThan(
-      t.charter.attach.mock.invocationCallOrder[0] ?? 0,
+      t.cloud.attach.mock.invocationCallOrder[0] ?? 0,
     )
   })
 
@@ -241,72 +240,72 @@ describe('license sync', () => {
       '2026-12-02T10:00:00.000Z',
     )
     expect(t.fakes.streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
-    expect(t.charter.attach).not.toHaveBeenCalled()
+    expect(t.cloud.attach).not.toHaveBeenCalled()
   })
 
   it('saves a refused attachment as a state, and clears it once the node attaches', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
-    t.charter.attach.mockRejectedValueOnce(new CharterRefusedError('quota-exhausted', 'used up'))
+    t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('quota-exhausted', 'used up'))
     const refused = await syncLicense(t.deps, SECRET, NOW)
     expect(refused.hostedRefusal).toBe('quota-exhausted')
-    // The downloader stays: Charter aborts the node's tasks itself.
+    // The downloader stays: Cloud aborts the node's tasks itself.
     expect(t.hosted()?.enabled).toBe(true)
     expect(t.fakes.downloadersRepo.revokeHosted).not.toHaveBeenCalled()
 
     const attached = await syncLicense(t.deps, SECRET, NOW)
     expect(attached.hostedRefusal).toBeUndefined()
 
-    t.charter.attach.mockRejectedValueOnce(new CharterRefusedError('account-required', 'claim it'))
+    t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('account-required', 'claim it'))
     expect((await syncLicense(t.deps, SECRET, NOW)).hostedRefusal).toBe('account-required')
   })
 
-  it('fails the sync when Charter cannot attach for any other reason', async () => {
+  it('fails the sync when the cloud cannot attach for any other reason', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
-    t.charter.attach.mockRejectedValueOnce(new Error('boom'))
+    t.cloud.attach.mockRejectedValueOnce(new Error('boom'))
     await expect(syncLicense(t.deps, SECRET, NOW)).rejects.toThrow('boom')
   })
 
-  it('registers again when Charter no longer knows a registered key, but not after a fresh registration', async () => {
+  it('registers again when the cloud no longer knows a registered key, but not after a fresh registration', async () => {
     const t = setup()
     await syncLicense(t.deps, SECRET, NOW)
     t.state.known = false
     await syncLicense(t.deps, SECRET, NOW)
-    expect(t.charter.register).toHaveBeenCalledTimes(2)
-    expect(t.charter.sync).toHaveBeenCalledTimes(3)
+    expect(t.cloud.register).toHaveBeenCalledTimes(2)
+    expect(t.cloud.sync).toHaveBeenCalledTimes(3)
 
     const fresh = setup()
-    fresh.charter.sync.mockRejectedValueOnce(new CharterUnauthorizedError('still unknown'))
-    await expect(syncLicense(fresh.deps, SECRET, NOW)).rejects.toBeInstanceOf(CharterUnauthorizedError)
-    expect(fresh.charter.register).toHaveBeenCalledOnce()
+    fresh.cloud.sync.mockRejectedValueOnce(new CloudUnauthorizedError('still unknown'))
+    await expect(syncLicense(fresh.deps, SECRET, NOW)).rejects.toBeInstanceOf(CloudUnauthorizedError)
+    expect(fresh.cloud.register).toHaveBeenCalledOnce()
   })
 })
 
 describe('claims (ADR 0011)', () => {
-  it('registers first, then returns Charter’s code, link and expiry', async () => {
+  it('registers first, then returns the cloud’s code, link and expiry', async () => {
     const t = setup()
     expect(await startClaim(t.deps, SECRET, NOW)).toEqual({
       userCode: 'WDJB-MJHT',
-      verificationUri: 'https://charter.test/claim',
-      verificationUriComplete: 'https://charter.test/claim?code=WDJB-MJHT',
+      verificationUri: 'https://cloud.test/claim',
+      verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
       expiresAt: '2026-12-02T10:15:00.000Z',
     })
-    expect(t.charter.register).toHaveBeenCalledOnce()
-    expect(t.charter.claim).toHaveBeenCalledOnce()
+    expect(t.cloud.register).toHaveBeenCalledOnce()
+    expect(t.cloud.claim).toHaveBeenCalledOnce()
   })
 
-  it('registers again and retries when Charter no longer knows the key', async () => {
+  it('registers again and retries when the cloud no longer knows the key', async () => {
     const t = setup()
     await syncLicense(t.deps, SECRET, NOW)
     t.state.known = false
     await startClaim(t.deps, SECRET, NOW)
-    expect(t.charter.register).toHaveBeenCalledTimes(2)
-    expect(t.charter.claim).toHaveBeenCalledTimes(2)
+    expect(t.cloud.register).toHaveBeenCalledTimes(2)
+    expect(t.cloud.claim).toHaveBeenCalledTimes(2)
   })
 
   it('syncs the account it already belongs to, and refuses the claim', async () => {
     const t = setup({ account: ACCOUNT })
     const claim = startClaim(t.deps, SECRET, NOW)
-    await expect(claim).rejects.toBeInstanceOf(CharterRefusedError)
+    await expect(claim).rejects.toBeInstanceOf(CloudRefusedError)
     await expect(claim).rejects.toMatchObject({ reason: 'instance-claimed' })
     expect((await getLicense(t.deps)).account).toEqual(ACCOUNT)
   })

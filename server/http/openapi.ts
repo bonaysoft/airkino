@@ -1287,7 +1287,7 @@ function schemas() {
   const hostedRefusal = {
     type: 'string',
     enum: ['account-required', 'quota-exhausted'],
-    description: 'Why Charter last refused to attach the hosted node; absent once it attaches.',
+    description: 'Why the cloud last refused to attach the hosted node; absent once it attaches.',
   }
   const joiningNodeProperties = {
     nodePublicKey: { $ref: '#/components/schemas/NodePublicKey' },
@@ -3676,7 +3676,7 @@ function schemas() {
         },
         attachment: {
           $ref: '#/components/schemas/HostedAttachment',
-          description: 'For the hosted downloader: its attachment at Charter’s hosted-download service.',
+          description: 'For the hosted downloader: its attachment at the cloud’s hosted-download service.',
         },
         activity: {
           type: 'object',
@@ -3728,14 +3728,14 @@ function schemas() {
       additionalProperties: false,
       required: ['services', 'manageUrl'],
       description:
-        'This instance’s registration, account, services and license at Charter, as of the last sync (ADR 0011).',
+        'This instance’s registration, account, services and license in the cloud, as of the last sync (ADR 0011).',
       properties: {
-        instanceId: { type: 'string', description: 'Charter’s id for this instance, once registered.' },
+        instanceId: { type: 'string', description: 'The cloud’s id for this instance, once registered.' },
         account: {
           type: 'object',
           additionalProperties: false,
           required: ['id', 'name'],
-          description: 'The Charter account the instance belongs to; absent while it is not connected.',
+          description: 'The cloud account the instance belongs to; absent while it is not connected.',
           properties: { id: { type: 'string' }, name: { type: 'string' } },
         },
         services: {
@@ -3769,7 +3769,7 @@ function schemas() {
         manageUrl: {
           type: 'string',
           format: 'uri',
-          description: 'Where the account holder manages instances on Charter.',
+          description: 'Where the account holder manages instances in the cloud.',
         },
         syncedAt: dateTime,
       },
@@ -3778,7 +3778,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       required: ['userCode', 'verificationUri', 'verificationUriComplete', 'expiresAt'],
-      description: 'A claim of this instance: the code an account holder approves on Charter, and where.',
+      description: 'A claim of this instance: the code an account holder approves in the cloud, and where.',
       properties: {
         userCode: { type: 'string' },
         verificationUri: { type: 'string', format: 'uri' },
@@ -3822,12 +3822,16 @@ function schemas() {
           type: ['object', 'null'],
           additionalProperties: false,
           required: ['id', 'name'],
-          description: 'The Charter account the instance belongs to; null while it is not connected.',
+          description: 'The cloud account the instance belongs to; null while it is not connected.',
           properties: { id: { type: 'string' }, name: { type: 'string' } },
         },
-        manageUrl: { type: 'string', format: 'uri', description: 'Charter’s page to manage the account’s instances.' },
-        proPurchaseUrl: { type: 'string', format: 'uri', description: 'Charter’s page to buy Pro.' },
-        hostedPurchaseUrl: { type: 'string', format: 'uri', description: 'Charter’s page to buy hosted download.' },
+        manageUrl: {
+          type: 'string',
+          format: 'uri',
+          description: 'The cloud’s page to manage the account’s instances.',
+        },
+        proPurchaseUrl: { type: 'string', format: 'uri', description: 'The cloud’s page to buy Pro.' },
+        hostedPurchaseUrl: { type: 'string', format: 'uri', description: 'The cloud’s page to buy hosted download.' },
         license: {
           type: ['object', 'null'],
           additionalProperties: false,
@@ -6877,7 +6881,7 @@ function licensePath() {
     get: {
       operationId: 'getLicense',
       summary: 'Read this instance’s license',
-      description: 'The registration and license as of the last sync. Charter is not called.',
+      description: 'The registration and license as of the last sync. The cloud is not called.',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
       'x-airkino-local-role': 'admin',
@@ -6891,7 +6895,7 @@ function licenseSyncsPath() {
   return {
     post: {
       operationId: 'createLicenseSync',
-      summary: 'Sync this instance’s license with Charter',
+      summary: 'Sync this instance’s license with the cloud',
       description:
         'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.',
       tags: ['configuration'],
@@ -6904,7 +6908,7 @@ function licenseSyncsPath() {
           headers: { ...headers(), 'Content-Location': { schema: { type: 'string', format: 'uri' } } },
         },
         ...sessionErrors,
-        '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
+        '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
       },
     },
   }
@@ -6914,9 +6918,9 @@ function licenseClaimsPath() {
   return {
     post: {
       operationId: 'createLicenseClaim',
-      summary: 'Start connecting this instance to a Charter account',
+      summary: 'Start connecting this instance to a cloud account',
       description:
-        'Registers the instance key when needed and starts a claim at Charter (ADR 0011). The administrator approves the returned code on Charter; the next sync shows the account. An instance that already belongs to an account is synced and refused with `instance-claimed`.',
+        'Registers the instance key when needed and starts a claim in the cloud (ADR 0011). The administrator approves the returned code in the cloud; the next sync shows the account. An instance that already belongs to an account is synced and refused with `instance-claimed`.',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
       'x-airkino-local-role': 'admin',
@@ -6925,7 +6929,7 @@ function licenseClaimsPath() {
         '201': success('#/components/schemas/LicenseClaim'),
         ...sessionErrors,
         '409': problemResponse('instance-claimed: the instance already belongs to an account'),
-        '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
+        '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
       },
     },
   }
@@ -6937,7 +6941,7 @@ function editionPath() {
       operationId: 'getEdition',
       summary: 'Read this instance’s edition and its usage',
       description:
-        'Community or Pro (ADR 0010), the usage against each Community limit, the Charter account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
+        'Community or Pro (ADR 0010), the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
       tags: ['configuration'],
       security: [{ oidcSession: [] }],
       'x-airkino-local-role': 'admin',

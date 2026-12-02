@@ -26,9 +26,9 @@ export function useLicenseRefresh() {
 }
 
 /**
- * The Charter account this instance belongs to (ADR 0011): connected, it names the account and
- * links to managing it; not connected, it starts a claim whose code the administrator approves on
- * Charter, and syncs until the account appears.
+ * The cloud account this instance belongs to (ADR 0011): connected, it names the account and
+ * links to managing it; not connected, it starts a claim whose code the administrator approves in the
+ * cloud, and syncs until the account appears.
  */
 export function CloudAccount({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
@@ -99,7 +99,7 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
   )
 }
 
-/** The code to approve on Charter, while the page syncs until the account appears or the code expires. */
+/** The code to approve in the cloud, while the page syncs until the account appears or the code expires. */
 function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: () => void }) {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()

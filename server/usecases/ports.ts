@@ -522,7 +522,7 @@ export interface DownloaderRecord {
   healthMessage: string | null
   healthCheckedAt: string | null
   node: DownloaderNodeRecord | null
-  /** The hosted downloader's attachment at Charter; null for any other downloader. */
+  /** The hosted downloader's attachment in the cloud; null for any other downloader. */
   attachment: HostedAttachment | null
   createdAt: string
   updatedAt: string
@@ -605,21 +605,21 @@ export interface DownloadersRepo {
   revokeHosted(id: string, now: number): Promise<DownloaderRecord | null>
 }
 
-/** This instance's registration with Charter (ADR 0008 Contract 5). */
+/** This instance's registration with the cloud (ADR 0008 Contract 5). */
 export interface InstanceRegistrationRecord {
   id: string
   keyThumbprint: string
   /** The private JWK, encrypted with the connector credentials secret. */
   privateKeyEncrypted: string
-  /** Charter's id for the instance; null until it has registered. */
+  /** The cloud's id for the instance; null until it has registered. */
   instanceId: string | null
   /** The license the last sync returned; null for an instance without one. */
-  license: CharterLicense | null
+  license: CloudLicense | null
   /** The account the last sync said the instance belongs to; null while unclaimed (ADR 0011). */
-  account: CharterAccount | null
+  account: CloudAccount | null
   /** The cloud services the account may use, as the last sync returned them. */
-  services: CharterService[]
-  /** Why Charter last refused the hosted-download attachment; null once it attaches. */
+  services: CloudService[]
+  /** Why the cloud last refused the hosted-download attachment; null once it attaches. */
   hostedRefusal: HostedRefusal | null
   syncedAt: number | null
 }
@@ -635,7 +635,7 @@ export interface InstanceRegistrationsRepo {
     now: number
   }): Promise<InstanceRegistrationRecord>
   saveRegistration(id: string, instanceId: string, now: number): Promise<void>
-  saveSync(id: string, input: CharterSync & { now: number }): Promise<void>
+  saveSync(id: string, input: CloudSync & { now: number }): Promise<void>
   saveHostedRefusal(id: string, refusal: HostedRefusal | null, now: number): Promise<void>
 }
 
@@ -672,41 +672,41 @@ export interface HostedUsageRepo {
   add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
 }
 
-/** The instance, its account, the services the account may use and its license, as Charter's sync returns them (ADR 0011). */
-export interface CharterSync {
+/** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
+export interface CloudSync {
   instanceId: string
-  account: CharterAccount | null
-  services: CharterService[]
-  license: CharterLicense | null
+  account: CloudAccount | null
+  services: CloudService[]
+  license: CloudLicense | null
 }
 
-/** The Charter account an instance belongs to. */
-export interface CharterAccount {
+/** The cloud account an instance belongs to. */
+export interface CloudAccount {
   id: string
   name: string
 }
 
 /** A cloud service the instance's account may use, with its effective limits; a missing limit is unlimited. */
-export interface CharterService {
+export interface CloudService {
   key: string
   endpoint: string
   limits: Record<string, number>
 }
 
-/** A license as Charter's license sync returns it. It names the edition and unlocks features; it no longer grants cloud services. */
-export interface CharterLicense {
+/** A license as the cloud's license sync returns it. It names the edition and unlocks features; it no longer grants cloud services. */
+export interface CloudLicense {
   id: string
   edition: string
   status: string
   entitlements: string[]
   limits: Record<string, number>
   refreshAfter?: string
-  /** Charter's signed statement of the license, for offline feature checks; it authenticates nothing. */
+  /** The cloud's signed statement of the license, for offline feature checks; it authenticates nothing. */
   certificate?: string
 }
 
-/** What Charter answers a claim with: the code an account holder approves on Charter, and where (RFC 8628 style). */
-export interface CharterClaim {
+/** What the cloud answers a claim with: the code an account holder approves in the cloud, and where (RFC 8628 style). */
+export interface CloudClaim {
   userCode: string
   verificationUri: string
   verificationUriComplete: string
@@ -720,20 +720,20 @@ export interface InstanceKey {
 }
 
 /**
- * Charter as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
+ * The cloud as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
  * hosted-download attachments, each authenticated by a DPoP proof of the instance key alone.
  */
-export interface Charter {
+export interface Cloud {
   generateKey(): Promise<InstanceKey>
   register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
   /**
-   * Starts a claim an account holder approves on Charter. Throws CharterUnauthorizedError when
-   * Charter does not know the key, and CharterRefusedError `instance-claimed` when it belongs to an account.
+   * Starts a claim an account holder approves in the cloud. Throws CloudUnauthorizedError when
+   * The cloud does not know the key, and CloudRefusedError `instance-claimed` when it belongs to an account.
    */
-  claim(key: InstanceKey): Promise<CharterClaim>
-  /** Throws CharterUnauthorizedError when Charter does not know the key. */
-  sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CharterSync>
-  /** Throws CharterRefusedError `account-required` or `quota-exhausted` when Charter refuses it. */
+  claim(key: InstanceKey): Promise<CloudClaim>
+  /** Throws CloudUnauthorizedError when the cloud does not know the key. */
+  sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CloudSync>
+  /** Throws CloudRefusedError `account-required` or `quota-exhausted` when the cloud refuses it. */
   attach(
     key: InstanceKey,
     serviceEndpoint: string,
@@ -741,47 +741,47 @@ export interface Charter {
   ): Promise<HostedAttachment>
 }
 
-/** Where this instance licenses itself; absent when no Charter is configured. */
+/** Where this instance licenses itself; absent when no cloud is configured. */
 export interface Licensing {
-  charter: Charter
-  /** This instance's public origin, the `instanceUrl` Charter registers it with. */
+  cloud: Cloud
+  /** This instance's public origin, the `instanceUrl` the cloud registers it with. */
   instanceUrl: string
   version: string
-  /** Charter's page where an account holder manages their instances. */
+  /** The cloud's page where an account holder manages their instances. */
   manageUrl: string
-  /** Charter's page where an account holder buys Pro for an instance. */
+  /** The cloud's page where an account holder buys Pro for an instance. */
   proPurchaseUrl: string
-  /** Charter's page where an account holder buys a hosted-download plan. */
+  /** The cloud's page where an account holder buys a hosted-download plan. */
   hostedPurchaseUrl: string
 }
 
-/** Why Charter refuses a claim or an attachment (ADR 0011). */
-export type CharterRefusal = HostedRefusal | 'instance-claimed'
+/** Why the cloud refuses a claim or an attachment (ADR 0011). */
+export type CloudRefusal = HostedRefusal | 'instance-claimed'
 
-/** Charter refused the call for a reason the administrator can act on. */
-export class CharterRefusedError extends Error {
+/** The cloud refused the call for a reason the administrator can act on. */
+export class CloudRefusedError extends Error {
   constructor(
-    readonly reason: CharterRefusal,
+    readonly reason: CloudRefusal,
     message: string,
   ) {
     super(message)
-    this.name = 'CharterRefusedError'
+    this.name = 'CloudRefusedError'
   }
 }
 
-/** Charter does not know the instance key, so the instance registers again. */
-export class CharterUnauthorizedError extends Error {
+/** The cloud does not know the instance key, so the instance registers again. */
+export class CloudUnauthorizedError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
-    this.name = 'CharterUnauthorizedError'
+    this.name = 'CloudUnauthorizedError'
   }
 }
 
-/** Charter could not be reached, or answered with an error other than an unknown key. */
-export class CharterUnavailableError extends Error {
+/** The cloud could not be reached, or answered with an error other than an unknown key. */
+export class CloudUnavailableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
-    this.name = 'CharterUnavailableError'
+    this.name = 'CloudUnavailableError'
   }
 }
 

@@ -17,9 +17,9 @@ export function editionSummary(
       names: Array.from({ length: used[limit] ?? 0 }, (_, index) => `${limit} ${index + 1}`),
     })),
     account: null,
-    manageUrl: 'https://charter.test/instances',
-    proPurchaseUrl: 'https://charter.test/billing',
-    hostedPurchaseUrl: 'https://charter.test/billing',
+    manageUrl: 'https://cloud.test/instances',
+    proPurchaseUrl: 'https://cloud.test/billing',
+    hostedPurchaseUrl: 'https://cloud.test/billing',
     license: null,
     hostedDownload: {
       period: '2026-12',
