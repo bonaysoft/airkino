@@ -84,7 +84,7 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 	}
 	for piece, want := range map[int]torrent.PiecePriority{
 		7: torrent.PiecePriorityNormal, 8: torrent.PiecePriorityNow, 9: torrent.PiecePriorityNow,
-		10: torrent.PiecePriorityHigh, 11: torrent.PiecePriorityNormal, 0: torrent.PiecePriorityNormal,
+		10: torrent.PiecePriorityNext, 11: torrent.PiecePriorityNormal, 0: torrent.PiecePriorityNormal,
 	} {
 		if got := priority(piece); got != want {
 			t.Errorf("piece %d priority = %v, want %v", piece, got, want)
@@ -97,6 +97,37 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 	}
 	if priority(0) != torrent.PiecePriorityNow || priority(8) != torrent.PiecePriorityNormal || priority(10) != torrent.PiecePriorityNormal {
 		t.Fatalf("after seek: p0=%v p8=%v p10=%v", priority(0), priority(8), priority(10))
+	}
+}
+
+func TestPrioritizeRangeRanksNearerPiecesFirst(t *testing.T) {
+	sw := newSwarm(t)
+	e := newTestEngine(t, SeedPolicy{})
+	held := addOnly(t, e, sw, "task-g")
+	held.torrent.DownloadAll()
+	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
+
+	// The whole of E01.mkv (file 0): pieces 0 to 7.
+	span, err := e.PrioritizeRange("task-g", 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if span.Len() < 8 {
+		t.Fatalf("span %+v is too short for the test", span)
+	}
+	// A player reads on from the position it waits at: no piece of the
+	// range may rank below a piece farther on, and the piece read right
+	// after the urgent ones ranks above the far end of the range. Ranked
+	// alike, the client fetches a far piece it already started first, and
+	// the player stalls on the next one.
+	for piece := span.Begin + 1; piece < span.End; piece++ {
+		if priority(piece) > priority(piece-1) {
+			t.Errorf("piece %d priority %v is above the nearer piece %d's %v", piece, priority(piece), piece-1, priority(piece-1))
+		}
+	}
+	next := span.Begin + urgentPieces
+	if last := span.End - 1; priority(next) <= priority(last) {
+		t.Errorf("next piece %d priority %v is not above the far piece %d's %v", next, priority(next), last, priority(last))
 	}
 }
 

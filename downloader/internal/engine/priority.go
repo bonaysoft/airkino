@@ -13,9 +13,31 @@ import (
 // downloads: a player's Range request becomes PrioritizeRange, and the pieces
 // that complete come back from SubscribePieces.
 
-// urgentPieces is how many pieces at the start of a wanted range are fetched
-// as urgently as the engine can; the rest of the range follows them.
-const urgentPieces = 2
+// The pieces of a wanted range rank by how soon the player reads them: the
+// urgentPieces at its start as urgently as the engine can, the nextPieces
+// after them next, the readaheadPieces after those before the rest of the
+// range. The client fetches pieces of one priority in no particular order
+// (one it already started goes first), so ranking the whole range alike lets
+// a far piece of it hold up the one the player waits for next.
+const (
+	urgentPieces    = 2
+	nextPieces      = 2
+	readaheadPieces = 8
+)
+
+// rangePriority is the priority of the piece at index i of a wanted range.
+func rangePriority(i int) torrent.PiecePriority {
+	switch {
+	case i < urgentPieces:
+		return torrent.PiecePriorityNow
+	case i < urgentPieces+nextPieces:
+		return torrent.PiecePriorityNext
+	case i < urgentPieces+nextPieces+readaheadPieces:
+		return torrent.PiecePriorityReadahead
+	default:
+		return torrent.PiecePriorityHigh
+	}
+}
 
 // ErrTorrentNotHeld is returned for a task the engine does not hold.
 var ErrTorrentNotHeld = errors.New("torrent is not held by the engine")
@@ -54,8 +76,8 @@ func pieceSpan(fileOffset, fileLength, offset, length, pieceLength int64, numPie
 
 // PrioritizeRange has the task's torrent fetch the pieces holding length
 // bytes from offset in the file at fileIndex (the file's position in the
-// info dictionary, padding files included) before any other: the first
-// pieces of the range urgently, the rest right after. A length of zero or
+// info dictionary, padding files included) before any other, nearer pieces
+// of the range before farther ones (see rangePriority). A length of zero or
 // less runs to the end of the file. Each call replaces the range the previous
 // call asked for; pieces left out of it return to normal priority.
 func (e *TorrentEngine) PrioritizeRange(downloadID string, fileIndex int, offset, length int64) (PieceSpan, error) {
@@ -75,11 +97,7 @@ func (e *TorrentEngine) PrioritizeRange(downloadID string, fileIndex int, offset
 
 	want := map[int]torrent.PiecePriority{}
 	for piece := span.Begin; piece < span.End; piece++ {
-		prio := torrent.PiecePriorityHigh
-		if piece-span.Begin < urgentPieces {
-			prio = torrent.PiecePriorityNow
-		}
-		want[piece] = prio
+		want[piece] = rangePriority(piece - span.Begin)
 	}
 	held.mu.Lock()
 	defer held.mu.Unlock()
