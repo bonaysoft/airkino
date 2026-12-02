@@ -90,3 +90,26 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
   body{padding-bottom:64px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* activity panel */
+.actpanel{position:fixed;top:60px;right:32px;z-index:40;width:440px;padding:8px;border-radius:16px;background:rgba(23,21,20,.97);backdrop-filter:blur(24px);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.actpanel .ah{padding:10px 12px 6px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.actpanel .ah.sm{margin-top:4px;border-top:1px solid var(--line);padding-top:14px;color:var(--ink-3);font-weight:600;font-size:12px}
+.arow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px}
+.arow:hover{background:var(--glass)}
+.arow img{width:40px;height:60px;border-radius:6px;object-fit:cover;flex:none}
+.arow>div{flex:1;min-width:0}
+.arow b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arow b span{font-weight:500;color:var(--ink-2)}
+.arow small{display:block;font-size:12px;color:var(--ink-3);margin-top:3px}
+.abar{height:3px;border-radius:2px;background:rgba(243,239,233,.14);margin-top:8px}.abar i{display:block;height:100%;border-radius:2px;background:var(--amber)}
+.abtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;background:var(--brand);color:var(--brand-ink);font-size:13px;font-weight:700;white-space:nowrap}
+.abtn.q{background:var(--glass-hover);color:var(--ink)}
+.abtn svg{width:14px;height:14px}
+.afoot{display:block;margin-top:4px;padding:12px;border-top:1px solid var(--line);text-align:center;font-size:14px;font-weight:600;color:var(--ink-2)}
+.afoot:hover{color:var(--ink)}
+/* shared menus */
+.menu{position:absolute;z-index:5;width:300px;padding:6px;border-radius:12px;background:rgba(23,21,20,.96);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.menu a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;font-size:14px;color:var(--ink-2)}
+.menu a:hover{background:var(--glass);color:var(--ink)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px}
+.menu small{margin-left:auto;color:var(--ink-3);font-size:12px}

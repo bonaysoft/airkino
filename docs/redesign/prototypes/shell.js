@@ -27,6 +27,11 @@ cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 9a4.5 4.5 0 0 1-.5 9z"/>',
 ext:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
 copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 tvs:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/>',
+bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+bellf:'<path class="fill" d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+x:'<path d="M18 6 6 18M6 6l12 12"/>',
+retry:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
+alert:'<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -75,7 +80,18 @@ function shell(active,{solid=false,back=false,lead=''}={}){
 <header class="top${solid?' solid':''}">
   ${back?`<a class="round" href="javascript:history.back()" aria-label="返回">${ico('back')}</a>`:''}${lead}
   <div class="pill search">${ico('search')}<span>搜索影视、音乐、书、影人</span><kbd>⌘K</kbd></div>
-  <button class="pill activity" aria-label="活动：1 个下载中"><span class="dot"></span>1 个下载中</button>
-</header>`);
+  <button class="pill activity" id="actb" aria-label="活动：1 个下载中" aria-expanded="false"><span class="dot"></span>1 个下载中</button>
+</header>
+<div class="actpanel" id="actp" hidden></div>`);
+  const ap=document.getElementById('actp'),ab=document.getElementById('actb')
+  const row=(id,t,sub,right,bar)=>{const x=T(id);return `<a class="arow" href="${id===95396?'series.html':'title.html'}"><img src="${img(x.poster,'w92')}" alt=""><div><b>${x.title}${t?` <span>${t}</span>`:''}</b><small>${sub}</small>${bar!=null?`<div class="abar"><i style="width:${bar}%"></i></div>`:''}</div>${right}</a>`}
+  ap.innerHTML=`<div class="ah">活动</div>
+   ${row(872585,'','正在入库 · 62% · 约 9 分钟',`<span class="abtn">${ico('play')}立即播放</span>`,62)}
+   ${row(95396,'第 2 季 · 第 7–10 集','排队中 · 前面还有 1 个','',null)}
+   <div class="ah sm">需要处理</div>
+   ${row(467244,'','没有找到合适的资源 · 会每天自动再找',`<span class="abtn q">${ico('retry')}现在重试</span>`,null)}
+   <a class="afoot" href="activity.html">查看全部活动</a>`
+  ab.onclick=()=>{ap.hidden=!ap.hidden;ab.setAttribute('aria-expanded',!ap.hidden)}
+  if(new URLSearchParams(location.search).get('activity'))ap.hidden=false
 }
 window.shell=shell;
