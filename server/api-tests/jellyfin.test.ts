@@ -148,6 +148,7 @@ function tmdb(url: URL): Response {
     '/movie/550': { id: 550, title: 'Fight Club', release_date: '1999-10-15', runtime: 139, poster_path: '/fc.jpg' },
     '/tv/1399': { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17', poster_path: '/got.jpg' },
     '/tv/1399/season/1/episode/1': { season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 },
+    '/tv/1399/season/1/episode/2': { season_number: 1, episode_number: 2, name: 'The Kingsroad', runtime: 56 },
     '/search/movie': { results: [{ id: 27205 }] },
     '/movie/27205': { id: 27205, title: 'Inception', release_date: '2010-07-16', runtime: 148 },
   }
@@ -735,6 +736,58 @@ describe('web playback and Jellyfin clients', () => {
       ]),
     )
     expect((await apiFetch('/api/library/recent-titles?limit=41', { cookie })).status).toBe(422)
+  })
+
+  it('reads what a member watched across a series and where they go on [spec: series/watch-progress]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    for (const [episode, infoHash] of [
+      [1, '7'.repeat(40)],
+      [2, '8'.repeat(40)],
+    ] as const) {
+      await archiveRelease(
+        { ...instance, ...agent },
+        {
+          mediaKey: 'tmdb:tv:1399',
+          title: `Game.of.Thrones.S01E0${episode}.1080p`,
+          infoHash,
+          fileName: `Game of Thrones - S01E0${episode}.mkv`,
+        },
+      )
+    }
+    const { cookie } = instance.admin
+    const read = async () => {
+      const res = await apiFetch('/api/playback/series/1399', { cookie })
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+    expect(await read()).toEqual({ episodes: [], upNext: null })
+
+    // Finished the first in a Jellyfin client, then stopped part way through the second on the web.
+    const appPassword = await createAppPassword(cookie)
+    const client = jellyfinClient('tv-box')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const first = (await listItems(client, userId as string, 'Episode')).find(
+      (item) => item.Name === 'Winter Is Coming',
+    )
+    const played = await client.request(`/Users/${userId}/PlayedItems/${first?.Id}`, { method: 'POST' })
+    expect(played.status).toBe(200)
+    const reported = await apiFetch('/api/playback/series/1399/seasons/1/episodes/2', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ positionSeconds: 20 * 60, durationSeconds: 56 * 60, stopped: true }),
+    })
+    expect(await reported.json()).toEqual({ tracked: true, played: false })
+
+    const state = (await read()) as { episodes: Array<Record<string, unknown>>; upNext: unknown }
+    expect(state.episodes).toEqual([
+      expect.objectContaining({ seasonNumber: 1, episodeNumber: 1, positionSeconds: 0, played: true }),
+      expect.objectContaining({ seasonNumber: 1, episodeNumber: 2, positionSeconds: 20 * 60, played: false }),
+    ])
+    expect(state.upNext).toEqual({ seasonNumber: 1, episodeNumber: 2 })
+    const missing = await apiFetch('/api/playback/series/0', { cookie })
+    expect(missing.status).toBe(422)
   })
 
   it('remembers the default player per person [spec: playback/player-switch]', async () => {

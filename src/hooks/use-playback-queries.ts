@@ -4,7 +4,7 @@ import {
   getContinueWatching,
   getPlayback,
   getPlayerPreferences,
-  getSeasonAvailability,
+  getSeriesPlayback,
   listFileSubtitles,
   type PlaybackTitle,
   setPlayerPreferences,
@@ -21,20 +21,22 @@ export function usePlayback(title: PlaybackTitle | null) {
   })
 }
 
+/** What the member watched of a series and where it goes on (shared with Jellyfin clients). */
+export function useSeriesPlayback(tmdbId: number) {
+  return useQuery({
+    queryKey: queryKeys.playback.series(tmdbId),
+    queryFn: () => getSeriesPlayback(tmdbId),
+    enabled: tmdbId > 0,
+    refetchOnWindowFocus: true,
+  })
+}
+
 export function useFileSubtitles(fileId: string | null) {
   return useQuery({
     queryKey: queryKeys.playback.subtitles(fileId ?? ''),
     queryFn: () => listFileSubtitles(fileId as string),
     enabled: Boolean(fileId),
     staleTime: 5 * 60 * 1000,
-  })
-}
-
-export function useSeasonAvailability(tmdbId: number, seasonNumber: number | null) {
-  return useQuery({
-    queryKey: queryKeys.availability.season(tmdbId, seasonNumber ?? -1),
-    queryFn: () => getSeasonAvailability(tmdbId, seasonNumber as number),
-    enabled: tmdbId > 0 && seasonNumber !== null && seasonNumber >= 0,
   })
 }
 

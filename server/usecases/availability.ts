@@ -266,6 +266,7 @@ function availabilityRequest(request: RequestRecord): AvailabilityRequest {
     status: request.status,
     seasonNumber: request.seasonNumber,
     rejectionReason: request.rejectionReason,
+    follow: request.follow,
   }
 }
 

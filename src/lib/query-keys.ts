@@ -41,6 +41,7 @@ export const queryKeys = {
       ['requests', 'list', status, requestedByUserId ?? 'all'] as const,
     count: (status: string, requestedByUserId: string | undefined) =>
       ['requests', 'count', status, requestedByUserId ?? 'all'] as const,
+    policy: ['requests', 'policy'] as const,
   },
   availability: {
     root: ['availability'] as const,
@@ -52,6 +53,7 @@ export const queryKeys = {
   playback: {
     root: ['playback'] as const,
     title: (title: unknown) => ['playback', title] as const,
+    series: (tmdbId: number) => ['playback', 'series', tmdbId] as const,
     subtitles: (fileId: string) => ['playback', 'subtitles', fileId] as const,
     preferences: ['playback', 'preferences'] as const,
     continueWatching: (limit: number) => ['playback', 'continue-watching', limit] as const,

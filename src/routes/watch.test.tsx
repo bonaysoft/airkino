@@ -298,10 +298,7 @@ describe('web player for series', () => {
     serveSeason({})
     renderApp(`/watch/tv/${SEVERANCE}/1/9`, { role: 'user' })
     expect(await screen.findByText('This cannot play on the web yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute(
-      'href',
-      `/series/${SEVERANCE}/seasons/1`,
-    )
+    expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute('href', `/series/${SEVERANCE}?s=1`)
   })
 })
 

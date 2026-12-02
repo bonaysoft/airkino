@@ -5,6 +5,7 @@ import { setWatchedState, syncWatchedFromPlayback } from './library'
 import {
   getPlayback,
   getPlayerPreferences,
+  getSeriesPlayback,
   listFileSubtitles,
   readSubtitleAsWebVtt,
   reportPlayback,
@@ -13,6 +14,7 @@ import {
 import type {
   LibraryRecord,
   MediaSegment,
+  PlayCatalogEpisode,
   PlayCatalogItem,
   PlayStateRecord,
   SubtitleRecord,
@@ -31,6 +33,7 @@ const FILM = { kind: 'movie', tmdbId: 550 } as const
 function fakeDeps(options: {
   item?: PlayCatalogItem | null
   titleItems?: string[]
+  episodes?: PlayCatalogEpisode[]
   marks?: TitlePlayMarks[]
   segments?: MediaSegment[] | Error
   library?: LibraryRecord[]
@@ -43,6 +46,7 @@ function fakeDeps(options: {
         options.item === undefined ? { id: 'item-1', runtimeTicks: 100 * MINUTE } : options.item,
       ),
       listTitleItemIds: vi.fn(async () => options.titleItems ?? []),
+      listSeriesEpisodes: vi.fn(async () => options.episodes ?? []),
       listStates: vi.fn(async (_userId: string, ids: readonly string[]) =>
         ids.flatMap((id) => (states.has(id) ? [states.get(id) as PlayStateRecord] : [])),
       ),
@@ -114,6 +118,50 @@ describe('web playback', () => {
       tracked: true,
       intro: null,
       credits: null,
+    })
+  })
+
+  it("reads a person's place across a series and the episode it goes on with", async () => {
+    const episode = (id: string, seasonNumber: number, episodeNumber: number, runtimeTicks: number | null) => ({
+      id,
+      seasonNumber,
+      episodeNumber,
+      runtimeTicks,
+    })
+    const { deps, states } = fakeDeps({
+      episodes: [
+        episode('e3', 1, 3, null),
+        episode('e1', 1, 1, 50 * MINUTE),
+        episode('e2', 1, 2, 50 * MINUTE),
+        episode('e4', 1, 4, 50 * MINUTE),
+      ],
+    })
+    const state = (itemId: string, positionTicks: number, isPlayed: boolean, updatedAt: string) =>
+      states.set(itemId, {
+        itemId,
+        positionTicks,
+        isPlayed,
+        playCount: isPlayed ? 1 : 0,
+        lastPlayedAt: null,
+        updatedAt,
+      })
+    state('e2', 0, true, '2026-12-01T00:00:00Z')
+    state('e1', 0, true, '2026-11-30T00:00:00Z')
+    state('e3', 23 * MINUTE, false, '2026-12-02T00:00:00Z')
+    // Marked unwatched again: no place, so not listed.
+    state('e4', 0, false, '2026-11-01T00:00:00Z')
+
+    await expect(getSeriesPlayback(deps, 'user-1', 95396)).resolves.toEqual({
+      episodes: [
+        { seasonNumber: 1, episodeNumber: 1, positionSeconds: 0, durationSeconds: 50 * 60, played: true },
+        { seasonNumber: 1, episodeNumber: 2, positionSeconds: 0, durationSeconds: 50 * 60, played: true },
+        { seasonNumber: 1, episodeNumber: 3, positionSeconds: 23 * 60, durationSeconds: null, played: false },
+      ],
+      upNext: { seasonNumber: 1, episodeNumber: 3 },
+    })
+    await expect(getSeriesPlayback(fakeDeps({}).deps, 'user-1', 95396)).resolves.toEqual({
+      episodes: [],
+      upNext: null,
     })
   })
 

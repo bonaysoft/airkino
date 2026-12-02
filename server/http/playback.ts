@@ -3,6 +3,7 @@ import { listContinueWatching } from '@server/usecases/home'
 import {
   getPlayback,
   getPlayerPreferences,
+  getSeriesPlayback,
   listFileSubtitles,
   readSubtitleAsWebVtt,
   reportPlayback,
@@ -17,7 +18,7 @@ import type { AppEnv } from './context'
 import { credentialsSecret, viewer } from './download-streams'
 import { problem } from './protocol'
 
-const movieParamsSchema = z.object({ tmdbId: z.coerce.number().int().positive() })
+const titleParamsSchema = z.object({ tmdbId: z.coerce.number().int().positive() })
 const episodeParamsSchema = z.object({
   tmdbId: z.coerce.number().int().positive(),
   seasonNumber: z.coerce.number().int().min(0).max(1000),
@@ -52,15 +53,20 @@ export function registerPlaybackRoutes(routes: Hono<AppEnv>) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(items)
   })
-  routes.get('/playback/movies/:tmdbId', zValidator('param', movieParamsSchema), (c) =>
+  routes.get('/playback/movies/:tmdbId', zValidator('param', titleParamsSchema), (c) =>
     read(c, { kind: 'movie', ...c.req.valid('param') }),
   )
   routes.put(
     '/playback/movies/:tmdbId',
-    zValidator('param', movieParamsSchema),
+    zValidator('param', titleParamsSchema),
     zValidator('json', reportSchema),
     (c) => report(c, { kind: 'movie', ...c.req.valid('param') }, c.req.valid('json')),
   )
+  routes.get('/playback/series/:tmdbId', zValidator('param', titleParamsSchema), async (c) => {
+    const state = await getSeriesPlayback(c.get('deps'), viewer(c).userId, c.req.valid('param').tmdbId)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(state)
+  })
   routes.get(
     '/playback/series/:tmdbId/seasons/:seasonNumber/episodes/:episodeNumber',
     zValidator('param', episodeParamsSchema),

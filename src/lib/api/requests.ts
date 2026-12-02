@@ -30,6 +30,11 @@ export function createRequest(input: { mediaKey: string; seasonNumber?: number; 
   return apiRequest<RequestSummary>('/api/requests', 'Failed to submit the request.', init)
 }
 
+/** Whether the signed-in user's requests are approved as they are made. */
+export function getOwnRequestPolicy(): Promise<{ autoApprove: boolean }> {
+  return apiRequest<{ autoApprove: boolean }>('/api/request-policy', 'Failed to load your approval policy.')
+}
+
 export function withdrawRequest(id: string): Promise<void> {
   return apiRequest(`/api/requests/${encodeURIComponent(id)}`, 'Failed to withdraw the request.', {
     method: 'DELETE',

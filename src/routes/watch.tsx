@@ -5,10 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { largestFile } from '@/components/downloads/download-player-dialog'
 import { type EpisodeEntry, WebPlayer } from '@/components/player/web-player'
-import { useTitleAvailability } from '@/hooks/use-availability-queries'
+import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
 import { useMediaDetails, useSeasonDetails } from '@/hooks/use-media-queries'
-import { useFileSubtitles, usePlayback, useSeasonAvailability } from '@/hooks/use-playback-queries'
+import { useFileSubtitles, usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { episodePlay, episodeWatchPath, nextPlayableEpisode, playsOnWeb } from '@/lib/episode-play'
 import { titleAction } from '@/lib/title-action'
@@ -134,7 +134,7 @@ export function WatchEpisodePage() {
   const subtitle = [t('playerSeasonEpisode', { season: seasonNumber, episode: episodeNumber }), episode?.title]
     .filter(Boolean)
     .join(' · ')
-  const backHref = `/series/${tmdbId}/seasons/${seasonNumber}`
+  const backHref = `/series/${tmdbId}?s=${seasonNumber}`
 
   let next = null
   if (nextInSeason !== null) {

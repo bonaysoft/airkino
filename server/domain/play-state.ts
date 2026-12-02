@@ -101,3 +101,40 @@ export function isResumable(state: { positionTicks: number; isPlayed: boolean },
   if (state.isPlayed || state.positionTicks < RESUME_MIN_TICKS) return false
   return !runtimeTicks || state.positionTicks < runtimeTicks * PLAYED_SHARE
 }
+
+/** An episode's numbers with the person's play state in it. */
+export interface EpisodePlayRow {
+  seasonNumber: number
+  episodeNumber: number
+  /** Null when the person never played it. */
+  state: { positionTicks: number; isPlayed: boolean; updatedAt: string } | null
+}
+
+/**
+ * The episode a series goes on with: the one last played while unfinished, else the first
+ * unwatched episode after it in season and episode order (specials only follow specials). Null
+ * before anything was played, or when every later episode is watched.
+ */
+export function seriesUpNext(
+  episodes: readonly EpisodePlayRow[],
+): { seasonNumber: number; episodeNumber: number } | null {
+  let last: EpisodePlayRow | null = null
+  for (const episode of episodes) {
+    if (!episode.state) continue
+    if (!last?.state || episode.state.updatedAt > last.state.updatedAt) last = episode
+  }
+  if (!last?.state) return null
+  if (!last.state.isPlayed && last.state.positionTicks > 0) return numbers(last)
+  const after = (episode: EpisodePlayRow) =>
+    (episode.seasonNumber === 0) === (last.seasonNumber === 0) &&
+    (episode.seasonNumber > last.seasonNumber ||
+      (episode.seasonNumber === last.seasonNumber && episode.episodeNumber > last.episodeNumber))
+  const next = episodes
+    .filter((episode) => after(episode) && !episode.state?.isPlayed)
+    .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)[0]
+  return next ? numbers(next) : null
+}
+
+function numbers(episode: EpisodePlayRow) {
+  return { seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber }
+}

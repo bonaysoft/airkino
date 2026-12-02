@@ -1820,6 +1820,12 @@ export interface PlayStateRecord {
   updatedAt: string
 }
 
+/** A catalogued episode of a series, by its numbers. */
+export interface PlayCatalogEpisode extends PlayCatalogItem {
+  seasonNumber: number
+  episodeNumber: number
+}
+
 /** A catalogued film's or series' played marks, for one person. */
 export interface TitlePlayMarks {
   kind: 'movie' | 'tv'
@@ -1856,6 +1862,8 @@ export interface PlayStateRepo {
   findItem(title: PlayTitle): Promise<PlayCatalogItem | null>
   /** The items a watched mark of a film or series covers: the film, or the series and its episodes. */
   listTitleItemIds(kind: 'movie' | 'tv', tmdbId: number): Promise<string[]>
+  /** The catalogued episodes of a series that have a season and an episode number. */
+  listSeriesEpisodes(tmdbId: number): Promise<PlayCatalogEpisode[]>
   listStates(userId: string, itemIds: readonly string[]): Promise<PlayStateRecord[]>
   saveStates(userId: string, states: readonly PlayStateRecord[]): Promise<void>
   /** Every catalogued film and series the person has a play state for. */

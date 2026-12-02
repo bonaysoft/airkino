@@ -280,6 +280,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/availability/series/{tmdbId}/seasons/{seasonNumber}': seasonAvailabilityPath(),
       '/playback/continue-watching': continueWatchingPath(),
       '/playback/movies/{tmdbId}': playbackPath('Movie', [pathParameter('tmdbId', { type: 'integer', minimum: 1 })]),
+      '/playback/series/{tmdbId}': seriesPlaybackPath(),
       '/playback/series/{tmdbId}/seasons/{seasonNumber}/episodes/{episodeNumber}': playbackPath('Episode', [
         pathParameter('tmdbId', { type: 'integer', minimum: 1 }),
         pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
@@ -3031,6 +3032,42 @@ function schemas() {
         credits: { oneOf: [{ $ref: '#/components/schemas/PlaybackSegment' }, { type: 'null' }] },
       },
     },
+    EpisodePlayback: {
+      type: 'object',
+      additionalProperties: false,
+      description: "The caller's place in one catalogued episode.",
+      required: ['seasonNumber', 'episodeNumber', 'positionSeconds', 'durationSeconds', 'played'],
+      properties: {
+        seasonNumber: { type: 'integer', minimum: 0 },
+        episodeNumber: { type: 'integer', minimum: 0 },
+        positionSeconds: { type: 'number', minimum: 0 },
+        durationSeconds: { type: ['number', 'null'], minimum: 0 },
+        played: { type: 'boolean' },
+      },
+    },
+    SeriesPlayback: {
+      type: 'object',
+      additionalProperties: false,
+      description: "The caller's play state across a series, shared with Jellyfin clients.",
+      required: ['episodes', 'upNext'],
+      properties: {
+        episodes: { type: 'array', items: { $ref: '#/components/schemas/EpisodePlayback' } },
+        upNext: {
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['seasonNumber', 'episodeNumber'],
+              properties: {
+                seasonNumber: { type: 'integer', minimum: 0 },
+                episodeNumber: { type: 'integer', minimum: 0 },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
+      },
+    },
     PlaybackReport: {
       type: 'object',
       additionalProperties: false,
@@ -3217,12 +3254,13 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: 'Your latest request for the item, or for one season of a series.',
-      required: ['id', 'status', 'seasonNumber', 'rejectionReason'],
+      required: ['id', 'status', 'seasonNumber', 'rejectionReason', 'follow'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         status: { type: 'string', enum: [...REQUEST_STATUSES] },
         seasonNumber: { type: ['integer', 'null'] },
         rejectionReason: nullableString,
+        follow: { type: 'boolean', description: 'A series season: whether it fetches new episodes as they air.' },
       },
     },
     TitleAvailability: {
@@ -3506,6 +3544,17 @@ function schemas() {
           description: 'Required for a series and not allowed otherwise.',
         },
         follow: { type: 'boolean', description: 'A series season only: fetch its episodes as they air.' },
+      },
+    },
+    OwnRequestPolicy: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['autoApprove'],
+      properties: {
+        autoApprove: {
+          type: 'boolean',
+          description: "Whether the caller's requests are approved as they are made; always true for an administrator.",
+        },
       },
     },
     RequestFollowInput: {
@@ -3919,6 +3968,12 @@ function requestFulfilmentPaths() {
         },
       }),
     },
+    '/request-policy': {
+      get: operation('getOwnRequestPolicy', 'Read your own approval policy: whether your requests start at once', {
+        parameters,
+        responses: { '200': success('#/components/schemas/OwnRequestPolicy'), ...sessionErrors },
+      }),
+    },
     '/requests/{requestId}/follow': {
       put: operation('replaceRequestFollow', "Follow or stop following a season's new episodes", {
         ...json('#/components/schemas/RequestFollowInput'),
@@ -4180,6 +4235,21 @@ function seasonAvailabilityPath() {
         pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
       ],
       responses: { '200': success('#/components/schemas/SeasonAvailability'), ...sessionErrors },
+    },
+  }
+}
+
+function seriesPlaybackPath() {
+  return {
+    get: {
+      operationId: 'getSeriesPlayback',
+      summary: 'What you watched of a series, and where you go on',
+      description:
+        "The caller's place in every catalogued episode they started or watched, from the built-in Jellyfin server's play state that Jellyfin clients share, and the episode the series goes on with: the last one played when unfinished, else the first unwatched one after it.",
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('tmdbId', { type: 'integer', minimum: 1 })],
+      responses: { '200': success('#/components/schemas/SeriesPlayback'), ...sessionErrors },
     },
   }
 }

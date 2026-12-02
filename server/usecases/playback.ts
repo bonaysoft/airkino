@@ -3,9 +3,16 @@
 // Infuse and every Jellyfin client share them (IA G4, G20). Subtitles stored next to a video come
 // from the same server's catalogue, as WebVTT for the browser.
 
-import { planProgress, TICKS_PER_SECOND } from '@server/domain/play-state'
+import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '@server/domain/play-state'
 import { canConvertToWebVtt, toWebVtt } from '@server/domain/subtitles'
-import type { ExternalSubtitle, PlaybackReport, PlaybackSegment, PlaybackState, PlayerPreferences } from '@shared/types'
+import type {
+  ExternalSubtitle,
+  PlaybackReport,
+  PlaybackSegment,
+  PlaybackState,
+  PlayerPreferences,
+  SeriesPlayback,
+} from '@shared/types'
 import type { Deps } from './deps'
 import { syncWatchedFromPlayback } from './library'
 import { storedFilePlayback } from './media-server'
@@ -36,6 +43,34 @@ export async function getPlayback(deps: Deps, userId: string, title: PlayTitle):
     tracked: true,
     intro: segmentOf(segments, 'intro'),
     credits: segmentOf(segments, 'credits'),
+  }
+}
+
+/** A person's place in every episode of a series they started or watched, and the one to go on with. */
+export async function getSeriesPlayback(deps: Deps, userId: string, tmdbId: number): Promise<SeriesPlayback> {
+  const catalogue = await deps.playStateRepo.listSeriesEpisodes(tmdbId)
+  if (catalogue.length === 0) return { episodes: [], upNext: null }
+  const states = new Map(
+    (
+      await deps.playStateRepo.listStates(
+        userId,
+        catalogue.map((episode) => episode.id),
+      )
+    ).map((state) => [state.itemId, state]),
+  )
+  const rows = catalogue.map((episode) => ({ ...episode, state: states.get(episode.id) ?? null }))
+  return {
+    episodes: rows
+      .filter((row) => row.state && (row.state.isPlayed || row.state.positionTicks > 0))
+      .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)
+      .map((row) => ({
+        seasonNumber: row.seasonNumber,
+        episodeNumber: row.episodeNumber,
+        positionSeconds: (row.state?.positionTicks ?? 0) / TICKS_PER_SECOND,
+        durationSeconds: row.runtimeTicks ? row.runtimeTicks / TICKS_PER_SECOND : null,
+        played: row.state?.isPlayed ?? false,
+      })),
+    upNext: seriesUpNext(rows),
   }
 }
 
