@@ -32,7 +32,7 @@
 </main>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
-shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>'})
+shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tabs"><a href="library.html" aria-current="page">库</a><a href="discover.html">发现</a><a href="saved.html">收藏</a></nav></div>'})
 document.querySelectorAll('.sel').forEach(b=>b.insertAdjacentHTML('beforeend',ico('chevd')))
 document.querySelector('.sel').firstChild.textContent='类型：全部 '
 // every item here is in the library; posters show only what differs: progress, watched, new, quality
