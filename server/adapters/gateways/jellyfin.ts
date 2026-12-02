@@ -1,4 +1,12 @@
-import type { AuthAdapter, JellyfinClientInfo, JellyfinUser, PlayTarget, StorageRegistry } from '@bonaysoft/airfin-core'
+import type {
+  AuthAdapter,
+  JellyfinClientInfo,
+  JellyfinUser,
+  PlayTarget,
+  StorageProvider,
+  StorageRegistry,
+} from '@bonaysoft/airfin-core'
+import { FETCHED_SUBTITLE_STORAGE_ID } from '@server/domain/subtitle-search'
 import {
   resolveAppPasswordSession,
   signInWithAppPassword,
@@ -40,6 +48,7 @@ export function createJellyfinAuth(deps: Deps): AuthAdapter {
 export function createJellyfinStorageRegistry(deps: Deps, credentialsSecret: string): StorageRegistry {
   return {
     get(storageId) {
+      if (storageId === FETCHED_SUBTITLE_STORAGE_ID) return fetchedSubtitleStorage(deps)
       const playTarget = async (key: string): Promise<PlayTarget> => {
         const access = await storedFilePlayback(deps, credentialsSecret, storageId, key)
         return access.kind === 'redirect'
@@ -57,6 +66,21 @@ export function createJellyfinStorageRegistry(deps: Deps, credentialsSecret: str
           return response.text()
         },
       }
+    },
+  }
+}
+
+/** Fetched subtitles are listed under a storage no storage has: their text is in the database. */
+function fetchedSubtitleStorage(deps: Deps): StorageProvider {
+  return {
+    storageId: FETCHED_SUBTITLE_STORAGE_ID,
+    async getPlayTarget(key) {
+      throw new Error(`Fetched subtitle ${key} is not a playable file.`)
+    },
+    async readSmallFile(key) {
+      const subtitle = await deps.fetchedSubtitlesRepo.get(key)
+      if (!subtitle) throw new Error(`Fetched subtitle ${key} no longer exists.`)
+      return subtitle.content
     },
   }
 }

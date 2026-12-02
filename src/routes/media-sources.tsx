@@ -44,8 +44,9 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
+import { SubtitlesTab } from './media-sources-subtitles'
 
-type Tab = 'sources' | 'preferences'
+type Tab = 'sources' | 'subtitles' | 'preferences'
 
 const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactNode }> = [
   { kind: 'tmdb', name: 'TMDB', icon: <Film /> },
@@ -62,21 +63,25 @@ const ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
 const inputClass =
   'h-9 w-full min-w-0 rounded-[9px] border border-line bg-ground px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink-3'
 
-/** Admin › Metadata (admin-sources.html): the Sources and Preferences tabs. */
+/** Admin › Metadata (admin-sources.html): the Sources, Subtitles and Preferences tabs. */
 export function MediaSourcesPage() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'pref' ? 'preferences' : 'sources'
+  const param = params.get('tab')
+  const tab: Tab = param === 'pref' ? 'preferences' : param === 'subs' ? 'subtitles' : 'sources'
   return (
     <>
       <AdminBar
         title={t('navAdminMetadata')}
         tabs={[
           { label: t('metadataTabSources'), to: '/admin/media-sources', current: tab === 'sources' },
+          { label: t('metadataTabSubtitles'), to: '/admin/media-sources?tab=subs', current: tab === 'subtitles' },
           { label: t('metadataTabPreferences'), to: '/admin/media-sources?tab=pref', current: tab === 'preferences' },
         ]}
       />
-      <AdminMain>{tab === 'sources' ? <SourcesTab /> : <PreferencesTab />}</AdminMain>
+      <AdminMain>
+        {tab === 'sources' ? <SourcesTab /> : tab === 'subtitles' ? <SubtitlesTab /> : <PreferencesTab />}
+      </AdminMain>
     </>
   )
 }

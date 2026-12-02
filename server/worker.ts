@@ -31,6 +31,7 @@ import { purgeRemovedMembers } from '@server/usecases/members'
 import { refreshLibraryMetadata } from '@server/usecases/metadata'
 import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
+import { searchSubtitles } from '@server/usecases/subtitles'
 
 export { DownloaderHub }
 
@@ -206,8 +207,9 @@ async function runScheduled(env: Env): Promise<void> {
 }
 
 /**
- * Every 30 minutes: probe the indexers, search the requests whose next search is due, and
- * rebuild the collections when the library changed.
+ * Every 30 minutes: probe the indexers, search the requests whose next search is due, rebuild
+ * the collections when the library changed, and look for subtitles for newly indexed videos and
+ * those whose next subtitle search is due.
  */
 async function runFrequent(env: Env): Promise<void> {
   const deps = createDeps(env)
@@ -215,6 +217,7 @@ async function runFrequent(env: Env): Promise<void> {
     ['indexer.probe.failed', () => probeEnabledIndexers(deps)],
     ['request.due.failed', () => fulfilDueRequests(deps, env)],
     ['collections.rebuild.failed', () => reconcileCollections(deps, { onlyWhenChanged: true })],
+    ['subtitles.run.failed', () => searchSubtitles(deps, storageCredentialsSecret(env))],
   ] as const) {
     try {
       await task()

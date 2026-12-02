@@ -89,6 +89,11 @@ export const queryKeys = {
     addons: ['metadata', 'addons'] as const,
     preferences: ['metadata', 'preferences'] as const,
     sample: (provider: string) => ['metadata', 'sample', provider] as const,
+    subtitles: ['metadata', 'subtitles'] as const,
+    subtitlePreferences: ['metadata', 'subtitles', 'preferences'] as const,
+    subtitleSources: ['metadata', 'subtitles', 'sources'] as const,
+    subtitleCoverage: ['metadata', 'subtitles', 'coverage'] as const,
+    subtitleMissing: (page: number) => ['metadata', 'subtitles', 'missing', page] as const,
   },
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,

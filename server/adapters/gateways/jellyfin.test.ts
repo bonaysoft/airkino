@@ -136,3 +136,19 @@ describe('Jellyfin host adapters', () => {
     })
   })
 })
+
+describe('fetched subtitles in the Jellyfin storage registry', () => {
+  it('reads a fetched subtitle from the database, and plays nothing from it [spec: admin/subtitles-auto-fetch]', async () => {
+    const deps = {
+      fetchedSubtitlesRepo: {
+        get: async (id: string) =>
+          id === 'sub-1' ? { id, content: '1\n00:00:01,000 --> 00:00:02,000\n你好\n' } : null,
+      },
+    } as unknown as Deps
+    const storage = createJellyfinStorageRegistry(deps, SECRET).get('airkino-subtitles')
+    expect(storage?.storageId).toBe('airkino-subtitles')
+    await expect(storage?.readSmallFile('sub-1')).resolves.toContain('你好')
+    await expect(storage?.readSmallFile('gone')).rejects.toThrow('no longer exists')
+    await expect(storage?.getPlayTarget('sub-1')).rejects.toThrow('not a playable file')
+  })
+})

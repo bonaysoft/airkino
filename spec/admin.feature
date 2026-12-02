@@ -88,6 +88,41 @@ Feature: Admin connectors
     And every other library item when its metadata is a month old
     And Admin › Metadata › Preferences shows the date of the last full refresh
 
+  @admin/subtitles-auto-fetch @api
+  Scenario: A newly indexed film gets a Simplified Chinese subtitle on its own, selectable in players
+    Given an administrator who turned on a subtitle source
+    When a film is indexed and the subtitle search runs
+    Then the best Simplified Chinese subtitle is fetched and stored
+    And Jellyfin clients and the web player list it as a subtitle to choose
+
+  @admin/subtitles-sync @domain
+  Scenario: A fetched subtitle's timings are fitted to the library's version
+    Given automatic timing is on and a subtitle timed for another release of the film
+    When the subtitle is fetched
+    Then it is shifted and, for another frame rate, stretched to match a subtitle timed for the library's release
+    And without such a subtitle only a frame-rate mismatch the film's runtime shows is corrected
+
+  @admin/subtitles-retry @usecase
+  Scenario: A film without a Chinese subtitle is looked for again at the chosen frequency
+    Given subtitles are looked for daily for at most 30 days
+    When no source has a Chinese subtitle for a film
+    Then it is looked for again the next day, until 30 days after its first search
+    And Admin › Metadata › Subtitles lists it among the films and episodes still missing one
+
+  @admin/subtitles-machine-translation @usecase
+  Scenario: Machine translation fills in until a human subtitle turns up
+    Given an administrator who turned on machine translation with an OpenAI-compatible API
+    When no source has a Chinese subtitle for a film, but there is an English one
+    Then the English subtitle is translated into Chinese and labelled "机翻"
+    And once a human Chinese subtitle is found it replaces the translation
+
+  @admin/subtitles-settings @web
+  Scenario: Admin › Metadata › Subtitles shows the coverage and the rules
+    Given a library where some films have Chinese subtitles and some do not
+    When an administrator opens Admin › Metadata › Subtitles
+    Then it shows the share of films and episodes with Chinese subtitles and the ones still missing
+    And the rule sentence, the subtitle sources, automatic timing and machine translation can be changed there
+
   @admin/metadata-source-legacy-variable @api
   Scenario: A deployment that sets only the deprecated TMDB mirror variable keeps working
     Given a deployment with AIRKINO_CLOUD_TMDB_BASE_URL set and AIRKINO_CLOUD_METADATA_URL unset

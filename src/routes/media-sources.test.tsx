@@ -4,6 +4,10 @@ import type {
   MetadataAddon,
   MetadataPreferences,
   MetadataSample,
+  SubtitleCoverage,
+  SubtitleMissingItem,
+  SubtitlePreferences,
+  SubtitleSource,
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
@@ -168,5 +172,160 @@ describe('MediaSourcesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
     await waitFor(() => expect(patches).toEqual([{ language: 'en-US' }, { refreshInterval: 'monthly' }]))
     expect(screen.getByRole('link', { name: 'Preferences' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('Admin › Metadata › Subtitles', () => {
+  const subtitlePreferences: SubtitlePreferences = {
+    primaryLanguage: 'zh-Hans',
+    fallbackLanguage: 'zh-Hant',
+    extraLanguage: 'en',
+    preferBilingual: true,
+    embeddedCounts: true,
+    retryInterval: 'daily',
+    retryDays: 30,
+    autoSync: true,
+    translation: { enabled: false, baseUrl: null, model: 'gpt-4o-mini', keyHint: null },
+  }
+  const missingItem: SubtitleMissingItem = {
+    mediaFileId: 'file-1',
+    mediaType: 'movie',
+    tmdbId: 693134,
+    title: 'Dune: Part Two',
+    seasonNumber: null,
+    episodeNumber: null,
+    posterUrl: 'https://image.tmdb.org/t/p/w92/dune.jpg',
+    machineTranslated: true,
+    nextSearchAt: '2099-12-03T08:00:00.000Z',
+  }
+  const sources: SubtitleSource[] = [
+    {
+      id: 'assrt',
+      enabled: true,
+      configured: true,
+      username: null,
+      status: 'ok',
+      message: null,
+      resetAt: null,
+      foundThisWeek: 38,
+    },
+    {
+      id: 'opensubtitles',
+      enabled: false,
+      configured: false,
+      username: null,
+      status: null,
+      message: null,
+      resetAt: null,
+      foundThisWeek: 0,
+    },
+  ]
+
+  function useSubtitlesApi() {
+    let prefs = structuredClone(subtitlePreferences)
+    const patches: unknown[] = []
+    const sourcePatches: unknown[] = []
+    let searches = 0
+    server.use(
+      http.get('/api/metadata/subtitles/preferences', () => HttpResponse.json(prefs)),
+      http.patch('/api/metadata/subtitles/preferences', async ({ request }) => {
+        const patch = (await request.json()) as Partial<SubtitlePreferences> & {
+          translation?: Record<string, unknown>
+        }
+        patches.push(patch)
+        prefs = {
+          ...prefs,
+          ...patch,
+          translation: {
+            ...prefs.translation,
+            ...(patch.translation ?? {}),
+            ...(patch.translation?.apiKey ? { keyHint: String(patch.translation.apiKey).slice(-4) } : {}),
+          },
+        } as SubtitlePreferences
+        return HttpResponse.json(prefs)
+      }),
+      http.get('/api/metadata/subtitles/sources', () => HttpResponse.json({ items: sources })),
+      http.patch('/api/metadata/subtitles/sources/:id', async ({ request, params }) => {
+        sourcePatches.push({ id: params.id, ...((await request.json()) as object) })
+        return HttpResponse.json(sources[1])
+      }),
+      http.get('/api/metadata/subtitles/coverage', () =>
+        HttpResponse.json({
+          total: 1200,
+          withChinese: 1104,
+          external: 1148,
+          embedded: 214,
+          missing: 96,
+          missingSample: [missingItem],
+        } satisfies SubtitleCoverage),
+      ),
+      http.get('/api/metadata/subtitles/missing', () =>
+        HttpResponse.json({
+          items: [missingItem, { ...missingItem, mediaFileId: 'file-2', machineTranslated: false, nextSearchAt: null }],
+          pagination: { page: 1, pageSize: 20, totalItems: 2, totalPages: 1 },
+        }),
+      ),
+      http.post('/api/metadata/subtitles/searches', () => {
+        searches++
+        return HttpResponse.json({ queued: 96 }, { status: 202 })
+      }),
+    )
+    return { patches, sourcePatches, searches: () => searches }
+  }
+
+  it('shows the coverage and the missing titles, and changes the rules, sources, timing and translation [spec: admin/subtitles-settings]', async () => {
+    const api = useSubtitlesApi()
+    renderApp('/admin/media-sources?tab=subs')
+
+    expect(await screen.findByText('92%')).toBeInTheDocument()
+    expect(screen.getByText('1,148')).toBeInTheDocument()
+    expect(screen.getByText('214')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Subtitles' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('img', { name: 'Dune: Part Two' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 96' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Machine')).toBeInTheDocument()
+    expect(within(dialog).getByText('No longer looked for')).toBeInTheDocument()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Look again for every missing one' }))
+    await waitFor(() => expect(api.searches()).toBe(1))
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'How long to keep looking' }), {
+      target: { value: '0' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fallback language' }), { target: { value: '' } })
+    await waitFor(() => expect(api.patches).toEqual([{ retryDays: 0 }, { fallbackLanguage: null }]))
+
+    const assrt = screen.getByRole('article', { name: '伪射手（assrt.net）' })
+    expect(within(assrt).getByText('Working · 38 found this week')).toBeInTheDocument()
+    const opensubtitles = screen.getByRole('article', { name: 'OpenSubtitles' })
+    expect(within(opensubtitles).getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(within(opensubtitles).getByRole('button', { name: 'OpenSubtitles credentials' }))
+    fireEvent.change(within(opensubtitles).getByLabelText(/API key/), { target: { value: 'os-key' } })
+    fireEvent.change(within(opensubtitles).getByLabelText('Username'), { target: { value: 'me' } })
+    fireEvent.change(within(opensubtitles).getByLabelText('Password'), { target: { value: 'pw' } })
+    fireEvent.click(within(opensubtitles).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.sourcePatches).toEqual([
+        { id: 'opensubtitles', apiKey: 'os-key', username: 'me', password: 'pw', enabled: true },
+      ]),
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Sync timings automatically' }))
+    await waitFor(() => expect(api.patches).toContainEqual({ autoSync: false }))
+
+    const translate = screen.getByRole('switch', { name: 'Machine translation' })
+    expect(translate).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.change(screen.getByLabelText('API address'), { target: { value: 'https://llm.test/v1' } })
+    fireEvent.blur(screen.getByLabelText('API address'))
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-test-1234' } })
+    fireEvent.blur(screen.getByLabelText('API key'))
+    await waitFor(() => expect(translate).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(translate)
+    await waitFor(() => expect(api.patches).toContainEqual({ translation: { enabled: true } }))
+    expect(api.patches).toContainEqual({ translation: { baseUrl: 'https://llm.test/v1' } })
+    expect(api.patches).toContainEqual({ translation: { apiKey: 'sk-test-1234' } })
   })
 })

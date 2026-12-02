@@ -309,10 +309,11 @@ describe('stored subtitles', () => {
 
   it('lists the subtitles stored next to a file that a browser can show [spec: playback/web-player]', async () => {
     const deps = {
-      mediaFilesRepo: { get: async () => ({ storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
+      mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
       subtitlesRepo: {
         listForVideo: vi.fn(async () => [subtitle, { ...subtitle, id: 'sub-2', codec: 'pgssub' }]),
       },
+      fetchedSubtitlesRepo: { listForFile: async () => [] },
     } as never as Deps
 
     await expect(listFileSubtitles(deps, 'file-1', (id) => `/api/subtitles/${id}/vtt`)).resolves.toEqual([
@@ -332,11 +333,65 @@ describe('stored subtitles', () => {
     ).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
+  it('lists the subtitles Airkino fetched, before and after the media server catalogues the file [spec: admin/subtitles-auto-fetch]', async () => {
+    const fetched = {
+      id: 'fetched-1',
+      mediaFileId: 'file-1',
+      language: 'zh-Hans' as const,
+      bilingual: true,
+      origin: 'assrt' as const,
+      sourceRef: '1',
+      releaseName: null,
+      format: 'ass' as const,
+      syncScale: null,
+      syncOffsetMs: null,
+      createdAt: 1,
+    }
+    const machine = {
+      ...fetched,
+      id: 'fetched-2',
+      bilingual: false,
+      origin: 'machine' as const,
+      format: 'srt' as const,
+    }
+    const linked = { ...subtitle, id: 'fetched-1', storageId: 'airkino-subtitles', remoteId: 'fetched-1', codec: 'ass' }
+    const deps = (catalogued: SubtitleRecord[]) =>
+      ({
+        mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
+        subtitlesRepo: { listForVideo: async () => catalogued },
+        fetchedSubtitlesRepo: { listForFile: async () => [fetched, machine] },
+      }) as never as Deps
+
+    const before = await listFileSubtitles(deps([]), 'file-1', (id) => `/vtt/${id}`)
+    expect(before.map((item) => [item.id, item.language, item.label])).toEqual([
+      ['fetched-1', 'chi', '简体中文 / English'],
+      ['fetched-2', 'chi', '简体中文（机翻）'],
+    ])
+    const after = await listFileSubtitles(deps([linked]), 'file-1', (id) => `/vtt/${id}`)
+    expect(after.map((item) => item.id)).toEqual(['fetched-1', 'fetched-2'])
+  })
+
+  it('reads a fetched subtitle from the database as WebVTT [spec: admin/subtitles-auto-fetch]', async () => {
+    const record = { id: 'fetched-1', format: 'srt', content: '1\n00:00:01,000 --> 00:00:02,000\n你好\n' }
+    const deps = (catalogued: SubtitleRecord | null) =>
+      ({
+        subtitlesRepo: { get: async () => catalogued },
+        fetchedSubtitlesRepo: { get: async (id: string) => (id === 'fetched-1' ? record : null) },
+      }) as never as Deps
+    const linked = { ...subtitle, id: 'fetched-1', storageId: 'airkino-subtitles', remoteId: 'fetched-1' }
+    await expect(readSubtitleAsWebVtt(deps(linked), 'secret', 'fetched-1')).resolves.toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好\n',
+    )
+    await expect(readSubtitleAsWebVtt(deps(null), 'secret', 'fetched-1')).resolves.toContain('你好')
+    await expect(readSubtitleAsWebVtt(deps(null), 'secret', 'other')).rejects.toBeInstanceOf(ResourceNotFoundError)
+  })
+
   it('reads a subtitle from its storage as WebVTT [spec: playback/subtitles-as-webvtt]', async () => {
     const fetched: string[] = []
     const deps = (stored: Response) =>
       ({
         subtitlesRepo: { get: async (id: string) => (id === 'sub-1' ? subtitle : null) },
+        fetchedSubtitlesRepo: { get: async () => null },
         storedFileProxy: {
           fetch: async (request: { url: string }) => {
             fetched.push(request.url)

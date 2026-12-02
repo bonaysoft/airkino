@@ -37,6 +37,7 @@ import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './h
 import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
+import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
 import { ManagedDownloaderError } from './usecases/downloaders'
 import { StaleWriteError } from './usecases/ports'
@@ -102,6 +103,7 @@ registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerMetadataRoutes(routes)
 registerMemberMetadataRoutes(routes)
+registerSubtitleRoutes(routes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerStorageRoutes(routes)
