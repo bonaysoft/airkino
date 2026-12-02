@@ -7,6 +7,7 @@ import {
   getMediaWatchClickouts,
   getPersonCredits,
   getPopularMedia,
+  getRecentLibraryTitles,
   getSeasonDetails,
   getTrendingMedia,
   listMediaGenres,
@@ -100,5 +101,13 @@ export function useLibraryTitles(input: { kind: LibraryTitleKind; genre?: string
     queryKey: queryKeys.library.titles(input),
     queryFn: () => getLibraryTitles(input),
     placeholderData: keepPreviousData,
+  })
+}
+
+/** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
+export function useRecentLibraryTitles(limit = 20) {
+  return useQuery({
+    queryKey: queryKeys.library.recentTitles(limit),
+    queryFn: () => getRecentLibraryTitles(limit),
   })
 }

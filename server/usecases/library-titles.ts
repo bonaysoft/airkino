@@ -63,7 +63,8 @@ function libraryTitle(indexed: IndexedTitle, kind: 'movie' | 'tv', anime: boolea
   }
 }
 
-function imageUrl(path: string | null, size: string): string | null {
+/** A catalog image path at a TMDB size; an absolute URL stays as it is. */
+export function imageUrl(path: string | null, size: string): string | null {
   if (!path) return null
   if (/^https?:\/\//.test(path)) return path
   return `${TMDB_IMAGE_BASE}/${size}${path.startsWith('/') ? path : `/${path}`}`

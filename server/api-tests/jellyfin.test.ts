@@ -661,6 +661,92 @@ describe('web playback and Jellyfin clients', () => {
     expect(await watchedAt()).toBeNull()
   })
 
+  it('lists where a member left off for Home, one entry a series [spec: home/continue-watching]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:movie:550',
+        title: 'Fight.Club.1999.1080p',
+        infoHash: 'a'.repeat(40),
+        fileName: 'Fight Club.mkv',
+      },
+    )
+    await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:tv:1399',
+        title: 'Game.of.Thrones.S01E01.1080p',
+        infoHash: 'b'.repeat(40),
+        fileName: 'Game of Thrones - S01E01.mkv',
+      },
+    )
+    const { cookie, userId } = instance.admin
+    const report = async (path: string, positionSeconds: number) => {
+      const res = await apiFetch(path, {
+        method: 'PUT',
+        cookie,
+        body: JSON.stringify({ positionSeconds, durationSeconds: null, stopped: true }),
+      })
+      expect(await res.json()).toMatchObject({ tracked: true, played: false })
+    }
+    await report('/api/playback/movies/550', 46 * 60)
+    await report('/api/playback/series/1399/seasons/1/episodes/1', 20 * 60)
+    // Order the two plays explicitly: the film first, the episode last.
+    await env.DB.prepare(
+      `UPDATE jf_user_playback SET last_played_at = CASE
+         WHEN position_ticks = ? THEN '2026-12-01T10:00:00.000Z' ELSE '2026-12-01T21:00:00.000Z' END
+       WHERE user_id = ?`,
+    )
+      .bind(46 * TICKS_PER_MINUTE, userId)
+      .run()
+    const list = async () => {
+      const res = await apiFetch('/api/playback/continue-watching', { cookie })
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { items: Array<Record<string, unknown>> }).items
+    }
+
+    expect(await list()).toEqual([
+      expect.objectContaining({
+        kind: 'episode',
+        tmdbId: 1399,
+        seasonNumber: 1,
+        episodeNumber: 1,
+        title: 'Game of Thrones',
+        episodeTitle: 'Winter Is Coming',
+        positionSeconds: 20 * 60,
+        durationSeconds: 62 * 60,
+        lastPlayedAt: '2026-12-01T21:00:00.000Z',
+      }),
+      expect.objectContaining({ kind: 'movie', tmdbId: 550, title: 'Fight Club', positionSeconds: 46 * 60 }),
+    ])
+
+    // Started again and stopped within the first half minute: nothing to resume.
+    await report('/api/playback/movies/550', 10)
+    expect((await list()).map((item) => item.tmdbId)).toEqual([1399])
+
+    // Someone else has nothing to continue.
+    const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    expect(await (await apiFetch('/api/playback/continue-watching', { cookie: other.cookie })).json()).toEqual({
+      items: [],
+    })
+    expect((await apiFetch('/api/playback/continue-watching?limit=0', { cookie })).status).toBe(422)
+    expect((await apiFetch('/api/playback/continue-watching')).status).toBe(401)
+
+    const recent = await apiFetch('/api/library/recent-titles?limit=40', { cookie: other.cookie })
+    expect(recent.status).toBe(200)
+    const { items } = (await recent.json()) as { items: Array<{ mediaKey: string; newEpisodes: unknown }> }
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ mediaKey: 'tmdb:tv:1399', newEpisodes: null }),
+        expect.objectContaining({ mediaKey: 'tmdb:movie:550', newEpisodes: null }),
+      ]),
+    )
+    expect((await apiFetch('/api/library/recent-titles?limit=41', { cookie })).status).toBe(422)
+  })
+
   it('remembers the default player per person [spec: playback/player-switch]', async () => {
     const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')

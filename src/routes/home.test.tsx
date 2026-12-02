@@ -1,0 +1,246 @@
+import type {
+  ContinueWatching,
+  ContinueWatchingItem,
+  LibraryTitles,
+  MediaSearchItem,
+  RecentLibraryTitle,
+  RecentLibraryTitles,
+  RequestSummary,
+} from '@shared/types'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { recentlyAddedLine } from '@/lib/home'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+
+function media(id: number, title: string, kind: 'movie' | 'tv' = 'movie', rating = 7.5): MediaSearchItem {
+  return {
+    id,
+    kind,
+    title,
+    originalTitle: title,
+    overview: '',
+    posterUrl: `https://image.tmdb.org/t/p/w342/${id}.jpg`,
+    backdropUrl: `https://image.tmdb.org/t/p/w780/${id}-backdrop.jpg`,
+    releaseYear: '2024',
+    rating,
+    genres: [],
+  }
+}
+
+const severanceEpisode: ContinueWatchingItem = {
+  kind: 'episode',
+  tmdbId: 95396,
+  seasonNumber: 1,
+  episodeNumber: 3,
+  title: 'Severance',
+  episodeTitle: 'In Perpetuity',
+  backdropUrl: 'https://image.tmdb.org/t/p/w1280/sev.jpg',
+  stillUrl: null,
+  positionSeconds: 30 * 60,
+  durationSeconds: 53 * 60,
+  lastPlayedAt: '2026-12-02T08:00:00.000Z',
+}
+
+const duneFilm: ContinueWatchingItem = {
+  kind: 'movie',
+  tmdbId: 693134,
+  seasonNumber: null,
+  episodeNumber: null,
+  title: 'Dune: Part Two',
+  episodeTitle: null,
+  backdropUrl: null,
+  stillUrl: null,
+  positionSeconds: 3600,
+  durationSeconds: 3600 + 78 * 60,
+  lastPlayedAt: '2026-12-01T20:00:00.000Z',
+}
+
+function recent(item: MediaSearchItem, addedAt: string, newEpisodes: RecentLibraryTitle['newEpisodes'] = null) {
+  return {
+    mediaKey: `tmdb:${item.kind}:${item.id}`,
+    kind: item.kind,
+    id: item.id,
+    addedAt,
+    anime: false,
+    media: item,
+    newEpisodes,
+  } satisfies RecentLibraryTitle
+}
+
+const request: RequestSummary = {
+  id: 'req-1',
+  mediaKey: 'tmdb:movie:872585',
+  kind: 'movie',
+  seasonNumber: null,
+  title: 'Oppenheimer',
+  year: '2023',
+  imageUrl: null,
+  status: 'approved',
+  stage: 'downloading',
+  rejectionReason: null,
+  requester: { id: 'user-1', name: 'Test User' },
+  download: { id: 'dl-1', status: 'running', downloadedBytes: 62, totalBytes: 100 },
+  follow: false,
+  fulfilmentMessage: null,
+  nextSearchAt: null,
+  nextAirDate: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+}
+
+/** Home's lists; details read from TMDB carry no logo art. */
+function serveHome(options: {
+  continueWatching?: ContinueWatchingItem[]
+  recent?: RecentLibraryTitle[]
+  library?: MediaSearchItem[]
+  trending?: MediaSearchItem[]
+  requests?: RequestSummary[]
+}) {
+  server.use(
+    http.get('/api/playback/continue-watching', () =>
+      HttpResponse.json({ items: options.continueWatching ?? [] } satisfies ContinueWatching),
+    ),
+    http.get('/api/library/recent-titles', () =>
+      HttpResponse.json({ items: options.recent ?? [] } satisfies RecentLibraryTitles),
+    ),
+    http.get('/api/library/titles', () =>
+      HttpResponse.json({
+        items: (options.library ?? []).map((item) => ({
+          mediaKey: `tmdb:${item.kind}:${item.id}`,
+          kind: item.kind,
+          id: item.id,
+          addedAt: '2026-12-01T00:00:00.000Z',
+          anime: false,
+          media: item,
+        })),
+        genres: [],
+      } satisfies LibraryTitles),
+    ),
+    http.get('/api/charts/screen-trending/entries', () => {
+      const items = (options.trending ?? []).map((item, index) => ({ rank: index + 1, item }))
+      return HttpResponse.json({
+        items,
+        pagination: { page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 },
+      })
+    }),
+    http.get('/api/requests', () => {
+      const items = options.requests ?? []
+      return HttpResponse.json({
+        items,
+        pagination: { page: 1, pageSize: 30, totalItems: items.length, totalPages: 1 },
+      })
+    }),
+    http.get('/api/catalog/:resource/:id', ({ params }) =>
+      HttpResponse.json({
+        ...media(Number(params.id), `TMDB ${params.id}`, params.resource === 'movies' ? 'movie' : 'tv'),
+        backdropUrl: null,
+        logoUrl: null,
+      }),
+    ),
+  )
+}
+
+describe('Home', () => {
+  it('puts the title played last on the stage, with the episode and the time left [spec: home/continue-stage]', async () => {
+    serveHome({ continueWatching: [severanceEpisode, duneFilm] })
+    renderApp('/', { role: 'user' })
+
+    const stage = await screen.findByRole('region', { name: 'Severance' })
+    expect(within(stage).getByRole('heading', { level: 1 })).toHaveTextContent('Severance')
+    expect(within(stage).getByText('Season 1 · Episode 3')).toBeInTheDocument()
+    expect(within(stage).getByText('In Perpetuity')).toBeInTheDocument()
+    expect(within(stage).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '57')
+    expect(within(stage).getByRole('link', { name: 'Resume · 23 min left' })).toHaveAttribute(
+      'href',
+      '/watch/tv/95396/1/3',
+    )
+    expect(within(stage).getByRole('link', { name: 'Details' })).toHaveAttribute('href', '/series/95396')
+  })
+
+  it('resumes a Continue watching card in the player with one click [spec: home/continue-resumes]', async () => {
+    serveHome({ continueWatching: [severanceEpisode, duneFilm] })
+    const { router } = renderApp('/', { role: 'user' })
+
+    const row = await screen.findByRole('region', { name: 'Continue watching' })
+    const cards = within(row).getAllByRole('link')
+    expect(cards.map((card) => card.textContent)).toEqual([
+      'SeveranceS1 · E3 · 23 min left',
+      'Dune: Part Two1 h 18 min left',
+    ])
+    expect(within(cards[1] as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '43')
+
+    fireEvent.click(cards[1] as HTMLElement)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/watch/movie/693134'))
+  })
+
+  it('says when a title arrived and which episodes a series gained [spec: home/recently-added]', async () => {
+    const now = new Date()
+    serveHome({
+      recent: [
+        recent(media(792307, 'Poor Things'), now.toISOString()),
+        recent(media(126308, 'Shōgun', 'tv'), now.toISOString(), { seasonNumber: 2, episodeCount: 3 }),
+      ],
+    })
+    renderApp('/', { role: 'user' })
+
+    const row = await screen.findByRole('list', { name: 'Recently added' })
+    const posters = within(row).getAllByRole('listitem')
+    expect(posters.map((poster) => poster.querySelector('b')?.textContent)).toEqual(['Poor Things', 'Shōgun'])
+    expect(within(posters[0] as HTMLElement).getByText('Today')).toBeInTheDocument()
+    expect(within(posters[1] as HTMLElement).getByText('Season 2 · 3 new episodes')).toBeInTheDocument()
+    // Without a place to resume, the newest addition takes the stage.
+    const stage = screen.getByRole('region', { name: 'Poor Things' })
+    expect(within(stage).getByRole('link', { name: 'Play' })).toHaveAttribute('href', '/watch/movie/792307')
+  })
+
+  it('shows requests on the way, top rated from the library and trending from TMDB', async () => {
+    serveHome({
+      continueWatching: [duneFilm],
+      requests: [request],
+      library: [media(496243, 'Parasite', 'movie', 8.5), media(550, 'Fight Club', 'movie', 7.9)],
+      trending: [media(76331, 'Succession', 'tv')],
+    })
+    renderApp('/', { role: 'user' })
+
+    const requests = await screen.findByRole('region', { name: 'My requests' })
+    expect(within(requests).getByText('1 on the way')).toBeInTheDocument()
+    expect(within(requests).getByRole('link', { name: 'All requests' })).toHaveAttribute('href', '/requests')
+    expect(within(requests).getByText('Arriving · 62%')).toBeInTheDocument()
+    expect(within(requests).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/872585')
+
+    const topRated = await screen.findByRole('region', { name: 'Top rated' })
+    expect(within(topRated).getByText('Rated 8 or higher in the library')).toBeInTheDocument()
+    expect(within(topRated).getByText('Parasite')).toBeInTheDocument()
+    expect(within(topRated).queryByText('Fight Club')).not.toBeInTheDocument()
+
+    const trending = await screen.findByRole('region', { name: 'Trending' })
+    expect(within(trending).getByText('Succession')).toBeInTheDocument()
+    expect(within(trending).getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/films/discover')
+  })
+
+  it('says how to start when the library is empty', async () => {
+    serveHome({})
+    renderApp('/', { role: 'user' })
+    expect(
+      await screen.findByText('Nothing in the library yet. Pick a few titles to watch from Discover.'),
+    ).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Continue watching' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Recently added line', () => {
+  const t = (key: string, options?: Record<string, unknown>) => `${key}${options ? JSON.stringify(options) : ''}`
+  const now = new Date(2026, 11, 2, 9)
+  const at = (daysAgo: number) => ({ addedAt: new Date(2026, 11, 2 - daysAgo, 23).toISOString(), newEpisodes: null })
+
+  it('reads days the way people say them', () => {
+    expect(recentlyAddedLine(at(0), t, now)).toBe('homeAddedToday')
+    expect(recentlyAddedLine(at(1), t, now)).toBe('homeAddedYesterday')
+    expect(recentlyAddedLine(at(3), t, now)).toBe('homeAddedDaysAgo{"count":3}')
+    expect(recentlyAddedLine(at(9), t, now)).toBe('homeAddedLastWeek')
+    expect(recentlyAddedLine(at(30), t, now)).toBe('homeAddedOn{"month":11,"day":2}')
+  })
+})

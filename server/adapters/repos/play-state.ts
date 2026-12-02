@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { jfMediaItems, jfUserPlayback } from '@server/db/schema'
-import type { PlayStateRecord, PlayStateRepo, TitlePlayMarks } from '@server/usecases/ports'
-import { and, count, eq, inArray, sql } from 'drizzle-orm'
+import type { InProgressRecord, PlayStateRecord, PlayStateRepo, TitlePlayMarks } from '@server/usecases/ports'
+import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -174,6 +174,92 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
         })
       }
       return marks
+    },
+
+    async listInProgress(userId, limit) {
+      const rows = await db
+        .select({
+          type: jfMediaItems.type,
+          tmdbId: jfMediaItems.tmdbId,
+          seriesId: jfMediaItems.seriesId,
+          title: jfMediaItems.title,
+          seasonNumber: jfMediaItems.seasonNumber,
+          episodeNumber: jfMediaItems.episodeNumber,
+          backdropPath: jfMediaItems.backdropPath,
+          stillPath: jfMediaItems.stillPath,
+          runtimeTicks: jfMediaItems.runtimeTicks,
+          positionTicks: jfUserPlayback.positionTicks,
+          isPlayed: jfUserPlayback.isPlayed,
+          lastPlayedAt: sql<string>`coalesce(${jfUserPlayback.lastPlayedAt}, ${jfUserPlayback.updatedAt})`,
+        })
+        .from(jfUserPlayback)
+        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfUserPlayback.itemId))
+        .where(
+          and(
+            eq(jfUserPlayback.userId, userId),
+            eq(jfUserPlayback.isPlayed, false),
+            gt(jfUserPlayback.positionTicks, 0),
+            inArray(jfMediaItems.type, ['Movie', 'Episode']),
+          ),
+        )
+        .orderBy(desc(sql`coalesce(${jfUserPlayback.lastPlayedAt}, ${jfUserPlayback.updatedAt})`))
+        .limit(limit)
+
+      const seriesIds = [
+        ...new Set(rows.flatMap((row) => (row.type === 'Episode' && row.seriesId ? [row.seriesId] : []))),
+      ]
+      const series = new Map<string, { tmdbId: number | null; title: string; backdropPath: string | null }>()
+      for (let start = 0; start < seriesIds.length; start += CHUNK) {
+        const found = await db
+          .select({
+            id: jfMediaItems.id,
+            tmdbId: jfMediaItems.tmdbId,
+            title: jfMediaItems.title,
+            backdropPath: jfMediaItems.backdropPath,
+          })
+          .from(jfMediaItems)
+          .where(inArray(jfMediaItems.id, seriesIds.slice(start, start + CHUNK)))
+        for (const item of found) series.set(item.id, item)
+      }
+
+      const items: InProgressRecord[] = []
+      for (const row of rows) {
+        const state = {
+          positionTicks: row.positionTicks,
+          isPlayed: row.isPlayed,
+          runtimeTicks: row.runtimeTicks,
+          lastPlayedAt: row.lastPlayedAt,
+        }
+        if (row.type === 'Movie') {
+          if (row.tmdbId === null) continue
+          items.push({
+            kind: 'movie',
+            tmdbId: row.tmdbId,
+            seasonNumber: null,
+            episodeNumber: null,
+            title: row.title,
+            episodeTitle: null,
+            backdropPath: row.backdropPath,
+            stillPath: null,
+            ...state,
+          })
+          continue
+        }
+        const show = row.seriesId ? series.get(row.seriesId) : undefined
+        if (!show || show.tmdbId === null || row.seasonNumber === null || row.episodeNumber === null) continue
+        items.push({
+          kind: 'episode',
+          tmdbId: show.tmdbId,
+          seasonNumber: row.seasonNumber,
+          episodeNumber: row.episodeNumber,
+          title: show.title,
+          episodeTitle: row.title,
+          backdropPath: show.backdropPath ?? row.backdropPath,
+          stillPath: row.stillPath,
+          ...state,
+        })
+      }
+      return items
     },
   }
 }

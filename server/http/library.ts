@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { calendarRangeDays } from '@server/domain/calendar'
 import { listCalendarEntries } from '@server/usecases/calendar'
+import { listRecentLibraryTitles } from '@server/usecases/home'
 import {
   deleteLibraryState,
   listLibrary,
@@ -34,6 +35,8 @@ const libraryTitlesQuerySchema = z
   })
   .strict()
 
+const recentTitlesQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(40).default(20) }).strict()
+
 const calendarDate = z.iso.date()
 const calendarQuerySchema = z
   .object({
@@ -54,6 +57,13 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
   // What the drive holds: every member browses the household's films and series.
   routes.get('/library/titles', zValidator('query', libraryTitlesQuerySchema), async (c) => {
     const titles = await listLibraryTitles(c.get('deps'), c.req.valid('query'))
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(titles)
+  })
+
+  // The drive's newest additions for Home, with the episodes a series gained.
+  routes.get('/library/recent-titles', zValidator('query', recentTitlesQuerySchema), async (c) => {
+    const titles = await listRecentLibraryTitles(c.get('deps'), c.req.valid('query').limit)
     c.header('Cache-Control', 'private, no-store')
     return c.json(titles)
   })

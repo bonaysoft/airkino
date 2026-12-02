@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { planMarkPlayed, planProgress, reconcileWatched, seriesPlayedMark, TICKS_PER_SECOND } from './play-state'
+import {
+  isResumable,
+  planMarkPlayed,
+  planProgress,
+  reconcileWatched,
+  seriesPlayedMark,
+  TICKS_PER_SECOND,
+} from './play-state'
 
 const minutes = (value: number) => value * 60 * TICKS_PER_SECOND
 const RUNTIME = minutes(100)
@@ -69,5 +76,19 @@ describe('play state rules', () => {
       'unwatch',
     )
     expect(reconcileWatched({ watchedAt: at(1), updatedAt: at(1) }, { played: true, updatedAt: at(2) })).toBeNull()
+  })
+})
+
+describe('resumable places', () => {
+  it('resumes a started title short of the watched share', () => {
+    expect(isResumable({ positionTicks: minutes(46), isPlayed: false }, RUNTIME)).toBe(true)
+    // Without a known length, any place past the first half minute counts.
+    expect(isResumable({ positionTicks: minutes(46), isPlayed: false }, null)).toBe(true)
+  })
+
+  it('leaves out a finished title, one barely started, and one past nine tenths', () => {
+    expect(isResumable({ positionTicks: minutes(46), isPlayed: true }, RUNTIME)).toBe(false)
+    expect(isResumable({ positionTicks: 29 * TICKS_PER_SECOND, isPlayed: false }, RUNTIME)).toBe(false)
+    expect(isResumable({ positionTicks: minutes(90), isPlayed: false }, RUNTIME)).toBe(false)
   })
 })

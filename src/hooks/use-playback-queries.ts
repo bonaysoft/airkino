@@ -1,6 +1,7 @@
 import type { PlayerKind } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getContinueWatching,
   getPlayback,
   getPlayerPreferences,
   getSeasonAvailability,
@@ -60,5 +61,14 @@ export function useSetDefaultPlayer() {
       queryClient.setQueryData(queryKeys.playback.preferences, context?.previous)
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.playback.preferences }),
+  })
+}
+
+/** Films and episodes the member stopped partway through (Home's Continue watching). */
+export function useContinueWatching(limit = 12) {
+  return useQuery({
+    queryKey: queryKeys.playback.continueWatching(limit),
+    queryFn: () => getContinueWatching(limit),
+    refetchOnWindowFocus: true,
   })
 }

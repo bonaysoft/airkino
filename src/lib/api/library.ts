@@ -14,6 +14,7 @@ import type {
   MusicFavoriteTrackInput,
   MusicSubscriptionInput,
   MusicSubscriptionMutationResult,
+  RecentLibraryTitles,
 } from '@shared/types'
 import { ApiError, type ApiPage, apiRequest, query } from './client'
 
@@ -137,4 +138,9 @@ export function getLibraryTitles(input: {
     `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort })}`,
     'Failed to load the library.',
   )
+}
+
+/** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
+export function getRecentLibraryTitles(limit: number): Promise<RecentLibraryTitles> {
+  return apiRequest<RecentLibraryTitles>(`/api/library/recent-titles${query({ limit })}`, 'Failed to load the library.')
 }
