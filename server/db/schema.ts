@@ -272,9 +272,24 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   /** The license, with its certificate, as the last sync returned it; null without one. */
   licenseJson: text('license_json'),
   syncedAt: integer('synced_at'),
+  /** The licence code this instance activated, masked but for its last characters. */
+  licenseCodeHint: text('license_code_hint'),
+  /** When an administrator activated the licence code. */
+  activatedAt: integer('activated_at'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),
+})
+
+/**
+ * Hosted-download traffic this instance metered, per UTC month (ADR 0010): the bytes the
+ * hosted node downloaded and uploaded to storage, reported to Charter with each license sync.
+ */
+export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
+  period: text('period').primaryKey(),
+  downloadedBytes: integer('downloaded_bytes').notNull().default(0),
+  uploadedBytes: integer('uploaded_bytes').notNull().default(0),
+  updatedAt: integer('updated_at').notNull(),
 })
 
 /** One-time codes a node joins a downloader with. Only the code's hash is kept. */

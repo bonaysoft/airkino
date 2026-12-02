@@ -39,6 +39,7 @@ export const queryKeys = {
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   license: ['license'] as const,
+  edition: ['edition'] as const,
   storages: ['storages'] as const,
   storageScans: ['storage-scans'] as const,
   storageUsage: ['storage-usage'] as const,

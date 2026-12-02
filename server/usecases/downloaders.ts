@@ -15,6 +15,7 @@ import {
   HOSTED_DOWNLOADER_KIND,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertWithinLimit } from './editions'
 import { hashSecret } from './identity'
 import {
   type DownloaderNodePresence,
@@ -69,6 +70,7 @@ export class ManagedDownloaderError extends Error {
 }
 
 export async function createDownloader(deps: Deps, input: DownloaderInput): Promise<DownloaderSummary> {
+  await assertWithinLimit(deps, 'downloadNodes')
   return toSummary(deps, await deps.downloadersRepo.create(input))
 }
 

@@ -11,6 +11,7 @@ import {
   type IndexerSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertWithinLimit } from './editions'
 import {
   IndexerNotConfiguredError,
   type IndexerRecord,
@@ -41,6 +42,7 @@ export async function getIndexerHealth(deps: Deps, id: string): Promise<IndexerH
 }
 
 export async function createIndexer(deps: Deps, input: IndexerInput): Promise<IndexerSummary> {
+  await assertWithinLimit(deps, 'indexers')
   return toSummary(await deps.indexersRepo.create(input))
 }
 

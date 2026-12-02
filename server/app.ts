@@ -1,4 +1,5 @@
 import { readConfig } from '@server/config'
+import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
 import { registerAppPasswordRoutes } from './http/app-passwords'
@@ -42,6 +43,7 @@ import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsM
 import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
 import { ManagedDownloaderError } from './usecases/downloaders'
+import { ProRequiredError } from './usecases/editions'
 import { StaleWriteError } from './usecases/ports'
 import {
   ResourceConflictError,
@@ -136,6 +138,19 @@ registerStremioAddonRoutes(stremio)
 app.route('/stremio', stremio)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))
 app.onError((error, c) => {
+  if (error instanceof ProRequiredError) {
+    const { requirement } = error
+    return problem(
+      c,
+      403,
+      PRO_REQUIRED_PROBLEM,
+      'Airkino Pro is required',
+      error.message,
+      requirement.kind === 'limit'
+        ? { limit: requirement.limit, max: COMMUNITY_LIMITS[requirement.limit] }
+        : { feature: requirement.feature },
+    )
+  }
   if (error instanceof ManagedDownloaderError) {
     return problem(c, 403, 'managed-downloader', 'The downloader is managed by the license', error.message)
   }

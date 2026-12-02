@@ -3,8 +3,12 @@ import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { deliverNotification } from '@server/usecases/notifications'
 import type { MemberNotificationSettings, NotificationChannel, NotificationRoutes } from '@shared/types'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+
+// These tests exercise what Community limits, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 afterEach(() => vi.unstubAllGlobals())
 

@@ -321,6 +321,8 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/downloaders/joins': downloaderJoinsPath(),
       '/license': licensePath(),
       '/license/syncs': licenseSyncsPath(),
+      '/license/activations': licenseActivationsPath(),
+      '/edition': editionPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
       '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
@@ -3622,6 +3624,73 @@ function schemas() {
         syncedAt: dateTime,
       },
     },
+    Edition: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['edition', 'usage', 'licensing', 'proPurchaseUrl', 'hostedPurchaseUrl', 'license', 'hostedDownload'],
+      properties: {
+        edition: { type: 'string', enum: ['community', 'pro'] },
+        usage: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['limit', 'used', 'max', 'names'],
+            properties: {
+              limit: {
+                type: 'string',
+                enum: ['storages', 'downloadNodes', 'members', 'indexers', 'notificationChannels', 'listLinks'],
+              },
+              used: { type: 'integer', minimum: 0 },
+              max: { type: ['integer', 'null'], description: 'Community’s limit; null on Pro.' },
+              names: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        },
+        licensing: { type: 'boolean', description: 'Whether Charter is configured, so a licence code can be entered.' },
+        proPurchaseUrl: { type: ['string', 'null'], format: 'uri' },
+        hostedPurchaseUrl: { type: ['string', 'null'], format: 'uri' },
+        license: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['id', 'holder', 'grantedAt', 'codeHint', 'syncedAt'],
+          description: 'The license’s details, on Pro.',
+          properties: {
+            id: { type: 'string' },
+            holder: { type: ['string', 'null'] },
+            grantedAt: { type: ['string', 'null'], format: 'date-time' },
+            codeHint: { type: ['string', 'null'], description: 'The activated licence code, masked.' },
+            syncedAt: { type: ['string', 'null'], format: 'date-time' },
+          },
+        },
+        hostedDownload: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'period',
+            'resetsAt',
+            'downloadedBytes',
+            'uploadedBytes',
+            'usedBytes',
+            'allowanceBytes',
+            'packBytes',
+            'includedUntil',
+          ],
+          description:
+            'This month’s hosted-download traffic, metered by the instance, against what the license grants.',
+          properties: {
+            period: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}$' },
+            resetsAt: dateTime,
+            downloadedBytes: { type: 'integer', minimum: 0 },
+            uploadedBytes: { type: 'integer', minimum: 0 },
+            usedBytes: { type: 'integer', minimum: 0 },
+            allowanceBytes: { type: ['integer', 'null'] },
+            packBytes: { type: ['integer', 'null'] },
+            includedUntil: { type: ['string', 'null'] },
+          },
+        },
+      },
+    },
     DownloaderNode: {
       type: 'object',
       additionalProperties: false,
@@ -6472,6 +6541,61 @@ function licenseSyncsPath() {
         ...sessionErrors,
         '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
       },
+    },
+  }
+}
+
+function licenseActivationsPath() {
+  return {
+    post: {
+      operationId: 'createLicenseActivation',
+      summary: 'Activate a licence code',
+      description:
+        'Binds the license a licence code stands for to this instance at Charter and applies it at once, as a sync does: Pro and any hosted download it includes need no redeploy (ADR 0010). Returns the license, which is also at `/license`.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['licenseCode'],
+              properties: { licenseCode: { type: 'string', minLength: 4, maxLength: 200 } },
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          ...success('#/components/schemas/License'),
+          headers: { ...headers(), 'Content-Location': { schema: { type: 'string', format: 'uri' } } },
+        },
+        ...sessionErrors,
+        '409': problemResponse('license-code-used: the code is bound to another instance'),
+        '422': problemResponse('invalid-license-code: Charter knows no license with this code, or the body is invalid'),
+        '502': problemResponse('license-sync-failed: Charter could not be reached or refused the request'),
+        '503': problemResponse('licensing-unavailable: no Charter is configured'),
+      },
+    },
+  }
+}
+
+function editionPath() {
+  return {
+    get: {
+      operationId: 'getEdition',
+      summary: 'Read this instance’s edition and its usage',
+      description:
+        'Community or Pro (ADR 0010), the usage against each Community limit, the license details on Pro, and this month’s metered hosted-download traffic. An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/Edition'), ...sessionErrors },
     },
   }
 }

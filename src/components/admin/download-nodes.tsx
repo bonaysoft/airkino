@@ -1,6 +1,8 @@
+import type { HostedDownloadUsage } from '@shared/editions'
 import type { AdminDownloadTask, DownloaderJoinCode, DownloaderSummary, InstanceLicense } from '@shared/types'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -26,9 +28,11 @@ import {
   type NodeInstallMethod,
 } from '@/components/admin/node-join'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { dateLocale } from '@/components/requests/request-status'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useEdition, useProGate } from '@/features/license/pro-gate'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
 import { useRunningNodeTasks } from '@/hooks/use-node-task-queries'
 import {
@@ -64,6 +68,7 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
   const [editing, setEditing] = useState<DownloaderSummary | null>(null)
   // The downloader Add node waits on shows in the panel, not as a card of its own.
   const [joiningId, setJoiningId] = useState<string | null>(null)
+  const gate = useProGate()
   const items = downloaders.data ?? []
   const hosted = items.find((item) => item.kind === HOSTED_DOWNLOADER_KIND) ?? null
   const own = items.filter((item) => item.kind !== HOSTED_DOWNLOADER_KIND)
@@ -89,7 +94,14 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
       <AdminSection
         title={t('nodesOwn')}
         actions={
-          <Link to="?join=1" className={adminButtonLightClass}>
+          <Link
+            to="?join=1"
+            className={adminButtonLightClass}
+            // Adding past Community's node limit explains that it needs Pro instead (ADR 0010).
+            onClick={(event) => {
+              if (!gate.allowsMore('downloadNodes')) event.preventDefault()
+            }}
+          >
             <AdminGlyph name="plus" />
             {t('nodesAdd')}
           </Link>
@@ -105,6 +117,7 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
               setJoiningId(null)
               onJoinChange(null)
             }}
+            onProRequired={gate.explains}
           />
         ) : null}
         {downloaders.isLoading ? <p className="text-[14px] text-ink-3">{t('loading')}</p> : null}
@@ -127,6 +140,7 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
         </div>
       </AdminSection>
       <EditNodeDialog node={editing} onClose={() => setEditing(null)} />
+      {gate.dialog}
     </>
   )
 }
@@ -151,8 +165,22 @@ function useLicense() {
 function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDownloadTask[] }) {
   const { t, i18n } = useTranslation()
   const { license, sync } = useLicense()
+  const edition = useEdition()
   const granted = license.data?.license
   const syncedAt = license.data?.syncedAt
+  const usage = edition.data?.hostedDownload
+  const purchaseUrl = edition.data?.hostedPurchaseUrl ?? null
+  const terms = usage
+    ? [
+        edition.data?.edition === 'pro' && usage.includedUntil
+          ? t('hostedIncludedWithPro')
+          : granted
+            ? t('hostedEdition', { edition: granted.edition })
+            : null,
+        usage.allowanceBytes !== null ? t('hostedMonthlyAllowance', { size: formatSize(usage.allowanceBytes) }) : null,
+        usage.includedUntil ? t('hostedIncludedUntil', { date: longDay(usage.includedUntil, i18n.language, t) }) : null,
+      ].filter(Boolean)
+    : []
   return (
     <div className={cn('rounded-2xl border border-line bg-ground-raise p-[22px]', !node.enabled && 'opacity-70')}>
       <div className="flex flex-wrap items-center gap-3.5">
@@ -160,23 +188,31 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
         <div className="min-w-0 flex-1">
           <b className="block font-semibold text-[17px] text-ink">{t('hostedDownload')}</b>
           <small className="mt-0.5 block text-[13px] text-ink-3">
-            {[
-              granted ? t('hostedEdition', { edition: granted.edition }) : null,
-              syncedAt ? t('licenseSyncedAt', { time: fromNow(syncedAt, i18n.language) }) : null,
-            ]
+            {(terms.length
+              ? terms
+              : [
+                  granted ? t('hostedEdition', { edition: granted.edition }) : null,
+                  syncedAt ? t('licenseSyncedAt', { time: fromNow(syncedAt, i18n.language) }) : null,
+                ]
+            )
               .filter(Boolean)
               .join(' · ') || t('hostedDownloadManaged')}
           </small>
         </div>
         <DotLabel tone={hostedTone(node)}>{hostedStatus(node, t)}</DotLabel>
-        {license.data?.configured ? (
+        {purchaseUrl ? (
+          <a href={purchaseUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
+            {t('hostedBuyTraffic')}
+          </a>
+        ) : license.data?.configured ? (
           <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
             <AdminGlyph name="refresh" />
             {t('licenseRefresh')}
           </button>
         ) : null}
       </div>
-      <p className="mt-3.5 text-[12px] text-ink-3 leading-normal">
+      {usage && node.enabled ? <HostedUsage usage={usage} /> : null}
+      <p className="mt-2.5 text-[12px] text-ink-3 leading-normal">
         {node.enabled ? t('hostedDownloadManaged') : t('hostedDownloadEnded')}
         {node.attachment?.error ? ` ${node.attachment.error}` : null}
       </p>
@@ -194,6 +230,53 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
       ) : null}
     </div>
   )
+}
+
+/** This month's hosted traffic against the allowance, and the traffic packs left (admin-nodes.html `?hosted=on`). */
+function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
+  const { t, i18n } = useTranslation()
+  const allowance = usage.allowanceBytes
+  const left = allowance === null ? null : Math.max(0, allowance - usage.usedBytes)
+  const share = allowance ? Math.min(1, usage.usedBytes / allowance) : 0
+  return (
+    <div className="mt-[18px]">
+      <div className="flex flex-wrap justify-between gap-2 text-[13px] text-ink-2">
+        <span>{t('hostedUsedThisMonth', { size: formatSize(usage.usedBytes) })}</span>
+        <span className="tabular-nums">
+          {[
+            left !== null ? t('hostedAllowanceLeft', { size: formatSize(left) }) : null,
+            usage.packBytes !== null ? t('hostedPackLeft', { size: formatSize(usage.packBytes) }) : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </div>
+      {allowance !== null ? (
+        <div aria-hidden="true" className="mt-2 flex h-2.5 overflow-hidden rounded-[5px] bg-glass">
+          <i
+            className={cn('block h-full', share >= 1 ? 'bg-in-flight' : 'bg-ink-2')}
+            style={{ width: `${share * 100}%` }}
+          />
+        </div>
+      ) : null}
+      <p className="mt-2.5 text-[12px] text-ink-3 leading-normal">
+        {t('hostedUsageFootnote', { date: shortDay(usage.resetsAt, i18n.language, t) })}
+      </p>
+    </div>
+  )
+}
+
+/** A UTC calendar day as it is named, whatever the reader's time zone: a month resets on its first day. */
+function calendarDay(value: string) {
+  return dayjs(value.slice(0, 10))
+}
+
+function longDay(value: string, language: string, t: Translate): string {
+  return calendarDay(value).locale(dateLocale(language)).format(t('licenseDayFormat'))
+}
+
+function shortDay(value: string, language: string, t: Translate): string {
+  return calendarDay(value).locale(dateLocale(language)).format(t('requestDayFormat'))
 }
 
 /** Online wins: a joined node works whatever Charter last said of its attachment. */
@@ -214,22 +297,72 @@ function hostedStatus(node: DownloaderSummary, t: Translate): string {
   return t(`overviewNode_${node.healthStatus}`)
 }
 
-/** The offer of the hosted download, while the license grants none. */
+/** The offer of the hosted download, while the license grants none; 开通 explains how to get it. */
 function HostedPlan() {
   const { t } = useTranslation()
   const { license, sync } = useLicense()
+  const [offering, setOffering] = useState(false)
   return (
     <div className="grid items-center gap-5 rounded-2xl border border-line bg-[linear-gradient(135deg,color-mix(in_srgb,var(--brand)_7%,transparent),color-mix(in_srgb,var(--brand)_2%,transparent))] p-[22px] sm:grid-cols-[1fr_auto]">
       <div>
         <b className="font-semibold text-[18px] text-ink">{t('hostedPlanTitle')}</b>
         <p className="mt-1.5 max-w-[64ch] text-[14px] text-ink-2 leading-relaxed">{t('hostedPlanBody')}</p>
       </div>
-      {license.data?.configured ? (
-        <button type="button" className={adminButtonLightClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
-          {t('hostedPlanSync')}
+      <div className="flex flex-wrap gap-2">
+        {license.data?.configured ? (
+          <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
+            {t('hostedPlanSync')}
+          </button>
+        ) : null}
+        <button type="button" className={adminButtonLightClass} onClick={() => setOffering(true)}>
+          {t('hostedPlanStart')}
         </button>
-      ) : null}
+      </div>
+      <HostedOfferDialog open={offering} onClose={() => setOffering(false)} />
     </div>
+  )
+}
+
+/**
+ * How to start hosted download: buy it (usage-based), or get Pro, which includes a year of it.
+ * A purchase lands in the license, so a refresh brings the hosted node in.
+ */
+function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
+  const { license } = useLicense()
+  const edition = useEdition()
+  const purchaseUrl = edition.data?.hostedPurchaseUrl ?? null
+  const isPro = edition.data?.edition === 'pro'
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>{t('hostedOfferTitle')}</DialogTitle>
+          <DialogDescription className="leading-relaxed">{t('hostedOfferBody')}</DialogDescription>
+        </DialogHeader>
+        <ul className="flex flex-col gap-2 text-[14px] text-ink">
+          {['hostedOfferUsage', 'hostedOfferOwnNode', isPro ? null : 'hostedOfferPro'].filter(Boolean).map((key) => (
+            <li key={key} className="flex gap-2.5">
+              <AdminGlyph name="check" className="mt-0.5 text-ready" />
+              <span>{t(key as string)}</span>
+            </li>
+          ))}
+        </ul>
+        {license.data?.configured ? null : <p className="text-[13px] text-ink-3">{t('licenseNoCharter')}</p>}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {isPro ? null : (
+            <Link to="/admin/license" className={adminButtonClass} onClick={onClose}>
+              {t('proLearnMore')}
+            </Link>
+          )}
+          {purchaseUrl ? (
+            <a href={purchaseUrl} target="_blank" rel="noreferrer" className={adminButtonLightClass}>
+              {t('hostedOfferBuy')}
+            </a>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -418,11 +551,14 @@ function JoinPanel({
   nodes,
   onIssued,
   onClose,
+  onProRequired,
 }: {
   target: string
   nodes: DownloaderSummary[]
   onIssued: (downloaderId: string) => void
   onClose: () => void
+  /** Explains a `pro-required` answer; true when it did. */
+  onProRequired: (error: unknown) => boolean
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -433,6 +569,9 @@ function JoinPanel({
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false)
   const announced = useRef(false)
+  // Read when the code is issued, so a re-render's new callbacks never restart the effect.
+  const refusal = useRef({ onProRequired, onClose })
+  refusal.current = { onProRequired, onClose }
 
   useEffect(() => {
     if (started.current) return
@@ -458,7 +597,8 @@ function JoinPanel({
         onIssued(downloaderId)
         await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('joinCodeIssueFailed'))
+        if (refusal.current.onProRequired(cause)) refusal.current.onClose()
+        else setError(cause instanceof Error ? cause.message : t('joinCodeIssueFailed'))
       }
     })()
   }, [target, queryClient, t, onIssued])

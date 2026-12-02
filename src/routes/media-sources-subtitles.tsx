@@ -18,6 +18,7 @@ import { Sentence, Token } from '@/components/admin/rule-sentence'
 import { dateLocale } from '@/components/requests/request-status'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { useProGate } from '@/features/license/pro-gate'
 import {
   getSubtitleCoverage,
   getSubtitlePreferences,
@@ -48,10 +49,13 @@ export function SubtitlesTab() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const preferences = useQuery({ queryKey: queryKeys.metadata.subtitlePreferences, queryFn: getSubtitlePreferences })
+  const gate = useProGate()
   const save = useMutation({
     mutationFn: (patch: SubtitlePreferencesPatch) => updateSubtitlePreferences(patch),
     onSuccess: (next) => queryClient.setQueryData(queryKeys.metadata.subtitlePreferences, next),
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('subtitlesSaveFailed')),
+    onError: (error) => {
+      if (!gate.explains(error)) toast.error(error instanceof Error ? error.message : t('subtitlesSaveFailed'))
+    },
   })
   const value = preferences.data
 
@@ -76,7 +80,19 @@ export function SubtitlesTab() {
       </AdminSection>
       <AdminSection title={t('subtitlesWhenMissing')}>
         {value ? (
-          <TranslationRow value={value} pending={save.isPending} onChange={(patch) => save.mutate(patch)} />
+          <>
+            <TranslationRow
+              value={value}
+              pending={save.isPending}
+              // Machine translation is Pro (ADR 0010); turning it off never needs it.
+              onChange={(patch) =>
+                patch.translation?.enabled && !gate.allowsFeature('machineTranslatedSubtitles')
+                  ? undefined
+                  : save.mutate(patch)
+              }
+            />
+            {gate.dialog}
+          </>
         ) : (
           <div className={adminCardClass}>
             <Loading />

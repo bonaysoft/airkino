@@ -5,6 +5,7 @@ import type { AddressInfo, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { ensurePro } from './support/pro'
 import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
 // The real chain: the Airkino Worker with local D1 and R2, and the real node
@@ -33,6 +34,7 @@ test('a user plays a download while it downloads and seeks to a part not downloa
   const agentLog: string[] = []
   try {
     await signIn(page)
+    await ensurePro(page)
     const api = page.request
     const knaben = await api.patch('/api/indexers/builtin-knaben', {
       headers: { 'Content-Type': 'application/merge-patch+json' },

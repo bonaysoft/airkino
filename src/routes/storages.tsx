@@ -50,6 +50,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { useProGate } from '@/features/license/pro-gate'
 import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedFiles } from '@/hooks/use-storage-queries'
 import { checkStorageHealth, createStorageScan, deleteStorage, getStorage, updateStorage } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -108,6 +109,7 @@ export function StoragesPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const storages = useStorages()
+  const gate = useProGate()
   const items = storages.data ?? []
   const loading = storages.isLoading
   const [saving, setSaving] = useState(false)
@@ -244,6 +246,8 @@ export function StoragesPage() {
   }
 
   function openCreate() {
+    // Adding past Community's storage limit explains that it needs Pro instead (ADR 0010).
+    if (!gate.allowsMore('storages')) return
     setCreateOpen(true)
   }
 
@@ -252,6 +256,7 @@ export function StoragesPage() {
   return (
     <>
       <AdminBar title={t('navAdminStorages')} />
+      {gate.dialog}
       <AdminMain>
         <AddStorageWizard
           open={createOpen}
@@ -260,6 +265,11 @@ export function StoragesPage() {
           onCreated={handleCreated}
           onScanCreated={(storage) => setScanning(storage)}
           onEditCreated={(storage) => void openEdit(storage)}
+          onCreateError={(error) => {
+            if (!gate.explains(error)) return false
+            setCreateOpen(false)
+            return true
+          }}
         />
 
         <Sheet open={editOpen} onOpenChange={setEditOpen}>

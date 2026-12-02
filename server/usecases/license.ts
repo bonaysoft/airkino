@@ -1,12 +1,15 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { maskLicenseCode, usagePeriod } from '@shared/editions'
 import { ENTITLEMENT_ENDED_ERROR, HOSTED_DOWNLOAD_ENTITLEMENT, type InstanceLicense } from '@shared/types'
 import type { Deps } from './deps'
 import { issueJoinCode } from './downloaders'
 import {
   type Charter,
   type CharterLicense,
+  type CharterSync,
   CharterUnauthorizedError,
+  type CharterUsageReport,
   type InstanceKey,
   type InstanceRegistrationRecord,
   type Licensing,
@@ -34,19 +37,80 @@ export async function syncLicense(deps: Deps, secret: string, now = Date.now()):
     await endHostedDownload(deps, now)
     return getLicense(deps)
   }
+  const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
+  const usage = await usageReport(deps, now)
+  const synced = await withRegistration(deps, licensing, key, registration, now, () =>
+    licensing.charter.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version, usage }),
+  )
+  await applySync(deps, licensing, key, registration, synced, now)
+  return getLicense(deps)
+}
+
+/**
+ * Binds the license a licence code stands for to this instance, then applies it at once,
+ * as a sync does, so Pro and hosted download need no redeploy (ADR 0010).
+ */
+export async function activateLicense(
+  deps: Deps,
+  secret: string,
+  licenseCode: string,
+  now = Date.now(),
+): Promise<InstanceLicense> {
+  const { licensing } = deps
+  if (!licensing) throw new LicensingUnavailableError()
+  const code = licenseCode.trim()
+  const { registration, key } = await registeredKey(deps, licensing.charter, secret, now)
+  const usage = await usageReport(deps, now)
+  const synced = await withRegistration(deps, licensing, key, registration, now, () =>
+    licensing.charter.activate(key, {
+      licenseCode: code,
+      instanceUrl: licensing.instanceUrl,
+      version: licensing.version,
+      usage,
+    }),
+  )
+  await deps.instanceRegistrationsRepo.saveActivation(registration.id, { licenseCodeHint: maskLicenseCode(code), now })
+  await applySync(deps, licensing, key, registration, synced, now)
+  return getLicense(deps)
+}
+
+/** No Charter is configured, so there is nothing to activate a licence code with. */
+export class LicensingUnavailableError extends Error {
+  constructor() {
+    super('This instance is not connected to Charter.')
+    this.name = 'LicensingUnavailableError'
+  }
+}
+
+async function registeredKey(deps: Deps, charter: Charter, secret: string, now: number) {
   const registration =
-    (await deps.instanceRegistrationsRepo.get()) ?? (await createRegistration(deps, licensing.charter, secret, now))
+    (await deps.instanceRegistrationsRepo.get()) ?? (await createRegistration(deps, charter, secret, now))
   const key: InstanceKey = {
     privateJwk: (await decryptConnectorPayload(secret, registration.privateKeyEncrypted)) as JsonWebKey,
     thumbprint: registration.keyThumbprint,
   }
-  const synced = await syncRegistered(deps, licensing, key, registration, now)
-  await deps.instanceRegistrationsRepo.saveSync(registration.id, { ...synced, now })
+  return { registration, key }
+}
 
+/** This month's metered hosted-download traffic, reported with every sync (ADR 0010). */
+async function usageReport(deps: Deps, now: number): Promise<CharterUsageReport | undefined> {
+  if (!deps.hostedUsageRepo) return undefined
+  return { hostedDownload: await deps.hostedUsageRepo.get(usagePeriod(now)) }
+}
+
+/** Saves what Charter returned and provisions or ends hosted download to match it. */
+async function applySync(
+  deps: Deps,
+  licensing: Licensing,
+  key: InstanceKey,
+  registration: InstanceRegistrationRecord,
+  synced: CharterSync,
+  now: number,
+) {
+  await deps.instanceRegistrationsRepo.saveSync(registration.id, { ...synced, now })
   const service = synced.license && hostedDownloadService(synced.license)
   if (service) await provisionHostedDownload(deps, licensing, key, service, now)
   else await endHostedDownload(deps, now)
-  return getLicense(deps)
 }
 
 async function createRegistration(deps: Deps, charter: Charter, secret: string, now: number) {
@@ -59,14 +123,15 @@ async function createRegistration(deps: Deps, charter: Charter, secret: string, 
   })
 }
 
-/** Syncs, registering first when the key is not registered yet or Charter no longer knows it. */
-async function syncRegistered(
+/** Calls Charter, registering first when the key is not registered yet or Charter no longer knows it. */
+async function withRegistration(
   deps: Deps,
   licensing: Licensing,
   key: InstanceKey,
   registration: InstanceRegistrationRecord,
   now: number,
-) {
+  call: () => Promise<CharterSync>,
+): Promise<CharterSync> {
   const input = { instanceUrl: licensing.instanceUrl, version: licensing.version }
   const register = async () => {
     const { instanceId } = await licensing.charter.register(key, input)
@@ -74,12 +139,12 @@ async function syncRegistered(
   }
   if (!registration.instanceId) await register()
   try {
-    return await licensing.charter.sync(key, input)
+    return await call()
   } catch (error) {
     if (!(error instanceof CharterUnauthorizedError) || !registration.instanceId) throw error
   }
   await register()
-  return licensing.charter.sync(key, input)
+  return call()
 }
 
 function hostedDownloadService(license: CharterLicense) {

@@ -64,13 +64,16 @@ async function requestWithEtag<T>(
   })
   if (!response.ok) {
     let message = fallbackMessage
+    let problem: Record<string, unknown> | undefined
     try {
-      const payload = (await response.clone().json()) as { detail?: string; error?: string }
+      const payload = (await response.clone().json()) as { detail?: string; error?: string; code?: string }
       message = payload.detail || payload.error || fallbackMessage
+      problem = payload as Record<string, unknown>
     } catch {
       // Ignore parse error.
     }
-    throw new ApiError(message, response.status)
+    // Keep the problem body, so a `pro-required` answer can be explained (ADR 0010).
+    throw new ApiError(message, response.status, typeof problem?.code === 'string' ? problem.code : undefined, problem)
   }
   const item = (await response.json()) as T
   return { item, etag: response.headers.get('ETag') }

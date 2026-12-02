@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useProGate } from '@/features/license/pro-gate'
 import { getTmdbLanguage } from '@/i18n'
 import {
   addNeverGet,
@@ -62,10 +63,14 @@ export function RulesTab() {
   const queryClient = useQueryClient()
   const saved = useQuery({ queryKey: rulesKey, queryFn: getFulfilmentRules })
   const [rules, setRules] = useState<FulfilmentRules | null>(null)
+  const gate = useProGate()
   const save = useMutation({
     mutationFn: saveFulfilmentRules,
     onSuccess: (next) => queryClient.setQueryData(rulesKey, next),
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('rulesSaveFailed')),
+    onError: (error) => {
+      if (gate.explains(error)) setRules(saved.data ?? null)
+      else toast.error(error instanceof Error ? error.message : t('rulesSaveFailed'))
+    },
   })
 
   useEffect(() => {
@@ -202,15 +207,23 @@ export function RulesTab() {
               />
             ),
             upgrade: (
-              <Token
-                label={t('rulesTokenUpgrade')}
-                value={video.upgrade ? 'yes' : 'no'}
-                options={[
-                  { value: 'yes', label: t('rulesUpgradeReplace') },
-                  { value: 'no', label: t('rulesUpgradeNever') },
-                ]}
-                onChange={(v) => setVideo({ upgrade: v === 'yes' })}
-              />
+              <>
+                <Token
+                  label={t('rulesTokenUpgrade')}
+                  value={video.upgrade ? 'yes' : 'no'}
+                  options={[
+                    { value: 'yes', label: t('rulesUpgradeReplace') },
+                    { value: 'no', label: t('rulesUpgradeNever') },
+                  ]}
+                  // Upgrading automatically is Pro (ADR 0010); turning it off never needs it.
+                  onChange={(v) =>
+                    v === 'yes' && !video.upgrade && !gate.allowsFeature('autoUpgrade')
+                      ? undefined
+                      : setVideo({ upgrade: v === 'yes' })
+                  }
+                />
+                {gate.dialog}
+              </>
             ),
             ceiling: (
               <Token

@@ -36,6 +36,7 @@ import {
   type SubtitleSourcePatch,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertProFeature, isPro } from './editions'
 import { imageUrl } from './library-titles'
 import { storedFilePlayback } from './media-server'
 import {
@@ -91,6 +92,9 @@ export async function updateSubtitlePreferences(
     }
     if (translationPatch.enabled !== undefined) next.translation.enabled = translationPatch.enabled
   }
+  // Machine translation is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
+  if (next.translation.enabled && !current.translation.enabled)
+    await assertProFeature(deps, 'machineTranslatedSubtitles')
   if (next.translation.enabled && (!next.translation.baseUrl || !next.translation.keyEncrypted)) {
     throw new ResourceConflictError('Machine translation needs the API address and key before it can be turned on.')
   }
@@ -254,7 +258,8 @@ export async function searchSubtitles(
   const linked = await linkFetchedSubtitles(deps)
   const preferences = await deps.subtitleSettingsRepo.getPreferences()
   const sources = await enabledSources(deps, secret, now)
-  const translation = await translationConfig(preferences, secret)
+  // Machine translation runs only on Pro, even when it was turned on before the licence ended.
+  const translation = (await isPro(deps)) ? await translationConfig(preferences, secret) : null
   const targets = await deps.fetchedSubtitlesRepo.listDue(now, SEARCH_BATCH)
   const context: RunContext = {
     deps,

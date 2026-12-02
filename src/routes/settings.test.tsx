@@ -441,6 +441,35 @@ describe('Settings › Imports', () => {
     )
   })
 
+  it('tells a member the library syncs no more lists, without any Pro prompt', async () => {
+    serveAccount()
+    server.use(
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+      http.post('/api/import-lists', () =>
+        HttpResponse.json(
+          { type: 'https://airkino.test/problems/pro-required', status: 403, limit: 'listLinks', max: 1 },
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add list' }))
+    const add = await screen.findByRole('dialog', { name: 'Add a list' })
+    fireEvent.change(within(add).getByLabelText('List link'), {
+      target: { value: 'https://mdblist.com/lists/someone/best' },
+    })
+    fireEvent.submit(within(add).getByLabelText('List link').closest('form') as HTMLFormElement)
+    expect(
+      await screen.findByText('This library already syncs as many lists as it can. Ask your administrator.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'About Pro' })).toBeNull()
+  })
+
   it('says when the instance has no Trakt app', async () => {
     serveAccount()
     server.use(

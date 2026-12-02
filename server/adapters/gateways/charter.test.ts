@@ -1,4 +1,4 @@
-import { CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
+import { CharterLicenseCodeError, CharterUnauthorizedError, CharterUnavailableError } from '@server/usecases/ports'
 import { describe, expect, it } from 'vitest'
 import { createFakeCharter } from '../../../scripts/fake-charter/charter'
 import { createCharter } from './charter'
@@ -40,6 +40,45 @@ describe('Charter gateway', () => {
     })
     expect(attachment).toEqual({ attachmentId: expect.stringMatching(/^att_/u), status: 'pending' })
     expect(fake.attachmentRequests).toMatchObject([{ downloaderId: 'dl-1', joinCode: 'akj_code' }])
+  })
+
+  it('activates a licence code, reports usage, and reads the ADR 0010 licence fields', async () => {
+    const { fake, charter } = setup()
+    const key = await charter.generateKey()
+    const { instanceId } = await charter.register(key, INPUT)
+    const code = fake.issueLicenseCode({
+      edition: 'pro',
+      entitlements: ['pro', 'hosted_download'],
+      limits: { 'hosted_download.bytes_per_month': 300 },
+      balances: { 'hosted_download.pack_bytes': 200 },
+      holder: 'saltbo',
+      grantedAt: '2026-12-02T08:00:00.000Z',
+      hostedValidUntil: '2027-12-02T00:00:00.000Z',
+    })
+    const usage = { hostedDownload: { period: '2026-12', downloadedBytes: 5, uploadedBytes: 4 } }
+    const { license } = await charter.activate(key, { ...INPUT, licenseCode: code, usage })
+    expect(license).toMatchObject({
+      edition: 'pro',
+      entitlements: ['pro', 'hosted_download'],
+      balances: { 'hosted_download.pack_bytes': 200 },
+      holder: 'saltbo',
+      grantedAt: '2026-12-02T08:00:00.000Z',
+      services: [{ key: 'hosted_download', validUntil: '2027-12-02T00:00:00.000Z' }],
+    })
+    await charter.sync(key, { ...INPUT, usage })
+    expect(fake.usageReports).toEqual([
+      { instanceId, usage },
+      { instanceId, usage },
+    ])
+
+    await expect(charter.activate(key, { ...INPUT, licenseCode: 'AK-PRO-NONE-0000' })).rejects.toMatchObject({
+      reason: 'invalid',
+    })
+    const other = await charter.generateKey()
+    await charter.register(other, INPUT)
+    const used = charter.activate(other, { ...INPUT, licenseCode: code })
+    await expect(used).rejects.toBeInstanceOf(CharterLicenseCodeError)
+    await expect(used).rejects.toMatchObject({ reason: 'used' })
   })
 
   it('reports an unknown key as unauthorized and any other refusal as unavailable', async () => {

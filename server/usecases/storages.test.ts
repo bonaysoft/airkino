@@ -14,6 +14,11 @@ import {
   updateStorage,
 } from './storages'
 
+/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
+const PRO_LICENCE = {
+  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+}
+
 const SECRET = '0123456789abcdef0123456789abcdef'
 
 function createInMemoryDeps() {
@@ -117,6 +122,7 @@ function createInMemoryDeps() {
         abortMultipartUpload: vi.fn(),
       },
     },
+    ...PRO_LICENCE,
   } as unknown as Deps
   return { deps, store, probe }
 }

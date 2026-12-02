@@ -25,6 +25,7 @@ import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@sh
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
+import { assertProFeature, isPro } from './editions'
 import { searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import { notifyRequest } from './notifications'
@@ -66,6 +67,9 @@ export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
 
 export async function saveFulfilmentRules(deps: Deps, rules: FulfilmentRules): Promise<FulfilmentRules> {
   if (!deps.fulfilmentRulesRepo) throw new Error('Fulfilment rules are not configured.')
+  // Upgrading automatically is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
+  if (rules.video.upgrade && !(await getFulfilmentRules(deps)).video.upgrade)
+    await assertProFeature(deps, 'autoUpgrade')
   await deps.fulfilmentRulesRepo.put(rules, Date.now())
   return getFulfilmentRules(deps)
 }
@@ -238,7 +242,11 @@ export async function fulfilRequest(
     if (request.follow && requestKind(request.mediaKey) === 'tv') {
       return await fulfilFollowedSeason(deps, env, request, rules, now)
     }
-    if (request.status === 'completed') return await upgradeRequest(deps, env, request, rules, now)
+    if (request.status === 'completed') {
+      // Upgrades run only on Pro, even when they were turned on before the licence ended.
+      if (!(await isPro(deps))) return { kind: 'skipped' }
+      return await upgradeRequest(deps, env, request, rules, now)
+    }
     if (request.download && ACTIVE_DOWNLOAD.has(request.download.status)) return { kind: 'skipped' }
     const plan = await searchPlan(deps, request)
     const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>

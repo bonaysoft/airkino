@@ -15,6 +15,7 @@ import { AdminBar, AdminMain } from '@/components/admin/admin-ui'
 import { dateLocale } from '@/components/requests/request-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { deviceName } from '@/features/account/account-settings'
+import { useProGate } from '@/features/license/pro-gate'
 import {
   AddMemberDialog,
   RemoveMemberDialog,
@@ -65,6 +66,8 @@ export function UsersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const members = useQuery({ queryKey: queryKeys.members.root, queryFn: listMembers })
   const [adding, setAdding] = useState(false)
+  const gate = useProGate()
+  const memberLimit = gate.edition?.usage.find((item) => item.limit === 'members')?.max ?? null
   const detailRef = useRef<HTMLDivElement>(null)
   const items = members.data ?? []
   const colors = useMemo(
@@ -94,10 +97,16 @@ export function UsersPage() {
           <h2 className="flex items-baseline gap-2.5 font-bold text-[15px] text-ink">
             {t('usersMembersHeading')}
             {members.data ? (
-              <small className="font-medium text-[13px] text-ink-3 tabular-nums">{items.length}</small>
+              <small className="font-medium text-[13px] text-ink-3 tabular-nums">
+                {memberLimit === null ? items.length : `${items.length} / ${memberLimit}`}
+              </small>
             ) : null}
           </h2>
-          <button type="button" onClick={() => setAdding(true)} className={cn(buttonClass, buttonLight, 'ml-auto')}>
+          <button
+            type="button"
+            onClick={() => (gate.allowsMore('members') ? setAdding(true) : null)}
+            className={cn(buttonClass, buttonLight, 'ml-auto')}
+          >
             <Plus aria-hidden="true" />
             {t('usersAddMember')}
           </button>
@@ -141,7 +150,8 @@ export function UsersPage() {
           </div>
         </div>
       </AdminMain>
-      <AddMemberDialog open={adding} onOpenChange={setAdding} />
+      <AddMemberDialog open={adding} onOpenChange={setAdding} gate={gate} />
+      {gate.dialog}
     </>
   )
 }
@@ -216,6 +226,7 @@ function MemberPanel({
   const [removing, setRemoving] = useState<MemberDetail | null>(null)
   const [resetting, setResetting] = useState<MemberDetail | null>(null)
   const [changeFailed, setChangeFailed] = useState<'autoApprove' | 'role' | null>(null)
+  const gate = useProGate()
 
   const change = useMutation({
     mutationFn: (patch: MemberPatch) => updateMember(userId, patch),
@@ -298,7 +309,11 @@ function MemberPanel({
       </PanelRow>
       <PanelRow label={t('usersWeeklyQuota')} hint={admin ? t('usersQuotaAdmin') : quotaSummary(member, t)}>
         {admin ? null : (
-          <button type="button" className={cn(buttonClass, buttonQuiet)} onClick={() => setQuota(member)}>
+          <button
+            type="button"
+            className={cn(buttonClass, buttonQuiet)}
+            onClick={() => (gate.allowsFeature('weeklyQuotas') ? setQuota(member) : null)}
+          >
             {t('usersQuotaSet')}
           </button>
         )}
@@ -341,6 +356,7 @@ function MemberPanel({
       )}
 
       <WeeklyQuotaDialog member={quota} onClose={() => setQuota(null)} />
+      {gate.dialog}
       <ResetPasswordDialog member={resetting} onClose={() => setResetting(null)} />
       <RemoveMemberDialog
         member={removing}

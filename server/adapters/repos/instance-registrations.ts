@@ -46,6 +46,13 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
         .set({ instanceId, licenseJson: license ? JSON.stringify(license) : null, syncedAt: now, updatedAt: now })
         .where(eq(instanceRegistrations.id, id))
     },
+
+    async saveActivation(id, { licenseCodeHint, now }) {
+      await db
+        .update(instanceRegistrations)
+        .set({ licenseCodeHint, activatedAt: now, updatedAt: now })
+        .where(eq(instanceRegistrations.id, id))
+    },
   }
 }
 
@@ -57,5 +64,7 @@ function toRecord(row: InstanceRegistrationRow): InstanceRegistrationRecord {
     instanceId: row.instanceId,
     license: row.licenseJson ? (JSON.parse(row.licenseJson) as CharterLicense) : null,
     syncedAt: row.syncedAt,
+    licenseCodeHint: row.licenseCodeHint,
+    activatedAt: row.activatedAt,
   }
 }

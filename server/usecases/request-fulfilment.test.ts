@@ -18,6 +18,12 @@ import {
   scheduleUpgradeSearch,
   searchRequestReleases,
 } from './request-fulfilment'
+
+/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
+const PRO_LICENCE = {
+  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+}
+
 import { createRequest, RequestNeverGetError } from './requests'
 
 vi.mock('./media-sources', () => ({
@@ -242,6 +248,7 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
     },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },
     downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => downloads) },
+    ...PRO_LICENCE,
   } as unknown as Deps
   return { deps, rows, checks, searches, neverGet, downloads, requestsRepo }
 }

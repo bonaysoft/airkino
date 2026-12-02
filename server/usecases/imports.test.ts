@@ -267,6 +267,8 @@ function listDeps(
   const cache = new Map<string, string | null>()
   const lookups: string[] = []
   const deps = Object.assign(base.deps, {
+    // Pro, as the last license sync left it: these tests follow several lists (ADR 0010).
+    instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
     importListsRepo: {
       list: async (userId: string) => [...lists.values()].filter((list) => list.userId === userId),
       get: async (userId: string, id: string) => {

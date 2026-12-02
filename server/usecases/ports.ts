@@ -610,6 +610,9 @@ export interface InstanceRegistrationRecord {
   /** The license the last sync returned; null for an anonymous instance. */
   license: CharterLicense | null
   syncedAt: number | null
+  /** The licence code an administrator activated, masked; null when none was. */
+  licenseCodeHint: string | null
+  activatedAt: number | null
 }
 
 export interface InstanceRegistrationsRepo {
@@ -624,6 +627,31 @@ export interface InstanceRegistrationsRepo {
   }): Promise<InstanceRegistrationRecord>
   saveRegistration(id: string, instanceId: string, now: number): Promise<void>
   saveSync(id: string, input: { instanceId: string; license: CharterLicense | null; now: number }): Promise<void>
+  saveActivation(id: string, input: { licenseCodeHint: string; now: number }): Promise<void>
+}
+
+/** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
+export interface HostedUsageRecord {
+  period: string
+  downloadedBytes: number
+  uploadedBytes: number
+}
+
+export interface HostedUsageRepo {
+  get(period: string): Promise<HostedUsageRecord>
+  /** Adds to a month's counters, creating the month at zero. */
+  add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
+}
+
+/** What the instance reports of its usage with each license sync (ADR 0010). */
+export interface CharterUsageReport {
+  hostedDownload: HostedUsageRecord
+}
+
+/** The instance and its license, as Charter's license sync and activation return them. */
+export interface CharterSync {
+  instanceId: string
+  license: CharterLicense | null
 }
 
 /** A license as Charter's license sync returns it. */
@@ -633,7 +661,14 @@ export interface CharterLicense {
   status: string
   entitlements: string[]
   limits: Record<string, number>
-  services: { key: string; endpoint: string }[]
+  /** `validUntil` ends a service included for a time, such as Pro's year of hosted download (ADR 0010). */
+  services: { key: string; endpoint: string; validUntil?: string }[]
+  /** Prepaid balances, such as `hosted_download.pack_bytes` (ADR 0010). */
+  balances?: Record<string, number>
+  /** Whom the license was sold or granted to, for display (ADR 0010). */
+  holder?: string
+  /** When the license was bought or granted (ADR 0010). */
+  grantedAt?: string
   refreshAfter?: string
   /** Charter's signed statement of the license, for offline feature checks; it authenticates nothing. */
   certificate?: string
@@ -655,8 +690,17 @@ export interface Charter {
   /** Throws CharterUnauthorizedError when Charter does not know the key. */
   sync(
     key: InstanceKey,
-    input: { instanceUrl: string; version: string },
-  ): Promise<{ instanceId: string; license: CharterLicense | null }>
+    input: { instanceUrl: string; version: string; usage?: CharterUsageReport },
+  ): Promise<CharterSync>
+  /**
+   * Binds the license a licence code stands for to this instance (ADR 0010). Throws
+   * CharterUnauthorizedError when Charter does not know the key, and
+   * CharterLicenseCodeError when the code is unknown or bound to another instance.
+   */
+  activate(
+    key: InstanceKey,
+    input: { licenseCode: string; instanceUrl: string; version: string; usage?: CharterUsageReport },
+  ): Promise<CharterSync>
   attach(
     key: InstanceKey,
     serviceEndpoint: string,
@@ -671,6 +715,17 @@ export interface Licensing {
   /** This instance's public origin, the `instanceUrl` Charter registers it with. */
   instanceUrl: string
   version: string
+}
+
+/** Charter refused a licence code: it is unknown, or already bound to another instance. */
+export class CharterLicenseCodeError extends Error {
+  constructor(
+    readonly reason: 'invalid' | 'used',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'CharterLicenseCodeError'
+  }
 }
 
 export class CharterUnauthorizedError extends Error {

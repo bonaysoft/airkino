@@ -1,8 +1,12 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import type { AdminDownloadTaskDetails, AdminDownloadTaskPage, DownloaderSummary } from '@shared/types'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+
+// These tests exercise what Community limits, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 const testEnv = {
   ...env,

@@ -20,6 +20,7 @@ import type {
   DownloadUploadsRepo,
   FetchedSubtitlesRepo,
   FulfilmentRulesRepo,
+  HostedUsageRepo,
   ImportItemsRepo,
   ImportListFetcher,
   ImportListsRepo,
@@ -97,6 +98,8 @@ export interface Deps {
   downloadDispatchQueue: DownloadDispatchQueue
   downloadersRepo: DownloadersRepo
   instanceRegistrationsRepo: InstanceRegistrationsRepo
+  /** Hosted-download traffic per month; absent in tests that do not meter it. */
+  hostedUsageRepo?: HostedUsageRepo
   /** Charter licensing; absent when CHARTER_URL is unset, so the instance registers nowhere. */
   licensing?: Licensing
   storagesRepo?: StoragesRepo

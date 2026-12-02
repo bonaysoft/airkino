@@ -56,6 +56,8 @@ interface AddStorageWizardProps {
   onCreated: (storage: StorageSummary, health?: StorageHealth) => void
   onScanCreated: (storage: StorageSummary) => void
   onEditCreated: (storage: StorageSummary) => void
+  /** Handles a failed create itself (such as a `pro-required` answer); true when it did. */
+  onCreateError?: (error: unknown) => boolean
 }
 
 const STEPS: readonly { id: Exclude<WizardStep, 'done'>; labelKey: string }[] = [
@@ -71,6 +73,7 @@ export function AddStorageWizard({
   onCreated,
   onScanCreated,
   onEditCreated,
+  onCreateError,
 }: AddStorageWizardProps) {
   const { t } = useTranslation()
   const isFirstStorage = existingCount === 0
@@ -255,6 +258,7 @@ export function AddStorageWizard({
         setCheckingCreated(false)
       }
     } catch (error) {
+      if (onCreateError?.(error)) return
       setSubmitError(error instanceof Error ? error.message : t('storageCreateFailed'))
     } finally {
       setSaving(false)

@@ -9,6 +9,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { buildNodeInstallCommand, compareVersions } from '@/components/admin/node-join'
+import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -152,6 +153,64 @@ function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [ru
 }
 
 describe('Admin › Downloads › Nodes', () => {
+  it('shows this month’s hosted traffic, the allowance left and the pack balance [spec: editions/hosted-usage-card]', async () => {
+    serveNodes([hosted, nas], [])
+    server.use(
+      http.get('/api/edition', () =>
+        HttpResponse.json(
+          editionSummary({
+            edition: 'pro',
+            hostedPurchaseUrl: 'https://buy.test/traffic',
+            hostedDownload: {
+              period: '2026-12',
+              resetsAt: '2027-01-01T12:00:00.000Z',
+              downloadedBytes: 100 * GB,
+              uploadedBytes: 86 * GB,
+              usedBytes: 186 * GB,
+              allowanceBytes: 300 * GB,
+              packBytes: 200 * GB,
+              includedUntil: '2027-12-02T12:00:00.000Z',
+            },
+          }),
+        ),
+      ),
+    )
+    renderApp('/admin/downloaders')
+    expect(await screen.findByText('186 GB used this month')).toBeInTheDocument()
+    expect(screen.getByText('114 GB left · plus 200 GB in traffic packs')).toBeInTheDocument()
+    expect(screen.getByText('Included with Pro · 300 GB a month · until December 2, 2027')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buy traffic' })).toHaveAttribute('href', 'https://buy.test/traffic')
+    expect(screen.getByText(/The monthly allowance resets on Jan 1/u)).toBeInTheDocument()
+  })
+
+  it('explains how to start hosted download from the offer', async () => {
+    serveNodes([nas], [])
+    server.use(http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))))
+    renderApp('/admin/downloaders')
+    fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Start hosted download' })
+    expect(within(dialog).getByText('Pro includes a year of hosted download, 300 GB a month')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
+  })
+
+  it('explains that a second own node needs Pro instead of opening Add node', async () => {
+    serveNodes([nas], [])
+    let served = false
+    server.use(
+      http.get('/api/edition', () => {
+        served = true
+        return HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))
+      }),
+    )
+    renderApp('/admin/downloaders')
+    const add = await screen.findByRole('link', { name: 'Add node' })
+    await waitFor(() => expect(served).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.click(add)
+    expect(await screen.findByRole('dialog', { name: 'Download node limit reached' })).toBeInTheDocument()
+    expect(screen.queryByText('Docker Compose')).not.toBeInTheDocument()
+  })
+
   it('shows each node’s speed, tasks, this week’s downloads and the films it downloads [spec: admin/download-nodes]', async () => {
     serveNodes([hosted, nas, office])
     renderApp('/admin/downloaders')

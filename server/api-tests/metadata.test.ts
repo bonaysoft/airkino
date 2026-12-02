@@ -2,8 +2,12 @@ import { env } from 'cloudflare:test'
 import { createMediaServerCatalog } from '@server/adapters/repos/media-server-catalog'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+
+// These tests exercise what Community limits, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 afterEach(() => vi.unstubAllGlobals())
 

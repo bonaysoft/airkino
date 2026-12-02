@@ -1,5 +1,5 @@
-// A test double of Charter (ADR 0008 Contract 4 and 5): instance registration,
-// license sync and hosted-download attachments, each authenticated by a DPoP
+// A test double of Charter (ADR 0008 Contract 4 and 5, ADR 0010): instance registration,
+// license sync, licence-code activation and hosted-download attachments, each authenticated by a DPoP
 // proof (RFC 9449) of the instance key alone. Anonymous instances have no
 // license until the double grants one. It uses only Web APIs and jose, so the
 // api tests serve it as their outbound fetch and `serve.ts` runs it locally.
@@ -29,8 +29,34 @@ export interface RecordedAttachment {
   joinCode?: string
 }
 
+/** A license as the double holds it; the optional fields are ADR 0010's additions. */
+export interface FakeLicense {
+  id: string
+  edition: string
+  entitlements: string[]
+  limits?: Record<string, number>
+  balances?: Record<string, number>
+  holder?: string
+  grantedAt?: string
+  /** When the included hosted download ends. */
+  hostedValidUntil?: string
+}
+
+/** The usage an instance reported with a sync or an activation (ADR 0010). */
+export interface RecordedUsageReport {
+  instanceId: string
+  usage: unknown
+}
+
 interface Instance extends RecordedRegistration {
-  license: { id: string; edition: string; entitlements: string[] } | null
+  license: FakeLicense | null
+}
+
+interface LicenseCode {
+  license: Omit<FakeLicense, 'id'>
+  /** The instance the code is bound to, once activated. */
+  instanceId: string | null
+  licenseId: string
 }
 
 const PROOF_SKEW_SECONDS = 60
@@ -40,6 +66,8 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
   const instances = new Map<string, Instance>()
   const seenProofs = new Set<string>()
   const attachmentRequests: RecordedAttachment[] = []
+  const usageReports: RecordedUsageReport[] = []
+  const licenseCodes = new Map<string, LicenseCode>()
   const signingKey = generateKeyPair('EdDSA', { crv: 'Ed25519' })
   const serviceEndpoint = `${origin}/v1/hosted-download`
 
@@ -98,17 +126,47 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
       .setIssuedAt(Math.floor(clock() / 1000))
       .setExpirationTime(Math.floor(clock() / 1000) + 30 * 24 * 3600)
       .sign(privateKey)
-    const hosted = instance.license.entitlements.includes(HOSTED_DOWNLOAD)
+    const license = instance.license
+    const hosted = license.entitlements.includes(HOSTED_DOWNLOAD)
     return {
-      id: instance.license.id,
-      edition: instance.license.edition,
+      id: license.id,
+      edition: license.edition,
       status: 'active',
-      entitlements: instance.license.entitlements,
-      limits: hosted ? { 'hosted_download.bytes_per_month': 107374182400, 'hosted_download.concurrent_tasks': 2 } : {},
-      services: hosted ? [{ key: HOSTED_DOWNLOAD, endpoint: serviceEndpoint }] : [],
+      entitlements: license.entitlements,
+      limits:
+        license.limits ??
+        (hosted ? { 'hosted_download.bytes_per_month': 107374182400, 'hosted_download.concurrent_tasks': 2 } : {}),
+      services: hosted
+        ? [
+            {
+              key: HOSTED_DOWNLOAD,
+              endpoint: serviceEndpoint,
+              ...(license.hostedValidUntil ? { validUntil: license.hostedValidUntil } : {}),
+            },
+          ]
+        : [],
+      ...(license.balances ? { balances: license.balances } : {}),
+      ...(license.holder ? { holder: license.holder } : {}),
+      ...(license.grantedAt ? { grantedAt: license.grantedAt } : {}),
       refreshAfter: new Date(clock() + 6 * 3600_000).toISOString(),
       certificate,
     }
+  }
+
+  /** Mints a licence code for a license an instance binds when it activates the code. */
+  function issueLicenseCode(license: Omit<FakeLicense, 'id'>): string {
+    const tail = base64url.encode(crypto.getRandomValues(new Uint8Array(6))).toUpperCase().replace(/[^A-Z0-9]/gu, 'X')
+    const code = `AK-PRO-${tail.slice(0, 4)}-${tail.slice(4, 8)}`
+    licenseCodes.set(code, { license, instanceId: null, licenseId: `lic_${crypto.randomUUID()}` })
+    return code
+  }
+
+  async function recordUsage(instance: Instance, request: Request) {
+    const body = (await request.json()) as Record<string, unknown>
+    if (body.usage !== undefined) usageReports.push({ instanceId: instance.instanceId, usage: body.usage })
+    if (typeof body.instanceUrl === 'string') instance.instanceUrl = body.instanceUrl
+    if (typeof body.version === 'string') instance.version = body.version
+    return body
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -117,13 +175,28 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
 
     if (route === 'GET /admin/instances') return json([...instances.values()])
     if (route === 'GET /admin/attachments') return json(attachmentRequests)
+    if (route === 'GET /admin/usage') return json(usageReports)
+    if (route === 'POST /admin/license-codes') {
+      const body = (await request.json()) as Partial<Omit<FakeLicense, 'id'>>
+      const code = issueLicenseCode({
+        edition: body.edition ?? 'pro',
+        entitlements: body.entitlements ?? ['pro', HOSTED_DOWNLOAD],
+        ...(body.limits ? { limits: body.limits } : {}),
+        ...(body.balances ? { balances: body.balances } : {}),
+        ...(body.holder ? { holder: body.holder } : {}),
+        grantedAt: body.grantedAt ?? new Date(clock()).toISOString(),
+        ...(body.hostedValidUntil ? { hostedValidUntil: body.hostedValidUntil } : {}),
+      })
+      return json({ code }, 201)
+    }
     const grant = url.pathname.match(/^\/admin\/instances\/([^/]+)\/license$/u)
     if (grant) {
       const instance = instances.get(decodeURIComponent(grant[1] ?? ''))
       if (!instance) return problem(404, 'not-found', 'No such instance.')
       if (request.method === 'PUT') {
-        const body = (await request.json()) as { entitlements?: string[]; edition?: string }
+        const body = (await request.json()) as Partial<Omit<FakeLicense, 'id'>>
         instance.license = {
+          ...body,
           id: instance.license?.id ?? `lic_${crypto.randomUUID()}`,
           edition: body.edition ?? 'plus',
           entitlements: body.entitlements ?? [HOSTED_DOWNLOAD],
@@ -162,9 +235,23 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
       if (thumbprint instanceof Response) return thumbprint
       const instance = byThumbprint(thumbprint)
       if (!instance) return problem(401, 'unknown-instance', 'The instance key is not registered.')
-      const body = (await request.json()) as { instanceUrl?: string; version?: string }
-      if (body.instanceUrl) instance.instanceUrl = body.instanceUrl
-      if (body.version) instance.version = body.version
+      await recordUsage(instance, request)
+      return json({ instanceId: instance.instanceId, license: await licenseOf(instance) })
+    }
+
+    if (route === 'POST /v1/license/activations') {
+      const thumbprint = await verifyProof(request)
+      if (thumbprint instanceof Response) return thumbprint
+      const instance = byThumbprint(thumbprint)
+      if (!instance) return problem(401, 'unknown-instance', 'The instance key is not registered.')
+      const body = await recordUsage(instance, request)
+      const code = typeof body.licenseCode === 'string' ? licenseCodes.get(body.licenseCode.trim()) : undefined
+      if (!code) return problem(404, 'invalid-license-code', 'No license has this code.')
+      if (code.instanceId && code.instanceId !== instance.instanceId) {
+        return problem(409, 'license-code-used', 'The code is bound to another instance.')
+      }
+      code.instanceId = instance.instanceId
+      instance.license = { id: code.licenseId, ...code.license }
       return json({ instanceId: instance.instanceId, license: await licenseOf(instance) })
     }
 
@@ -204,11 +291,22 @@ export function createFakeCharter({ origin, clock = Date.now }: FakeCharterOptio
     handle,
     instances,
     attachmentRequests,
-    /** Grants (or replaces) the instance's license with these entitlements. */
-    grant(instanceId: string, entitlements: string[] = [HOSTED_DOWNLOAD]) {
+    usageReports,
+    issueLicenseCode,
+    /** Grants (or replaces) the instance's license with these entitlements and ADR 0010 extras. */
+    grant(
+      instanceId: string,
+      entitlements: string[] = [HOSTED_DOWNLOAD],
+      extras: Partial<Omit<FakeLicense, 'id' | 'entitlements'>> = {},
+    ) {
       const instance = instances.get(instanceId)
       if (!instance) throw new Error(`No instance ${instanceId}`)
-      instance.license = { id: instance.license?.id ?? `lic_${crypto.randomUUID()}`, edition: 'plus', entitlements }
+      instance.license = {
+        id: instance.license?.id ?? `lic_${crypto.randomUUID()}`,
+        edition: 'plus',
+        ...extras,
+        entitlements,
+      }
     },
     /** Takes the instance's license away, leaving it anonymous. */
     revoke(instanceId: string) {

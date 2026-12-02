@@ -1,8 +1,12 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type NodeKey, nodeKey, nodeProof as proof, seedLegacyAgentToken } from './node-session'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+
+// These tests exercise what Community limits, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 const ORIGIN = 'https://airkino.test'
 

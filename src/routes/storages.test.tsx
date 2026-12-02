@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -151,6 +152,61 @@ function media(id: number, title: string, kind: MediaSearchItem['kind'] = 'movie
 }
 
 describe('StoragesPage', () => {
+  it('explains that one more storage needs Pro, with no Pro marks on the page [spec: editions/pro-required-dialog]', async () => {
+    const [first] = sampleStorages
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { storages: 1 } }))),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [first], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+    )
+    renderApp('/admin/storages')
+    const add = await screen.findByRole('button', { name: 'Add storage' })
+    expect(screen.queryByText(/\bPro\b/u)).not.toBeInTheDocument()
+    // The edition is loaded before the click is checked against it.
+    await waitFor(() => {
+      fireEvent.click(add)
+      expect(screen.getByRole('dialog', { name: 'Storage limit reached' })).toBeInTheDocument()
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Storage limit reached' })
+    expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
+    // The guided drawer never opens: the click is stopped before its first step.
+    expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
+  })
+
+  it('closes the drawer and explains Pro when the server refuses one more storage [spec: editions/pro-required-dialog]', async () => {
+    server.use(
+      ...storageExtras(),
+      // Usage looked free when the drawer opened, but another storage was added meanwhile.
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.post('/api/storages', () => {
+        return HttpResponse.json(
+          { type: 'https://airkino.test/problems/pro-required', status: 403, limit: 'storages', max: 1 },
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        )
+      }),
+    )
+    renderApp('/admin/storages')
+    const [add] = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(add!)
+    fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/u }))
+    fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
+    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish & connect' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Storage limit reached' })
+    expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Finish & connect' })).not.toBeInTheDocument())
+  })
+
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(
