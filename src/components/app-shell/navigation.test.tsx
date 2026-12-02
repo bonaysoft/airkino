@@ -40,7 +40,7 @@ describe('app navigation', () => {
     expect(activeItems(menu)).toEqual(['Request approvals'])
   })
 
-  it('shows the activity pill only while a download runs, and it opens the downloads in the activity panel [spec: navigation/activity]', async () => {
+  it('shows the activity pill only while a download runs, and it opens the activity panel, which links to My requests [spec: navigation/activity]', async () => {
     let running = 0
     server.use(
       http.get('/api/downloads', () =>
