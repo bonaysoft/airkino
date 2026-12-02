@@ -31,7 +31,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | Group | Item | Content |
 |---|---|---|
 | (no label) | **Home** | Continue watching (from the Jellyfin play state), recently added, new episodes of followed series, my requests in progress, recommendations. Across all kinds. |
-| | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (the titles I saved to watch). Watched is a play state, not a collection: it comes from the Jellyfin play state, is set by finishing a title or by the watched toggle beside Save on the title page, and filters the Library. |
+| | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (my marks: want to watch and watched, the existing library state where watched implies saved). One Save control on the title page sets none / want / watched. |
 | | **Music** | **Library** · **Discover** · **Saved** (playlists, albums, favourite songs, subscriptions) |
 | | **Books** | **Library** · **Discover** · **Saved** |
 | Mine | **Calendar** | Release and air dates of saved and followed titles |
@@ -95,6 +95,7 @@ A fixed **Watch on other devices** entry explains how to open the library in Inf
 | G17 | **External player handoff.** No player URL schemes are wired. | | S | Add IINA first. Each player's URL scheme is verified against its documentation before use. |
 | G18 | **A complete web player.** Today's player is a plain `<video>` in a dialog. | download-player-dialog.tsx | L | Full-screen player route with tracks, external subtitles, resume (G4), next episode and keyboard control. |
 | G19 | **Storage scans do not keep unidentified files.** A scan hands each file to the Jellyfin catalog (`mediaServerCatalog.addScannedFile`), counts outcomes and keeps only the last error. Files that fail, or are neither added nor updated, are not recorded individually, so nothing can be matched later. | usecases/storage-scans.ts `processStorageScan` | M | Record unidentified files per scan, list them on the scan result, and accept a manual match (TMDB title, season, episode) that adds the file to the catalog and the media index. |
+| G20 | **Watched has two sources.** The library state (`savedAt` / `watchedAt`, server/domain/library-state.ts) and the Jellyfin play state (`jf_user_playback.is_played`) are separate, so finishing a title in Infuse does not mark it watched in Airkino. | library-state.ts; airfin-core schema | S–M | Finishing playback in any client sets watched in the library state; marking watched on the web sets the play state too. |
 | G11 | README claimed "a traditional download client". | | XS | Fixed. |
 
 ## Decisions
