@@ -1,7 +1,18 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · Airkino</title>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css">
 <style>
-body{min-height:100vh;display:grid;place-items:center;background:radial-gradient(90% 70% at 50% 0%,rgba(242,237,228,.06),rgba(12,11,10,0) 60%),var(--ground)}
+.wall{position:fixed;inset:-10% 0;display:grid;grid-template-columns:repeat(7,1fr);gap:16px;padding:0 16px;transform:rotate(-6deg) scale(1.15);transform-origin:40% 50%;z-index:0}
+.col{display:flex;flex-direction:column;gap:16px;animation:drift 90s linear infinite}
+.col:nth-child(even){animation-direction:reverse;margin-top:-120px}
+.col img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;box-shadow:0 14px 30px rgba(0,0,0,.5)}
+@keyframes drift{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+.scrim{position:fixed;inset:0;z-index:1;background:linear-gradient(90deg,rgba(12,11,10,.3) 0%,rgba(12,11,10,.5) 40%,rgba(12,11,10,.92) 56%,var(--ground) 63%),linear-gradient(0deg,rgba(12,11,10,.7),rgba(12,11,10,0) 40%)}
+body{min-height:100vh;overflow:hidden}
+.stagecopy{position:fixed;left:64px;bottom:64px;z-index:2;max-width:560px}
+.stagecopy b{display:block;font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.15;text-shadow:0 4px 30px rgba(0,0,0,.6)}
+.stagecopy span{display:block;margin-top:14px;font-size:16px;color:var(--ink-2);text-shadow:0 2px 16px rgba(0,0,0,.7)}
+.panel2 main{margin-left:0}
+.panel2{position:fixed;right:0;top:0;bottom:0;width:min(560px,42vw);z-index:2;display:grid;place-items:center}
 .box{width:400px;display:flex;flex-direction:column;gap:22px}
 .mark{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:6px}.mark svg{width:30px;height:30px}
 h1{font-size:26px;font-weight:700;letter-spacing:-.01em}
@@ -27,10 +38,11 @@ form{display:flex;flex-direction:column;gap:16px}
 .foot{font-size:13px;color:var(--ink-3);text-align:center;line-height:1.6}
 .foot a{color:var(--ink-2)}.foot a:hover{color:var(--ink)}
 .meter{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:2px}.meter i{height:4px;border-radius:2px;background:rgba(243,239,233,.12)}.meter i.on{background:var(--ready)}
-.proto{position:fixed;left:20px;bottom:20px;padding:10px;border-radius:12px;background:rgba(23,21,20,.92);border:1px solid var(--line);font-size:13px}
+.proto{position:fixed;left:20px;top:20px;z-index:5;padding:10px;border-radius:12px;background:rgba(23,21,20,.92);border:1px solid var(--line);font-size:13px}
 .proto p{color:var(--ink-3);font-weight:700;padding:0 4px 6px}.proto div{display:flex;gap:4px;flex-wrap:wrap;max-width:620px}.proto button{padding:6px 10px;border-radius:8px;color:var(--ink-2)}.proto button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.col{animation:none}}
 </style></head><body>
-<main class="box" id="box"></main>
+<div class="wall" id="wall" aria-hidden="true"></div><div class="scrim"></div><div class="stagecopy"><b>你的私人媒体库</b><span>影视、音乐和书，存在你自己的网盘里，在哪里都能看。</span></div><div class="panel2"><main class="box" id="box"></main></div>
 <aside class="proto" aria-label="原型控制"><p>原型 · 页面状态</p><div id="sw"></div></aside>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
@@ -50,6 +62,10 @@ const S={
  first:['首次登录改密码',()=>`${logo}<h1>换一个你自己的密码</h1><p class="lead2">管理员为你设置了初始密码。换成只有你知道的密码后，就可以开始使用了。</p><form onsubmit="return false">${pw('新密码')}<span class="hint">至少 8 个字符，不能和初始密码相同</span><button class="go">保存并继续</button></form>`],
  setup:['新实例 · 创建管理员',()=>`${logo}<h1>创建管理员账号</h1><p class="lead2">这是这个媒体库的第一个账号，会成为管理员。之后由你来添加家人和朋友。</p><form onsubmit="return false"><div class="f"><span class="lb"><label for="nm">名字</label></span><div class="in"><input id="nm" autocomplete="name"></div></div>${em()}${pw('密码')}<span class="hint">至少 8 个字符</span><button class="go" onclick="location.href='admin-overview.html?fresh=1'">创建并进入</button></form>`],
  setupBad:['创建 · 校验错误',()=>`${logo}<h1>创建管理员账号</h1><p class="lead2">这是这个媒体库的第一个账号，会成为管理员。之后由你来添加家人和朋友。</p><form onsubmit="return false"><div class="f"><span class="lb"><label for="nm">名字</label></span><div class="in"><input id="nm" value="saltbo"></div></div>${em('saltbo@example',true)}<span class="hint bad" style="margin-top:-10px">请输入完整的邮箱地址</span>${pw('密码','','abc',true)}<span class="hint bad">至少 8 个字符</span><button class="go">创建并进入</button></form>`]}
+// public TMDB trending artwork only: the sign-in screen never shows this library's content
+const pool=[...DATA.discover.trending,...DATA.discover.movies,...DATA.discover.tv].map(x=>x.poster).filter(Boolean)
+const cols=Array.from({length:7},(_,c)=>{const l=Array.from({length:8},(_,i)=>pool[(c*5+i*3)%pool.length]);return `<div class="col">${[...l,...l].map(p=>`<img src="${img(p)}" alt="" loading="lazy">`).join('')}</div>`}).join('')
+document.getElementById('wall').innerHTML=cols
 let st=new URLSearchParams(location.search).get('s')||'login'
 function render(){const s=S[st]||S.login;document.getElementById('box').innerHTML=s[1]();document.title=s[0]+' · Airkino'
  document.getElementById('sw').innerHTML=Object.entries(S).map(([k,[n]])=>`<button aria-pressed="${k===st}" data-k="${k}">${n}</button>`).join('')
