@@ -17,7 +17,7 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `playlists.html` | Mine → Playlists: every playlist, filtered by Films & Series / Music |
 | `playlist.html` | A personal playlist (Jellyfin playlist): play all, shuffle, reorder, remove |
 | Collections and playlists elsewhere | `library.html?kind=col` (smart and TMDB collections), `playlists.html` (Mine → Playlists), `title.html?id=693134` (Dune 2 with its series row), Home "高分精选" (a smart collection) |
-| `requests.html` | Mine → My requests: one card per request with its lifecycle (Request → Approve → Get → In library); tabs for on the way, in library, not approved and following. It replaces the separate activity page; the top-bar activity panel links here |
+| `requests.html` | Mine → My requests: tabs on the way / recently added / following / not approved, shown as posters (default) or a list. A download shows its progress; nothing else is staged. The top-bar activity panel links here |
 | `calendar.html` | Mine → Calendar: a month of releases and air dates for saved and followed titles (sample dates) |
 | `settings.html` | Settings (the avatar at the bottom of the sidebar): players (server address, app passwords, Stremio, default web player), imports, account |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
