@@ -5,6 +5,7 @@ import {
   HOSTED_ATTACHMENT_STATUSES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
+  PLAYER_KINDS,
   REQUEST_FULFILMENT_STATES,
   REQUEST_STATUSES,
   STORAGE_KINDS,
@@ -356,6 +357,15 @@ export const library = sqliteTable(
   },
   (table) => [uniqueIndex('library_user_media_key_idx').on(table.userId, table.mediaKey)],
 )
+
+// What Play does on a title page for each person (UX: the play menu is a player switch).
+export const playerPreferences = sqliteTable('player_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  defaultPlayer: text('default_player', { enum: PLAYER_KINDS }).notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
 
 export const connectors = sqliteTable(
   'connectors',

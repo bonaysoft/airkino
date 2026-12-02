@@ -558,3 +558,129 @@ describe('built-in Jellyfin server', () => {
     expect(await info.json()).toMatchObject({ ServerName: 'Airkino', LocalAddress: SERVER })
   })
 })
+
+interface JellyfinUserData {
+  PlaybackPositionTicks: number
+  Played: boolean
+}
+
+describe('web playback and Jellyfin clients', () => {
+  async function filmInLibrary(infoHash: string) {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    await archiveRelease(
+      { ...instance, ...agent },
+      { mediaKey: 'tmdb:movie:550', title: 'Fight.Club.1999.1080p', infoHash, fileName: 'Fight Club.mkv' },
+    )
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient(`infuse-${infoHash.slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const [movie] = await listItems(client, userId as string, 'Movie')
+    const userData = async () => {
+      const res = await client.request(`/Users/${userId}/Items/${movie.Id}`)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { UserData: JellyfinUserData }).UserData
+    }
+    return { cookie: instance.admin.cookie, client, userId: userId as string, movie, userData }
+  }
+
+  it('shares one place in a film between the web player and a Jellyfin client [spec: playback/shared-progress]', async () => {
+    const { cookie, client, userId, movie, userData } = await filmInLibrary('5'.repeat(40))
+
+    const reported = await apiFetch('/api/playback/movies/550', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ positionSeconds: 46 * 60, durationSeconds: 139 * 60, stopped: true }),
+    })
+    expect(reported.status).toBe(200)
+    expect(await reported.json()).toEqual({ tracked: true, played: false })
+    expect(await userData()).toMatchObject({ PlaybackPositionTicks: 46 * TICKS_PER_MINUTE, Played: false })
+
+    const stopped = await client.request('/Sessions/Playing/Stopped', {
+      method: 'POST',
+      body: JSON.stringify({ ItemId: movie.Id, PositionTicks: 70 * TICKS_PER_MINUTE }),
+    })
+    expect(stopped.status).toBe(204)
+    const web = await apiFetch('/api/playback/movies/550', { cookie })
+    expect(web.status).toBe(200)
+    expect(await web.json()).toEqual({
+      positionSeconds: 70 * 60,
+      durationSeconds: 139 * 60,
+      played: false,
+      tracked: true,
+      intro: null,
+      credits: null,
+    })
+    // A title the media server does not hold keeps no place.
+    const elsewhere = await apiFetch('/api/playback/series/1399/seasons/1/episodes/1', { cookie })
+    expect(await elsewhere.json()).toMatchObject({ tracked: false, positionSeconds: 0 })
+    expect(userId).toBeTruthy()
+  })
+
+  it('keeps watched as one mark for the library and Jellyfin clients [spec: playback/watched-sync]', async () => {
+    const { cookie, client, userId, movie, userData } = await filmInLibrary('6'.repeat(40))
+    const watchedAt = async () => {
+      const res = await apiFetch('/api/library/states', { cookie })
+      const { items } = (await res.json()) as { items: Array<{ mediaKey: string; watchedAt: string | null }> }
+      return items.find((item) => item.mediaKey === 'tmdb:movie:550')?.watchedAt ?? null
+    }
+    expect(await watchedAt()).toBeNull()
+
+    // Finished in Infuse: the library lists it as watched.
+    const played = await client.request(`/Users/${userId}/PlayedItems/${movie.Id}`, { method: 'POST' })
+    expect(played.status).toBe(200)
+    expect(await watchedAt()).not.toBeNull()
+
+    // Unmarked on the web: unplayed for Jellyfin clients.
+    const unwatched = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ status: 'saved' }),
+    })
+    expect(unwatched.status).toBe(200)
+    expect(await userData()).toMatchObject({ Played: false })
+    expect(await watchedAt()).toBeNull()
+
+    // Marked watched on the web: played for Jellyfin clients.
+    const watched = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ status: 'watched' }),
+    })
+    expect(watched.status).toBe(200)
+    expect(await userData()).toMatchObject({ Played: true })
+
+    // Removing the mark on the web unmarks it for Jellyfin clients, so it does not come back.
+    const removed = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
+      method: 'DELETE',
+      cookie,
+    })
+    expect(removed.status).toBe(200)
+    expect(await userData()).toMatchObject({ Played: false })
+    expect(await watchedAt()).toBeNull()
+  })
+
+  it('remembers the default player per person [spec: playback/player-switch]', async () => {
+    const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    const read = async (cookie: string) =>
+      (await (await apiFetch('/api/me/player-preferences', { cookie })).json()) as { defaultPlayer: string }
+
+    expect(await read(person.cookie)).toEqual({ defaultPlayer: 'web' })
+    const saved = await apiFetch('/api/me/player-preferences', {
+      method: 'PUT',
+      cookie: person.cookie,
+      body: JSON.stringify({ defaultPlayer: 'infuse' }),
+    })
+    expect(saved.status).toBe(200)
+    expect(await read(person.cookie)).toEqual({ defaultPlayer: 'infuse' })
+    expect(await read(other.cookie)).toEqual({ defaultPlayer: 'web' })
+    const invalid = await apiFetch('/api/me/player-preferences', {
+      method: 'PUT',
+      cookie: person.cookie,
+      body: JSON.stringify({ defaultPlayer: 'quicktime' }),
+    })
+    expect(invalid.status).toBe(422)
+  })
+})

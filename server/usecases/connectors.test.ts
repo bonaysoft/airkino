@@ -151,6 +151,7 @@ function createSyncDeps(
       get: async () => null,
       insert: async (record: LibraryRecord) => inserted.push(record),
     },
+    playStateRepo: { listTitleItemIds: async () => [] },
   }
   return { deps: deps as never as Deps, inserted, synced }
 }

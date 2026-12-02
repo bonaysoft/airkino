@@ -1,5 +1,6 @@
-import { toLibraryResource } from '@server/domain/library-resource'
+import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
 import { planSaveTransition, planWatchedTransition } from '@server/domain/library-state'
+import { planMarkPlayed, reconcileWatched, seriesPlayedMark } from '@server/domain/play-state'
 import type {
   LibraryMediaInput,
   LibraryMediaItem,
@@ -30,6 +31,7 @@ export async function listLibrary(
   const page = Math.max(1, input.page)
   const pageSize = Math.min(60, Math.max(1, input.pageSize))
   const source = await resolveSourceTarget(deps, 'tmdb', input.language)
+  await syncWatchedFromPlayback(deps, userId)
 
   const { rows, total } = await deps.libraryRepo.listPage(
     userId,
@@ -49,6 +51,7 @@ export async function listLibrary(
 }
 
 export async function listLibraryStates(deps: Deps, userId: string): Promise<LibraryStateItem[]> {
+  await syncWatchedFromPlayback(deps, userId)
   const rows = await deps.libraryRepo.listAll(userId)
   return rows.map((row) => ({
     mediaKey: row.mediaKey,
@@ -98,11 +101,21 @@ export async function saveLibraryState(
   return record
 }
 
+/** Removes the save mark; a watched title becomes unwatched for Jellyfin clients too. */
 export async function deleteLibraryState(deps: Deps, userId: string, input: LibraryResourceInput): Promise<boolean> {
   const resource = toLibraryResource(input)
-  return deps.libraryRepo.delete(userId, resource.mediaKey)
+  const existing = await deps.libraryRepo.get(userId, resource.mediaKey)
+  const deleted = await deps.libraryRepo.delete(userId, resource.mediaKey)
+  if (existing?.watchedAt && resource.tmdbId && (resource.kind === 'movie' || resource.kind === 'tv')) {
+    await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, false, new Date().toISOString())
+  }
+  return deleted
 }
 
+/**
+ * Marks a title watched or not on the web. The mark is written to the media server's play state
+ * too, so Jellyfin clients show the same (IA G20).
+ */
 export async function setWatchedState(
   deps: Deps,
   userId: string,
@@ -112,9 +125,71 @@ export async function setWatchedState(
 ): Promise<LibraryRecord | null> {
   const now = new Date().toISOString()
   const resource = toLibraryResource(input)
+  const record = await writeWatched(deps, userId, resource, watched, watchedAt ?? now, now)
+  if (resource.kind === 'movie' || resource.kind === 'tv') {
+    if (resource.tmdbId) await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, watched, now)
+  }
+  return record
+}
+
+/**
+ * Brings the library's watched marks in line with the media server's play state, for titles a
+ * player finished or a Jellyfin client marked since the library last changed. The newer side wins
+ * (domain/play-state.ts `reconcileWatched`).
+ */
+export async function syncWatchedFromPlayback(deps: Deps, userId: string): Promise<void> {
+  const titles = await deps.playStateRepo.listTitleMarks(userId)
+  if (titles.length === 0) return
+  const library = new Map((await deps.libraryRepo.listAll(userId)).map((row) => [row.mediaKey, row]))
+  const now = new Date().toISOString()
+  for (const title of titles) {
+    const mark = title.kind === 'movie' ? title.mark : seriesPlayedMark(title.mark, title.episodes, title.episodeCount)
+    const resource = toLibraryResource({ kind: title.kind, id: title.tmdbId })
+    const change = reconcileWatched(library.get(resource.mediaKey) ?? null, mark)
+    if (!change || !mark) continue
+    await writeWatched(deps, userId, resource, change === 'watch', mark.updatedAt, now)
+  }
+}
+
+/** Writes a watched mark to the media server's play state: the film, or the series and its episodes. */
+async function markTitlePlayed(
+  deps: Deps,
+  userId: string,
+  kind: 'movie' | 'tv',
+  tmdbId: number,
+  played: boolean,
+  now: string,
+): Promise<void> {
+  const itemIds = await deps.playStateRepo.listTitleItemIds(kind, tmdbId)
+  if (itemIds.length === 0) return
+  const existing = new Map((await deps.playStateRepo.listStates(userId, itemIds)).map((state) => [state.itemId, state]))
+  // Unmarking leaves alone what was never marked, as Jellyfin does.
+  const states = itemIds
+    .filter((itemId) => played || existing.get(itemId)?.isPlayed)
+    .map((itemId) => {
+      const before = existing.get(itemId) ?? null
+      return {
+        itemId,
+        ...planMarkPlayed(before, played),
+        lastPlayedAt: played ? now : (before?.lastPlayedAt ?? null),
+        updatedAt: now,
+      }
+    })
+  await deps.playStateRepo.saveStates(userId, states)
+}
+
+/** Writes the library's own watched mark, leaving the play state alone. */
+async function writeWatched(
+  deps: Deps,
+  userId: string,
+  resource: LibraryResourceIdentity,
+  watched: boolean,
+  watchedAt: string,
+  now: string,
+): Promise<LibraryRecord | null> {
   const key = resource.mediaKey
   const existing = await deps.libraryRepo.get(userId, key)
-  const plan = planWatchedTransition(existing, watched, watchedAt ?? now)
+  const plan = planWatchedTransition(existing, watched, watchedAt)
 
   if (plan.action === 'none') return null
 

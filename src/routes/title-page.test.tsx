@@ -5,6 +5,8 @@ import type {
   MediaFileTech,
   MediaSearchItem,
   MediaVersion,
+  PlaybackState,
+  PlayerKind,
   TitleAvailability,
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
@@ -78,6 +80,11 @@ describe('title page', () => {
 
   it('turns Play into Play in IINA for a version the browser cannot play [spec: title/external-player]', async () => {
     browserPlaysMp4()
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-4k', '2160p', 'remux', 62_600_000_000, remux, ['Google Drive', 'OneDrive'])],
+    })
     const addressed: string[] = []
     server.use(
       http.post('/api/media-files/:fileId/play-addresses', ({ params }) => {
@@ -88,11 +95,6 @@ describe('title page', () => {
         )
       }),
     )
-    serveTitle(details(), {
-      ...noAvailability(`tmdb:movie:${DUNE}`),
-      state: 'available',
-      versions: [version('f-4k', '2160p', 'remux', 62_600_000_000, remux, ['Google Drive', 'OneDrive'])],
-    })
     renderApp(`/movies/${DUNE}`, { role: 'user' })
 
     const external = await screen.findByRole('link', { name: 'Play in IINA' })
@@ -102,6 +104,88 @@ describe('title page', () => {
     )
     expect(addressed).toEqual(['f-4k'])
     expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
+  })
+
+  it('switches the default player from the menu beside Play, and remembers it [spec: playback/player-switch]', async () => {
+    browserPlaysMp4()
+    let saved: PlayerKind = 'web'
+    const writes: PlayerKind[] = []
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4)],
+    })
+    server.use(
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: saved })),
+      http.put('/api/me/player-preferences', async ({ request }) => {
+        saved = ((await request.json()) as { defaultPlayer: PlayerKind }).defaultPlayer
+        writes.push(saved)
+        return HttpResponse.json({ defaultPlayer: saved })
+      }),
+    )
+    const first = renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    expect(await screen.findByRole('link', { name: 'Play' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a player' }))
+    const players = await screen.findAllByRole('menuitemradio')
+    expect(players.map((item) => item.textContent)).toEqual([
+      'Play in the browser',
+      'Play in IINA',
+      'Play in VLC',
+      'Play in Infuse',
+    ])
+    expect(players[0]).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitem', { name: 'Copy play address' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Watch on other devices…' })).toBeInTheDocument()
+    fireEvent.click(players[3] as HTMLElement)
+
+    const infuse = await screen.findByRole('link', { name: 'Play in Infuse' })
+    await waitFor(() =>
+      expect(infuse).toHaveAttribute(
+        'href',
+        `infuse://x-callback-url/play?url=${encodeURIComponent('https://airkino.test/api/play/t-f-1080/Dune.mkv')}`,
+      ),
+    )
+    expect(writes).toEqual(['infuse'])
+    first.unmount()
+
+    // The next title page opens with the remembered player.
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+    expect(await screen.findByRole('link', { name: 'Play in Infuse' })).toBeInTheDocument()
+  })
+
+  it('disables the browser for a version it cannot play, falling back to IINA [spec: playback/player-switch]', async () => {
+    browserPlaysMp4()
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-4k', '2160p', 'remux', 62_600_000_000, remux)],
+    })
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    expect(await screen.findByRole('link', { name: 'Play in IINA' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a player' }))
+    const browser = await screen.findByRole('menuitemradio', { name: /Play in the browser/ })
+    expect(browser).toHaveTextContent('Not for this version')
+    expect(browser).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitemradio', { name: 'Play in IINA' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('offers Resume with the time left for a film watched part way [spec: playback/resume]', async () => {
+    browserPlaysMp4()
+    serveTitle(
+      details(),
+      {
+        ...noAvailability(`tmdb:movie:${DUNE}`),
+        state: 'available',
+        versions: [version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4)],
+      },
+      { playback: { positionSeconds: 46 * 60, durationSeconds: 124 * 60, tracked: true } },
+    )
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    const resume = await screen.findByRole('link', { name: 'Resume · 1 h 18 min left' })
+    expect(resume).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`)
   })
 
   it('plays a film while it downloads for the member who may watch it [spec: title/play-while-downloading]', async () => {
@@ -260,10 +344,34 @@ describe('title page', () => {
   })
 })
 
-function serveTitle(media: MediaDetails, availability: TitleAvailability) {
+function serveTitle(
+  media: MediaDetails,
+  availability: TitleAvailability,
+  options: { playback?: Partial<PlaybackState>; player?: PlayerKind } = {},
+) {
   server.use(
     http.get(`/api/catalog/movies/${media.id}`, () => HttpResponse.json(media)),
     http.get('/api/availability', () => HttpResponse.json({ items: [availability] })),
+    http.get('/api/playback/movies/:tmdbId', () =>
+      HttpResponse.json({
+        positionSeconds: 0,
+        durationSeconds: null,
+        played: false,
+        tracked: false,
+        intro: null,
+        credits: null,
+        ...options.playback,
+      } satisfies PlaybackState),
+    ),
+    http.put('/api/playback/movies/:tmdbId', () => HttpResponse.json({ tracked: true, played: false })),
+    http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: options.player ?? 'web' })),
+    http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
+    http.post('/api/media-files/:fileId/play-addresses', ({ params }) =>
+      HttpResponse.json(
+        { url: `https://airkino.test/api/play/t-${params.fileId}/Dune.mkv`, expiresAt: '2026-12-02T12:00:00Z' },
+        { status: 201 },
+      ),
+    ),
   )
 }
 

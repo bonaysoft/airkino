@@ -27,6 +27,7 @@ import type {
   Licensing,
   MediaFilesRepo,
   MediaProvider,
+  MediaSegmentsGateway,
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
@@ -37,6 +38,8 @@ import type {
   MusicProvider,
   NeverGetRepo,
   NodeProofVerifier,
+  PlayerPreferencesRepo,
+  PlayStateRepo,
   RequestPoliciesRepo,
   RequestsRepo,
   StorageGateway,
@@ -46,6 +49,7 @@ import type {
   StoredFileProxy,
   StreamBuffer,
   StremioTokensRepo,
+  SubtitlesRepo,
   TorrentSnapshotsRepo,
 } from './ports'
 
@@ -78,6 +82,11 @@ export interface Deps {
   downloadUploadsRepo?: DownloadUploadsRepo
   mediaFilesRepo: MediaFilesRepo
   mediaServerCatalog: MediaServerCatalog
+  /** The built-in Jellyfin server's play state, shared with Jellyfin clients. */
+  playStateRepo: PlayStateRepo
+  mediaSegments: MediaSegmentsGateway
+  subtitlesRepo: SubtitlesRepo
+  playerPreferencesRepo: PlayerPreferencesRepo
   appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
   storageScanQueue: StorageScanQueue

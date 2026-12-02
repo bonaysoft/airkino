@@ -316,6 +316,13 @@
       "when": 1796196362254,
       "tag": "20261202072602_torznab_indexers",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1796199220816,
+      "tag": "20261202081340_player_preferences",
+      "breakpoints": true
     }
   ]
 }

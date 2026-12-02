@@ -2,18 +2,20 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { ArrowLeft, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { largestFile } from '@/components/downloads/download-player-dialog'
-import { VideoPlayer } from '@/components/player/video-player'
+import { type EpisodeEntry, WebPlayer } from '@/components/player/web-player'
 import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
-import { useMediaDetails } from '@/hooks/use-media-queries'
+import { useMediaDetails, useSeasonDetails } from '@/hooks/use-media-queries'
+import { useFileSubtitles, usePlayback, useSeasonAvailability } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { episodePlay, episodeWatchPath, nextPlayableEpisode, playsOnWeb } from '@/lib/episode-play'
 import { titleAction } from '@/lib/title-action'
 
 /**
  * The web player's page for a film: the chosen version from the library, or the download that
- * brings it while it runs. It hosts the browser's own player until the complete player (R4).
+ * brings it while it runs. A version the browser cannot play has no web player.
  */
 export function WatchMoviePage() {
   const { id } = useParams()
@@ -26,92 +28,231 @@ export function WatchMoviePage() {
   const action = availability.data ? titleAction(availability.data, searchParams.get('file')) : null
   const downloadId = action?.kind === 'playNow' ? action.download.id : null
   const downloadFiles = useDownloadFiles(downloadId)
+  const playback = usePlayback(valid && action ? { kind: 'movie', tmdbId } : null)
+  const subtitles = useFileSubtitles(action?.kind === 'play' ? action.version.id : null)
   const title = details.data?.title ?? ''
+  const backHref = `/movies/${tmdbId}`
+  const poster = details.data?.backdropUrl ?? null
 
-  let body: ReactNode
-  if (action?.kind === 'play') {
-    body = (
-      <VideoPlayer key={action.version.id} src={action.version.links.stream} label={title || action.version.fileName} />
-    )
-  } else if (action?.kind === 'playExternal') {
-    // The browser cannot play this version; the title page offers the external player instead.
-    body = (
-      <Notice>
-        <p>{t('watchNeedsExternalPlayer')}</p>
-        <Link to={`/movies/${tmdbId}`} className="mt-4 inline-block font-semibold text-ink underline">
-          {t('watchBackToTitle')}
-        </Link>
-      </Notice>
-    )
-  } else if (action?.kind === 'playNow') {
+  if (action?.kind === 'play' || action?.kind === 'playNow') {
+    if (playback.isPending) return <Preparing title={title} backHref={backHref} />
+    if (action.kind === 'play') {
+      return (
+        <WebPlayer
+          key={action.version.links.stream}
+          src={action.version.links.stream}
+          title={title || action.version.fileName}
+          poster={poster}
+          playbackTitle={{ kind: 'movie', tmdbId }}
+          playback={playback.data ?? null}
+          subtitles={subtitles.data ?? []}
+          backHref={backHref}
+        />
+      )
+    }
     const file = largestFile(downloadFiles.data ?? [])
-    body = file ? (
-      <VideoPlayer key={file.links.stream} src={file.links.stream} label={title || file.path} />
-    ) : downloadFiles.error ? (
-      <Notice>{t('playerUnavailable')}</Notice>
-    ) : (
-      <Preparing />
-    )
-  } else if (!valid || (action && !availability.isLoading)) {
-    body = (
-      <Notice>
-        <p>{t('watchUnavailable')}</p>
-        {valid ? (
-          <Link to={`/movies/${tmdbId}`} className="mt-4 inline-block font-semibold text-ink underline">
-            {t('watchBackToTitle')}
-          </Link>
-        ) : null}
+    if (file) {
+      return (
+        <WebPlayer
+          key={file.links.stream}
+          src={file.links.stream}
+          title={title || file.path}
+          poster={poster}
+          playbackTitle={{ kind: 'movie', tmdbId }}
+          playback={playback.data ?? null}
+          subtitles={[]}
+          live={{ progress: action.progress }}
+          backHref={backHref}
+        />
+      )
+    }
+    if (!downloadFiles.error) return <Preparing title={title} backHref={backHref} />
+    return (
+      <Notice title={title} backHref={backHref}>
+        {t('playerUnavailable')}
       </Notice>
     )
-  } else {
-    body = <Preparing />
   }
 
+  if (action?.kind === 'playExternal') {
+    // The browser cannot play this version; the title page offers the external players instead.
+    return (
+      <Notice title={title} backHref={backHref}>
+        <p>{t('watchNeedsExternalPlayer')}</p>
+        <BackLink to={backHref}>{t('watchBackToTitle')}</BackLink>
+      </Notice>
+    )
+  }
+
+  if (!valid || (action && !availability.isLoading)) {
+    return (
+      <Notice title={title} backHref={backHref}>
+        <p>{t('watchUnavailable')}</p>
+        {valid ? <BackLink to={backHref}>{t('watchBackToTitle')}</BackLink> : null}
+      </Notice>
+    )
+  }
+  return <Preparing title={title} backHref={backHref} />
+}
+
+/**
+ * The web player's page for an episode, with the next playable episode at the credits and the
+ * season's episodes in a list.
+ */
+export function WatchEpisodePage() {
+  const params = useParams()
+  const [searchParams] = useSearchParams()
+  const { i18n, t } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
+  const tmdbId = Number(params.id)
+  const seasonNumber = Number(params.season)
+  const episodeNumber = Number(params.episode)
+  const valid =
+    Number.isInteger(tmdbId) &&
+    tmdbId > 0 &&
+    Number.isInteger(seasonNumber) &&
+    seasonNumber >= 0 &&
+    Number.isInteger(episodeNumber) &&
+    episodeNumber >= 0
+  const series = useMediaDetails('tv', valid ? tmdbId : 0, language)
+  const seasonDetails = useSeasonDetails(valid ? tmdbId : 0, seasonNumber, language)
+  const season = useSeasonAvailability(valid ? tmdbId : 0, valid ? seasonNumber : null)
+  const play = episodePlay(season.data, episodeNumber, searchParams.get('file'))
+  const nextInSeason = nextPlayableEpisode(season.data, episodeNumber)
+  // At the end of a season, the next one's first playable episode follows.
+  const nextSeason = useSeasonAvailability(
+    valid ? tmdbId : 0,
+    valid && season.data && nextInSeason === null ? seasonNumber + 1 : null,
+  )
+  const nextSeasonFirst = nextInSeason === null ? nextPlayableEpisode(nextSeason.data, -1) : null
+  const playbackTitle = valid ? ({ kind: 'episode', tmdbId, seasonNumber, episodeNumber } as const) : null
+  const playback = usePlayback(playsOnWeb(play) ? playbackTitle : null)
+  const subtitles = useFileSubtitles(play.kind === 'play' ? play.version.id : null)
+
+  const seriesTitle = series.data?.title ?? ''
+  const episode = seasonDetails.data?.episodes.find((candidate) => candidate.episodeNumber === episodeNumber)
+  const subtitle = [t('playerSeasonEpisode', { season: seasonNumber, episode: episodeNumber }), episode?.title]
+    .filter(Boolean)
+    .join(' · ')
+  const backHref = `/series/${tmdbId}/seasons/${seasonNumber}`
+
+  let next = null
+  if (nextInSeason !== null) {
+    const details = seasonDetails.data?.episodes.find((candidate) => candidate.episodeNumber === nextInSeason)
+    next = {
+      label: [t('playerEpisodeNumber', { episode: nextInSeason }), details?.title].filter(Boolean).join(' · '),
+      stillUrl: details?.stillUrl ?? null,
+      href: episodeWatchPath(tmdbId, seasonNumber, nextInSeason),
+    }
+  } else if (nextSeasonFirst !== null) {
+    next = {
+      label: t('playerSeasonEpisode', { season: seasonNumber + 1, episode: nextSeasonFirst }),
+      stillUrl: null,
+      href: episodeWatchPath(tmdbId, seasonNumber + 1, nextSeasonFirst),
+    }
+  }
+
+  const episodes: EpisodeEntry[] = (seasonDetails.data?.episodes ?? []).map((candidate) => ({
+    episodeNumber: candidate.episodeNumber,
+    label: [t('playerEpisodeNumber', { episode: candidate.episodeNumber }), candidate.title]
+      .filter(Boolean)
+      .join(' · '),
+    href: playsOnWeb(episodePlay(season.data, candidate.episodeNumber))
+      ? episodeWatchPath(tmdbId, seasonNumber, candidate.episodeNumber)
+      : null,
+    current: candidate.episodeNumber === episodeNumber,
+  }))
+
+  if (play.kind === 'play' || play.kind === 'playNow') {
+    if (playback.isPending) return <Preparing title={seriesTitle} backHref={backHref} />
+    const src = play.kind === 'play' ? play.version.links.stream : play.stream
+    return (
+      <WebPlayer
+        key={src}
+        src={src}
+        title={seriesTitle}
+        subtitle={subtitle}
+        poster={episode?.stillUrl ?? series.data?.backdropUrl ?? null}
+        playbackTitle={playbackTitle}
+        playback={playback.data ?? null}
+        subtitles={play.kind === 'play' ? (subtitles.data ?? []) : []}
+        live={play.kind === 'playNow' ? { progress: play.progress } : null}
+        next={next}
+        episodes={episodes}
+        backHref={backHref}
+      />
+    )
+  }
+  if (play.kind === 'playExternal') {
+    return (
+      <Notice title={seriesTitle} backHref={backHref}>
+        <p>{t('watchNeedsExternalPlayer')}</p>
+        <BackLink to={backHref}>{t('watchBackToSeries')}</BackLink>
+      </Notice>
+    )
+  }
+  if (!valid || (!season.isPending && !season.isFetching)) {
+    return (
+      <Notice title={seriesTitle} backHref={backHref}>
+        <p>{t('watchUnavailable')}</p>
+        {valid ? <BackLink to={backHref}>{t('watchBackToSeries')}</BackLink> : null}
+      </Notice>
+    )
+  }
+  return <Preparing title={seriesTitle} backHref={backHref} />
+}
+
+function WatchShell({ title, backHref, children }: { title: string; backHref: string; children: ReactNode }) {
+  const { t } = useTranslation()
   return (
     <div className="flex min-h-dvh flex-col bg-black text-ink">
-      <WatchTopBar title={title} />
+      <header className="flex items-center gap-3 px-4 py-4 sm:px-8">
+        <Link
+          to={backHref}
+          replace
+          aria-label={t('back')}
+          className="grid size-[38px] shrink-0 place-items-center rounded-full bg-glass text-ink transition-colors hover:bg-glass-hover"
+        >
+          <ArrowLeft className="size-[18px]" strokeWidth={1.8} />
+        </Link>
+        <h1 className="truncate font-bold text-[17px]">{title}</h1>
+      </header>
       <main className="flex flex-1 items-center justify-center px-0 pb-6 sm:px-8">
-        <div className="w-full max-w-[min(1600px,calc((100dvh-120px)*16/9))]">{body}</div>
+        <div className="w-full max-w-[min(1600px,calc((100dvh-120px)*16/9))]">{children}</div>
       </main>
     </div>
   )
 }
 
-function WatchTopBar({ title }: { title: string }) {
-  const navigate = useNavigate()
+function Preparing({ title, backHref }: { title: string; backHref: string }) {
   const { t } = useTranslation()
   return (
-    <header className="flex items-center gap-3 px-4 py-4 sm:px-8">
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        aria-label={t('back')}
-        className="grid size-[38px] shrink-0 place-items-center rounded-full bg-glass text-ink transition-colors hover:bg-glass-hover"
+    <WatchShell title={title} backHref={backHref}>
+      <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-ground-raise text-ink-2 text-sm">
+        <LoaderCircle className="size-4 animate-spin" />
+        {t('watchPreparing')}
+      </div>
+    </WatchShell>
+  )
+}
+
+function Notice({ title, backHref, children }: { title: string; backHref: string; children: ReactNode }) {
+  return (
+    <WatchShell title={title} backHref={backHref}>
+      <div
+        role="status"
+        className="grid aspect-video w-full place-items-center rounded-lg bg-ground-raise p-6 text-center text-ink-2"
       >
-        <ArrowLeft className="size-[18px]" strokeWidth={1.8} />
-      </button>
-      <h1 className="truncate font-bold text-[17px]">{title}</h1>
-    </header>
+        <div>{children}</div>
+      </div>
+    </WatchShell>
   )
 }
 
-function Preparing() {
-  const { t } = useTranslation()
+function BackLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-ground-raise text-ink-2 text-sm">
-      <LoaderCircle className="size-4 animate-spin" />
-      {t('watchPreparing')}
-    </div>
-  )
-}
-
-function Notice({ children }: { children: ReactNode }) {
-  return (
-    <div
-      role="status"
-      className="grid aspect-video w-full place-items-center rounded-lg bg-ground-raise p-6 text-center text-ink-2"
-    >
-      <div>{children}</div>
-    </div>
+    <Link to={to} className="mt-4 inline-block font-semibold text-ink underline">
+      {children}
+    </Link>
   )
 }

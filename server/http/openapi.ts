@@ -118,6 +118,11 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           'What members can watch: whether a film, series, season or episode is in the drive, downloading or requested, and how to play it.',
       },
       {
+        name: 'playback',
+        description:
+          "Playing on the web: the caller's place in a film or episode (the built-in Jellyfin server's play state, shared with Jellyfin clients), subtitles stored next to a video, and the default player.",
+      },
+      {
         name: 'app-passwords',
         description:
           'Passwords people create to sign in to the built-in Jellyfin server at /jellyfin from Jellyfin clients.',
@@ -272,6 +277,15 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/library/titles': libraryTitlesPath(),
       '/availability': titleAvailabilityPath(),
       '/availability/series/{tmdbId}/seasons/{seasonNumber}': seasonAvailabilityPath(),
+      '/playback/movies/{tmdbId}': playbackPath('Movie', [pathParameter('tmdbId', { type: 'integer', minimum: 1 })]),
+      '/playback/series/{tmdbId}/seasons/{seasonNumber}/episodes/{episodeNumber}': playbackPath('Episode', [
+        pathParameter('tmdbId', { type: 'integer', minimum: 1 }),
+        pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
+        pathParameter('episodeNumber', { type: 'integer', minimum: 0 }),
+      ]),
+      '/media-files/{fileId}/subtitles': fileSubtitlesPath(),
+      '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
+      '/me/player-preferences': playerPreferencesPath(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -2995,6 +3009,73 @@ function schemas() {
         },
       },
     },
+    PlaybackSegment: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['start', 'end'],
+      properties: { start: { type: 'number', minimum: 0 }, end: { type: 'number', minimum: 0 } },
+    },
+    PlaybackState: {
+      type: 'object',
+      additionalProperties: false,
+      description: "The caller's place in a film or episode, shared with Jellyfin clients.",
+      required: ['positionSeconds', 'durationSeconds', 'played', 'tracked', 'intro', 'credits'],
+      properties: {
+        positionSeconds: { type: 'number', minimum: 0 },
+        durationSeconds: { type: ['number', 'null'], minimum: 0 },
+        played: { type: 'boolean' },
+        tracked: { type: 'boolean' },
+        intro: { oneOf: [{ $ref: '#/components/schemas/PlaybackSegment' }, { type: 'null' }] },
+        credits: { oneOf: [{ $ref: '#/components/schemas/PlaybackSegment' }, { type: 'null' }] },
+      },
+    },
+    PlaybackReport: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['positionSeconds', 'durationSeconds', 'stopped'],
+      properties: {
+        positionSeconds: { type: 'number', minimum: 0 },
+        durationSeconds: { type: ['number', 'null'], minimum: 0 },
+        stopped: { type: 'boolean' },
+      },
+    },
+    PlaybackReportResult: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['tracked', 'played'],
+      properties: { tracked: { type: 'boolean' }, played: { type: 'boolean' } },
+    },
+    ExternalSubtitle: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'language', 'label', 'format', 'isDefault', 'isForced', 'links'],
+      properties: {
+        id: { type: 'string' },
+        language: { type: 'string' },
+        label: { type: 'string' },
+        format: { type: 'string' },
+        isDefault: { type: 'boolean' },
+        isForced: { type: 'boolean' },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['vtt'],
+          properties: { vtt: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    ExternalSubtitleCollection: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ExternalSubtitle' } } },
+    },
+    PlayerPreferences: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['defaultPlayer'],
+      properties: { defaultPlayer: { type: 'string', enum: ['web', 'iina', 'vlc', 'infuse'] } },
+    },
     PlayAddress: {
       type: 'object',
       additionalProperties: false,
@@ -3975,6 +4056,94 @@ function seasonAvailabilityPath() {
         pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
       ],
       responses: { '200': success('#/components/schemas/SeasonAvailability'), ...sessionErrors },
+    },
+  }
+}
+
+function playbackPath(subject: 'Movie' | 'Episode', pathParameters: unknown[]) {
+  return {
+    get: {
+      operationId: `get${subject}Playback`,
+      summary: `Where you are in a ${subject === 'Movie' ? 'film' : 'episode'}`,
+      description:
+        "The caller's position and watched mark from the built-in Jellyfin server's play state, which Jellyfin clients share, with the opening and credits markers when the server has them. `tracked` is false for a title the server does not catalogue yet.",
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, ...pathParameters],
+      responses: { '200': success('#/components/schemas/PlaybackState'), ...sessionErrors },
+    },
+    put: {
+      operationId: `report${subject}Playback`,
+      summary: `Report where the web player is in a ${subject === 'Movie' ? 'film' : 'episode'}`,
+      description:
+        'Past nine tenths of its length the title counts as watched, as in Jellyfin, and the library marks it watched. A title the server does not catalogue yet keeps no progress.',
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, ...pathParameters],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/PlaybackReport' } } },
+      },
+      responses: { '200': success('#/components/schemas/PlaybackReportResult'), ...sessionErrors },
+    },
+  }
+}
+
+function fileSubtitlesPath() {
+  return {
+    get: {
+      operationId: 'listFileSubtitles',
+      summary: 'Subtitles stored next to a file of the media index',
+      description: 'Only formats a browser can show once turned into WebVTT (SubRip, WebVTT, ASS/SSA) are listed.',
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/ExternalSubtitleCollection'), ...sessionErrors },
+    },
+  }
+}
+
+function subtitleVttPath() {
+  return {
+    get: {
+      operationId: 'getSubtitleVtt',
+      summary: 'A stored subtitle as WebVTT',
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('subtitleId', { type: 'string', minLength: 1 })],
+      responses: {
+        '200': {
+          description: 'The subtitle',
+          headers: headers(),
+          content: { 'text/vtt': { schema: { type: 'string' } } },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function playerPreferencesPath() {
+  return {
+    get: {
+      operationId: 'getPlayerPreferences',
+      summary: 'Your default player for Play on title pages',
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+    },
+    put: {
+      operationId: 'setPlayerPreferences',
+      summary: 'Choose your default player',
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/PlayerPreferences' } } },
+      },
+      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
     },
   }
 }

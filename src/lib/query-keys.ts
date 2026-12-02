@@ -46,6 +46,13 @@ export const queryKeys = {
     title: (mediaKey: string) => ['availability', 'title', mediaKey] as const,
     titles: (mediaKeys: readonly string[]) => ['availability', 'titles', [...mediaKeys].sort()] as const,
     playAddress: (fileId: string) => ['availability', 'play-address', fileId] as const,
+    season: (tmdbId: number, seasonNumber: number) => ['availability', 'season', tmdbId, seasonNumber] as const,
+  },
+  playback: {
+    root: ['playback'] as const,
+    title: (title: unknown) => ['playback', title] as const,
+    subtitles: (fileId: string) => ['playback', 'subtitles', fileId] as const,
+    preferences: ['playback', 'preferences'] as const,
   },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,
