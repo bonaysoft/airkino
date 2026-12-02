@@ -128,7 +128,7 @@ function render(){
   `<div class="act${open==='save'?' open':''}" data-tip="${mark==='none'?'收藏':'收藏：'+save[1]}"><button class="icon-btn ${save[2]}" id="saveb" aria-label="收藏：${save[1]}" aria-haspopup="menu">${ico(save[0])}</button><span class="lbl">${save[1]}</span>${open==='save'?saveMenu:''}</div>`+
   `<div class="act tr" data-tip="预告片"><button class="icon-btn" aria-label="预告片">${ico('trailer')}</button><span class="lbl">预告片</span></div>`+
   `<div class="act${open==='more'?' open':''}" data-tip="更多"><button class="icon-btn${open==='more'?' on':''}" id="moreb" aria-label="更多" aria-haspopup="menu">${ico('more')}</button><span class="lbl">更多</span>${open==='more'?moreMenu:''}</div>`+
-  (menu&&s.caret?`<div class="menu">${st==='extern'?'':`<a href="player.html">${ico('play')}在浏览器播放</a><hr>`}${ext}</div>`:'')
+  (menu&&s.caret?`<div class="menu">${ext}</div>`:'')
  document.getElementById('saveb').onclick=()=>{open=open==='save'?'':'save';menu=false;render()}
  document.querySelectorAll('[data-mark]').forEach(a=>a.onclick=e=>{e.preventDefault();mark=a.dataset.mark;open='';render()})
  document.getElementById('moreb').onclick=()=>{open=open==='more'?'':'more';menu=false;render()}
