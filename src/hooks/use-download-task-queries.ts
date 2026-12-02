@@ -31,6 +31,34 @@ export function useDownloadTasks(status: DownloadStatusFilter) {
 
 export type DownloadStatusFilterOption = (typeof downloadStatusFilters)[number]
 
+/** One cache entry per status count; the running entry also carries the live speed. */
+function overviewQuery(status: DownloadStatusFilterOption) {
+  return {
+    queryKey: queryKeys.downloadOverview(status),
+    queryFn: () =>
+      listDownloadTasks({
+        status: status === 'all' ? undefined : status,
+        page: 1,
+        pageSize: status === 'running' ? maxPageSize : 1,
+      }),
+    refetchOnWindowFocus: true,
+  }
+}
+
+const needsPolling = (page: DownloadPage | undefined) => Boolean(page?.items.some((task) => task.pollingRequired))
+
+/**
+ * How many downloads are running, for the top bar. It shares the downloads page's running
+ * count, so both views make one request, and it polls only while a running task needs it.
+ */
+export function useRunningDownloadCount(intervalMs: number) {
+  const running = useQuery({
+    ...overviewQuery('running'),
+    refetchInterval: (query) => (needsPolling(query.state.data) ? intervalMs : false),
+  })
+  return running.data?.total ?? 0
+}
+
 export interface DownloadOverview {
   /** Loaded counts; a status is absent until its count arrives. */
   counts: Partial<Record<DownloadStatusFilterOption, number>>
@@ -46,18 +74,11 @@ export interface DownloadOverview {
 export function useDownloadOverview(list: { polling: boolean; updatedAt: number }): DownloadOverview {
   const queryClient = useQueryClient()
   const runningPage = queryClient.getQueryData<DownloadPage>(queryKeys.downloadOverview('running'))
-  const runningNeedsPolling = Boolean(runningPage?.items.some((task) => task.pollingRequired))
+  const runningNeedsPolling = needsPolling(runningPage)
   const results = useQueries({
     queries: downloadStatusFilters.map((status) => ({
-      queryKey: queryKeys.downloadOverview(status),
-      queryFn: () =>
-        listDownloadTasks({
-          status: status === 'all' ? undefined : status,
-          page: 1,
-          pageSize: status === 'running' ? maxPageSize : 1,
-        }),
+      ...overviewQuery(status),
       refetchInterval: !list.polling && runningNeedsPolling ? pollIntervalMs : (false as const),
-      refetchOnWindowFocus: true,
     })),
   })
 

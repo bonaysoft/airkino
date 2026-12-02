@@ -31,7 +31,6 @@ export const queryKeys = {
   downloadTasks: (status: string) => ['downloads', status] as const,
   downloadOverviewRoot: ['downloads', 'overview'] as const,
   downloadFiles: (id: string) => ['downloads', 'files', id] as const,
-  downloadActivity: ['downloads', 'activity'] as const,
   downloadOverview: (status: string) => ['downloads', 'overview', status] as const,
   appConfig: ['app-config'] as const,
   requests: {

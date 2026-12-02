@@ -1,25 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { listDownloadTasks } from '@/lib/api'
-import { queryKeys } from '@/lib/query-keys'
+import { useRunningDownloadCount } from '@/hooks/use-download-task-queries'
 import { cn } from '@/lib/utils'
 
 const pollIntervalMs = 15_000
 
 /**
  * The top bar's Activity pill (DESIGN.md, Top bar): an amber dot and how many downloads are in
- * flight. It appears only while something is in flight, and opens the downloads.
+ * flight. It appears only while something is in flight, and opens the downloads. It polls only
+ * while a running download still needs it.
  */
 export function ActivityIndicator({ className }: { className?: string }) {
   const { t } = useTranslation()
-  const running = useQuery({
-    queryKey: queryKeys.downloadActivity,
-    queryFn: () => listDownloadTasks({ status: 'running', page: 1, pageSize: 1 }),
-    refetchInterval: pollIntervalMs,
-    refetchOnWindowFocus: true,
-  })
-  const count = running.data?.total ?? 0
+  const count = useRunningDownloadCount(pollIntervalMs)
   if (count === 0) return null
 
   const label = t('activityDownloading', { count })
