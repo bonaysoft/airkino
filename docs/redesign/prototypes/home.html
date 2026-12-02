@@ -38,6 +38,7 @@
   <section><div class="sec-h"><h2>继续观看</h2></div><div class="row" id="cont"></div></section>
   <section><div class="sec-h"><h2>我的请求</h2><small>3 个在路上</small><a href="#">全部请求</a></div><div class="reqs" id="reqs"></div></section>
   <section><div class="sec-h"><h2>最近入库</h2><a href="library.html">影视库</a></div><div class="row" id="new"></div></section>
+  <section><div class="sec-h"><h2>高分精选</h2><small>库里评分 8 分以上</small><a href="library.html?kind=col">全部合集</a></div><div class="row" id="top"></div></section>
   <section><div class="sec-h"><h2>正在流行</h2><small>来自 TMDB</small><a href="#">去发现</a></div><div class="row" id="trend"></div></section>
 </main>
 <script src="data.js"></script><script src="shell.js"></script>
@@ -58,4 +59,5 @@ document.getElementById('new').innerHTML=newIds.map(([id,s])=>{const t=T(id);ret
 const tr=[[693134,'in'],[496243,'in'],[76331,''],[666277,''],[94605,'req'],[1429,''],[85937,'in'],[655,'']]
 const tagOf=s=>s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
 document.getElementById('trend').innerHTML=tr.map(([id])=>posterHTML(T(id))).join('')
+document.getElementById('top').innerHTML=[496243,843,129,1429,693134,85937,372058].map(i=>posterHTML(T(i))).join('')
 </script></body></html>

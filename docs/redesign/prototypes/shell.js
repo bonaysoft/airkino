@@ -32,6 +32,11 @@ bellf:'<path class="fill" d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d
 x:'<path d="M18 6 6 18M6 6l12 12"/>',
 retry:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
 alert:'<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
+layers:'<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+sparkle:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+listplus:'<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -58,6 +63,9 @@ window.href=t=>t.type==='tv'?(t.id===76331?'get.html':'series.html'):'title.html
 // library state of a title in the sample data, and a poster with its state tag and hover action
 window.STATE=Object.assign({},...[976893,693134,792307,915935,758866,496243,843,144,11779,95396,136315,126308,87108,209867,85937,129,372058].map(i=>({[i]:'in'})),{655:'dl',872585:'dl',265297:'req',467244:'req',94605:'req'})
 // save marks: want to watch / watched (watched implies saved)
+window.COL=id=>DATA.collections.find(c=>c.id===id)
+// library state of collection parts in the sample (Dune 2 in library, Dune 3 unreleased)
+Object.assign(window,{PART:{438631:'none',693134:'in',1170608:'soon'}})
 window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
 // a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}

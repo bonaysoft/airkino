@@ -50,6 +50,11 @@ Not in the sidebar:
 - **Activity**: a top-bar indicator that appears while something is in flight (downloads with progress, background searches, recent failures). It opens a panel, which links to the full activity page (today's `/downloads`, with retry, cancel and remove).
 - **Settings**: the avatar menu. It holds profile and language, **Players** (the Jellyfin server address and app passwords, the Stremio addon link, how to connect Infuse or a TV), and **Imports** (Douban, Netease).
 
+**Collections and playlists** (both are Jellyfin concepts kept by airfin-core):
+
+- **Collections** are shared and system-made: TMDB series (Dune, The Lord of the Rings), smart collections (Top rated, Recently added), and admin-made ones. They appear as a **Collections** view in Films & Series → Library, as a series row on a title page ("Dune series · 3"), on a collection page that lists the parts in order and offers "get the missing ones", and as Home rows (smart collections).
+- **Playlists** are personal, ordered and shared with every Jellyfin client: video playlists under Films & Series → Saved → Playlists, audio ones as playlists under Music → Saved, and "Add to playlist" in a title's More menu.
+
 There is **no library-organizing page**. Organizing is the system's job at ingest (PRODUCT.md principle 2). The single exception is files imported by a storage scan that the system could not identify; they are matched by hand inside that scan's result (D9).
 
 ## Title page and playback

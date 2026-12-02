@@ -39,9 +39,15 @@ document.querySelector('.sel').firstChild.textContent='类型：全部 '
 const meta={976893:{p:37,q:'4K'},693134:{p:71,q:'4K'},792307:{n:1},915935:{n:1},758866:{q:'4K'},496243:{w:1},843:{w:1},655:{},144:{w:1},
  95396:{p:58,s:'3 / 9 集'},136315:{p:62},126308:{n:1,s:'新增 3 集'},76331:{w:1},87108:{},94605:{},
  209867:{p:63},1429:{w:1},129:{w:1},372058:{q:'4K'},85937:{}}
-const kinds={all:'全部',movie:'电影',tv:'剧集',anime:'动画'}
-let kind='all'
+const kinds={all:'全部',movie:'电影',tv:'剧集',anime:'动画',col:'合集'}
+let kind=new URLSearchParams(location.search).get('kind')||'all'
+function colCards(){
+ const smart=[['高分精选','评分 ≥ 8 · 自动',[496243,843,129,1429],8],['最近添加','最近 30 天 · 自动',[792307,915935,758866,126308],6]]
+ const sm=smart.map(([n,sub,ids,c])=>`<a class="ccard" href="#"><div class="art"><div class="mosaic">${ids.map(i=>`<img src="${img(T(i).poster,'w185')}" alt="">`).join('')}</div><span class="kind">${ico('sparkle')}智能</span></div><b>${n}</b><span class="sub">${c} 部 · ${sub.split(' · ')[0]}</span></a>`).join('')
+ const tm=DATA.collections.map(c=>`<a class="ccard" href="collection.html?id=${c.id}"><div class="art"><img src="${img(c.poster)}" alt=""><span class="kind">${ico('layers')}${c.parts.length} 部</span></div><b>${c.name.replace('（系列）','')}</b><span class="sub">${c.id===726871?'1 部在库里':c.parts.length+' 部在库里'}</span></a>`).join('')
+ return sm+tm}
 function render(){
+  if(kind==='col'){document.getElementById('kind').innerHTML=Object.entries(kinds).map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('');document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()});document.getElementById('count').textContent=`共 ${DATA.collections.length+2} 个合集`;document.getElementById('grid').innerHTML=colCards();return}
   const list=DATA.titles.filter(t=>meta[t.id]).filter(t=>kind==='all'||(kind==='anime'?t.kind.startsWith('anime'):t.kind===kind))
   document.getElementById('kind').innerHTML=Object.entries(kinds).map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('')
   document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()})

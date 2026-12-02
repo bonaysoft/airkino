@@ -160,3 +160,41 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .pr .st i{width:6px;height:6px;border-radius:50%}
 .pal .ft{display:flex;gap:18px;padding:12px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}
 .pal .ft kbd{font:600 11px var(--font);padding:1px 6px;border:1px solid var(--line);border-radius:5px;margin-right:4px}
+
+/* stage shared by title-like pages */
+.stage{position:relative;min-height:72vh;display:flex;align-items:flex-end;padding:0 56px 48px;isolation:isolate}
+.stage .backdrop{position:absolute;inset:0;z-index:-2;background:center 30%/cover no-repeat}
+.stage::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6) 38%,rgba(12,11,10,0) 70%),linear-gradient(0deg,var(--ground),rgba(12,11,10,.55) 26%,rgba(12,11,10,0) 55%)}
+.stage h1.big{font-size:52px;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.stage .meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--ink-2);font-size:15px;font-weight:500;margin-top:14px}
+.stage .actions{display:flex;align-items:center;gap:12px;margin-top:26px}
+.stage .ov{margin-top:22px;font-size:16px;line-height:1.65;color:var(--ink-2);max-width:62ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.sbtn2{display:inline-flex;align-items:center;gap:9px;height:52px;padding:0 22px;border-radius:12px;background:var(--glass-hover);font-weight:700;font-size:16px}
+.sbtn2 svg{width:18px;height:18px}
+/* ordered list rows (collections, playlists) */
+.lrows{display:flex;flex-direction:column}
+.lrow{display:grid;grid-template-columns:28px 72px 1fr auto;gap:20px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.lrow .n{font-size:18px;font-weight:700;color:var(--ink-3);text-align:center}
+.lrow img{width:72px;aspect-ratio:2/3;border-radius:7px;object-fit:cover;background:var(--ground-raise);display:block}
+.lrow.dim img{opacity:.5}
+.lrow h3{font-size:16px;font-weight:700}.lrow h3 span{font-weight:500;color:var(--ink-3);margin-left:8px;font-size:14px}
+.lrow p{margin-top:6px;font-size:14px;line-height:1.6;color:var(--ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:72ch}
+.lrow .r{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-3)}
+.lrow .r .vt{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2);margin-right:8px}.lrow .r .vt svg{width:13px;height:13px;color:var(--amber)}
+.ebtn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:9px;background:var(--glass-hover);font-size:13px;font-weight:700;white-space:nowrap}
+.ebtn.light{background:var(--brand);color:var(--brand-ink)}.ebtn svg{width:14px;height:14px}
+.handle{color:var(--ink-3);cursor:grab}
+/* collection and playlist cards */
+.ccard{display:block;min-width:0}
+.ccard .art{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--ground-raise);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s var(--ease)}
+.ccard:hover .art{transform:translateY(-4px)}
+.ccard .art img{width:100%;height:100%;object-fit:cover;display:block}
+.ccard .stack{position:absolute;inset:auto 0 0 0;height:6px;background:repeating-linear-gradient(90deg,rgba(243,239,233,.0) 0 0)}
+.ccard .mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%}
+.ccard .mosaic img{width:100%;height:100%;object-fit:cover}
+.ccard .kind{position:absolute;left:0;bottom:0;height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:5px;border-radius:0 9px 0 0;background:rgba(12,11,10,.5);backdrop-filter:blur(6px);font-size:12px;font-weight:700}
+.ccard .kind svg{width:12px;height:12px}
+.ccard b{display:block;margin-top:10px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccard span.sub{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
+.ccard.wide .art{aspect-ratio:16/9}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px 18px;padding:16px 56px 56px}
