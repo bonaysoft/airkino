@@ -208,7 +208,14 @@ describe('TMDB request boundaries', () => {
             { file_path: '/en.png', iso_639_1: 'en', vote_average: 9 },
             { file_path: '/zh.png', iso_639_1: 'zh', vote_average: 2 },
           ],
+          posters: [
+            { file_path: '/poster-zh.jpg', iso_639_1: 'zh', vote_average: 9 },
+            { file_path: '/poster-none.jpg', iso_639_1: null, vote_average: 4 },
+            { file_path: '/poster-en.jpg', iso_639_1: 'en', vote_average: 5 },
+          ],
         },
+        original_language: 'en',
+        poster_path: '/poster-zh.jpg',
       })
     })
     vi.stubGlobal('fetch', fetch)
@@ -217,6 +224,12 @@ describe('TMDB request boundaries', () => {
     const details = await tmdbMediaProvider.details(source, 'movie', 693134, 'US')
     expect(details.directorId).toBe(137427)
     expect(details.logoUrl).toMatch(/\/w500\/zh\.png$/)
+    expect(details.posterUrl).toMatch(/poster-zh\.jpg$/)
+
+    // Without localized art, the original-language (here English) logo and poster win.
+    const original = await tmdbMediaProvider.details({ ...source, localizedArtwork: false }, 'movie', 693134, 'US')
+    expect(original.logoUrl).toMatch(/\/w500\/en\.png$/)
+    expect(original.posterUrl).toMatch(/\/w342\/poster-en\.jpg$/)
     expect(details.collection?.name).toBe('Dune Collection')
     expect(details.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
     expect(details.directorFilms.map((film) => film.id)).toEqual([335984, 329865])

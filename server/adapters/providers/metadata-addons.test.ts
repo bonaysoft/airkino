@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { metadataAddonsProvider, pickFanartLogo } from './metadata-addons'
+
+afterEach(() => vi.unstubAllGlobals())
+
+function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+  const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => handler(input.toString(), init))
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+describe('OMDb', () => {
+  it('reads the IMDb, Rotten Tomatoes and Metacritic scores', async () => {
+    const fetch = stubFetch(() =>
+      Response.json({
+        Response: 'True',
+        Title: 'Dune: Part Two',
+        Ratings: [
+          { Source: 'Internet Movie Database', Value: '8.5/10' },
+          { Source: 'Rotten Tomatoes', Value: '92%' },
+          { Source: 'Metacritic', Value: '79/100' },
+          { Source: 'Somewhere else', Value: '1/5' },
+          { Source: 'Metacritic', Value: 'N/A' },
+        ],
+      }),
+    )
+    await expect(metadataAddonsProvider.omdbRatings('key', 'tt15239678')).resolves.toEqual({
+      title: 'Dune: Part Two',
+      ratings: [
+        { source: 'imdb', value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' },
+        { source: 'rottenTomatoes', value: '92%', url: null },
+        { source: 'metacritic', value: '79/100', url: null },
+      ],
+    })
+    expect(String(fetch.mock.calls[0][0])).toBe('https://www.omdbapi.com/?apikey=key&i=tt15239678')
+  })
+
+  it("says why OMDb refused, in OMDb's words", async () => {
+    stubFetch(() => Response.json({ Response: 'False', Error: 'Invalid API key!' }, { status: 401 }))
+    await expect(metadataAddonsProvider.omdbRatings('bad', 'tt1')).rejects.toThrow(
+      'OMDb request failed: 401 (Invalid API key!)',
+    )
+    stubFetch(() => Response.json({ Response: 'False', Error: 'Incorrect IMDb ID.' }))
+    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb: Incorrect IMDb ID.')
+    stubFetch(() => Response.json({ Response: 'False' }))
+    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb: no answer')
+    stubFetch(() => new Response('oops', { status: 500 }))
+    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb request failed: 500')
+    stubFetch(() => {
+      throw new TypeError('network down')
+    })
+    await expect(metadataAddonsProvider.omdbRatings('key', 'tt0')).rejects.toThrow('OMDb request failed.')
+  })
+})
+
+describe('fanart.tv', () => {
+  it('reads a film logo by TMDB id and a series logo by TVDB id', async () => {
+    const fetch = stubFetch((url) =>
+      url.includes('/movies/')
+        ? Response.json({ hdmovielogo: [{ url: 'https://fanart/en.png', lang: 'en', likes: '3' }] })
+        : Response.json({ clearlogo: [{ url: 'https://fanart/zh.png', lang: 'zh', likes: '1' }] }),
+    )
+    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'movie', tmdbId: 693134 }, 'zh')).resolves.toBe(
+      'https://fanart/en.png',
+    )
+    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'tv', tvdbId: '424536' }, 'zh')).resolves.toBe(
+      'https://fanart/zh.png',
+    )
+    expect(fetch.mock.calls.map(([url]) => url.toString())).toEqual([
+      'https://webservice.fanart.tv/v3/movies/693134?api_key=key',
+      'https://webservice.fanart.tv/v3/tv/424536?api_key=key',
+    ])
+  })
+
+  it('answers no logo for a title fanart.tv does not know, and fails on other errors', async () => {
+    stubFetch(() => Response.json({ status: 'error', 'error message': 'Not found' }, { status: 404 }))
+    await expect(metadataAddonsProvider.fanartLogo('key', { kind: 'movie', tmdbId: 1 }, null)).resolves.toBeNull()
+    stubFetch(() => new Response('{}', { status: 401 }))
+    await expect(metadataAddonsProvider.fanartLogo('bad', { kind: 'movie', tmdbId: 1 }, null)).rejects.toThrow(
+      'fanart.tv request failed: 401',
+    )
+  })
+
+  it('prefers the reader language, then English, then art without words, most liked first', () => {
+    const images = [
+      { url: 'fr', lang: 'fr', likes: '9' },
+      { url: 'none', lang: '00', likes: '1' },
+      { url: 'en-low', lang: 'en', likes: '1' },
+      { url: 'en-high', lang: 'en', likes: '5' },
+      { lang: 'zh' },
+    ]
+    expect(pickFanartLogo(images, 'zh')).toBe('en-high')
+    expect(pickFanartLogo([...images, { url: 'zh', lang: 'zh' }], 'zh')).toBe('zh')
+    expect(pickFanartLogo([{ url: 'none' }, { url: 'fr', lang: 'fr' }], null)).toBe('none')
+    expect(pickFanartLogo([], 'zh')).toBeNull()
+  })
+})
+
+describe('Bangumi', () => {
+  it('searches anime by name and reads a subject, naming the client', async () => {
+    const fetch = stubFetch((url) =>
+      url.includes('/search/')
+        ? Response.json({
+            data: [
+              {
+                id: 400602,
+                name: '葬送のフリーレン',
+                name_cn: '葬送的芙莉莲',
+                rating: { score: 9 },
+                images: { common: 'https://lain/c.jpg' },
+              },
+            ],
+          })
+        : Response.json({ id: 400602, name: '葬送のフリーレン', name_cn: '', rating: { score: 0 }, images: {} }),
+    )
+    await expect(metadataAddonsProvider.bangumiSearch('葬送のフリーレン')).resolves.toEqual({
+      id: 400602,
+      name: '葬送のフリーレン',
+      nameCn: '葬送的芙莉莲',
+      score: 9,
+      imageUrl: 'https://lain/c.jpg',
+    })
+    await expect(metadataAddonsProvider.bangumiSubject(400602)).resolves.toEqual({
+      id: 400602,
+      name: '葬送のフリーレン',
+      nameCn: null,
+      score: null,
+      imageUrl: null,
+    })
+    const [, init] = fetch.mock.calls[0]
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ keyword: '葬送のフリーレン', filter: { type: [2] } })
+    expect((init?.headers as Record<string, string>)['User-Agent']).toMatch(/^airkino\//)
+  })
+
+  it('answers null when nothing matches, and fails for a subject without a name', async () => {
+    stubFetch((url) => (url.includes('/search/') ? Response.json({ data: [] }) : Response.json({ id: 1 })))
+    await expect(metadataAddonsProvider.bangumiSearch('nothing')).resolves.toBeNull()
+    await expect(metadataAddonsProvider.bangumiSubject(1)).rejects.toThrow('Bangumi returned no subject.')
+  })
+})

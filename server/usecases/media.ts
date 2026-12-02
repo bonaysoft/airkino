@@ -10,20 +10,22 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
+import { enrichMediaDetails } from './metadata'
+import type { SourceTarget } from './ports'
 
 export async function searchMedia(deps: Deps, query: string, language?: string): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
-  return deps.mediaProvider.search(source, query)
+  return inDisplayLanguage(source, await deps.mediaProvider.search(source, query))
 }
 
 export async function getTrendingMedia(deps: Deps, language?: string): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
-  return deps.mediaProvider.trending(source)
+  return inDisplayLanguage(source, await deps.mediaProvider.trending(source))
 }
 
 export async function getPopularMedia(deps: Deps, kind: MediaKind, language?: string): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
-  return deps.mediaProvider.popular(source, kind)
+  return inDisplayLanguage(source, await deps.mediaProvider.popular(source, kind))
 }
 
 export async function discoverMedia(
@@ -31,7 +33,8 @@ export async function discoverMedia(
   input: Omit<MediaDiscoverInput, 'language'> & { language?: string },
 ): Promise<MediaDiscoverPage> {
   const source = await resolveSourceTarget(deps, 'tmdb', input.language)
-  return deps.mediaProvider.discover(source, input)
+  const page = await deps.mediaProvider.discover(source, input)
+  return { ...page, results: inDisplayLanguage(source, page.results) }
 }
 
 export async function listMediaGenres(deps: Deps, kind: MediaKind, language?: string): Promise<MediaGenre[]> {
@@ -47,7 +50,33 @@ export async function getMediaDetails(
   language?: string,
 ): Promise<MediaDetails> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
-  return deps.mediaProvider.details(source, kind, id, watchRegion)
+  const details = await deps.mediaProvider.details(source, kind, id, watchRegion)
+  const shown = source.originalLanguage ? await inOriginalLanguage(deps, source, details, watchRegion) : details
+  return enrichMediaDetails(deps, shown, source)
+}
+
+/**
+ * A title read again in its own original language, so its name and overview are the original
+ * ones; an English original, or a language TMDB cannot answer in, keeps the first read.
+ */
+async function inOriginalLanguage(
+  deps: Deps,
+  source: SourceTarget,
+  details: MediaDetails,
+  watchRegion: string,
+): Promise<MediaDetails> {
+  const original = details.language?.toLowerCase()
+  if (!original || source.language.toLowerCase().startsWith(original)) return details
+  const reread = await deps.mediaProvider
+    .details({ ...source, language: original }, details.kind, details.id, watchRegion)
+    .catch(() => null)
+  return { ...(reread ?? details), title: details.originalTitle }
+}
+
+/** List items show their original titles when the display language is each title's own. */
+function inDisplayLanguage(source: SourceTarget, items: MediaSearchItem[]): MediaSearchItem[] {
+  if (!source.originalLanguage) return items
+  return items.map((item) => ({ ...item, title: item.originalTitle || item.title }))
 }
 
 export async function getSeasonDetails(

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openLibraryBookProvider } from './books'
 import { tmdbMediaProvider } from './tmdb'
 
+const openLibrary = { baseUrl: 'https://openlibrary.org', language: 'en-US' }
+
 const albumId = '12345678-1234-4234-8234-123456789abc'
 const editionId = '22345678-1234-4234-8234-123456789abc'
 const recordingId = '32345678-1234-4234-8234-123456789abc'
@@ -81,7 +83,7 @@ describe('catalog provider boundaries', () => {
       json({ size: 23, entries: [{ key: '/books/OL2M', title: 'Edition', isbn_13: ['9780140328721'] }] }),
     )
     vi.stubGlobal('fetch', fetch)
-    const result = await openLibraryBookProvider.editions('openlibrary:work:OL1W', 2, 20)
+    const result = await openLibraryBookProvider.editions(openLibrary, 'openlibrary:work:OL1W', 2, 20)
     expect(result).toMatchObject({
       page: 2,
       totalResults: 23,

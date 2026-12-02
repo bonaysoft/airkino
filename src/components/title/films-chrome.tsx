@@ -83,7 +83,7 @@ export function Segments<T extends string>({
 }: {
   label: string
   value: T
-  options: Array<{ value: T; label: string; count?: number }>
+  options: Array<{ value: T; label: string; count?: number; disabled?: boolean }>
   onChange: (value: T) => void
 }) {
   return (
@@ -93,9 +93,10 @@ export function Segments<T extends string>({
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          disabled={option.disabled}
           onClick={() => onChange(option.value)}
           className={cn(
-            'h-8 rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors hover:text-ink',
+            'h-8 rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors hover:text-ink disabled:pointer-events-none disabled:opacity-40',
             option.value === value && 'bg-glass-hover text-ink',
           )}
         >

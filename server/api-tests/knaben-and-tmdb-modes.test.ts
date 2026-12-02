@@ -222,6 +222,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         language: 'en-US',
       },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
     // 2. Create a TMDB source in managed mode: health probe reports offline since airkino-cloud is not configured yet.
@@ -271,6 +272,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         language: 'en-US',
       },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
     // 4. Catalog search in custom mode calls api.themoviedb.org/3 with Bearer token.
@@ -343,6 +345,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(await config.json()).toEqual({
       tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
 
     const created = await request('/api/media-sources', {

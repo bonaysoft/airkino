@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { discoverBooks } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
@@ -51,7 +52,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
         ranks = chartPage.ranks
       } else if (chart.source === 'openlibrary') {
         const periods = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' } as const
-        result = await deps.bookProvider.discover({
+        result = await discoverBooks(deps, {
           mode: 'trending',
           period: periods[period as keyof typeof periods],
           page: input.page,

@@ -54,6 +54,25 @@ Feature: Admin connectors
     When the Airkino cloud does not list a provider
     Then that provider offers only the custom mode
 
+  @admin/metadata-source-sample @web
+  Scenario: Each metadata source shows a sample read through its current settings
+    Given an authenticated administrator on Admin › Metadata › Sources
+    When they switch a source between official and custom
+    Then its card reads a sample item again through the new settings
+    And when the read fails, the card says why
+
+  @admin/metadata-addons @api
+  Scenario: Optional metadata providers add scores and logos to a title
+    Given an administrator who turned on OMDb with an API key and fanart.tv with an API key
+    When anyone opens a title that has an IMDb id and no TMDB logo
+    Then the title shows its IMDb, Rotten Tomatoes and Metacritic scores and the fanart.tv logo
+
+  @admin/metadata-display-language @api
+  Scenario: The display language decides the language of titles and overviews
+    Given an administrator who sets the display language to English
+    When a member who reads Airkino in Chinese opens a title
+    Then its name and overview are in English
+
   @admin/metadata-source-legacy-variable @api
   Scenario: A deployment that sets only the deprecated TMDB mirror variable keeps working
     Given a deployment with AIRKINO_CLOUD_TMDB_BASE_URL set and AIRKINO_CLOUD_METADATA_URL unset

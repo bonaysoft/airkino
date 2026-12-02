@@ -1,7 +1,7 @@
 import type { MetadataCloudConfig } from '@server/config'
 import type { MetadataCloud, MetadataProviderId } from '@server/usecases/ports'
 
-const PROVIDER_IDS: readonly MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive']
+const PROVIDER_IDS: readonly MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
 const LISTED_TTL_MS = 10 * 60 * 1000
 const UNREACHABLE_TTL_MS = 60 * 1000
 

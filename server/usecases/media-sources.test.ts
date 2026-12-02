@@ -133,10 +133,12 @@ describe('getAppRuntimeConfig', () => {
     await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
       tmdb: { mode: 'managed', managedAvailable: false, configured: false, language: 'en-US' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb'])))).resolves.toEqual({
       tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
     // MusicBrainz covers come from Cover Art Archive, so the cloud must mirror both.
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb', 'musicbrainz'])))).resolves.toMatchObject({
@@ -153,6 +155,7 @@ describe('getAppRuntimeConfig', () => {
     await expect(getAppRuntimeConfig(depsWith({ tmdb, musicbrainz }))).resolves.toEqual({
       tmdb: { mode: 'custom', managedAvailable: false, configured: true, language: 'zh-CN' },
       musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
+      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
     })
   })
 })

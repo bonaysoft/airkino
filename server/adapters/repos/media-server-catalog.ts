@@ -10,7 +10,7 @@ import type { createDb } from '@server/db/client'
 import { jfLibraries, jfMediaFiles, jfMediaItems, mediaFiles } from '@server/db/schema'
 import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { toMediaFileRecord } from './media-files'
 
@@ -220,6 +220,21 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
           ),
         )
         .orderBy(asc(mediaFiles.createdAt), asc(mediaFiles.id))
+        .limit(limit)
+      return rows.map((row) => toMediaFileRecord(row.file))
+    },
+
+    async listStaleCataloguedFiles(before, limit) {
+      const rows = await db
+        .select({ file: mediaFiles })
+        .from(mediaFiles)
+        .innerJoin(
+          jfMediaFiles,
+          and(eq(jfMediaFiles.storageId, mediaFiles.storageId), eq(jfMediaFiles.remotePath, mediaFiles.objectKey)),
+        )
+        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.mediaItemId))
+        .where(and(isNull(mediaFiles.deletedAt), lt(jfMediaItems.updatedAt, before)))
+        .orderBy(asc(jfMediaItems.updatedAt), asc(mediaFiles.id))
         .limit(limit)
       return rows.map((row) => toMediaFileRecord(row.file))
     },
