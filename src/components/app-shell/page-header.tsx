@@ -49,7 +49,7 @@ export function PageHeaderCount({ children, label }: { children: ReactNode; labe
 export function PageHeaderLive({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground text-sm tabular-nums">
-      <span className="size-[7px] rounded-full bg-emerald-500 ring-3 ring-emerald-500/20" aria-hidden="true" />
+      <span className="size-[7px] rounded-full bg-ready ring-3 ring-ready/20" aria-hidden="true" />
       {children}
     </span>
   )
@@ -80,7 +80,7 @@ const segmentActiveClassName = 'bg-card text-foreground shadow-xs ring-1 ring-fo
 
 function SegmentCount({ value, active }: { value: number; active: boolean }) {
   return (
-    <span className={cn('text-xs tabular-nums', active ? 'text-primary' : 'text-muted-foreground/70')}>{value}</span>
+    <span className={cn('text-xs tabular-nums', active ? 'text-primary' : 'text-muted-foreground/85')}>{value}</span>
   )
 }
 

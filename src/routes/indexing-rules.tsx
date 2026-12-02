@@ -78,7 +78,7 @@ export function RulesTab() {
   if (saved.error) {
     return (
       <main className="mx-auto w-full max-w-[1180px] px-4 pt-4 sm:px-6 lg:px-8">
-        <p role="alert" className="text-[#f08a7e]">
+        <p role="alert" className="text-danger">
           {saved.error instanceof Error ? saved.error.message : t('rulesLoadFailed')}
         </p>
       </main>
@@ -442,7 +442,7 @@ function RulesPreview({ kind, rules }: { kind: 'video' | 'music' | 'book'; rules
   })
   if (preview.isLoading) {
     return (
-      <div className="mt-4 flex items-center gap-2 rounded-[10px] bg-[rgba(0,0,0,.18)] px-4 py-3 text-[13px] text-ink-3">
+      <div className="mt-4 flex items-center gap-2 rounded-[10px] bg-glass px-4 py-3 text-[13px] text-ink-3">
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
         {t('rulesPreviewLoading')}
       </div>
@@ -450,7 +450,7 @@ function RulesPreview({ kind, rules }: { kind: 'video' | 'music' | 'book'; rules
   }
   if (preview.error) {
     return (
-      <p className="mt-4 rounded-[10px] bg-[rgba(0,0,0,.18)] px-4 py-3 text-[13px] text-ink-3">
+      <p className="mt-4 rounded-[10px] bg-glass px-4 py-3 text-[13px] text-ink-3">
         {t('rulesPreviewUnavailable', {
           message: preview.error instanceof Error ? preview.error.message : '',
         })}
@@ -464,7 +464,7 @@ function RulesPreview({ kind, rules }: { kind: 'video' | 'music' | 'book'; rules
   return (
     <section
       aria-label={t('rulesPreviewLabel')}
-      className="mt-4 flex items-center gap-4 rounded-[10px] bg-[rgba(0,0,0,.18)] px-4 py-3"
+      className="mt-4 flex items-center gap-4 rounded-[10px] bg-glass px-4 py-3"
     >
       {data.sample.imageUrl ? (
         <img src={data.sample.imageUrl} alt="" className="h-[60px] w-10 shrink-0 rounded-[5px] object-cover" />

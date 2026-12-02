@@ -205,7 +205,7 @@ export function WatchEpisodePage() {
 function WatchShell({ title, backHref, children }: { title: string; backHref: string; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-dvh flex-col bg-black text-ink">
+    <div data-theme="dark" className="flex min-h-dvh flex-col bg-shade text-ink">
       <header className="flex items-center gap-3 px-4 py-4 sm:px-8">
         <Link
           to={backHref}

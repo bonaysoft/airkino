@@ -304,7 +304,7 @@ function MusicCollectionHero({
   const owner = item.ownerName ?? t('unknownArtist')
 
   return (
-    <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
+    <section className="overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_30px_90px_color-mix(in_srgb,var(--shade)_28%,transparent)] sm:rounded-[34px]">
       <div className="relative">
         {item.coverUrl ? (
           <img
@@ -313,7 +313,7 @@ function MusicCollectionHero({
             className="absolute inset-0 h-full w-full scale-110 object-cover opacity-22 blur-2xl"
           />
         ) : null}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,21,20,.72)_0%,#171514_82%)] lg:bg-[linear-gradient(90deg,#171514_0%,rgba(23,21,20,.94)_34%,rgba(23,21,20,.74)_72%,#171514_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground-raise)_72%,transparent)_0%,var(--ground-raise)_82%)] lg:bg-[linear-gradient(90deg,var(--ground-raise)_0%,color-mix(in_srgb,var(--ground-raise)_94%,transparent)_34%,color-mix(in_srgb,var(--ground-raise)_74%,transparent)_72%,var(--ground-raise)_100%)]" />
 
         <div className="relative grid gap-5 p-4 sm:p-5 lg:min-h-[440px] lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:p-8">
           <div className="grid grid-cols-[116px_minmax(0,1fr)] gap-4 sm:grid-cols-[156px_minmax(0,1fr)] lg:block">
@@ -337,7 +337,7 @@ function MusicCollectionHero({
               <h1 className="mt-4 text-balance font-semibold text-2xl leading-tight sm:text-4xl sm:leading-[0.98]">
                 {title}
               </h1>
-              <p className="mt-3 line-clamp-2 text-sm text-white/68">{owner}</p>
+              <p className="mt-3 line-clamp-2 text-sm text-ink/68">{owner}</p>
             </div>
           </div>
 
@@ -360,11 +360,11 @@ function MusicCollectionHero({
               <h1 className="max-w-4xl text-balance font-semibold text-4xl leading-none sm:text-5xl lg:text-6xl">
                 {title}
               </h1>
-              <p className="mt-4 max-w-3xl text-lg text-white/70">{owner}</p>
+              <p className="mt-4 max-w-3xl text-lg text-ink/70">{owner}</p>
             </div>
 
             {item.description ? (
-              <p className="mt-5 line-clamp-6 max-w-4xl text-white/78 leading-7 sm:text-lg sm:leading-8 lg:mt-6 lg:line-clamp-7">
+              <p className="mt-5 line-clamp-6 max-w-4xl text-ink/78 leading-7 sm:text-lg sm:leading-8 lg:mt-6 lg:line-clamp-7">
                 {item.description}
               </p>
             ) : null}
@@ -387,7 +387,7 @@ function MusicCollectionHero({
 
 function CollectionTypeBadge({ kind, label }: { kind: MusicCollectionSummary['kind']; label: string }) {
   return (
-    <Badge variant="secondary" className="gap-2 bg-white/12 text-white/82 backdrop-blur">
+    <Badge variant="secondary" className="gap-2 bg-ink/12 text-ink/82 backdrop-blur">
       {kind === 'album' ? <Disc3 className="size-3.5" /> : <ListMusic className="size-3.5" />}
       {label}
     </Badge>
@@ -410,7 +410,7 @@ function MusicSubscriptionSwitch({
   return (
     <label
       htmlFor={switchId}
-      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-white/12 px-3 text-sm text-white/88 ring-1 ring-white/10 backdrop-blur"
+      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-ink/12 px-3 text-sm text-ink/88 ring-1 ring-ink/10 backdrop-blur"
     >
       <RadioTower className="size-4" />
       {compact ? <span className="sr-only">{t('automaticDownload')}</span> : <span>{t('automaticDownload')}</span>}
@@ -513,7 +513,7 @@ function RemoveCollectionButton({ removing, onRemove }: { removing: boolean; onR
       type="button"
       variant="outline"
       size="icon-lg"
-      className="size-11 shrink-0 rounded-xl border-white/18 bg-white/12 text-white shadow-lg backdrop-blur hover:bg-destructive hover:text-destructive-foreground"
+      className="size-11 shrink-0 rounded-xl border-ink/18 bg-ink/12 text-ink shadow-lg backdrop-blur hover:bg-destructive hover:text-destructive-foreground"
       onClick={onRemove}
       disabled={removing}
       aria-label={t('removeFromLibrary')}
@@ -526,12 +526,12 @@ function RemoveCollectionButton({ removing, onRemove }: { removing: boolean; onR
 
 function CollectionFact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="rounded-2xl bg-white/10 p-4 ring-1 ring-white/10 backdrop-blur">
-      <div className="flex items-center gap-2 text-white/58 text-xs">
+    <div className="rounded-2xl bg-ink/10 p-4 ring-1 ring-ink/10 backdrop-blur">
+      <div className="flex items-center gap-2 text-ink/58 text-xs">
         <span className="[&_svg]:size-4">{icon}</span>
         {label}
       </div>
-      <div className="mt-2 truncate font-medium text-sm text-white/88" title={value}>
+      <div className="mt-2 truncate font-medium text-sm text-ink/88" title={value}>
         {value}
       </div>
     </div>

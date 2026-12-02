@@ -583,7 +583,7 @@ function fromDetails(item: MediaSourceDetails): MediaSourceFormState {
 }
 
 function getStatusCopy(status: MediaSourceSummary['healthStatus'], t: (key: string) => string) {
-  if (status === 'online') return { label: t('healthOnline'), className: 'text-emerald-600' }
+  if (status === 'online') return { label: t('healthOnline'), className: 'text-ready' }
   if (status === 'offline') return { label: t('healthOffline'), className: 'text-destructive' }
   return { label: t('healthUnknown'), className: 'text-muted-foreground' }
 }

@@ -288,7 +288,10 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
 
   return (
     <Card className="group gap-0 overflow-visible bg-transparent p-0 ring-0">
-      <CardContent className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_rgba(33,22,47,0.18)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_rgba(124,58,237,0.18)]">
+      <CardContent
+        data-theme="dark"
+        className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_color-mix(in_srgb,var(--shade)_18%,transparent)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_color-mix(in_srgb,var(--shade)_28%,transparent)]"
+      >
         {item.posterUrl ? (
           <img
             src={item.posterUrl}
@@ -299,7 +302,7 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground">{t('noPoster')}</div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#120c1d] via-[#120c1d]/18 to-transparent opacity-92" />
+        <div className="absolute inset-0 bg-gradient-to-t from-shade via-shade/18 to-transparent opacity-92" />
         <Link to={detailPath} state={{ media: item }} aria-label={item.title} className="absolute inset-0 z-10" />
         <div className="absolute top-2 right-2 z-30">
           <DropdownMenu>
@@ -312,10 +315,10 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
                   aria-label={t('mediaStatus')}
                   title={t('mediaStatus')}
                   className={cn(
-                    'flex size-10 items-center justify-center text-white/88 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent md:group-hover:opacity-100',
-                    status === 'none' && 'opacity-100 hover:text-[#f06595] md:opacity-0',
-                    status === 'saved' && 'text-[#f06595] opacity-100',
-                    status === 'watched' && 'text-[#77d6a8] opacity-100',
+                    'flex size-10 items-center justify-center text-ink/88 drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--shade)_55%,transparent)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-transparent md:group-hover:opacity-100',
+                    status === 'none' && 'opacity-100 hover:text-brand md:opacity-0',
+                    status === 'saved' && 'text-brand opacity-100',
+                    status === 'watched' && 'text-ready opacity-100',
                   )}
                 >
                   <MediaStatusIcon status={status} />
@@ -329,7 +332,7 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
                   void handleStatusChange('saved')
                 }}
               >
-                <Heart className={cn(status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+                <Heart className={cn(status === 'saved' && 'fill-brand text-brand')} />
                 {t('saveToLibrary')}
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -338,7 +341,7 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
                   void handleStatusChange('watched')
                 }}
               >
-                <CircleCheck className={cn(status === 'watched' && 'fill-[#77d6a8] text-[#123524]')} />
+                <CircleCheck className={cn(status === 'watched' && 'fill-ready text-ground')} />
                 {t('markWatched')}
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -354,10 +357,10 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-4 text-white">
-          <div className="mb-2 flex items-center gap-2 text-white/72 text-xs">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-4 text-ink">
+          <div className="mb-2 flex items-center gap-2 text-ink/72 text-xs">
             {primaryGenre ? (
-              <Badge variant="secondary" className="bg-white/14 text-white backdrop-blur">
+              <Badge variant="secondary" className="bg-ink/14 text-ink backdrop-blur">
                 {primaryGenre}
               </Badge>
             ) : null}
@@ -377,7 +380,7 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
             <TooltipContent>{item.title}</TooltipContent>
           </Tooltip>
           <span className="flex shrink-0 items-center gap-1 font-medium text-foreground">
-            <Star className="size-3.5 fill-[#f6c177] text-[#f6c177]" />
+            <Star className="size-3.5 fill-in-flight text-in-flight" />
             {item.rating ? item.rating.toFixed(1) : 'NR'}
           </span>
         </div>
@@ -387,6 +390,6 @@ function MediaCard({ item }: { item: MediaSearchItem }) {
 }
 
 function MediaStatusIcon({ status }: { status: MediaStatus }) {
-  if (status === 'watched') return <CircleCheck className="size-6 fill-[#77d6a8] text-[#123524]" />
-  return <Heart className={cn('size-6', status === 'saved' && 'fill-[#f06595] text-[#f06595]')} />
+  if (status === 'watched') return <CircleCheck className="size-6 fill-ready text-ground" />
+  return <Heart className={cn('size-6', status === 'saved' && 'fill-brand text-brand')} />
 }

@@ -95,7 +95,7 @@ export function LoginPage() {
           <button
             type="button"
             onClick={() => void signInWithPasskey()}
-            className="flex h-[46px] items-center justify-center gap-2.5 rounded-[11px] bg-[rgba(243,239,233,0.12)] font-semibold text-[15px] hover:bg-glass-hover"
+            className="flex h-[46px] items-center justify-center gap-2.5 rounded-[11px] bg-ink/12 font-semibold text-[15px] hover:bg-glass-hover"
           >
             <KeyRound className="size-[18px]" aria-hidden />
             {t('authPasskeySignIn')}
@@ -220,9 +220,7 @@ export function ResetPasswordPage() {
           onChange={(event) => setPassword(event.target.value)}
         />
         <PasswordMeter password={password} />
-        <span className={tooShort ? 'text-[#f08a7e] text-[12px]' : 'text-[12px] text-ink-3'}>
-          {t('authPasswordHint')}
-        </span>
+        <span className={tooShort ? 'text-danger text-[12px]' : 'text-[12px] text-ink-3'}>{t('authPasswordHint')}</span>
         <SubmitButton pending={pending}>{t('authSaveNewPassword')}</SubmitButton>
       </AuthForm>
     </AuthLayout>

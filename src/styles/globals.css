@@ -5,21 +5,78 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens: DESIGN.md (adopted 2026-12-01). `brand` and `ground` are provisional. */
+/*
+ * Design tokens (DESIGN.md). One set of semantic tokens, two values: dark is the default,
+ * `data-theme="light"` on <html> switches the page, and `data-theme="dark"` on an element keeps
+ * that element dark (the artwork stage, the player, the sign-in page). Components only use the
+ * token utilities (`bg-ground`, `text-ink`, `bg-ink/12` …); `index.html` sets the theme before
+ * the first frame. `brand` and `ground` are provisional.
+ */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-ground-raise: var(--ground-raise);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-ready: var(--ready);
+  --color-in-flight: var(--in-flight);
+  --color-danger: var(--danger);
+  --color-line: var(--line);
+  --color-glass: var(--glass);
+  --color-glass-hover: var(--glass-hover);
+  --color-shade: var(--shade);
+  --color-kind-movie: var(--kind-movie);
+  --color-kind-series: var(--kind-series);
+  --color-kind-other: var(--kind-other);
+}
+
 @theme {
-  --color-ground: #0c0b0a;
-  --color-ground-raise: #171514;
-  --color-ink: #f3efe9;
-  --color-ink-2: #b9b2a8;
-  --color-ink-3: #857e75;
-  --color-brand: #f2ede4;
-  --color-brand-ink: #14110d;
-  --color-ready: #8fd19e;
-  --color-in-flight: #d9b46a;
-  --color-line: rgba(243, 239, 233, 0.1);
-  --color-glass: rgba(243, 239, 233, 0.08);
-  --color-glass-hover: rgba(243, 239, 233, 0.14);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root,
+[data-theme='dark'] {
+  --ground: #0c0b0a;
+  --ground-raise: #171514;
+  --ink: #f3efe9;
+  --ink-2: #b9b2a8;
+  --ink-3: #857e75;
+  --brand: #f2ede4;
+  --brand-ink: #14110d;
+  --ready: #8fd19e;
+  --in-flight: #d9b46a;
+  --danger: #f08a7e;
+  --line: rgba(243, 239, 233, 0.1);
+  --glass: rgba(243, 239, 233, 0.08);
+  --glass-hover: rgba(243, 239, 233, 0.14);
+  --shade: #000;
+  --kind-movie: #e8c27a;
+  --kind-series: #9fb8d8;
+  --kind-other: #6d665e;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --ground: #f5f2ec;
+  --ground-raise: #ebe6de;
+  --ink: #1b1814;
+  --ink-2: #4f4942;
+  --ink-3: #625b52;
+  --brand: #1b1814;
+  --brand-ink: #f7f4ef;
+  --ready: #2a7346;
+  --in-flight: #8a5a0e;
+  --danger: #b42318;
+  --line: rgba(27, 24, 20, 0.12);
+  --glass: rgba(27, 24, 20, 0.06);
+  --glass-hover: rgba(27, 24, 20, 0.1);
+  --shade: #2b2118;
+  --kind-movie: #a8731a;
+  --kind-series: #4a6d99;
+  --kind-other: #8c8379;
+  color-scheme: light;
 }
 
 * {
@@ -28,13 +85,12 @@
 
 html {
   font-family: var(--font-sans);
-  background: var(--color-ground);
-  color-scheme: dark;
+  background: var(--ground);
 }
 
 ::selection {
-  background: var(--color-brand);
-  color: var(--color-brand-ink);
+  background: var(--brand);
+  color: var(--brand-ink);
 }
 
 body {
@@ -47,7 +103,7 @@ button {
 }
 
 a:focus-visible {
-  outline: 2px solid var(--color-brand);
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 
@@ -107,7 +163,7 @@ a:focus-visible {
 .airkino-x-scroll:hover,
 .airkino-x-scroll:focus-within,
 .airkino-x-scroll:active {
-  scrollbar-color: rgb(243 239 233 / 0.18) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
 }
 
 .airkino-x-scroll::-webkit-scrollbar {
@@ -129,12 +185,12 @@ a:focus-visible {
 .airkino-x-scroll:hover::-webkit-scrollbar-thumb,
 .airkino-x-scroll:focus-within::-webkit-scrollbar-thumb,
 .airkino-x-scroll:active::-webkit-scrollbar-thumb {
-  background: rgb(243 239 233 / 0.2);
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
   background-clip: content-box;
 }
 
 .airkino-x-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgb(243 239 233 / 0.32);
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
   background-clip: content-box;
 }
 
@@ -182,40 +238,40 @@ a:focus-visible {
 }
 
 :root,
-.dark {
-  /* Airkino is dark by use scene (DESIGN.md): there is one theme. */
-  --background: #0c0b0a;
-  --foreground: #f3efe9;
-  --card: #171514;
-  --card-foreground: #f3efe9;
-  --popover: #171514;
-  --popover-foreground: #f3efe9;
-  --primary: #f2ede4;
-  --primary-foreground: #14110d;
-  --secondary: rgba(243, 239, 233, 0.08);
-  --secondary-foreground: #f3efe9;
-  --muted: rgba(243, 239, 233, 0.06);
-  --muted-foreground: #b9b2a8;
-  --accent: rgba(243, 239, 233, 0.14);
-  --accent-foreground: #f3efe9;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(243, 239, 233, 0.1);
-  --input: rgba(243, 239, 233, 0.14);
-  --ring: #f2ede4;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+[data-theme] {
+  /* shadcn/ui aliases of the design tokens, re-resolved wherever a theme is set. */
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --card: var(--ground-raise);
+  --card-foreground: var(--ink);
+  --popover: var(--ground-raise);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-ink);
+  --secondary: var(--glass);
+  --secondary-foreground: var(--ink);
+  --muted: color-mix(in srgb, var(--ink) 6%, transparent);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--glass-hover);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--glass-hover);
+  --ring: var(--brand);
+  --chart-1: color-mix(in srgb, var(--ink) 87%, transparent);
+  --chart-2: color-mix(in srgb, var(--ink) 56%, transparent);
+  --chart-3: color-mix(in srgb, var(--ink) 44%, transparent);
+  --chart-4: color-mix(in srgb, var(--ink) 37%, transparent);
+  --chart-5: color-mix(in srgb, var(--ink) 27%, transparent);
   --radius: 0.625rem;
-  --sidebar: rgba(12, 11, 10, 0.72);
-  --sidebar-foreground: #f3efe9;
-  --sidebar-primary: #f2ede4;
-  --sidebar-primary-foreground: #14110d;
-  --sidebar-accent: rgba(243, 239, 233, 0.14);
-  --sidebar-accent-foreground: #f3efe9;
-  --sidebar-border: rgba(243, 239, 233, 0.1);
-  --sidebar-ring: #f2ede4;
+  --sidebar: color-mix(in srgb, var(--ground) 72%, transparent);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-ink);
+  --sidebar-accent: var(--glass-hover);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
 }
 
 @layer base {

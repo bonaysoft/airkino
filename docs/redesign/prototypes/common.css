@@ -2,8 +2,24 @@
   --ground:#0c0b0a;--ground-raise:#171514;--ink:#f3efe9;--ink-2:#b9b2a8;--ink-3:#857e75;
   --line:rgba(243,239,233,.10);--glass:rgba(243,239,233,.08);--glass-hover:rgba(243,239,233,.14);
   --brand:#f2ede4;--brand-ink:#14110d;--ready:#8fd19e;--amber:#d9b46a;
+  --k-film:#e8c27a;--k-tv:#9fb8d8;--k-other:#6d665e;
   --rail:232px;--ease:cubic-bezier(.16,1,.3,1);
   --font:'Hanken Grotesk','PingFang SC','Noto Sans SC',system-ui,sans-serif;
+}
+/* The light appearance (DESIGN.md, Colors): same tokens, light values. Artwork regions keep data-theme=dark. */
+[data-theme=light]{
+  --ground:#f5f2ec;--ground-raise:#ebe6de;--ink:#1b1814;--ink-2:#4f4942;--ink-3:#625b52;
+  --line:rgba(27,24,20,.12);--glass:rgba(27,24,20,.06);--glass-hover:rgba(27,24,20,.10);
+  --brand:#1b1814;--brand-ink:#f7f4ef;--ready:#2a7346;--amber:#8a5a0e;
+  --k-film:#a8731a;--k-tv:#4a6d99;--k-other:#8c8379;
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --ground:#0c0b0a;--ground-raise:#171514;--ink:#f3efe9;--ink-2:#b9b2a8;--ink-3:#857e75;
+  --line:rgba(243,239,233,.10);--glass:rgba(243,239,233,.08);--glass-hover:rgba(243,239,233,.14);
+  --brand:#f2ede4;--brand-ink:#14110d;--ready:#8fd19e;--amber:#d9b46a;
+  --k-film:#e8c27a;--k-tv:#9fb8d8;--k-other:#6d665e;
+  color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
@@ -287,7 +303,7 @@ code.k{font:500 13px ui-monospace,Menlo,monospace;color:var(--ink)}
 /* segmented capacity bar */
 .cap{display:flex;height:10px;border-radius:5px;overflow:hidden;background:rgba(243,239,233,.08)}
 .cap i{display:block;height:100%}
-.k-film{background:#e8c27a}.k-tv{background:#9fb8d8}.k-music{background:#c49ad0}.k-book{background:#8fd19e}.k-other{background:#6d665e}
+.k-film{background:var(--k-film)}.k-tv{background:var(--k-tv)}.k-music{background:#c49ad0}.k-book{background:#8fd19e}.k-other{background:var(--k-other)}
 .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:12px;color:var(--ink-3)}
 .legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
 /* attention cards */

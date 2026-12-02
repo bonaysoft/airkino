@@ -337,7 +337,7 @@ function NodeConnection({
       </div>
       <JoinedNode item={item} />
       {item.usesLegacyToken ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">{t('legacyTokenNotice')}</div>
+        <div className="rounded-lg border border-in-flight/30 bg-in-flight/5 p-3 text-xs">{t('legacyTokenNotice')}</div>
       ) : null}
       {issuedJoinCode ? <JoinInstructions joinCode={issuedJoinCode} /> : null}
     </div>
@@ -477,7 +477,7 @@ function DownloaderCard({
         <CardAction className="flex items-center gap-2">
           {item.enabled ? null : <Badge variant="secondary">{t('disabled')}</Badge>}
           {item.usesLegacyToken ? (
-            <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+            <Badge variant="outline" className="text-in-flight">
               {t('agentUpdateNeeded')}
             </Badge>
           ) : null}
@@ -527,7 +527,7 @@ function HealthBadge({ item }: { item: DownloaderSummary }) {
           <Badge
             variant={item.healthStatus === 'online' ? 'outline' : 'secondary'}
             className={cn(
-              item.healthStatus === 'online' && 'text-emerald-600 dark:text-emerald-400',
+              item.healthStatus === 'online' && 'text-ready',
               item.healthStatus === 'offline' && 'text-destructive',
             )}
           />

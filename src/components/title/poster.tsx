@@ -20,12 +20,15 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
   return (
     <div className={cn('group/poster relative w-[168px] flex-none snap-start', className)}>
       <Link to={titlePath(item)} state={{ media: item }} className="block focus-visible:outline-none">
-        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_rgba(0,0,0,.45)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
+        <div
+          data-theme="dark"
+          className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand"
+        >
           {item.posterUrl ? (
             <img src={item.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
           ) : null}
           {item.rating ? (
-            <span className="absolute right-0 bottom-0 inline-flex items-center gap-1 rounded-tl-md bg-black/60 px-2 py-1 font-semibold text-[12px] text-ink tabular-nums backdrop-blur-sm">
+            <span className="absolute right-0 bottom-0 inline-flex items-center gap-1 rounded-tl-md bg-shade/60 px-2 py-1 font-semibold text-[12px] text-ink tabular-nums backdrop-blur-sm">
               <Star className="size-3 fill-in-flight text-in-flight" aria-hidden="true" />
               {item.rating.toFixed(1)}
             </span>
@@ -40,9 +43,10 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
         trigger={(status) => (
           <button
             type="button"
+            data-theme="dark"
             aria-label={saveMarkLabel(status, t)}
             className={cn(
-              'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_rgba(0,0,0,.7)] transition-opacity focus-visible:opacity-100',
+              'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shade)_70%,transparent)] transition-opacity focus-visible:opacity-100',
               status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
             )}
           >

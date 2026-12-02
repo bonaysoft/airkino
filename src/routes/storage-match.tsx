@@ -87,7 +87,7 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
         </div>
         {files.isLoading ? <Skeleton className="h-[560px] rounded-2xl" /> : null}
         {files.error ? (
-          <p role="alert" className="text-[#f08a7e] text-sm">
+          <p role="alert" className="text-danger text-sm">
             {files.error instanceof Error ? files.error.message : t('matchLoadFailed')}
           </p>
         ) : null}
@@ -205,7 +205,7 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
 
   return (
     <section aria-label={file.name} className="flex min-w-0 flex-col gap-[18px] px-4 py-5 sm:px-7 sm:py-6">
-      <div className="rounded-xl bg-black/30 px-4 py-3.5 text-[13px] text-ink-2 leading-[1.8]">
+      <div className="rounded-xl bg-ground/60 px-4 py-3.5 text-[13px] text-ink-2 leading-[1.8]">
         <code className="break-all font-medium font-mono text-ink">{`/${file.path.replace(/^\/+/u, '')}`}</code>
         <br />
         <span className="tabular-nums">{facts.join(' · ')}</span>
@@ -226,7 +226,7 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
           placeholder={t('matchSearchPlaceholder')}
           aria-label={t('matchSearchPlaceholder')}
           enterKeyHint="search"
-          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-[rgba(12,11,10,.5)] px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-[rgba(243,239,233,.35)]"
+          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
         />
       </form>
       {kind === 'tv' ? (
@@ -238,7 +238,7 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
               min={0}
               value={season}
               onChange={(event) => setSeason(event.target.value)}
-              className="h-[34px] w-20 rounded-[9px] border border-line bg-[rgba(12,11,10,.5)] px-2.5 text-ink tabular-nums outline-none"
+              className="h-[34px] w-20 rounded-[9px] border border-line bg-ground/50 px-2.5 text-ink tabular-nums outline-none"
             />
           </label>
           <label className="flex items-center gap-2">
@@ -248,13 +248,13 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
               min={1}
               value={episode}
               onChange={(event) => setEpisode(event.target.value)}
-              className="h-[34px] w-20 rounded-[9px] border border-line bg-[rgba(12,11,10,.5)] px-2.5 text-ink tabular-nums outline-none"
+              className="h-[34px] w-20 rounded-[9px] border border-line bg-ground/50 px-2.5 text-ink tabular-nums outline-none"
             />
           </label>
         </div>
       ) : null}
       {searched !== null && search.error ? (
-        <p role="alert" className="py-10 text-center text-[#f08a7e] text-[14px]">
+        <p role="alert" className="py-10 text-center text-danger text-[14px]">
           {search.error instanceof Error && search.error.message ? search.error.message : t('matchSearchFailed')}
         </p>
       ) : loading ? (
@@ -282,8 +282,8 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
                     aria-pressed={on}
                     onClick={() => setChosen(choice.media)}
                     className={cn(
-                      'block w-full rounded-xl border border-line p-2.5 text-left hover:border-[rgba(243,239,233,.3)]',
-                      on && 'border-brand bg-[rgba(242,237,228,.06)] hover:border-brand',
+                      'block w-full rounded-xl border border-line p-2.5 text-left hover:border-ink/30',
+                      on && 'border-brand bg-brand/6 hover:border-brand',
                     )}
                   >
                     <span className="block aspect-[2/3] overflow-hidden rounded-[7px] bg-glass">

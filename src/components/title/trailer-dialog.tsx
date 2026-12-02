@@ -34,7 +34,8 @@ export function VideoPlayerDialog({ video, onClose }: { video: MediaVideo | null
               <iframe
                 title={video.name}
                 src={embedUrl}
-                className="aspect-video w-full rounded-lg bg-black"
+                data-theme="dark"
+                className="aspect-video w-full rounded-lg bg-shade"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />

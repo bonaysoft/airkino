@@ -184,7 +184,7 @@ describe('web player', () => {
     fireEvent(video, new Event('progress'))
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
     const stretch = scrub.querySelector('[style*="width: 20%"]')
-    expect(stretch).toHaveClass('bg-[rgba(217,180,106,.55)]')
+    expect(stretch).toHaveClass('bg-in-flight/55')
     // While it downloads the preview shows the time only, so hovering pulls no far pieces.
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
     fireEvent.pointerMove(scrub, { clientX: 100 })

@@ -82,7 +82,7 @@ export function AdminRequestsPage() {
       />
       <main className="mx-auto w-full min-w-0 max-w-[1180px] px-4 pt-4 pb-14 sm:px-6 lg:px-8">
         {requests.error ? (
-          <p role="alert" className="text-[#f08a7e] text-sm">
+          <p role="alert" className="text-danger text-sm">
             {requests.error instanceof Error ? requests.error.message : t('requestsLoadFailed')}
           </p>
         ) : null}
@@ -181,7 +181,7 @@ function ApprovalRow({
       </td>
       <td className="px-[18px] py-3 align-middle">
         {tab === 'attention' || (tab === 'all' && attention) ? (
-          <span className="text-[#f08a7e]">{fulfilmentReason(request, t)}</span>
+          <span className="text-danger">{fulfilmentReason(request, t)}</span>
         ) : tab === 'all' ? (
           <span className="text-ink-3">{requestLine(request, t, i18n.language)}</span>
         ) : null}
@@ -290,7 +290,7 @@ export function PickReleaseDialog({ request, onClose }: { request: RequestSummar
             </p>
           ) : null}
           {releases.error ? (
-            <p role="alert" className="py-6 text-[#f08a7e]">
+            <p role="alert" className="py-6 text-danger">
               {releases.error instanceof Error ? releases.error.message : t('requestActionFailed')}
             </p>
           ) : null}

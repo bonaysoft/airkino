@@ -267,7 +267,7 @@ export function NeteaseConnectorDialog({
                   {qrVerificationPending ? t('neteaseVerificationTitle') : t('neteaseQrDescription')}
                 </p>
                 {qrUrl ? (
-                  <div className="rounded-xl bg-white p-4">
+                  <div data-theme="dark" className="rounded-xl bg-ink p-4">
                     <QRCodeSVG value={qrUrl} size={196} />
                   </div>
                 ) : (
@@ -346,7 +346,7 @@ export function NeteaseConnectorDialog({
                   {qrUrl && attemptId ? (
                     <div className="flex flex-col items-center gap-3 rounded-lg border p-4 text-center">
                       <p className="font-medium text-sm">{t('neteaseVerificationTitle')}</p>
-                      <div className="rounded-xl bg-white p-3">
+                      <div data-theme="dark" className="rounded-xl bg-ink p-3">
                         <QRCodeSVG value={qrUrl} size={176} />
                       </div>
                       <p className="text-muted-foreground text-sm">{t('neteaseVerificationDescription')}</p>

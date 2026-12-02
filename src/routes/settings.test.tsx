@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -138,6 +138,38 @@ describe('Settings › Account', () => {
     )
     await waitFor(() => expect(signedOut).toBe(true))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+  })
+})
+
+describe('Settings › Account › Appearance', () => {
+  afterEach(() => {
+    window.localStorage.clear()
+    delete document.documentElement.dataset.theme
+  })
+
+  it('follows the system by default and remembers Light or Dark [spec: settings/appearance]', async () => {
+    serveAccount()
+    server.use(
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+    )
+    const first = renderApp('/settings', { role: 'user' })
+
+    const appearance = await screen.findByRole('group', { name: 'Appearance' })
+    expect(within(appearance).getByRole('radio', { name: 'System' })).toBeChecked()
+
+    fireEvent.click(within(appearance).getByRole('radio', { name: 'Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(window.localStorage.getItem('airkino.theme')).toBe('light')
+    first.unmount()
+
+    // Back on the page later, the choice is still there.
+    renderApp('/settings', { role: 'user' })
+    const again = await screen.findByRole('group', { name: 'Appearance' })
+    expect(within(again).getByRole('radio', { name: 'Light' })).toBeChecked()
+    fireEvent.click(within(again).getByRole('radio', { name: 'Dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(window.localStorage.getItem('airkino.theme')).toBe('dark')
   })
 })
 
