@@ -1,6 +1,6 @@
 // Bringing titles from an import source (Douban, Trakt, a followed list) into a member's library:
 // saved or watched marks, and requests for new titles when the source's policy says so. A title
-// on the never-get list, one the library holds and one already asked for are never requested.
+// on the never-get list (the instance's or the member's own), one the library holds and one already asked for are never requested.
 
 import { type ImportedStatus, type ImportRequestState, planImportItem } from '@server/domain/imports'
 import type { Env } from '@server/env'
@@ -106,7 +106,8 @@ async function requestImported(
   title: ImportedTitle,
   mediaKey: string,
 ): Promise<{ state: ImportRequestState | null; excluded: boolean }> {
-  if (await deps.neverGetRepo?.has(mediaKey)) return { state: 'skipped', excluded: true }
+  if ((await deps.neverGetRepo?.has(mediaKey)) || (await deps.memberNeverGetRepo?.has(actor.userId, mediaKey)))
+    return { state: 'skipped', excluded: true }
   if ((await heldMediaKeys(deps, [mediaKey])).has(mediaKey)) return { state: 'skipped', excluded: false }
   try {
     // A series is asked for from its first season, the way people start watching one.

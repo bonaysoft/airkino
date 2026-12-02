@@ -54,40 +54,6 @@ describe('import list fetcher', () => {
     await expect(lists.resolveLetterboxdFilm('no-tmdb')).resolves.toBeNull()
   })
 
-  it('reads an IMDb list page by page', async () => {
-    const pages = [
-      {
-        name: { originalText: 'Top 100' },
-        items: {
-          edges: [{ node: { item: { id: 'tt0068646' } } }, { node: { item: {} } }],
-          pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
-        },
-      },
-      {
-        name: { originalText: 'Top 100' },
-        items: { edges: [{ node: { item: { id: 'tt0111161' } } }], pageInfo: { hasNextPage: false } },
-      },
-    ]
-    const { fetcher, calls } = stubFetch(() => Response.json({ data: { list: pages.shift() } }))
-    await expect(createImportListFetcher(fetcher).fetch('imdb', 'ls055592025')).resolves.toEqual({
-      title: 'Top 100',
-      entries: [
-        { type: 'imdb', imdbId: 'tt0068646' },
-        { type: 'imdb', imdbId: 'tt0111161' },
-      ],
-    })
-    expect(JSON.parse(calls[1]?.init?.body as string).variables).toEqual({
-      id: 'ls055592025',
-      first: 250,
-      after: 'cursor-1',
-    })
-  })
-
-  it('reports an IMDb list that is missing or private', async () => {
-    const { fetcher } = stubFetch(() => Response.json({ data: { list: null } }))
-    await expect(createImportListFetcher(fetcher).fetch('imdb', 'ls1')).rejects.toThrow('not found')
-  })
-
   it('reads an MDBList list and its name', async () => {
     const { fetcher } = stubFetch((url) =>
       url.endsWith('/json')

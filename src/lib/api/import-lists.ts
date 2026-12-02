@@ -3,6 +3,7 @@ import type {
   ImportListInput,
   ImportListSummary,
   ImportPolicy,
+  NeverGetEntry,
   TraktDeviceLogin,
 } from '@shared/types'
 import { apiRequest, mergePatch } from './client'
@@ -37,4 +38,20 @@ export async function startTraktLogin() {
 
 export async function getTraktLogin(id: string) {
   return apiRequest<TraktDeviceLogin>(`/api/trakt-logins/${id}`, 'Failed to check the Trakt sign-in.')
+}
+
+/** The member's own never-get list: titles their imports never request. */
+export async function listMyNeverGet(): Promise<NeverGetEntry[]> {
+  return (await apiRequest<{ items: NeverGetEntry[] }>('/api/me/never-get', 'Failed to load the list.')).items
+}
+
+export function addMyNeverGet(input: { mediaKey: string; title: string }) {
+  return apiRequest<NeverGetEntry>(`/api/me/never-get/${encodeURIComponent(input.mediaKey)}`, 'Failed to add.', {
+    method: 'PUT',
+    body: JSON.stringify({ title: input.title }),
+  })
+}
+
+export function removeMyNeverGet(mediaKey: string): Promise<void> {
+  return apiRequest(`/api/me/never-get/${encodeURIComponent(mediaKey)}`, 'Failed to remove.', { method: 'DELETE' })
 }

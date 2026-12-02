@@ -1,9 +1,9 @@
-// List links (settings.html › Imports): a member follows a public list on Letterboxd, IMDb, TMDB
-// or MDBList. Each sync saves its titles to their library, and under the `request` policy asks
+// List links (settings.html › Imports): a member follows a public list on Letterboxd, TMDB or
+// MDBList. Each sync saves its titles to their library, and under the `request` policy asks
 // for the ones new to the list; the never-get list and the library are respected. Lists sync daily
 // or weekly from the six-hourly cron, and at once when added or when the member asks.
 
-import { type ImportListRef, parseImportListUrl } from '@server/domain/imports'
+import { type ImportListRef, isImdbLink, parseImportListUrl } from '@server/domain/imports'
 import type { Env } from '@server/env'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type {
@@ -19,7 +19,7 @@ import { resolveSourceTarget } from './media-sources'
 import type { ImportListEntry, ImportListRecord, TmdbTitleRef } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
-/** How many Letterboxd films or IMDb titles one run looks up; a long list continues in the next run. */
+/** How many Letterboxd films one run looks up; a long list continues in the next run. */
 export const RESOLVE_BUDGET = 150
 
 const FREQUENCY_MS: Record<ImportListFrequency, number> = {
@@ -38,8 +38,16 @@ export interface ImportListSyncMessage {
 
 /** The link is not a public list on a supported site. */
 export class ImportListUrlError extends Error {
-  constructor() {
-    super('Paste the link of a public list on Letterboxd, IMDb, TMDB or MDBList.')
+  /** `imdb` when the link is on IMDb, which is imported through MDBList. */
+  readonly reason: 'unsupported' | 'imdb'
+
+  constructor(reason: 'unsupported' | 'imdb' = 'unsupported') {
+    super(
+      reason === 'imdb'
+        ? 'IMDb lists are not read directly. Import the list into MDBList (mdblist.com) and paste the MDBList link.'
+        : 'Paste the link of a public list on Letterboxd, TMDB or MDBList.',
+    )
+    this.reason = reason
   }
 }
 
@@ -49,7 +57,7 @@ export async function listImportLists(deps: Deps, userId: string): Promise<Impor
 
 export async function addImportList(deps: Deps, userId: string, input: ImportListInput): Promise<ImportListSummary> {
   const ref = parseImportListUrl(input.url)
-  if (!ref) throw new ImportListUrlError()
+  if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
   const now = new Date().toISOString()
   const record: ImportListRecord = {
     id: crypto.randomUUID(),
@@ -168,8 +176,7 @@ async function fetchList(deps: Deps, list: ImportListRecord): Promise<{ title: s
 }
 
 /**
- * Turns entries into TMDB titles. Letterboxd films and IMDb titles are looked up once and
- * cached; at most RESOLVE_BUDGET new look-ups run at a time.
+ * Turns entries into TMDB titles. Letterboxd films are looked up once and cached; at most RESOLVE_BUDGET new look-ups run at a time.
  */
 async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
   const titles: TmdbTitleRef[] = []
@@ -179,7 +186,6 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
   let unmatched = 0
   let pending = 0
   let budget = RESOLVE_BUDGET
-  const tmdb = entries.some((entry) => entry.type === 'imdb') ? await resolveSourceTarget(deps, 'tmdb') : null
   for (const entry of entries) {
     if (entry.type === 'tmdb') {
       titles.push({ kind: entry.kind, tmdbId: entry.tmdbId })
@@ -195,10 +201,7 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
       budget -= 1
       let found: TmdbTitleRef | null
       try {
-        found =
-          entry.type === 'letterboxd'
-            ? await deps.importListFetcher.resolveLetterboxdFilm(entry.slug)
-            : await deps.mediaProvider.findByImdbId(tmdb as NonNullable<typeof tmdb>, entry.imdbId)
+        found = await deps.importListFetcher.resolveLetterboxdFilm(entry.slug)
       } catch {
         // Looked up again in a later run.
         pending += 1
@@ -221,12 +224,11 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
 }
 
 function refOf(entry: Exclude<ImportListEntry, { type: 'tmdb' }>): string {
-  return entry.type === 'letterboxd' ? `letterboxd:${entry.slug}` : `imdb:${entry.imdbId}`
+  return `letterboxd:${entry.slug}`
 }
 
 const PROVIDER_NAMES: Record<ImportListProvider, string> = {
   letterboxd: 'Letterboxd',
-  imdb: 'IMDb',
   tmdb: 'TMDB',
   mdblist: 'MDBList',
 }

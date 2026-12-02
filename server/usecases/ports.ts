@@ -316,6 +316,14 @@ export interface NeverGetRepo {
   delete(mediaKey: string): Promise<boolean>
 }
 
+/** A member's own never-get list: titles their imports never request. */
+export interface MemberNeverGetRepo {
+  list(userId: string): Promise<NeverGetEntry[]>
+  has(userId: string, mediaKey: string): Promise<boolean>
+  put(userId: string, entry: NeverGetEntry): Promise<NeverGetEntry>
+  delete(userId: string, mediaKey: string): Promise<boolean>
+}
+
 export interface RequestPolicy {
   autoApprove: boolean
   weeklyQuotas: WeeklyQuotas
@@ -2647,7 +2655,7 @@ export interface ImportListsRepo {
   ): Promise<void>
 }
 
-/** Earlier TMDB look-ups of Letterboxd films and IMDb titles, by `ref` (`letterboxd:<slug>`, `imdb:<tt…>`). */
+/** Earlier TMDB look-ups of Letterboxd films, by `ref` (`letterboxd:<slug>`). */
 export interface ImportRefCache {
   /** Cached refs only; a null value means TMDB knows no such title. */
   get(refs: readonly string[]): Promise<Map<string, string | null>>
@@ -2655,12 +2663,9 @@ export interface ImportRefCache {
 }
 
 /** One title of a fetched list, as the list's site identifies it. */
-export type ImportListEntry =
-  | ({ type: 'tmdb' } & TmdbTitleRef)
-  | { type: 'imdb'; imdbId: string }
-  | { type: 'letterboxd'; slug: string }
+export type ImportListEntry = ({ type: 'tmdb' } & TmdbTitleRef) | { type: 'letterboxd'; slug: string }
 
-/** Reads public lists from Letterboxd, IMDb and MDBList (TMDB lists go through the media provider). */
+/** Reads public lists from Letterboxd and MDBList (TMDB lists go through the media provider). */
 export interface ImportListFetcher {
   fetch(
     provider: Exclude<ImportListProvider, 'tmdb'>,

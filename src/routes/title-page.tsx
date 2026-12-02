@@ -23,6 +23,7 @@ import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ExternalRatings } from '@/components/title/external-ratings'
+import { NeverGetMenuItem } from '@/components/title/never-get-item'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -480,6 +481,8 @@ export function MoreMenu({
               {t('openOnImdb')}
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuSeparator />
+          <NeverGetMenuItem media={media} />
           {isAdmin ? (
             <>
               <DropdownMenuSeparator />

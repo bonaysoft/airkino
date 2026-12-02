@@ -406,6 +406,24 @@ export const neverGet = sqliteTable('never_get', {
 })
 
 /**
+ * A member's own never-get list (the "More" menu on a film or series page): their imports never
+ * request these titles. The instance-wide list above applies to everyone.
+ */
+export const memberNeverGet = sqliteTable(
+  'member_never_get',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    mediaKey: text('media_key').notNull(),
+    title: text('title').notNull(),
+    note: text('note'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.mediaKey] })],
+)
+
+/**
  * A member's request policy (G13): whether their requests are approved without an administrator,
  * and how many of each kind they may make in seven days (null: no limit).
  */
@@ -557,7 +575,7 @@ export const connectors = sqliteTable(
 )
 
 /**
- * A public list a member follows (Letterboxd, IMDb, TMDB, MDBList). Its titles are saved to the
+ * A public list a member follows (Letterboxd, TMDB, MDBList). Its titles are saved to the
  * member's library on each sync, and new ones are requested under the `request` policy.
  */
 export const importLists = sqliteTable(
@@ -606,7 +624,7 @@ export const importItems = sqliteTable(
   ],
 )
 
-/** Letterboxd films and IMDb titles already looked up on TMDB (`ref` like `letterboxd:harakiri`). */
+/** Letterboxd films already looked up on TMDB (`ref` like `letterboxd:harakiri`). */
 export const importRefCache = sqliteTable('import_ref_cache', {
   ref: text('ref').primaryKey(),
   /** Null when TMDB knows no such title. */

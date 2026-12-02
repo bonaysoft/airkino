@@ -324,8 +324,6 @@ function listDeps(
     },
   })
   Object.assign(deps.mediaProvider, {
-    findByImdbId: async (_source: unknown, imdbId: string) =>
-      imdbId === 'tt0111161' ? { kind: 'movie', tmdbId: 278 } : null,
     list: async () => options.tmdbList ?? null,
   })
   return { ...base, deps: deps as never as Deps, lists, queued, cache, lookups }
@@ -354,6 +352,17 @@ describe('following lists', () => {
     await expect(
       addImportList(deps, 'user-1', { url: 'https://example.com/x', frequency: 'daily', policy: 'save' }),
     ).rejects.toBeInstanceOf(ImportListUrlError)
+  })
+
+  it('answers an IMDb link with the way through MDBList instead of reading IMDb', async () => {
+    const { deps, queued } = listDeps()
+    const added = addImportList(deps, 'user-1', {
+      url: 'https://www.imdb.com/list/ls055592025/',
+      frequency: 'daily',
+      policy: 'save',
+    })
+    await expect(added).rejects.toMatchObject({ reason: 'imdb', message: expect.stringContaining('MDBList') })
+    expect(queued).toEqual([])
   })
 
   it('changes, syncs on request and removes only the member’s own list', async () => {
@@ -401,7 +410,7 @@ describe('syncing a list', () => {
       entries: [
         { type: 'letterboxd', slug: 'harakiri' },
         { type: 'letterboxd', slug: 'unknown-film' },
-        { type: 'imdb', imdbId: 'tt0111161' },
+        { type: 'tmdb', kind: 'movie', tmdbId: 278 },
         { type: 'tmdb', kind: 'tv', tmdbId: 1399 },
       ],
       letterboxd: { harakiri: { kind: 'movie', tmdbId: 14537 }, 'unknown-film': null },

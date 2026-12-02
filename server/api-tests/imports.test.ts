@@ -220,6 +220,16 @@ describe('imports', () => {
       body: JSON.stringify({ url: 'https://example.com/list/1' }),
     })
     expect(refused.status).toBe(422)
+    // IMDb is not read; the answer points to MDBList.
+    const imdb = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://www.imdb.com/list/ls055592025/' }),
+    })
+    expect(imdb.status).toBe(422)
+    expect(await imdb.json()).toMatchObject({
+      type: expect.stringMatching(/\/problems\/import-list-imdb$/),
+      detail: expect.stringContaining('MDBList'),
+    })
 
     const created = await api('/api/import-lists', member, {
       method: 'POST',
@@ -272,5 +282,42 @@ describe('imports', () => {
 
     expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)
     expect((await api(`/api/import-lists/${list.id}`, member, { method: 'DELETE' })).status).toBe(204)
+  })
+
+  it('keeps each member’s own Never get, which their imports respect [spec: imports/never-get]', async () => {
+    const put = await api('/api/me/never-get/tmdb:movie:9202', member, {
+      method: 'PUT',
+      body: JSON.stringify({ title: 'Film 9202' }),
+    })
+    expect(put.status).toBe(200)
+    expect(await put.json()).toMatchObject({ mediaKey: 'tmdb:movie:9202', title: 'Film 9202', note: null })
+    const invalid = await api('/api/me/never-get/douban:1', member, {
+      method: 'PUT',
+      body: JSON.stringify({ title: 'x' }),
+    })
+    expect(invalid.status).toBe(422)
+    const mine = (await (await api('/api/me/never-get', member)).json()) as { items: Array<{ mediaKey: string }> }
+    expect(mine.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:9202'])
+    // It is the member's own: another member's list and the instance list stay empty.
+    expect(((await (await api('/api/me/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
+    expect(((await (await api('/api/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
+
+    await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s', policy: 'request' }),
+    })
+    await api('/api/import-lists', admin, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s', policy: 'request' }),
+    })
+    expect(await drain('import_list_sync')).toBe(2)
+    const lists = (await (await api('/api/import-lists', member)).json()) as {
+      items: Array<{ lastResult: Record<string, number> }>
+    }
+    expect(lists.items[0]?.lastResult).toMatchObject({ added: 2, requested: 1, excluded: 1 })
+    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201'])
+
+    expect((await api('/api/me/never-get/tmdb:movie:9202', member, { method: 'DELETE' })).status).toBe(204)
+    expect((await api('/api/me/never-get/tmdb:movie:9202', member, { method: 'DELETE' })).status).toBe(404)
   })
 })

@@ -2578,7 +2578,7 @@ export interface TraktDeviceLogin {
 }
 
 /** Public list sites a list link can come from (settings.html › Imports › List links). */
-export const IMPORT_LIST_PROVIDERS = ['letterboxd', 'imdb', 'tmdb', 'mdblist'] as const
+export const IMPORT_LIST_PROVIDERS = ['letterboxd', 'tmdb', 'mdblist'] as const
 export type ImportListProvider = (typeof IMPORT_LIST_PROVIDERS)[number]
 
 export const IMPORT_LIST_FREQUENCIES = ['daily', 'weekly'] as const

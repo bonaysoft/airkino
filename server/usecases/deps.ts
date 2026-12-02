@@ -37,6 +37,7 @@ import type {
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
+  MemberNeverGetRepo,
   MembersRepo,
   MetadataAddonsProvider,
   MetadataCloud,
@@ -136,6 +137,8 @@ export interface Deps {
   indexerChecksRepo?: IndexerChecksRepo
   fulfilmentRulesRepo?: FulfilmentRulesRepo
   neverGetRepo?: NeverGetRepo
+  /** Each member's own never-get list, which their imports respect. */
+  memberNeverGetRepo?: MemberNeverGetRepo
   requestPoliciesRepo?: RequestPoliciesRepo
   /** Admin › Users: the library's members. */
   membersRepo?: MembersRepo

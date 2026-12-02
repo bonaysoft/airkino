@@ -34,6 +34,7 @@ export const queryKeys = {
     playlists: (id: string) => ['connectors', id, 'playlists'] as const,
   },
   importLists: ['import-lists'] as const,
+  myNeverGet: ['me', 'never-get'] as const,
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   license: ['license'] as const,

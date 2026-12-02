@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseImportListUrl, planImportItem } from './imports'
+import { isImdbLink, parseImportListUrl, planImportItem } from './imports'
 
 describe('parseImportListUrl', () => {
   it.each([
@@ -24,10 +24,6 @@ describe('parseImportListUrl', () => {
       { provider: 'letterboxd', externalId: 'dave/watchlist', url: 'https://letterboxd.com/dave/watchlist/' },
     ],
     [
-      'https://m.imdb.com/list/ls055592025/?ref_=x',
-      { provider: 'imdb', externalId: 'ls055592025', url: 'https://www.imdb.com/list/ls055592025/' },
-    ],
-    [
       'https://www.themoviedb.org/list/8203912-best-of-2020?language=zh-CN',
       { provider: 'tmdb', externalId: '8203912', url: 'https://www.themoviedb.org/list/8203912' },
     ],
@@ -45,6 +41,7 @@ describe('parseImportListUrl', () => {
 
   it.each([
     'https://letterboxd.com/film/harakiri/',
+    'https://www.imdb.com/list/ls055592025/',
     'https://www.imdb.com/title/tt0111161/',
     'https://www.themoviedb.org/movie/550',
     'https://mdblist.com/lists/someone',
@@ -53,6 +50,18 @@ describe('parseImportListUrl', () => {
     'not a link',
   ])('refuses %s', (input) => {
     expect(parseImportListUrl(input)).toBeNull()
+  })
+})
+
+describe('isImdbLink', () => {
+  it.each([
+    ['https://www.imdb.com/list/ls055592025/', true],
+    ['m.imdb.com/list/ls1', true],
+    ['imdb.com', true],
+    ['https://notimdb.com/list/1', false],
+    ['https://mdblist.com/lists/a/imdb-top', false],
+  ])('%s → %s', (input, expected) => {
+    expect(isImdbLink(input)).toBe(expected)
   })
 })
 

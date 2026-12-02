@@ -47,10 +47,12 @@ const POLICIES: ImportPolicy[] = ['save', 'request']
 const FREQUENCIES: ImportListFrequency[] = ['daily', 'weekly']
 const PROVIDER_NAMES: Record<ImportListProvider, string> = {
   letterboxd: 'Letterboxd',
-  imdb: 'IMDb',
   tmdb: 'TMDB',
   mdblist: 'MDBList',
 }
+
+/** IMDb is not read (its API forbids public use); its lists come in through MDBList. */
+const IMDB_LINK = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[a-z0-9-]+\.)*imdb\.com(?:[/:?#]|$)/i
 
 const primaryButtonClassName = cn(
   settingsButtonClassName,
@@ -580,6 +582,7 @@ function AddListDialog() {
   const [url, setUrl] = useState('')
   const [frequency, setFrequency] = useState<ImportListFrequency>('daily')
   const [policy, setPolicy] = useState<ImportPolicy>('save')
+  const imdb = IMDB_LINK.test(url.trim())
   const add = useMutation({
     mutationFn: () => addImportList({ url: url.trim(), frequency, policy }),
     onSuccess: async () => {
@@ -605,11 +608,13 @@ function AddListDialog() {
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            add.mutate()
+            if (!imdb) add.mutate()
           }}
         >
-          <label htmlFor="settings-list-url" className="grid gap-2 text-sm">
-            {t('listUrl')}
+          <div className="grid gap-2">
+            <label htmlFor="settings-list-url" className="text-sm">
+              {t('listUrl')}
+            </label>
             <Input
               id="settings-list-url"
               value={url}
@@ -617,11 +622,19 @@ function AddListDialog() {
               placeholder="https://letterboxd.com/…/list/…"
               inputMode="url"
               required
+              aria-describedby="settings-list-url-hint"
             />
-          </label>
+            <p
+              id="settings-list-url-hint"
+              role={imdb ? 'status' : undefined}
+              className={cn('text-[13px]', imdb ? 'text-ink' : 'text-ink-3')}
+            >
+              {imdb ? t('listImdbViaMdblist') : t('listImdbHint')}
+            </p>
+          </div>
           <ListChoices frequency={frequency} policy={policy} onFrequency={setFrequency} onPolicy={setPolicy} />
           <DialogFooter>
-            <Button type="submit" disabled={!url.trim() || add.isPending}>
+            <Button type="submit" disabled={!url.trim() || imdb || add.isPending}>
               {add.isPending ? <LoaderCircle className="animate-spin" /> : null}
               {t('listAdd')}
             </Button>

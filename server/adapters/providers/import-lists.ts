@@ -1,5 +1,5 @@
-// Public lists a member follows by link: Letterboxd (list and film pages), IMDb (the GraphQL API
-// its own site reads) and MDBList (a list's /json export). TMDB lists go through the TMDB provider.
+// Public lists a member follows by link: Letterboxd (list and film pages) and MDBList (a list's
+// /json export). TMDB lists go through the TMDB provider.
 
 import type { ImportListEntry, ImportListFetcher, TmdbTitleRef } from '@server/usecases/ports'
 
@@ -11,8 +11,6 @@ const BROWSER_HEADERS = {
 }
 /** Letterboxd shows 100 films a page; 30 pages is far beyond any list people follow. */
 const LETTERBOXD_MAX_PAGES = 30
-const IMDB_PAGE_SIZE = 250
-const IMDB_MAX_PAGES = 20
 
 export function createImportListFetcher(fetcher: typeof fetch = fetch): ImportListFetcher {
   async function text(url: string, init?: RequestInit): Promise<string> {
@@ -40,49 +38,6 @@ export function createImportListFetcher(fetcher: typeof fetch = fetch): ImportLi
     return { title, entries }
   }
 
-  async function imdb(externalId: string) {
-    const entries: ImportListEntry[] = []
-    let title = externalId
-    let after: string | null = null
-    for (let page = 0; page < IMDB_MAX_PAGES; page += 1) {
-      const query = `query List($id: ID!, $first: Int!, $after: String) {
-        list(id: $id) {
-          name { originalText }
-          items(first: $first, after: $after) {
-            edges { node { item { ... on Title { id } } } }
-            pageInfo { hasNextPage endCursor }
-          }
-        }
-      }`
-      const body = await text('https://api.graphql.imdb.com/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://www.imdb.com' },
-        body: JSON.stringify({ query, variables: { id: externalId, first: IMDB_PAGE_SIZE, after } }),
-      })
-      const payload = JSON.parse(body) as {
-        data?: {
-          list?: {
-            name?: { originalText?: string }
-            items?: {
-              edges?: Array<{ node?: { item?: { id?: string } } }>
-              pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }
-            }
-          } | null
-        }
-      }
-      const list = payload.data?.list
-      if (!list) throw new Error('The list was not found. Is it public?')
-      title = list.name?.originalText || title
-      for (const edge of list.items?.edges ?? []) {
-        const id = edge.node?.item?.id
-        if (id?.startsWith('tt')) entries.push({ type: 'imdb', imdbId: id })
-      }
-      after = list.items?.pageInfo?.hasNextPage ? (list.items.pageInfo.endCursor ?? null) : null
-      if (!after) break
-    }
-    return { title, entries }
-  }
-
   async function mdblist(externalId: string) {
     const base = `https://mdblist.com/lists/${externalId}`
     const [html, json] = await Promise.all([text(base), text(`${base}/json`)])
@@ -101,7 +56,6 @@ export function createImportListFetcher(fetcher: typeof fetch = fetch): ImportLi
   return {
     fetch(provider, externalId) {
       if (provider === 'letterboxd') return letterboxd(externalId)
-      if (provider === 'imdb') return imdb(externalId)
       return mdblist(externalId)
     },
 

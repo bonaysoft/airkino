@@ -417,9 +417,17 @@ describe('Settings › Imports', () => {
     )
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Connect Trakt' })).toBeNull(), { timeout: 5000 })
 
-    // A list link with its frequency and policy.
+    // A list link with its frequency and policy. An IMDb link is pointed to MDBList, not sent.
     fireEvent.click(within(imports).getByRole('button', { name: 'Add list' }))
     const add = await screen.findByRole('dialog', { name: 'Add a list' })
+    expect(within(add).getByText(/For an IMDb list, import it into MDBList first/)).toBeInTheDocument()
+    fireEvent.change(within(add).getByLabelText('List link'), {
+      target: { value: 'https://www.imdb.com/list/ls055592025/' },
+    })
+    expect(within(add).getByRole('status')).toHaveTextContent('Airkino does not read IMDb directly')
+    expect(within(add).getByRole('button', { name: 'Add list' })).toBeDisabled()
+    fireEvent.submit(within(add).getByLabelText('List link').closest('form') as HTMLFormElement)
+    expect(added).toEqual([])
     fireEvent.change(within(add).getByLabelText('List link'), {
       target: { value: 'https://mdblist.com/lists/someone/best' },
     })

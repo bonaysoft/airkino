@@ -423,8 +423,55 @@ describe('title page', () => {
     await waitFor(() => expect(created).toEqual([{ name: 'Dune night', titles: [{ kind: 'movie', tmdbId: DUNE }] }]))
   })
 
+  it('puts a film in the library on the member’s own Never get from More, and takes it off [spec: imports/never-get-from-title]', async () => {
+    browserPlaysMp4()
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4)],
+    })
+    const listed = new Map<string, { mediaKey: string; title: string; note: null; createdAt: string }>()
+    const calls: string[] = []
+    server.use(
+      http.get('/api/me/never-get', () => HttpResponse.json({ items: [...listed.values()] })),
+      http.put('/api/me/never-get/:mediaKey', async ({ request, params }) => {
+        const body = (await request.json()) as { title: string }
+        const entry = {
+          mediaKey: String(params.mediaKey),
+          title: body.title,
+          note: null,
+          createdAt: '2026-12-02T00:00:00.000Z',
+        }
+        listed.set(entry.mediaKey, entry)
+        calls.push(`put ${entry.mediaKey} ${body.title}`)
+        return HttpResponse.json(entry)
+      }),
+      http.delete('/api/me/never-get/:mediaKey', ({ params }) => {
+        listed.delete(String(params.mediaKey))
+        calls.push(`delete ${params.mediaKey}`)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    const add = await screen.findByRole('menuitem', { name: /^Never get/ })
+    expect(add).toHaveTextContent('Imports will not request it')
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled', 'true'))
+    fireEvent.click(add)
+    await waitFor(() => expect(calls).toEqual([`put tmdb:movie:${DUNE} Dune: Part Two`]))
+    expect(await screen.findByText('Added to Never get; imports will not request it')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const remove = await screen.findByRole('menuitem', { name: 'Remove from Never get' })
+    fireEvent.click(remove)
+    await waitFor(() => expect(calls).toEqual([`put tmdb:movie:${DUNE} Dune: Part Two`, `delete tmdb:movie:${DUNE}`]))
+    expect(await screen.findByText('Removed from Never get')).toBeInTheDocument()
+  })
+
   it('offers no playlist for a film the library does not hold', async () => {
     serveTitle(details(), noAvailability(`tmdb:movie:${DUNE}`))
+    server.use(http.get('/api/me/never-get', () => HttpResponse.json({ items: [] })))
     renderApp(`/movies/${DUNE}`, { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))
     expect(await screen.findByRole('menuitem', { name: 'Open on TMDB' })).toBeInTheDocument()

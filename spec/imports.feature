@@ -12,16 +12,23 @@ Feature: Imports
 
   @imports/list-link-sync @api
   Scenario: A followed list link syncs on its schedule and requests new titles
-    Given a member who pastes a public Letterboxd, IMDb, TMDB or MDBList list link
+    Given a member who pastes a public Letterboxd, TMDB or MDBList list link
     When the list syncs, at once and then daily or weekly
     Then its titles are saved to their library, with its name, size and how many the library holds
     And when its policy is to request, titles new to the list are requested once
+    And an IMDb list link is not read; the member is told to import it through MDBList
 
   @imports/never-get @usecase
   Scenario: An import never requests a title on the never-get list
-    Given a title an administrator put on Never get
+    Given a title an administrator put on Never get, or the member put on their own Never get
     When an import with the request policy brings that title in
     Then the title is saved but not requested, now or on any later sync
+
+  @imports/never-get-from-title @web
+  Scenario: A member puts a film or series on their own Never get from its page
+    Given a signed-in member on a film or series page, whether or not the library holds it
+    When they choose "Never get" in its More menu
+    Then the title is on their own Never get, and the menu offers "Remove from Never get" to undo it
 
   @imports/settings @web
   Scenario: Settings › Imports lists the sources with their policy

@@ -36,7 +36,12 @@ import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
-import { createFulfilmentRulesRepo, createNeverGetRepo, createRequestPoliciesRepo } from './adapters/repos/fulfilment'
+import {
+  createFulfilmentRulesRepo,
+  createMemberNeverGetRepo,
+  createNeverGetRepo,
+  createRequestPoliciesRepo,
+} from './adapters/repos/fulfilment'
 import { createIdentityRepo } from './adapters/repos/identity'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
@@ -121,6 +126,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     membersRepo: createMembersRepo(db),
     fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
     neverGetRepo: createNeverGetRepo(db),
+    memberNeverGetRepo: createMemberNeverGetRepo(db),
     indexerChecksRepo: createIndexerChecksRepo(db),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {

@@ -530,6 +530,9 @@ const sessionOperations: SessionOperation[] = [
   ['patch', '/import-lists/{id}', 'updateImportList', 'Update a followed list', 'connectors'],
   ['delete', '/import-lists/{id}', 'deleteImportList', 'Stop following a list', 'connectors'],
   ['post', '/import-lists/{id}/syncs', 'createImportListSync', 'Sync a followed list now', 'connectors'],
+  ['get', '/me/never-get', 'listMyNeverGet', 'List the titles your imports never request', 'connectors'],
+  ['put', '/me/never-get/{mediaKey}', 'putMyNeverGet', 'Never request a title from your imports', 'connectors'],
+  ['delete', '/me/never-get/{mediaKey}', 'deleteMyNeverGet', 'Let your imports request a title again', 'connectors'],
   ['patch', '/connectors/{id}', 'updateConnector', 'Update a connector', 'connectors'],
   ['delete', '/connectors/{id}', 'deleteConnector', 'Delete a connector', 'connectors'],
   ['post', '/connector-sync-jobs', 'createConnectorSyncJob', 'Create a connector sync job', 'connectors'],
@@ -821,6 +824,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     createImportListSync: '202',
     deleteIndexer: '204',
     deleteNeverGet: '204',
+    deleteMyNeverGet: '204',
     removeMember: '204',
     deletePlaylist: '204',
     removePlaylistEntry: '204',
@@ -884,6 +888,8 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getFulfilmentRulesPreview: 'FulfilmentRulesPreview',
   listNeverGet: 'NeverGetCollection',
   putNeverGet: 'NeverGetEntry',
+  listMyNeverGet: 'NeverGetCollection',
+  putMyNeverGet: 'NeverGetEntry',
   putRequestPolicy: 'RequestPolicy',
   listCollections: 'CollectionCollection',
   getCollection: 'CollectionDetails',
@@ -940,6 +946,7 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   updateIndexer: '#/components/schemas/IndexerPatch',
   putFulfilmentRules: '#/components/schemas/FulfilmentRules',
   putNeverGet: '#/components/schemas/NeverGetInput',
+  putMyNeverGet: '#/components/schemas/NeverGetInput',
   putRequestPolicy: '#/components/schemas/RequestPolicyInput',
   updateMember: '#/components/schemas/MemberPatch',
   updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
@@ -993,6 +1000,8 @@ function sessionPathParameter(operationId: string, name: string) {
     return pathParameter(name, { type: 'integer', minimum: 1 })
   if (name === 'seasonNumber') return pathParameter(name, { type: 'integer', minimum: 0 })
   if (name === 'tmdbCollectionId') return pathParameter(name, { type: 'integer', minimum: 1 })
+  if (name === 'mediaKey' && operationId.endsWith('MyNeverGet'))
+    return pathParameter(name, { type: 'string', pattern: '^tmdb:(movie|tv):[1-9][0-9]*$' })
   if (operationId === 'updateSubtitleSource')
     return pathParameter(name, { type: 'string', enum: ['assrt', 'opensubtitles'] })
   if (
@@ -2403,7 +2412,11 @@ function schemas() {
       additionalProperties: false,
       required: ['url'],
       properties: {
-        url: { type: 'string', format: 'uri', description: 'A public Letterboxd, IMDb, TMDB or MDBList list.' },
+        url: {
+          type: 'string',
+          format: 'uri',
+          description: 'A public Letterboxd, TMDB or MDBList list. IMDb lists are imported through MDBList.',
+        },
         frequency: { type: 'string', enum: [...IMPORT_LIST_FREQUENCIES], default: 'daily' },
         policy: { type: 'string', enum: [...IMPORT_POLICIES], default: 'save' },
       },

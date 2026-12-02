@@ -128,7 +128,7 @@ export default {
       }
       if ('type' in message.body && message.body.type === 'import_list_sync') {
         try {
-          // A long Letterboxd or IMDb list is looked up over several runs.
+          // A long Letterboxd list is looked up over several runs.
           const more = await syncImportList(tracedDeps, env, message.body.userId, message.body.listId)
           if (more)
             await tracedDeps.importListSyncQueue.enqueue(
