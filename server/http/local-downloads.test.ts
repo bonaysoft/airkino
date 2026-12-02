@@ -15,8 +15,7 @@ const secret = 'local-download-source-test-secret'
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   OIDC_ISSUER: 'https://id.test',
-  OIDC_CLIENT_ID: 'airkino',
-  OIDC_ADMIN_SUBJECTS: 'admin',
+  BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
   DOWNLOAD_RESOURCE_REF_SECRET: secret,
   CONNECTOR_CREDENTIALS_SECRET: secret,
 } as Env
@@ -38,7 +37,7 @@ function fixture(userId = 'user-1', extraDeps: Partial<Deps> = {}) {
   })
   registerPublicLocalDownloadRoutes(app)
   app.use('*', async (c, next) => {
-    c.set('principal', { kind: 'human', userId, issuer: '', subject: '', role: 'user', scopes: ['*'] })
+    c.set('principal', { kind: 'human', userId, role: 'user', scopes: ['*'] })
     await next()
   })
   registerDownloadRoutes(app)

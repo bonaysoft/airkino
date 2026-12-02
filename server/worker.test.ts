@@ -17,9 +17,7 @@ function createEnv() {
     ASSETS: { fetch: assetsFetch },
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://issuer.airkino.test',
-    OIDC_CLIENT_ID: 'airkino-test-client',
-    OIDC_ADMIN_SUBJECTS: 'admin-subject',
-    OIDC_LEGACY_BINDINGS_JSON: '[]',
+    BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
   } as unknown as Env
 
   return { assetsFetch, env }

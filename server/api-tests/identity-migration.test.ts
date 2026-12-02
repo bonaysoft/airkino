@@ -1,6 +1,4 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
-import { createIdentityRepo } from '@server/adapters/repos/identity'
-import { createDb } from '@server/db/client'
 import { expect, it } from 'vitest'
 
 it('preserves legacy users and every representative ownership edge during the OIDC migration', async () => {
@@ -295,37 +293,4 @@ it('preserves legacy users and every representative ownership edge during the OI
   expect(userColumns.results.map(({ name }) => name)).not.toEqual(
     expect.arrayContaining(['email', 'email_verified', 'banned', 'ban_reason', 'ban_expires']),
   )
-
-  const repo = createIdentityRepo(createDb({ ...env, DB: migrationDb }))
-  const bound = await repo.resolveUser(
-    {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'new-subject',
-      name: 'Current Name',
-      email: 'current@example.test',
-      image: null,
-    },
-    'legacy-user-1',
-    true,
-    true,
-    '2026-08-04T12:00:00.000Z',
-  )
-  expect(bound).toMatchObject({ id: 'legacy-user-1', issuer: 'https://issuer.airkino.test', subject: 'new-subject' })
-  expect(await migrationDb.prepare('SELECT user_id FROM library WHERE id = ?').bind('library-1').first()).toEqual({
-    user_id: 'legacy-user-1',
-  })
-  const demoted = await repo.resolveUser(
-    {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'new-subject',
-      name: 'Ignored Agent Name',
-      email: null,
-      image: null,
-    },
-    undefined,
-    false,
-    false,
-    '2026-08-04T12:01:00.000Z',
-  )
-  expect(demoted).toMatchObject({ role: 'user', name: 'Current Name', email: 'current@example.test' })
 })

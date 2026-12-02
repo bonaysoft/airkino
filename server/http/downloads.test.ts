@@ -29,8 +29,6 @@ describe('safe download representations', () => {
       c.set('principal', {
         kind: 'agent',
         userId: 'owner',
-        issuer: '',
-        subject: '',
         role: 'user',
         scopes: ['downloads:read'],
       })

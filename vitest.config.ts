@@ -59,10 +59,8 @@ export default defineConfig({
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
                 PUBLIC_APP_ORIGIN: 'https://airkino.test',
+                BETTER_AUTH_SECRET: 'api-test-better-auth-secret-0123456789abcdef',
                 OIDC_ISSUER: 'https://issuer.airkino.test',
-                OIDC_CLIENT_ID: 'airkino-test-client',
-                OIDC_ADMIN_SUBJECTS: 'admin-subject',
-                OIDC_LEGACY_BINDINGS_JSON: '[]',
                 // No metadata cloud unless a test configures one: never read the production mirror.
                 AIRKINO_CLOUD_METADATA_URL: '',
               },

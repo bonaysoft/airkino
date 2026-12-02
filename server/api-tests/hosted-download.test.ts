@@ -1,10 +1,10 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { hashSecret } from '@server/usecases/identity'
 import worker from '@server/worker'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCharter, type FakeCharter } from '../../scripts/fake-charter/charter'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
@@ -54,22 +54,12 @@ async function createAdmin(): Promise<{ cookie: string; userId: string }> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
     ).bind(userId, `${userId}@airkino.test`, `subject-${userId}`, now, Date.now(), Date.now()),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(),
-      await hashSecret(sessionToken),
-      userId,
-      new Date(Date.now() + 3_600_000).toISOString(),
-      now,
-      now,
-    ),
+    sessionInsert(env.DB, userId, sessionToken),
   ])
-  return { cookie: `__Host-airkino_session=${sessionToken}`, userId }
+  return { cookie: await sessionCookie(sessionToken), userId }
 }
 
 async function syncLicense(h: Harness, cookie: string) {

@@ -1,0 +1,158 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+import { passwordScore } from './auth-layout'
+
+const signedOut = { user: null, setupRequired: false, passwordReset: 'administrator' }
+const admin = {
+  user: { id: 'u1', name: 'Saltbo', email: 'a@b.test', image: null, role: 'admin', mustChangePassword: false },
+  passwordReset: 'administrator',
+}
+
+async function fill(label: string, value: string) {
+  fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+}
+
+describe('first run', () => {
+  it('creates the administrator and lands on the admin overview', async () => {
+    let state: Record<string, unknown> = { user: null, setupRequired: true, passwordReset: 'administrator' }
+    let posted: unknown
+    server.use(
+      http.post('/auth/setup', async ({ request }) => {
+        posted = await request.json()
+        state = admin
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+    const { router } = renderApp('/library', { session: () => state })
+
+    expect(await screen.findByRole('heading', { name: 'Create the administrator account' })).toBeInTheDocument()
+    await fill('Name', 'Saltbo')
+    await fill('Email', 'saltbo@example')
+    await fill('Password', 'abc')
+    fireEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
+    expect(await screen.findByText('Enter a complete email address')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
+    expect(posted).toBeUndefined()
+
+    await fill('Email', 'saltbo@example.com')
+    await fill('Password', 'orbit-lamp-77')
+    fireEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/downloads'))
+    expect(posted).toEqual({ name: 'Saltbo', email: 'saltbo@example.com', password: 'orbit-lamp-77' })
+  })
+})
+
+describe('sign-in', () => {
+  it('sends a signed-out visitor to the login screen', async () => {
+    const { router } = renderApp('/library', { session: signedOut })
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(screen.getByRole('button', { name: 'Sign in with a passkey' })).toBeInTheDocument()
+    expect(screen.getByText('No account? Ask the administrator of this library.')).toBeInTheDocument()
+  })
+
+  it('says only that the email or password is wrong, and shows the lock after too many attempts', async () => {
+    let attempts = 0
+    server.use(
+      http.post('/auth/sign-in/email', () => {
+        attempts += 1
+        return attempts < 2
+          ? HttpResponse.json({ code: 'INVALID_EMAIL_OR_PASSWORD' }, { status: 401 })
+          : HttpResponse.json({ code: 'ACCOUNT_LOCKED' }, { status: 429 })
+      }),
+    )
+    renderApp('/login', { session: signedOut })
+    await fill('Email', 'mama@example.com')
+    await fill('Password', 'wrong')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('The email or password is incorrect.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Too many attempts. Try again in 5 minutes.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull()
+  })
+})
+
+describe('forgotten password', () => {
+  it('tells the user to ask the administrator when no mail sender is set [spec: auth/password-reset-needs-admin]', async () => {
+    renderApp('/forgot-password', { session: signedOut })
+    expect(
+      await screen.findByText(
+        "This library can't send email yet, so the password can't be reset by email. Ask the administrator to reset it for you.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send reset email' })).toBeNull()
+  })
+
+  it('sends the reset mail and says the link lasts 30 minutes', async () => {
+    let body: unknown
+    server.use(
+      http.post('/auth/request-password-reset', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ status: true })
+      }),
+    )
+    renderApp('/forgot-password', { session: { ...signedOut, passwordReset: 'email' } })
+    await fill('Email', 'mama@example.com')
+    fireEvent.click(await screen.findByRole('button', { name: 'Send reset email' }))
+    expect(await screen.findByText(/The link works for 30 minutes/)).toBeInTheDocument()
+    expect(body).toEqual({ email: 'mama@example.com', redirectTo: '/reset-password' })
+  })
+
+  it('sets a new password from the mailed link and returns to sign-in', async () => {
+    let body: unknown
+    server.use(
+      http.post('/auth/reset-password', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ status: true })
+      }),
+    )
+    const { router } = renderApp('/reset-password?token=reset-token', { session: signedOut })
+    await fill('New password', 'orbit-lamp-77')
+    fireEvent.click(await screen.findByRole('button', { name: 'Save new password' }))
+    expect(await screen.findByText('Your password was changed. Sign in with the new one.')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(body).toEqual({ newPassword: 'orbit-lamp-77', token: 'reset-token' })
+  })
+
+  it('explains an expired link', async () => {
+    renderApp('/reset-password?error=INVALID_TOKEN', { session: signedOut })
+    expect(await screen.findByText(/This link no longer works/)).toBeInTheDocument()
+  })
+})
+
+describe('first sign-in of a member', () => {
+  it('asks for a new password and refuses the initial one', async () => {
+    let state: Record<string, unknown> = { ...admin, user: { ...admin.user, role: 'user', mustChangePassword: true } }
+    let calls = 0
+    server.use(
+      http.post('/auth/password/choose', () => {
+        calls += 1
+        if (calls === 1) return HttpResponse.json({ type: 'https://x/problems/same-password' }, { status: 422 })
+        state = { ...admin, user: { ...admin.user, role: 'user' } }
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/', { session: () => state })
+    expect(await screen.findByRole('heading', { name: 'Choose a password of your own' })).toBeInTheDocument()
+    await fill('New password', 'initial-pass-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(await screen.findByText('Must differ from the initial password')).toBeInTheDocument()
+
+    await fill('New password', 'only-mine-42')
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choose a password of your own' })).toBeNull())
+  })
+})
+
+it('scores password strength from length and variety', () => {
+  expect(passwordScore('')).toBe(0)
+  expect(passwordScore('abc')).toBe(0)
+  expect(passwordScore('abcdefgh')).toBe(1)
+  expect(passwordScore('orbit-lamp-77')).toBe(4)
+})

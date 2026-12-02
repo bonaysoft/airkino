@@ -30,6 +30,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/auth'
+import { AccountSettings } from '@/features/account/account-settings'
 import { musicConnectorUiModules } from '@/features/music-connectors/registry'
 import {
   createAppPassword,
@@ -48,32 +49,11 @@ import { queryKeys } from '@/lib/query-keys'
 export function SettingsPage() {
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <ProfileSettings />
       <JellyfinSettings />
       <StremioSettings />
       <ConnectorSettings />
+      <AccountSettings />
     </main>
-  )
-}
-
-function ProfileSettings() {
-  const { user } = useAuth()
-  const { t } = useTranslation()
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('profile')}</CardTitle>
-        <CardDescription>Identity details are managed by the configured OIDC provider.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex items-center justify-between gap-4">
-        <div>
-          <div className="font-medium text-sm">{user.name}</div>
-          <div className="mt-1 text-muted-foreground text-sm">{user.email ?? user.subject}</div>
-          <div className="mt-1 text-muted-foreground text-xs">{user.issuer}</div>
-        </div>
-      </CardContent>
-    </Card>
   )
 }
 

@@ -5,9 +5,7 @@ import react from '@vitejs/plugin-react-swc'
 import { defineConfig } from 'vite'
 
 const appPort = Number(process.env.E2E_APP_PORT ?? 7171)
-const oidcPort = Number(process.env.E2E_OIDC_PORT ?? 7180)
 const e2eAppOrigin = `http://localhost:${appPort}`
-const e2eOidcIssuer = `http://localhost:${oidcPort}`
 
 export default defineConfig(() => {
   const isVitest = process.env.VITEST === 'true'
@@ -39,10 +37,7 @@ export default defineConfig(() => {
                 config: {
                   vars: {
                     PUBLIC_APP_ORIGIN: e2eAppOrigin,
-                    OIDC_ISSUER: e2eOidcIssuer,
-                    OIDC_CLIENT_ID: 'airkino-e2e-client',
-                    OIDC_ADMIN_SUBJECTS: 'e2e-admin',
-                    OIDC_LEGACY_BINDINGS_JSON: '[]',
+                    BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
                     CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
                     MUSIC_AUTO_TAGGING_ENABLED: 'true',
                   },

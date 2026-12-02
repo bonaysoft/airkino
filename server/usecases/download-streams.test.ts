@@ -363,8 +363,7 @@ describe('starting a stream', () => {
   const env = {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://id.test',
-    OIDC_CLIENT_ID: 'airkino',
-    OIDC_ADMIN_SUBJECTS: 'admin',
+    BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
     DOWNLOAD_RESOURCE_REF_SECRET: secret,
   } as Env
   const actor = { userId: 'user-1', isAdmin: false }
@@ -595,8 +594,7 @@ describe('starting a stream on a connected downloader', () => {
   const env = {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://id.test',
-    OIDC_CLIENT_ID: 'airkino',
-    OIDC_ADMIN_SUBJECTS: 'admin',
+    BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
     DOWNLOAD_RESOURCE_REF_SECRET: secret,
   } as Env
   const actor = { userId: 'user-1', isAdmin: false }

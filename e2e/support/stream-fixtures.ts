@@ -5,17 +5,11 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { expect, type Page } from '@playwright/test'
 
 /** The seeder's rate: several times the video's, well short of the whole file before a seek. */
 export const SEED_BYTES_PER_SECOND = 768 * 1024
 
-export async function signIn(page: Page) {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
-  await page.goto('/login')
-  await page.getByRole('link', { name: 'Continue with identity provider' }).click()
-  await expect(page).not.toHaveURL(/\/login/)
-}
+export { signIn } from './auth'
 
 /** Starts the real node built from downloader/, joining with the join token on its first start. */
 export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {

@@ -7,9 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 const USER_ID = 'torrent-snapshot-user'
 
 beforeEach(async () => {
-  await env.DB.prepare(
-    'INSERT INTO users (id, name, oidc_email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-  )
+  await env.DB.prepare('INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(USER_ID, 'Release Candidate Tester', 'torrents@airkino.test', 'user', Date.now(), Date.now())
     .run()
 })

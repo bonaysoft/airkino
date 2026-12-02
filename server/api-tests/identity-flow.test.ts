@@ -1,230 +1,297 @@
 import { env } from 'cloudflare:test'
-import { createIdentityRepo } from '@server/adapters/repos/identity'
 import { app } from '@server/app'
-import { createDb } from '@server/db/client'
-import { hashSecret } from '@server/usecases/identity'
-import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { calculatePKCECodeChallenge } from 'oauth4webapi'
-import { expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_COOKIE } from './sessions'
 
-it('completes browser OIDC login, establishes a secure local session, and logs out', async () => {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true })
-  const publicJwk = { ...(await exportJWK(publicKey)), kid: 'issuer-key-1', alg: 'ES256', use: 'sig' }
-  let expectedNonce = ''
-  let expectedChallenge = ''
-  let tokenRequests = 0
-  let providerLogoutRequests = 0
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      const url = new URL(request.url)
-      if (url.pathname === '/.well-known/openid-configuration') {
-        return json({
-          issuer: 'https://issuer.airkino.test',
-          authorization_endpoint: 'https://issuer.airkino.test/authorize',
-          token_endpoint: 'https://issuer.airkino.test/token',
-          jwks_uri: 'https://issuer.airkino.test/jwks',
-          end_session_endpoint: 'https://issuer.airkino.test/logout',
-          code_challenge_methods_supported: ['S256'],
-          id_token_signing_alg_values_supported: ['ES256'],
-        })
-      }
-      if (url.pathname === '/jwks') return json({ keys: [publicJwk] })
-      if (url.pathname === '/token') {
-        tokenRequests += 1
-        const form = new URLSearchParams(await request.text())
-        expect(await calculatePKCECodeChallenge(form.get('code_verifier') ?? '')).toBe(expectedChallenge)
-        const now = Math.floor(Date.now() / 1000)
-        const issuedIdToken = await new SignJWT({
-          nonce: expectedNonce,
-          name: 'Admin from IdP',
-          email: 'admin@idp.test',
-        })
-          .setProtectedHeader({ alg: 'ES256', kid: 'issuer-key-1', typ: 'JWT' })
-          .setIssuer('https://issuer.airkino.test')
-          .setAudience('airkino-test-client')
-          .setSubject('admin-subject')
-          .setIssuedAt(now)
-          .setExpirationTime(now + 300)
-          .sign(privateKey)
-        return json(
-          { access_token: 'opaque-access-token', token_type: 'Bearer', expires_in: 300, id_token: issuedIdToken },
-          { headers: { 'cache-control': 'no-store', pragma: 'no-cache' } },
-        )
-      }
-      if (url.pathname === '/logout') providerLogoutRequests += 1
-      return new Response(null, { status: 404 })
-    }),
-  )
+const ORIGIN = 'https://airkino.test'
+const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }
+type TestEnv = typeof env & { RESEND_API_KEY?: string; MAIL_FROM?: string }
 
-  const login = await request('/auth/login?returnTo=%2Flibrary')
-  expect(login.status).toBe(302)
-  const authorization = new URL(login.headers.get('location') ?? '')
-  expectedNonce = authorization.searchParams.get('nonce') ?? ''
-  expectedChallenge = authorization.searchParams.get('code_challenge') ?? ''
-  expect(expectedNonce).not.toBe('')
-  expect(authorization.searchParams.get('code_challenge_method')).toBe('S256')
-  const state = authorization.searchParams.get('state') ?? ''
-  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-airkino_oidc_state')
-
-  const callback = await request(`/auth/callback?code=valid-code&state=${encodeURIComponent(state)}`, {
-    headers: { cookie: stateCookie },
-  })
-  expect(callback.status).toBe(302)
-  expect(callback.headers.get('location')).toBe('/library')
-  expect(tokenRequests).toBe(1)
-  const sessionCookie = cookiePair(callback.headers.get('set-cookie'), '__Host-airkino_session')
-  expect(callback.headers.get('set-cookie')).toContain('HttpOnly')
-  expect(callback.headers.get('set-cookie')).toContain('Secure')
-  expect(callback.headers.get('set-cookie')).toContain('SameSite=Lax')
-
-  const session = await request('/auth/session', { headers: { cookie: sessionCookie } })
-  expect(await session.json()).toMatchObject({
-    user: {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'admin-subject',
-      name: 'Admin from IdP',
-      email: 'admin@idp.test',
-      role: 'admin',
-    },
-  })
-
-  const logout = await request('/auth/logout', {
-    method: 'POST',
-    headers: { cookie: sessionCookie, origin: 'https://airkino.test' },
-  })
-  expect(await logout.json()).toEqual({ redirectTo: 'https://airkino.test/login' })
-  expect(providerLogoutRequests).toBe(0)
-  expect(await (await request('/auth/session', { headers: { cookie: sessionCookie } })).json()).toEqual({ user: null })
-
-  const nextLogin = await request('/auth/login')
-  expect(new URL(nextLogin.headers.get('location') ?? '').searchParams.get('prompt')).toBeNull()
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
-it('keeps equal email addresses as separate issuer/subject projections [spec: auth/no-email-linking]', async () => {
-  const repo = createIdentityRepo(createDb(env))
-  const now = new Date().toISOString()
-  const first = await repo.resolveUser(
-    {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'subject-one',
-      name: 'First',
-      email: 'same@example.test',
-      image: null,
-    },
-    undefined,
-    false,
-    true,
-    now,
-  )
-  const second = await repo.resolveUser(
-    {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'subject-two',
-      name: 'Second',
-      email: 'same@example.test',
-      image: null,
-    },
-    undefined,
-    false,
-    true,
-    now,
-  )
-
-  expect(second.id).not.toBe(first.id)
-  expect(
-    await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE oidc_email = 'same@example.test'").first(),
-  ).toEqual({ total: 2 })
-})
-
-it('maps an OAuth token endpoint rejection to a login failure [spec: auth/reject-invalid-callback]', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      if (url.pathname === '/.well-known/openid-configuration') {
-        return json({
-          issuer: 'https://issuer.airkino.test',
-          authorization_endpoint: 'https://issuer.airkino.test/authorize',
-          token_endpoint: 'https://issuer.airkino.test/token',
-          jwks_uri: 'https://issuer.airkino.test/jwks',
-          code_challenge_methods_supported: ['S256'],
-          id_token_signing_alg_values_supported: ['ES256'],
-        })
-      }
-      if (url.pathname === '/token') {
-        return json({ error: 'invalid_request', error_description: 'session no longer exists' }, { status: 400 })
-      }
-      return new Response(null, { status: 404 })
-    }),
-  )
-
-  const login = await request('/auth/login')
-  const authorization = new URL(login.headers.get('location') ?? '')
-  const state = authorization.searchParams.get('state') ?? ''
-  const stateCookie = cookiePair(login.headers.get('set-cookie'), '__Host-airkino_oidc_state')
-
-  const callback = await request(`/auth/callback?code=rejected-code&state=${encodeURIComponent(state)}`, {
-    headers: { cookie: stateCookie },
-  })
-
-  expect(callback.status).toBe(302)
-  expect(callback.headers.get('location')).toBe('/login?error=oidc_callback_failed')
-  const retry = await request('/auth/login')
-  expect(new URL(retry.headers.get('location') ?? '').searchParams.get('prompt')).toBeNull()
-})
-
-it('locally revokes an existing application session', async () => {
-  const repo = createIdentityRepo(createDb(env))
-  const now = new Date().toISOString()
-  const user = await repo.resolveUser(
-    {
-      issuer: 'https://issuer.airkino.test',
-      subject: 'legacy-session-subject',
-      name: 'Existing User',
-      email: null,
-      image: null,
-    },
-    undefined,
-    false,
-    true,
-    now,
-  )
-  const sessionToken = 'session-created-before-id-token-storage'
-  await env.DB.prepare(
-    `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  )
-    .bind('legacy-session', await hashSecret(sessionToken), user.id, '2027-01-01T00:00:00.000Z', now, now)
-    .run()
-
-  const logout = await request('/auth/logout', {
-    method: 'POST',
-    headers: { cookie: `__Host-airkino_session=${sessionToken}`, origin: 'https://airkino.test' },
-  })
-
-  expect(await logout.json()).toEqual({ redirectTo: 'https://airkino.test/login' })
-  expect(
-    await env.DB.prepare("SELECT COUNT(*) AS total FROM application_sessions WHERE id = 'legacy-session'").first(),
-  ).toEqual({
-    total: 0,
-  })
-})
-
-function request(path: string, init?: RequestInit) {
-  return app.fetch(new Request(`https://airkino.test${path}`, init), env)
+function request(path: string, init: RequestInit & { cookie?: string; env?: TestEnv } = {}) {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
+  if (init.cookie) headers.set('cookie', init.cookie)
+  if (init.method === 'POST' && !headers.has('origin')) headers.set('origin', ORIGIN)
+  return app.fetch(new Request(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' }), init.env ?? env)
 }
 
-function cookiePair(header: string | null, name?: string) {
-  const cookies = (header ?? '').split(/,(?=\s*__Host-)/).map((value) => value.trim().split(';')[0])
-  const selected = name ? cookies.find((cookie) => cookie.startsWith(`${name}=`)) : cookies[0]
-  if (!selected) throw new Error(`Missing ${name ?? 'OIDC state'} cookie.`)
-  return selected
+function post(path: string, body: unknown, init: { cookie?: string; env?: TestEnv } = {}) {
+  return request(path, { ...init, method: 'POST', body: JSON.stringify(body) })
 }
 
-function json(body: unknown, init?: ResponseInit) {
-  const headers = new Headers(init?.headers)
-  headers.set('content-type', 'application/json')
-  return new Response(JSON.stringify(body), { ...init, headers })
+function sessionCookieFrom(response: Response): string {
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith(`${SESSION_COOKIE}=`))
+  if (!cookie) throw new Error(`No session cookie in ${response.status} response`)
+  return cookie.split(';')[0]
 }
+
+async function session(cookie?: string, testEnv?: TestEnv) {
+  return (await (await request('/auth/session', { cookie, env: testEnv })).json()) as {
+    user: { id: string; role: string; mustChangePassword: boolean } | null
+    setupRequired?: boolean
+    passwordReset: 'email' | 'administrator'
+  }
+}
+
+async function setUpAdmin(testEnv?: TestEnv) {
+  const response = await post('/auth/setup', ADMIN, { env: testEnv })
+  expect(response.status).toBe(201)
+  return sessionCookieFrom(response)
+}
+
+function signIn(email: string, password: string, testEnv?: TestEnv) {
+  return post('/auth/sign-in/email', { email, password }, { env: testEnv })
+}
+
+describe('first run', () => {
+  it('creates the administrator on a fresh instance and signs them in', async () => {
+    expect(await session()).toMatchObject({ user: null, setupRequired: true })
+
+    const cookie = await setUpAdmin()
+
+    expect(cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=`))
+    expect(await session(cookie)).toMatchObject({
+      user: { role: 'admin', mustChangePassword: false },
+    })
+    expect(await session()).toMatchObject({ user: null, setupRequired: false })
+  })
+
+  it('refuses to create a second administrator [spec: auth/setup-once]', async () => {
+    await setUpAdmin()
+
+    const again = await post('/auth/setup', {
+      name: 'Intruder',
+      email: 'intruder@airkino.test',
+      password: 'password-1',
+    })
+
+    expect(again.status).toBe(409)
+    expect(again.headers.getSetCookie()).toEqual([])
+    expect(await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).toEqual({ total: 1 })
+  })
+
+  it('rejects a setup request from another origin and a too-short password', async () => {
+    expect(
+      (
+        await request('/auth/setup', {
+          method: 'POST',
+          body: JSON.stringify(ADMIN),
+          headers: { origin: 'https://evil.test' },
+        })
+      ).status,
+    ).toBe(403)
+    expect((await post('/auth/setup', { ...ADMIN, password: 'short' })).status).toBe(422)
+    expect(await session()).toMatchObject({ setupRequired: true })
+  })
+})
+
+describe('password sign-in', () => {
+  it('gives the same error for an unknown email and a wrong password [spec: auth/sign-in-error-is-generic]', async () => {
+    await setUpAdmin()
+
+    const unknown = await signIn('nobody@airkino.test', ADMIN.password)
+    const wrong = await signIn(ADMIN.email, 'not-the-password')
+
+    expect(unknown.status).toBe(401)
+    expect(wrong.status).toBe(401)
+    const [unknownBody, wrongBody] = [await unknown.json(), await wrong.json()] as Array<Record<string, unknown>>
+    expect(unknownBody.code).toBe('INVALID_EMAIL_OR_PASSWORD')
+    expect(wrongBody.code).toBe(unknownBody.code)
+    expect(wrongBody.detail).toBe(unknownBody.detail)
+  })
+
+  it('locks an email for five minutes after five failures in a row [spec: auth/sign-in-lockout]', async () => {
+    await setUpAdmin()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-02T10:00:00Z'))
+
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      expect((await signIn(ADMIN.email, `wrong-password-${attempt}`)).status).toBe(401)
+    }
+    const sixth = await signIn(ADMIN.email, 'wrong-password-6')
+    expect(sixth.status).toBe(429)
+    expect(await sixth.json()).toMatchObject({ code: 'ACCOUNT_LOCKED' })
+
+    vi.setSystemTime(new Date('2026-12-02T10:04:59Z'))
+    const stillLocked = await signIn(ADMIN.email.toUpperCase(), ADMIN.password)
+    expect(stillLocked.status).toBe(429)
+    expect(stillLocked.headers.getSetCookie()).toEqual([])
+
+    vi.setSystemTime(new Date('2026-12-02T10:05:01Z'))
+    expect((await signIn(ADMIN.email, ADMIN.password)).status).toBe(200)
+  })
+
+  it('counts only consecutive failures', async () => {
+    await setUpAdmin()
+    for (let attempt = 1; attempt <= 4; attempt += 1) await signIn(ADMIN.email, `wrong-password-${attempt}`)
+    expect((await signIn(ADMIN.email, ADMIN.password)).status).toBe(200)
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      expect((await signIn(ADMIN.email, `wrong-password-${attempt}`)).status).toBe(401)
+    }
+  })
+
+  it('signs out by ending the session', async () => {
+    await setUpAdmin()
+    const cookie = sessionCookieFrom(await signIn(ADMIN.email, ADMIN.password))
+    expect((await post('/auth/sign-out', {}, { cookie })).status).toBe(200)
+    expect(await session(cookie)).toMatchObject({ user: null })
+    expect((await request('/api/library/states', { cookie })).status).toBe(401)
+  })
+})
+
+describe('password reset', () => {
+  const mailEnv: TestEnv = { ...env, RESEND_API_KEY: 're_test', MAIL_FROM: 'Airkino <no-reply@airkino.test>' }
+
+  function captureMail() {
+    const sent: Array<{ to: string[]; text: string }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const outgoing = new Request(input, init)
+        if (outgoing.url !== 'https://api.resend.com/emails') return new Response(null, { status: 404 })
+        expect(outgoing.headers.get('authorization')).toBe('Bearer re_test')
+        sent.push((await outgoing.json()) as { to: string[]; text: string })
+        return Response.json({ id: 'email-1' })
+      }),
+    )
+    return sent
+  }
+
+  async function mailedToken(sent: Array<{ text: string }>) {
+    const link = sent.at(-1)?.text.match(/https:\/\/\S+/)?.[0]
+    expect(link).toBeDefined()
+    const opened = await request(new URL(link as string).pathname + new URL(link as string).search, { env: mailEnv })
+    expect(opened.status).toBe(302)
+    const target = new URL(opened.headers.get('location') ?? '', ORIGIN)
+    expect(target.pathname).toBe('/reset-password')
+    return target.searchParams.get('token') as string
+  }
+
+  it('mails a link that sets a new password within 30 minutes and not after [spec: auth/password-reset-mail]', async () => {
+    const sent = captureMail()
+    await setUpAdmin(mailEnv)
+    expect(await session(undefined, mailEnv)).toMatchObject({ passwordReset: 'email' })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-02T10:00:00Z'))
+
+    const asked = await post(
+      '/auth/request-password-reset',
+      { email: ADMIN.email, redirectTo: '/reset-password' },
+      { env: mailEnv },
+    )
+    expect(asked.status).toBe(200)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].to).toEqual([ADMIN.email])
+    expect(sent[0].text).toContain('30')
+    const token = await mailedToken(sent)
+
+    vi.setSystemTime(new Date('2026-12-02T10:29:00Z'))
+    expect(
+      (await post('/auth/reset-password', { token, newPassword: 'brand-new-pass' }, { env: mailEnv })).status,
+    ).toBe(200)
+    expect((await signIn(ADMIN.email, ADMIN.password, mailEnv)).status).toBe(401)
+    expect((await signIn(ADMIN.email, 'brand-new-pass', mailEnv)).status).toBe(200)
+
+    await post('/auth/request-password-reset', { email: ADMIN.email, redirectTo: '/reset-password' }, { env: mailEnv })
+    const lateToken = await mailedToken(sent)
+    vi.setSystemTime(new Date('2026-12-02T11:00:00Z'))
+    const late = await post(
+      '/auth/reset-password',
+      { token: lateToken, newPassword: 'too-late-pass' },
+      { env: mailEnv },
+    )
+    expect(late.status).toBe(400)
+    expect((await signIn(ADMIN.email, 'brand-new-pass', mailEnv)).status).toBe(200)
+  })
+
+  it('sends nothing for an unknown email but answers the same', async () => {
+    const sent = captureMail()
+    await setUpAdmin(mailEnv)
+    const asked = await post(
+      '/auth/request-password-reset',
+      { email: 'nobody@airkino.test', redirectTo: '/reset-password' },
+      { env: mailEnv },
+    )
+    expect(asked.status).toBe(200)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('tells the browser that reset goes through the administrator when no mail sender is set', async () => {
+    await setUpAdmin()
+    expect(await session()).toMatchObject({ passwordReset: 'administrator' })
+    expect(
+      (await post('/auth/request-password-reset', { email: ADMIN.email, redirectTo: '/reset-password' })).status,
+    ).not.toBe(200)
+  })
+})
+
+describe('members', () => {
+  async function addMember(adminCookie: string) {
+    const created = await post(
+      '/auth/admin/create-user',
+      { name: 'Mama', email: 'Mama@Airkino.test', password: 'initial-pass-1', role: 'user' },
+      { cookie: adminCookie },
+    )
+    expect(created.status).toBe(200)
+  }
+
+  it('must choose their own password before using the API [spec: auth/member-blocked-until-password-changed]', async () => {
+    const adminCookie = await setUpAdmin()
+    await addMember(adminCookie)
+
+    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'initial-pass-1'))
+    expect(await session(memberCookie)).toMatchObject({ user: { role: 'user', mustChangePassword: true } })
+    const blocked = await request('/api/library/states', { cookie: memberCookie })
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toMatchObject({ type: expect.stringContaining('/problems/password-change-required') })
+
+    const same = await post('/auth/password/choose', { password: 'initial-pass-1' }, { cookie: memberCookie })
+    expect(same.status).toBe(422)
+    expect((await post('/auth/password/choose', { password: 'only-mine-42' }, { cookie: memberCookie })).status).toBe(
+      204,
+    )
+
+    expect(await session(memberCookie)).toMatchObject({ user: { mustChangePassword: false } })
+    expect((await request('/api/library/states', { cookie: memberCookie })).status).toBe(200)
+    expect((await signIn('mama@airkino.test', 'only-mine-42')).status).toBe(200)
+    expect((await post('/auth/password/choose', { password: 'another-one-9' }, { cookie: memberCookie })).status).toBe(
+      409,
+    )
+  })
+
+  it('must choose a new password again after the administrator resets it', async () => {
+    const adminCookie = await setUpAdmin()
+    await addMember(adminCookie)
+    const memberId = (
+      (await env.DB.prepare("SELECT id FROM users WHERE email = 'mama@airkino.test'").first()) as { id: string }
+    ).id
+    await env.DB.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').bind(memberId).run()
+
+    const reset = await post(
+      '/auth/admin/set-user-password',
+      { userId: memberId, newPassword: 'reset-by-admin' },
+      { cookie: adminCookie },
+    )
+    expect(reset.status).toBe(200)
+
+    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'reset-by-admin'))
+    expect(await session(memberCookie)).toMatchObject({ user: { mustChangePassword: true } })
+  })
+
+  it('cannot be added by a member', async () => {
+    const adminCookie = await setUpAdmin()
+    await addMember(adminCookie)
+    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'initial-pass-1'))
+    const denied = await post(
+      '/auth/admin/create-user',
+      { name: 'Friend', email: 'friend@airkino.test', password: 'friend-pass-1', role: 'admin' },
+      { cookie: memberCookie },
+    )
+    expect(denied.status).toBe(403)
+  })
+})

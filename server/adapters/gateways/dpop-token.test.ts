@@ -1,4 +1,4 @@
-import { validateDpopRequest } from '@server/adapters/gateways/oidc'
+import { createDpopTokenValidator, validateDpopRequest } from '@server/adapters/gateways/oidc'
 import type { AppConfig } from '@server/config'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,21 @@ describe('Standard OIDC DPoP resource token validation', () => {
       proofJti: fixture.proofJti,
       keyThumbprint: fixture.proofThumbprint,
     })
+  })
+
+  it('validates requests through the deployment-configured validator', async () => {
+    const fixture = await dpopFixture()
+    vi.stubGlobal('fetch', fixture.fetch)
+    await expect(createDpopTokenValidator(fixture.config).validate(fixture.request)).resolves.toMatchObject({
+      subject: 'human-123',
+    })
+  })
+
+  it('refuses every token when no Agent token issuer is configured', async () => {
+    const fixture = await dpopFixture()
+    await expect(validateDpopRequest({ ...fixture.config, agentTokens: undefined }, fixture.request)).rejects.toThrow(
+      'accepts no Agent tokens',
+    )
   })
 
   it('does not permit Bearer fallback', async () => {
@@ -184,15 +199,7 @@ async function dpopFixture(
     if (path === '/jwks') return json({ keys: [issuerKey.publicJwk] })
     return new Response(null, { status: 404 })
   })
-  const oidc = {
-    issuer,
-    clientId: 'airkino-client',
-    tokenEndpointAuthMethod: 'none' as const,
-    redirectUri: 'https://airkino.test/auth/callback',
-    allowedAlgorithms: ['ES256'],
-    adminSubjects: new Set<string>(),
-    legacyBindings: new Map<string, string>(),
-  }
+  const agentTokens = { issuer, allowedAlgorithms: ['ES256'] }
   return {
     issuer,
     accessToken,
@@ -200,7 +207,7 @@ async function dpopFixture(
     proofThumbprint,
     request,
     fetch,
-    config: { appOrigin: 'https://airkino.test', resourceUrl, oidc } satisfies AppConfig,
+    config: { appOrigin: 'https://airkino.test', resourceUrl, authSecret: 'unused', agentTokens } satisfies AppConfig,
   }
 }
 

@@ -1,27 +1,13 @@
-import type { AppConfig } from '@server/config'
-import { principalKey } from '@server/config'
+export const MIN_PASSWORD_LENGTH = 8
 
-export interface OidcProfile {
-  issuer: string
-  subject: string
+export interface AuthenticatedUser {
+  id: string
   name: string
   email: string | null
   image: string | null
-}
-
-export interface AuthenticatedUser extends OidcProfile {
-  id: string
   role: 'admin' | 'user'
-}
-
-export interface LoginTransaction {
-  id: string
-  stateHash: string
-  nonce: string
-  codeVerifier: string
-  returnTo: string
-  expiresAt: string
-  createdAt: string
+  /** An administrator chose this member's password; they must pick their own before using Airkino. */
+  mustChangePassword: boolean
 }
 
 export interface LocalSession {
@@ -30,30 +16,33 @@ export interface LocalSession {
   user: AuthenticatedUser
 }
 
-export interface OidcLoginResult {
-  profile: OidcProfile
+export interface NewAccount {
+  name: string
+  email: string
+  password: string
+}
+
+/** Airkino's own accounts (Better Auth): sessions, passwords, passkeys and members. */
+export interface Accounts {
+  /** Serves the account endpoints under /auth (sign-in, passkeys, sessions, password reset). */
+  handle(request: Request): Promise<Response>
+  getSession(headers: Headers): Promise<LocalSession | null>
+  /** True until the first account exists. */
+  setupRequired(): Promise<boolean>
+  /**
+   * Creates the administrator when no account exists yet, and signs them in.
+   * Returns the sign-in cookies, or null when an account already exists.
+   */
+  createFirstAdministrator(account: NewAccount, headers: Headers): Promise<Headers | null>
+  /** Replaces the user's password; false when the new password equals the current one. */
+  replacePassword(userId: string, password: string): Promise<boolean>
+  /** Whether a forgotten password can be reset by email (a mail sender is configured). */
+  readonly passwordResetByEmail: boolean
 }
 
 export interface IdentityRepo {
-  createLoginTransaction(transaction: LoginTransaction): Promise<void>
-  consumeLoginTransaction(stateHash: string, now: string): Promise<LoginTransaction | null>
-  resolveUser(
-    profile: OidcProfile,
-    bindingLegacyUserId: string | undefined,
-    configuredAdmin: boolean,
-    refreshProfile: boolean,
-    now: string,
-  ): Promise<AuthenticatedUser>
-  createSession(session: {
-    id: string
-    tokenHash: string
-    userId: string
-    expiresAt: string
-    createdAt: string
-    lastSeenAt: string
-  }): Promise<void>
-  getSession(tokenHash: string, now: string): Promise<LocalSession | null>
-  deleteSession(tokenHash: string): Promise<void>
+  /** The user an external identity's DPoP Agent tokens act for, if one was linked. */
+  findUserByExternalIdentity(issuer: string, subject: string): Promise<AuthenticatedUser | 'disabled' | null>
   recordDpopProof(
     issuer: string,
     proofJti: string,
@@ -61,16 +50,6 @@ export interface IdentityRepo {
     expiresAt: string,
     now: string,
   ): Promise<boolean>
-}
-
-export interface OidcClient {
-  createAuthorizationRequest(state: string, nonce: string, codeVerifier: string): Promise<URL>
-  exchangeCallback(
-    callbackUrl: URL,
-    expectedState: string,
-    nonce: string,
-    codeVerifier: string,
-  ): Promise<OidcLoginResult>
 }
 
 export interface DpopTokenPrincipal {
@@ -87,20 +66,6 @@ export interface DpopTokenValidator {
   validate(request: Request): Promise<DpopTokenPrincipal>
 }
 
-export class IdentityDisabledError extends Error {
-  constructor() {
-    super('The local identity projection is disabled.')
-    this.name = 'IdentityDisabledError'
-  }
-}
-
-export class OidcCallbackError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'OidcCallbackError'
-  }
-}
-
 export class DpopCredentialError extends Error {
   constructor(
     readonly kind: 'invalid_token' | 'invalid_dpop_proof',
@@ -112,92 +77,34 @@ export class DpopCredentialError extends Error {
   }
 }
 
-export async function beginOidcLogin(
-  repo: IdentityRepo,
-  oidc: OidcClient,
-  returnTo: string,
-  now = new Date(),
-): Promise<{ authorizationUrl: URL; state: string }> {
-  const state = randomValue()
-  const nonce = randomValue()
-  const codeVerifier = randomValue(64)
-  const createdAt = now.toISOString()
-  await repo.createLoginTransaction({
-    id: crypto.randomUUID(),
-    stateHash: await hashSecret(state),
-    nonce,
-    codeVerifier,
-    returnTo,
-    createdAt,
-    expiresAt: new Date(now.getTime() + 10 * 60_000).toISOString(),
-  })
-  return {
-    authorizationUrl: await oidc.createAuthorizationRequest(state, nonce, codeVerifier),
-    state,
+export class SamePasswordError extends Error {
+  constructor() {
+    super('The new password must differ from the current one.')
+    this.name = 'SamePasswordError'
   }
 }
 
-export async function completeOidcLogin(
-  repo: IdentityRepo,
-  oidc: OidcClient,
-  config: AppConfig,
-  callbackUrl: URL,
-  state: string,
-  now = new Date(),
-): Promise<{ sessionToken: string; session: LocalSession; returnTo: string }> {
-  const transaction = await repo.consumeLoginTransaction(await hashSecret(state), now.toISOString())
-  if (!transaction) throw new OidcCallbackError('The OIDC login transaction is missing, expired, or already used.')
-  const { profile } = await oidc.exchangeCallback(callbackUrl, state, transaction.nonce, transaction.codeVerifier)
-  const key = principalKey(profile.issuer, profile.subject)
-  const user = await repo.resolveUser(
-    profile,
-    config.oidc.legacyBindings.get(key),
-    config.oidc.adminSubjects.has(key),
-    true,
-    now.toISOString(),
-  )
-  const sessionToken = randomValue(64)
-  const expiresAt = new Date(now.getTime() + 12 * 60 * 60_000).toISOString()
-  const session: LocalSession = { id: crypto.randomUUID(), expiresAt, user }
-  await repo.createSession({
-    id: session.id,
-    tokenHash: await hashSecret(sessionToken),
-    userId: user.id,
-    expiresAt,
-    createdAt: now.toISOString(),
-    lastSeenAt: now.toISOString(),
-  })
-  return { sessionToken, session, returnTo: transaction.returnTo }
+/** The first visit to a fresh instance creates its administrator. */
+export async function setUpFirstAdministrator(
+  accounts: Accounts,
+  account: NewAccount,
+  headers: Headers,
+): Promise<Headers | null> {
+  return accounts.createFirstAdministrator(normalizeAccount(account), headers)
 }
 
-export async function getLocalSession(
-  repo: IdentityRepo,
-  token: string,
-  now = new Date(),
-): Promise<LocalSession | null> {
-  return repo.getSession(await hashSecret(token), now.toISOString())
+/** A member whose password an administrator chose replaces it with one only they know. */
+export async function chooseOwnPassword(accounts: Accounts, userId: string, password: string): Promise<void> {
+  if (!(await accounts.replacePassword(userId, password))) throw new SamePasswordError()
 }
 
-export async function endLocalSession(repo: IdentityRepo, token: string): Promise<void> {
-  await repo.deleteSession(await hashSecret(token))
-}
-
-export function safeReturnTo(value: string | null): string {
-  if (!value) return '/'
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/auth/')) return '/'
-  const url = new URL(value, 'https://airkino.invalid')
-  return `${url.pathname}${url.search}${url.hash}`
+function normalizeAccount(account: NewAccount): NewAccount {
+  return { name: account.name.trim(), email: account.email.trim().toLowerCase(), password: account.password }
 }
 
 export async function hashSecret(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return bytesToBase64Url(new Uint8Array(digest))
-}
-
-function randomValue(bytes = 32): string {
-  const value = new Uint8Array(bytes)
-  crypto.getRandomValues(value)
-  return bytesToBase64Url(value)
 }
 
 function bytesToBase64Url(value: Uint8Array): string {

@@ -1,12 +1,11 @@
 # Copy to .dev.vars for local development. Also the source of binding/var names
 # for `wrangler types` (pnpm cf-typegen), so keep the keys here in sync.
 
-# Required external OIDC relying-party configuration. Airkino derives the callback,
-# logout, and resource-server URLs from PUBLIC_APP_ORIGIN.
+# Airkino's public origin. Accounts, passkeys and the resource-server URL derive from it.
 PUBLIC_APP_ORIGIN=http://localhost:7171
-OIDC_ISSUER=https://identity.example/tenant
-OIDC_CLIENT_ID=airkino-local
-OIDC_ADMIN_SUBJECTS=local-admin-subject
+
+# Required: signs account session cookies (Better Auth). At least 32 random characters.
+BETTER_AUTH_SECRET=replace-with-a-third-independent-32-character-secret
 
 # Required for encrypting third-party connector sessions at rest.
 CONNECTOR_CREDENTIALS_SECRET=replace-with-an-independent-32-character-secret
@@ -29,12 +28,14 @@ CHARTER_URL=
 # Optional: how many streams one user can have downloading for Stremio at once (default 2).
 # STREMIO_LIVE_STREAM_LIMIT=2
 #
-# Optional local browser fixture subject:
-# LOCAL_TEST_SUBJECT=local-admin-subject
+# Optional: the OAuth authorization server whose DPoP access tokens Agents use on /api
+# (Realmroot). Unset, the resource API accepts no Agent tokens.
+# OIDC_ISSUER=https://id.realmroot.dev
 #
-# Optional deployment-only values are documented in docs/oidc-deployment.md:
-# OIDC_CLIENT_SECRET, OIDC_TOKEN_ENDPOINT_AUTH_METHOD, and
-# OIDC_LEGACY_BINDINGS_JSON. Do not add them to a normal public-client setup.
+# Optional: send password-reset mail through Resend. Unset, members are told to ask the
+# administrator to reset their password.
+# RESEND_API_KEY=
+# MAIL_FROM=Airkino <no-reply@example.com>
 #
 # Each metadata provider's mode, and the TMDB key for your own configuration, are set inside
 # the app (Admin -> Media sources), not via environment variables.

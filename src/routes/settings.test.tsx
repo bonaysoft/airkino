@@ -12,9 +12,10 @@ describe('personal settings', () => {
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
     )
+    serveAccount()
     const settings = renderApp('/settings', { role: 'user' })
 
-    const main = (await screen.findByText('Profile')).closest('main')
+    const main = (await screen.findByText('Account')).closest('main')
     if (!main) throw new Error('Expected the settings page.')
     expect(within(main).getByText('Connectors')).toBeInTheDocument()
     expect(within(main).queryByText(/storage/i)).toBeNull()
@@ -25,6 +26,111 @@ describe('personal settings', () => {
     const legacy = renderApp('/storages')
     expect(await screen.findByRole('heading', { level: 1, name: 'Storages' })).toBeInTheDocument()
     expect(legacy.router.state.location.pathname).toBe('/admin/storages')
+  })
+})
+
+function serveAccount({ sessions = 1 }: { sessions?: number } = {}) {
+  server.use(
+    http.get('/auth/passkey/list-user-passkeys', () =>
+      HttpResponse.json([{ id: 'pk-1', name: 'Mac · Safari', createdAt: '2026-11-30T10:00:00.000Z' }]),
+    ),
+    http.get('/auth/list-sessions', () =>
+      HttpResponse.json(
+        Array.from({ length: sessions }, (_, index) => ({
+          id: `session-${index}`,
+          userAgent:
+            index === 0
+              ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'
+              : 'Mozilla/5.0 (iPad) Safari/604.1',
+          updatedAt: new Date().toISOString(),
+        })),
+      ),
+    ),
+    http.get('/auth/get-session', () => HttpResponse.json({ session: { id: 'session-0' }, user: { id: 'user-1' } })),
+  )
+}
+
+describe('Settings › Account', () => {
+  it('changes the password, manages passkeys, lists devices and signs out [spec: auth/account-security]', async () => {
+    let changed: unknown
+    let removedPasskey: unknown
+    let othersSignedOut = false
+    let signedOut = false
+    serveAccount({ sessions: 2 })
+    server.use(
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.post('/auth/change-password', async ({ request }) => {
+        changed = await request.json()
+        const body = changed as { currentPassword: string }
+        if (body.currentPassword === 'wrong') {
+          return HttpResponse.json({ code: 'INVALID_PASSWORD' }, { status: 400 })
+        }
+        return HttpResponse.json({ token: null, user: {} })
+      }),
+      http.post('/auth/passkey/delete-passkey', async ({ request }) => {
+        removedPasskey = await request.json()
+        return HttpResponse.json({ status: true })
+      }),
+      http.post('/auth/revoke-other-sessions', () => {
+        othersSignedOut = true
+        return HttpResponse.json({ status: true })
+      }),
+      http.post('/auth/sign-out', () => {
+        signedOut = true
+        return HttpResponse.json({ success: true })
+      }),
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+    )
+    const member = {
+      user: {
+        id: 'user-1',
+        name: 'Mama',
+        email: 'mama@example.com',
+        image: null,
+        role: 'user',
+        mustChangePassword: false,
+      },
+      passwordReset: 'administrator',
+    }
+    const { router } = renderApp('/settings', {
+      session: () => (signedOut ? { user: null, setupRequired: false, passwordReset: 'administrator' } : member),
+    })
+
+    expect(await screen.findByText('This device · Mac · Safari')).toBeInTheDocument()
+    expect(screen.getByText('iPad · Safari')).toBeInTheDocument()
+    expect(screen.getByText('2 signed in')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+    fireEvent.change(await screen.findByLabelText('Current password'), { target: { value: 'wrong' } })
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'orbit-lamp-77' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('The current password is incorrect')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'old-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByLabelText('Current password')).toBeNull())
+    expect(changed).toEqual({
+      currentPassword: 'old-password',
+      newPassword: 'orbit-lamp-77',
+      revokeOtherSessions: true,
+    })
+
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('Remove the passkey “Mac · Safari”?')).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(removedPasskey).toEqual({ id: 'pk-1' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out other devices' }))
+    await waitFor(() => expect(othersSignedOut).toBe(true))
+
+    fireEvent.click(
+      within(screen.getByText('Signed-in devices').closest('div')?.parentElement as HTMLElement).getByRole('button', {
+        name: 'Sign out',
+      }),
+    )
+    await waitFor(() => expect(signedOut).toBe(true))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 })
 
@@ -39,6 +145,7 @@ describe('the Stremio addon card', () => {
         return HttpResponse.json(stremioLink('second'), { status: 201 })
       }),
     )
+    serveAccount()
     renderApp('/settings', { role: 'user' })
 
     const field = await screen.findByLabelText('Addon URL')

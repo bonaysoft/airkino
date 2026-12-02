@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { hashSecret } from '@server/usecases/identity'
 import { describe, expect, it, vi } from 'vitest'
 import { type NodeKey, nodeKey, nodeProof as proof, seedLegacyAgentToken } from './node-session'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 
@@ -20,22 +20,12 @@ async function createAdmin(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
     ).bind(userId, `${userId}@airkino.test`, `subject-${userId}`, now, Date.now(), Date.now()),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(),
-      await hashSecret(sessionToken),
-      userId,
-      new Date(Date.now() + 3_600_000).toISOString(),
-      now,
-      now,
-    ),
+    sessionInsert(env.DB, userId, sessionToken),
   ])
-  return `__Host-airkino_session=${sessionToken}`
+  return await sessionCookie(sessionToken)
 }
 
 async function createDownloader(cookie: string): Promise<string> {

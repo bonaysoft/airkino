@@ -24,7 +24,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
 - **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
 - **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (`STREMIO_LIVE_STREAM_LIMIT` changes it), and resetting the link revokes the old one.
-- **Private and admin-managed**: identity comes exclusively from your external OIDC provider (no local passwords or self-registration), storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
+- **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
 
 ## Screenshots
 
@@ -37,7 +37,6 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 ### Prerequisites
 
 - **Node.js ≥ 24** and **pnpm 10**
-- An external **OIDC provider** (Authorization Code + PKCE S256)
 - A **TMDB API key** for the custom mode, unless the Airkino cloud at `AIRKINO_CLOUD_METADATA_URL` serves TMDB
 - **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airkino downloader
 
@@ -49,13 +48,11 @@ cd airkino
 pnpm install
 ```
 
-Copy `.dev.vars.example` to `.dev.vars` and configure your OIDC client, administrator subject, and encryption secrets:
+Copy `.dev.vars.example` to `.dev.vars` and set its secrets:
 
 ```dotenv
 PUBLIC_APP_ORIGIN=http://localhost:7171
-OIDC_ISSUER=https://identity.example/tenant
-OIDC_CLIENT_ID=airkino-local
-OIDC_ADMIN_SUBJECTS=your-subject
+BETTER_AUTH_SECRET=replace-with-a-32-character-secret
 CONNECTOR_CREDENTIALS_SECRET=replace-with-a-different-32-character-secret
 DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
 ```
@@ -71,7 +68,7 @@ Airkino serves its public Scalar API reference at [http://localhost:7171/api/doc
 
 ### 2. Configure sources, storage, and downloader
 
-Sign in through your external OIDC provider (initial administrator access is granted solely by `OIDC_ADMIN_SUBJECTS`). Then open the Admin pages:
+The first visit creates the administrator account. Add family and friends later from Admin › Users. Then open the Admin pages:
 
 1. **Media sources**: for TMDB and MusicBrainz, keep the official mode for providers the Airkino cloud at `AIRKINO_CLOUD_METADATA_URL` lists, or choose your own configuration (your TMDB API key; MusicBrainz needs none). See [ADR 0006](docs/adr/0006-metadata-sources-through-the-airkino-cloud.md).
 2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
@@ -102,12 +99,12 @@ node scripts/e2e-self-hosted-stack.mjs
 ```bash
 wrangler secret put CONNECTOR_CREDENTIALS_SECRET
 wrangler secret put DOWNLOAD_RESOURCE_REF_SECRET
-wrangler secret put OIDC_CLIENT_SECRET          # only for a confidential OIDC client
+wrangler secret put BETTER_AUTH_SECRET
 pnpm db:migrate:remote
 pnpm deploy
 ```
 
-OIDC client setup, environment rules, and upgrade procedures are documented in [external OIDC deployment](docs/oidc-deployment.md) and [OIDC migration](docs/oidc-migration.md).
+Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).
 
 ## Tech overview
 
@@ -115,7 +112,7 @@ OIDC client setup, environment rules, and upgrade procedures are documented in [
 | --- | --- |
 | Frontend | React 19, React Router 7, TanStack Query, Tailwind CSS 4, i18n (中文 / English) |
 | Backend | Hono API on Cloudflare Workers + Durable Objects (`DownloaderHub`), serving the SPA as static assets |
-| Identity | External OIDC (Authorization Code + PKCE S256), opaque local sessions, RFC 9728 + DPoP Resource Server |
+| Identity | Own accounts on Better Auth (email and password, passkeys), RFC 9728 + DPoP Resource Server for Agents |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
 | Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |

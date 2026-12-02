@@ -27,6 +27,7 @@ it('atomically accepts one concurrent use of a DPoP proof', async () => {
 
 it('lets Agents read book and music catalogs and their own library with the declared scopes', async () => {
   const fixture = await dpopFixture()
+  await fixture.linkUser('different-user')
   fixture.setUpstreamFetch(async (request) => {
     const url = new URL(request.url)
     if (url.hostname === 'openlibrary.org' && url.pathname === '/search.json')
@@ -78,6 +79,8 @@ it('lets Agents read book and music catalogs and their own library with the decl
 
 it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', async () => {
   const fixture = await dpopFixture()
+  await fixture.linkUser('different-user')
+  await fixture.linkUser('configured-admin', 'admin')
   vi.stubGlobal('fetch', fixture.fetch)
   const bearer = await app.fetch(
     new Request('https://airkino.test/api/catalog/items?q=test', {
@@ -139,7 +142,7 @@ it('enforces DPoP replay, scope, Agent surface, and cross-owner boundaries', asy
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, created_at, updated_at)
        VALUES (?, 'Owner', 'owner@idp.test', 'user', 0, ?, 'owner-subject', ?, ?)`,
     ).bind(ownerId, fixture.issuer, Date.now(), Date.now()),
     env.DB.prepare(
@@ -205,6 +208,7 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   const storageId = crypto.randomUUID()
   const agentUserId = crypto.randomUUID()
   const now = new Date().toISOString()
+  await fixture.linkUser('another-user')
   let indexerSearchRequests = 0
   fixture.setUpstreamFetch(async (request) => {
     const url = new URL(request.url)
@@ -543,6 +547,21 @@ it('completes the least-privilege Agent media, torrent, and download flow', asyn
   })
 })
 
+it('refuses an Agent token whose identity is linked to no account, and creates none [spec: auth/agent-needs-linked-account]', async () => {
+  const fixture = await dpopFixture()
+  vi.stubGlobal('fetch', fixture.fetch)
+  const before = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()
+
+  const response = await app.fetch(
+    await fixture.signedRequest('/api/catalog/items?q=test', ['media:read'], 'unlinked-subject'),
+    fixture.env,
+  )
+
+  expect(response.status).toBe(403)
+  expect(await response.json()).toMatchObject({ type: expect.stringContaining('/problems/identity-not-linked') })
+  expect(await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).toEqual(before)
+})
+
 it('intersects Agent scope with a disabled local identity projection', async () => {
   const fixture = await dpopFixture()
   vi.stubGlobal('fetch', fixture.fetch)
@@ -577,7 +596,6 @@ async function dpopFixture() {
   const requestEnv = {
     ...env,
     OIDC_ISSUER: issuer,
-    OIDC_ADMIN_SUBJECTS: 'configured-admin',
     DOWNLOAD_RESOURCE_REF_SECRET: 'dpop-resource-ref-secret',
   }
   let upstreamFetch: ((request: Request) => Promise<Response>) | undefined
@@ -598,6 +616,17 @@ async function dpopFixture() {
     env: requestEnv,
     setUpstreamFetch(handler: (request: Request) => Promise<Response>) {
       upstreamFetch = handler
+    },
+    /** Links an account to `subject` at this issuer, as accounts from the external-OIDC era are. */
+    async linkUser(subject: string, role: 'admin' | 'user' = 'user') {
+      const id = crypto.randomUUID()
+      await env.DB.prepare(
+        `INSERT INTO users (id, name, role, disabled, issuer, subject, created_at, updated_at)
+         VALUES (?, ?, ?, 0, ?, ?, ?, ?)`,
+      )
+        .bind(id, subject, role, issuer, subject, Date.now(), Date.now())
+        .run()
+      return id
     },
     async signedRequest(
       path: string,

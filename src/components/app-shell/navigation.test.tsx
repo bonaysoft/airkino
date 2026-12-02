@@ -6,7 +6,7 @@ import { renderApp } from '@/test/render-app'
 
 const contentItems = ['Home', 'Films & Series', 'Music', 'Books']
 const mineItems = ['Playlists', 'Calendar', 'My requests']
-const adminItems = ['Overview', 'Request approvals', 'Storages', 'Downloads', 'Indexing', 'Metadata']
+const adminItems = ['Overview', 'Request approvals', 'Storages', 'Downloads', 'Indexing', 'Metadata', 'Users']
 
 describe('app navigation', () => {
   it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: navigation/rail]', async () => {

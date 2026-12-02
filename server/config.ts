@@ -13,12 +13,6 @@ const ASYMMETRIC_JWT_ALGORITHMS = new Set([
   'EdDSA',
 ])
 
-export interface IdentityBinding {
-  issuer: string
-  subject: string
-  legacyUserId: string
-}
-
 export interface ResourceConfig {
   appOrigin: string
   resourceUrl: string
@@ -36,16 +30,12 @@ export interface AppConfig extends ResourceConfig {
   metadataCloud?: MetadataCloudConfig
   /** CHARTER_URL: Charter's origin; unset, the instance registers nowhere and has no hosted download. */
   charterUrl?: string
-  oidc: {
-    issuer: string
-    clientId: string
-    clientSecret?: string
-    tokenEndpointAuthMethod: 'none' | 'client_secret_basic' | 'client_secret_post'
-    redirectUri: string
-    allowedAlgorithms: string[]
-    adminSubjects: Set<string>
-    legacyBindings: Map<string, string>
-  }
+  /** BETTER_AUTH_SECRET: signs account session cookies. */
+  authSecret: string
+  /** RESEND_API_KEY and MAIL_FROM; unset, password reset goes through the administrator. */
+  mail?: { resendApiKey: string; from: string }
+  /** OIDC_ISSUER: the authorization server whose DPoP access tokens Agents present (ADR 0001). */
+  agentTokens?: { issuer: string; allowedAlgorithms: string[] }
 }
 
 export function readResourceConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN'>): ResourceConfig {
@@ -61,54 +51,29 @@ export function readOpenApiConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN' | 'OIDC_ISS
 
 export function readConfig(env: Env): AppConfig {
   const { appOrigin, resourceUrl } = readResourceConfig(env)
-  const issuer = parseIssuer(required(env.OIDC_ISSUER, 'OIDC_ISSUER'))
-  const clientId = required(env.OIDC_CLIENT_ID, 'OIDC_CLIENT_ID')
-  const redirectUri = new URL('/auth/callback', appOrigin).toString()
-  const clientSecret = env.OIDC_CLIENT_SECRET?.trim() || undefined
-  const tokenEndpointAuthMethod =
-    env.OIDC_TOKEN_ENDPOINT_AUTH_METHOD?.trim() || (clientSecret ? 'client_secret_basic' : 'none')
-  if (!['none', 'client_secret_basic', 'client_secret_post'].includes(tokenEndpointAuthMethod)) {
-    throw new Error('OIDC_TOKEN_ENDPOINT_AUTH_METHOD is unsupported.')
-  }
-  if (tokenEndpointAuthMethod === 'none' && clientSecret) {
-    throw new Error('OIDC_CLIENT_SECRET must be omitted when token endpoint authentication is none.')
-  }
-  if (tokenEndpointAuthMethod !== 'none' && !clientSecret) {
-    throw new Error('OIDC_CLIENT_SECRET is required for the configured token endpoint authentication method.')
-  }
-
-  const adminSubjects = new Set(
-    required(env.OIDC_ADMIN_SUBJECTS, 'OIDC_ADMIN_SUBJECTS')
-      .split(',')
-      .map((subject) => subject.trim())
-      .map((subject) => {
-        if (!subject) throw new Error('OIDC_ADMIN_SUBJECTS entries must be nonempty subjects.')
-        return principalKey(issuer, subject)
-      }),
-  )
-  const legacyBindings = parseLegacyBindings(env.OIDC_LEGACY_BINDINGS_JSON, issuer)
-  const metadataCloud = readMetadataCloudConfig(env)
+  const authSecret = required(env.BETTER_AUTH_SECRET, 'BETTER_AUTH_SECRET')
+  if (authSecret.length < 32) throw new Error('BETTER_AUTH_SECRET must be at least 32 characters.')
+  const issuer = env.OIDC_ISSUER?.trim()
   return {
     appOrigin,
     resourceUrl,
+    authSecret,
+    mail: readMailConfig(env),
+    ...(issuer
+      ? { agentTokens: { issuer: parseIssuer(issuer), allowedAlgorithms: [...ASYMMETRIC_JWT_ALGORITHMS] } }
+      : {}),
     downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
-    metadataCloud,
+    metadataCloud: readMetadataCloudConfig(env),
     ...(env.CHARTER_URL?.trim() ? { charterUrl: parseOrigin(env.CHARTER_URL.trim(), 'CHARTER_URL') } : {}),
-    oidc: {
-      issuer,
-      clientId,
-      clientSecret,
-      tokenEndpointAuthMethod: tokenEndpointAuthMethod as AppConfig['oidc']['tokenEndpointAuthMethod'],
-      redirectUri,
-      allowedAlgorithms: [...ASYMMETRIC_JWT_ALGORITHMS],
-      adminSubjects,
-      legacyBindings,
-    },
   }
 }
 
-export function principalKey(issuer: string, subject: string): string {
-  return `${issuer}|${subject}`
+function readMailConfig(env: Pick<Env, 'RESEND_API_KEY' | 'MAIL_FROM'>): AppConfig['mail'] {
+  const resendApiKey = env.RESEND_API_KEY?.trim()
+  const from = env.MAIL_FROM?.trim()
+  if (!resendApiKey && !from) return undefined
+  if (!resendApiKey || !from) throw new Error('RESEND_API_KEY and MAIL_FROM must be set together.')
+  return { resendApiKey, from }
 }
 
 export function readMetadataCloudConfig(
@@ -177,33 +142,6 @@ function requireSecureUrl(url: URL, name: string) {
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
     throw new Error(`${name} must use HTTPS except in an explicit local environment.`)
   }
-}
-
-function parseLegacyBindings(value: string | undefined, issuer: string): Map<string, string> {
-  if (!value?.trim()) return new Map()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(value)
-  } catch (cause) {
-    throw new Error('OIDC_LEGACY_BINDINGS_JSON must be valid JSON.', { cause })
-  }
-  if (!Array.isArray(parsed)) throw new Error('OIDC_LEGACY_BINDINGS_JSON must be an array.')
-  const bindings = new Map<string, string>()
-  const legacyIds = new Set<string>()
-  for (const item of parsed) {
-    if (!item || typeof item !== 'object') throw new Error('OIDC_LEGACY_BINDINGS_JSON entries must be objects.')
-    const record = item as Record<string, unknown>
-    if (record.issuer !== issuer || typeof record.subject !== 'string' || typeof record.legacyUserId !== 'string') {
-      throw new Error('OIDC_LEGACY_BINDINGS_JSON entries require the configured issuer, subject, and legacyUserId.')
-    }
-    const key = principalKey(record.issuer, record.subject)
-    if (bindings.has(key) || legacyIds.has(record.legacyUserId)) {
-      throw new Error('OIDC_LEGACY_BINDINGS_JSON identities and legacyUserIds must be unique.')
-    }
-    bindings.set(key, record.legacyUserId)
-    legacyIds.add(record.legacyUserId)
-  }
-  return bindings
 }
 
 /** How many streams one user can have downloading for Stremio at once: STREMIO_LIVE_STREAM_LIMIT, or 2. */

@@ -6,9 +6,10 @@ import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
+import { createResendMailer } from './adapters/gateways/mailer'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
-import { createDpopTokenValidator, createOidcClient } from './adapters/gateways/oidc'
+import { createDpopTokenValidator } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
@@ -17,6 +18,7 @@ import { createMusicConnectorRegistry } from './adapters/music-connectors/regist
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
+import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
@@ -75,8 +77,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
+    accounts: createAccounts(db, config, config.mail ? createResendMailer(config.mail) : undefined),
     identityRepo: createIdentityRepo(db),
-    oidcClient: createOidcClient(config.oidc),
     dpopTokenValidator: createDpopTokenValidator(config),
     nodeProofVerifier: createNodeProofVerifier(),
     libraryRepo: createLibraryRepo(db),

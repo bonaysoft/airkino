@@ -1,5 +1,7 @@
 Feature: Authentication & access
-  People authenticate at the deployment's external OIDC provider. Airkino keeps only a secure local application session.
+  People sign in to Airkino's own accounts with an email and password or a passkey.
+  There is no self-registration: the first visitor of a fresh instance creates the
+  administrator, and the administrator adds everyone else.
 
   @auth/login-redirect @e2e
   Scenario: A logged-out visitor is sent to the login screen
@@ -7,17 +9,72 @@ Feature: Authentication & access
     When they open a protected route
     Then they are redirected to the login screen
 
-  @auth/sign-in @e2e
-  Scenario: A valid external OIDC callback starts a session
-    Given a user on the external identity login screen
-    When the provider completes Authorization Code Flow with PKCE S256
+  @auth/first-run-setup @e2e
+  Scenario: A fresh instance opens on creating its administrator
+    Given an instance without any account
+    When a visitor opens it and creates the administrator account
+    Then they are signed in as the administrator and land on the admin overview
+
+  @auth/setup-once @api
+  Scenario: The administrator can be created only once
+    Given an instance that already has an account
+    When someone submits the create-administrator form
+    Then no account is created and they are not signed in
+
+  @auth/sign-in-password @e2e
+  Scenario: Signing in with email and password
+    Given an account with a password
+    When its owner signs in with that email and password
     Then they are signed in and leave the login screen
 
-  @auth/reject-invalid-callback @api
-  Scenario: An invalid OIDC callback does not start a session
-    Given an authorization callback with invalid state, nonce, issuer, audience, signature, algorithm, or expiry
-    When Airkino validates the callback
-    Then the request is rejected without a session
+  @auth/sign-in-passkey @e2e
+  Scenario: Signing in with a passkey
+    Given a signed-in user who added a passkey under Settings › Account
+    When they sign out and sign in with the passkey
+    Then they are signed in without typing a password
+
+  @auth/sign-in-error-is-generic @api
+  Scenario: A failed sign-in does not say which field was wrong
+    Given an account
+    When someone signs in with an unknown email, or with the right email and a wrong password
+    Then both attempts get the same error
+
+  @auth/sign-in-lockout @api
+  Scenario: Repeated failures lock the email for five minutes
+    Given an account
+    When five sign-ins in a row fail for its email
+    Then sign-in for that email is refused, even with the right password, until five minutes have passed
+
+  @auth/password-reset-mail @api
+  Scenario: A forgotten password is reset through a mailed link that lasts 30 minutes
+    Given an instance with a mail sender and an account
+    When its owner asks to reset the password
+    Then they get a link that sets a new password within 30 minutes and is refused after that
+
+  @auth/password-reset-needs-admin @web
+  Scenario: Without a mail sender, a forgotten password goes through the administrator
+    Given an instance without a mail sender
+    When a user opens "Forgot password"
+    Then they are told to ask the administrator to reset it
+
+  @auth/add-member @e2e
+  Scenario: The administrator adds a member, who must choose their own password
+    Given a signed-in administrator
+    When they add a member with an initial password
+    And the member signs in with it
+    Then the member must choose a new password, different from the initial one, before using Airkino
+
+  @auth/member-blocked-until-password-changed @api
+  Scenario: A member with an initial password cannot use the API
+    Given a member whose password the administrator chose
+    When they call the API before choosing their own password
+    Then the API responds 403
+
+  @auth/account-security @web
+  Scenario: Settings › Account manages the user's own sign-in
+    Given a signed-in user on Settings › Account
+    When they look at their account
+    Then they can change their password, add and remove passkeys, see their signed-in devices, sign out other devices, and sign out
 
   @auth/session-persists @e2e
   Scenario: A session survives a full page reload
@@ -26,16 +83,28 @@ Feature: Authentication & access
     Then they remain signed in
 
   @auth/sign-out @e2e
-  Scenario: Signing out ends only the application session
+  Scenario: Signing out ends the session
     Given a signed-in user
     When they sign out
-    Then the application session ends, the identity-provider session remains, and they return to the login screen
+    Then the session ends and they return to the login screen
 
   @auth/api-requires-session @api
   Scenario: The API refuses unauthenticated requests to protected endpoints
     Given a request without a session
     When it calls a protected API endpoint
     Then the API responds 401
+
+  @auth/migrated-accounts @api
+  Scenario: Accounts from the external-OIDC era keep their data and credentials
+    Given a user, their records, a Jellyfin app password, a Stremio link and a linked Agent identity from before the migration
+    When the operator gives the user a password with the migration script
+    Then the user signs in with it, must replace it, and their records, app password, Stremio link and Agent tokens still work
+
+  @auth/agent-needs-linked-account @api
+  Scenario: An Agent token for an identity without an Airkino account is refused
+    Given a valid DPoP access token whose subject is linked to no account
+    When it calls the API
+    Then the API responds 403 and creates no account
 
   @auth/resource-metadata @api
   Scenario: An OAuth client discovers the Resource Server authorization contract
@@ -54,21 +123,3 @@ Feature: Authentication & access
     Given a signed-in user without the admin role
     When they call an admin-only endpoint
     Then the API responds 403
-
-  @auth/configured-admin @api
-  Scenario: Administrator projection comes from an explicit subject allowlist
-    Given a configured issuer and administrator subject
-    When that exact identity signs in
-    Then its local projection has the administrator role
-
-  @auth/no-email-linking @api
-  Scenario: Matching email does not merge identities
-    Given an existing projection and a different OIDC subject with the same email
-    When the different subject signs in
-    Then Airkino creates a separate projection
-
-  @auth/external-only @e2e
-  Scenario: The application exposes no local account credentials
-    Given a visitor on the login screen
-    When they inspect the available sign-in controls
-    Then only the external identity provider option is available

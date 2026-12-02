@@ -3,9 +3,9 @@ import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { startStreamingDownload } from '@server/usecases/download-streams'
-import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
@@ -50,7 +50,7 @@ async function signIn(label: string, role: 'admin' | 'user' = 'admin') {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     ).bind(
       userId,
@@ -63,19 +63,9 @@ async function signIn(label: string, role: 'admin' | 'user' = 'admin') {
       Date.now(),
       Date.now(),
     ),
-    env.DB.prepare(
-      `INSERT INTO application_sessions (id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(),
-      await hashSecret(token),
-      userId,
-      new Date(Date.now() + 3_600_000).toISOString(),
-      now,
-      now,
-    ),
+    sessionInsert(env.DB, userId, token),
   ])
-  return { userId, cookie: `__Host-airkino_session=${token}` }
+  return { userId, cookie: await sessionCookie(token) }
 }
 
 /** A multipart S3 endpoint for the archive upload. */

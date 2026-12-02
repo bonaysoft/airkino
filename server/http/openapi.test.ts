@@ -1,21 +1,11 @@
 import { app } from '@server/app'
-import type { AppConfig } from '@server/config'
 import { describe, expect, it } from 'vitest'
 import { openapiDocument } from './openapi'
 import { AGENT_OPERATION_POLICIES, AGENT_SCOPES, agentScopeForRequest } from './resource-authorization'
 
-const config: AppConfig = {
-  appOrigin: 'https://airkino.example',
+const config = {
   resourceUrl: 'https://airkino.example/api',
-  oidc: {
-    issuer: 'https://identity.example/tenant',
-    clientId: 'airkino',
-    tokenEndpointAuthMethod: 'none',
-    redirectUri: 'https://airkino.example/auth/callback',
-    allowedAlgorithms: ['ES256'],
-    adminSubjects: new Set(['https://identity.example/tenant|admin']),
-    legacyBindings: new Map(),
-  },
+  oidc: { issuer: 'https://identity.example/tenant' },
 }
 
 describe('DPoP resource OpenAPI contract', () => {

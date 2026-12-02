@@ -14,9 +14,14 @@ const NOW = '2026-07-20T00:00:00.000Z'
 
 beforeEach(async () => {
   await env.DB.batch([
-    env.DB.prepare(
-      'INSERT INTO users (id, name, oidc_email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-    ).bind(USER_ID, 'Download Tester', 'downloads@airkino.test', 'admin', Date.now(), Date.now()),
+    env.DB.prepare('INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(
+      USER_ID,
+      'Download Tester',
+      'downloads@airkino.test',
+      'admin',
+      Date.now(),
+      Date.now(),
+    ),
     env.DB.prepare('INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').bind(
       DOWNLOADER_ID,
       'zpan',
