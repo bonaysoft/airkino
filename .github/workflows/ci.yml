@@ -3,12 +3,29 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/adr/**'
+      - '**/README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+      - 'DESIGN.md'
+      - 'UX.md'
   pull_request:
+    paths-ignore:
+      - 'docs/adr/**'
+      - '**/README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'CONTRIBUTING.md'
+      - 'DESIGN.md'
+      - 'UX.md'
 
 # @bonaysoft/airfin-core is installed from GitHub Packages.
 permissions:
   contents: read
   packages: read
+  actions: read
 
 jobs:
   verify:
@@ -99,6 +116,61 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The runner image already has Chrome's system libraries; only the
+      # browser build is fetched, and it is cached per Playwright version.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - run: pnpm exec playwright install chromium
+
+      # The streaming E2E builds and runs the real agent and a loopback seeder
+      # from downloader/, and generates the video it seeds with ffmpeg.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: downloader/go.mod
+          cache-dependency-path: downloader/go.sum
+
+      - uses: awalsh128/cache-apt-pkgs-action@v1.4.3
+        with:
+          packages: ffmpeg
+          version: 1
+
+      - name: E2E (real stack, shard ${{ matrix.shard }}/2)
+        run: node scripts/run-e2e.mjs --shard=${{ matrix.shard }}/2 --reporter=line,blob
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-blob-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 1
+
+  e2e-report:
+    needs: e2e
+    runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -116,17 +188,37 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm exec playwright install --with-deps chromium
-
-      # The streaming E2E builds and runs the real agent and a loopback seeder
-      # from downloader/, and generates the video it seeds with ffmpeg.
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version-file: downloader/go.mod
-          cache-dependency-path: downloader/go.sum
+          pattern: e2e-blob-*
+          path: blob-report
+          merge-multiple: true
 
-      - name: Install ffmpeg
-        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Every E2E spec ran and passed
+        run: |
+          mkdir -p reports
+          PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json pnpm exec playwright merge-reports --reporter json blob-report
+          pnpm exec tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json
 
-      - name: E2E (real stack)
-        run: pnpm e2e:ci
+  # testing@1: the full suite finishes in about three minutes. Time from the
+  # first job's start to the last job's end, so runner queueing before the run
+  # does not count, but a job waiting on another does.
+  budget:
+    needs: [verify, downloader, e2e, e2e-report]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUDGET_SECONDS: 180
+    steps:
+      - name: CI finished within its time budget
+        run: |
+          span=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
+            --jq '[.jobs[] | select(.name != "budget" and .started_at != null and .completed_at != null)]
+                  | ((map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min))')
+          echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
+          if [ "$span" -gt "$BUDGET_SECONDS" ]; then
+            gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
+              --jq '.jobs[] | select(.name != "budget") | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"'
+            echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1). Parallelize, cache, or move tests to a cheaper layer."
+            exit 1
+          fi
