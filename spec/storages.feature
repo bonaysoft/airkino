@@ -56,3 +56,16 @@ Feature: Storage management
     When an administrator opens the match workspace
     Then the files are listed on the left, those with a guess marked, and the selected file's guesses on the right with poster and reason
     And matching or skipping a file removes it from the list and selects the next one
+
+  @storages/add-storage-wizard @web
+  Scenario: Adding a storage through the guided right-side drawer
+    Given an administrator on Admin › Storages
+    When they open Add storage, pick a cloud drive or S3 provider preset, follow its setup guide to enter credentials, choose a destination folder, and finish
+    Then the storage is created with provider-appropriate defaults and its connection is probed automatically
+    And the completion step offers a direct action to scan existing media
+
+  @storages/rclone-import @web
+  Scenario: Importing storage credentials from an rclone configuration
+    Given an administrator in the Add storage drawer
+    When they paste an rclone configuration section for an S3 or cloud drive remote
+    Then the drawer detects the provider, pre-fills its name and credentials, and advances to the connection step

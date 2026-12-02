@@ -457,4 +457,116 @@ describe('StoragesPage', () => {
     await waitFor(() => expect(skipped).toEqual(['f3']))
     expect(await screen.findByText('No files wait for a match')).toBeInTheDocument()
   })
+
+  it('guides adding a Cloudflare R2 storage through provider, credentials, location, and scan prompt [spec: storages/add-storage-wizard]', async () => {
+    let createdBody: Record<string, unknown> | null = null
+    let healthChecked = false
+    const created: StorageSummary = {
+      id: '01950000-0000-7000-8000-000000000099',
+      name: 'Cloudflare R2',
+      kind: 's3',
+      endpoint: 'https://acc123.r2.cloudflarestorage.com',
+      bucket: 'airkino-media',
+      region: 'auto',
+      prefix: 'Airkino',
+      forcePathStyle: true,
+      isDefault: true,
+      isEnabled: true,
+      credentialsConfigured: true,
+      healthStatus: 'unknown',
+      healthMessage: null,
+      healthCheckedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [],
+          pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 },
+        }),
+      ),
+      http.post('/api/storages', async ({ request }) => {
+        createdBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(created, { status: 201 })
+      }),
+      http.get(`/api/storages/${created.id}/health`, () => {
+        healthChecked = true
+        return HttpResponse.json({ status: 'online', message: 'OK', checkedAt: Date.now() })
+      }),
+    )
+
+    renderApp('/admin/storages')
+
+    const addButtons = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(addButtons[0]!)
+
+    // Step 1: Pick Cloudflare R2 card
+    fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/ }))
+
+    // Step 2: Fill Account ID, bucket, and keys
+    fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
+    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    // Step 3: First storage defaults to /Airkino and main storage
+    expect(
+      await screen.findByText('This is your first storage and will be set as the default destination.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & connect' }))
+
+    await waitFor(() => {
+      expect(createdBody).toMatchObject({
+        name: 'Cloudflare R2',
+        kind: 's3',
+        endpoint: 'https://acc123.r2.cloudflarestorage.com',
+        bucket: 'airkino-media',
+        region: 'auto',
+        prefix: 'Airkino',
+        forcePathStyle: true,
+        isDefault: true,
+        credentials: { accessKeyId: 'r2-key', secretAccessKey: 'r2-secret' },
+      })
+      expect(healthChecked).toBe(true)
+    })
+
+    // Step 4: Completion screen with scan prompt
+    expect(await screen.findByText('"Cloudflare R2" added')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Scan now' })).toBeInTheDocument()
+  })
+
+  it('imports an rclone section and pre-fills credentials in the drawer [spec: storages/rclone-import]', async () => {
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [],
+          pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 },
+        }),
+      ),
+    )
+
+    renderApp('/admin/storages')
+
+    const addButtons = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(addButtons[0]!)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Import from rclone config/i }))
+    const textarea = screen.getByRole('textbox')
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          '[my-oss]\ntype = s3\nprovider = Alibaba\nendpoint = https://oss-cn-shanghai.aliyuncs.com\naccess_key_id = oss-ak\nsecret_access_key = oss-sk\nbucket = films',
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Parse & continue' }))
+
+    expect(await screen.findByText('Pre-filled from rclone remote "my-oss"')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('films')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('oss-ak')).toBeInTheDocument()
+  })
 })
