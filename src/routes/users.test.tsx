@@ -2,6 +2,7 @@ import type { MemberDetail, MemberSummary } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
+import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { generateInitialPassword } from './users'
@@ -63,6 +64,35 @@ function serveMembers(members: MemberSummary[]) {
 const admin = summary({ id: 'admin-1', name: 'Saltbo', role: 'admin', autoApprove: true })
 
 describe('Users', () => {
+  it('counts members against Community’s limit, and only the number on Pro [spec: editions/members-count]', async () => {
+    const members = [admin, summary({ id: 'm1', name: 'Mama' }), summary({ id: 'm2', name: 'Lin' })]
+    serveMembers(members)
+    server.use(http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { members: 3 } }))))
+    const view = renderApp('/admin/users')
+    const heading = await screen.findByRole('heading', { name: /Members/u })
+    await waitFor(() => expect(within(heading).getByText('3 / 5')).toBeInTheDocument())
+    view.unmount()
+
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ edition: 'pro', used: { members: 3 } }))),
+    )
+    renderApp('/admin/users')
+    const proHeading = await screen.findByRole('heading', { name: /Members/u })
+    await waitFor(() => expect(within(proHeading).getByText('3')).toBeInTheDocument())
+  })
+
+  it('explains that a sixth member needs Pro instead of opening Add member', async () => {
+    const members = [admin, summary({ id: 'm1', name: 'Mama' })]
+    serveMembers(members)
+    server.use(http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { members: 5 } }))))
+    renderApp('/admin/users?member=m1')
+    const add = await screen.findByRole('button', { name: 'Add member' })
+    await waitFor(() => {
+      fireEvent.click(add)
+      expect(screen.getByRole('dialog', { name: 'Member limit reached' })).toBeInTheDocument()
+    })
+  })
+
   it('lists members with how they request, what they watch and this month [spec: users/page]', async () => {
     serveMembers([
       admin,

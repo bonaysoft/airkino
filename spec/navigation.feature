@@ -6,7 +6,7 @@ Feature: Navigation
     Given an authenticated administrator and an authenticated regular user
     When each of them opens the app on desktop and on a phone
     Then both see the content items without a group label (Home, Films & Series, Music, Books) and the Mine group (Playlists, Calendar, My requests)
-    And only the administrator sees the Admin group (Overview, Request approvals, Storages, Downloads, Indexing, Metadata, Users, Notifications)
+    And only the administrator sees the Admin group (Overview, Request approvals, Storages, Downloads, Indexing, Metadata, Users, Notifications, License)
     And the item for the open page is highlighted, telling My requests and Request approvals apart
 
   @navigation/activity @web

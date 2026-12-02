@@ -3,6 +3,7 @@ import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
 import { recordNodePresence } from '@server/usecases/downloaders'
+import { meterHostedTraffic } from '@server/usecases/editions'
 import { notifyDownloadFailed } from '@server/usecases/notifications'
 import type {
   AgentTaskAssignment,
@@ -352,17 +353,19 @@ export class DownloaderHub {
     }
 
     if (event.type === 'task.progress') {
-      await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+      const downloadedBytes =
+        typeof event.downloadedBytes === 'number' && event.downloadedBytes >= 0
+          ? Math.trunc(event.downloadedBytes)
+          : current.downloadedBytes
+      const storageUploadedBytes =
+        typeof event.storageUploadedBytes === 'number' && event.storageUploadedBytes >= 0
+          ? Math.trunc(event.storageUploadedBytes)
+          : current.storageUploadedBytes
+      const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: 'running',
         stage: event.stage ?? current.stage ?? 'downloading',
-        downloadedBytes:
-          typeof event.downloadedBytes === 'number' && event.downloadedBytes >= 0
-            ? Math.trunc(event.downloadedBytes)
-            : current.downloadedBytes,
-        storageUploadedBytes:
-          typeof event.storageUploadedBytes === 'number' && event.storageUploadedBytes >= 0
-            ? Math.trunc(event.storageUploadedBytes)
-            : current.storageUploadedBytes,
+        downloadedBytes,
+        storageUploadedBytes,
         totalBytes:
           typeof event.totalBytes === 'number' && event.totalBytes >= 0
             ? Math.trunc(event.totalBytes)
@@ -376,6 +379,14 @@ export class DownloaderHub {
             ? Math.trunc(event.storageUploadBps)
             : current.storageUploadBps,
       })
+      // Hosted traffic is metered per instance from the first day (ADR 0010); a stale write is not counted.
+      if (updated) {
+        await meterHostedTraffic(deps, {
+          downloaderId,
+          previous: current,
+          next: { downloadedBytes, storageUploadedBytes },
+        })
+      }
       return
     }
 

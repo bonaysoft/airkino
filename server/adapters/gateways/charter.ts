@@ -1,5 +1,6 @@
 import {
   type Charter,
+  CharterLicenseCodeError,
   CharterUnauthorizedError,
   CharterUnavailableError,
   type InstanceKey,
@@ -16,7 +17,12 @@ const licenseSchema = z.object({
   status: z.string().min(1),
   entitlements: z.array(z.string()),
   limits: z.record(z.string(), z.number()).default({}),
-  services: z.array(z.object({ key: z.string().min(1), endpoint: z.string().url() })).default([]),
+  services: z
+    .array(z.object({ key: z.string().min(1), endpoint: z.string().url(), validUntil: z.string().optional() }))
+    .default([]),
+  balances: z.record(z.string(), z.number()).optional(),
+  holder: z.string().optional(),
+  grantedAt: z.string().optional(),
   refreshAfter: z.string().optional(),
   certificate: z.string().optional(),
 })
@@ -53,6 +59,13 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
     if (response.status === 401) {
       throw new CharterUnauthorizedError(problemDetail(json) ?? 'Charter does not know the instance key.')
     }
+    const code = problemCode(json)
+    if (code === 'invalid-license-code' || code === 'license-code-used') {
+      throw new CharterLicenseCodeError(
+        code === 'invalid-license-code' ? 'invalid' : 'used',
+        problemDetail(json) ?? 'Charter refused the licence code.',
+      )
+    }
     if (!response.ok) {
       throw new CharterUnavailableError(
         `Charter answered ${response.status} at ${url}: ${problemDetail(json) ?? response.statusText}`,
@@ -77,6 +90,10 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
       return parse(syncSchema, await post(key, `${origin}/v1/license/sync`, input), 'license sync')
     },
 
+    async activate(key, input) {
+      return parse(syncSchema, await post(key, `${origin}/v1/license/activations`, input), 'license activation')
+    },
+
     async attach(key, serviceEndpoint, input) {
       const json = await post(key, `${serviceEndpoint.replace(/\/+$/u, '')}/attachments`, input)
       return parse(attachmentSchema, json, 'attachment')
@@ -99,6 +116,13 @@ function parse<T>(schema: z.ZodType<T>, json: unknown, what: string): T {
   const parsed = schema.safeParse(json)
   if (!parsed.success) throw new CharterUnavailableError(`Charter's ${what} response is not as expected.`)
   return parsed.data
+}
+
+/** The last path segment of a problem's `type` URI, such as `invalid-license-code`. */
+function problemCode(json: unknown): string | undefined {
+  if (!json || typeof json !== 'object') return undefined
+  const { type } = json as { type?: unknown }
+  return typeof type === 'string' ? type.split('/').at(-1) : undefined
 }
 
 function problemDetail(json: unknown): string | undefined {

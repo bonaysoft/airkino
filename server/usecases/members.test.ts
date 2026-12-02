@@ -12,6 +12,11 @@ import {
 import type { MemberRecord, RequestPolicy } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 
+/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
+const PRO_LICENCE = {
+  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+}
+
 const now = Date.UTC(2026, 11, 15, 12)
 const DAY = 24 * 60 * 60 * 1000
 
@@ -90,7 +95,7 @@ function createDeps() {
         : [],
     ),
   }
-  const deps = { membersRepo, requestPoliciesRepo, requestsRepo, playStateRepo } as unknown as Deps
+  const deps = { membersRepo, requestPoliciesRepo, requestsRepo, playStateRepo, ...PRO_LICENCE } as unknown as Deps
   return { deps, membersRepo, requestPoliciesRepo, requestsRepo, policies }
 }
 

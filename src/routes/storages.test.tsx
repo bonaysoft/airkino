@@ -10,6 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -151,6 +152,29 @@ function media(id: number, title: string, kind: MediaSearchItem['kind'] = 'movie
 }
 
 describe('StoragesPage', () => {
+  it('explains that one more storage needs Pro, with no Pro marks on the page [spec: editions/pro-required-dialog]', async () => {
+    const [first] = sampleStorages
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { storages: 1 } }))),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [first], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+    )
+    renderApp('/admin/storages')
+    const add = await screen.findByRole('button', { name: 'Add storage' })
+    expect(screen.queryByText(/\bPro\b/u)).not.toBeInTheDocument()
+    // The edition is loaded before the click is checked against it.
+    await waitFor(() => {
+      fireEvent.click(add)
+      expect(screen.getByRole('dialog', { name: 'Storage limit reached' })).toBeInTheDocument()
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Storage limit reached' })
+    expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
+    expect(screen.queryByRole('textbox', { name: /name/iu })).not.toBeInTheDocument()
+  })
+
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(

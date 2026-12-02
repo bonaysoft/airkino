@@ -14,6 +14,7 @@ import type {
   ImportPolicy,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertWithinLimit } from './editions'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import type { ImportListEntry, ImportListRecord, TmdbTitleRef } from './ports'
@@ -58,6 +59,8 @@ export async function listImportLists(deps: Deps, userId: string): Promise<Impor
 export async function addImportList(deps: Deps, userId: string, input: ImportListInput): Promise<ImportListSummary> {
   const ref = parseImportListUrl(input.url)
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
+  // Community syncs one list link across the library (ADR 0010).
+  await assertWithinLimit(deps, 'listLinks')
   const now = new Date().toISOString()
   const record: ImportListRecord = {
     id: crypto.randomUUID(),

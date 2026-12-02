@@ -21,6 +21,11 @@ import {
   updateSubtitleSource,
 } from './subtitles'
 
+/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
+const PRO_LICENCE = {
+  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+}
+
 const storedFilePlayback = vi.hoisted(() =>
   vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3.test/Movies/x.srt' })),
 )
@@ -200,6 +205,7 @@ async function setup(
     },
     subtitleProviders: { assrt: provider, opensubtitles: provider },
     subtitleTranslator: translator,
+    ...PRO_LICENCE,
   } as unknown as Deps
   return { deps, fetched, searches, provider, translator, sources, preferences }
 }

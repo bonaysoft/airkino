@@ -10,6 +10,7 @@ import type {
   StorageSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertWithinLimit } from './editions'
 import { StaleWriteError, type StorageConfig, type StorageRecord } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 
@@ -73,6 +74,7 @@ export async function createStorage(
   input: StorageInput,
 ): Promise<StorageSummary> {
   const repo = requireStoragesRepo(deps)
+  await assertWithinLimit(deps, 'storages')
   const now = Date.now()
   const credentialsEncrypted = await encryptConnectorPayload(
     credentialsSecret,

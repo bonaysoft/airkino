@@ -8,6 +8,7 @@ import {
   type WeeklyQuotas,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertProFeature } from './editions'
 import { imageUrl } from './library-titles'
 import type { MemberRecord, MembersRepo, RequestPolicy } from './ports'
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
@@ -75,6 +76,10 @@ export async function updateMember(
   if (patch.role && patch.role !== member.role) {
     if (userId === actorId) throw new MemberSelfChangeError('You cannot change your own role.')
     await repo(deps).setRole(userId, patch.role, now)
+  }
+  // Weekly quotas are Pro (ADR 0010): setting one needs Pro; lifting one (null) never does.
+  if (patch.weeklyQuotas && Object.values(patch.weeklyQuotas).some((value) => value !== null && value !== undefined)) {
+    await assertProFeature(deps, 'weeklyQuotas')
   }
   if (patch.autoApprove !== undefined || patch.weeklyQuotas) {
     const policies = deps.requestPoliciesRepo

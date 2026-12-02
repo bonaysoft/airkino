@@ -28,6 +28,12 @@ import {
 } from './notifications'
 import type { NotificationChannelRecord, NotificationDeliveryRecord, NotificationsRepo, RequestRecord } from './ports'
 import { settleRequestForDownload } from './requests'
+
+/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
+const PRO_LICENCE = {
+  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+}
+
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 
 class MemoryNotifications implements NotificationsRepo {
@@ -217,6 +223,7 @@ function setup(options: Setup = {}) {
         return options.completes ?? []
       },
     },
+    ...PRO_LICENCE,
   } as unknown as Deps
   return { deps, repo, sent, enqueued }
 }

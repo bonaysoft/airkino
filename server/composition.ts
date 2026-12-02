@@ -42,6 +42,7 @@ import {
   createNeverGetRepo,
   createRequestPoliciesRepo,
 } from './adapters/repos/fulfilment'
+import { createHostedUsageRepo } from './adapters/repos/hosted-usage'
 import { createIdentityRepo } from './adapters/repos/identity'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
@@ -155,6 +156,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     },
     downloadersRepo: createDownloadersRepo(db),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
+    hostedUsageRepo: createHostedUsageRepo(db),
     licensing: config.charterUrl
       ? { charter: createCharter(config.charterUrl), instanceUrl: config.appOrigin, version }
       : undefined,

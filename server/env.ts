@@ -17,4 +17,8 @@ export type Env = Cloudflare.Env & {
   STREMIO_LIVE_STREAM_LIMIT?: string
   /** @deprecated Replaced by AIRKINO_CLOUD_METADATA_URL; still read for one release. */
   ZME_CLOUD_TMDB_BASE_URL?: string
+  /** Where Admin › Licence links to buy Airkino Pro; unset, only a licence code can be entered. */
+  PRO_PURCHASE_URL?: string
+  /** Where the hosted-download card links to buy traffic; unset, the card offers no purchase. */
+  HOSTED_DOWNLOAD_PURCHASE_URL?: string
 }

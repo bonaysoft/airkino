@@ -31,6 +31,7 @@ import {
   type NotificationWebhookSecret,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { assertWithinLimit } from './editions'
 import type {
   DownloadRecord,
   NotificationChannelRecord,
@@ -78,6 +79,7 @@ export async function createNotificationChannel(
   now = Date.now(),
 ): Promise<NotificationChannel> {
   const repo = requireRepo(deps)
+  await assertWithinLimit(deps, 'notificationChannels')
   const record: NotificationChannelRecord = {
     id: generateUuidV7(now),
     userId: null,

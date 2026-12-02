@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { useProGate } from '@/features/license/pro-gate'
 import {
   CHANNEL_KINDS,
   ChannelFields,
@@ -58,6 +59,9 @@ export function AdminNotificationsPage() {
   const channels = useQuery({ queryKey: queryKeys.notifications.channels, queryFn: listNotificationChannels })
   const routes = useQuery({ queryKey: queryKeys.notifications.routes, queryFn: getNotificationRoutes })
   const [editing, setEditing] = useState<NotificationChannel | 'new' | null>(null)
+  const gate = useProGate()
+  // Adding past Community's channel limit explains that it needs Pro instead (ADR 0010).
+  const addChannel = () => (gate.allowsMore('notificationChannels') ? setEditing('new') : null)
   const items = channels.data?.items ?? []
 
   return (
@@ -67,7 +71,7 @@ export function AdminNotificationsPage() {
         <AdminSection
           title={t('notifyChannels')}
           actions={
-            <button type="button" className={adminButtonClass} onClick={() => setEditing('new')}>
+            <button type="button" className={adminButtonClass} onClick={addChannel}>
               <Plus />
               {t('notifyAddChannel')}
             </button>
@@ -82,7 +86,7 @@ export function AdminNotificationsPage() {
               ))}
               <button
                 type="button"
-                onClick={() => setEditing('new')}
+                onClick={addChannel}
                 className="flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-line border-dashed p-[18px] font-semibold text-[15px] text-ink-2 transition-colors hover:border-ink-3 hover:text-ink [&_svg]:size-4"
               >
                 <span className="inline-flex items-center gap-2">
@@ -101,7 +105,14 @@ export function AdminNotificationsPage() {
           <Matrix channels={items} routes={routes.data} />
         </AdminSection>
       </AdminMain>
-      {editing ? <ChannelDialog channel={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <ChannelDialog
+          channel={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onProRequired={gate.explains}
+        />
+      ) : null}
+      {gate.dialog}
     </>
   )
 }
@@ -213,7 +224,16 @@ function Matrix({ channels, routes }: { channels: NotificationChannel[]; routes:
 }
 
 /** Adds a channel (pick a kind, then its settings) or edits one. */
-function ChannelDialog({ channel, onClose }: { channel: NotificationChannel | null; onClose: () => void }) {
+function ChannelDialog({
+  channel,
+  onClose,
+  onProRequired,
+}: {
+  channel: NotificationChannel | null
+  onClose: () => void
+  /** Explains a `pro-required` answer; true when it did. */
+  onProRequired: (error: unknown) => boolean
+}) {
   const { t, i18n } = useTranslation()
   const kindName = useKindName()
   const queryClient = useQueryClient()
@@ -240,7 +260,10 @@ function ChannelDialog({ channel, onClose }: { channel: NotificationChannel | nu
       toast.success(channel ? t('notifyChannelSaved') : t('notifyChannelAdded'))
       onClose()
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('notifySaveFailed')),
+    onError: (error) => {
+      if (onProRequired(error)) onClose()
+      else toast.error(error instanceof Error ? error.message : t('notifySaveFailed'))
+    },
   })
 
   function submit(event: FormEvent) {

@@ -15,9 +15,11 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import type { ProGate } from '@/features/license/pro-gate'
 import { removeMember, updateMember } from '@/lib/api'
 import { authClient } from '@/lib/auth-client'
 import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -91,9 +93,21 @@ function CredentialsSummary({ email, password }: { email: string; password: stri
   )
 }
 
-export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** How a member is added: directly with an initial password, or (Pro) by an emailed invite link. */
+type AddMethod = 'direct' | 'invite'
+
+export function AddMemberDialog({
+  open,
+  onOpenChange,
+  gate,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  gate: ProGate
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const [method, setMethod] = useState<AddMethod>('direct')
   const [form, setForm] = useState(() => ({ name: '', email: '', password: generateInitialPassword() }))
   const [errors, setErrors] = useState<Partial<Record<'name' | 'email' | 'password' | 'form', string>>>({})
   const [added, setAdded] = useState<{ name: string; email: string; password: string } | null>(null)
@@ -106,14 +120,23 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
         password: account.password,
         role: 'user',
       })
-      if (error) throw Object.assign(new Error(error.message ?? 'Failed to add the member.'), { code: error.code })
+      if (error) {
+        throw Object.assign(new Error(error.message ?? 'Failed to add the member.'), {
+          code: error.code,
+          status: error.status,
+        })
+      }
     },
     onSuccess: async (_, account) => {
       setAdded({ name: account.name.trim(), email: account.email.trim().toLowerCase(), password: account.password })
       await queryClient.invalidateQueries({ queryKey: queryKeys.members.root })
     },
-    onError: (error: Error & { code?: string }) => {
-      if (error.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') setErrors({ email: t('usersEmailTaken') })
+    onError: (error: Error & { code?: string; status?: number }) => {
+      // The member limit was reached meanwhile (ADR 0010): explain it instead of a form error.
+      if (error.status === 403) {
+        close(false)
+        gate.explain({ kind: 'limit', limit: 'members' })
+      } else if (error.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') setErrors({ email: t('usersEmailTaken') })
       else setErrors({ form: t('authSomethingWrong') })
     },
   })
@@ -124,6 +147,7 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
       setForm({ name: '', email: '', password: generateInitialPassword() })
       setErrors({})
       setAdded(null)
+      setMethod('direct')
     }
   }
 
@@ -183,11 +207,38 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
               />
               {errors.email ? <FieldError>{errors.email}</FieldError> : null}
             </Field>
-            <InitialPasswordField
-              value={form.password}
-              onChange={(password) => setForm({ ...form, password })}
-              error={errors.password}
-            />
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 font-medium text-sm">{t('usersAddMethod')}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(['direct', 'invite'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={method === value}
+                    onClick={() => {
+                      if (value === 'invite' && !gate.allowsFeature('emailInvites')) return
+                      setMethod(value)
+                    }}
+                    className={cn(
+                      'rounded-[10px] border px-3 py-2.5 text-left text-[13px] transition-colors',
+                      method === value ? 'border-ink bg-glass-hover text-ink' : 'border-line text-ink-2 hover:text-ink',
+                    )}
+                  >
+                    <b className="block font-semibold">{t(`usersAddMethod_${value}`)}</b>
+                    <span className="mt-0.5 block text-[12px] text-ink-3">{t(`usersAddMethod_${value}Hint`)}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {method === 'direct' ? (
+              <InitialPasswordField
+                value={form.password}
+                onChange={(password) => setForm({ ...form, password })}
+                error={errors.password}
+              />
+            ) : (
+              <p className="rounded-[10px] bg-glass px-4 py-3 text-[13px] text-ink-2">{t('usersInviteUnavailable')}</p>
+            )}
             {errors.form ? (
               <p role="alert" className="text-danger text-sm">
                 {errors.form}
@@ -197,7 +248,7 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
               <Button type="button" variant="secondary" onClick={() => close(false)}>
                 {t('cancel')}
               </Button>
-              <Button type="submit" disabled={create.isPending}>
+              <Button type="submit" disabled={create.isPending || method === 'invite'}>
                 {t('usersCreateAccount')}
               </Button>
             </DialogFooter>

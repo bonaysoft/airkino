@@ -3,7 +3,11 @@ import { app } from '@server/app'
 import type { Env } from '@server/env'
 import worker from '@server/worker'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+
+// These tests follow several lists, which Community allows only once, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 type Session = { userId: string; cookie: string }
 

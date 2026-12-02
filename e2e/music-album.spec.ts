@@ -5,6 +5,7 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { ensurePro } from './support/pro'
 import { type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
 // The real chain for music: Get it on an album page makes a request that fulfils itself; the
@@ -33,6 +34,7 @@ test('a member gets an album, it downloads into the library and plays in the min
   const agentLog: string[] = []
   try {
     await signIn(page)
+    await ensurePro(page)
     const api = page.request
     const knaben = await api.patch('/api/indexers/builtin-knaben', {
       headers: { 'Content-Type': 'application/merge-patch+json' },

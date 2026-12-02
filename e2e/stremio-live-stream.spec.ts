@@ -5,6 +5,7 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { ensurePro } from './support/pro'
 import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
 // The real chain as Stremio drives it: the addon's manifest and stream list,
@@ -33,6 +34,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
   const agentLog: string[] = []
   try {
     await signIn(page)
+    await ensurePro(page)
     const api = page.request
     const knaben = await api.patch('/api/indexers/builtin-knaben', {
       headers: { 'Content-Type': 'application/merge-patch+json' },

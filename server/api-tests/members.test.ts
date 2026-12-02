@@ -4,7 +4,11 @@ import { hashSecret } from '@server/usecases/identity'
 import worker from '@server/worker'
 import type { MemberDetail, MemberSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { SESSION_COOKIE } from './sessions'
+
+// These tests exercise what Community limits, so they run on Pro (ADR 0010).
+beforeEach(seedProLicense)
 
 const ORIGIN = 'https://airkino.test'
 const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }

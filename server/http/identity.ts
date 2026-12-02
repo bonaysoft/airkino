@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { readConfig } from '@server/config'
+import { assertWithinLimit } from '@server/usecases/editions'
 import {
   chooseOwnPassword,
   MIN_PASSWORD_LENGTH,
@@ -64,6 +65,12 @@ export function registerIdentityRoutes(app: Hono<AppEnv>) {
     const items = await listSignInBackdrops(c.get('deps'), c.req.valid('query').language)
     c.header('Cache-Control', items.length ? 'public, max-age=3600' : 'no-store')
     return c.json({ items })
+  })
+
+  // Community counts members, administrator included (ADR 0010): adding one past the limit needs Pro.
+  app.post('/auth/admin/create-user', async (c) => {
+    await assertWithinLimit(c.get('deps'), 'members')
+    return c.get('deps').accounts.handle(c.req.raw)
   })
 
   app.on(['GET', 'POST'], '/auth/*', (c) => c.get('deps').accounts.handle(c.req.raw))

@@ -8,6 +8,7 @@ import {
   Film,
   Home,
   Inbox,
+  KeyRound,
   ListMusic,
   Monitor,
   Music,
@@ -90,6 +91,7 @@ export const navigationGroups: NavigationGroup[] = [
       { labelKey: 'navAdminMetadata', icon: Tag, to: '/admin/media-sources' },
       { labelKey: 'navAdminUsers', icon: Users, to: '/admin/users' },
       { labelKey: 'navAdminNotifications', icon: Bell, to: '/admin/notifications' },
+      { labelKey: 'navAdminLicense', icon: KeyRound, to: '/admin/license' },
     ],
   },
 ]

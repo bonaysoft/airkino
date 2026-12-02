@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getLicense, syncLicense } from './license'
+import { activateLicense, getLicense, LicensingUnavailableError, syncLicense } from './license'
 import {
   type Charter,
   type CharterLicense,
+  CharterLicenseCodeError,
   CharterUnauthorizedError,
   type DownloaderRecord,
   type InstanceRegistrationRecord,
@@ -41,10 +42,25 @@ function hostedDownloader(patch: Partial<DownloaderRecord> = {}): DownloaderReco
   }
 }
 
-function setup(options: { license?: CharterLicense | null; hosted?: DownloaderRecord | null; charter?: boolean } = {}) {
+const proLicense: CharterLicense = {
+  ...hostedLicense,
+  id: 'lic_pro',
+  edition: 'pro',
+  entitlements: ['pro', 'hosted_download'],
+  limits: { 'hosted_download.bytes_per_month': 322122547200 },
+}
+
+function setup(
+  options: {
+    license?: CharterLicense | null
+    hosted?: DownloaderRecord | null
+    charter?: boolean
+    usage?: { downloadedBytes: number; uploadedBytes: number }
+  } = {},
+) {
   let registration: InstanceRegistrationRecord | null = null
   let hosted = options.hosted ?? null
-  const state = { license: options.license ?? null, known: true }
+  const state = { license: options.license ?? null, known: true, codes: new Map<string, CharterLicense>() }
   const charter = {
     generateKey: vi.fn(async () => ({ privateJwk: { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }, thumbprint: 'tp' })),
     register: vi.fn(async () => {
@@ -55,6 +71,13 @@ function setup(options: { license?: CharterLicense | null; hosted?: DownloaderRe
       if (!state.known) throw new CharterUnauthorizedError('unknown key')
       return { instanceId: 'ins_1', license: state.license }
     }),
+    activate: vi.fn(async (_key: unknown, input: { licenseCode: string }) => {
+      if (!state.known) throw new CharterUnauthorizedError('unknown key')
+      const license = state.codes.get(input.licenseCode)
+      if (!license) throw new CharterLicenseCodeError('invalid', 'No license has this code.')
+      state.license = license
+      return { instanceId: 'ins_1', license }
+    }),
     attach: vi.fn(async () => ({ attachmentId: 'att_1', status: 'pending' as const })),
   } satisfies Charter
   const deps = {
@@ -63,7 +86,14 @@ function setup(options: { license?: CharterLicense | null; hosted?: DownloaderRe
     instanceRegistrationsRepo: {
       get: async () => registration,
       create: async (input: { id: string; keyThumbprint: string; privateKeyEncrypted: string }) => {
-        registration = { ...input, instanceId: null, license: null, syncedAt: null }
+        registration = {
+          ...input,
+          instanceId: null,
+          license: null,
+          syncedAt: null,
+          licenseCodeHint: null,
+          activatedAt: null,
+        }
         return registration
       },
       saveRegistration: async (_id: string, instanceId: string) => {
@@ -72,7 +102,18 @@ function setup(options: { license?: CharterLicense | null; hosted?: DownloaderRe
       saveSync: async (_id: string, input: { instanceId: string; license: CharterLicense | null; now: number }) => {
         if (registration) registration = { ...registration, ...input, syncedAt: input.now }
       },
+      saveActivation: async (_id: string, input: { licenseCodeHint: string; now: number }) => {
+        if (registration) registration = { ...registration, ...input, activatedAt: input.now }
+      },
     },
+    ...(options.usage
+      ? {
+          hostedUsageRepo: {
+            get: async (period: string) => ({ period, ...options.usage }),
+            add: vi.fn(async () => {}),
+          },
+        }
+      : {}),
     downloadersRepo: {
       getHosted: async () => hosted,
       ensureHosted: vi.fn(async () => {
@@ -210,5 +251,56 @@ describe('license sync', () => {
     fresh.charter.sync.mockRejectedValueOnce(new CharterUnauthorizedError('still unknown'))
     await expect(syncLicense(fresh.deps, SECRET, NOW)).rejects.toBeInstanceOf(CharterUnauthorizedError)
     expect(fresh.charter.register).toHaveBeenCalledOnce()
+  })
+})
+
+describe('licence-code activation (ADR 0010)', () => {
+  it('binds the license the code stands for and applies it at once, with no redeploy', async () => {
+    const t = setup()
+    t.state.codes.set('AK-PRO-ABCD-7Q2M', proLicense)
+    const activated = await activateLicense(t.deps, SECRET, '  AK-PRO-ABCD-7Q2M ', NOW)
+    expect(activated.license?.entitlements).toEqual(['pro', 'hosted_download'])
+    expect(t.charter.activate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ licenseCode: 'AK-PRO-ABCD-7Q2M', instanceUrl: 'https://airkino.test' }),
+    )
+    expect(t.registration()).toMatchObject({ licenseCodeHint: 'AK-PRO-••••-7Q2M', activatedAt: NOW })
+    // The hosted download the license includes is provisioned in the same step.
+    expect(t.charter.attach).toHaveBeenCalledOnce()
+    expect(t.hosted()?.enabled).toBe(true)
+  })
+
+  it('registers first when the instance has never registered', async () => {
+    const t = setup()
+    t.state.codes.set('AK-PRO-ABCD-7Q2M', proLicense)
+    await activateLicense(t.deps, SECRET, 'AK-PRO-ABCD-7Q2M', NOW)
+    expect(t.charter.register).toHaveBeenCalledOnce()
+  })
+
+  it('refuses an unknown code and keeps what was synced', async () => {
+    const t = setup()
+    await expect(activateLicense(t.deps, SECRET, 'AK-PRO-NOPE-0000', NOW)).rejects.toBeInstanceOf(
+      CharterLicenseCodeError,
+    )
+    expect(t.registration()?.licenseCodeHint).toBeNull()
+  })
+
+  it('cannot activate without Charter', async () => {
+    const t = setup({ charter: false })
+    await expect(activateLicense(t.deps, SECRET, 'AK-PRO-ABCD-7Q2M', NOW)).rejects.toBeInstanceOf(
+      LicensingUnavailableError,
+    )
+  })
+})
+
+describe('usage reported with the license sync (ADR 0010)', () => {
+  it('reports this month of metered hosted-download traffic', async () => {
+    const t = setup({ usage: { downloadedBytes: 1_000, uploadedBytes: 900 } })
+    await syncLicense(t.deps, SECRET, NOW)
+    expect(t.charter.sync).toHaveBeenCalledWith(expect.anything(), {
+      instanceUrl: 'https://airkino.test',
+      version: '1.0.0',
+      usage: { hostedDownload: { period: '2026-12', downloadedBytes: 1_000, uploadedBytes: 900 } },
+    })
   })
 })

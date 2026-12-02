@@ -30,6 +30,12 @@ CHARTER_URL=
 # TRAKT_CLIENT_ID=
 # TRAKT_CLIENT_SECRET=
 #
+# Optional: where Admin -> License links to buy Pro, and where the hosted-download card links to
+# buy traffic (ADR 0010). Unset, the License page takes only a license code and the card offers no
+# purchase.
+# PRO_PURCHASE_URL=
+# HOSTED_DOWNLOAD_PURCHASE_URL=
+
 # Optional: how many streams one user can have downloading for Stremio at once (default 2).
 # STREMIO_LIVE_STREAM_LIMIT=2
 #

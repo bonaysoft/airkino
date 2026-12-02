@@ -28,6 +28,7 @@ import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { useProGate } from '@/features/license/pro-gate'
 import { useIndexers } from '@/hooks/use-admin-queries'
 import {
   checkIndexerHealth,
@@ -83,8 +84,15 @@ export function IndexersPage() {
   const location = useLocation()
   const tab = searchParams.get('tab') === 'rules' ? 'rules' : 'list'
   const [createOpen, setCreateOpen] = useState(false)
+  const gate = useProGate()
+  // Adding past Community's indexer limit explains that it needs Pro instead (ADR 0010).
+  const openCreate = (open: boolean) => {
+    if (open && !gate.allowsMore('indexers')) return
+    setCreateOpen(open)
+  }
   return (
     <>
+      {gate.dialog}
       <PageHeader
         title={t('navAdminIndexers')}
         toolbar={
@@ -101,7 +109,7 @@ export function IndexersPage() {
               <button
                 type="button"
                 className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
-                onClick={() => setCreateOpen(true)}
+                onClick={() => openCreate(true)}
               >
                 <Plus className="size-4" aria-hidden="true" />
                 {t('addIndexerKinds')}
@@ -110,12 +118,25 @@ export function IndexersPage() {
           </>
         }
       />
-      {tab === 'rules' ? <RulesTab /> : <IndexersTab createOpen={createOpen} setCreateOpen={setCreateOpen} />}
+      {tab === 'rules' ? (
+        <RulesTab />
+      ) : (
+        <IndexersTab createOpen={createOpen} setCreateOpen={openCreate} onProRequired={gate.explains} />
+      )}
     </>
   )
 }
 
-function IndexersTab({ createOpen, setCreateOpen }: { createOpen: boolean; setCreateOpen: (open: boolean) => void }) {
+function IndexersTab({
+  createOpen,
+  setCreateOpen,
+  onProRequired,
+}: {
+  createOpen: boolean
+  setCreateOpen: (open: boolean) => void
+  /** Explains a `pro-required` answer; true when it did. */
+  onProRequired: (error: unknown) => boolean
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const indexers = useIndexers()
@@ -151,6 +172,10 @@ function IndexersTab({ createOpen, setCreateOpen }: { createOpen: boolean; setCr
       setCreateOpen(false)
       toast.success(t('indexerCreated'))
     } catch (error) {
+      if (onProRequired(error)) {
+        setCreateOpen(false)
+        return
+      }
       toast.error(error instanceof Error ? error.message : t('indexerCreateFailed'))
     } finally {
       setSaving(false)
