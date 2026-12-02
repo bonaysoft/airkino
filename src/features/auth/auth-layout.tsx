@@ -1,28 +1,92 @@
 import { CircleAlert, CircleCheck, Eye, EyeOff } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useId, useState } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { getTmdbLanguage } from '@/i18n'
+import { useSignInBackdrops } from '@/lib/identity'
 import { cn } from '@/lib/utils'
+
+const SLIDE_MS = 8000
 
 /** The signed-out screens: a dark room with one glass panel (docs/redesign/prototypes/login.html). */
 export function AuthLayout({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
   return (
     <div className="relative min-h-dvh overflow-hidden bg-ground text-ink">
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(70%_90%_at_72%_40%,rgba(242,237,228,0.10),transparent_70%),linear-gradient(0deg,rgba(12,11,10,0.9),rgba(12,11,10,0)_45%)]"
-      />
-      <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] sm:top-10 sm:left-12">
+      <SignInBackdrops />
+      <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_rgba(0,0,0,0.5)] sm:top-10 sm:left-12">
         <BrandMark className="size-[34px]" />
         Airkino
       </div>
       <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">
-        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-[rgba(243,239,233,0.16)] bg-[rgba(18,16,15,0.38)] px-6 pt-9 pb-8 shadow-[0_40px_100px_rgba(0,0,0,0.55)] backdrop-blur-[22px] sm:px-9">
+        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-[rgba(243,239,233,0.16)] bg-[rgba(18,16,15,0.38)] px-6 pt-9 pb-8 shadow-[0_40px_100px_rgba(0,0,0,0.55)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
           <h1 className="font-bold text-[26px] tracking-[-0.01em]">{title}</h1>
           {lead ? <p className="-mt-3 text-[14px] text-ink-2 leading-relaxed">{lead}</p> : null}
           {children}
         </div>
       </main>
     </div>
+  )
+}
+
+/**
+ * Public TMDB stills that cross-fade every 8 seconds with a slow push-in, the current
+ * title's logo bottom left and the slide dots bottom right. Still under reduced motion.
+ * Only TMDB's trending art: the visitor has not signed in, so no library content.
+ */
+function SignInBackdrops() {
+  const { t, i18n } = useTranslation()
+  const slides = useSignInBackdrops(getTmdbLanguage(i18n.language)).data ?? []
+  const [current, setCurrent] = useState(0)
+  const [brokenLogos, setBrokenLogos] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (slides.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const timer = window.setInterval(() => setCurrent((index) => (index + 1) % slides.length), SLIDE_MS)
+    return () => window.clearInterval(timer)
+  }, [slides.length])
+  const shown = slides[current % Math.max(slides.length, 1)]
+  return (
+    <>
+      <div aria-hidden className="absolute inset-0 overflow-hidden bg-black" data-testid="sign-in-backdrops">
+        {slides.map((slide) => (
+          <i
+            key={slide.backdropUrl}
+            data-on={slide === shown || undefined}
+            className="absolute -inset-[4%] bg-center bg-cover bg-no-repeat opacity-0 transition-opacity duration-[2400ms] [animation:sign-in-drift_24s_linear_infinite_alternate] data-on:opacity-100 motion-reduce:animate-none motion-reduce:transition-none"
+            style={{ backgroundImage: `url(${slide.backdropUrl})` }}
+          />
+        ))}
+      </div>
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-[radial-gradient(70%_90%_at_72%_50%,rgba(12,11,10,0.15),rgba(12,11,10,0.55)_70%),linear-gradient(0deg,rgba(12,11,10,0.85),rgba(12,11,10,0)_45%),linear-gradient(180deg,rgba(12,11,10,0.6),rgba(12,11,10,0)_25%)]"
+      />
+      {shown ? (
+        <>
+          <div className="absolute bottom-6 left-4 z-10 flex items-center gap-2.5 text-[13px] text-[rgba(243,239,233,0.7)] [text-shadow:0_2px_12px_rgba(0,0,0,0.6)] sm:bottom-11 sm:left-12">
+            <span>{t('authTrendingNow')}</span>
+            {shown.logoUrl && !brokenLogos.has(shown.logoUrl) ? (
+              <img
+                src={shown.logoUrl}
+                onError={() => setBrokenLogos((urls) => new Set(urls).add(shown.logoUrl as string))}
+                alt={shown.title}
+                className="h-[26px] max-w-[150px] object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]"
+              />
+            ) : (
+              <span className="font-semibold text-ink">{shown.title}</span>
+            )}
+          </div>
+          {slides.length > 1 ? (
+            <div aria-hidden className="absolute right-4 bottom-7 z-10 flex gap-1.5 sm:right-12 sm:bottom-12">
+              {slides.map((slide) => (
+                <i
+                  key={slide.backdropUrl}
+                  className={cn('h-[3px] w-[18px] rounded-sm bg-[rgba(243,239,233,0.3)]', slide === shown && 'bg-ink')}
+                />
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </>
   )
 }
 

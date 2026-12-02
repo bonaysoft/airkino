@@ -6,9 +6,9 @@ it('preserves existing application sessions while removing temporary logout ID t
   const migrations = env.TEST_MIGRATIONS
   const addIndex = migrations.findIndex((migration) => migration.name === '20260806232926_eager_sister_grimm.sql')
   const dropIndex = migrations.findIndex((migration) => migration.name === '20260807004314_cynical_lorna_dane.sql')
-  // Better Auth replaced application sessions; this history stops just before that migration.
+  // Better Auth replaced application sessions; this history stops just before its migrations.
   const accountsIndex = migrations.findIndex(
-    (migration) => migration.name === '20261202071625_better_auth_accounts.sql',
+    (migration) => migration.name === '20261202083800_normalize_account_emails.sql',
   )
   expect(addIndex).toBeGreaterThan(0)
   expect(dropIndex).toBeGreaterThan(addIndex)

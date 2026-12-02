@@ -13,7 +13,7 @@ it('keeps an external-OIDC era account, its records and its credentials working 
   const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
   const migrations = env.TEST_MIGRATIONS
   const accountsIndex = migrations.findIndex(
-    (migration) => migration.name === '20261202071625_better_auth_accounts.sql',
+    (migration) => migration.name === '20261202083800_normalize_account_emails.sql',
   )
   expect(accountsIndex).toBeGreaterThan(0)
   await applyD1Migrations(db, migrations.slice(0, accountsIndex))

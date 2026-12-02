@@ -6,6 +6,7 @@ import {
   SamePasswordError,
   setUpFirstAdministrator,
 } from '@server/usecases/identity'
+import { listSignInBackdrops } from '@server/usecases/sign-in-backdrops'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -16,6 +17,7 @@ const setupSchema = z
   .object({ name: z.string().trim().min(1).max(100), email: z.string().trim().email().max(254), password })
   .strict()
 const choosePasswordSchema = z.object({ password }).strict()
+const backdropsQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
 
 /** Account routes under /auth: Airkino's own (session, setup, first password) and Better Auth's. */
 export function registerIdentityRoutes(app: Hono<AppEnv>) {
@@ -55,6 +57,13 @@ export function registerIdentityRoutes(app: Hono<AppEnv>) {
       throw error
     }
     return c.body(null, 204)
+  })
+
+  // Public: the sign-in screen asks before anyone has signed in. Only TMDB's public art, never library content.
+  app.get('/auth/backdrops', zValidator('query', backdropsQuery), async (c) => {
+    const items = await listSignInBackdrops(c.get('deps'), c.req.valid('query').language)
+    c.header('Cache-Control', items.length ? 'public, max-age=3600' : 'no-store')
+    return c.json({ items })
   })
 
   app.on(['GET', 'POST'], '/auth/*', (c) => c.get('deps').accounts.handle(c.req.raw))

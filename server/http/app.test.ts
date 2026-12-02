@@ -114,6 +114,14 @@ describe('http wiring', () => {
     })
   })
 
+  it('answers the sign-in backdrops without a session, and with none when the catalog is unreachable [spec: auth/sign-in-backdrop]', async () => {
+    const response = await request('/auth/backdrops?language=en-US')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ items: [] })
+    expect((await request('/auth/backdrops?page=2')).status).toBe(422)
+  })
+
   it('serves the health check without authentication', async () => {
     const response = await request('/api/health')
     expect(response.status).toBe(200)

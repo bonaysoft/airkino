@@ -62,6 +62,16 @@ a:focus-visible {
   }
 }
 
+/* The sign-in backdrop's slow push-in (docs/redesign/prototypes/login.html). */
+@keyframes sign-in-drift {
+  from {
+    transform: scale(1) translate(0, 0);
+  }
+  to {
+    transform: scale(1.08) translate(-1.5%, -1%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -28,6 +28,9 @@ export function renderApp(
   if (!serves('/api/library/states')) {
     server.use(http.get('/api/library/states', () => HttpResponse.json({ items: [] })))
   }
+  if (!serves('/auth/backdrops')) {
+    server.use(http.get('/auth/backdrops', () => HttpResponse.json({ items: [] })))
+  }
   server.use(
     http.get('/auth/session', () =>
       HttpResponse.json(

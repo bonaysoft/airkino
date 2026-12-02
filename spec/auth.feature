@@ -45,6 +45,13 @@ Feature: Authentication & access
     When five sign-ins in a row fail for its email
     Then sign-in for that email is refused, even with the right password, until five minutes have passed
 
+  @auth/sign-in-backdrop @web
+  Scenario: The sign-in screen shows what is trending, never the library
+    Given TMDB is reachable
+    When a signed-out visitor opens the sign-in screen
+    Then public trending stills cross-fade behind the form every 8 seconds with the current title's logo
+    And the stills stay still when the visitor asks for reduced motion
+
   @auth/password-reset-mail @api
   Scenario: A forgotten password is reset through a mailed link that lasts 30 minutes
     Given an instance with a mail sender and an account

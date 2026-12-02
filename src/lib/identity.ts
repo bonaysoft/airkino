@@ -1,3 +1,4 @@
+import type { SignInBackdrop } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { authClient } from '@/lib/auth-client'
@@ -39,6 +40,24 @@ export function useSession() {
     queryKey: sessionQueryKey,
     queryFn: getSession,
     staleTime: 30_000,
+    retry: false,
+  })
+}
+
+const backdropsSchema = z.object({
+  items: z.array(z.object({ title: z.string(), backdropUrl: z.string().url(), logoUrl: z.string().url().nullable() })),
+})
+
+/** Public TMDB stills for the sign-in screen; none when TMDB cannot be reached. */
+export function useSignInBackdrops(language: string) {
+  return useQuery<SignInBackdrop[]>({
+    queryKey: ['sign-in-backdrops', language] as const,
+    queryFn: async () => {
+      const response = await fetch(`/auth/backdrops?language=${encodeURIComponent(language)}`)
+      if (!response.ok) return []
+      return backdropsSchema.parse(await response.json()).items
+    },
+    staleTime: 60 * 60_000,
     retry: false,
   })
 }

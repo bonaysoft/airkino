@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { passwordScore } from './auth-layout'
@@ -75,6 +75,66 @@ describe('sign-in', () => {
     expect(await screen.findByText('Too many attempts. Try again in 5 minutes.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull()
+  })
+})
+
+describe('sign-in backdrop', () => {
+  const slides = [
+    { title: 'Alpha', backdropUrl: 'https://image.tmdb.test/a.jpg', logoUrl: 'https://image.tmdb.test/a.png' },
+    { title: 'Beta', backdropUrl: 'https://image.tmdb.test/b.jpg', logoUrl: null },
+  ]
+  let language: string | null = null
+
+  function serveSlides() {
+    server.use(
+      http.get('/auth/backdrops', ({ request }) => {
+        language = new URL(request.url).searchParams.get('language')
+        return HttpResponse.json({ items: slides })
+      }),
+    )
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('cross-fades public trending stills every 8 seconds with the current title [spec: auth/sign-in-backdrop]', async () => {
+    serveSlides()
+    const intervals: { tick: () => void; ms: number | undefined }[] = []
+    vi.spyOn(window, 'setInterval').mockImplementation(((tick: () => void, ms?: number) => {
+      intervals.push({ tick, ms })
+      return 1
+    }) as never)
+    renderApp('/login', { session: signedOut })
+
+    expect(await screen.findByRole('img', { name: 'Alpha' })).toHaveAttribute('src', slides[0]?.logoUrl)
+    expect(screen.getByText('Trending now')).toBeInTheDocument()
+    expect(language).toBe('en-US')
+    const layers = screen.getByTestId('sign-in-backdrops').querySelectorAll('i')
+    expect(layers).toHaveLength(2)
+    expect(layers[0]).toHaveAttribute('data-on')
+    expect(layers[1]).not.toHaveAttribute('data-on')
+
+    const timer = intervals.find(({ ms }) => ms === 8000)
+    expect(timer).toBeDefined()
+    act(() => timer?.tick())
+    expect(screen.getByText('Beta')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Alpha' })).toBeNull()
+    expect(layers[1]).toHaveAttribute('data-on')
+
+    act(() => timer?.tick())
+    fireEvent.error(screen.getByRole('img', { name: 'Alpha' }))
+    expect(screen.getByText('Alpha')).toBeInTheDocument()
+  })
+
+  it('holds the first still when the visitor prefers reduced motion', async () => {
+    serveSlides()
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: query.includes('reduce'), media: query }) as MediaQueryList,
+    )
+    const setInterval = vi.spyOn(window, 'setInterval')
+    renderApp('/login', { session: signedOut })
+
+    expect(await screen.findByRole('img', { name: 'Alpha' })).toBeInTheDocument()
+    expect(setInterval.mock.calls.some(([, ms]) => ms === 8000)).toBe(false)
   })
 })
 
