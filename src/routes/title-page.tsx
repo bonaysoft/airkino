@@ -154,7 +154,7 @@ function TitleStage({
   const best = availability?.versions[0]
 
   return (
-    <section className="relative isolate flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
+    <section className="relative isolate flex min-h-[80vh] items-end overflow-x-clip px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
       {media.backdropUrl ? (
         <div
           aria-hidden="true"
