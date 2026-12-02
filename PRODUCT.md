@@ -10,65 +10,69 @@ web
 
 A self-hoster runs their own Airkino instance and shares it with a small circle of family and friends.
 
-- **Members** browse and discover titles, request what they want, search releases, follow download progress and watch, including while a file is still downloading.
-- **The administrator** (the self-hoster, granted by `OIDC_ADMIN_SUBJECTS`) also sets up media sources, indexers, storages and download nodes.
+- **Members** discover films, series, anime, music and books, ask for what they want, and watch or listen to it, on the web or in any player that speaks the Jellyfin protocol.
+- **The administrator** (the self-hoster, granted by `OIDC_ADMIN_SUBJECTS`) also connects storages, download nodes, indexers and metadata sources, and approves requests.
 
 Everyone signs in through the instance's external OIDC provider. There are no local passwords and no self-registration.
 
 ## Product Purpose
 
-Airkino is a private cinema in the cloud. The name says it: *air* (in the cloud, no hardware at home) + *kino* (cinema). Users pick something to watch and it plays, from their own cloud drive, for them and their circle. Discovery covers TMDB for movies, series and anime. Books (Open Library) and music (ListenBrainz) are secondary. Release search, download and storage are the machinery behind the screen, not the experience itself.
+Airkino is **a private media library in the cloud that needs no NAS: a large cloud drive is enough.** It does three things end to end:
 
-Success means a member goes from "I want to watch this" to watching it, often before the download has finished, without leaving Airkino.
+1. **Gets media.** A member asks for a title; the request is fulfilled automatically: a release is picked, downloaded by a pure-outbound download node, and written straight into the cloud drive.
+2. **Organizes it, invisibly.** Everything enters the library already organized: identified by the title it was requested as, laid out in a media-server-friendly structure, versions and duplicates resolved by the system. Organizing is the core logic of the system, not a feature the user operates.
+3. **Serves it to players.** The library is published through the Jellyfin protocol (the built-in `airfin-core` server), so Infuse, Jellyfin clients, Swiftfin, TV boxes and any other Jellyfin-compatible player can browse and play it. A per-user Stremio addon does the same for Stremio.
+
+Airkino **is not a player client** and never will be. The web app is where people discover, get, browse and manage their library, and it plays what a browser can play, with a complete playback experience. Anything a browser cannot play is handed to an external player (such as IINA) or offered as a playable address. There is no half-capable web player for it.
+
+Success means a member goes from "I want this" to playing it, in the browser or in their own player, without ever thinking about files.
 
 ## Positioning
 
-Airkino makes two claims that neighbouring tools cannot.
-
-**No NAS needed: a large cloud drive is enough.** The traditional stack (the *arr suite, a download client, Plex/Jellyfin) assumes a home NAS or an always-on server with local disks. In Airkino, downloads go straight into cloud storage: S3/R2/MinIO, ZPan, Google Drive or OneDrive. Films and episodes play from that storage directly, and it is laid out so that Emby/Plex/Jellyfin can also read it. The download node is pure-outbound, needs no inbound ports, and can be the hosted download service, so the user does not need to run any hardware of their own.
-
-**The whole chain runs in one place:** discover → search releases → download → deliver to storage → play. This includes play-while-downloading and a built-in per-user Stremio addon. Overseerr/Jellyseerr, Sonarr/Radarr and Stremio each cover only part of that chain.
+- **No NAS.** The traditional stack (the *arr suite, a download client, Plex/Jellyfin/Emby) assumes a home NAS or an always-on server with local disks. Airkino's library lives in S3/R2/MinIO, ZPan, Google Drive or OneDrive. The download node is pure-outbound, needs no inbound ports, and can be the hosted download service, so the user runs no hardware of their own.
+- **One system instead of a stack.** Overseerr/Jellyseerr (requests), Sonarr/Radarr/Lidarr (acquisition and organization) and Jellyfin/Plex (serving) are one product here, so nothing has to be wired together and nothing has to be tidied up by hand.
+- **Every Jellyfin player is an Airkino player.** Airkino does not compete with players; it is the server behind them.
 
 ## Operating Context
 
-- Mainly used in a desktop browser for browsing, configuration and admin work. On a phone it must stay comfortable for quick searches, requests and checking download progress.
+- Members use the web app on a desktop browser and on phones: discovering, requesting, checking progress, playing in the browser. Long-form viewing often happens in a dedicated player (Infuse, a Jellyfin client on the TV, IINA on a Mac).
 - The UI is bilingual: zh-CN and en-US (`src/i18n.ts`).
-- The control plane runs on Cloudflare Workers + D1.
-- The download node is the hosted download service, or the user runs one anywhere with zero inbound ports. A NAS is optional, never a requirement.
-- The films live in the user's cloud drive or object storage.
-- Related tools in the user's world: Emby/Plex/Jellyfin (they read the archived library), Stremio (it plays through the addon) and Prowlarr (an optional indexer).
+- The control plane runs on Cloudflare Workers + D1. The download node is the hosted download service, or the user runs one anywhere with zero inbound ports. A NAS is optional, never a requirement.
+- Related tools in the user's world: Jellyfin-compatible players, Stremio, Prowlarr (an optional indexer), Douban and Netease (imports).
 
 ## Capabilities and Constraints
 
-- Torrent search is opt-in: no indexer is enabled on a new instance. The administrator enables the built-in Knaben adapter or adds Prowlarr. Upstream failures degrade gracefully.
-- Storage and connector credentials are encrypted at rest and never sent to download nodes.
-- Playback:
+- **Media kinds:** films, series and anime (TMDB), music (MusicBrainz/ListenBrainz), books (Open Library). All three are first-class.
+- **Acquisition:** a request is the single way to get something not yet in the library. Approval is a per-user policy, and an approved request is fulfilled automatically. Manual release search is the administrator's override.
+- **Torrent search is opt-in:** no indexer is enabled on a new instance. The administrator enables the built-in Knaben adapter or adds Prowlarr. Upstream failures degrade gracefully.
+- **Playback:**
   - Archived media plays from a short-lived storage link.
-  - A file still downloading is streamed through the Worker from verified pieces buffered in R2.
-- Each user can have a limited number of Stremio live streams downloading at once (default 2). Resetting the addon link revokes the old one.
-- Hosted download is a Charter service. Instance licensing is synced from Charter (ADR 0007, 0008).
+  - A file still downloading is streamed through the Worker from verified pieces buffered in R2 (play while downloading).
+  - Playback progress is shared across clients through the Jellyfin server's own store.
+- Storage and connector credentials are encrypted at rest and never sent to download nodes.
+- Hosted download is a Charter service, and instance licensing is synced from Charter (ADR 0007, 0008).
 - The project is open source under AGPL-3.0.
 
 ## Brand Commitments
 
-- The name is **Airkino**.
-- The name is a commitment: **air** + **kino** means a cinema in the cloud.
-- The product voice: a private cinema for one household's circle. It is not a media-management tool, a public catalogue or a storefront. Watching is the point. Downloading and storage are plumbing, and admin surfaces may stay matter-of-fact.
+- The name is **Airkino**. *Air* is the cloud. *Kino* is where the name comes from: film was the first thing the product did. The product is a media library, not a cinema, and its copy does not use cinema metaphors.
+- The voice is plain and calm: the library is "yours", things are "in your library" or "arriving", and the system's machinery (torrents, indexers, file layout) stays out of member-facing words.
 
 ## Evidence on Hand
 
-- Real product screenshots: `docs/screenshots/` (discover, media-detail, library, downloads).
+- Product screenshots of the pre-redesign UI: `docs/screenshots/`.
 - Architecture decisions: `docs/adr/0001`–`0008`.
+- The approved redesign prototype: `docs/redesign/prototypes/title.html`.
 - None of the following exist, and future work must not invent them: testimonials, user counts, benchmarks, press, or pricing.
 
 ## Product Principles
 
-1. **One continuous path from wanting to watching.** Each step hands off to the next without sending the user to another tool.
-2. **Private by default.** Identity comes from the user's own OIDC provider. Secrets stay on the control plane. Indexers are off until an admin opts in.
-3. **The cinema runs on a cloud drive, not a NAS.** Never assume the user has local disks or home hardware. Airkino keeps a clean, media-server-friendly layout in their storage, and the files stay the user's own.
-4. **Watching is the experience; acquisition is plumbing.** Member-facing surfaces lead with the films and with playing them. Download state shows up only where it affects watching.
-5. **Members first, admin second.** Discovery, requests and watching are the everyday surfaces. Configuration is for one person, used rarely, and must stay out of members' way.
-6. **Degrade gracefully.** When upstream sources fail, the app says so plainly and the rest keeps working.
+1. **From wanting to playing, without files.** Each step hands off to the next; the user never handles a file, a folder or a torrent.
+2. **The system organizes; the user never does.** Anything that would need tidying is the system's job at ingest time. No screen exists to fix the library by hand.
+3. **Serve every player, be none of them.** The Jellyfin protocol and the Stremio addon are first-class outputs. The web plays what a browser can, completely, and hands everything else to a real player.
+4. **A cloud drive is the library, not a NAS.** Never assume local disks or home hardware.
+5. **Private by default.** Identity comes from the user's own OIDC provider. Secrets stay on the control plane. Indexers are off until an admin opts in.
+6. **Members first, admin second.** Discovering, requesting and playing are the everyday surfaces. Configuration is for one person, used rarely, and stays out of members' way.
 
 ## Accessibility & Inclusion
 

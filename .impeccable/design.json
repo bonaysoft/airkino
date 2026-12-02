@@ -123,13 +123,13 @@
     }
   ],
   "narrative": {
-    "northStar": "The House Lights Are Down",
-    "overview": "Airkino is the household's private cinema, and the interface behaves like a cinema at showtime: the room goes dark and the film is the only light. The benchmark is Infuse, the closest product to Airkino: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino adds what Infuse does not have: every title carries an acquisition state (in your cinema, arriving, requested, waiting), and that state decides the action.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
+    "northStar": "Artwork in a Dark Room",
+    "overview": "Airkino is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
     "keyCharacteristics": [
       "Dark by use scene: evenings, living room, lights low.",
       "The film's artwork is the only large colour field on any page.",
       "One projector-white action per view, and it follows the title's state.",
-      "State has a fixed colour vocabulary: green for in your cinema, warm amber for in flight.",
+      "State has a fixed colour vocabulary: green for in your library, warm amber for in flight.",
       "Bilingual by default: every layout is checked in zh-CN and en-US."
     ],
     "rules": [
@@ -167,8 +167,9 @@
     ],
     "donts": [
       "**Don't** add a decorative accent colour; the brand colour is a token decision, not a page decision.",
-      "**Don't** box cinema content into cards, or use stage-sized blur and glass as decoration.",
-      "**Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can watch.",
+      "**Don't** box member-facing content into cards, or use stage-sized blur and glass as decoration.",
+      "**Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can play.",
+      "**Don't** use cinema metaphors in copy (影院, 放映); the product is a library.",
       "**Don't** use emoji or Unicode glyphs as icons; icons are one stroked SVG set (1.8px stroke)."
     ]
   }

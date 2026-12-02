@@ -1,6 +1,6 @@
 ---
 name: Airkino
-description: A private cinema in the cloud — dark, artwork-led, with one projector-white light for the action that plays the film.
+description: A private media library in the cloud — dark, artwork-led, with one projector-white light for the action that plays or gets a title.
 colors:
   ground: "#0c0b0a"
   ground-raise: "#171514"
@@ -109,9 +109,9 @@ components:
 
 ## Overview
 
-**Creative North Star: "The House Lights Are Down"**
+**Creative North Star: "Artwork in a Dark Room"**
 
-Airkino is the household's private cinema, and the interface behaves like a cinema at showtime: the room goes dark and the film is the only light. The benchmark is Infuse, the closest product to Airkino: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino adds what Infuse does not have: every title carries an acquisition state (in your cinema, arriving, requested, waiting), and that state decides the action.
+Airkino is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.
 
 Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent "glass" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.
 
@@ -119,7 +119,7 @@ Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art r
 - Dark by use scene: evenings, living room, lights low.
 - The film's artwork is the only large colour field on any page.
 - One projector-white action per view, and it follows the title's state.
-- State has a fixed colour vocabulary: green for in your cinema, warm amber for in flight.
+- State has a fixed colour vocabulary: green for in your library, warm amber for in flight.
 - Bilingual by default: every layout is checked in zh-CN and en-US.
 
 ## Colors
@@ -137,7 +137,7 @@ Warm near-black and warm off-white, with two state colours and no decorative acc
 - **Line** (`line`): dividers and the rail's edge.
 
 ### Semantic
-- **Ready** (`ready`): "in your cinema". A dot or small mark, never a fill.
+- **Ready** (`ready`): "in your library". A dot or small mark, never a fill.
 - **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
 
 ### Named Rules
@@ -166,17 +166,17 @@ Warm near-black and warm off-white, with two state colours and no decorative acc
 
 ## Layout
 
-A fixed 232px rail on the left (translucent over the content), a floating top bar (back, search, activity) with no background of its own, and the content column.
+A fixed 232px rail on the left (translucent over the content; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
-- **Phones (≤860px):** the rail becomes a bottom tab bar of the cinema items. The stage scrim becomes bottom-heavy. The synopsis clamps to two lines, credits hide, version chips scroll horizontally, and the play button takes the remaining width of its row.
+- **Phones (≤860px):** the rail becomes a bottom tab bar of the content items. The stage scrim becomes bottom-heavy. The synopsis clamps to two lines, credits hide, version chips scroll horizontally, and the play button takes the remaining width of its row.
 
 ## Elevation & Depth
 
 Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (rail, top bar, activity, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
 
-**The No-Card Rule.** Content is never boxed into cards on the cinema side. Sections are a heading and a rail.
+**The No-Card Rule.** Content is never boxed into cards on member surfaces. Sections are a heading and a rail.
 
 ## Shapes
 
@@ -185,16 +185,16 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 ## Components
 
 ### Play row
-- **Primary:** projector white, 52px tall, 12px radius, icon plus verb. The verb follows state: 播放 / Play, 继续播放 · 剩 N / Resume, 立即播放 + inline progress / Play now, 获取 / Get it. When the state cannot play yet (requested, waiting), the button turns quiet (glass) and says where it is.
+- **Primary:** projector white, 52px tall, 12px radius, icon plus verb. The verb follows state: 播放 / Play (web player), 用 IINA 播放 / Play in IINA (format the browser cannot play; an "other players" menu sits beside it with Copy playable address), 继续播放 · 剩 N / Resume, 立即播放 + inline progress / Play now, 获取 / Get it. When the state cannot play yet (requested, waiting), the button turns quiet (glass) and says where it is.
 - **Siblings:** 52px square glass icon buttons: My List, trailer, more. On phones the trailer folds into more.
-- **Status line** above the row: a coloured dot and one sentence ("在你的影院里", "正在送进你的影院 · 62% · 约 9 分钟").
+- **Status line** above the row: a coloured dot and one sentence ("在你的库里", "正在入库 · 62% · 约 9 分钟").
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
 ### Poster
-2:3 artwork, 10px radius, soft shadow, title and year below. A state tag sits bottom-left on the art: a dot plus "在影院" / "In cinema", a percentage with a thin progress line, or "已请求" / "Requested". No tag means "not here".
+2:3 artwork, 10px radius, soft shadow, title and year below. A state tag sits bottom-left on the art: a dot plus "在库里" / "In library", a percentage with a thin progress line, or "已请求" / "Requested". No tag means "not here".
 
 ### Navigation rail
-Cinema items first (首页 Home, 浏览 Browse, 音乐 Music, 书 Books, 我的片单 My List), then the admin-only **放映机房 / Projection Room** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
+Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
 
 ### Top bar
 Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 个下载中 / 1 downloading". It appears only while something is in flight.
@@ -209,6 +209,7 @@ Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 �
 
 ### Don't:
 - **Don't** add a decorative accent colour; the brand colour is a token decision, not a page decision.
-- **Don't** box cinema content into cards, or use stage-sized blur and glass as decoration.
-- **Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can watch.
+- **Don't** box member-facing content into cards, or use stage-sized blur and glass as decoration.
+- **Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can play.
+- **Don't** use cinema metaphors in copy (影院, 放映); the product is a library.
 - **Don't** use emoji or Unicode glyphs as icons; icons are one stroked SVG set (1.8px stroke).
