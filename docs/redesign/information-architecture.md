@@ -72,7 +72,7 @@ The primary action follows the title's state:
 - The default version for Play is the highest quality the browser can play. Picking a version the browser cannot play turns the primary action into Play in IINA. Jellyfin clients see the same versions as media sources and switch in their own player.
 - Series episodes follow the same rules, per episode.
 
-A fixed **Watch on other devices** entry explains how to open the library in Infuse, a Jellyfin client or Stremio.
+**Watch on other devices** is the last item of the play menu (beside Play). It explains how to open the library in Infuse, a Jellyfin client or Stremio, and links to Settings → Players.
 
 **The web player is complete, not minimal.** When the browser can play a file, it gets a full-screen player: scrubbing with preview, audio and subtitle tracks (including external subtitles), resume, next episode and skip intro for series, keyboard shortcuts, and play while downloading. When it cannot, there is no web player at all.
 

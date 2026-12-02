@@ -58,10 +58,6 @@
 .overview.open{-webkit-line-clamp:unset}
 .more-btn{margin-top:6px;font-size:14px;font-weight:600}
 .credits{margin-top:14px;font-size:14px;color:var(--ink-3)}.credits b{color:var(--ink-2);font-weight:600}
-.devices{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:14px;background:var(--glass);max-width:760px}
-.devices svg{width:26px;height:26px;color:var(--ink-2)}
-.devices b{display:block;font-size:15px}.devices span{display:block;font-size:13px;color:var(--ink-3);margin-top:3px}
-.devices a{margin-left:auto;height:36px;padding:0 14px;border-radius:9px;background:var(--glass-hover);display:inline-flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap}
 .person{flex:none;width:132px}.person img{width:132px;height:176px;object-fit:cover;border-radius:10px;display:block;background:var(--ground-raise)}
 .person b{display:block;margin-top:10px;font-size:14px}.person span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
 .proto{position:fixed;right:20px;bottom:20px;z-index:30;padding:12px;border-radius:14px;background:rgba(23,21,20,.92);border:1px solid var(--line);backdrop-filter:blur(16px);font-size:13px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
@@ -69,7 +65,7 @@
 .proto .b{display:flex;gap:4px;flex-wrap:wrap;max-width:360px;margin-top:8px}.proto button{padding:6px 10px;border-radius:8px;color:var(--ink-2)}.proto button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
 @media (max-width:860px){.act .lbl{display:block}.act[data-tip]:hover::after{display:none}.actions{align-items:flex-start}.split .primary,.split .caret,.primary{margin-bottom:0}.stage{padding:0 16px 32px;min-height:80vh}.stage::before{background:linear-gradient(0deg,var(--ground),var(--ground) 30%,rgba(12,11,10,.82) 55%,rgba(12,11,10,.15) 85%)}
  .backdrop{background-position:62% center}.logo{width:72%;max-height:120px;margin-bottom:18px}.actions{gap:8px}.split{flex:1}.split .primary{flex:1;justify-content:center;padding:0 14px}
- .act.tr{display:none}.overview{-webkit-line-clamp:2;font-size:15px}.credits{display:none}.versions{flex-wrap:nowrap;overflow-x:auto}.devices{flex-wrap:wrap}.devices a{margin-left:0}.proto{left:16px;right:16px;bottom:76px}}
+ .act.tr{display:none}.overview{-webkit-line-clamp:2;font-size:15px}.credits{display:none}.versions{flex-wrap:nowrap;overflow-x:auto}.proto{left:16px;right:16px;bottom:76px}}
 </style></head><body>
 <main>
   <div class="stage"><div class="backdrop" id="bd"></div>
@@ -84,7 +80,6 @@
       <button class="more-btn" onclick="document.getElementById('ov').classList.toggle('open')">展开</button>
       <p class="credits"><b>导演</b> 维姆·文德斯 · <b>主演</b> 役所广司、柄本时生、中野有纱</p>
     </div></div>
-  <section><div class="devices" id="devices"></div></section>
   <section><div class="sec-h"><h2>演员</h2></div><div class="row" id="cast"></div></section>
   <section><div class="sec-h"><h2>维姆·文德斯的其他作品</h2></div><div class="row" id="more"></div></section>
 </main>
@@ -96,7 +91,6 @@ const t=T(976893)
 document.getElementById('bd').style.backgroundImage=`url(${img(t.backdrop,'original')})`
 document.getElementById('h1').innerHTML=`<img class="logo" src="${img(t.logo,'w500')}" alt="${t.title}">`
 document.getElementById('star').innerHTML=ico('star')+'7.8'
-document.getElementById('devices').innerHTML=`${ico('tvs')}<div><b>在其他设备上看</b><span>用 Infuse、Jellyfin 客户端或 Stremio 连接你的媒体库，在电视、手机、平板上看。</span></div><a href="#">连接播放器</a>`
 const cast=[['/r2WyVRyl6EJgyPKUJCB7D9cKYPE.jpg','役所广司','平山'],['/3rJvkwGgA4IQWh5kxKEWjungq8m.jpg','柄本时生','孝志'],['/q5mHmgPUGF3HBWsccog3z3B9y6p.jpg','中野有纱','妮可'],['/4VJzAyq9gZxUxdzk0u8bNwGkhDS.jpg','山田葵','阿彩'],['/d6vyAvyu3RJ0lmZjMTi2fFTnkhD.jpg','麻生祐未','惠子'],['/biwFKSLsFezvuk1MBoDXt6fY7bp.jpg','石川小百合','妈妈'],['/2tKusMF6dzGOfH7MM73FCsJzRoJ.jpg','三浦友和','友山']]
 document.getElementById('cast').innerHTML=cast.map(([p,n,r])=>`<a class="person" href="#"><img src="${img(p,'w185')}" alt=""><b>${n}</b><span>${r}</span></a>`).join('')
 const more=[[655,'/sP27Qm4THyRZyHjHYMfIDtJP6YE.jpg','德州巴黎','1984','dl'],[144,'/iZQs2vUeCzvS1KfZJ6uYNCGJBBV.jpg','柏林苍穹下','1987','in'],[2204,'/lw22wORmENkTZHGXI6bKmAIHxjO.jpg','爱丽丝城市漫游记','1974',''],[265297,'/jRmQNj8NacAHJnzwfvFvglKSGB6.jpg','地球之盐','2014','req'],[11222,'/pBi7QjQJbyEKK7Y5B1vHaEaO3BS.jpg','美国朋友','1977',''],[11779,'/b8psTDXSelHiab1I7L8rFdYs0IC.jpg','乐士浮生录','1999','in']]
@@ -107,7 +101,7 @@ const V=[
  {q:'1080p',src:'WEB-DL',tech:'MP4 · H.264 · AAC 5.1',size:'6.1 GB',loc:['Google Drive'],web:true},
  {q:'1080p',src:'BluRay',tech:'MKV · H.264 · DTS-HD MA 5.1',size:'14.2 GB',loc:['OneDrive'],web:false}]
 let vi=1
-const ext=`<a href="#">${ico('ext')}用 IINA 打开<small>默认</small></a><a href="#">${ico('ext')}用 VLC 打开</a><a href="#">${ico('ext')}用 Infuse 打开</a><hr><a href="#">${ico('copy')}复制播放地址</a>`
+const ext=`<a href="#">${ico('ext')}用 IINA 打开<small>默认</small></a><a href="#">${ico('ext')}用 VLC 打开</a><a href="#">${ico('ext')}用 Infuse 打开</a><hr><a href="#">${ico('copy')}复制播放地址</a><a href="#">${ico('tvs')}在其他设备上看…</a>`
 const S={
  web:{n:'浏览器可播',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="player.html">${ico('play')}播放</a>`,caret:true,why:'',v:true,q:true},
  extern:{n:'需外部播放器',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="#">${ico('ext')}用 IINA 播放</a>`,caret:true,why:'',v:true,q:true},
