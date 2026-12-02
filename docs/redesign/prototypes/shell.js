@@ -157,7 +157,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
    ${row(95396,'第 2 季 · 第 7–10 集','排队中 · 前面还有 1 个','',null)}
    <div class="ah sm">需要处理</div>
    ${row(467244,'','没有找到合适的资源 · 会每天自动再找',`<span class="abtn q">${ico('retry')}现在重试</span>`,null)}
-   <a class="afoot" href="activity.html">查看全部活动</a>`
+   <a class="afoot" href="requests.html">查看我的请求</a>`
   ab.onclick=()=>{ap.hidden=!ap.hidden;ab.setAttribute('aria-expanded',!ap.hidden)}
   if(new URLSearchParams(location.search).get('activity'))ap.hidden=false
 }

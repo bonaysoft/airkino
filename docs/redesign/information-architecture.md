@@ -36,7 +36,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Books** | **Library** · **Discover** · **Saved** |
 | Mine | **Playlists** | My playlists across kinds (Jellyfin playlists), with a playlist page: play all, shuffle, reorder |
 | | **Calendar** | Release and air dates of saved and followed titles |
-| | **My requests** | Every request I made, across kinds, with its state |
+| | **My requests** | Every request I made, across kinds, as cards with the lifecycle Request → Approve → Get → In library; tabs: on the way, in library (last 30 days), not approved (with the reason), following |
 | Admin (admin only) | **Overview** | Health of storages, download nodes, hosted download and license, indexers and metadata sources. A fresh instance shows a setup checklist in dependency order: storage → download node or hosted download → indexer → metadata sources. |
 | | **Request approvals** | Requests awaiting approval, and requests automatic fulfilment could not satisfy (with manual release search as the override). |
 | | **Storages** | Storages and their health, and **storage scans**: importing files that were already in a storage. A scan's result lists the files the system could not identify, and each can be matched by hand there (search a title, pick the season and episode when it is a series). This is the only place manual matching exists (D9). |
@@ -48,7 +48,7 @@ Organized by media kind. Every kind page has the same three tabs.
 Not in the sidebar:
 
 - **Search**: the ⌘K palette in the top bar.
-- **Activity**: a top-bar indicator that appears while something is in flight (downloads with progress, background searches, recent failures). It opens a panel, which links to the full activity page (today's `/downloads`, with retry, cancel and remove).
+- **Activity**: a top-bar indicator that appears while something is in flight. It opens a panel (downloads with progress and Play now, queued items, items that need attention) that links to **My requests**. There is no separate activity page: a member's downloads are always the fulfilment of their requests, so My requests shows each one's whole lifecycle (Request → Approve → Get → In library), including cancel, retry and withdraw (G5).
 - **Settings**: the avatar menu. It holds profile and language, **Players** (the Jellyfin server address and app passwords, the Stremio addon link, how to connect Infuse or a TV), and **Imports** (Douban, Netease).
 
 **Collections and playlists** (both are Jellyfin concepts kept by airfin-core):

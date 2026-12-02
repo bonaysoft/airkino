@@ -1,35 +1,63 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>我的请求 · Airkino</title>
 <style>
-.wrap{padding:84px 56px 56px;max-width:1120px}
-.rq{display:grid;grid-template-columns:56px minmax(0,1fr) 320px 132px;gap:18px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
-.rq img{width:56px;height:84px;border-radius:7px;object-fit:cover}
-.rq b{display:block;font-size:15px;font-weight:600}.rq b span{color:var(--ink-2);font-weight:500;margin-left:6px}
-.rq small{display:block;font-size:13px;color:var(--ink-3);margin-top:4px}
-.rq .st{display:flex;flex-direction:column;gap:7px;font-size:13px;color:var(--ink-2)}
-.rq .st .l{display:flex;align-items:center;gap:7px}.rq .st .l i{width:7px;height:7px;border-radius:50%}
-.rq .st .b{height:3px;border-radius:2px;background:rgba(243,239,233,.14);width:100%}.rq .st .b i{display:block;height:100%;border-radius:2px;background:var(--amber)}
-.rq .why{color:#f08a7e}
-.rq .ac{display:flex;gap:8px;justify-content:flex-end}
-h2.g{font-size:15px;font-weight:700;color:var(--ink-2);margin:28px 0 6px}
+.wrap{padding:84px 56px 56px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:22px;margin-top:20px}
+.rc{border-radius:14px;overflow:hidden;background:var(--ground-raise);display:flex;flex-direction:column}
+.rc .im{position:relative;aspect-ratio:16/9;background:#000}
+.rc .im img.bg{width:100%;height:100%;object-fit:cover;display:block}
+.rc .im::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(12,11,10,.85),rgba(12,11,10,0) 55%)}
+.rc .im .lg{position:absolute;left:16px;bottom:14px;z-index:1;max-width:58%;max-height:56px;object-fit:contain;object-position:left bottom}
+.rc .im .tt{position:absolute;left:16px;bottom:14px;z-index:1;font-size:20px;font-weight:700}
+.rc .im .sc{position:absolute;right:14px;bottom:14px;z-index:1;font-size:13px;font-weight:600;color:var(--ink-2)}
+.rc.dim .im img.bg{filter:grayscale(.7) brightness(.6)}
+.rc .bd{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;flex:1}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.steps div{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.steps i{display:block;height:4px;border-radius:2px;background:rgba(243,239,233,.12);overflow:hidden}
+.steps i b{display:block;height:100%;background:var(--ink-2)}
+.steps .done{color:var(--ink-2)}.steps .done i{background:var(--ink-2)}
+.steps .cur{color:var(--ink)}.steps .cur i b{background:var(--amber)}
+.steps .stop{color:#f08a7e}.steps .stop i{background:#f08a7e}
+.steps .ok i{background:var(--ready)}.steps .ok{color:var(--ink-2)}
+.foot{display:flex;align-items:center;gap:12px;margin-top:auto}
+.foot p{font-size:14px;color:var(--ink-2);line-height:1.45}.foot p.err{color:#f08a7e}
+.foot .ac{margin-left:auto;display:flex;gap:8px;flex:none}
+h2.g{display:flex;align-items:baseline;gap:10px;font-size:18px;font-weight:700;margin-top:36px}
+h2.g small{font-size:13px;color:var(--ink-3);font-weight:500}
 </style></head><body>
-<main><div class="wrap"><div class="fbar" style="padding:0 0 4px" id="fbar"></div><div id="list"></div></div></main>
+<main><div class="wrap"><div id="fbar"></div><div id="list"></div></div></main>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('requests',{solid:true,lead:'<div class="lead"><h1>我的请求</h1></div>'})
+// stage: 0 请求 1 批准 2 获取 3 入库
 const R={
- now:[[872585,'','11 月 30 日','dl','正在入库 · 62% · 约 9 分钟',62],[95396,'第 2 季','11 月 28 日','dl','6 / 10 集已在库里 · 第 7 集正在入库',60],[467244,'','11 月 29 日','wait','等待管理员批准'],[508883,'','11 月 20 日','src','还没有可用的资源 · 一有就自动获取']],
- follow:[[95396,'第 3 季','追更中','soon','还没有播出 · 播出后自动获取'],[126308,'第 2 季','追更中','in','新的 3 集已在库里']],
- done:[[792307,'','11 月 27 日','ok','已在库里'],[126308,'第 1 季','11 月 12 日','ok','已在库里'],[94605,'第 1–2 季','11 月 3 日','no','已拒绝：这部太大了，先下第 1 季吧']]}
-const N={now:'进行中',follow:'追更',done:'已结束'}
-const col={dl:'var(--amber)',wait:'var(--ink-2)',src:'var(--amber)',soon:'var(--ink-3)',in:'var(--ready)',ok:'var(--ready)',no:'#f08a7e'}
-let f='all'
-function row([id,scope,date,k,txt,p]){const t=T(id)
- const ac={dl:`<a class="ebtn light" href="player.html?mode=live">${ico('play')}立即播放</a>`,wait:`<button class="ebtn">撤回</button>`,src:`<button class="ebtn">撤回</button>`,soon:`<button class="ebtn">取消追更</button>`,in:`<a class="ebtn light" href="series.html">${ico('play')}播放</a>`,ok:`<a class="ebtn light" href="${href(t)}">${ico('play')}播放</a>`,no:`<button class="ebtn">${ico('retry')}重新请求</button>`}[k]
- return `<div class="rq"><a href="${href(t)}"><img src="${img(t.poster,'w185')}" alt=""></a><div><b>${t.title}${scope?`<span>${scope}</span>`:''}</b><small>${date==='追更中'?'追更中':date+' 请求'}</small></div><div class="st"><span class="l${k==='no'?' why':''}"><i style="background:${col[k]}"></i>${txt}</span>${p?`<span class="b"><i style="width:${p}%"></i></span>`:''}</div><div class="ac">${ac}</div></div>`}
+ now:[
+  {id:872585,stage:3,pct:62,txt:'正在入库 · 约 9 分钟',ac:'live'},
+  {id:95396,scope:'第 2 季',stage:3,pct:60,txt:'6 / 10 集已在库里 · 第 7 集正在入库',ac:'play'},
+  {id:467244,stage:1,txt:'等管理员批准 · 11 月 29 日请求',ac:'withdraw'},
+  {id:508883,stage:2,txt:'还没有可用的资源 · 一有就自动获取',ac:'withdraw',wait:true}],
+ done:[{id:792307,txt:'今天入库',ac:'play'},{id:126308,scope:'第 1 季',txt:'11 月 12 日入库',ac:'play'}],
+ no:[{id:94605,scope:'第 1–2 季',stop:1,txt:'管理员：这部太大了，先下第 1 季吧',ac:'again'}],
+ follow:[{id:95396,scope:'第 3 季',txt:'还没有播出 · 播出后自动获取',ac:'unfollow',follow:true},{id:126308,scope:'第 2 季',txt:'下一集 12 月 11 日',ac:'unfollow',follow:true}]}
+const NAMES={now:['在路上','从请求到入库'],done:['已入库','最近 30 天'],no:['未通过',''],follow:['追更','新集播出后自动获取']}
+const STEPS=['请求','批准','获取','入库']
+function steps(r,k){
+ if(r.follow) return ''
+ return '<div class="steps">'+STEPS.map((s,i)=>{let c='',fill=0
+  if(k==='done'){c='ok';fill=100}
+  else if(r.stop!==undefined){c=i<r.stop?'done':i===r.stop?'stop':'';fill=i<r.stop?100:0}
+  else{c=i<r.stage?'done':i===r.stage?'cur':'';fill=i<r.stage?100:i===r.stage?(r.pct||35):0}
+  return `<div class="${c}"><i>${c==='cur'?`<b style="width:${fill}%"></b>`:''}</i>${s}${c==='cur'&&r.wait?' · 等资源':''}</div>`}).join('')+'</div>'}
+const AC={live:`<a class="ebtn light" href="player.html?mode=live">${ico('play')}立即播放</a>`,play:`<a class="ebtn light" href="#">${ico('play')}播放</a>`,withdraw:'<button class="ebtn">撤回</button>',again:`<button class="ebtn">${ico('retry')}重新请求</button>`,unfollow:'<button class="ebtn">取消追更</button>'}
+function card(r,k){const t=T(r.id)
+ return `<div class="rc${k==='no'?' dim':''}"><a class="im" href="${href(t)}"><img class="bg" src="${img(t.backdrop,'w780')}" alt="">${t.logo?`<img class="lg" src="${img(t.logo,'w300')}" alt="${t.title}">`:`<span class="tt">${t.title}</span>`}${r.scope?`<span class="sc">${r.scope}</span>`:''}</a>
+  <div class="bd">${steps(r,k)}<div class="foot"><p class="${k==='no'?'err':''}">${r.txt}</p><span class="ac">${AC[r.ac]}</span></div></div></div>`}
+let f='now'
 function render(){
- document.getElementById('fbar').innerHTML=`<div class="seg">${[['all','全部',9],['now','进行中',4],['follow','追更',2],['done','已结束',3]].map(([k,v,c])=>`<button aria-pressed="${k===f}" data-k="${k}">${v}<em>${c}</em></button>`).join('')}</div>`
+ document.getElementById('fbar').innerHTML=`<div class="seg">${Object.entries(NAMES).map(([k,[n]])=>`<button aria-pressed="${k===f}" data-k="${k}">${n}<em>${R[k].length}</em></button>`).join('')}</div>`
  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{f=b.dataset.k;render()})
- document.getElementById('list').innerHTML=Object.keys(R).filter(k=>f==='all'||f===k).map(k=>`<h2 class="g">${N[k]}</h2>`+R[k].map(row).join('')).join('')
+ document.getElementById('list').innerHTML='<div class="rgrid">'+R[f].map(r=>card(r,f)).join('')+'</div>'
 }
+const q=new URLSearchParams(location.search).get('f');if(q)f=q
 render()
 </script></body></html>
