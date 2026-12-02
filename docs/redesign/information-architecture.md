@@ -1,6 +1,6 @@
 # Redesign phase 0: information architecture
 
-Status: **confirmed** (decisions D1–D4 recorded below). Two questions remain open: [O1 and O2](#open-questions).
+Status: **confirmed** (decisions D1–D4 recorded below). One question remains open: [O1](#open-questions).
 
 This is the first step of the whole-site redesign. It fixes what the product is made of and how people move through it, before any visual work. The visual direction comes in phase 1, after this structure is confirmed. Product truth lives in [PRODUCT.md](../../PRODUCT.md).
 
@@ -34,11 +34,11 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 |---|---|---|
 | **Home** | Home (charts) | Personal first. "Continue watching" (G4), "Ready to watch" (newly arrived in the drive), the status of my requests, then trending and popular rails. |
 | **Browse** | Movies, Series, Animations | One browse surface with a kind switch (Films / Series / Anime) and the existing filters. |
-| **Title** | Title detail, season detail | Availability-led. The primary action follows the title's state: **Play** (in the drive), **Play while downloading** (in progress), **Requested** (waiting), or **Get it** (not available). Get it is one click: the system picks the best release and starts the download (D1, G12). Episodes on season pages carry the same states. Manual release search stays as an advanced option, not the headline action. |
+| **Title** | Title detail, season detail | Availability-led. The primary action follows the title's state: **Play** (in the drive), **Play while downloading** (in progress), **Requested** (waiting), or **Get it** (not available). Get it creates a request. An auto-approved request is fulfilled automatically: the system picks a release and starts the download (D1, G12–G14). Episodes on season pages carry the same states. Manual release search stays as an advanced option, not the headline action. |
 | **Watch** | Download player dialog | A full-screen player route for a film or episode, from storage or the live stream. It opens from Title, Home and Activity, not from the Downloads page only. |
 | **My List** | Library, Calendar | Saved and watched titles. "Upcoming" (the calendar's month, week and list views) becomes a view inside My List, since it only shows library titles. |
 | **Activity** | Downloads, release-search task tray | A top-bar indicator that appears when something is in flight: downloads with progress, background release searches, recent failures. It opens a panel with a link to the full activity page (today's `/downloads`, with retry, cancel and remove). It leaves the main navigation. |
-| **Requests (mine)** | Requests (member view) | Request state shows on the title itself and in a Home section. A small "My requests" list stays reachable from My List. |
+| **Requests (mine)** | Requests (member view) | Every Get it is a request, so request state is title state: awaiting approval, searching, waiting for release, downloading, available, rejected. It shows on the title, in a Home section, and in a "My requests" list under My List. |
 | **Music, Books** | Music, Books | First-class, at the same level as films and series in the navigation (D2). |
 | **Search** | ⌘K palette | Unchanged in role: the fastest way to any title. |
 | **Settings** | Settings | Personal. Profile and language. **Watch on other devices**: the Jellyfin app passwords and Stremio link, framed as "your cinema on the TV and phone". **Import**: the Douban and Netease connectors. |
@@ -48,7 +48,7 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 | Area | Replaces | What it is |
 |---|---|---|
 | **Overview** | (new) | One health view of storages, download nodes, hosted download and license, indexers and metadata sources. On a fresh instance it is a **setup checklist** in dependency order: storage → download node or hosted download → indexer → metadata sources. |
-| **Requests** | Requests (admin view) | The approval queue: approve, reject with a reason, fulfil through release search. |
+| **Requests** | Requests (admin view) | The queue for what needs a person: requests awaiting approval, and requests automatic fulfilment could not satisfy. Manual release search is the override for those. |
 | **Storages** | Storages | Storages, scans, and the **media index** browser (G9). |
 | **Download nodes** | Downloaders | Nodes, join codes, hosted download and license. |
 | **Indexers** | Indexers | Unchanged. |
@@ -57,11 +57,11 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 
 ## Key flows
 
-1. **"I want to watch this" (member).** Search or browse → Title → Play when it is in the drive. Otherwise Get it → the system picks a release and downloads → the title shows "Downloading x% · Play now" → Play.
+1. **"I want to watch this" (member).** Search or browse → Title → Play when it is in the drive. Otherwise Get it → a request is created → if the member is auto-approved, the system picks a release and downloads, else it waits for the admin → the title shows "Downloading x% · Play now" → Play. A title not yet released, or with no acceptable release, shows "Waiting for release" and is retried automatically.
 2. **Play while downloading.** Title → Get it → download starts → Activity shows progress → "Play now" on the Title and in Activity opens Watch on the live stream. Watching stores progress, and Home offers Continue watching (G4).
 3. **Watch on the TV.** Settings → Watch on other devices → copy the Stremio link or create a Jellyfin app password.
 4. **First run (admin).** Sign in → Projection Room Overview shows the checklist → each step links to its page and returns once the item is healthy.
-5. **Request handling (admin).** Projection Room → Requests → approve → fulfil via release search → the requester sees the title become playable (needs G1/G2).
+5. **Request handling (admin).** Projection Room → Requests → approve (automatic fulfilment takes over) or, for a failed fulfilment, pick a release manually → the requester sees the title become playable (needs G1/G2).
 
 ## Gaps between this structure and the backend
 
@@ -77,20 +77,21 @@ Two areas in one shell and one sidebar: **the Cinema** for everyone, and **the P
 | G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | **Include** (D3). Whether roles become editable in Airkino or stay with the OIDC provider is decided when the slice is shaped. |
 | G9 | The media index has a backend but no admin UI. | `GET /api/media-files` | S | Include in Storages. |
 | G10 | Hosted download exists but is not live (`CHARTER_URL` is unset in production). | wrangler.toml:11 | — | Design it in the Overview and Download nodes, rendered only when the license says it is available. |
-| G12 | One-click Get it needs automatic release selection for a title, season or episode. | The Stremio addon already searches the enabled indexers and picks a stream for titles not in the index (`server/http/stremio.ts`). | M | **Include** (D1). Reuse the Stremio selection rules rather than writing a second set. |
+| G12 | Approved requests are fulfilled by hand: the admin picks a release (`usecases/requests.ts` fulfil path). Automatic fulfilment needs release selection by quality preferences. | The Stremio addon already searches the enabled indexers and picks a stream for titles not in the index (`server/http/stremio.ts`). | M | **Include** (D1). Reuse the Stremio selection rules rather than writing a second set. |
+| G13 | No approval policy: every request waits for an admin. Needs per-user auto-approve (and optionally a request limit). | `usecases/requests.ts`: pending → approved/rejected only | S–M | **Include** (D1). Lives with users and roles (G8). |
+| G14 | No monitoring: a request with no release yet, or a series that keeps airing, is not followed up. Needs retry for waiting requests and an option to follow a series' new episodes. | Requests are one season at a time; nothing re-searches | M | **Include** (D1). Runs on the existing cron. |
 | G11 | The README still mentions "a traditional download client", which was removed in #52. | README.md | XS | Fixed alongside this proposal. |
 
 ## Decisions
 
-- **D1. Getting a title that is not in the drive takes one click.** Get it picks the best release automatically (G12) and starts the download. Manual release search remains as an advanced option. What requests are for now is O2.
+- **D1. Get it is a request, and requests fulfil themselves.** This follows the Overseerr/Jellyseerr + Radarr/Sonarr model collapsed into one product. A request is the single way to get a title that is not in the drive. Approval is a per-user policy (G13): an auto-approved member's request goes straight to automatic fulfilment (G12), which picks a release by quality preferences and downloads. A title with no acceptable release yet waits and is retried, and a requested series can follow new episodes (G14). Manual release search stays as the admin's override.
 - **D2. Music and Books are first-class**, at the same navigation level as films and series.
-- **D3. Every gap is in scope.** G1, G2, G3, G4, G5, G8, G9 and G12 are built in this redesign. G7's disabled buttons are hidden, G6 is dropped, and G10 renders only when hosted download is available.
+- **D3. Every gap is in scope.** G1, G2, G3, G4, G5, G8, G9 and G12–G14 are built in this redesign. G7's disabled buttons are hidden, G6 is dropped, and G10 renders only when hosted download is available.
 - **D4. The Projection Room is an admin group in the same sidebar**, not a separate mode.
 
 ## Open questions
 
 - **O1.** Music is first-class (D2), but album and track download is disabled today (G7). Is music download part of this redesign?
-- **O2.** With one-click Get it (D1), what are requests for? Candidates: a fallback when no release is found, titles not yet released, or instances where the admin wants to approve downloads. To settle before the Title page is built.
 
 ## Delivery plan once confirmed
 
@@ -99,7 +100,7 @@ Visual work and backend slices run as two tracks. Each backend slice is its own 
 | Step | Visual track | Backend track |
 |---|---|---|
 | 1 | Phase 1: three first-viewport sketches of Title, the cinema's key screen. The chosen one becomes the new DESIGN.md, tokens and base components. | Slice A: availability and playback from the media index (G1, G2, G3). |
-| 2 | Phase 2 pilot: Title + Watch, and the Projection Room Overview. | Slice B: one-click Get it (G12). Slice C: watch progress (G4). |
-| 3 | Phase 3 batch 1: Home and Browse. | Slice D: users and roles (G8). |
+| 2 | Phase 2 pilot: Title + Watch, and the Projection Room Overview. | Slice B: self-fulfilling requests (G12–G14). Slice C: watch progress (G4). |
+| 3 | Phase 3 batch 1: Home and Browse. | Slice D: users, roles and approval policy (G8, G13). |
 | 4 | Batch 2: My List (+ Upcoming) and Requests. Batch 3: Activity and Downloads (G5). | |
 | 5 | Batch 4: Projection Room pages (Storages + media index G9, Users G8). Batch 5: Music, Books and Settings. | |
