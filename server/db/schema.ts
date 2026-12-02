@@ -1422,3 +1422,67 @@ export const notificationHealth = sqliteTable('notification_health', {
   alerted: integer('alerted', { mode: 'boolean' }).notNull().default(false),
   updatedAt: integer('updated_at').notNull(),
 })
+
+/** Albums the drive holds (instance-wide), named by MusicBrainz; their tracks are music_library_files. */
+export const musicLibraryAlbums = sqliteTable(
+  'music_library_albums',
+  {
+    id: text('id').primaryKey(),
+    // The MusicBrainz release group, `musicbrainz:release-group:<mbid>`.
+    albumKey: text('album_key').notNull(),
+    title: text('title').notNull(),
+    artist: text('artist'),
+    // The album's first credited artist, `musicbrainz:artist:<mbid>`.
+    artistKey: text('artist_key'),
+    releaseYear: text('release_year'),
+    coverUrl: text('cover_url'),
+    genresJson: text('genres_json').notNull().default('[]'),
+    // The track list files are placed on ({ discNumber, trackNumber, title, recordingKey, durationMs }[]).
+    tracksJson: text('tracks_json').notNull().default('[]'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('music_library_albums_album_key_idx').on(table.albumKey),
+    index('music_library_albums_artist_key_idx').on(table.artistKey),
+  ],
+)
+
+/** Audio files archived to a storage, each placed on its album's track list. */
+export const musicLibraryFiles = sqliteTable(
+  'music_library_files',
+  {
+    id: text('id').primaryKey(),
+    albumId: text('album_id')
+      .notNull()
+      .references(() => musicLibraryAlbums.id, { onDelete: 'cascade' }),
+    discNumber: integer('disc_number').notNull().default(1),
+    trackNumber: integer('track_number'),
+    title: text('title').notNull(),
+    // The MusicBrainz recording, `musicbrainz:recording:<mbid>`, when the file matched a listed track.
+    recordingKey: text('recording_key'),
+    durationMs: integer('duration_ms'),
+    format: text('format').notNull(),
+    // A lossless file's resolution as its release names it (`24bit-96kHz`); null when unnamed.
+    bitDepth: integer('bit_depth'),
+    sampleRateHz: integer('sample_rate_hz'),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'restrict' }),
+    objectKey: text('object_key').notNull(),
+    fileName: text('file_name').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // One live entry per stored file; serves idempotent indexing and the backfill's anti-join.
+    uniqueIndex('music_library_files_storage_object_live_idx')
+      .on(table.storageId, table.objectKey)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index('music_library_files_album_idx').on(table.albumId, table.discNumber, table.trackNumber),
+  ],
+)
+export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
+export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect

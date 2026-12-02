@@ -1,0 +1,351 @@
+import { env } from 'cloudflare:test'
+import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { backfillMusicFiles } from '@server/usecases/music-files'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { connectNode } from './node-session'
+import { sessionCookie, sessionInsert } from './sessions'
+
+const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
+const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
+const MOCK_S3_ORIGIN = 'https://s3.music-index.test'
+const ALBUM_HASH = '3333333333333333333333333333333333333333'
+const RELEASE_GROUP = 'b1392450-e666-3926-a536-22c65f834433'
+const RELEASE = '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29'
+const ARTIST = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const ALBUM_KEY = `musicbrainz:release-group:${RELEASE_GROUP}`
+
+const testEnv = {
+  ...env,
+  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
+  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
+  const headers = new Headers(init?.headers)
+  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
+  if (init?.cookie) headers.set('cookie', init.cookie)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers, redirect: 'manual' }), testEnv)
+}
+
+async function signIn(label: string, role: 'admin' | 'user') {
+  const userId = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    ).bind(
+      userId,
+      label,
+      `${label}-${userId}@airkino.test`,
+      role,
+      'https://issuer.airkino.test',
+      `subject-${userId}`,
+      now,
+      Date.now(),
+      Date.now(),
+    ),
+    sessionInsert(env.DB, userId, token),
+  ])
+  return { userId, cookie: await sessionCookie(token) }
+}
+
+const okComputer = {
+  id: RELEASE,
+  title: 'OK Computer',
+  date: '1997-05-21',
+  status: 'Official',
+  'artist-credit': [{ name: 'Radiohead', joinphrase: '', artist: { id: ARTIST, name: 'Radiohead' } }],
+  'release-group': {
+    id: RELEASE_GROUP,
+    title: 'OK Computer',
+    'primary-type': 'Album',
+    'first-release-date': '1997-05-21',
+  },
+  media: [
+    {
+      position: 1,
+      format: 'CD',
+      'track-count': 3,
+      tracks: [
+        { position: 1, number: '1', title: 'Airbag', length: 284000, recording: { id: crypto.randomUUID() } },
+        {
+          position: 2,
+          number: '2',
+          title: 'Paranoid Android',
+          length: 383000,
+          recording: { id: 'a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a11' },
+        },
+        { position: 3, number: '3', title: 'Exit Music (For a Film)', length: 264000, recording: {} },
+      ],
+    },
+  ],
+}
+
+/** A multipart S3 endpoint and MusicBrainz, the upstreams indexing an album touches. */
+function stubUpstreams() {
+  const musicbrainzRequests: string[] = []
+  const originalFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const url = new URL(request.url)
+    if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
+    if (url.hostname.includes('coverartarchive')) return new Response('none', { status: 404 })
+    if (url.hostname.includes('musicbrainz')) {
+      musicbrainzRequests.push(url.pathname)
+      if (url.pathname.endsWith(`/release-group/${RELEASE_GROUP}`)) {
+        return Response.json({
+          ...okComputer['release-group'],
+          'artist-credit': okComputer['artist-credit'],
+          releases: [{ id: RELEASE, title: 'OK Computer', status: 'Official', date: '1997-05-21' }],
+          genres: [
+            { name: 'art rock', count: 15 },
+            { name: 'alternative rock', count: 28 },
+          ],
+        })
+      }
+      if (url.pathname.endsWith(`/release/${RELEASE}`)) return Response.json(okComputer)
+      return new Response('not found', { status: 404 })
+    }
+    if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
+    if (request.method === 'POST' && url.searchParams.has('uploads')) {
+      return new Response(
+        `<InitiateMultipartUploadResult><UploadId>up-${crypto.randomUUID()}</UploadId></InitiateMultipartUploadResult>`,
+      )
+    }
+    if (request.method === 'PUT' && url.searchParams.has('partNumber')) {
+      return new Response(null, { headers: { ETag: `"part-${url.searchParams.get('partNumber')}"` } })
+    }
+    if (request.method === 'POST' && url.searchParams.has('uploadId')) {
+      return new Response(
+        '<CompleteMultipartUploadResult><ETag>&quot;done&quot;</ETag></CompleteMultipartUploadResult>',
+      )
+    }
+    if (request.method === 'HEAD') return new Response(null, { headers: { 'Content-Length': '6' } })
+    return new Response('Unhandled mock S3 route', { status: 404 })
+  })
+  return { musicbrainzRequests }
+}
+
+function nextWsMessage(ws: WebSocket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket message')), 10_000)
+    ws.addEventListener(
+      'message',
+      (event) => {
+        clearTimeout(timer)
+        resolve(typeof event.data === 'string' ? event.data : new TextDecoder().decode(event.data as ArrayBuffer))
+      },
+      { once: true },
+    )
+  })
+}
+
+/** An administrator configures a default S3 storage and a connected Airkino downloader. */
+async function configureInstance() {
+  const admin = await signIn('music-admin', 'admin')
+  const storageRes = await apiFetch('/api/storages', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({
+      name: 'Music S3',
+      kind: 's3',
+      endpoint: MOCK_S3_ORIGIN,
+      bucket: 'media',
+      prefix: 'library',
+      isDefault: true,
+      credentials: { accessKeyId: 'AKIA_MUSIC', secretAccessKey: 'SECRET_MUSIC' },
+    }),
+  })
+  expect(storageRes.status).toBe(201)
+  const storage = (await storageRes.json()) as { id: string }
+  const downloaderRes = await apiFetch('/api/downloaders', {
+    method: 'POST',
+    cookie: admin.cookie,
+    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+  })
+  expect(downloaderRes.status).toBe(201)
+  const downloader = (await downloaderRes.json()) as { id: string }
+  const wsRes = await connectNode(apiFetch, admin.cookie, downloader.id)
+  expect(wsRes.status).toBe(101)
+  const ws = wsRes.webSocket as WebSocket
+  ws.accept()
+  const welcome = nextWsMessage(ws)
+  ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
+  await welcome
+  return { admin, storage, downloader, ws }
+}
+
+/**
+ * A member asks for the album; once approved, the release an administrator picks downloads on
+ * the Airkino downloader, which archives `files` to the storage.
+ */
+async function archiveAlbum(
+  instance: Awaited<ReturnType<typeof configureInstance>>,
+  files: string[],
+  lookups: string[] = [],
+) {
+  const member = await signIn('music-requester', 'user')
+  const asked = await apiFetch('/api/requests', {
+    method: 'POST',
+    cookie: member.cookie,
+    body: JSON.stringify({ mediaKey: ALBUM_KEY }),
+  })
+  expect(asked.status).toBe(201)
+  const request = (await asked.json()) as { id: string }
+  const { cookie } = instance.admin
+  expect((await apiFetch(`/api/requests/${request.id}/approval`, { method: 'PUT', cookie })).status).toBe(200)
+  const assigned = nextWsMessage(instance.ws)
+  const picked = await apiFetch(`/api/requests/${request.id}/fulfilment`, {
+    method: 'PUT',
+    cookie,
+    body: JSON.stringify({
+      title: 'Radiohead - OK Computer (1997) [FLAC]',
+      magnetUrl: `magnet:?xt=urn:btih:${ALBUM_HASH}`,
+    }),
+  })
+  expect(picked.status).toBe(200)
+  const assignment = JSON.parse(await assigned) as { downloadId: string; uploadToken: string }
+  const downloadId = assignment.downloadId
+  instance.ws.send(JSON.stringify({ type: 'task.metadata', downloadId, infoHash: ALBUM_HASH, totalBytes: 12 }))
+  const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
+  const res = await apiFetch(`/api/downloads/${downloadId}/manifest`, {
+    method: 'PUT',
+    headers: auth,
+    body: JSON.stringify({ files: files.map((path, i) => ({ path, sizeBytes: 6, fileIdx: i })) }),
+  })
+  expect(res.status).toBe(200)
+  const manifest = (await res.json()) as {
+    files: Array<{ sourcePath: string; upload: { id: string; objectKey: string; parts: Array<{ url: string }> } }>
+  }
+  const lookupsBefore = lookups.length
+  for (const { upload } of manifest.files) {
+    const part = await fetch(upload.parts[0].url, { method: 'PUT', body: 'abcdef' })
+    const completion = await apiFetch(`/api/downloads/${downloadId}/uploads/${upload.id}/completion`, {
+      method: 'PUT',
+      headers: auth,
+      body: JSON.stringify({ parts: [{ partNumber: 1, etag: part.headers.get('ETag') }] }),
+    })
+    expect(completion.status).toBe(201)
+  }
+  return {
+    member,
+    requestId: request.id,
+    downloadId,
+    objectKeys: manifest.files.map((file) => file.upload.objectKey),
+    archiveLookups: lookups.slice(lookupsBefore),
+  }
+}
+
+async function read<T>(cookie: string, path: string): Promise<T> {
+  const res = await apiFetch(path, { cookie })
+  expect(res.status).toBe(200)
+  return (await res.json()) as T
+}
+
+// MusicBrainz is asked at most once a second, so a test that reads an album takes a few seconds.
+describe('music library', { timeout: 30_000 }, () => {
+  it('files an album download under Music and lists it by album, artist and song [spec: music/album-auto-library]', async () => {
+    const { musicbrainzRequests } = stubUpstreams()
+    const instance = await configureInstance()
+    const album = await archiveAlbum(
+      instance,
+      [
+        'Radiohead - OK Computer [FLAC]/01 - Airbag.flac',
+        'Radiohead - OK Computer [FLAC]/02 - Paranoid Android.flac',
+        'Radiohead - OK Computer [FLAC]/03 - Exit Music (For a Film).flac',
+        'Radiohead - OK Computer [FLAC]/cover.jpg',
+      ],
+      musicbrainzRequests,
+    )
+    expect(album.objectKeys).toEqual([
+      'library/Music/Radiohead/OK Computer (1997)/01 - Airbag.flac',
+      'library/Music/Radiohead/OK Computer (1997)/02 - Paranoid Android.flac',
+      'library/Music/Radiohead/OK Computer (1997)/03 - Exit Music (For a Film).flac',
+    ])
+    // Laying the files out read the album; indexing each file reuses it instead of asking MusicBrainz again.
+    expect(album.archiveLookups).toEqual([])
+
+    // The request is done once its album is in the library.
+    const done = await read<{ status: string }>(album.member.cookie, `/api/requests/${album.requestId}`)
+    expect(done.status).toBe('completed')
+
+    const member = await signIn('music-member', 'user')
+    const albums = await read<{ items: LibraryAlbum[] }>(member.cookie, '/api/music-library/albums')
+    expect(albums.items).toEqual([
+      expect.objectContaining({
+        mediaKey: ALBUM_KEY,
+        title: 'OK Computer',
+        artist: 'Radiohead',
+        artistKey: `musicbrainz:artist:${ARTIST}`,
+        releaseYear: '1997',
+        genres: ['alternative rock', 'art rock'],
+        trackCount: 3,
+        durationMs: 284000 + 383000 + 264000,
+        formats: ['flac'],
+      }),
+    ])
+    const artists = await read<{ items: LibraryArtist[] }>(member.cookie, '/api/music-library/artists')
+    expect(artists.items).toEqual([
+      { artistKey: `musicbrainz:artist:${ARTIST}`, name: 'Radiohead', albumCount: 1, trackCount: 3, coverUrl: null },
+    ])
+    const songs = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
+    expect(songs.items.map((track) => [track.trackNumber, track.title, track.format])).toEqual([
+      [1, 'Airbag', 'flac'],
+      [2, 'Paranoid Android', 'flac'],
+      [3, 'Exit Music (For a Film)', 'flac'],
+    ])
+    expect(songs.items[1].recordingKey).toBe('musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a11')
+
+    const details = await read<LibraryAlbumDetails>(
+      member.cookie,
+      `/api/music-library/albums/${encodeURIComponent(ALBUM_KEY)}`,
+    )
+    expect(details.tracks).toHaveLength(3)
+    expect(details.tracks[0].streamUrl).toBe(
+      `https://airkino.test/api/music-library/tracks/${details.tracks[0].id}/stream`,
+    )
+
+    // The track plays from the storage: a short-lived storage link.
+    const stream = await apiFetch(`/api/music-library/tracks/${details.tracks[0].id}/stream`, { cookie: member.cookie })
+    expect(stream.status).toBe(302)
+    expect(stream.headers.get('location')).toContain(
+      `${MOCK_S3_ORIGIN}/media/library/Music/Radiohead/OK%20Computer%20%281997%29/01%20-%20Airbag.flac`,
+    )
+
+    const missing = await apiFetch(
+      `/api/music-library/albums/${encodeURIComponent(`musicbrainz:release-group:${ARTIST}`)}`,
+      {
+        cookie: member.cookie,
+      },
+    )
+    expect(missing.status).toBe(404)
+    const anonymous = await apiFetch('/api/music-library/albums')
+    expect(anonymous.status).toBe(401)
+    instance.ws.close(1000, 'done')
+  })
+
+  it('backfills album files whose indexing failed when they were archived', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const album = await archiveAlbum(instance, ['OK Computer/02 Paranoid Android.mp3'])
+    await env.DB.prepare('DELETE FROM music_library_files WHERE download_id = ?').bind(album.downloadId).run()
+    const member = await signIn('music-backfill', 'user')
+    expect(
+      (await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items,
+    ).not.toContainEqual(expect.objectContaining({ title: 'Paranoid Android', format: 'mp3' }))
+
+    const result = await backfillMusicFiles(createDeps(testEnv))
+    expect(result.indexed).toBeGreaterThanOrEqual(1)
+    expect((await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items).toContainEqual(
+      expect.objectContaining({ title: 'Paranoid Android', format: 'mp3', trackNumber: 2 }),
+    )
+    instance.ws.close(1000, 'done')
+  })
+})

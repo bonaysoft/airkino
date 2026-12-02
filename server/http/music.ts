@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { resolveMusicTargets } from '@server/usecases/media-sources'
 import { MusicProviderError } from '@server/usecases/ports'
-import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -163,6 +163,32 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
         return track
           ? c.json(trackRepresentation(c, mediaKey, discNumber, track))
           : problem(c, 404, 'not-found', 'Track not found')
+      } catch (error) {
+        return musicProviderErrorResponse(c, error)
+      }
+    },
+  )
+
+  routes.get(
+    '/artists/:mediaKey',
+    zValidator(
+      'param',
+      z.object({
+        mediaKey: z
+          .string()
+          .trim()
+          .refine((value) => parseMusicBrainzArtistKey(value) !== null, 'An artist identifier is required'),
+      }),
+    ),
+    async (c) => {
+      try {
+        const mediaKey = c.req.valid('param').mediaKey
+        const artist = await c.get('deps').musicProvider.artist(await resolveMusicTargets(c.get('deps')), mediaKey)
+        return c.json({
+          ...artist,
+          links: { self: catalogHref(c, `/artists/${encodeURIComponent(mediaKey)}`) },
+          albums: artist.albums.map((album) => catalogItem(c, album)),
+        })
       } catch (error) {
         return musicProviderErrorResponse(c, error)
       }

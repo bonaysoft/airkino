@@ -29,6 +29,7 @@ import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
 import { purgeRemovedMembers } from '@server/usecases/members'
 import { refreshLibraryMetadata } from '@server/usecases/metadata'
+import { backfillMusicFiles } from '@server/usecases/music-files'
 import {
   checkInstanceHealth,
   deliverDueNotifications,
@@ -216,6 +217,7 @@ async function runScheduled(env: Env): Promise<void> {
   await recoverDownloadReconciliations(deps)
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
   await backfillMediaFiles(deps)
+  await backfillMusicFiles(deps)
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
   await refreshLibraryMetadata(deps, storageCredentialsSecret(env)).catch((error: unknown) => {

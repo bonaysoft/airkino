@@ -367,6 +367,53 @@ describe('download upload usecases', () => {
     expect(entry.upload.objectKey).toBe(objectKey)
   })
 
+  it('files an album request under Music/Artist/Album (Year), or under its release title without MusicBrainz [spec: music/album-auto-library]', async () => {
+    const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
+    for (const [details, objectKey] of [
+      [
+        async () => ({
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artists: [],
+          releaseYear: '1997',
+          releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+          coverArt: { frontUrl: null, frontThumbnailUrl: null },
+          media: [],
+        }),
+        'airkino/Music/Radiohead/OK Computer (1997)/CD1/01 Airbag.flac',
+      ],
+      [
+        async () => {
+          throw new Error('MusicBrainz is down')
+        },
+        'airkino/Music/Radiohead - OK Computer/CD1/01 Airbag.flac',
+      ],
+    ] as const) {
+      const { deps, setDownload, getDownload } = await createUploadDeps()
+      Object.assign(deps, {
+        mediaSourcesRepo: { findEnabled: async () => null },
+        metadataCloud: {
+          baseUrl: () => 'https://mb.example.test',
+          providers: async () => ['musicbrainz', 'coverartarchive'],
+        },
+        musicLibraryRepo: {
+          findAlbum: async () => null,
+          upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
+        },
+        musicProvider: { details },
+      })
+      setDownload({ resourceKey: albumKey, spec: { ...getDownload().spec, title: 'Radiohead - OK Computer' } })
+      const entries = await submitDownloadManifest(deps, SECRET, claims, {
+        downloadId: 'download-1',
+        files: [
+          { path: 'Release/CD1/01 Airbag.flac', sizeBytes: 100, fileIdx: 0 },
+          { path: 'Release/cover.jpg', sizeBytes: 10, fileIdx: 1 },
+        ],
+      })
+      expect(entries.map((entry) => entry.upload.objectKey)).toEqual([objectKey])
+    }
+  })
+
   it('returns the session another request opened for the same file at the same moment', async () => {
     const { deps, storageGateway } = await createUploadDeps()
     const repo = deps.downloadUploadsRepo as NonNullable<Deps['downloadUploadsRepo']>

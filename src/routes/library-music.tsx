@@ -19,14 +19,11 @@ import {
 import type { ReactNode } from 'react'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { SegmentedLinks } from '@/components/app-shell/page-header'
 import type { AppOutletContext } from '@/components/app-shell/types'
-import { LibraryHeader, useMusicCollections } from '@/components/library/library-navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -60,53 +57,7 @@ import {
 import { startLocalDownload } from '@/lib/local-download'
 import { queryKeys } from '@/lib/query-keys'
 
-const collectionSkeletonKeys = Array.from({ length: 10 }, (_, index) => `music-collection-skeleton-${index + 1}`)
-
-export function MusicLibraryCollectionsPage({ kind }: { kind: 'playlist' | 'album' }) {
-  const { t } = useTranslation()
-  const collections = useMusicCollections(kind)
-
-  return (
-    <>
-      <LibraryHeader
-        section="music"
-        count={collections.data?.length ?? 0}
-        controls={
-          <SegmentedLinks
-            label={t('musicLibrarySections')}
-            items={[
-              { to: '/library/music/playlists', label: t('playlists'), active: kind === 'playlist' },
-              { to: '/library/music/albums', label: t('albums'), active: kind === 'album' },
-            ]}
-          />
-        }
-      />
-      <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-        {collections.isLoading ? <CollectionGridSkeleton /> : null}
-        {collections.data?.length ? (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            {collections.data.map((item) => (
-              <MusicCollectionCard key={item.id} item={item} />
-            ))}
-          </div>
-        ) : null}
-        {!collections.isLoading && !collections.data?.length ? (
-          <Card className="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-            {kind === 'playlist' ? (
-              <ListMusic className="size-10 text-muted-foreground" />
-            ) : (
-              <Disc3 className="size-10 text-muted-foreground" />
-            )}
-            <div className="font-medium">{kind === 'playlist' ? t('noMusicPlaylists') : t('noMusicAlbums')}</div>
-            <div className="max-w-md text-muted-foreground text-sm">
-              {kind === 'playlist' ? t('noMusicPlaylistsDescription') : t('noMusicAlbumsDescription')}
-            </div>
-          </Card>
-        ) : null}
-      </main>
-    </>
-  )
-}
+const _collectionSkeletonKeys = Array.from({ length: 10 }, (_, index) => `music-collection-skeleton-${index + 1}`)
 
 export function MusicCollectionDetailPage() {
   const { i18n, t } = useTranslation()
@@ -660,22 +611,6 @@ function MusicTrackDownloadButton({
   )
 }
 
-function MusicCollectionCard({ item }: { item: MusicCollectionSummary }) {
-  const { t } = useTranslation()
-  const segment = item.kind === 'album' ? 'albums' : 'playlists'
-  const title = item.kind === 'favorites' ? t('favoriteSongs') : item.title
-  return (
-    <Link to={`/library/music/${segment}/${item.id}`} className="group min-w-0">
-      <CollectionCover
-        item={item}
-        className="aspect-square w-full transition-transform duration-300 group-hover:-translate-y-1"
-      />
-      <div className="mt-3 truncate font-medium text-sm">{title}</div>
-      <div className="mt-1 text-muted-foreground text-xs">{t('trackCount', { count: item.trackCount })}</div>
-    </Link>
-  )
-}
-
 function CollectionCover({ item, className }: { item: MusicCollectionSummary; className: string }) {
   return item.coverUrl ? (
     <img
@@ -688,16 +623,6 @@ function CollectionCover({ item, className }: { item: MusicCollectionSummary; cl
       className={`${className} flex items-center justify-center rounded-xl bg-muted text-muted-foreground ring-1 ring-foreground/10`}
     >
       {item.kind === 'album' ? <Disc3 className="size-10" /> : <ListMusic className="size-10" />}
-    </div>
-  )
-}
-
-function CollectionGridSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      {collectionSkeletonKeys.map((key) => (
-        <Skeleton key={key} className="aspect-square rounded-xl" />
-      ))}
     </div>
   )
 }

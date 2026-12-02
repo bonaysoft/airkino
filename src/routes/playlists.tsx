@@ -1,4 +1,4 @@
-import type { PlaylistSummary } from '@shared/types'
+import type { MusicCollectionSummary, PlaylistSummary } from '@shared/types'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { NewPlaylistDialog, PlaylistCountLine, PlaylistThumb } from '@/component
 import { EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlaylists } from '@/hooks/use-collection-queries'
+import { useImportedPlaylists } from '@/hooks/use-music-queries'
 
 const FILTERS = ['all', 'video', 'music'] as const
 type PlaylistFilter = (typeof FILTERS)[number]
@@ -30,8 +31,10 @@ export function PlaylistsPage() {
   const filter = pick(params.get('kind'), FILTERS, 'all')
   const sort = pick(params.get('sort'), SORTS, 'updated')
   const playlists = usePlaylists()
+  const synced = useImportedPlaylists()
   const [creating, setCreating] = useState(false)
-  const all = playlists.data?.items ?? []
+  // Playlists synced from a music connector (Netease) are music playlists beside the Jellyfin ones.
+  const all = [...(playlists.data?.items ?? []), ...(synced.data ?? []).map(syncedPlaylist)]
   const items = all
     .filter((playlist) => matches(playlist, filter))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)))
@@ -109,10 +112,26 @@ export function PlaylistsPage() {
   )
 }
 
-function PlaylistCard({ playlist }: { playlist: PlaylistSummary }) {
+/** A playlist synced from a music connector, as a music playlist card that opens its track list. */
+type ListedPlaylist = PlaylistSummary & { href?: string }
+
+function syncedPlaylist(collection: MusicCollectionSummary): ListedPlaylist {
+  return {
+    id: `synced:${collection.id}`,
+    name: collection.title,
+    videoCount: 0,
+    audioCount: collection.trackCount,
+    covers: collection.coverUrl ? [collection.coverUrl] : [],
+    createdAt: collection.createdAt,
+    updatedAt: collection.lastSyncedAt ?? collection.updatedAt,
+    href: `/library/music/playlists/${encodeURIComponent(collection.id)}`,
+  }
+}
+
+function PlaylistCard({ playlist }: { playlist: ListedPlaylist }) {
   return (
     <Link
-      to={`/playlists/${encodeURIComponent(playlist.id)}`}
+      to={playlist.href ?? `/playlists/${encodeURIComponent(playlist.id)}`}
       className="group/card block min-w-0 focus-visible:outline-none"
     >
       <PlaylistThumb

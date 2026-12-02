@@ -220,6 +220,78 @@ export interface MusicAlbumDetails extends MusicAlbumSearchItem {
   aliases: MusicAlias[]
   formats: string[]
   media: MusicMedium[]
+  /** The album's genres on MusicBrainz, most voted first. */
+  genres?: string[]
+}
+
+/** A MusicBrainz artist with their albums and EPs, newest first. */
+export interface MusicArtistDetails {
+  mediaKey: string
+  mbid: string
+  name: string
+  type: string | null
+  country: string | null
+  disambiguation: string | null
+  beginYear: string | null
+  endYear: string | null
+  genres: string[]
+  albums: MusicAlbumSearchItem[]
+}
+
+/** An album the drive holds (Music → Library). */
+export interface LibraryAlbum {
+  /** The MusicBrainz release group, `musicbrainz:release-group:<mbid>`. */
+  mediaKey: string
+  title: string
+  artist: string | null
+  /** `musicbrainz:artist:<mbid>`, when MusicBrainz credits one. */
+  artistKey: string | null
+  releaseYear: string | null
+  coverUrl: string | null
+  genres: string[]
+  trackCount: number
+  durationMs: number
+  /** The audio formats of its files, such as `flac`. */
+  formats: string[]
+  addedAt: string
+}
+
+/** An artist with albums in the drive. */
+export interface LibraryArtist {
+  /** `musicbrainz:artist:<mbid>`, or null for an artist MusicBrainz does not credit. */
+  artistKey: string | null
+  name: string
+  albumCount: number
+  trackCount: number
+  coverUrl: string | null
+}
+
+/** A track the drive holds, playable in the browser through its stream address. */
+export interface LibraryTrack {
+  id: string
+  albumKey: string
+  albumTitle: string
+  artist: string | null
+  artistKey: string | null
+  coverUrl: string | null
+  discNumber: number
+  trackNumber: number | null
+  title: string
+  /** `musicbrainz:recording:<mbid>`, when the file matched a listed track. */
+  recordingKey: string | null
+  durationMs: number | null
+  format: string
+  /** A lossless file's bit depth and sample rate, when its release names them. */
+  bitDepth: number | null
+  sampleRateHz: number | null
+  sizeBytes: number
+  addedAt: string
+  streamUrl: string
+}
+
+export interface LibraryAlbumDetails {
+  album: LibraryAlbum
+  tracks: LibraryTrack[]
 }
 
 export interface CatalogAlbumEdition extends MusicAlbumSearchItem {

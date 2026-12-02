@@ -1,0 +1,191 @@
+import type { createDb } from '@server/db/client'
+import {
+  downloads,
+  downloadUploads,
+  type MusicLibraryAlbumRow,
+  type MusicLibraryFileRow,
+  musicLibraryAlbums,
+  musicLibraryFiles,
+  storages,
+} from '@server/db/schema'
+import type { ArchivedFile } from '@server/domain/media-file'
+import type { AlbumTrack } from '@server/domain/music-file'
+import type {
+  MusicLibraryAlbumRecord,
+  MusicLibraryFileRecord,
+  MusicLibraryRepo,
+  MusicLibraryTrackRow,
+} from '@server/usecases/ports'
+import { and, asc, desc, eq, isNull, like } from 'drizzle-orm'
+
+type Db = ReturnType<typeof createDb>
+
+export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
+  return {
+    async upsertAlbum(album, now) {
+      const [row] = await db
+        .insert(musicLibraryAlbums)
+        .values({
+          id: crypto.randomUUID(),
+          albumKey: album.albumKey,
+          title: album.title,
+          artist: album.artist,
+          artistKey: album.artistKey,
+          releaseYear: album.releaseYear,
+          coverUrl: album.coverUrl,
+          genresJson: JSON.stringify(album.genres),
+          tracksJson: JSON.stringify(album.tracks),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: musicLibraryAlbums.albumKey,
+          set: {
+            title: album.title,
+            artist: album.artist,
+            artistKey: album.artistKey,
+            releaseYear: album.releaseYear,
+            coverUrl: album.coverUrl,
+            genresJson: JSON.stringify(album.genres),
+            tracksJson: JSON.stringify(album.tracks),
+            updatedAt: now,
+          },
+        })
+        .returning()
+      return toAlbum(row)
+    },
+
+    async createFile(record) {
+      const rows = await db
+        .insert(musicLibraryFiles)
+        .values({ ...record, deletedAt: null })
+        .onConflictDoNothing()
+        .returning({ id: musicLibraryFiles.id })
+      return rows.length > 0
+    },
+
+    async findAlbum(albumKey) {
+      const [row] = await db.select().from(musicLibraryAlbums).where(eq(musicLibraryAlbums.albumKey, albumKey))
+      return row ? toAlbum(row) : null
+    },
+
+    async getFile(id) {
+      const [row] = await tracks(db, eq(musicLibraryFiles.id, id))
+      return row ?? null
+    },
+
+    listTracks(albumKey) {
+      return tracks(db, albumKey ? eq(musicLibraryAlbums.albumKey, albumKey) : undefined)
+    },
+
+    async listUnindexedArchivedFiles(limit) {
+      const rows = await db
+        .select({
+          downloadId: downloads.id,
+          mediaKey: downloads.resourceKey,
+          specJson: downloads.specJson,
+          infoHash: downloads.infoHash,
+          storageId: downloadUploads.storageId,
+          objectKey: downloadUploads.objectKey,
+          fileName: downloadUploads.fileName,
+          contentType: downloadUploads.contentType,
+          sizeBytes: downloadUploads.totalBytes,
+          fileIdx: downloadUploads.fileIdx,
+        })
+        .from(downloadUploads)
+        .innerJoin(downloads, eq(downloads.id, downloadUploads.downloadId))
+        .leftJoin(
+          musicLibraryFiles,
+          and(
+            eq(musicLibraryFiles.storageId, downloadUploads.storageId),
+            eq(musicLibraryFiles.objectKey, downloadUploads.objectKey),
+            isNull(musicLibraryFiles.deletedAt),
+          ),
+        )
+        .where(
+          and(
+            eq(downloadUploads.status, 'completed'),
+            isNull(downloadUploads.deletedAt),
+            eq(downloads.resourceKind, 'release'),
+            like(downloads.resourceKey, 'musicbrainz:release%'),
+            isNull(musicLibraryFiles.id),
+          ),
+        )
+        .orderBy(asc(downloadUploads.completedAt), asc(downloadUploads.id))
+        .limit(limit)
+      return rows.map(
+        ({ specJson, ...row }): ArchivedFile => ({
+          ...row,
+          releaseTitle: (JSON.parse(specJson) as { title?: string }).title ?? null,
+        }),
+      )
+    },
+  }
+}
+
+/** Indexed tracks on enabled storages, newest album first, then in disc and track order. */
+async function tracks(db: Db, filter: ReturnType<typeof eq> | undefined): Promise<MusicLibraryTrackRow[]> {
+  const rows = await db
+    .select({ file: musicLibraryFiles, album: musicLibraryAlbums })
+    .from(musicLibraryFiles)
+    .innerJoin(musicLibraryAlbums, eq(musicLibraryAlbums.id, musicLibraryFiles.albumId))
+    .innerJoin(
+      storages,
+      and(eq(storages.id, musicLibraryFiles.storageId), eq(storages.isEnabled, true), isNull(storages.deletedAt)),
+    )
+    .where(and(isNull(musicLibraryFiles.deletedAt), filter))
+    .orderBy(
+      desc(musicLibraryAlbums.createdAt),
+      asc(musicLibraryAlbums.id),
+      asc(musicLibraryFiles.discNumber),
+      asc(musicLibraryFiles.trackNumber),
+      asc(musicLibraryFiles.fileName),
+    )
+  return rows.map(({ file, album }) => ({ ...toFile(file), album: toAlbum(album) }))
+}
+
+function toAlbum(row: MusicLibraryAlbumRow): MusicLibraryAlbumRecord {
+  return {
+    id: row.id,
+    albumKey: row.albumKey,
+    title: row.title,
+    artist: row.artist,
+    artistKey: row.artistKey,
+    releaseYear: row.releaseYear,
+    coverUrl: row.coverUrl,
+    genres: parseList<string>(row.genresJson).filter((item) => typeof item === 'string'),
+    tracks: parseList<AlbumTrack>(row.tracksJson),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function toFile(row: MusicLibraryFileRow): MusicLibraryFileRecord {
+  return {
+    id: row.id,
+    albumId: row.albumId,
+    discNumber: row.discNumber,
+    trackNumber: row.trackNumber,
+    title: row.title,
+    recordingKey: row.recordingKey,
+    durationMs: row.durationMs,
+    format: row.format,
+    bitDepth: row.bitDepth,
+    sampleRateHz: row.sampleRateHz,
+    storageId: row.storageId,
+    objectKey: row.objectKey,
+    fileName: row.fileName,
+    sizeBytes: row.sizeBytes,
+    downloadId: row.downloadId,
+    createdAt: row.createdAt,
+  }
+}
+
+function parseList<T>(json: string): T[] {
+  try {
+    const value = JSON.parse(json) as unknown
+    return Array.isArray(value) ? (value as T[]) : []
+  } catch {
+    return []
+  }
+}

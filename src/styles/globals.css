@@ -312,3 +312,33 @@ a:focus-visible {
     @apply font-sans;
   }
 }
+
+/* The mini player's seek and volume bars (music.html .mbar): filled up to --share. */
+@layer components {
+  .music-range {
+    appearance: none;
+    cursor: pointer;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--ink) var(--share, 0%), var(--glass-hover) var(--share, 0%));
+  }
+  .music-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .music-range:hover::-webkit-slider-thumb,
+  .music-range:focus-visible::-webkit-slider-thumb {
+    opacity: 1;
+  }
+  .music-range::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+}

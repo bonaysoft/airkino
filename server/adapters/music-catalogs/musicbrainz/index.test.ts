@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { discoverMusicAlbums, getMusicAlbumDetails, searchMusicAlbums } from '.'
+import { discoverMusicAlbums, getMusicAlbumDetails, getMusicArtist, searchMusicAlbums } from '.'
 
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
@@ -317,6 +317,76 @@ describe('music provider', () => {
     expect(item.releases.map((release) => release.mbid)).toEqual([releaseMbid])
   })
 
+  it('reads an artist and their studio albums and EPs, newest first [spec: music/artist-page]', async () => {
+    const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const fetch = vi.fn().mockImplementation(async (input: string) => {
+      const url = new URL(input)
+      if (url.pathname.endsWith(`/artist/${artistMbid}`)) {
+        return jsonResponse({
+          id: artistMbid,
+          name: 'Radiohead',
+          type: 'Group',
+          country: 'GB',
+          disambiguation: '',
+          'life-span': { begin: '1991', end: null },
+          genres: [
+            { name: 'art rock', count: 3 },
+            { name: 'alternative rock', count: 9 },
+          ],
+        })
+      }
+      expect(url.searchParams.get('artist')).toBe(artistMbid)
+      expect(url.searchParams.get('type')).toBe('album|ep')
+      return jsonResponse({
+        'release-groups': [
+          { id: releaseGroupMbid, title: 'OK Computer', 'first-release-date': '1997-05-21', 'primary-type': 'Album' },
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            title: 'I Might Be Wrong',
+            'first-release-date': '2001-11-12',
+            'primary-type': 'Album',
+            'secondary-types': ['Live'],
+          },
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            title: 'In Rainbows',
+            'first-release-date': '2007-10-10',
+            'primary-type': 'Album',
+          },
+        ],
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    const artist = await getMusicArtist(directMusic, `musicbrainz:artist:${artistMbid}`)
+
+    expect(artist).toMatchObject({
+      name: 'Radiohead',
+      type: 'Group',
+      country: 'GB',
+      disambiguation: null,
+      beginYear: '1991',
+      endYear: null,
+      genres: ['alternative rock', 'art rock'],
+    })
+    expect(artist.albums.map((album) => [album.title, album.releaseYear])).toEqual([
+      ['In Rainbows', '2007'],
+      ['OK Computer', '1997'],
+    ])
+    expect(artist.albums[1].coverArt.frontThumbnailUrl).toBe(
+      `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-250`,
+    )
+    await expect(getMusicArtist(directMusic, 'musicbrainz:release-group:x')).rejects.toThrow('artist key')
+  })
+
+  it("names an album's genres, most voted first", async () => {
+    vi.stubGlobal('fetch', mockDetailsFetch())
+
+    const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release-group:${releaseGroupMbid}`)
+
+    expect(item.genres).toEqual(['jazz', 'hard bop'])
+  })
+
   it('normalizes missing cover art to null fields', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch({ missingCoverArt: true }))
 
@@ -399,6 +469,10 @@ function mockDetailsFetch(options: { missingCoverArt?: boolean; coverArtStatus?:
 
 function releaseGroupResponse() {
   return {
+    genres: [
+      { name: 'hard bop', count: 2 },
+      { name: 'jazz', count: 7 },
+    ],
     id: releaseGroupMbid,
     title: 'Blue Train',
     'first-release-date': '1958-01',

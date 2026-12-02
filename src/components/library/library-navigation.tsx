@@ -31,7 +31,7 @@ export function LibraryHeader({
             label={t('librarySections')}
             items={[
               { to: '/library/media', label: t('filmAndTv'), active: section === 'media', count: counts.media },
-              { to: '/library/music', label: t('music'), active: section === 'music', count: counts.music },
+              { to: '/music/saved', label: t('music'), active: section === 'music', count: counts.music },
               { to: '/library/books', label: t('books'), active: section === 'books', count: counts.books },
             ]}
           />

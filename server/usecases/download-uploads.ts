@@ -10,6 +10,7 @@ import { releaseDownloadStream } from './download-streams'
 import { hashSecret } from './identity'
 import { getMediaDetails } from './media'
 import { indexCompletedUpload } from './media-files'
+import { albumArchiveFolder, isAlbumKey } from './music-files'
 import {
   type DownloadRecord,
   type DownloadUploadPartRecord,
@@ -174,6 +175,11 @@ async function archiveSubject(deps: Deps, download: DownloadRecord): Promise<Arc
     return media.kind === 'movie'
       ? { kind: 'movie', tmdbId: media.tmdbId, ...named }
       : { kind: 'series', tmdbId: media.tmdbId, releaseTitle, ...named }
+  }
+  if (isAlbumKey(download.resourceKey)) {
+    // An album request: `Music/Artist/Album (Year)/…`, keeping the release's own disc folders.
+    const folder = await albumArchiveFolder(deps, download.resourceKey)
+    return { kind: 'files', folder: folder ?? `Music/${fallbackTitle}`, accept: ['audio'] }
   }
   const directory = getAirkinoDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
   if (type === 'music') {

@@ -62,9 +62,25 @@ export function useGlobalSearchPalette() {
 }
 
 /** The top-bar button that opens the search palette. */
-export function GlobalSearchTrigger({ className }: { className?: string }) {
+/** The search pill; `compact` is a round search button for a phone's top bar, with the same name. */
+export function GlobalSearchTrigger({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { t } = useTranslation()
   const context = useGlobalSearchPalette()
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={context.openSearch}
+        className={cn(
+          'grid size-[38px] shrink-0 place-items-center rounded-full border border-line bg-ground/45 text-ink-2 backdrop-blur-[12px] hover:text-ink',
+          className,
+        )}
+      >
+        <Search className="size-[18px]" aria-hidden="true" />
+        <span className="sr-only">{t('searchTrigger')}</span>
+      </button>
+    )
+  }
 
   return (
     <Button
