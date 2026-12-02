@@ -46,7 +46,7 @@ function render(){
   document.getElementById('kind').innerHTML=Object.entries(kinds).map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('')
   document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()})
   document.getElementById('count').textContent=`共 ${list.length} 部`
-  document.getElementById('grid').innerHTML=list.map(t=>{const m=meta[t.id];return posterHTML(t,{tag:m.n?'<span class="tag"><i style="background:var(--ready)"></i>新入库</span>':'',prog:m.p,sub:m.s?m.s+' · '+t.year:undefined})}).join('')
+  document.getElementById('grid').innerHTML=list.map(t=>{const m=meta[t.id];return posterHTML(t,{tag:'',prog:m.p,sub:m.s?m.s+' · '+t.year:undefined})}).join('')
 }
 render()
 </script></body></html>
