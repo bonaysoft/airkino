@@ -66,7 +66,7 @@ describe('http wiring', () => {
   it('documents configured OIDC discovery without requiring client or administrator settings', async () => {
     const response = await app.fetch(
       new Request('https://airkino.test/api/openapi.json', {
-        headers: { Authorization: 'Bearer invalid', Cookie: '__Host-airkino_session=invalid' },
+        headers: { Authorization: 'Bearer invalid', Cookie: '__Secure-airkino.session_token=invalid' },
       }),
       { PUBLIC_APP_ORIGIN: env.PUBLIC_APP_ORIGIN, OIDC_ISSUER: env.OIDC_ISSUER } as Env,
     )

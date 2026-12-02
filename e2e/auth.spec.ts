@@ -60,6 +60,9 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await page.goto('/library')
   await expect(page).toHaveURL((url) => url.pathname === '/login')
 
+  await signInWithPassword(page, E2E_ADMIN.email, 'not-the-password')
+  await expect(page.getByText('The email or password is incorrect.')).toBeVisible()
+
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/films/saved')
 

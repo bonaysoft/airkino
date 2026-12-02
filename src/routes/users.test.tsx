@@ -55,10 +55,7 @@ describe('Users', () => {
 
   it("resets a member's password to a new initial one", async () => {
     let reset: unknown
-    serveUsers([
-      admin,
-      { id: 'm1', name: 'Mama', email: 'mama@example.com', role: 'user', mustChangePassword: false },
-    ])
+    serveUsers([admin, { id: 'm1', name: 'Mama', email: 'mama@example.com', role: 'user', mustChangePassword: false }])
     server.use(
       http.post('/auth/admin/set-user-password', async ({ request }) => {
         reset = await request.json()

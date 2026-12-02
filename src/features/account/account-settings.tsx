@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { isAdminUser, useAuth } from '@/contexts/auth'
 import { authClient } from '@/lib/auth-client'
 import { sessionQueryKey, signOut } from '@/lib/identity'
+import { cn } from '@/lib/utils'
 
 const passkeysQueryKey = ['account', 'passkeys'] as const
 const sessionsQueryKey = ['account', 'sessions'] as const
@@ -45,22 +46,30 @@ export function AccountSettings() {
   )
 }
 
+/** One line of the account card; a row without an icon is an item of the row above it. */
 function Row({
   icon,
   title,
   children,
   actions,
 }: {
-  icon: ReactNode
+  icon?: ReactNode
   title: ReactNode
   children?: ReactNode
   actions?: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-4 px-[18px] py-4 sm:flex-nowrap">
-      <span className="grid size-10 flex-none place-items-center rounded-[10px] bg-glass-hover [&_svg]:size-[18px]">
-        {icon}
-      </span>
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-4 py-4 pr-[18px] sm:flex-nowrap',
+        icon ? 'pl-[18px]' : 'pl-[74px]',
+      )}
+    >
+      {icon ? (
+        <span className="grid size-10 flex-none place-items-center rounded-[10px] bg-glass-hover [&_svg]:size-[18px]">
+          {icon}
+        </span>
+      ) : null}
       <div className="min-w-0 flex-1">
         <b className="block font-semibold text-[15px]">{title}</b>
         {children ? <small className="mt-0.5 block text-[13px] text-ink-3">{children}</small> : null}
@@ -265,7 +274,6 @@ function PasskeysRow() {
       {items.map((item) => (
         <Row
           key={item.id}
-          icon={<span />}
           title={item.name || t('accountPasskeyUnnamed')}
           actions={
             <Button
@@ -308,7 +316,8 @@ function PasskeysRow() {
 }
 
 function DevicesRow() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const dayjsLocale = i18n.language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const sessions = useQuery({
@@ -371,12 +380,8 @@ function DevicesRow() {
         {t('accountDevicesCount', { count: items.length })}
       </Row>
       {items.map((item) => (
-        <Row
-          key={item.id}
-          icon={<span />}
-          title={item.current ? t('accountThisDevice', { device: item.device }) : item.device}
-        >
-          {t('accountLastActive', { when: dayjs(item.lastActive).fromNow() })}
+        <Row key={item.id} title={item.current ? t('accountThisDevice', { device: item.device }) : item.device}>
+          {t('accountLastActive', { when: dayjs(item.lastActive).locale(dayjsLocale).fromNow() })}
         </Row>
       ))}
     </>
