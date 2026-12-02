@@ -122,7 +122,10 @@ describe('Admin › License', () => {
     // Released on Charter: a sync shows it is not connected again.
     state.edition = editionSummary()
     fireEvent.click(within(connected).getByRole('button', { name: 'Sync now' }))
-    expect(await screen.findByRole('region', { name: 'No cloud account connected' })).toBeInTheDocument()
+    const released = await screen.findByRole('region', { name: 'No cloud account connected' })
+    // The approved code is spent: the page offers a new claim, not the old code.
+    expect(within(released).queryByText('WDJB-MJHT')).not.toBeInTheDocument()
+    expect(within(released).getByRole('button', { name: 'Connect cloud account' })).toBeInTheDocument()
   }, 15_000)
 
   it('cannot connect an account or buy Pro when no Charter is configured', async () => {

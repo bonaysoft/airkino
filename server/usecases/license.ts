@@ -67,8 +67,10 @@ export async function startClaim(deps: Deps, secret: string, now = Date.now()): 
       expiresAt: new Date(now + claim.expiresIn * 1000).toISOString(),
     }
   } catch (error) {
-    if (error instanceof CharterRefusedError && error.reason === 'instance-claimed')
-      await syncLicense(deps, secret, now)
+    if (error instanceof CharterRefusedError && error.reason === 'instance-claimed') {
+      // Best effort: the account shows once a sync lands; the refusal is what the caller needs.
+      await syncLicense(deps, secret, now).catch(() => undefined)
+    }
     throw error
   }
 }
@@ -105,14 +107,17 @@ async function applySync(
 ) {
   await deps.instanceRegistrationsRepo.saveSync(registration.id, { ...synced, now })
   const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
+  const clearRefusal = async () => {
+    if (registration.hostedRefusal) await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, null, now)
+  }
   if (!service) {
     await endHostedDownload(deps, now)
-    await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, null, now)
+    await clearRefusal()
     return
   }
   try {
     await provisionHostedDownload(deps, licensing, key, service, now)
-    await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, null, now)
+    await clearRefusal()
   } catch (error) {
     if (!(error instanceof CharterRefusedError) || error.reason === 'instance-claimed') throw error
     await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, error.reason, now)

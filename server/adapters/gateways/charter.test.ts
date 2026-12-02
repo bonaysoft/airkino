@@ -99,4 +99,24 @@ describe('Charter gateway', () => {
     const bare = createCharter(ORIGIN, async () => new Response(null, { status: 401 }))
     await expect(bare.sync(key, INPUT)).rejects.toThrow('Charter does not know the instance key.')
   })
+
+  it('takes a refusal only with the status Charter gives it, and leaves out a service it cannot read', async () => {
+    const key = await setup().charter.generateKey()
+    const problem = (code: string, status: number) =>
+      createCharter(ORIGIN, async () => Response.json({ type: `https://charter.test/problems/${code}` }, { status }))
+    await expect(problem('quota-exhausted', 500).register(key, INPUT)).rejects.toBeInstanceOf(CharterUnavailableError)
+    await expect(problem('quota-exhausted', 403).register(key, INPUT)).rejects.toBeInstanceOf(CharterRefusedError)
+    await expect(problem('instance-claimed', 403).register(key, INPUT)).rejects.toBeInstanceOf(CharterUnavailableError)
+
+    const hosted = { key: 'hosted_download', endpoint: `${ORIGIN}/v1/hosted-download`, limits: {} }
+    const mixed = createCharter(ORIGIN, async () =>
+      Response.json({
+        instanceId: 'ins_1',
+        account: ACCOUNT,
+        services: [{ key: 'future_thing' }, hosted],
+        license: null,
+      }),
+    )
+    expect((await mixed.sync(key, INPUT)).services).toEqual([hosted])
+  })
 })

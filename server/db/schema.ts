@@ -282,6 +282,12 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   /** Why Charter last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
   hostedRefusal: text('hosted_refusal', { enum: ['account-required', 'quota-exhausted'] }),
   syncedAt: integer('synced_at'),
+  /**
+   * Unused since ADR 0011 removed licence codes. Kept until the release after it, so the Worker
+   * still running during a deploy can read the table; a later migration drops them.
+   */
+  licenseCodeHint: text('license_code_hint'),
+  activatedAt: integer('activated_at'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),

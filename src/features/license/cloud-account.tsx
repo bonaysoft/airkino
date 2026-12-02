@@ -56,6 +56,10 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
   })
 
   const account = summary.account
+  // Once connected, the code is spent: a later release starts a new claim.
+  useEffect(() => {
+    if (account) setClaim(null)
+  }, [account])
   return (
     <section aria-labelledby="cloud-account-title" className="rounded-2xl border border-line bg-ground-raise p-[22px]">
       <div className="flex flex-wrap items-center gap-3.5">

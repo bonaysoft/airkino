@@ -24,21 +24,23 @@ const licenseSchema = z.object({
 
 const registrationSchema = z.object({ instanceId: z.string().min(1) })
 
+const serviceSchema = z.object({
+  key: z.string().min(1),
+  endpoint: z.string().url(),
+  limits: z.record(z.string(), z.number()).default({}),
+})
+
 const syncSchema = z.object({
   instanceId: z.string().min(1),
   account: z
     .object({ id: z.string().min(1), name: z.string() })
     .nullable()
     .default(null),
+  // A service this instance cannot read is left out, so a new kind of service never fails the sync.
   services: z
-    .array(
-      z.object({
-        key: z.string().min(1),
-        endpoint: z.string().url(),
-        limits: z.record(z.string(), z.number()).default({}),
-      }),
-    )
-    .default([]),
+    .array(z.unknown())
+    .default([])
+    .transform((items) => items.flatMap((item) => serviceSchema.safeParse(item).data ?? [])),
   license: licenseSchema.nullable(),
 })
 
@@ -55,7 +57,12 @@ const attachmentSchema = z.object({
   error: z.string().optional(),
 })
 
-const REFUSALS: readonly CharterRefusal[] = ['account-required', 'quota-exhausted', 'instance-claimed']
+/** The refusals Charter answers with, each with the status it carries. */
+const REFUSALS: Readonly<Record<CharterRefusal, number>> = {
+  'account-required': 403,
+  'quota-exhausted': 403,
+  'instance-claimed': 409,
+}
 
 /**
  * Charter as ADR 0008 Contract 5 and ADR 0011 define it. Every call carries a DPoP proof
@@ -79,7 +86,9 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
     if (response.status === 401) {
       throw new CharterUnauthorizedError(problemDetail(json) ?? 'Charter does not know the instance key.')
     }
-    const refusal = REFUSALS.find((reason) => reason === problemCode(json))
+    const refusal = (Object.keys(REFUSALS) as CharterRefusal[]).find(
+      (reason) => reason === problemCode(json) && REFUSALS[reason] === response.status,
+    )
     if (refusal) throw new CharterRefusedError(refusal, problemDetail(json) ?? 'Charter refused the request.')
     if (!response.ok) {
       throw new CharterUnavailableError(
