@@ -1,0 +1,132 @@
+import type { PlaylistSummary } from '@shared/types'
+import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { AdminBar } from '@/components/admin/admin-ui'
+import { NewPlaylistDialog, PlaylistCountLine, PlaylistThumb } from '@/components/collections/playlist-dialogs'
+import { EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
+import { Skeleton } from '@/components/ui/skeleton'
+import { usePlaylists } from '@/hooks/use-collection-queries'
+
+const FILTERS = ['all', 'video', 'music'] as const
+type PlaylistFilter = (typeof FILTERS)[number]
+const SORTS = ['updated', 'name'] as const
+
+/** Music playlists hold songs; the others hold films and episodes. */
+function matches(playlist: PlaylistSummary, filter: PlaylistFilter): boolean {
+  if (filter === 'all') return true
+  return filter === 'music' ? playlist.audioCount > 0 : playlist.audioCount === 0
+}
+
+/**
+ * Mine → Playlists (playlists.html): every playlist, the same ones Jellyfin clients show, filtered
+ * by what they hold. The first card makes a new one.
+ */
+export function PlaylistsPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const filter = pick(params.get('kind'), FILTERS, 'all')
+  const sort = pick(params.get('sort'), SORTS, 'updated')
+  const playlists = usePlaylists()
+  const [creating, setCreating] = useState(false)
+  const all = playlists.data?.items ?? []
+  const items = all
+    .filter((playlist) => matches(playlist, filter))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)))
+
+  function update(key: string, value: string, fallback: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (value !== fallback) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  return (
+    <>
+      <AdminBar title={t('playlistsTitle')} />
+      <FilterBar>
+        <Segments
+          label={t('type')}
+          value={filter}
+          options={FILTERS.map((value) => ({
+            value,
+            label: t(value === 'all' ? 'playlistsAll' : value === 'video' ? 'playlistsVideo' : 'playlistsMusic'),
+            count: playlists.data ? all.filter((playlist) => matches(playlist, value)).length : undefined,
+          }))}
+          onChange={(value) => update('kind', value, 'all')}
+        />
+        <FilterMenu
+          label={t('sort')}
+          value={sort}
+          options={[
+            { value: 'updated', label: t('playlistsSortUpdated') },
+            { value: 'name', label: t('playlistsSortName') },
+          ]}
+          onChange={(value) => update('sort', value, 'updated')}
+        />
+      </FilterBar>
+      {playlists.error ? <EmptyList>{t('playlistsFailed')}</EmptyList> : null}
+      {playlists.error ? null : (
+        <section
+          aria-label={t('playlistsTitle')}
+          className="grid grid-cols-1 gap-x-[18px] gap-y-7 px-4 pt-4 pb-14 min-[480px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))] sm:px-[56px]"
+        >
+          <button type="button" onClick={() => setCreating(true)} className="group/card block min-w-0 text-left">
+            <span className="grid aspect-video place-items-center rounded-[10px] border border-ink-3/40 border-dashed font-semibold text-ink-2 transition-colors group-hover/card:border-ink-3 group-hover/card:text-ink">
+              <span className="inline-flex items-center gap-2">
+                <Plus className="size-[18px]" aria-hidden="true" />
+                {t('playlistsNew')}
+              </span>
+            </span>
+          </button>
+          {playlists.isPending
+            ? Array.from({ length: 3 }, (_, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+                <div key={index}>
+                  <Skeleton className="aspect-video w-full rounded-[10px] bg-glass" />
+                  <Skeleton className="mt-2.5 h-4 w-1/2 bg-glass" />
+                </div>
+              ))
+            : items.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} />)}
+        </section>
+      )}
+      {playlists.data && all.length === 0 ? (
+        <p className="px-4 text-[14px] text-ink-3 sm:px-[56px]">{t('playlistsEmpty')}</p>
+      ) : null}
+      <NewPlaylistDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(playlist) => navigate(`/playlists/${encodeURIComponent(playlist.id)}`)}
+      />
+    </>
+  )
+}
+
+function PlaylistCard({ playlist }: { playlist: PlaylistSummary }) {
+  return (
+    <Link
+      to={`/playlists/${encodeURIComponent(playlist.id)}`}
+      className="group/card block min-w-0 focus-visible:outline-none"
+    >
+      <PlaylistThumb
+        covers={playlist.covers}
+        className="w-full rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
+      />
+      <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{playlist.name}</b>
+      <span className="mt-0.5 block truncate text-[13px] text-ink-3 tabular-nums">
+        <PlaylistCountLine playlist={playlist} />
+      </span>
+    </Link>
+  )
+}
+
+function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? (value as T) : fallback
+}

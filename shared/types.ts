@@ -2023,3 +2023,107 @@ export interface OwnWeeklyQuota {
   /** When the next request frees up while none remain; null otherwise or for a quota of 0. */
   retryAt: string | null
 }
+
+/**
+ * Where a collection comes from: a TMDB film series (Dune), a smart collection the system keeps
+ * (Top rated, Recently added), or one someone made in a Jellyfin client.
+ */
+export type CollectionSource = 'tmdb' | 'smart' | 'manual'
+
+/** A collection (a Jellyfin BoxSet) as the Collections view lists it. */
+export interface CollectionSummary {
+  id: string
+  name: string
+  source: CollectionSource
+  /** The TMDB collection of a TMDB film series; null for the others. */
+  tmdbCollectionId: number | null
+  /** How many of its titles the drive holds. */
+  itemCount: number
+  posterUrl: string | null
+  /** The posters of its first four titles, for a smart collection's mosaic. */
+  posters: string[]
+}
+
+export interface Collections {
+  items: CollectionSummary[]
+}
+
+/**
+ * A part of a collection: in the library, missing (it can be got), or not released yet (it is
+ * got automatically once it is).
+ */
+export type CollectionPartState = 'library' | 'missing' | 'unreleased'
+
+export interface CollectionPart {
+  media: MediaSearchItem
+  /** The release date (YYYY-MM-DD) when it is known. */
+  releaseDate: string | null
+  state: CollectionPartState
+}
+
+/** A collection page: every part in order with what the library holds of it. */
+export interface CollectionDetails {
+  /** The Jellyfin BoxSet's id; null for a TMDB series the library holds fewer than two parts of. */
+  id: string | null
+  name: string
+  source: CollectionSource
+  tmdbCollectionId: number | null
+  overview: string | null
+  posterUrl: string | null
+  backdropUrl: string | null
+  parts: CollectionPart[]
+}
+
+/** What an entry of a playlist is. Other kinds come from Jellyfin clients and are listed by title only. */
+export type PlaylistEntryKind = 'movie' | 'episode' | 'other'
+
+/** One entry of a playlist, in the playlist's order. */
+export interface PlaylistEntry {
+  /** The entry's own id (a Jellyfin PlaylistItemId): one title can appear twice. */
+  entryId: string
+  kind: PlaylistEntryKind
+  /** The film's TMDB id, or its series' for an episode; null when unknown. */
+  tmdbId: number | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** The film's or series' title. */
+  title: string
+  /** The episode's own title. */
+  episodeTitle: string | null
+  releaseYear: string | null
+  overview: string | null
+  rating: number | null
+  posterUrl: string | null
+  backdropUrl: string | null
+  runtimeSeconds: number | null
+}
+
+/** A personal playlist (a Jellyfin playlist), shared with every Jellyfin client. */
+export interface PlaylistSummary {
+  id: string
+  name: string
+  /** Films, episodes and other video entries. */
+  videoCount: number
+  /** Music entries. */
+  audioCount: number
+  /** Backdrops of its first four entries, for the cover mosaic. */
+  covers: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Playlists {
+  items: PlaylistSummary[]
+}
+
+export interface PlaylistDetails extends PlaylistSummary {
+  entries: PlaylistEntry[]
+  /** The entries' running time together; null when none is known. */
+  runtimeSeconds: number | null
+}
+
+/** A title to add to a playlist: a film, every episode of a series in order, or one episode. */
+export type PlaylistTitle =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'tv'; tmdbId: number }
+  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }

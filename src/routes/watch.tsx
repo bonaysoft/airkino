@@ -2,7 +2,7 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { ArrowLeft, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { largestFile } from '@/components/downloads/download-player-dialog'
 import { type EpisodeEntry, WebPlayer } from '@/components/player/web-player'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
@@ -11,6 +11,7 @@ import { useMediaDetails, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useFileSubtitles, usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { episodePlay, episodeWatchPath, nextPlayableEpisode, playsOnWeb } from '@/lib/episode-play'
+import { nextInQueue } from '@/lib/play-queue'
 import { titleAction } from '@/lib/title-action'
 
 /**
@@ -19,6 +20,7 @@ import { titleAction } from '@/lib/title-action'
  */
 export function WatchMoviePage() {
   const { id } = useParams()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { i18n, t } = useTranslation()
   const tmdbId = Number(id)
@@ -33,6 +35,7 @@ export function WatchMoviePage() {
   const title = details.data?.title ?? ''
   const backHref = `/movies/${tmdbId}`
   const poster = details.data?.backdropUrl ?? null
+  const next = queuedNext(searchParams.get('queue'), location.pathname)
 
   if (action?.kind === 'play' || action?.kind === 'playNow') {
     if (playback.isPending) return <Preparing title={title} backHref={backHref} />
@@ -46,6 +49,7 @@ export function WatchMoviePage() {
           playbackTitle={{ kind: 'movie', tmdbId }}
           playback={playback.data ?? null}
           subtitles={subtitles.data ?? []}
+          next={next}
           backHref={backHref}
         />
       )
@@ -62,6 +66,7 @@ export function WatchMoviePage() {
           playback={playback.data ?? null}
           subtitles={[]}
           live={{ progress: action.progress }}
+          next={next}
           backHref={backHref}
         />
       )
@@ -101,6 +106,7 @@ export function WatchMoviePage() {
  */
 export function WatchEpisodePage() {
   const params = useParams()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { i18n, t } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
@@ -136,15 +142,16 @@ export function WatchEpisodePage() {
     .join(' · ')
   const backHref = `/series/${tmdbId}?s=${seasonNumber}`
 
-  let next = null
-  if (nextInSeason !== null) {
+  // In a playlist's queue, the playlist decides what comes next.
+  let next = queuedNext(searchParams.get('queue'), location.pathname)
+  if (next === null && nextInSeason !== null) {
     const details = seasonDetails.data?.episodes.find((candidate) => candidate.episodeNumber === nextInSeason)
     next = {
       label: [t('playerEpisodeNumber', { episode: nextInSeason }), details?.title].filter(Boolean).join(' · '),
       stillUrl: details?.stillUrl ?? null,
       href: episodeWatchPath(tmdbId, seasonNumber, nextInSeason),
     }
-  } else if (nextSeasonFirst !== null) {
+  } else if (next === null && nextSeasonFirst !== null) {
     next = {
       label: t('playerSeasonEpisode', { season: seasonNumber + 1, episode: nextSeasonFirst }),
       stillUrl: null,
@@ -200,6 +207,11 @@ export function WatchEpisodePage() {
     )
   }
   return <Preparing title={seriesTitle} backHref={backHref} />
+}
+
+function queuedNext(queueId: string | null, pathname: string) {
+  const queued = nextInQueue(queueId, pathname)
+  return queued ? { label: queued.label, stillUrl: queued.stillUrl, href: queued.path } : null
 }
 
 function WatchShell({ title, backHref, children }: { title: string; backHref: string; children: ReactNode }) {

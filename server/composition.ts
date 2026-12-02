@@ -22,6 +22,7 @@ import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
+import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
 import { createConnectorsRepo } from './adapters/repos/connectors'
@@ -48,6 +49,7 @@ import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
+import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
@@ -141,6 +143,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaFilesRepo: createMediaFilesRepo(db),
     mediaServerCatalog: createMediaServerCatalog(db),
     playStateRepo: createPlayStateRepo(db),
+    collectionsRepo: createCollectionsRepo(db),
+    playlistsRepo: createPlaylistsRepo(db),
     mediaSegments: createMediaSegmentsGateway(db),
     subtitlesRepo: createSubtitlesRepo(db),
     playerPreferencesRepo: createPlayerPreferencesRepo(db),

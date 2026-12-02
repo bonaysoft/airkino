@@ -7,6 +7,7 @@ import {
 } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
+import { CollectionCard } from '@/components/collections/collection-card'
 import {
   EmptyList,
   FilmsHeader,
@@ -19,7 +20,11 @@ import {
   Segments,
   TitlePosterById,
 } from '@/components/title/films-chrome'
+import { useCollections } from '@/hooks/use-collection-queries'
 import { useLibraryTitles } from '@/hooks/use-media-queries'
+
+/** The library's Collections view, chosen like a kind. */
+const COLLECTIONS_VIEW = 'collections'
 
 /**
  * Films & Series → Library (library.html): every film and series the drive holds, filtered by
@@ -28,10 +33,13 @@ import { useLibraryTitles } from '@/hooks/use-media-queries'
 export function FilmsLibraryPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
+  // Collections are a view of the library beside the kinds (library.html?kind=col).
+  const showCollections = params.get('kind') === COLLECTIONS_VIEW
   const kind = pick(params.get('kind'), LIBRARY_TITLE_KINDS, 'all')
   const sort = pick(params.get('sort'), LIBRARY_TITLE_SORTS, 'added')
   const genre = params.get('genre') ?? ''
   const titles = useLibraryTitles({ kind, sort, genre: genre || undefined })
+  const collections = useCollections(showCollections)
   const items = titles.data?.items ?? []
 
   function update(key: string, value: string, fallback: string) {
@@ -48,11 +56,12 @@ export function FilmsLibraryPage() {
     )
   }
 
-  const kindOptions: Array<{ value: LibraryTitleKind; label: string }> = [
+  const kindOptions: Array<{ value: LibraryTitleKind | typeof COLLECTIONS_VIEW; label: string }> = [
     { value: 'all', label: t('filmsKindAll') },
     { value: 'movie', label: t('filmsKindMovie') },
     { value: 'tv', label: t('filmsKindTv') },
     { value: 'anime', label: t('filmsKindAnime') },
+    { value: COLLECTIONS_VIEW, label: t('filmsKindCollections') },
   ]
   const sortOptions: Array<{ value: LibraryTitleSort; label: string }> = [
     { value: 'added', label: t('filmsSortAdded') },
@@ -61,16 +70,42 @@ export function FilmsLibraryPage() {
   ]
   const genres = titles.data?.genres ?? []
 
+  const kindSegments = (
+    <Segments
+      label={t('type')}
+      value={showCollections ? COLLECTIONS_VIEW : kind}
+      options={kindOptions}
+      onChange={(value) => update('kind', value, 'all')}
+    />
+  )
+
+  if (showCollections) {
+    const list = collections.data?.items ?? []
+    return (
+      <>
+        <FilmsHeader tab="library" />
+        <FilterBar count={collections.data ? t('collectionsCount', { count: list.length }) : null}>
+          {kindSegments}
+        </FilterBar>
+        {collections.isPending ? <PosterGridSkeleton /> : null}
+        {collections.error ? <EmptyList>{t('collectionsFailed')}</EmptyList> : null}
+        {collections.data && list.length === 0 ? <EmptyList>{t('collectionsEmpty')}</EmptyList> : null}
+        {list.length > 0 ? (
+          <PosterGrid label={t('filmsKindCollections')}>
+            {list.map((collection) => (
+              <CollectionCard key={collection.id} collection={collection} />
+            ))}
+          </PosterGrid>
+        ) : null}
+      </>
+    )
+  }
+
   return (
     <>
       <FilmsHeader tab="library" />
       <FilterBar count={titles.data ? t('filmsCount', { count: items.length }) : null}>
-        <Segments
-          label={t('type')}
-          value={kind}
-          options={kindOptions}
-          onChange={(value) => update('kind', value, 'all')}
-        />
+        {kindSegments}
         <FilterMenu
           label={t('filmsGenre')}
           anyLabel={t('all')}

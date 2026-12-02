@@ -12,7 +12,8 @@ import { EmptyList, TitlePosterById } from '@/components/title/films-chrome'
 import { Poster, titlePath } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
-import { useLibraryTitles, useMediaDetails, useRecentLibraryTitles, useTrendingMedia } from '@/hooks/use-media-queries'
+import { useCollection } from '@/hooks/use-collection-queries'
+import { useMediaDetails, useRecentLibraryTitles, useTrendingMedia } from '@/hooks/use-media-queries'
 import { useContinueWatching } from '@/hooks/use-playback-queries'
 import { requestProgress, useRequests } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -21,6 +22,7 @@ import {
   continueWatchingPath,
   continueWatchingTitlePath,
   recentlyAddedLine,
+  TOP_RATED_COLLECTION,
   TOP_RATED_MIN,
   timeLeftLabel,
   watchedPercent,
@@ -40,16 +42,15 @@ export function HomePage() {
   const continueWatching = useContinueWatching()
   const recent = useRecentLibraryTitles()
   const requests = useRequests(ACTIVE_REQUESTS, user.id)
-  const library = useLibraryTitles({ kind: 'all', sort: 'rating' })
+  // Top rated is the smart collection the system keeps (airfin-core's smart collections).
+  const topRatedCollection = useCollection({ id: TOP_RATED_COLLECTION }, getTmdbLanguage(i18n.language))
   const trending = useTrendingMedia(getTmdbLanguage(i18n.language))
 
   const resumable = continueWatching.data?.items ?? []
   const recentItems = recent.data?.items ?? []
   const requestItems = requests.data?.pages[0]?.items ?? []
   const requestTotal = requests.data?.pages[0]?.total ?? 0
-  const topRated = (library.data?.items ?? [])
-    .flatMap((item) => (item.media?.rating && item.media.rating >= TOP_RATED_MIN ? [item.media] : []))
-    .slice(0, 20)
+  const topRated = (topRatedCollection.data?.parts ?? []).slice(0, 20).map((part) => part.media)
   const stageLoading = continueWatching.isPending || (resumable.length === 0 && recent.isPending)
   const stage = resumable[0] ? (
     <ContinueStage item={resumable[0]} />
@@ -100,7 +101,7 @@ export function HomePage() {
         <HomeRow
           title={t('homeTopRated')}
           note={t('homeTopRatedNote', { min: TOP_RATED_MIN })}
-          action={<RowLink to="/films?sort=rating">{t('homeTopRatedLink')}</RowLink>}
+          action={<RowLink to="/films?kind=collections">{t('homeTopRatedLink')}</RowLink>}
         >
           {topRated.map((item) => (
             <RowPoster key={`${item.kind}:${item.id}`} item={item} />

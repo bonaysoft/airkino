@@ -1,5 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { ImdbTitle, MediaProvider, SourceTarget } from '@server/usecases/ports'
+import type { ImdbTitle, MediaProvider, SourceTarget, TmdbCollection } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
@@ -116,6 +116,9 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
 interface TmdbCollectionResponse {
   id?: number
   name?: string
+  overview?: string
+  poster_path?: string | null
+  backdrop_path?: string | null
   parts?: TmdbSearchResult[]
 }
 
@@ -469,15 +472,52 @@ async function getMovieCollection(
   language: string,
   genres: Map<number, string>,
 ): Promise<MediaCollection | null> {
+  const collection = await getCollection(target, id, language, genres)
+  if (!collection || collection.parts.length < 2) return null
+  return { id: collection.id, name: collection.name, parts: collection.parts.map((part) => part.media) }
+}
+
+/** A TMDB film series with every part, oldest first (parts without a date last). */
+export async function getCollection(
+  source: TmdbClientTarget,
+  id: number,
+  language: string,
+  genres?: Map<number, string>,
+): Promise<TmdbCollection | null> {
+  const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/collection/${id}`)
   url.searchParams.set('language', language)
-  const payload = (await (await fetchTmdb(target, url)).json()) as TmdbCollectionResponse
+  let response: Response
+  try {
+    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
+  } catch (cause) {
+    throw new ResourceUpstreamError('TMDB request failed.', { cause })
+  }
+  if (response.status === 404) {
+    await response.body?.cancel()
+    return null
+  }
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new ResourceUpstreamError(`TMDB request failed: ${response.status}`)
+  }
+  const payload = (await response.json()) as TmdbCollectionResponse
   if (!payload.id || !payload.name) return null
+  const genreMap = genres ?? (await listGenreMap(target, 'movie', language))
   const parts = (payload.parts ?? [])
-    .map((part) => toMediaSearchItem({ ...part, media_type: 'movie' }, genres))
-    .filter((part): part is MediaSearchItem => part !== null)
-    .sort((a, b) => (a.releaseYear ?? '9999').localeCompare(b.releaseYear ?? '9999'))
-  return parts.length > 1 ? { id: payload.id, name: payload.name, parts } : null
+    .flatMap((part) => {
+      const media = toMediaSearchItem({ ...part, media_type: 'movie' }, genreMap)
+      return media ? [{ media, releaseDate: part.release_date || null }] : []
+    })
+    .sort((a, b) => (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999'))
+  return {
+    id: payload.id,
+    name: payload.name,
+    overview: payload.overview || null,
+    posterUrl: payload.poster_path ? `${TMDB_IMAGE_BASE}/w342${payload.poster_path}` : null,
+    backdropUrl: payload.backdrop_path ? `${TMDB_IMAGE_BASE}/original${payload.backdrop_path}` : null,
+    parts,
+  }
 }
 
 async function getDirectedFilms(
@@ -1166,6 +1206,7 @@ export const tmdbMediaProvider: MediaProvider = {
   details: (source, kind, id, watchRegion) => getMediaDetails(source, kind, id, source.language, watchRegion),
   season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
   personCredits: (source, id) => getPersonCredits(source, id, source.language),
+  collection: (source, id) => getCollection(source, id, source.language),
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
   schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),
   imdbId: (source, kind, id) => getImdbId(source, kind, id),

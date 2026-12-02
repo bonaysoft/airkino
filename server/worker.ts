@@ -5,6 +5,7 @@ import type { Env } from '@server/env'
 import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
 import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
+import { reconcileCollections } from '@server/usecases/collections'
 import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@server/usecases/connector-auth'
 import {
   type ConnectorSyncMessage,
@@ -100,6 +101,8 @@ export default {
         try {
           const more = await processStorageScan(tracedDeps, storageCredentialsSecret(env), message.body.scanId)
           if (more) await tracedDeps.storageScanQueue.enqueue({ scanId: message.body.scanId })
+          // A finished scan can bring whole film series at once.
+          else await runCollectionRebuild(tracedDeps, { onlyWhenChanged: true })
           message.ack()
         } catch (error) {
           console.error(
@@ -198,15 +201,20 @@ async function runScheduled(env: Env): Promise<void> {
       }),
     )
   })
+  await runCollectionRebuild(deps, { onlyWhenChanged: false })
   await runLicenseSync(env, deps)
 }
 
-/** Every 30 minutes: probe the indexers, then search the requests whose next search is due. */
+/**
+ * Every 30 minutes: probe the indexers, search the requests whose next search is due, and
+ * rebuild the collections when the library changed.
+ */
 async function runFrequent(env: Env): Promise<void> {
   const deps = createDeps(env)
   for (const [event, task] of [
     ['indexer.probe.failed', () => probeEnabledIndexers(deps)],
     ['request.due.failed', () => fulfilDueRequests(deps, env)],
+    ['collections.rebuild.failed', () => reconcileCollections(deps, { onlyWhenChanged: true })],
   ] as const) {
     try {
       await task()
@@ -219,6 +227,27 @@ async function runFrequent(env: Env): Promise<void> {
         }),
       )
     }
+  }
+}
+
+/**
+ * Rebuilds TMDB film series and smart collections every six hours, so "Recently added" moves on
+ * even when nothing new arrives.
+ */
+async function runCollectionRebuild(
+  deps: ReturnType<typeof createDeps>,
+  options: { onlyWhenChanged: boolean },
+): Promise<void> {
+  try {
+    await reconcileCollections(deps, options)
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'collections.rebuild.failed',
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    )
   }
 }
 

@@ -17,6 +17,16 @@ export const queryKeys = {
     titles: (input: { kind: string; genre?: string; sort: string }) => ['library', 'titles', input] as const,
     recentTitles: (limit: number) => ['library', 'recent-titles', limit] as const,
   },
+  collections: {
+    root: ['collections'] as const,
+    detail: (id: string, language: string) => ['collections', 'detail', id, language] as const,
+    tmdb: (tmdbCollectionId: number, language: string) => ['collections', 'tmdb', tmdbCollectionId, language] as const,
+  },
+  playlists: {
+    root: ['playlists'] as const,
+    list: ['playlists', 'list'] as const,
+    detail: (id: string) => ['playlists', 'detail', id] as const,
+  },
   stremioAddon: ['stremio-addon'] as const,
   connectors: {
     root: ['connectors'] as const,

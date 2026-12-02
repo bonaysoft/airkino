@@ -170,6 +170,53 @@ describe('TMDB request boundaries', () => {
     })
   })
 
+  it('reads a film series with every part oldest first, and null for one TMDB does not know [spec: collections/parts-in-order]', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = input.toString()
+      if (url.includes('/genre/')) return Response.json({ genres: [{ id: 878, name: '科幻' }] })
+      if (url.includes('/collection/404')) return new Response('gone', { status: 404 })
+      if (url.includes('/collection/500')) return new Response('down', { status: 500 })
+      if (url.includes('/collection/1')) return Response.json({ id: 1 })
+      return Response.json({
+        id: 726871,
+        name: '沙丘（系列）',
+        overview: '沙丘系列',
+        poster_path: '/dune.jpg',
+        backdrop_path: '/dune-bd.jpg',
+        parts: [
+          { id: 1170608, title: '沙丘3', release_date: '' },
+          { id: 693134, title: '沙丘2', release_date: '2024-02-27', genre_ids: [878] },
+          { id: 438631, title: '沙丘', release_date: '2021-09-15' },
+          { id: 0, title: 'Broken' },
+        ],
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3/', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
+
+    const collection = await tmdbMediaProvider.collection(source, 726871)
+    expect(fetch.mock.calls[0]?.[0].toString()).toBe('https://api.themoviedb.org/3/collection/726871?language=zh-CN')
+    expect(collection).toMatchObject({
+      id: 726871,
+      name: '沙丘（系列）',
+      overview: '沙丘系列',
+      posterUrl: 'https://image.tmdb.org/t/p/w342/dune.jpg',
+      backdropUrl: 'https://image.tmdb.org/t/p/original/dune-bd.jpg',
+    })
+    expect(collection?.parts.map((part) => [part.media.id, part.releaseDate])).toEqual([
+      [438631, '2021-09-15'],
+      [693134, '2024-02-27'],
+      [1170608, null],
+    ])
+    expect(collection?.parts[1]?.media.genres).toEqual(['科幻'])
+
+    await expect(tmdbMediaProvider.collection(source, 404)).resolves.toBeNull()
+    await expect(tmdbMediaProvider.collection(source, 1)).resolves.toBeNull()
+    await expect(tmdbMediaProvider.collection(source, 500)).rejects.toThrow('TMDB request failed: 500')
+    fetch.mockRejectedValueOnce(new TypeError('network down'))
+    await expect(tmdbMediaProvider.collection(source, 726871)).rejects.toThrow('TMDB request failed.')
+  })
+
   it('carries the collection, the director’s other films and the logo in the reader’s language [spec: title/details-extras]', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()

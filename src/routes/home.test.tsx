@@ -1,7 +1,7 @@
 import type {
+  CollectionDetails,
   ContinueWatching,
   ContinueWatchingItem,
-  LibraryTitles,
   MediaSearchItem,
   RecentLibraryTitle,
   RecentLibraryTitles,
@@ -95,7 +95,7 @@ const request: RequestSummary = {
 function serveHome(options: {
   continueWatching?: ContinueWatchingItem[]
   recent?: RecentLibraryTitle[]
-  library?: MediaSearchItem[]
+  topRated?: MediaSearchItem[]
   trending?: MediaSearchItem[]
   requests?: RequestSummary[]
 }) {
@@ -106,18 +106,20 @@ function serveHome(options: {
     http.get('/api/library/recent-titles', () =>
       HttpResponse.json({ items: options.recent ?? [] } satisfies RecentLibraryTitles),
     ),
-    http.get('/api/library/titles', () =>
-      HttpResponse.json({
-        items: (options.library ?? []).map((item) => ({
-          mediaKey: `tmdb:${item.kind}:${item.id}`,
-          kind: item.kind,
-          id: item.id,
-          addedAt: '2026-12-01T00:00:00.000Z',
-          anime: false,
-          media: item,
-        })),
-        genres: [],
-      } satisfies LibraryTitles),
+    // Top rated is the smart collection; before the first rebuild there is none.
+    http.get('/api/collections/smart-top-rated', () =>
+      options.topRated
+        ? HttpResponse.json({
+            id: 'smart-top-rated',
+            name: '高分精选 (≥ 8)',
+            source: 'smart',
+            tmdbCollectionId: null,
+            overview: null,
+            posterUrl: null,
+            backdropUrl: null,
+            parts: options.topRated.map((item) => ({ media: item, releaseDate: null, state: 'library' })),
+          } satisfies CollectionDetails)
+        : HttpResponse.json({ title: 'Collection not found.' }, { status: 404 }),
     ),
     http.get('/api/charts/screen-trending/entries', () => {
       const items = (options.trending ?? []).map((item, index) => ({ rank: index + 1, item }))
@@ -196,11 +198,11 @@ describe('Home', () => {
     expect(within(stage).getByRole('link', { name: 'Play' })).toHaveAttribute('href', '/watch/movie/792307')
   })
 
-  it('shows requests on the way, top rated from the library and trending from TMDB', async () => {
+  it('shows requests on the way, the Top rated collection and trending from TMDB [spec: home/top-rated-collection]', async () => {
     serveHome({
       continueWatching: [duneFilm],
       requests: [request],
-      library: [media(496243, 'Parasite', 'movie', 8.5), media(550, 'Fight Club', 'movie', 7.9)],
+      topRated: [media(496243, 'Parasite', 'movie', 8.5), media(129, 'Spirited Away', 'movie', 8.5)],
       trending: [media(76331, 'Succession', 'tv')],
     })
     renderApp('/', { role: 'user' })
@@ -213,8 +215,11 @@ describe('Home', () => {
 
     const topRated = await screen.findByRole('region', { name: 'Top rated' })
     expect(within(topRated).getByText('Rated 8 or higher in the library')).toBeInTheDocument()
-    expect(within(topRated).getByText('Parasite')).toBeInTheDocument()
-    expect(within(topRated).queryByText('Fight Club')).not.toBeInTheDocument()
+    expect([...topRated.querySelectorAll('b')].map((title) => title.textContent)).toEqual(['Parasite', 'Spirited Away'])
+    expect(within(topRated).getByRole('link', { name: 'All collections' })).toHaveAttribute(
+      'href',
+      '/films?kind=collections',
+    )
 
     const trending = await screen.findByRole('region', { name: 'Trending' })
     expect(within(trending).getByText('Succession')).toBeInTheDocument()

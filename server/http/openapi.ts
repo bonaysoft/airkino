@@ -569,6 +569,28 @@ const sessionOperations: SessionOperation[] = [
     'configuration',
     'admin',
   ],
+  ['get', '/collections', 'listCollections', 'List the collections: film series and smart collections', 'library'],
+  ['get', '/collections/{collectionId}', 'getCollection', 'Get a collection with its parts in order', 'library'],
+  [
+    'get',
+    '/collections/tmdb/{tmdbCollectionId}',
+    'getTmdbCollection',
+    'Get a TMDB film series with what the library holds of it',
+    'library',
+  ],
+  ['get', '/playlists', 'listPlaylists', 'List your playlists', 'library'],
+  ['post', '/playlists', 'createPlaylist', 'Create a playlist', 'library'],
+  ['get', '/playlists/{playlistId}', 'getPlaylist', 'Get a playlist with its entries in order', 'library'],
+  ['delete', '/playlists/{playlistId}', 'deletePlaylist', 'Delete a playlist', 'library'],
+  ['post', '/playlists/{playlistId}/entries', 'addPlaylistEntries', 'Add titles at the end of a playlist', 'library'],
+  ['patch', '/playlists/{playlistId}/entries/{entryId}', 'movePlaylistEntry', 'Move an entry of a playlist', 'library'],
+  [
+    'delete',
+    '/playlists/{playlistId}/entries/{entryId}',
+    'removePlaylistEntry',
+    'Remove an entry from a playlist',
+    'library',
+  ],
   ['get', '/members', 'listMembers', "List the library's members", 'configuration', 'admin'],
   ['get', '/members/{userId}', 'getMember', 'Get a member with their activity and devices', 'configuration', 'admin'],
   [
@@ -721,6 +743,9 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     deleteIndexer: '204',
     deleteNeverGet: '204',
     removeMember: '204',
+    deletePlaylist: '204',
+    removePlaylistEntry: '204',
+    movePlaylistEntry: '200',
     deleteMediaSource: '204',
     deleteDownloader: '204',
     putFavoriteMusicTrack: '204',
@@ -775,6 +800,14 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listNeverGet: 'NeverGetCollection',
   putNeverGet: 'NeverGetEntry',
   putRequestPolicy: 'RequestPolicy',
+  listCollections: 'CollectionCollection',
+  getCollection: 'CollectionDetails',
+  getTmdbCollection: 'CollectionDetails',
+  listPlaylists: 'PlaylistCollection',
+  createPlaylist: 'PlaylistDetails',
+  getPlaylist: 'PlaylistDetails',
+  addPlaylistEntries: 'PlaylistDetails',
+  movePlaylistEntry: 'PlaylistDetails',
   listMembers: 'MemberCollection',
   getMember: 'MemberDetail',
   updateMember: 'MemberDetail',
@@ -813,6 +846,9 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   updateMember: '#/components/schemas/MemberPatch',
   updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
   updateMetadataPreferences: '#/components/schemas/MetadataPreferencesPatch',
+  createPlaylist: '#/components/schemas/PlaylistInput',
+  addPlaylistEntries: '#/components/schemas/PlaylistTitlesInput',
+  movePlaylistEntry: '#/components/schemas/PlaylistEntryPatch',
   createMediaSource: '#/components/schemas/MediaSourceInput',
   updateMediaSource: '#/components/schemas/MediaSourcePatch',
   createDownloader: '#/components/schemas/DownloaderInput',
@@ -856,6 +892,7 @@ function sessionPathParameter(operationId: string, name: string) {
   if (name === 'discNumber' || name === 'trackNumber' || name === 'episodeNumber')
     return pathParameter(name, { type: 'integer', minimum: 1 })
   if (name === 'seasonNumber') return pathParameter(name, { type: 'integer', minimum: 0 })
+  if (name === 'tmdbCollectionId') return pathParameter(name, { type: 'integer', minimum: 1 })
   if (
     name === 'id' &&
     [
@@ -895,6 +932,8 @@ function sessionQueryParameters(operationId: string): object[] {
       language,
     ],
     listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
+    getCollection: [language],
+    getTmdbCollection: [language],
     getFulfilmentRulesPreview: [queryParameter('kind', { type: 'string', enum: ['video', 'music', 'book'] }, true)],
   }
   return byOperation[operationId] ?? []
@@ -2626,6 +2665,180 @@ function schemas() {
           },
         },
       },
+    },
+    CollectionSummary: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A collection (a Jellyfin BoxSet), which Jellyfin clients list too.',
+      required: ['id', 'name', 'source', 'tmdbCollectionId', 'itemCount', 'posterUrl', 'posters'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        source: {
+          type: 'string',
+          enum: ['tmdb', 'smart', 'manual'],
+          description: 'A TMDB film series, a smart collection the system keeps, or one made in a Jellyfin client.',
+        },
+        tmdbCollectionId: { type: ['integer', 'null'], minimum: 1 },
+        itemCount: { type: 'integer', minimum: 1, description: 'How many of its titles the drive holds.' },
+        posterUrl: { type: ['string', 'null'], format: 'uri' },
+        posters: {
+          type: 'array',
+          maxItems: 4,
+          items: { type: 'string', format: 'uri' },
+          description: 'The posters of its first four titles.',
+        },
+      },
+    },
+    CollectionCollection: items('#/components/schemas/CollectionSummary'),
+    CollectionDetails: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A collection with every part in order and what the library holds of it.',
+      required: ['id', 'name', 'source', 'tmdbCollectionId', 'overview', 'posterUrl', 'backdropUrl', 'parts'],
+      properties: {
+        id: {
+          type: ['string', 'null'],
+          description: "The Jellyfin BoxSet's id; null for a TMDB series the library holds fewer than two parts of.",
+        },
+        name: { type: 'string' },
+        source: { type: 'string', enum: ['tmdb', 'smart', 'manual'] },
+        tmdbCollectionId: { type: ['integer', 'null'], minimum: 1 },
+        overview: { type: ['string', 'null'] },
+        posterUrl: { type: ['string', 'null'], format: 'uri' },
+        backdropUrl: { type: ['string', 'null'], format: 'uri' },
+        parts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['media', 'releaseDate', 'state'],
+            properties: {
+              media: { $ref: '#/components/schemas/ScreenTitleSummary' },
+              releaseDate: { type: ['string', 'null'], format: 'date' },
+              state: {
+                type: 'string',
+                enum: ['library', 'missing', 'unreleased'],
+                description: 'In the library; missing, so it can be got; or not released yet.',
+              },
+            },
+          },
+        },
+      },
+    },
+    PlaylistSummary: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A personal playlist, shared with every Jellyfin client.',
+      required: ['id', 'name', 'videoCount', 'audioCount', 'covers', 'createdAt', 'updatedAt'],
+      properties: playlistSummaryProperties(),
+    },
+    PlaylistCollection: items('#/components/schemas/PlaylistSummary'),
+    PlaylistDetails: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A playlist with its entries in order.',
+      required: [
+        'id',
+        'name',
+        'videoCount',
+        'audioCount',
+        'covers',
+        'createdAt',
+        'updatedAt',
+        'entries',
+        'runtimeSeconds',
+      ],
+      properties: {
+        ...playlistSummaryProperties(),
+        runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
+        entries: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: [
+              'entryId',
+              'kind',
+              'tmdbId',
+              'seasonNumber',
+              'episodeNumber',
+              'title',
+              'episodeTitle',
+              'releaseYear',
+              'overview',
+              'rating',
+              'posterUrl',
+              'backdropUrl',
+              'runtimeSeconds',
+            ],
+            properties: {
+              entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
+              kind: { type: 'string', enum: ['movie', 'episode', 'other'] },
+              tmdbId: {
+                type: ['integer', 'null'],
+                minimum: 1,
+                description: "The film's, or the series' for an episode.",
+              },
+              seasonNumber: { type: ['integer', 'null'], minimum: 0 },
+              episodeNumber: { type: ['integer', 'null'], minimum: 0 },
+              title: { type: 'string', description: "The film's or the series' title." },
+              episodeTitle: { type: ['string', 'null'] },
+              releaseYear: { type: ['string', 'null'] },
+              overview: { type: ['string', 'null'] },
+              rating: { type: ['number', 'null'] },
+              posterUrl: { type: ['string', 'null'], format: 'uri' },
+              backdropUrl: { type: ['string', 'null'], format: 'uri' },
+              runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
+            },
+          },
+        },
+      },
+    },
+    PlaylistTitle: {
+      description: 'A film, every episode of a series in order, or one episode; the library must hold it.',
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'tmdbId'],
+          properties: { kind: { type: 'string', enum: ['movie', 'tv'] }, tmdbId: { type: 'integer', minimum: 1 } },
+        },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'tmdbId', 'seasonNumber', 'episodeNumber'],
+          properties: {
+            kind: { type: 'string', enum: ['episode'] },
+            tmdbId: { type: 'integer', minimum: 1 },
+            seasonNumber: { type: 'integer', minimum: 0 },
+            episodeNumber: { type: 'integer', minimum: 0 },
+          },
+        },
+      ],
+    },
+    PlaylistInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name'],
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        titles: { type: 'array', maxItems: 20, items: { $ref: '#/components/schemas/PlaylistTitle' }, default: [] },
+      },
+    },
+    PlaylistTitlesInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['titles'],
+      properties: {
+        titles: { type: 'array', minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/PlaylistTitle' } },
+      },
+    },
+    PlaylistEntryPatch: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['position'],
+      properties: { position: { type: 'integer', minimum: 0, description: 'The new place; 0 is first.' } },
     },
     MemberPatch: {
       type: 'object',
@@ -5500,5 +5713,17 @@ function torrentProperties(nullableDateTime: object) {
 function torrentItemSchema() {
   return {
     oneOf: [{ $ref: '#/components/schemas/Torrent' }, { $ref: '#/components/schemas/TorrentFull' }],
+  }
+}
+
+function playlistSummaryProperties() {
+  return {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    videoCount: { type: 'integer', minimum: 0 },
+    audioCount: { type: 'integer', minimum: 0 },
+    covers: { type: 'array', maxItems: 4, items: { type: 'string', format: 'uri' } },
+    createdAt: { type: 'string', format: 'date-time' },
+    updatedAt: { type: 'string', format: 'date-time' },
   }
 }

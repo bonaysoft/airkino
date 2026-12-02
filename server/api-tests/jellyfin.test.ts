@@ -2,10 +2,15 @@ import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
+import { reconcileCollections } from '@server/usecases/collections'
 import { processStorageScan } from '@server/usecases/storage-scans'
 import worker from '@server/worker'
 import type {
+  CollectionDetails,
+  Collections,
   CreatedAppPassword,
+  PlaylistDetails,
+  Playlists,
   StorageScan,
   StorageScanFile,
   StorageScanFileCandidate,
@@ -159,13 +164,40 @@ function tmdb(url: URL): Response {
   }
   const routes: Record<string, unknown> = {
     '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
+    '/movie/27205/external_ids': { id: 27205, imdb_id: 'tt1375666' },
     '/tv/1399/external_ids': { id: 1399, imdb_id: 'tt0944947' },
-    '/movie/550': { id: 550, title: 'Fight Club', release_date: '1999-10-15', runtime: 139, poster_path: '/fc.jpg' },
+    '/movie/550': {
+      id: 550,
+      title: 'Fight Club',
+      release_date: '1999-10-15',
+      runtime: 139,
+      poster_path: '/fc.jpg',
+      vote_average: 8.4,
+      belongs_to_collection: { id: 1000, name: 'Mind Benders Collection' },
+    },
     '/tv/1399': { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17', poster_path: '/got.jpg' },
     '/tv/1399/season/1/episode/1': { season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 },
     '/tv/1399/season/1/episode/2': { season_number: 1, episode_number: 2, name: 'The Kingsroad', runtime: 56 },
     '/search/movie': { results: [{ id: 27205 }] },
-    '/movie/27205': { id: 27205, title: 'Inception', release_date: '2010-07-16', runtime: 148 },
+    '/movie/27205': {
+      id: 27205,
+      title: 'Inception',
+      release_date: '2010-07-16',
+      runtime: 148,
+      belongs_to_collection: { id: 1000, name: 'Mind Benders Collection' },
+    },
+    '/collection/1000': {
+      id: 1000,
+      name: 'Mind Benders Collection',
+      overview: 'Films that bend the mind.',
+      poster_path: '/mb.jpg',
+      parts: [
+        { id: 27205, title: 'Inception', release_date: '2010-07-16', poster_path: '/in.jpg' },
+        { id: 550, title: 'Fight Club', release_date: '1999-10-15', poster_path: '/fc.jpg' },
+        { id: 157336, title: 'Interstellar', release_date: '2014-11-05' },
+        { id: 999001, title: 'Mind Benders 4', release_date: '2099-01-01' },
+      ],
+    },
   }
   return path in routes ? Response.json(routes[path]) : new Response('not found', { status: 404 })
 }
@@ -941,5 +973,145 @@ describe('web playback and Jellyfin clients', () => {
       body: JSON.stringify({ defaultPlayer: 'quicktime' }),
     })
     expect(invalid.status).toBe(422)
+  })
+})
+
+describe('collections and playlists shared with Jellyfin clients', () => {
+  async function libraryWithFilms() {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    for (const [tmdbId, title, infoHash] of [
+      [550, 'Fight.Club.1999.1080p', 'a'.repeat(40)],
+      [27205, 'Inception.2010.1080p', 'b'.repeat(40)],
+    ] as const) {
+      await archiveRelease(
+        { ...instance, ...agent },
+        { mediaKey: `tmdb:movie:${tmdbId}`, title, infoHash, fileName: `${title}.mkv` },
+      )
+    }
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient(`infuse-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    return { cookie: instance.admin.cookie, client, userId: userId as string }
+  }
+
+  it('keeps film series and smart collections that Jellyfin clients see [spec: collections/system-rebuilt]', async () => {
+    const { cookie, client, userId } = await libraryWithFilms()
+    const deps = createDeps(testEnv)
+    expect(await reconcileCollections(deps, { onlyWhenChanged: true })).toBe(true)
+    // Nothing changed since: the frequent job leaves the collections alone.
+    expect(await reconcileCollections(deps, { onlyWhenChanged: true })).toBe(false)
+
+    const listed = await apiFetch('/api/collections', { cookie })
+    expect(listed.status).toBe(200)
+    const { items } = (await listed.json()) as Collections
+    const series = items.find((item) => item.source === 'tmdb')
+    expect(series).toMatchObject({ name: 'Mind Benders', tmdbCollectionId: 1000, itemCount: 2 })
+    expect(items.filter((item) => item.source === 'smart').map((item) => [item.id, item.itemCount])).toEqual([
+      ['smart-top-rated', 1],
+      ['smart-recent-added', 2],
+    ])
+
+    const page = await apiFetch(`/api/collections/${series?.id}?language=en-US`, { cookie })
+    expect(page.status).toBe(200)
+    const details = (await page.json()) as CollectionDetails
+    expect(details.parts.map((part) => [part.media.title, part.state])).toEqual([
+      ['Fight Club', 'library'],
+      ['Inception', 'library'],
+      ['Interstellar', 'missing'],
+      ['Mind Benders 4', 'unreleased'],
+    ])
+    const byTmdb = await apiFetch('/api/collections/tmdb/1000', { cookie })
+    expect(((await byTmdb.json()) as CollectionDetails).id).toBe(series?.id)
+    const topRated = (await (
+      await apiFetch('/api/collections/smart-top-rated', { cookie })
+    ).json()) as CollectionDetails
+    expect(topRated.parts.map((part) => part.media.id)).toEqual([550])
+    expect((await apiFetch('/api/collections/missing', { cookie })).status).toBe(404)
+
+    const boxSets = await listItems(client, userId, 'BoxSet')
+    expect(boxSets.map((item) => item.Name).sort()).toEqual(
+      ['Mind Benders Collection', '最近入库 (30 天内)', '高分精选 (≥ 8)'].sort(),
+    )
+  })
+
+  it('shares playlists between the web and a Jellyfin client both ways [spec: playlists/jellyfin-shared]', async () => {
+    const { cookie, client, userId } = await libraryWithFilms()
+
+    const created = await apiFetch('/api/playlists', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ name: 'Weekend', titles: [{ kind: 'movie', tmdbId: 550 }] }),
+    })
+    expect(created.status).toBe(201)
+    const weekend = (await created.json()) as PlaylistDetails
+    expect(created.headers.get('Location')).toBe(`/api/playlists/${weekend.id}`)
+    expect(weekend.entries.map((entry) => [entry.kind, entry.tmdbId, entry.title])).toEqual([
+      ['movie', 550, 'Fight Club'],
+    ])
+
+    const playlists = await listItems(client, userId, 'Playlist')
+    expect(playlists).toEqual([expect.objectContaining({ Id: weekend.id, Name: 'Weekend' })])
+    const clientEntries = async (id: string) => {
+      const res = await client.request(`/Playlists/${id}/Items?UserId=${userId}`)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { Items: Array<JellyfinItem & { PlaylistItemId: string }> }).Items
+    }
+    expect((await clientEntries(weekend.id)).map((item) => item.Name)).toEqual(['Fight Club'])
+
+    // Added, moved and removed on the web: the client follows.
+    const added = await apiFetch(`/api/playlists/${weekend.id}/entries`, {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ titles: [{ kind: 'movie', tmdbId: 27205 }] }),
+    })
+    expect(added.status).toBe(201)
+    const [first, second] = ((await added.json()) as PlaylistDetails).entries
+    const moved = await apiFetch(`/api/playlists/${weekend.id}/entries/${second?.entryId}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify({ position: 0 }),
+    })
+    expect(moved.status).toBe(200)
+    expect((await clientEntries(weekend.id)).map((item) => item.Name)).toEqual(['Inception', 'Fight Club'])
+    const removed = await apiFetch(`/api/playlists/${weekend.id}/entries/${first?.entryId}`, {
+      method: 'DELETE',
+      cookie,
+    })
+    expect(removed.status).toBe(204)
+    expect((await clientEntries(weekend.id)).map((item) => item.Name)).toEqual(['Inception'])
+
+    // Made in the client: listed on the web.
+    const [inception] = await listItems(client, userId, 'Movie').then((items) =>
+      items.filter((item) => item.Name === 'Inception'),
+    )
+    const fromClient = await client.request(
+      `/Playlists?Name=${encodeURIComponent('From Infuse')}&Ids=${inception?.Id}`,
+      {
+        method: 'POST',
+        body: '{}',
+      },
+    )
+    expect(fromClient.status).toBe(200)
+    const { Id } = (await fromClient.json()) as { Id: string }
+    const web = (await (await apiFetch('/api/playlists', { cookie })).json()) as Playlists
+    expect(web.items.map((item) => [item.name, item.videoCount]).sort()).toEqual([
+      ['From Infuse', 1],
+      ['Weekend', 1],
+    ])
+    const read = (await (await apiFetch(`/api/playlists/${Id}`, { cookie })).json()) as PlaylistDetails
+    expect(read.entries.map((entry) => entry.tmdbId)).toEqual([27205])
+
+    // A title the library does not hold cannot be added; a playlist can be deleted.
+    const notHeld = await apiFetch(`/api/playlists/${Id}/entries`, {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ titles: [{ kind: 'movie', tmdbId: 13 }] }),
+    })
+    expect(notHeld.status).toBe(409)
+    expect((await apiFetch(`/api/playlists/${Id}`, { method: 'DELETE', cookie })).status).toBe(204)
+    expect(await listItems(client, userId, 'Playlist')).toEqual([expect.objectContaining({ Name: 'Weekend' })])
   })
 })

@@ -71,7 +71,7 @@ describe('app navigation', () => {
     await screen.findByRole('heading', { level: 1, name: 'Library' })
 
     for (const [label, pathname, railItem] of [
-      ['Music', '/library/music/playlists', 'Playlists'],
+      ['Music', '/library/music/playlists', 'Music'],
       ['Books', '/library/books', 'Books'],
     ] as const) {
       const sections = screen.getByRole('navigation', { name: 'Library sections' })

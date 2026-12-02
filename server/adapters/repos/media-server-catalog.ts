@@ -7,10 +7,18 @@ import {
   TmdbClient,
 } from '@bonaysoft/airfin-core'
 import type { createDb } from '@server/db/client'
-import { jfLibraries, jfMediaFiles, jfMediaItems, mediaFiles, seriesAiringStatus } from '@server/db/schema'
+import {
+  jfCustomLists,
+  jfLibraries,
+  jfMediaFiles,
+  jfMediaItems,
+  jfPlugins,
+  mediaFiles,
+  seriesAiringStatus,
+} from '@server/db/schema'
 import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, max, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { toMediaFileRecord } from './media-files'
 
@@ -25,6 +33,12 @@ const LIBRARIES: Record<StorageScanCollectionType, { id: string; name: string }>
   tvshows: { id: '3d8b5e1a7c9f4b2d6e0a8c1f5b3d7e92', name: '剧集' },
 }
 const LIBRARY_STORAGE_ID = 'airkino'
+
+/**
+ * airfin-core's plugins that keep the collections: TMDB film series, and the smart collections
+ * (Top rated, Recently added), which Airkino turns on by default.
+ */
+const COLLECTION_PLUGINS = ['tmdb-boxsets', 'smart-collections'] as const
 
 export function createMediaServerCatalog(db: Db): MediaServerCatalog {
   // TMDB answers are reused across the files of one request or queue message, such as the
@@ -100,7 +114,18 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
       if (title.kind === 'movie') {
         const metadata = await tmdb.getMovie(title.tmdbId)
         if (!metadata) throw new Error(`TMDB returned no movie ${title.tmdbId}.`)
-        await catalog.ingestMovie({ libraryId: LIBRARIES.movies.id, tmdbId: title.tmdbId, metadata, file: known })
+        const movie = await catalog.ingestMovie({
+          libraryId: LIBRARIES.movies.id,
+          tmdbId: title.tmdbId,
+          metadata,
+          file: known,
+        })
+        // airfin-core's known-title ingest leaves out the film's TMDB series, which the
+        // collection rebuild groups films by.
+        const tmdbCollectionId = metadata.collection?.id ?? null
+        if (tmdbCollectionId !== null && movie.tmdbCollectionId !== tmdbCollectionId) {
+          await db.update(jfMediaItems).set({ tmdbCollectionId }).where(eq(jfMediaItems.id, movie.id))
+        }
         return
       }
       const series = await tmdb.getSeries(title.tmdbId)
@@ -256,6 +281,35 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
         .insert(seriesAiringStatus)
         .values({ tmdbId, airing, checkedAt })
         .onConflictDoUpdate({ target: seriesAiringStatus.tmdbId, set: { airing, checkedAt } })
+    },
+
+    async reconcileCollections(source, options) {
+      if (options.onlyWhenChanged) {
+        // Smart collections are rewritten on every rebuild, so their newest stamp is the last one.
+        const [catalog] = await db.select({ at: max(jfMediaItems.updatedAt) }).from(jfMediaItems)
+        const [rebuilt] = await db
+          .select({ at: max(jfCustomLists.updatedAt) })
+          .from(jfCustomLists)
+          .where(eq(jfCustomLists.source, 'smart'))
+        if (!catalog?.at || (rebuilt?.at && rebuilt.at >= catalog.at)) return false
+      }
+      const tmdb = source
+        ? new TmdbClient({ apiKey: source.auth?.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+        : new TmdbClient({ cache })
+      const turnedOff = new Set(
+        (
+          await db
+            .select()
+            .from(jfPlugins)
+            .where(inArray(jfPlugins.pluginId, [...COLLECTION_PLUGINS]))
+        )
+          .filter((row) => row.isInstalled === false || row.isEnabled === false)
+          .map((row) => row.pluginId),
+      )
+      for (const pluginId of COLLECTION_PLUGINS) {
+        if (!turnedOff.has(pluginId)) await plugins.runPlugin(db, tmdb, pluginId)
+      }
+      return true
     },
   }
 }

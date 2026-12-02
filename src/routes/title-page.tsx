@@ -8,6 +8,7 @@ import {
   Download,
   Ellipsis,
   Globe,
+  ListPlus,
   Play,
   Search,
   Star,
@@ -19,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
@@ -217,7 +219,7 @@ function TitleStage({
               <Video className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
             </ActionSibling>
           ) : null}
-          <MoreMenu media={media} />
+          <MoreMenu media={media} inLibrary={availability?.state === 'available'} />
         </div>
         <RequestRefusal message={refusalFor({ mediaKey: buildTmdbMediaKey('movie', media.id) })} className="mt-3" />
 
@@ -415,64 +417,95 @@ export function ActionSibling({
   )
 }
 
-export function MoreMenu({ media, children }: { media: MediaDetails; children?: ReactNode }) {
+export function MoreMenu({
+  media,
+  inLibrary = false,
+  children,
+}: {
+  media: MediaDetails
+  /** Whether the library holds the title, so it can be added to a playlist. */
+  inLibrary?: boolean
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()
   const location = useLocation()
   const { startTask } = useReleaseSearchTasks()
+  const [addingToPlaylist, setAddingToPlaylist] = useState(false)
   const tmdbUrl = `https://www.themoviedb.org/${media.kind}/${media.id}`
   const imdbUrl = media.ids.imdb ? `https://www.imdb.com/title/${media.ids.imdb}/` : null
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <ActionSibling label={t('more')}>
-            <Ellipsis className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
-          </ActionSibling>
-        }
-      />
-      <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl p-1.5">
-        {children}
-        <DropdownMenuItem
-          className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-          onClick={() => window.open(tmdbUrl, '_blank', 'noopener,noreferrer')}
-        >
-          <Globe strokeWidth={1.8} />
-          {t('openOnTmdb')}
-        </DropdownMenuItem>
-        {imdbUrl ? (
+    <>
+      {inLibrary ? (
+        <AddToPlaylistDialog
+          open={addingToPlaylist}
+          onOpenChange={setAddingToPlaylist}
+          title={{ kind: media.kind, tmdbId: media.id }}
+          name={media.title}
+        />
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <ActionSibling label={t('more')}>
+              <Ellipsis className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
+            </ActionSibling>
+          }
+        />
+        <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl p-1.5">
+          {children}
+          {inLibrary ? (
+            <DropdownMenuItem
+              className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+              onClick={() => setAddingToPlaylist(true)}
+            >
+              <ListPlus strokeWidth={1.8} />
+              {t('playlistAddTo')}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem
             className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-            onClick={() => window.open(imdbUrl, '_blank', 'noopener,noreferrer')}
+            onClick={() => window.open(tmdbUrl, '_blank', 'noopener,noreferrer')}
           >
             <Globe strokeWidth={1.8} />
-            {t('openOnImdb')}
+            {t('openOnTmdb')}
           </DropdownMenuItem>
-        ) : null}
-        {isAdmin ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="px-2.5 pt-2 text-[12px] text-ink-3">{t('navGroupAdmin')}</DropdownMenuLabel>
-              <DropdownMenuItem
-                className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                onClick={() =>
-                  startTask({
-                    ...getMediaReleaseSearchContext(media),
-                    resultPath: `${location.pathname}/releases`,
-                    originPath: `${location.pathname}${location.search}`,
-                  })
-                }
-              >
-                <Search strokeWidth={1.8} />
-                {t('searchReleasesManually')}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {imdbUrl ? (
+            <DropdownMenuItem
+              className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+              onClick={() => window.open(imdbUrl, '_blank', 'noopener,noreferrer')}
+            >
+              <Globe strokeWidth={1.8} />
+              {t('openOnImdb')}
+            </DropdownMenuItem>
+          ) : null}
+          {isAdmin ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="px-2.5 pt-2 text-[12px] text-ink-3">
+                  {t('navGroupAdmin')}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                  onClick={() =>
+                    startTask({
+                      ...getMediaReleaseSearchContext(media),
+                      resultPath: `${location.pathname}/releases`,
+                      originPath: `${location.pathname}${location.search}`,
+                    })
+                  }
+                >
+                  <Search strokeWidth={1.8} />
+                  {t('searchReleasesManually')}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   )
 }
 
@@ -612,7 +645,17 @@ function TitleRows({ media }: { media: MediaDetails }) {
   return (
     <>
       {collection ? (
-        <Rail title={t('titleCollectionHeading', { name: collection.name, count: collection.parts.length })}>
+        <Rail
+          title={t('titleCollectionHeading', { name: collection.name, count: collection.parts.length })}
+          action={
+            <Link
+              to={`/collections/tmdb/${collection.id}`}
+              className="font-semibold text-[14px] text-ink-2 transition-colors hover:text-ink"
+            >
+              {t('collectionView')}
+            </Link>
+          }
+        >
           {collection.parts.map((part, index) => (
             <Poster
               key={part.id}
