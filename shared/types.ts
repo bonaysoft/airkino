@@ -371,6 +371,7 @@ export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
 export interface DoubanConnectorInput {
   profileId: string
   enabled: boolean
+  requestPolicy?: ImportPolicy
 }
 
 export interface LibraryImportSyncResult {
@@ -380,7 +381,18 @@ export interface LibraryImportSyncResult {
   saved: number
   watched: number
   unmatched: number
+  /** Requests started for new titles under the source's `request` policy (absent on older results). */
+  requested?: number
+  /** New titles not requested because they are on the never-get list. */
+  excluded?: number
 }
+
+/**
+ * What an import source does with a title newly added to it (settings.html › Imports): only
+ * save it, or save it and request it too. Watched titles are never requested.
+ */
+export const IMPORT_POLICIES = ['save', 'request'] as const
+export type ImportPolicy = (typeof IMPORT_POLICIES)[number]
 
 export interface MusicPlaylistSyncResult {
   capability: 'music.playlists.read'
@@ -417,6 +429,10 @@ export interface ConnectorSummary {
   lastSyncedAt: string | null
   lastError: string | null
   lastResult: ConnectorSyncResult | null
+  /** Film and series importers only (Douban, Trakt): what happens to newly added titles. */
+  requestPolicy: ImportPolicy | null
+  /** Film and series importers only: how many titles they keep saved and watched. */
+  imported: { saved: number; watched: number } | null
   createdAt: string
   updatedAt: string
 }
@@ -446,6 +462,15 @@ export type ConnectorAuthChallenge =
   | {
       type: 'redirect'
       url: string
+      expiresAt: string
+    }
+  | {
+      /** OAuth device flow (Trakt): enter `userCode` at `url`. */
+      type: 'device'
+      url: string
+      userCode: string
+      /** Seconds to wait between checks. */
+      interval: number
       expiresAt: string
     }
 
@@ -2538,4 +2563,61 @@ export interface NotificationWebhookSecret {
 export interface NotificationTestResult {
   ok: boolean
   error: string | null
+}
+
+/** Trakt's device sign-in: the member enters `userCode` at `verificationUrl`, and the page checks back. */
+export interface TraktDeviceLogin {
+  id: string
+  status: 'pending' | 'connected' | 'expired' | 'denied'
+  userCode: string
+  verificationUrl: string
+  /** Seconds to wait between checks. */
+  interval: number
+  expiresAt: string
+  connector: ConnectorSummary | null
+}
+
+/** Public list sites a list link can come from (settings.html › Imports › List links). */
+export const IMPORT_LIST_PROVIDERS = ['letterboxd', 'tmdb', 'mdblist'] as const
+export type ImportListProvider = (typeof IMPORT_LIST_PROVIDERS)[number]
+
+export const IMPORT_LIST_FREQUENCIES = ['daily', 'weekly'] as const
+export type ImportListFrequency = (typeof IMPORT_LIST_FREQUENCIES)[number]
+
+/** What one list sync did. */
+export interface ImportListSyncResult {
+  /** Titles on the list. */
+  scanned: number
+  /** Titles new to Airkino's copy of the list, saved to the member's library. */
+  added: number
+  requested: number
+  /** New titles not requested because they are on the never-get list. */
+  excluded: number
+  /** Titles no film or series could be found for. */
+  unmatched: number
+}
+
+/** A public list a member follows; its titles are saved, and new ones handled by `policy`. */
+export interface ImportListSummary {
+  id: string
+  provider: ImportListProvider
+  url: string
+  title: string
+  frequency: ImportListFrequency
+  policy: ImportPolicy
+  /** Titles on the list at the last sync. */
+  itemCount: number
+  /** Of those, how many the library holds. */
+  inLibraryCount: number
+  lastSyncedAt: string | null
+  lastError: string | null
+  lastResult: ImportListSyncResult | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ImportListInput {
+  url: string
+  frequency: ImportListFrequency
+  policy: ImportPolicy
 }

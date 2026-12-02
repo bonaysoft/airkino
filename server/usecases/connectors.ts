@@ -1,19 +1,21 @@
 import { decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
-import type {
-  ConnectorSummary,
-  ConnectorSyncJobSummary,
-  ConnectorSyncResult,
-  DoubanConnectorInput,
-  LibraryImportSyncResult,
-  MediaSearchItem,
-  MusicCollectionSummary,
-  MusicPlaylistSyncResult,
+import {
+  type ConnectorSummary,
+  type ConnectorSyncJobSummary,
+  type ConnectorSyncResult,
+  type DoubanConnectorInput,
+  IMPORT_POLICIES,
+  type ImportPolicy,
+  type LibraryImportSyncResult,
+  type MediaSearchItem,
+  type MusicCollectionSummary,
+  type MusicPlaylistSyncResult,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
-import { saveLibraryState, setWatchedState } from './library'
+import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import {
@@ -28,10 +30,22 @@ import {
   StaleWriteError,
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { syncTraktConnector } from './trakt'
 
 const CONNECTOR_DEFINITIONS = {
   douban: { authModes: ['profile'], capabilities: ['library.import'] },
+  trakt: { authModes: ['device'], capabilities: ['library.import'] },
 } as const
+
+/** Film and series importers: they take a request policy, music connectors do not. */
+const FILM_CONNECTORS = new Set(['douban', 'trakt'])
+
+/** What a film connector does with newly added titles; only saving them until the member chooses. */
+export function connectorPolicy(record: Pick<ConnectorRecord, 'kind' | 'settings'>): ImportPolicy | null {
+  if (!FILM_CONNECTORS.has(record.kind)) return null
+  const value = record.settings.requestPolicy
+  return (IMPORT_POLICIES as readonly string[]).includes(value ?? '') ? (value as ImportPolicy) : 'save'
+}
 const MUSIC_AVAILABILITY_TTL_MS = 6 * 60 * 60 * 1000
 const MUSIC_AVAILABILITY_CHECK_PAGE_SIZE = 500
 const MUSIC_RELEASE_METADATA_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -41,7 +55,15 @@ const CONNECTOR_SYNC_HEARTBEAT_MS = 60_000
 export type ConnectorSyncTrigger = 'scheduled' | 'manual' | 'login'
 
 export async function listConnectors(deps: Deps, userId: string): Promise<ConnectorSummary[]> {
-  return (await deps.connectorsRepo.list(userId)).map((record) => toConnectorSummary(deps, record))
+  return Promise.all(
+    (await deps.connectorsRepo.list(userId)).map(async (record) =>
+      toConnectorSummary(
+        deps,
+        record,
+        FILM_CONNECTORS.has(record.kind) ? await deps.importItemsRepo.count({ connectorId: record.id }) : null,
+      ),
+    ),
+  )
 }
 
 export async function saveDoubanConnector(
@@ -50,11 +72,15 @@ export async function saveDoubanConnector(
   input: DoubanConnectorInput,
 ): Promise<ConnectorSummary> {
   const profileId = normalizeDoubanProfileId(input.profileId)
+  const current = await deps.connectorsRepo.findByKind(userId, 'douban')
   const record = await deps.connectorsRepo.save(userId, 'douban', {
     externalAccountId: profileId,
     displayName: profileId,
     avatarUrl: null,
-    settings: {},
+    settings: {
+      ...current?.settings,
+      requestPolicy: input.requestPolicy ?? (current ? (connectorPolicy(current) ?? 'save') : 'save'),
+    },
     credentialsEncrypted: null,
     status: 'connected',
     enabled: input.enabled,
@@ -66,11 +92,20 @@ export async function updateConnector(
   deps: Deps,
   userId: string,
   id: string,
-  input: { enabled?: boolean },
+  input: { enabled?: boolean; requestPolicy?: ImportPolicy },
 ): Promise<ConnectorSummary | null> {
   const current = await deps.connectorsRepo.get(userId, id)
   if (!current) return null
-  const record = await deps.connectorsRepo.updateState(userId, id, input, current.updatedAt)
+  if (input.requestPolicy && !FILM_CONNECTORS.has(current.kind)) throw new ConnectorPolicyUnsupportedError()
+  const record = await deps.connectorsRepo.updateState(
+    userId,
+    id,
+    {
+      enabled: input.enabled,
+      ...(input.requestPolicy ? { settings: { ...current.settings, requestPolicy: input.requestPolicy } } : {}),
+    },
+    current.updatedAt,
+  )
   if (!record && (await deps.connectorsRepo.get(userId, id))) throw new StaleWriteError()
   return record ? toConnectorSummary(deps, record) : null
 }
@@ -95,8 +130,10 @@ export async function syncConnector(
   try {
     const result =
       connector.kind === 'douban'
-        ? await syncDoubanConnector(deps, connector)
-        : await syncMusicConnector(deps, env, connector, trigger !== 'scheduled')
+        ? await syncDoubanConnector(deps, env, connector)
+        : connector.kind === 'trakt'
+          ? await syncTraktConnector(deps, env, connector, connectorPolicy(connector) ?? 'save')
+          : await syncMusicConnector(deps, env, connector, trigger !== 'scheduled')
     await deps.connectorsRepo.markSynced(connector.id, result, null)
     return result
   } catch (error) {
@@ -309,7 +346,7 @@ async function replaceConnectorPlaylistSelection(
   selectedPlaylistIds: string[],
 ) {
   const connector = await deps.connectorsRepo.get(userId, connectorId)
-  if (!connector || connector.kind === 'douban' || !deps.musicConnectors.has(connector.kind)) {
+  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicConnectors.has(connector.kind)) {
     throw new ResourceNotFoundError('Music connector was not found.')
   }
   const collections = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
@@ -337,7 +374,7 @@ async function replaceConnectorPlaylistSelection(
 
 export async function getConnectorPlaylistSelection(deps: Deps, userId: string, connectorId: string) {
   const connector = await deps.connectorsRepo.get(userId, connectorId)
-  if (!connector || connector.kind === 'douban' || !deps.musicConnectors.has(connector.kind))
+  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicConnectors.has(connector.kind))
     throw new ResourceNotFoundError('Music connector was not found.')
   const items = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
   return {
@@ -362,13 +399,15 @@ function toConnectorSyncJobSummary(job: ConnectorSyncJobRecord): ConnectorSyncJo
 }
 
 export class ConnectorNotFoundError extends Error {}
+/** Only film connectors (Douban, Trakt) take a request policy. */
+export class ConnectorPolicyUnsupportedError extends Error {}
 export class ConnectorSyncIdempotencyConflictError extends Error {}
 export class ConnectorSyncQueueError extends Error {}
 
-async function syncDoubanConnector(deps: Deps, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
+async function syncDoubanConnector(deps: Deps, env: Env, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
   const tmdb = await resolveSourceTarget(deps, 'tmdb')
   const entries = await deps.libraryImporters.douban.fetchEntries(connector.externalAccountId)
-  return importLibraryEntries(deps, connector.userId, entries, tmdb)
+  return importLibraryEntries(deps, env, connector, entries, tmdb)
 }
 
 async function syncMusicConnector(
@@ -547,34 +586,45 @@ async function refreshTrackAvailability(
 
 async function importLibraryEntries(
   deps: Deps,
-  userId: string,
+  env: Env,
+  connector: ConnectorRecord,
   entries: ImportedLibraryEntry[],
   tmdb: SourceTarget,
 ): Promise<LibraryImportSyncResult> {
-  const result: LibraryImportSyncResult = {
-    capability: 'library.import',
-    scanned: entries.length,
-    imported: 0,
-    saved: 0,
-    watched: 0,
-    unmatched: 0,
-  }
+  const titles: ImportedTitle[] = []
+  let unmatched = 0
   for (const entry of entries) {
     const item = await matchImportedEntry(deps, entry, tmdb)
     if (!item) {
-      result.unmatched += 1
+      unmatched += 1
       continue
     }
-    if (entry.status === 'collect') {
-      await setWatchedState(deps, userId, item, true, entry.markedAt ?? undefined)
-      result.watched += 1
-    } else {
-      await saveLibraryState(deps, userId, item, entry.markedAt ?? undefined)
-      result.saved += 1
-    }
-    result.imported += 1
+    titles.push({
+      kind: item.kind,
+      tmdbId: item.id,
+      status: entry.status === 'collect' ? 'watched' : 'saved',
+      at: entry.markedAt,
+    })
   }
-  return result
+  const outcome = await applyImport(
+    deps,
+    env,
+    connector.userId,
+    { connectorId: connector.id },
+    titles,
+    connectorPolicy(connector) ?? 'save',
+    { prune: true },
+  )
+  return {
+    capability: 'library.import',
+    scanned: entries.length,
+    imported: outcome.added,
+    saved: outcome.saved,
+    watched: outcome.watched,
+    unmatched,
+    requested: outcome.requested,
+    excluded: outcome.excluded,
+  }
 }
 
 async function matchImportedEntry(
@@ -589,9 +639,15 @@ async function matchImportedEntry(
   return null
 }
 
-export function toConnectorSummary(deps: Deps, record: ConnectorRecord): ConnectorSummary {
+export function toConnectorSummary(
+  deps: Deps,
+  record: ConnectorRecord,
+  imported: ConnectorSummary['imported'] = null,
+): ConnectorSummary {
   const definition =
-    record.kind === 'douban' ? CONNECTOR_DEFINITIONS.douban : getMusicConnector(deps, record.kind).definition
+    record.kind === 'douban' || record.kind === 'trakt'
+      ? CONNECTOR_DEFINITIONS[record.kind]
+      : getMusicConnector(deps, record.kind).definition
   return {
     id: record.id,
     kind: record.kind,
@@ -605,6 +661,8 @@ export function toConnectorSummary(deps: Deps, record: ConnectorRecord): Connect
     lastSyncedAt: record.lastSyncedAt,
     lastError: record.lastError,
     lastResult: record.lastResult,
+    requestPolicy: connectorPolicy(record),
+    imported,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }

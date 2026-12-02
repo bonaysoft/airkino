@@ -25,6 +25,11 @@ AIRKINO_CLOUD_METADATA_URL=https://airkino-metadata.saltbo.workers.dev
 # `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.
 CHARTER_URL=
 
+# Optional: a Trakt app (https://trakt.tv/oauth/applications, redirect URI urn:ietf:wg:oauth:2.0:oob)
+# so members can import their Trakt watchlist, history and lists. Unset, Trakt cannot be connected.
+# TRAKT_CLIENT_ID=
+# TRAKT_CLIENT_SECRET=
+#
 # Optional: how many streams one user can have downloading for Stremio at once (default 2).
 # STREMIO_LIVE_STREAM_LIMIT=2
 #

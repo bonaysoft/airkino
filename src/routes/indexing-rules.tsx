@@ -42,12 +42,13 @@ import {
   saveFulfilmentRules,
   searchMedia,
 } from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
 import { cn, formatBytes } from '@/lib/utils'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
 const rulesKey = ['fulfilment-rules'] as const
-const neverGetKey = ['never-get'] as const
+const neverGetKey = queryKeys.neverGet
 const SEEDERS = [0, 1, 3, 5, 10, 20, 50]
 const SIZES = [4, 8, 15, 30, 60, null] as const
 

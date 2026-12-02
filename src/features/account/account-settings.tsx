@@ -42,6 +42,10 @@ export function AccountSettings() {
   )
 }
 
+/** A small button in a settings row (settings.html `.ib`). */
+export const settingsButtonClassName =
+  'inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[13px] text-ink transition-colors hover:bg-ink/20 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
+
 /** A card of settings rows (settings.html `.card`). */
 export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('divide-y divide-line overflow-hidden rounded-[14px] bg-glass', className)}>{children}</div>

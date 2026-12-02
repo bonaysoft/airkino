@@ -8,6 +8,7 @@ import {
 } from '@server/usecases/connector-auth'
 import {
   ConnectorNotFoundError,
+  ConnectorPolicyUnsupportedError,
   ConnectorSyncIdempotencyConflictError,
   ConnectorSyncQueueError,
   deleteConnector,
@@ -21,7 +22,9 @@ import {
   updateConnector,
 } from '@server/usecases/connectors'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
-import type { ConnectorLoginResult } from '@shared/types'
+import { TraktNotConfiguredError } from '@server/usecases/trakt'
+import { checkTraktLogin, startTraktLogin } from '@server/usecases/trakt-login'
+import { type ConnectorLoginResult, IMPORT_POLICIES } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -32,11 +35,12 @@ const connectorCreateSchema = z.object({
   kind: z.literal('douban'),
   profileId: z.string().trim().min(1),
   enabled: z.boolean().default(true),
+  requestPolicy: z.enum(IMPORT_POLICIES).optional(),
 })
 
 const connectorPatchSchema = z
-  .object({ enabled: z.boolean().optional() })
-  .refine((value) => value.enabled !== undefined)
+  .object({ enabled: z.boolean().optional(), requestPolicy: z.enum(IMPORT_POLICIES).optional() })
+  .refine((value) => value.enabled !== undefined || value.requestPolicy !== undefined)
 
 const connectorAuthInputSchema = z.record(z.string(), z.string()).default({})
 
@@ -73,6 +77,27 @@ export function registerConnectorRoutes(routes: Hono<AppEnv>) {
     const item = await saveDoubanConnector(c.get('deps'), c.get('user').id, c.req.valid('json'))
     c.header('Location', `/api/connectors/${item.id}`)
     return c.json(item, 201)
+  })
+
+  routes.post('/trakt-logins', async (c) => {
+    try {
+      const login = await startTraktLogin(c.get('deps'), c.env, c.get('user').id)
+      c.header('Location', `/api/trakt-logins/${login.id}`)
+      return c.json(login, 201)
+    } catch (error) {
+      if (error instanceof TraktNotConfiguredError) return problem(c, 503, 'trakt-not-configured', error.message)
+      throw error
+    }
+  })
+
+  routes.get('/trakt-logins/:id', zValidator('param', idParamsSchema), async (c) => {
+    try {
+      c.header('Cache-Control', 'no-store')
+      return c.json(await checkTraktLogin(c.get('deps'), c.env, c.get('user').id, c.req.valid('param').id))
+    } catch (error) {
+      if (error instanceof TraktNotConfiguredError) return problem(c, 503, 'trakt-not-configured', error.message)
+      throw error
+    }
   })
 
   routes.post('/connector-login-attempts', zValidator('json', connectorLoginStartSchema), async (c) => {
@@ -135,9 +160,20 @@ export function registerConnectorRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const unsupported = requireMergePatch(c)
       if (unsupported) return unsupported
-      const item = await updateConnector(c.get('deps'), c.get('user').id, c.req.valid('param').id, c.req.valid('json'))
-      if (!item) return c.json({ error: 'Connector not found.' }, 404)
-      return c.json(item)
+      try {
+        const item = await updateConnector(
+          c.get('deps'),
+          c.get('user').id,
+          c.req.valid('param').id,
+          c.req.valid('json'),
+        )
+        if (!item) return c.json({ error: 'Connector not found.' }, 404)
+        return c.json(item)
+      } catch (error) {
+        if (error instanceof ConnectorPolicyUnsupportedError)
+          return problem(c, 422, 'validation-error', 'Only film connectors take a request policy.')
+        throw error
+      }
     },
   )
 

@@ -1,5 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { ImdbTitle, MediaProvider, SourceTarget, TmdbCollection } from '@server/usecases/ports'
+import type { ImdbTitle, MediaProvider, SourceTarget, TmdbCollection, TmdbTitleRef } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
@@ -563,6 +563,43 @@ export async function getImdbId(source: TmdbClientTarget, kind: MediaKind, id: n
   const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
   const payload = (await response.json()) as { imdb_id?: string | null }
   return payload.imdb_id?.trim() || null
+}
+
+/** TMDB lists go up to a few thousand titles; 50 pages of 20 is plenty. */
+const LIST_MAX_PAGES = 50
+
+/** A public TMDB list, every page, or null when TMDB knows no such list. */
+export async function getList(
+  source: TmdbClientTarget,
+  id: string,
+): Promise<{ name: string; items: TmdbTitleRef[] } | null> {
+  const target = toTarget(source)
+  const items: TmdbTitleRef[] = []
+  let name = ''
+  for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
+    const url = new URL(`${target.baseUrl}/list/${encodeURIComponent(id)}`)
+    url.searchParams.set('page', String(page))
+    let response: Response
+    try {
+      response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
+    } catch (cause) {
+      throw new ResourceUpstreamError('TMDB request failed.', { cause })
+    }
+    if (response.status === 404) return null
+    if (!response.ok) throw new ResourceUpstreamError(`TMDB request failed: ${response.status}`)
+    const payload = (await response.json()) as {
+      name?: string
+      total_pages?: number
+      items?: Array<{ id?: number; media_type?: string }>
+    }
+    name = payload.name || name
+    for (const item of payload.items ?? []) {
+      if (item.id && (item.media_type === 'movie' || item.media_type === 'tv'))
+        items.push({ kind: item.media_type, tmdbId: item.id })
+    }
+    if (!payload.total_pages || page >= payload.total_pages || (payload.items ?? []).length === 0) break
+  }
+  return { name, items }
 }
 
 interface TmdbFindResult {
@@ -1276,6 +1313,7 @@ export const tmdbMediaProvider: MediaProvider = {
   schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),
   imdbId: (source, kind, id) => getImdbId(source, kind, id),
   findByImdbId: (source, imdbId) => findByImdbId(source, imdbId),
+  list: (source, id) => getList(source, id),
   async probe(target) {
     const { baseUrl, auth } = toTarget(target)
     const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(auth?.apiKey))

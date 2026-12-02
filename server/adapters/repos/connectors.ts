@@ -122,6 +122,10 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
         })
         .where(eq(connectors.id, id))
     },
+
+    async updateCredentials(id, credentialsEncrypted) {
+      await db.update(connectors).set({ credentialsEncrypted }).where(eq(connectors.id, id))
+    },
   }
 }
 

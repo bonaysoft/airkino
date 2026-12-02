@@ -10,6 +10,9 @@ export type Env = Cloudflare.Env & {
   MAIL_FROM?: string
   /** @deprecated Replaced by AIRKINO_CLOUD_METADATA_URL; still read for one release. */
   AIRKINO_CLOUD_TMDB_BASE_URL?: string
+  /** The instance's Trakt app (trakt.tv/oauth/applications); unset, members cannot connect Trakt. */
+  TRAKT_CLIENT_ID?: string
+  TRAKT_CLIENT_SECRET?: string
   /** How many streams one user can have downloading for Stremio at once; 2 when unset. */
   STREMIO_LIVE_STREAM_LIMIT?: string
   /** @deprecated Replaced by AIRKINO_CLOUD_METADATA_URL; still read for one release. */

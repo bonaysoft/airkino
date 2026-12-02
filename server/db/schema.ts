@@ -3,6 +3,9 @@ import {
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
   HOSTED_ATTACHMENT_STATUSES,
+  IMPORT_LIST_FREQUENCIES,
+  IMPORT_LIST_PROVIDERS,
+  IMPORT_POLICIES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
   type MemberNotificationEvent,
@@ -403,6 +406,24 @@ export const neverGet = sqliteTable('never_get', {
 })
 
 /**
+ * A member's own never-get list (the "More" menu on a film or series page): their imports never
+ * request these titles. The instance-wide list above applies to everyone.
+ */
+export const memberNeverGet = sqliteTable(
+  'member_never_get',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    mediaKey: text('media_key').notNull(),
+    title: text('title').notNull(),
+    note: text('note'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.mediaKey] })],
+)
+
+/**
  * A member's request policy (G13): whether their requests are approved without an administrator,
  * and how many of each kind they may make in seven days (null: no limit).
  */
@@ -552,6 +573,64 @@ export const connectors = sqliteTable(
     uniqueIndex('connectors_id_user_idx').on(table.id, table.userId),
   ],
 )
+
+/**
+ * A public list a member follows (Letterboxd, TMDB, MDBList). Its titles are saved to the
+ * member's library on each sync, and new ones are requested under the `request` policy.
+ */
+export const importLists = sqliteTable(
+  'import_lists',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    provider: text('provider', { enum: IMPORT_LIST_PROVIDERS }).notNull(),
+    externalId: text('external_id').notNull(),
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+    frequency: text('frequency', { enum: IMPORT_LIST_FREQUENCIES }).notNull(),
+    policy: text('policy', { enum: IMPORT_POLICIES }).notNull(),
+    itemCount: integer('item_count').notNull().default(0),
+    inLibraryCount: integer('in_library_count').notNull().default(0),
+    lastSyncedAt: text('last_synced_at'),
+    lastError: text('last_error'),
+    lastResultJson: text('last_result_json'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('import_lists_user_list_idx').on(table.userId, table.provider, table.externalId)],
+)
+
+/**
+ * The titles an import source (a film connector or a list) has brought in, so a sync can tell
+ * new titles from known ones and never asks for the same title twice.
+ */
+export const importItems = sqliteTable(
+  'import_items',
+  {
+    id: text('id').primaryKey(),
+    connectorId: text('connector_id').references(() => connectors.id, { onDelete: 'cascade' }),
+    listId: text('list_id').references(() => importLists.id, { onDelete: 'cascade' }),
+    mediaKey: text('media_key').notNull(),
+    status: text('status', { enum: ['saved', 'watched'] }).notNull(),
+    requestState: text('request_state', { enum: ['none', 'requested', 'skipped'] }),
+    firstSeenAt: text('first_seen_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('import_items_connector_media_idx').on(table.connectorId, table.mediaKey),
+    uniqueIndex('import_items_list_media_idx').on(table.listId, table.mediaKey),
+  ],
+)
+
+/** Letterboxd films already looked up on TMDB (`ref` like `letterboxd:harakiri`). */
+export const importRefCache = sqliteTable('import_ref_cache', {
+  ref: text('ref').primaryKey(),
+  /** Null when TMDB knows no such title. */
+  mediaKey: text('media_key'),
+  resolvedAt: text('resolved_at').notNull(),
+})
 
 export const connectorLoginAttempts = sqliteTable('connector_login_attempts', {
   id: text('id').primaryKey(),

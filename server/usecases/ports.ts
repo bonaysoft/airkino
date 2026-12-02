@@ -1,5 +1,6 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
+import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { AlbumTrack } from '@server/domain/music-file'
 import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
@@ -26,6 +27,10 @@ import type {
   DownloadUploadStatus,
   HealthStatus,
   HostedAttachment,
+  ImportListFrequency,
+  ImportListProvider,
+  ImportListSyncResult,
+  ImportPolicy,
   IndexerInput,
   IndexerKind,
   IndexerMediaKind,
@@ -309,6 +314,14 @@ export interface NeverGetRepo {
   has(mediaKey: string): Promise<boolean>
   put(entry: NeverGetEntry): Promise<NeverGetEntry>
   delete(mediaKey: string): Promise<boolean>
+}
+
+/** A member's own never-get list: titles their imports never request. */
+export interface MemberNeverGetRepo {
+  list(userId: string): Promise<NeverGetEntry[]>
+  has(userId: string, mediaKey: string): Promise<boolean>
+  put(userId: string, entry: NeverGetEntry): Promise<NeverGetEntry>
+  delete(userId: string, mediaKey: string): Promise<boolean>
 }
 
 export interface RequestPolicy {
@@ -874,6 +887,8 @@ export interface ConnectorsRepo {
   ): Promise<ConnectorRecord | null>
   delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
   markSynced(id: string, result: ConnectorSyncResult | null, error: string | null): Promise<void>
+  /** Replaces the encrypted session, such as after a token refresh. */
+  updateCredentials(id: string, credentialsEncrypted: string): Promise<void>
 }
 
 export interface ConnectorLoginAttemptRecord {
@@ -1257,6 +1272,8 @@ export interface MediaProvider {
   imdbId(source: SourceTarget, kind: MediaKind, id: number): Promise<string | null>
   /** The film or series TMDB knows by this IMDb id, or null when it knows none. */
   findByImdbId(source: SourceTarget, imdbId: string): Promise<ImdbTitle | null>
+  /** A public TMDB list (themoviedb.org/list/<id>), every page; null when TMDB knows no such list. */
+  list(source: SourceTarget, id: string): Promise<{ name: string; items: TmdbTitleRef[] } | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: SourceTarget): Promise<void>
 }
@@ -2569,4 +2586,135 @@ export interface SecretSealer {
 /** Sends a delivery in the background, after `delaySeconds`. */
 export interface NotificationQueue {
   enqueue(deliveryId: string, delaySeconds?: number): Promise<void>
+}
+
+/** A film or series by its TMDB id. */
+export interface TmdbTitleRef {
+  kind: 'movie' | 'tv'
+  tmdbId: number
+}
+
+/** Who an import item belongs to: a film connector (Douban, Trakt) or a followed list. */
+export type ImportSource = { connectorId: string } | { listId: string }
+
+export interface ImportItemWrite {
+  mediaKey: string
+  status: ImportedStatus
+  requestState: ImportRequestState | null
+}
+
+export interface ImportItemsRepo {
+  /** What the source already brought in, by media key. */
+  list(source: ImportSource): Promise<Map<string, ImportedItemState>>
+  /** Inserts or updates these titles of the source. */
+  upsert(source: ImportSource, items: ImportItemWrite[], now: string): Promise<void>
+  /** How many of the source's titles are wanted and how many watched. */
+  count(source: ImportSource): Promise<{ saved: number; watched: number }>
+  /** Forgets the source's titles that are no longer listed (the library keeps them). */
+  removeMissing(source: ImportSource, keep: readonly string[]): Promise<void>
+}
+
+export interface ImportListRecord {
+  id: string
+  userId: string
+  provider: ImportListProvider
+  externalId: string
+  url: string
+  title: string
+  frequency: ImportListFrequency
+  policy: ImportPolicy
+  itemCount: number
+  inLibraryCount: number
+  lastSyncedAt: string | null
+  lastError: string | null
+  lastResult: ImportListSyncResult | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ImportListsRepo {
+  list(userId: string): Promise<ImportListRecord[]>
+  get(userId: string, id: string): Promise<ImportListRecord | null>
+  /** False when the member already follows this list. */
+  create(record: ImportListRecord): Promise<boolean>
+  update(
+    userId: string,
+    id: string,
+    input: { frequency?: ImportListFrequency; policy?: ImportPolicy },
+    now: string,
+  ): Promise<ImportListRecord | null>
+  delete(userId: string, id: string): Promise<boolean>
+  /** Every member's lists, for the scheduled sync to pick the due ones. */
+  listAll(): Promise<ImportListRecord[]>
+  markSynced(
+    id: string,
+    input:
+      | { title: string; itemCount: number; inLibraryCount: number; result: ImportListSyncResult }
+      | { error: string },
+    now: string,
+  ): Promise<void>
+}
+
+/** Earlier TMDB look-ups of Letterboxd films, by `ref` (`letterboxd:<slug>`). */
+export interface ImportRefCache {
+  /** Cached refs only; a null value means TMDB knows no such title. */
+  get(refs: readonly string[]): Promise<Map<string, string | null>>
+  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<void>
+}
+
+/** One title of a fetched list, as the list's site identifies it. */
+export type ImportListEntry = ({ type: 'tmdb' } & TmdbTitleRef) | { type: 'letterboxd'; slug: string }
+
+/** Reads public lists from Letterboxd and MDBList (TMDB lists go through the media provider). */
+export interface ImportListFetcher {
+  fetch(
+    provider: Exclude<ImportListProvider, 'tmdb'>,
+    externalId: string,
+  ): Promise<{ title: string; entries: ImportListEntry[] }>
+  /** The TMDB title a Letterboxd film page links to, or null when it links none. */
+  resolveLetterboxdFilm(slug: string): Promise<TmdbTitleRef | null>
+}
+
+export interface TraktTokens {
+  accessToken: string
+  refreshToken: string
+  /** ISO time the access token stops working. */
+  expiresAt: string
+}
+
+export interface TraktDeviceCode {
+  deviceCode: string
+  userCode: string
+  verificationUrl: string
+  expiresIn: number
+  interval: number
+}
+
+export type TraktDevicePoll =
+  | { status: 'authorized'; tokens: TraktTokens }
+  | { status: 'pending' | 'slow_down' | 'denied' | 'expired' }
+
+/** A title on Trakt, with when it was added or last watched. */
+export interface TraktItem extends TmdbTitleRef {
+  at: string | null
+}
+
+/** The member's Trakt account: what they want to watch, what they watched and their own lists. */
+export interface TraktLibrary {
+  watchlist: TraktItem[]
+  /** Films watched, and series with every aired episode watched. */
+  watched: TraktItem[]
+  /** Series with some but not all aired episodes watched. */
+  inProgress: TraktItem[]
+  lists: Array<{ name: string; items: TraktItem[] }>
+}
+
+/** Trakt's API with this instance's Trakt app (TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET). */
+export interface TraktGateway {
+  startDeviceLogin(): Promise<TraktDeviceCode>
+  pollDeviceLogin(deviceCode: string): Promise<TraktDevicePoll>
+  refresh(refreshToken: string): Promise<TraktTokens>
+  /** The account's username and display name. */
+  account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
+  library(accessToken: string): Promise<TraktLibrary>
 }

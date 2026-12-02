@@ -21,9 +21,11 @@ import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
+import { createImportListFetcher } from './adapters/providers/import-lists'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
+import { createTraktGateway } from './adapters/providers/trakt'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -34,8 +36,14 @@ import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
-import { createFulfilmentRulesRepo, createNeverGetRepo, createRequestPoliciesRepo } from './adapters/repos/fulfilment'
+import {
+  createFulfilmentRulesRepo,
+  createMemberNeverGetRepo,
+  createNeverGetRepo,
+  createRequestPoliciesRepo,
+} from './adapters/repos/fulfilment'
 import { createIdentityRepo } from './adapters/repos/identity'
+import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
 import { createIndexersRepo } from './adapters/repos/indexers'
 import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
@@ -73,6 +81,7 @@ import { type TraceContext, traceCarrier } from './observability/trace'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
+import type { ImportListSyncMessage } from './usecases/import-lists'
 import { resolveSourceTarget } from './usecases/media-sources'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
@@ -117,6 +126,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     membersRepo: createMembersRepo(db),
     fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
     neverGetRepo: createNeverGetRepo(db),
+    memberNeverGetRepo: createMemberNeverGetRepo(db),
     indexerChecksRepo: createIndexerChecksRepo(db),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
@@ -189,6 +199,20 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     bookProvider: openLibraryBookProvider,
     musicProvider: musicBrainzMusicProvider,
     libraryImporters: { douban: doubanLibraryImporter },
+    importItemsRepo: createImportItemsRepo(db),
+    importListsRepo: createImportListsRepo(db),
+    importRefCache: createImportRefCache(db),
+    importListFetcher: createImportListFetcher(),
+    importListSyncQueue: {
+      async enqueue(input, delaySeconds) {
+        const message: ImportListSyncMessage = { type: 'import_list_sync', ...input, ...traceCarrier(trace) }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+      },
+    },
+    trakt:
+      env.TRAKT_CLIENT_ID?.trim() && env.TRAKT_CLIENT_SECRET?.trim()
+        ? createTraktGateway({ clientId: env.TRAKT_CLIENT_ID.trim(), clientSecret: env.TRAKT_CLIENT_SECRET.trim() })
+        : undefined,
     musicConnectors: createMusicConnectorRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),

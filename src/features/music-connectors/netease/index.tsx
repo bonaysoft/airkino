@@ -31,9 +31,12 @@ import { queryKeys } from '@/lib/query-keys'
 export function NeteaseConnectorDialog({
   connector,
   onChanged,
+  triggerClassName,
 }: {
   connector: ConnectorSummary | null
   onChanged: () => Promise<unknown>
+  /** Renders the trigger as a plain button with this class (Settings › Imports rows). */
+  triggerClassName?: string
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -182,8 +185,16 @@ export function NeteaseConnectorDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger render={<Button variant={connector ? 'outline' : 'default'} />}>
-        <Settings2 />
+      <DialogTrigger
+        render={
+          triggerClassName ? (
+            <button type="button" className={triggerClassName} />
+          ) : (
+            <Button variant={connector ? 'outline' : 'default'} />
+          )
+        }
+      >
+        {triggerClassName ? null : <Settings2 />}
         {connector ? t('managePlaylists') : t('connect')}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">

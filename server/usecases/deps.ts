@@ -20,6 +20,10 @@ import type {
   DownloadUploadsRepo,
   FetchedSubtitlesRepo,
   FulfilmentRulesRepo,
+  ImportItemsRepo,
+  ImportListFetcher,
+  ImportListsRepo,
+  ImportRefCache,
   IndexerChecksRepo,
   IndexerGateway,
   IndexersRepo,
@@ -33,6 +37,7 @@ import type {
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
+  MemberNeverGetRepo,
   MembersRepo,
   MetadataAddonsProvider,
   MetadataCloud,
@@ -66,6 +71,7 @@ import type {
   SubtitlesRepo,
   SubtitleTranslator,
   TorrentSnapshotsRepo,
+  TraktGateway,
 } from './ports'
 
 export interface Deps {
@@ -131,6 +137,8 @@ export interface Deps {
   indexerChecksRepo?: IndexerChecksRepo
   fulfilmentRulesRepo?: FulfilmentRulesRepo
   neverGetRepo?: NeverGetRepo
+  /** Each member's own never-get list, which their imports respect. */
+  memberNeverGetRepo?: MemberNeverGetRepo
   requestPoliciesRepo?: RequestPoliciesRepo
   /** Admin › Users: the library's members. */
   membersRepo?: MembersRepo
@@ -140,6 +148,15 @@ export interface Deps {
   bookProvider: BookProvider
   musicProvider: MusicProvider
   libraryImporters: { douban: LibraryEntryImporter }
+  /** What film connectors and followed lists brought in, to tell new titles from known ones. */
+  importItemsRepo: ImportItemsRepo
+  importListsRepo: ImportListsRepo
+  importRefCache: ImportRefCache
+  importListFetcher: ImportListFetcher
+  /** Syncs a followed list in the background. */
+  importListSyncQueue: { enqueue(input: { userId: string; listId: string }, delaySeconds?: number): Promise<void> }
+  /** Trakt with this instance's Trakt app; absent when TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET are unset. */
+  trakt?: TraktGateway
   musicConnectors: ReadonlyMap<string, MusicConnectorModule>
   /** Admin › Notifications and members' own channels; absent, nothing is notified. */
   notificationsRepo?: NotificationsRepo
