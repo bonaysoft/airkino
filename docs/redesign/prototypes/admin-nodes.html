@@ -18,7 +18,6 @@ shell('a-nodes',{solid:true,lead:adminLead('下载',[['nodes','节点'],['tasks'
 const add=Q.get('join')==='1'
 const P=id=>img(T(id).poster,'w185')
 if(tab==='nodes')document.getElementById('pg').innerHTML=`
-<div class="hl">1 个节点在线，正在下载 2 个任务</div><div class="sub2">节点只需要出站网络，不用开端口；下载完的文件直接传到你的存储，不经过节点硬盘长期保存</div>
 <h3>托管下载</h3>
 <div class="plan"><div><b>不想自己跑机器？用托管下载</b><p>由 Airkino 提供的下载节点，开通后请求会自动交给它。你自己的节点可以继续用，两边会一起分担任务。</p></div><button class="btn light">开通</button></div>
 <h3>自己的节点<span class="r"><a class="btn light" href="?tab=nodes&join=1">${ico('plus')}添加节点</a></span></h3>
@@ -53,8 +52,7 @@ if(tab==='tasks'){
   const d=D[sel],t=T(d.id)
   const prog=x=>x.st==='done'?'已完成 · '+x.eta:x.st==='queue'?x.eta:x.st==='fail'?'<span class="bad">失败</span> · '+x.eta:x.p+'% · '+x.eta
   const acts=d.st==='run'?`<a class="btn light" href="player.html?mode=live">${ico('play')}边下边播</a><button class="btn">暂停</button><button class="btn danger">取消</button>`:d.st==='fail'?`<a class="btn light" href="admin-requests.html?tab=failed&rel=1">${ico('search')}换一个资源</a><button class="btn">${ico('refresh')}重试</button>`:d.st==='done'?`<a class="btn" href="title.html">${ico('play')}播放</a><button class="btn">从列表移除</button>`:`<button class="btn danger">取消</button>`
-  document.getElementById('pg').innerHTML=`<div class="hl">2 个任务在下载，总速度 18.4 MB/s</div><div class="sub2">本周完成 14 个，共 186 GB · 1 个失败</div>
-  <div style="display:flex;gap:10px;margin:28px 0 14px"><div class="seg">${[['all','全部',D.length],['run','进行中',cnt('run')],['queue','排队',cnt('queue')],['done','已完成',cnt('done')],['fail','失败',cnt('fail')]].map(([k,n,c])=>`<button aria-pressed="${k===f}" data-f="${k}">${n}<em>${c}</em></button>`).join('')}</div><button class="sel">节点：全部 ${ico('chevd')}</button><button class="sel">请求人：全部 ${ico('chevd')}</button></div>
+  document.getElementById('pg').innerHTML=`<div style="display:flex;gap:10px;margin:28px 0 14px"><div class="seg">${[['all','全部',D.length],['run','进行中',cnt('run')],['queue','排队',cnt('queue')],['done','已完成',cnt('done')],['fail','失败',cnt('fail')]].map(([k,n,c])=>`<button aria-pressed="${k===f}" data-f="${k}">${n}<em>${c}</em></button>`).join('')}</div><button class="sel">节点：全部 ${ico('chevd')}</button><button class="sel">请求人：全部 ${ico('chevd')}</button></div>
   <div class="dl"><div class="dtbl"><div class="dhead"><span></span><span>资源</span><span>进度</span><span>速度</span><span>做种</span></div>
   ${L.map(x=>{const i=D.indexOf(x),tt=T(x.id),cls=x.st==='done'?'ok':x.st==='fail'?'err':'';return `<div class="drow${i===sel?' on':''}" data-i="${i}"><img src="${img(tt.poster,'w92')}" alt=""><div><b>${tt.title}${x.ep?' · '+x.ep:''} <span style="font-weight:500;color:var(--ink-3)">· ${x.q} · ${x.size}</span></b><code>${x.name}</code></div><div class="pg2">${prog(x)}<div class="b"><i class="${cls}" style="width:${x.p}%"></i></div></div><div class="c">${x.sp||'—'}<small>${x.node}</small></div><div class="c">${x.peers||'—'}</div></div>`}).join('')}</div>
   <aside class="ddet"><div class="t"><img src="${img(t.poster,'w185')}" alt=""><div><b>${t.title}${d.ep?' · '+d.ep:''}</b><small><span style="color:${C[d.st][1]}">● ${C[d.st][0]}</span> · ${d.q} · ${d.size}</small><small>${d.who} 请求 · ${d.req}</small></div></div>

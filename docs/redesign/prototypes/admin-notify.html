@@ -18,8 +18,7 @@
 shell('a-notify',{solid:true,lead:'<div class="lead"><h1>通知</h1></div>'})
 const on=b=>`<span class="ck2${b?' on':''}">${b?ico('check'):''}</span>`
 const R=[['有新请求','需要审批的请求',[1,1,0]],['请求入库了','发给请求人自己绑定的渠道',[0,0,1]],['请求被拒绝','发给请求人，附上理由',[0,0,1]],['追的剧有新集','同一部剧一小时内合并成一条',[0,0,1]],['自动获取失败','需要你手动挑资源',[1,0,0]],['下载失败','',[1,0,0]],['节点离线、存储快满、索引器连不上','连续失败 3 次才发',[1,1,0]],['扫描有未识别的文件','',[0,1,0]]]
-document.getElementById('pg').innerHTML=`<div class="hl">事情发生时，用你习惯的方式告诉对的人</div><div class="sub2">管理类通知发到下面的渠道；和成员自己有关的（入库、被拒绝、追更）发到他们在自己设置里绑定的渠道</div>
-<h3>渠道<span class="r"><button class="btn">${ico('plus')}添加渠道</button></span></h3>
+document.getElementById('pg').innerHTML=`<h3>渠道<span class="r"><button class="btn">${ico('plus')}添加渠道</button></span></h3>
 <div class="chs2">
  <div class="ch2"><div class="h"><span class="pg">${ico('bell')}</span><div><b>Telegram</b><br><small>群组 · Airkino 管理</small></div></div><span class="dotl ok"><i></i>正常 · 今天发了 4 条</span><div style="display:flex;gap:8px"><button class="btn">发一条测试</button><button class="btn">${ico('edit')}编辑</button></div></div>
  <div class="ch2"><div class="h"><span class="pg">${ico('link')}</span><div><b>Webhook</b><br><small>https://hooks.example/airkino · 带签名</small></div></div><span class="dotl ok"><i></i>正常 · 昨天发了 12 条</span><div style="display:flex;gap:8px"><button class="btn">发一条测试</button><button class="btn">${ico('edit')}编辑</button></div></div>

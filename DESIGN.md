@@ -207,7 +207,7 @@ Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 �
 ### Admin surfaces
 Admin pages are held to the same bar as member pages; they are operate surfaces, not settings dumps.
 
-- **Lead with a status sentence**, not a page title: "媒体库运转正常，有 3 件事等你处理", "1 个节点在线，正在下载 2 个任务".
+- **No page headline or description.** The page title lives in the top bar (with its tabs); the content starts directly with the first section. Don't add a status sentence or explanatory subtitle at the top of a page.
 - **Show the real thing**: posters of the requests waiting, the titles a node is downloading, storage usage split by media kind, an indexer's last 24 hours of health checks, a live sample fetched from each metadata source, each member's recent requests.
 - **Cards per object** (a storage, a node, an indexer, a member) with the object's own numbers; no repeated icon + title + "管理" rows.
 - **Configuration reads as a sentence** where it can, with a live preview of its effect (the fulfilment rule shows what it would pick for a real request).

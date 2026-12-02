@@ -42,7 +42,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Storages** | Storages and their health, and **storage scans**: importing files that were already in a storage. A scan's result lists the files the system could not identify, and each can be matched by hand there (search a title, pick the season and episode when it is a series). This is the only place manual matching exists (D9). |
 | | **Downloads** | Tabs: Nodes (hosted download and license, own nodes, join codes) and Tasks (every download with its torrent details, speed, peers and destination). |
 | | **Indexers** | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
-| | **Metadata** | Tabs: Sources (per provider, official or custom) and Preferences (language, artwork, refresh). More providers are added as sources. |
+| | **Metadata** | Tabs: Sources (per provider, official or custom; optional OMDb, fanart.tv, Bangumi), Subtitles (coverage, wanted languages, subtitle sources, timing sync, optional machine translation) and Preferences (language, artwork, refresh). |
 | | **Notifications** | Channels (Telegram, Bark, WeCom, email, ntfy, Discord, webhook) and an event × channel matrix; member-facing events go to each member's own channel. |
 | | **Users** | Who has signed in, their role and approval policy (G8, G13). |
 
@@ -123,6 +123,7 @@ The primary action follows the title's state:
 - **D6. Organized by media kind.** Films & Series, Music and Books each have Library · Discover · Saved.
 - **D7. No organizing UI.** The library only ever contains organized media. Unidentifiable imports are skipped and counted.
 - **D8. Airkino is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
+- **D10. Subtitles are fetched automatically**, Chinese first, configured under Metadata → Subtitles.
 - **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
 ## Delivery plan
@@ -151,4 +152,4 @@ HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has abou
 
 Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), password, 2FA and local-network sign-in (identity is OIDC), VPN, plugins and remote access.
 
-Open: subtitles (HolyArrs fetches from subtitle sites and can translate). Chinese subtitles matter to Airkino's users; whether to fetch them is undecided.
+Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).

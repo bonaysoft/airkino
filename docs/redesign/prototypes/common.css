@@ -408,3 +408,5 @@ code.k{font:500 13px ui-monospace,Menlo,monospace;color:var(--ink)}
 .files div code{font:500 12px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .files div span{color:var(--ink-3);flex:none}
 .pieces{display:grid;grid-template-columns:repeat(60,1fr);gap:1px}.pieces i{height:8px;background:rgba(243,239,233,.1);border-radius:1px}.pieces i.h{background:var(--amber)}.pieces i.p{background:var(--brand)}
+
+.adm>:first-child{margin-top:0}

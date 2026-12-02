@@ -5,7 +5,6 @@ shell('a-storages',{solid:true,lead:'<div class="lead"><h1>存储</h1></div>'})
 const Q=new URLSearchParams(location.search),match=Q.get('match')==='1'
 const P=id=>img(T(id).poster,'w342')
 function storages(){return `
-<div class="hl">2 个存储，共 3.2 TB</div><div class="sub2">影视、音乐和书都按 Jellyfin 能识别的结构存放，文件夹由系统维护，不需要手动整理</div>
 <h3>存储<span class="r"><button class="btn light">${ico('plus')}添加存储</button></span></h3>
 <div class="stor">
  <div class="sc"><div class="h"><span class="pg">${ico('gdrive')}</span><div><b>Google Drive</b><small>/Airkino · 主存储，新内容默认存这里</small></div><div class="r"><span class="dotl ok"><i></i>连接正常 · 5 分钟前检查</span><button class="btn">${ico('more')}</button></div></div>
@@ -23,7 +22,7 @@ const F=[['Zone.of.Interest.2023.mkv','14.2 GB','/Movies/待整理',[[467244,'�
 let cur=0
 function matcher(){const f=F[cur]
  const cands=f[3].filter(c=>c[0]).map(([id,why,best])=>{const t=T(id);return `<a class="cand${best?' on':''}"><img src="${P(id)}" alt=""><b>${t.title}</b><small>${t.type==='tv'?'剧集':'电影'} · ${t.year}</small><span class="why">${why}</span></a>`}).join('')
- return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><a class="btn" href="admin-storages.html">${ico('back')}存储</a><div><div class="hl" style="font-size:24px">匹配 OneDrive 昨天扫描的文件</div><div class="sub2" style="margin-top:4px">7 个文件没能自动识别。匹配后它们会被移到库里对应的位置；跳过的文件留在原处，不再提示</div></div></div>
+ return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><a class="btn" href="admin-storages.html">${ico('back')}存储</a><span style="font-size:14px;color:var(--ink-2)">OneDrive · 昨天的扫描 · 7 个未识别的文件</span></div>
  <div class="mw"><div class="fl">${F.map((x,i)=>`<a class="fi${i===cur?' on':''}" data-i="${i}"><code>${x[0]}</code><small><span class="num">${x[1]}</span><span>${x[2]}</span>${x[3].length?'<span style="color:var(--ready)">有猜测</span>':''}</small></a>`).join('')}</div>
  <div class="pn"><div class="file"><code>${f[2]}/${f[0]}</code><br>${f[1]} · 1920×800 · H.264 · DTS 5.1 · 2 小时 5 分</div>
   <div style="display:flex;gap:8px"><div class="seg"><button aria-pressed="true">电影</button><button>剧集</button><button>音乐</button><button>书</button></div><input class="inp" style="flex:1" value="${f[3][0]&&f[3][0][0]?T(f[3][0][0]).title:''}" placeholder="搜索片名"></div>
