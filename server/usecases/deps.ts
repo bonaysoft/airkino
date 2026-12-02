@@ -2,6 +2,7 @@ import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from 
 import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AccountPreferencesRepo,
+  AirTimeProvider,
   AppPasswordsRepo,
   ArtistProfileProvider,
   BookLibraryRepo,
@@ -156,6 +157,7 @@ export interface Deps {
   bookProvider: BookProvider
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
+  airTimes: AirTimeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */
   importItemsRepo: ImportItemsRepo

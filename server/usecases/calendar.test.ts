@@ -81,6 +81,92 @@ describe('calendar entries', () => {
     ])
   })
 
+  it('gives episodes the time TVmaze says they air, and leaves the time out when it is unknown [spec: calendar/air-time-unknown]', async () => {
+    const ids = { tvdb: 81189, imdb: 'tt0903747' }
+    const { deps } = depsWith(
+      [record('tmdb:tv:1', 'tv', 1), record('tmdb:tv:2', 'tv', 2), record('tmdb:tv:3', 'tv', 3)],
+      {
+        'tv:1': schedule({
+          title: 'Known',
+          externalIds: ids,
+          episodes: [episode('2026-12-02', 1, 1), episode('2026-12-09', 1, 2)],
+        }),
+        'tv:2': schedule({
+          title: 'Unknown',
+          externalIds: { tvdb: null, imdb: 'tt0000002' },
+          episodes: [episode('2026-12-03', 1, 1)],
+        }),
+        'tv:3': schedule({ title: 'No ids', episodes: [episode('2026-12-04', 1, 1)] }),
+      },
+    )
+    const lookups: unknown[] = []
+    const withTvmaze = {
+      ...deps,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['tmdb', 'tvmaze'],
+      },
+      airTimes: {
+        airTimes: async (baseUrl: string, seriesIds: typeof ids) => {
+          lookups.push({ baseUrl, seriesIds })
+          return new Map(seriesIds.tvdb === 81189 ? [['s1e1', '2026-12-02T02:00:00.000Z']] : [])
+        },
+      },
+    } as never as Deps
+
+    const timed = await listCalendarEntries(withTvmaze, 'user-1', december)
+    expect(timed.map((entry) => [entry.id, entry.type === 'episode' && entry.airTime])).toEqual([
+      ['tmdb:tv:1:s1e1', '2026-12-02T02:00:00.000Z'],
+      ['tmdb:tv:2:s1e1', null],
+      ['tmdb:tv:3:s1e1', null],
+      ['tmdb:tv:1:s1e2', null],
+    ])
+    expect(lookups).toEqual([
+      { baseUrl: 'https://airmeta.test/v1/tvmaze', seriesIds: ids },
+      { baseUrl: 'https://airmeta.test/v1/tvmaze', seriesIds: { tvdb: null, imdb: 'tt0000002' } },
+    ])
+
+    lookups.length = 0
+    const unlisted = await listCalendarEntries(
+      { ...withTvmaze, metadataCloud: { ...deps.metadataCloud, providers: async () => ['tmdb'] } } as never as Deps,
+      'user-1',
+      december,
+    )
+    expect(unlisted.map((entry) => entry.type === 'episode' && entry.airTime)).toEqual([null, null, null, null])
+    expect(lookups).toEqual([])
+  })
+
+  it('reads air times for at most 15 series in one calendar', async () => {
+    const rows = Array.from({ length: 20 }, (_, index) => record(`tmdb:tv:${index + 1}`, 'tv', index + 1))
+    const schedules = Object.fromEntries(
+      rows.map((_, index) => [
+        `tv:${index + 1}`,
+        schedule({
+          title: `Show ${index + 1}`,
+          externalIds: { tvdb: index + 1, imdb: null },
+          episodes: [episode('2026-12-02', 1, 1)],
+        }),
+      ]),
+    )
+    const { deps } = depsWith(rows, schedules)
+    let lookups = 0
+    await listCalendarEntries(
+      {
+        ...deps,
+        metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tvmaze', providers: async () => ['tmdb', 'tvmaze'] },
+        airTimes: {
+          airTimes: async () => {
+            lookups++
+            return new Map()
+          },
+        },
+      } as never as Deps,
+      'user-1',
+      december,
+    )
+    expect(lookups).toBe(15)
+  })
+
   it('rejects a film or series row without its TMDB id', async () => {
     const { deps } = depsWith([record('tmdb:tv:3', 'tv', null)], {})
     await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('missing tmdb_id')
@@ -102,7 +188,7 @@ function record(mediaKey: string, kind: LibraryRecord['kind'], tmdbId: number | 
 }
 
 function schedule(input: Partial<MediaSchedule> & { title: string }): MediaSchedule {
-  return { posterUrl: null, animation: false, releases: [], episodes: [], ...input }
+  return { posterUrl: null, animation: false, releases: [], episodes: [], externalIds: null, ...input }
 }
 
 function episode(date: string, seasonNumber: number, episodeNumber: number) {

@@ -5,13 +5,14 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function request(path: string, init?: RequestInit & { cookie?: string }) {
+function request(path: string, init?: RequestInit & { cookie?: string; env?: Record<string, string> }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
     ...env,
     DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
+    ...init?.env,
   })
 }
 
@@ -133,9 +134,74 @@ describe('library calendar', () => {
           episodeNumber: 4,
           episodeTitle: 'Four',
           seasonFinale: false,
+          airTime: null,
         },
       ],
     })
+  })
+
+  it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {
+    const airmeta = 'https://airmeta-calendar.airkino.test'
+    const cookie = await signIn('calendar-dave', 'admin')
+    const source = await request('/api/media-sources', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'TMDB',
+        kind: 'tmdb',
+        mode: 'custom',
+        credentials: { apiKey: 'tmdb-token' },
+        options: { language: 'en-US' },
+        enabled: true,
+      }),
+    })
+    expect(source.status).toBe(201)
+    await save(cookie, 'tmdb:tv:1399')
+    const tvmaze: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.origin === airmeta) {
+          tvmaze.push(`${url.pathname}${url.search}`)
+          if (url.pathname === '/v1/providers') {
+            return Response.json({ providers: ['tmdb', 'tvmaze'].map((id) => ({ id, basePath: `/v1/${id}` })) })
+          }
+          if (url.pathname === '/v1/tvmaze/lookup/shows' && url.searchParams.get('thetvdb') === '121361') {
+            return new Response(null, { status: 301, headers: { Location: 'https://api.tvmaze.com/shows/82' } })
+          }
+          if (url.pathname === '/v1/tvmaze/shows/82/episodes') {
+            return Response.json([{ season: 2, number: 4, airstamp: '2026-12-08T01:00:00+00:00' }])
+          }
+          return new Response('not found', { status: 404 })
+        }
+        if (url.pathname === '/3/tv/1399' && !url.searchParams.has('append_to_response')) {
+          return Response.json({
+            id: 1399,
+            name: 'Beta Series',
+            seasons: [{ season_number: 2, air_date: '2026-12-01' }],
+          })
+        }
+        if (url.pathname === '/3/tv/1399') {
+          expect(url.searchParams.get('append_to_response')).toBe('season/2,external_ids')
+          return Response.json({
+            'season/2': { episodes: [{ episode_number: 4, air_date: '2026-12-07', name: 'Four' }] },
+            external_ids: { tvdb_id: 121361, imdb_id: 'tt0944947' },
+          })
+        }
+        throw new Error(`Unexpected request: ${url}`)
+      }),
+    )
+
+    const entries = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', {
+      cookie,
+      env: { AIRMETA_ORIGIN: airmeta },
+    })
+    expect(entries.status).toBe(200)
+    expect(await entries.json()).toMatchObject({
+      items: [{ id: 'tmdb:tv:1399:s2e4', date: '2026-12-07', airTime: '2026-12-08T01:00:00.000Z' }],
+    })
+    expect(tvmaze).toEqual(['/v1/providers', '/v1/tvmaze/lookup/shows?thetvdb=121361', '/v1/tvmaze/shows/82/episodes'])
   })
 
   it('requires a session and a bounded, ordered range', async () => {

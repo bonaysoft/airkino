@@ -25325,7 +25325,8 @@
           "seasonNumber",
           "episodeNumber",
           "episodeTitle",
-          "seasonFinale"
+          "seasonFinale",
+          "airTime"
         ],
         "properties": {
           "id": {
@@ -25388,6 +25389,14 @@
           },
           "seasonFinale": {
             "type": "boolean"
+          },
+          "airTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the episode first airs, from TVmaze; null when the time is unknown."
           }
         }
       },

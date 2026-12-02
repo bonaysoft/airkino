@@ -573,6 +573,7 @@ describe('TMDB release schedule', () => {
         { date: '2027-01-30', release: 'digital' },
       ],
       episodes: [],
+      externalIds: null,
     })
     const [url, init] = fetch.mock.calls[0] as unknown as [URL, RequestInit & { cf?: unknown }]
     expect(url.toString()).toBe(
@@ -616,8 +617,9 @@ describe('TMDB release schedule', () => {
           ],
         })
       }
-      expect(url.searchParams.get('append_to_response')).toBe('season/37')
+      expect(url.searchParams.get('append_to_response')).toBe('season/37,external_ids')
       return Response.json({
+        external_ids: { imdb_id: 'tt0096697', tvdb_id: 71663 },
         'season/37': {
           episodes: [
             { episode_number: 9, air_date: '2026-11-29', name: 'Before' },
@@ -640,6 +642,7 @@ describe('TMDB release schedule', () => {
         { date: '2026-12-15', seasonNumber: 37, episodeNumber: 10, episodeTitle: null, seasonFinale: false },
         { date: '2026-12-22', seasonNumber: 37, episodeNumber: 11, episodeTitle: 'Finale', seasonFinale: true },
       ],
+      externalIds: { tvdb: 71663, imdb: 'tt0096697' },
     })
     expect(fetch).toHaveBeenCalledTimes(2)
   })

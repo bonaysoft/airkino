@@ -1912,6 +1912,7 @@ function schemas() {
         'episodeNumber',
         'episodeTitle',
         'seasonFinale',
+        'airTime',
       ],
       properties: {
         ...calendarEntryProperties,
@@ -1921,6 +1922,11 @@ function schemas() {
         episodeNumber: { type: 'integer', minimum: 1 },
         episodeTitle: { type: ['string', 'null'] },
         seasonFinale: { type: 'boolean' },
+        airTime: {
+          type: ['string', 'null'],
+          format: 'date-time',
+          description: 'When the episode first airs, from TVmaze; null when the time is unknown.',
+        },
       },
     },
     CalendarEntryCollection: {

@@ -3,14 +3,18 @@ import { buildCalendarEntries, calendarRangeDays, type MediaSchedule } from './c
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
-const nothingHeld = { held: { film: false, episodes: new Set<string>() }, followed: new Set<number>() }
+const nothingHeld = {
+  held: { film: false, episodes: new Set<string>() },
+  followed: new Set<number>(),
+  airTimes: new Map<string, string>(),
+}
 
 function schedule(input: Partial<MediaSchedule> & { title: string }): MediaSchedule {
-  return { posterUrl: null, animation: false, releases: [], episodes: [], ...input }
+  return { posterUrl: null, animation: false, releases: [], episodes: [], externalIds: null, ...input }
 }
 
 describe('calendar entries', () => {
-  it('groups films, series and animations and keeps only the range, ordered by date then title', () => {
+  it('groups films, series and animations, keeps only the range, ordered by date then title, with the times episodes air', () => {
     const entries = buildCalendarEntries(
       [
         {
@@ -18,6 +22,7 @@ describe('calendar entries', () => {
           kind: 'tv',
           tmdbId: 1,
           ...nothingHeld,
+          airTimes: new Map([['s3e9', '2026-12-22T02:00:00.000Z']]),
           schedule: schedule({
             title: 'Gilded',
             posterUrl: 'https://image.test/g.jpg',
@@ -85,6 +90,7 @@ describe('calendar entries', () => {
         episodeNumber: 9,
         episodeTitle: 'End',
         seasonFinale: true,
+        airTime: '2026-12-22T02:00:00.000Z',
       },
     ])
   })
@@ -129,6 +135,7 @@ describe('calendar entries', () => {
             tmdbId: 1,
             held: { film: false, episodes: new Set(['s2e1']) },
             followed,
+            airTimes: new Map(),
             schedule: schedule({ title: 'Show', episodes }),
           },
         ],
@@ -147,6 +154,7 @@ describe('calendar entries', () => {
             tmdbId: 3,
             held: { film: held, episodes: new Set() },
             followed: new Set(),
+            airTimes: new Map(),
             schedule: schedule({ title: 'Dune', releases: [{ date: '2026-12-01', release: 'digital' }] }),
           },
         ],

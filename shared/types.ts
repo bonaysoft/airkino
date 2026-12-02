@@ -1575,6 +1575,8 @@ export interface CalendarEpisodeEntry extends CalendarEntryBase {
   episodeNumber: number
   episodeTitle: string | null
   seasonFinale: boolean
+  /** When the episode first airs, an ISO 8601 instant from TVmaze; null when the time is unknown. */
+  airTime: string | null
 }
 
 export type CalendarEntry = CalendarReleaseEntry | CalendarEpisodeEntry
