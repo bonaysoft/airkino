@@ -29,9 +29,8 @@ export const requestButtonClass =
 export const requestButtonQuiet = 'bg-glass text-ink hover:bg-glass-hover'
 export const requestButtonLight = 'bg-brand text-brand-ink hover:bg-brand/90'
 
-function failed(t: (key: string, options?: Record<string, unknown>) => string, language = 'en') {
-  return (error: unknown) =>
-    toast.error(quotaRefusal(error, t, language) ?? (error instanceof Error ? error.message : t('requestActionFailed')))
+function failed(t: (key: string) => string) {
+  return (error: unknown) => toast.error(error instanceof Error ? error.message : t('requestActionFailed'))
 }
 
 export function PlayRequestLink({ request, label }: { request: RequestSummary; label?: string }) {
@@ -157,22 +156,36 @@ export function UnfollowButton({ request }: { request: RequestSummary }) {
 export function RequestAgainButton({ request }: { request: RequestSummary }) {
   const { t, i18n } = useTranslation()
   const create = useCreateRequest()
+  const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <button
-      type="button"
-      className={cn(requestButtonClass, requestButtonQuiet)}
-      disabled={create.isPending}
-      onClick={() =>
-        create.mutate(
-          { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
-          {
-            onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })),
-            onError: failed(t, i18n.language),
-          },
-        )
-      }
-    >
-      {t('requestAgain')}
-    </button>
+    <span className="flex flex-col items-end gap-1.5">
+      <button
+        type="button"
+        className={cn(requestButtonClass, requestButtonQuiet)}
+        disabled={create.isPending}
+        onClick={() => {
+          setRefusal(null)
+          create.mutate(
+            { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
+            {
+              onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })),
+              // A used-up weekly quota is said beside the button; other failures as before.
+              onError: (error) => {
+                const quota = quotaRefusal(error, t, i18n.language)
+                if (quota) setRefusal(quota)
+                else failed(t)(error)
+              },
+            },
+          )
+        }}
+      >
+        {t('requestAgain')}
+      </button>
+      {refusal ? (
+        <span role="alert" className="max-w-[280px] text-right text-[12px] text-[#f08a7e] leading-snug">
+          {refusal}
+        </span>
+      ) : null}
+    </span>
   )
 }

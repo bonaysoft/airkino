@@ -1,5 +1,5 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { RequestQuotaProblem, RequestSummary } from '@shared/types'
+import type { RequestKind, RequestQuotaProblem, RequestSummary } from '@shared/types'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -105,8 +105,19 @@ export function isAlert(request: RequestSummary): boolean {
 export function quotaRefusal(error: unknown, t: Translate, language: string): string | null {
   if (!(error instanceof ApiError) || error.problemType !== 'request-quota-exceeded') return null
   const { kind, limit, retryAt } = (error.problem ?? {}) as Partial<RequestQuotaProblem>
+  return quotaUsedUp(kind ?? 'movie', limit ?? 0, retryAt ?? null, t, language)
+}
+
+/** That the weekly quota of a kind is used up, and when the next request fits (none for a quota of 0). */
+export function quotaUsedUp(
+  kind: RequestKind,
+  limit: number,
+  retryAt: string | null,
+  t: Translate,
+  language: string,
+): string {
   const what = t(`requestQuotaKind_${kind}`)
-  if (!retryAt) return t('requestQuotaNone', { what })
+  if (!retryAt || limit === 0) return t('requestQuotaNone', { what })
   const day = dayjs(retryAt).locale(dateLocale(language))
   return t('requestQuotaUsed', { what, limit, date: day.format(t('requestQuotaRetryFormat')) })
 }

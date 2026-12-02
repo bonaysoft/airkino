@@ -104,7 +104,8 @@ describe('members API', () => {
     const { items } = (await listed.json()) as { items: MemberSummary[] }
     expect(items.map((item) => [item.name, item.role, item.autoApprove, item.monthRequests])).toEqual([
       ['Saltbo', 'admin', true, 0],
-      ['Mama', 'user', false, 1],
+      // A member the administrator adds starts with auto-approval on.
+      ['Mama', 'user', true, 1],
     ])
 
     const detail = (await (await request(`/api/members/${memberId}`, { cookie: admin })).json()) as MemberDetail
@@ -125,14 +126,12 @@ describe('members API', () => {
   it('a member without auto-approval waits for an administrator [spec: users/auto-approve]', async () => {
     const { admin, member, memberId } = await library()
 
-    const on = await patchMember(memberId, { autoApprove: true }, admin)
-    expect(on.status).toBe(200)
-    expect(await on.json()).toMatchObject({ autoApprove: true })
+    // Auto-approval is on for a new member.
     expect(await (await requestFilm(member, 9001)).json()).toMatchObject({ status: 'approved' })
 
-    expect(await (await patchMember(memberId, { autoApprove: false }, admin)).json()).toMatchObject({
-      autoApprove: false,
-    })
+    const off = await patchMember(memberId, { autoApprove: false }, admin)
+    expect(off.status).toBe(200)
+    expect(await off.json()).toMatchObject({ autoApprove: false })
     expect(await (await requestFilm(member, 9002)).json()).toMatchObject({ status: 'pending' })
   })
 
@@ -155,6 +154,12 @@ describe('members API', () => {
     })
     expect(Date.parse(problem.retryAt)).toBeGreaterThanOrEqual(first + 7 * DAY)
     expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan((6 * DAY) / 1000)
+
+    // The member's own policy says the quota is used up and when the next request fits, before they ask.
+    const own = (await (await request('/api/request-policy', { cookie: member })).json()) as {
+      weeklyQuotas: Record<string, { limit: number; remaining: number; retryAt: string | null }>
+    }
+    expect(own.weeklyQuotas).toEqual({ movie: { limit: 2, remaining: 0, retryAt: problem.retryAt } })
 
     // Other kinds have their own quota, and administrators have none.
     expect((await post('/api/requests', { mediaKey: 'tmdb:movie:9003' }, admin)).status).toBe(201)

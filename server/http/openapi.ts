@@ -3888,11 +3888,37 @@ function schemas() {
     OwnRequestPolicy: {
       type: 'object',
       additionalProperties: false,
-      required: ['autoApprove'],
+      required: ['autoApprove', 'weeklyQuotas'],
       properties: {
         autoApprove: {
           type: 'boolean',
           description: "Whether the caller's requests are approved as they are made; always true for an administrator.",
+        },
+        weeklyQuotas: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'Each kind the caller has a weekly quota for; empty for an administrator.',
+          properties: Object.fromEntries(
+            ['movie', 'tv', 'music', 'book'].map((kind) => [kind, { $ref: '#/components/schemas/OwnWeeklyQuota' }]),
+          ),
+        },
+      },
+    },
+    OwnWeeklyQuota: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['limit', 'remaining', 'retryAt'],
+      properties: {
+        limit: { type: 'integer', minimum: 0 },
+        remaining: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Requests of this kind still possible in the last seven days.',
+        },
+        retryAt: {
+          type: ['string', 'null'],
+          format: 'date-time',
+          description: 'When the next request frees up while none remain; null otherwise or for a quota of 0.',
         },
       },
     },
@@ -4310,10 +4336,14 @@ function requestFulfilmentPaths() {
       }),
     },
     '/request-policy': {
-      get: operation('getOwnRequestPolicy', 'Read your own approval policy: whether your requests start at once', {
-        parameters,
-        responses: { '200': success('#/components/schemas/OwnRequestPolicy'), ...sessionErrors },
-      }),
+      get: operation(
+        'getOwnRequestPolicy',
+        'Read your own request policy: whether requests start at once and the weekly quota left',
+        {
+          parameters,
+          responses: { '200': success('#/components/schemas/OwnRequestPolicy'), ...sessionErrors },
+        },
+      ),
     },
     '/requests/{requestId}/follow': {
       put: operation('replaceRequestFollow', "Follow or stop following a season's new episodes", {

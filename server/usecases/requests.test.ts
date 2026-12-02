@@ -8,6 +8,7 @@ import {
   attachRequestDownload,
   cancelRequest,
   createRequest,
+  getOwnRequestPolicy,
   getRequest,
   listRequests,
   RequestAlreadyOpenError,
@@ -248,6 +249,38 @@ describe('requests', () => {
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:3' })).resolves.toMatchObject({ status: 'approved' })
     await expect(createRequest(deps, admin, { mediaKey: 'tmdb:movie:4' })).resolves.toMatchObject({
       status: 'approved',
+    })
+  })
+
+  it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
+    const { deps } = createDeps()
+    deps.requestPoliciesRepo = {
+      get: vi.fn(async () => ({ autoApprove: true, weeklyQuotas: { movie: 2, tv: 1, music: null, book: 0 } })),
+    } as never
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: true,
+      weeklyQuotas: {
+        movie: { limit: 2, remaining: 2, retryAt: null },
+        tv: { limit: 1, remaining: 1, retryAt: null },
+        book: { limit: 0, remaining: 0, retryAt: null },
+      },
+    })
+    const film = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })
+    const own = await getOwnRequestPolicy(deps, alice, Date.now())
+    expect(own.weeklyQuotas.movie).toEqual({ limit: 2, remaining: 1, retryAt: null })
+    expect(own.weeklyQuotas.tv).toEqual({
+      limit: 1,
+      remaining: 0,
+      retryAt: new Date(season.createdAt + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    expect(film.status).toBe('approved')
+    // Administrators have no quota; without a policy store nothing is approved automatically.
+    await expect(getOwnRequestPolicy(deps, admin, Date.now())).resolves.toEqual({ autoApprove: true, weeklyQuotas: {} })
+    deps.requestPoliciesRepo = undefined
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: false,
+      weeklyQuotas: {},
     })
   })
 

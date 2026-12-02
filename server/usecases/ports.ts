@@ -1980,6 +1980,8 @@ export interface InProgressRecord {
   episodeTitle: string | null
   /** TMDB image paths (`/abc.jpg`) or absolute URLs. */
   backdropPath: string | null
+  /** The film's or the series' portrait poster. */
+  posterPath: string | null
   stillPath: string | null
   positionTicks: number
   isPlayed: boolean

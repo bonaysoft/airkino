@@ -288,6 +288,26 @@ describe('requests', () => {
     const rejected = within(requesterList).getByRole('listitem', { name: 'The Gilded Age' })
     expect(within(rejected).getByText('Administrator: No good release yet')).toBeInTheDocument()
     expect(within(rejected).getByRole('button', { name: 'Request again' })).toBeInTheDocument()
+
+    // Asking again beyond the weekly quota says why beside the button.
+    server.use(
+      http.post('/api/requests', () =>
+        HttpResponse.json(
+          {
+            type: 'https://airkino.test/problems/request-quota-exceeded',
+            status: 429,
+            kind: 'tv',
+            limit: 0,
+            retryAt: null,
+          },
+          { status: 429 },
+        ),
+      ),
+    )
+    fireEvent.click(within(rejected).getByRole('button', { name: 'Request again' }))
+    expect(await within(rejected).findByRole('alert')).toHaveTextContent(
+      'Your administrator allows you no season requests.',
+    )
   })
 
   it('groups my requests by where they stand, with progress, Play now and Cancel while downloading [spec: requests/my-requests]', async () => {

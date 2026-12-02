@@ -61,15 +61,23 @@ function InitialPasswordField({
   )
 }
 
+/** Where members sign in: this library's own sign-in page. */
+export function signInAddress(): string {
+  return `${window.location.origin}/login`
+}
+
 function CredentialsSummary({ email, password }: { email: string; password: string }) {
   const { t } = useTranslation()
+  const address = signInAddress()
   async function copy() {
-    await navigator.clipboard.writeText(`${email}\n${password}`)
+    await navigator.clipboard.writeText(t('usersCredentialsCopy', { address, email, password }))
     toast.success(t('copied'))
   }
   return (
     <div className="flex items-center gap-3 rounded-[10px] bg-glass px-4 py-3">
       <dl className="min-w-0 flex-1 text-[14px]">
+        <dt className="sr-only">{t('usersSignInAddress')}</dt>
+        <dd className="truncate text-ink-2">{address}</dd>
         <dt className="sr-only">{t('authEmail')}</dt>
         <dd className="truncate">{email}</dd>
         <dt className="sr-only">{t('usersInitialPassword')}</dt>
@@ -190,7 +198,7 @@ export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 {t('cancel')}
               </Button>
               <Button type="submit" disabled={create.isPending}>
-                {t('usersAdd')}
+                {t('usersCreateAccount')}
               </Button>
             </DialogFooter>
           </form>

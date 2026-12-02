@@ -1863,6 +1863,9 @@ export interface SignInBackdrop {
   logoUrl: string | null
 }
 
+/** The kinds a request can be for, in the order they are shown. */
+export const REQUEST_KINDS: readonly RequestKind[] = ['movie', 'tv', 'music', 'book']
+
 /** How many requests of each kind a member may make in seven days; null means no limit. */
 export type WeeklyQuotas = Record<RequestKind, number | null>
 
@@ -1916,5 +1919,20 @@ export interface RequestQuotaProblem {
   kind: RequestKind
   limit: number
   /** When a request frees up as the oldest counted one leaves the seven-day window; null for a quota of 0. */
+  retryAt: string | null
+}
+
+/** What a member's own request policy allows them: whether requests start at once, and their weekly quotas. */
+export interface OwnRequestPolicy {
+  autoApprove: boolean
+  /** Each kind the member has a weekly quota for (none for an administrator). */
+  weeklyQuotas: Partial<Record<RequestKind, OwnWeeklyQuota>>
+}
+
+export interface OwnWeeklyQuota {
+  limit: number
+  /** Requests of this kind still possible in the current seven days. */
+  remaining: number
+  /** When the next request frees up while none remain; null otherwise or for a quota of 0. */
   retryAt: string | null
 }

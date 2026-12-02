@@ -1,16 +1,19 @@
-import type { MemberDetail, MemberDevice, MemberSummary, MemberWatching, RequestKind } from '@shared/types'
+import {
+  type MemberDetail,
+  type MemberDevice,
+  type MemberSummary,
+  type MemberWatching,
+  REQUEST_KINDS,
+} from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { KeyRound, Plus } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { toast } from 'sonner'
-import { PageHeader, PageHeaderCount, SegmentedControl, ToolbarSpacer } from '@/components/app-shell/page-header'
+import { PageHeader } from '@/components/app-shell/page-header'
 import { dateLocale } from '@/components/requests/request-status'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { deviceName } from '@/features/account/account-settings'
 import {
   AddMemberDialog,
@@ -27,9 +30,22 @@ export { generateInitialPassword } from '@/features/members/member-dialogs'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-const AVATAR_COLORS = ['#e8c27a', '#9fb8d8', '#c49ad0', '#8fd19e', '#d9a07a', '#e89a9a', '#9ad0c4']
-const QUOTA_KINDS: RequestKind[] = ['movie', 'tv', 'music', 'book']
-const ROW_GRID = 'grid grid-cols-[40px_minmax(0,1fr)_auto] gap-4 md:grid-cols-[40px_minmax(0,1fr)_120px_150px_110px]'
+/** Avatar colours, handed out in list order so neighbours never share one (admin-users.html). */
+const AVATAR_COLORS = ['#e8c27a', '#9fb8d8', '#c49ad0', '#8fd19e', '#d9a07a', '#e89a9a', '#9ad0c4', '#b8b0e0']
+/**
+ * The list's columns follow its own width (it shares the row with the 400px details): all five
+ * from 600px, without "watching" from 440px, and only the name and how they request below that.
+ */
+const ROW_GRID =
+  'grid grid-cols-[40px_minmax(0,1fr)_auto] gap-4 @min-[440px]:grid-cols-[40px_minmax(0,1fr)_120px_110px] @min-[600px]:grid-cols-[40px_minmax(0,1fr)_120px_150px_110px]'
+const WIDE_ONLY = 'hidden @min-[600px]:block'
+const MEDIUM_UP = 'hidden @min-[440px]:block'
+
+/** admin-users.html `.btn`: 34px high, 13px semibold. */
+const buttonClass =
+  'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] px-3.5 font-semibold text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5'
+const buttonQuiet = 'bg-glass-hover text-ink hover:bg-[rgba(243,239,233,.2)]'
+const buttonLight = 'bg-brand text-brand-ink hover:brightness-105'
 
 /**
  * Admin › Users (admin-users.html): the members on the left with how they request, what they
@@ -40,7 +56,12 @@ export function UsersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const members = useQuery({ queryKey: queryKeys.members.root, queryFn: listMembers })
   const [adding, setAdding] = useState(false)
+  const detailRef = useRef<HTMLDivElement>(null)
   const items = members.data ?? []
+  const colors = useMemo(
+    () => new Map(items.map((item, index) => [item.id, AVATAR_COLORS[index % AVATAR_COLORS.length] as string])),
+    [items],
+  )
   const selectedId = items.some((item) => item.id === searchParams.get('member'))
     ? (searchParams.get('member') as string)
     : items[0]?.id
@@ -49,62 +70,84 @@ export function UsersPage() {
     const params = new URLSearchParams(searchParams)
     if (id) params.set('member', id)
     else params.delete('member')
-    setSearchParams(params, { replace: true })
+    setSearchParams(params, { replace: true, state: { keepScroll: true } })
+    // On a phone the details sit below the list, so bring them into view.
+    if (id && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
   }
 
   return (
     <>
-      <PageHeader
-        title={t('navAdminUsers')}
-        meta={members.data ? <PageHeaderCount>{members.data.length}</PageHeaderCount> : null}
-        toolbar={
-          <>
-            <ToolbarSpacer />
-            <Button type="button" onClick={() => setAdding(true)}>
-              <Plus data-icon="inline-start" />
-              {t('usersAddMember')}
-            </Button>
-          </>
-        }
-      />
-      <main className="mx-auto grid w-full min-w-0 max-w-[1680px] grid-cols-1 items-start gap-[18px] p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-8">
-        <section
-          aria-label={t('navAdminUsers')}
-          className="overflow-hidden rounded-2xl border border-line bg-ground-raise"
-        >
-          <div className={cn(ROW_GRID, 'border-line border-b px-[18px] py-2.5 font-semibold text-[12px] text-ink-3')}>
-            <span />
-            <span>{t('usersColumnMember')}</span>
-            <span className="max-md:hidden">{t('usersColumnRequests')}</span>
-            <span className="max-md:hidden">{t('usersColumnWatching')}</span>
-            <span className="text-right">{t('usersColumnMonth')}</span>
-          </div>
-          {members.isPending ? (
-            <div className="flex flex-col gap-3 p-[18px]">
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
+      <PageHeader title={t('navAdminUsers')} />
+      <main className="w-full min-w-0 max-w-[1240px] px-4 pt-5 pb-16 lg:px-14">
+        <div className="mb-3.5 flex items-center gap-2.5">
+          <h2 className="flex items-baseline gap-2.5 font-bold text-[15px] text-ink">
+            {t('usersMembersHeading')}
+            {members.data ? (
+              <small className="font-medium text-[13px] text-ink-3 tabular-nums">{items.length}</small>
+            ) : null}
+          </h2>
+          <button type="button" onClick={() => setAdding(true)} className={cn(buttonClass, buttonLight, 'ml-auto')}>
+            <Plus aria-hidden="true" />
+            {t('usersAddMember')}
+          </button>
+        </div>
+        <div className="grid grid-cols-1 items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_400px]">
+          <section
+            aria-label={t('navAdminUsers')}
+            className="@container min-w-0 overflow-hidden rounded-2xl border border-line bg-ground-raise"
+          >
+            <div className={cn(ROW_GRID, 'border-line border-b px-[18px] py-2.5 font-semibold text-[12px] text-ink-3')}>
+              <span />
+              <span>{t('usersColumnMember')}</span>
+              <span className="text-right @min-[440px]:text-left">{t('usersColumnRequests')}</span>
+              <span className={WIDE_ONLY}>{t('usersColumnWatching')}</span>
+              <span className={cn(MEDIUM_UP, 'text-right')}>{t('usersColumnMonth')}</span>
             </div>
-          ) : (
-            <ul>
-              {items.map((member) => (
-                <MemberRow
-                  key={member.id}
-                  member={member}
-                  selected={member.id === selectedId}
-                  onSelect={() => select(member.id)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-        {selectedId ? <MemberPanel userId={selectedId} onRemoved={() => select(null)} /> : null}
+            {members.isPending ? (
+              <div className="flex flex-col gap-3 p-[18px]">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : (
+              <ul>
+                {items.map((member) => (
+                  <MemberRow
+                    key={member.id}
+                    member={member}
+                    color={colors.get(member.id)}
+                    selected={member.id === selectedId}
+                    onSelect={() => select(member.id)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+          {/* Below the list on a phone: scrolled to clear the sticky header (title row and search). */}
+          <div ref={detailRef} className="min-w-0 scroll-mt-[136px] lg:sticky lg:top-[85px]">
+            {selectedId ? (
+              <MemberPanel userId={selectedId} color={colors.get(selectedId)} onRemoved={() => select(null)} />
+            ) : null}
+          </div>
+        </div>
       </main>
       <AddMemberDialog open={adding} onOpenChange={setAdding} />
     </>
   )
 }
 
-function MemberRow({ member, selected, onSelect }: { member: MemberSummary; selected: boolean; onSelect: () => void }) {
+function MemberRow({
+  member,
+  color,
+  selected,
+  onSelect,
+}: {
+  member: MemberSummary
+  color: string | undefined
+  selected: boolean
+  onSelect: () => void
+}) {
   const { t, i18n } = useTranslation()
   return (
     <li className="border-line border-t first:border-t-0">
@@ -118,23 +161,23 @@ function MemberRow({ member, selected, onSelect }: { member: MemberSummary; sele
           selected && 'bg-glass-hover hover:bg-glass-hover',
         )}
       >
-        <MemberAvatar member={member} />
+        <MemberAvatar member={member} color={color} />
         <span className="min-w-0">
-          <b className="flex items-center gap-1.5 truncate font-semibold text-[15px]">
+          <b className="flex items-center font-semibold text-[15px]">
             <span className="truncate">{member.name}</span>
             {member.role === 'admin' ? <RoleChip>{t('administrator')}</RoleChip> : null}
           </b>
-          <small className="mt-0.5 block truncate text-[12px] text-ink-3">
+          <small className="mt-[3px] block truncate text-[12px] text-ink-3">
             {member.mustChangePassword ? t('usersWaitingFirstSignIn') : lastActive(member, t, i18n.language)}
           </small>
         </span>
-        <span className="max-md:hidden">
+        <span className="text-right @min-[440px]:text-left">
           <ApprovalDot autoApprove={member.autoApprove} />
         </span>
-        <span className="min-w-0 max-md:hidden">
+        <span className={cn(WIDE_ONLY, 'min-w-0')}>
           <WatchingLine watching={member.watching} />
         </span>
-        <span className="text-right text-[13px] text-ink-2 tabular-nums">
+        <span className={cn(MEDIUM_UP, 'text-right text-[13px] text-ink-2 tabular-nums')}>
           {t('usersMonthRequests', { count: member.monthRequests })}
         </span>
       </button>
@@ -142,19 +185,29 @@ function MemberRow({ member, selected, onSelect }: { member: MemberSummary; sele
   )
 }
 
-function MemberPanel({ userId, onRemoved }: { userId: string; onRemoved: () => void }) {
-  const { t } = useTranslation()
+function MemberPanel({
+  userId,
+  color,
+  onRemoved,
+}: {
+  userId: string
+  color: string | undefined
+  onRemoved: () => void
+}) {
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const session = useSession()
   const detail = useQuery({ queryKey: queryKeys.members.detail(userId), queryFn: () => getMember(userId) })
   const [quota, setQuota] = useState<MemberDetail | null>(null)
   const [removing, setRemoving] = useState<MemberDetail | null>(null)
   const [resetting, setResetting] = useState<MemberDetail | null>(null)
+  const [changeFailed, setChangeFailed] = useState<'autoApprove' | 'role' | null>(null)
 
   const change = useMutation({
     mutationFn: (patch: MemberPatch) => updateMember(userId, patch),
+    onMutate: () => setChangeFailed(null),
     onSuccess: (updated) => queryClient.setQueryData(queryKeys.members.detail(userId), updated),
-    onError: () => toast.error(t('usersChangeFailed')),
+    onError: (_, patch) => setChangeFailed(patch.role ? 'role' : 'autoApprove'),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.members.root }),
   })
 
@@ -168,25 +221,27 @@ function MemberPanel({ userId, onRemoved }: { userId: string; onRemoved: () => v
   }
   const admin = member.role === 'admin'
   const self = session.data?.user?.id === member.id
+  const role = admin ? t('administrator') : t('usersRoleMember')
+  const devices = deviceLabels(member.devices, t('usersUnknownBrowser'))
 
   return (
     <aside
       aria-label={member.name}
-      className="overflow-hidden rounded-2xl border border-line bg-ground-raise lg:sticky lg:top-[84px]"
+      className="overflow-hidden rounded-2xl border border-line bg-ground-raise lg:max-h-[calc(100dvh-101px)] lg:overflow-y-auto"
     >
       <div className="flex items-center gap-3.5 p-5">
-        <MemberAvatar member={member} large />
+        <MemberAvatar member={member} color={color} large />
         <div className="min-w-0">
           <b className="block truncate font-semibold text-[19px]">{member.name}</b>
           <small className="mt-1 block truncate text-[13px] text-ink-3">
-            {admin ? t('administrator') : t('usersRoleMember')} · {member.email}
+            {role} · {self ? member.email : lastActive(member, t, i18n.language)}
           </small>
         </div>
       </div>
       <dl className="grid grid-cols-3 border-line border-t">
         <Stat value={member.monthRequests} label={t('usersStatRequests')} />
         <Stat value={member.monthWatched} label={t('usersStatWatched')} />
-        <Stat value={member.devices.length} label={t('usersStatDevices')} />
+        <Stat value={devices.length} label={t('usersStatDevices')} />
       </dl>
 
       <h3 className="border-line border-t px-5 pt-4 pb-2.5 font-semibold text-[12px] text-ink-3">
@@ -217,47 +272,42 @@ function MemberPanel({ userId, onRemoved }: { userId: string; onRemoved: () => v
       <PanelRow
         label={t('usersAutoApprove')}
         hint={admin ? t('usersAdminAlwaysApproved') : t('usersAutoApproveHint')}
+        error={changeFailed === 'autoApprove' ? t('usersChangeFailed') : undefined}
         labelId="member-auto-approve"
       >
-        <Switch
-          aria-labelledby="member-auto-approve"
+        <PolicySwitch
+          labelledBy="member-auto-approve"
           checked={member.autoApprove}
           disabled={admin || change.isPending}
-          onCheckedChange={(checked) => change.mutate({ autoApprove: checked })}
+          onChange={(checked) => change.mutate({ autoApprove: checked })}
         />
       </PanelRow>
       <PanelRow label={t('usersWeeklyQuota')} hint={admin ? t('usersQuotaAdmin') : quotaSummary(member, t)}>
         {admin ? null : (
-          <Button type="button" variant="secondary" size="sm" onClick={() => setQuota(member)}>
+          <button type="button" className={cn(buttonClass, buttonQuiet)} onClick={() => setQuota(member)}>
             {t('usersQuotaSet')}
-          </Button>
+          </button>
         )}
       </PanelRow>
+      <PanelRow label={t('usersDevices')} hint={devices.length ? devices.join(' · ') : t('usersNoDevices')} />
       <PanelRow
-        label={t('usersDevices')}
-        hint={
-          member.devices.length ? member.devices.map((device) => deviceLabel(device)).join(' · ') : t('usersNoDevices')
-        }
-      />
-      <PanelRow label={t('usersRole')} hint={self ? t('usersRoleSelfHint') : undefined}>
+        label={t('usersRole')}
+        hint={self ? t('usersRoleSelfHint') : undefined}
+        error={changeFailed === 'role' ? t('usersChangeFailed') : undefined}
+      >
         {self ? null : (
-          <SegmentedControl
-            label={t('usersRole')}
+          <RoleSegment
             value={member.role}
-            options={[
-              { value: 'user', label: t('usersRoleMember') },
-              { value: 'admin', label: t('administrator') },
-            ]}
-            onValueChange={(role) => change.mutate({ role })}
+            disabled={change.isPending}
+            onChange={(next) => change.mutate({ role: next })}
           />
         )}
       </PanelRow>
       {admin ? null : (
         <PanelRow label={t('usersResetPassword')} hint={t('usersResetPasswordHint')}>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setResetting(member)}>
-            <KeyRound data-icon="inline-start" />
+          <button type="button" className={cn(buttonClass, buttonQuiet)} onClick={() => setResetting(member)}>
             {t('usersResetPassword')}
-          </Button>
+          </button>
         </PanelRow>
       )}
       {self ? null : (
@@ -265,9 +315,14 @@ function MemberPanel({ userId, onRemoved }: { userId: string; onRemoved: () => v
           label={<span className="text-[#f08a7e]">{t('usersRemoveTitle')}</span>}
           hint={admin ? t('usersRemoveAdminHint') : t('usersRemoveHint')}
         >
-          <Button type="button" variant="destructive" size="sm" disabled={admin} onClick={() => setRemoving(member)}>
+          <button
+            type="button"
+            className={cn(buttonClass, buttonQuiet, 'text-[#f08a7e]')}
+            disabled={admin}
+            onClick={() => setRemoving(member)}
+          >
             {t('usersRemove')}
-          </Button>
+          </button>
         </PanelRow>
       )}
 
@@ -288,11 +343,13 @@ function MemberPanel({ userId, onRemoved }: { userId: string; onRemoved: () => v
 function PanelRow({
   label,
   hint,
+  error,
   labelId,
   children,
 }: {
   label: ReactNode
   hint?: string
+  error?: string
   labelId?: string
   children?: ReactNode
 }) {
@@ -300,10 +357,88 @@ function PanelRow({
     <div className="flex items-center gap-3 border-line border-t px-5 py-3.5 text-[14px]">
       <div className="min-w-0 flex-1">
         <span id={labelId}>{label}</span>
-        {hint ? <small className="mt-0.5 block text-[12px] text-ink-3">{hint}</small> : null}
+        {hint ? <small className="mt-[3px] block text-[12px] text-ink-3">{hint}</small> : null}
+        {error ? (
+          <small role="alert" className="mt-[3px] block text-[#f08a7e] text-[12px]">
+            {error}
+          </small>
+        ) : null}
       </div>
       {children}
     </div>
+  )
+}
+
+/** admin-users.html `.sw2`: a 40×24 switch. */
+function PolicySwitch({
+  labelledBy,
+  checked,
+  disabled,
+  onChange,
+}: {
+  labelledBy: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-labelledby={labelledBy}
+      aria-checked={checked}
+      aria-disabled={disabled ? true : undefined}
+      onClick={() => (disabled ? undefined : onChange(!checked))}
+      className={cn(
+        'relative h-6 w-10 flex-none rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2',
+        checked ? 'bg-brand' : 'bg-[rgba(243,239,233,.2)]',
+        disabled && 'cursor-not-allowed opacity-60',
+      )}
+    >
+      <i
+        aria-hidden="true"
+        className={cn(
+          'absolute top-[3px] size-[18px] rounded-full transition-all',
+          checked ? 'left-[19px] bg-brand-ink' : 'left-[3px] bg-ink-2',
+        )}
+      />
+    </button>
+  )
+}
+
+/** admin-users.html `.seg`: member or administrator. */
+function RoleSegment({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: MemberSummary['role']
+  disabled?: boolean
+  onChange: (role: MemberSummary['role']) => void
+}) {
+  const { t } = useTranslation()
+  const options: Array<[MemberSummary['role'], string]> = [
+    ['user', t('usersRoleMember')],
+    ['admin', t('administrator')],
+  ]
+  return (
+    <fieldset aria-label={t('usersRole')} className="inline-flex flex-none rounded-[10px] bg-glass p-[3px]">
+      {options.map(([option, label]) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={value === option}
+          disabled={disabled}
+          onClick={() => (value === option ? undefined : onChange(option))}
+          className={cn(
+            'h-8 rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors',
+            value === option && 'bg-glass-hover text-ink',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
   )
 }
 
@@ -318,7 +453,7 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 function RoleChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex h-[22px] flex-none items-center rounded-[5px] bg-glass-hover px-[7px] font-semibold text-[12px] text-ink-2">
+    <span className="ml-1.5 inline-flex h-[22px] flex-none items-center rounded-[5px] bg-glass-hover px-[7px] font-semibold text-[12px] text-ink-2">
       {children}
     </span>
   )
@@ -328,7 +463,7 @@ function ApprovalDot({ autoApprove }: { autoApprove: boolean }) {
   const { t } = useTranslation()
   return (
     <span className="inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] text-ink-2">
-      <i className={cn('size-2 rounded-full', autoApprove ? 'bg-ready' : 'bg-[#e8c27a]')} />
+      <i className={cn('size-2 rounded-full', autoApprove ? 'bg-ready' : 'bg-in-flight')} />
       {autoApprove ? t('usersAutoApprove') : t('usersNeedsApproval')}
     </span>
   )
@@ -340,18 +475,28 @@ function WatchingLine({ watching }: { watching: MemberWatching | null }) {
   return (
     <span className="flex min-w-0 items-center gap-2 text-[12px] text-ink-2">
       {watching.imageUrl ? (
-        <img src={watching.imageUrl} alt="" className="h-[27px] w-12 flex-none rounded-[4px] object-cover" />
-      ) : null}
+        <img src={watching.imageUrl} alt="" className="h-[39px] w-[26px] flex-none rounded-[4px] object-cover" />
+      ) : (
+        <span className="h-[39px] w-[26px] flex-none rounded-[4px] bg-glass" />
+      )}
       <span className="truncate">{t('usersWatchingNow', { title: watchingTitle(watching) })}</span>
     </span>
   )
 }
 
-function MemberAvatar({ member, large }: { member: Pick<MemberSummary, 'id' | 'name'>; large?: boolean }) {
+function MemberAvatar({
+  member,
+  color,
+  large,
+}: {
+  member: Pick<MemberSummary, 'name'>
+  color: string | undefined
+  large?: boolean
+}) {
   return (
     <span
       aria-hidden="true"
-      style={{ background: avatarColor(member.id) }}
+      style={{ background: color ?? AVATAR_COLORS[0] }}
       className={cn(
         'grid flex-none place-items-center rounded-full font-bold text-[#14110d]',
         large ? 'size-14 text-[20px]' : 'size-10 text-[15px]',
@@ -360,12 +505,6 @@ function MemberAvatar({ member, large }: { member: Pick<MemberSummary, 'id' | 'n
       {member.name.slice(0, 1).toUpperCase()}
     </span>
   )
-}
-
-function avatarColor(id: string): string {
-  let hash = 0
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length] as string
 }
 
 function watchingTitle(watching: MemberWatching): string {
@@ -377,16 +516,39 @@ function watchingTitle(watching: MemberWatching): string {
 
 function lastActive(member: Pick<MemberSummary, 'lastActiveAt'>, t: Translate, language: string): string {
   if (!member.lastActiveAt) return t('usersNeverActive')
-  return t('usersLastActive', { when: dayjs(member.lastActiveAt).locale(dateLocale(language)).fromNow() })
+  return t('usersLastActive', { when: relativeDay(member.lastActiveAt, Date.now(), t, language) })
+}
+
+/** "just now", "5 minutes ago", "2 hours ago", "yesterday", then the date (admin-users.html). */
+export function relativeDay(at: string, now: number, t: Translate, language: string): string {
+  const then = dayjs(at)
+  const current = dayjs(now)
+  const minutes = current.diff(then, 'minute')
+  if (minutes < 1) return t('usersJustNow')
+  if (minutes < 60) return t('usersMinutesAgo', { count: minutes })
+  if (then.isSame(current, 'day')) return t('usersHoursAgo', { count: current.diff(then, 'hour') })
+  if (then.isSame(current.subtract(1, 'day'), 'day')) return t('usersYesterday')
+  const format = then.isSame(current, 'year') ? 'usersDayFormat' : 'usersYearDayFormat'
+  return then.locale(dateLocale(language)).format(t(format))
 }
 
 function quotaSummary(member: Pick<MemberSummary, 'weeklyQuotas'>, t: Translate): string {
-  const set = QUOTA_KINDS.filter((kind) => member.weeklyQuotas[kind] !== null)
-  if (!set.length) return t('usersQuotaNone')
-  return set.map((kind) => `${t(`usersQuotaKind_${kind}`)} ${member.weeklyQuotas[kind]}`).join(' · ')
+  const parts = REQUEST_KINDS.flatMap((kind) => {
+    const limit = member.weeklyQuotas[kind]
+    if (limit === null) return []
+    return [limit === 0 ? t(`usersQuotaZero_${kind}`) : t(`usersQuotaLimit_${kind}`, { count: limit })]
+  })
+  return parts.length ? parts.join(t('usersQuotaSeparator')) : t('usersQuotaNone')
 }
 
-function deviceLabel(device: MemberDevice): string {
-  if (device.kind === 'browser') return device.userAgent ? deviceName(device.userAgent) : 'Browser'
-  return [device.device, device.client].filter(Boolean).join(' · ')
+/** One entry per device and browser (or app), however many sessions it holds. */
+function deviceLabels(devices: MemberDevice[], unknownBrowser: string): string[] {
+  const labels = devices.map((device) =>
+    device.kind === 'browser'
+      ? device.userAgent
+        ? deviceName(device.userAgent)
+        : unknownBrowser
+      : [device.device, device.client].filter(Boolean).join(' · '),
+  )
+  return [...new Set(labels)]
 }

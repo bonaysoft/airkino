@@ -2,7 +2,13 @@ import { QUOTA_WINDOW_MS, quotaVerdict } from '@server/domain/request-quota'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
-import type { RequestKind, RequestStage, RequestStatus } from '@shared/types'
+import {
+  type OwnRequestPolicy,
+  REQUEST_KINDS,
+  type RequestKind,
+  type RequestStage,
+  type RequestStatus,
+} from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
@@ -90,9 +96,28 @@ export async function createRequest(
   return created
 }
 
-/** Whether the actor's requests are approved as they are made: always for an administrator. */
-export async function isAutoApproved(deps: Deps, actor: RequestActor): Promise<boolean> {
-  return actor.isAdmin || Boolean(await deps.requestPoliciesRepo?.autoApproves(actor.userId))
+/**
+ * The actor's own request policy: whether their requests start at once, and for each kind with a
+ * weekly quota how many requests are left and, when none are, when the next one frees up.
+ */
+export async function getOwnRequestPolicy(deps: Deps, actor: RequestActor, now: number): Promise<OwnRequestPolicy> {
+  if (actor.isAdmin) return { autoApprove: true, weeklyQuotas: {} }
+  const policy = await deps.requestPoliciesRepo?.get(actor.userId)
+  if (!policy) return { autoApprove: false, weeklyQuotas: {} }
+  const limited = REQUEST_KINDS.filter((kind) => policy.weeklyQuotas[kind] !== null)
+  const made = limited.length ? await deps.requestsRepo.listMadeSince(actor.userId, now - QUOTA_WINDOW_MS) : []
+  const weeklyQuotas: OwnRequestPolicy['weeklyQuotas'] = {}
+  for (const kind of limited) {
+    const limit = policy.weeklyQuotas[kind] as number
+    const createdAts = made
+      .filter((request) => getMediaKeyLibraryKind(request.mediaKey) === kind)
+      .map((request) => request.createdAt)
+    const verdict = quotaVerdict(limit, createdAts, now)
+    weeklyQuotas[kind] = verdict.allowed
+      ? { limit, remaining: limit - createdAts.filter((at) => at > now - QUOTA_WINDOW_MS).length, retryAt: null }
+      : { limit, remaining: 0, retryAt: verdict.retryAt === null ? null : new Date(verdict.retryAt).toISOString() }
+  }
+  return { autoApprove: policy.autoApprove, weeklyQuotas }
 }
 
 /** Refuses a request beyond the member's weekly quota for its kind (administrators have none). */

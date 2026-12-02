@@ -2,7 +2,7 @@ import { passkey as passkeyPlugin } from '@better-auth/passkey'
 import type { Mailer } from '@server/adapters/gateways/mailer'
 import type { AppConfig } from '@server/config'
 import type { createDb } from '@server/db/client'
-import { account, passkey, session, signInLockouts, user, verification } from '@server/db/schema'
+import { account, passkey, requestPolicies, session, signInLockouts, user, verification } from '@server/db/schema'
 import { type Accounts, type AuthenticatedUser, MIN_PASSWORD_LENGTH } from '@server/usecases/identity'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -108,6 +108,14 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined) {
           async before(data, ctx) {
             if (ctx?.path !== '/admin/create-user') return
             return { data: { ...data, mustChangePassword: true } }
+          },
+          // Their requests start at once until the administrator turns auto-approval off.
+          async after(created, ctx) {
+            if (ctx?.path !== '/admin/create-user') return
+            await db
+              .insert(requestPolicies)
+              .values({ userId: created.id, autoApprove: true, updatedAt: Date.now() })
+              .onConflictDoNothing()
           },
         },
       },

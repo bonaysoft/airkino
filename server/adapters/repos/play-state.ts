@@ -205,6 +205,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
           seasonNumber: jfMediaItems.seasonNumber,
           episodeNumber: jfMediaItems.episodeNumber,
           backdropPath: jfMediaItems.backdropPath,
+          posterPath: jfMediaItems.posterPath,
           stillPath: jfMediaItems.stillPath,
           runtimeTicks: jfMediaItems.runtimeTicks,
           positionTicks: jfUserPlayback.positionTicks,
@@ -227,7 +228,10 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
       const seriesIds = [
         ...new Set(rows.flatMap((row) => (row.type === 'Episode' && row.seriesId ? [row.seriesId] : []))),
       ]
-      const series = new Map<string, { tmdbId: number | null; title: string; backdropPath: string | null }>()
+      const series = new Map<
+        string,
+        { tmdbId: number | null; title: string; backdropPath: string | null; posterPath: string | null }
+      >()
       for (let start = 0; start < seriesIds.length; start += CHUNK) {
         const found = await db
           .select({
@@ -235,6 +239,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
             tmdbId: jfMediaItems.tmdbId,
             title: jfMediaItems.title,
             backdropPath: jfMediaItems.backdropPath,
+            posterPath: jfMediaItems.posterPath,
           })
           .from(jfMediaItems)
           .where(inArray(jfMediaItems.id, seriesIds.slice(start, start + CHUNK)))
@@ -259,6 +264,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
             title: row.title,
             episodeTitle: null,
             backdropPath: row.backdropPath,
+            posterPath: row.posterPath,
             stillPath: null,
             ...state,
           })
@@ -274,6 +280,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
           title: show.title,
           episodeTitle: row.title,
           backdropPath: show.backdropPath ?? row.backdropPath,
+          posterPath: show.posterPath,
           stillPath: row.stillPath,
           ...state,
         })

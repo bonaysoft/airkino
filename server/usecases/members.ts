@@ -145,6 +145,7 @@ async function currentlyWatching(deps: Deps, userId: string): Promise<MemberWatc
     title: record.title,
     seasonNumber: record.seasonNumber,
     episodeNumber: record.episodeNumber,
-    imageUrl: imageUrl(record.stillPath ?? record.backdropPath, 'w300'),
+    // The list shows a 26×39 portrait poster.
+    imageUrl: imageUrl(record.posterPath, 'w92'),
   }
 }

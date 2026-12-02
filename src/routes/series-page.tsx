@@ -11,7 +11,8 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { useRequestComposer } from '@/components/requests/request-composer'
+import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { quotaRefusal } from '@/components/requests/request-status'
 import { PlaySplit } from '@/components/title/play-split'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer-dialog'
@@ -114,6 +115,7 @@ function SeriesStage({
   const airing = isAiring(media)
   const seasonCount = media.seasons.filter((season) => season.seasonNumber > 0).length
   const getSeasons = () => requestItem({ mediaKey: buildTmdbMediaKey('tv', media.id), kind: 'tv', title: media.title })
+  const followSeries = useFollowSeries(media, availability)
 
   return (
     <section
@@ -176,7 +178,7 @@ function SeriesStage({
               </ActionSibling>
             )}
           />
-          {airing ? <FollowButton media={media} availability={availability} /> : null}
+          {airing ? <FollowButton availability={availability} followSeries={followSeries} /> : null}
           {trailer ? (
             <ActionSibling label={t('trailer')} className="max-sm:hidden" onClick={() => setTrailerOpen(true)}>
               <Video className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
@@ -191,6 +193,7 @@ function SeriesStage({
             ) : null}
           </MoreMenu>
         </div>
+        <RequestRefusal message={followSeries.refusal} className="mt-3" />
 
         {media.overview ? (
           <>
@@ -319,9 +322,15 @@ function SeriesPrimaryAction({
  * Follow: new episodes are got as they air (series.html). Following rides on the member's
  * request for the newest season that has aired; turning it on without one requests that season.
  */
-function FollowButton({ media, availability }: { media: MediaDetails; availability: TitleAvailability | undefined }) {
+function FollowButton({
+  availability,
+  followSeries,
+}: {
+  availability: TitleAvailability | undefined
+  followSeries: ReturnType<typeof useFollowSeries>
+}) {
   const { t } = useTranslation()
-  const { follow, pending } = useFollowSeries(media, availability)
+  const { follow, pending } = followSeries
   const following = followedRequests(availability).length > 0
   return (
     <ActionSibling
@@ -341,13 +350,16 @@ function FollowButton({ media, availability }: { media: MediaDetails; availabili
   )
 }
 
+/** Following a series; a refusal for the weekly quota is kept for the control to show beside it. */
 function useFollowSeries(media: MediaDetails, availability: TitleAvailability | undefined) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const setFollow = useSetRequestFollow()
   const create = useCreateRequest()
   const mediaKey = buildTmdbMediaKey('tv', media.id)
+  const [refusal, setRefusal] = useState<string | null>(null)
 
   const follow = async (on: boolean) => {
+    setRefusal(null)
     try {
       if (!on) {
         for (const request of followedRequests(availability))
@@ -364,11 +376,13 @@ function useFollowSeries(media: MediaDetails, availability: TitleAvailability | 
       else await create.mutateAsync({ mediaKey, seasonNumber: latest, follow: true })
       toast.success(t('seriesFollowed', { title: media.title }))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('requestSubmitFailed'))
+      const quota = quotaRefusal(error, t, i18n.language)
+      if (quota) setRefusal(quota)
+      else toast.error(error instanceof Error ? error.message : t('requestSubmitFailed'))
     }
   }
 
-  return { follow, pending: setFollow.isPending || create.isPending }
+  return { follow, pending: setFollow.isPending || create.isPending, refusal }
 }
 
 function FollowSeasonButton({
@@ -379,7 +393,7 @@ function FollowSeasonButton({
   availability: TitleAvailability | undefined
 }) {
   const { t } = useTranslation()
-  const { follow, pending } = useFollowSeries(media, availability)
+  const { follow, pending, refusal } = useFollowSeries(media, availability)
   return (
     <div className="mt-4">
       <button
@@ -391,6 +405,7 @@ function FollowSeasonButton({
         <Bell className="size-4" strokeWidth={2} aria-hidden="true" />
         {t('follow')}
       </button>
+      <RequestRefusal message={refusal} className="mt-2.5" />
     </div>
   )
 }
@@ -561,7 +576,7 @@ function SeasonBar({
   seasonAvailability: SeasonAvailability | undefined
 }) {
   const { t } = useTranslation()
-  const { requestItem, pending } = useRequestComposer()
+  const { requestItem, refusalFor, pending } = useRequestComposer()
   if (!availability || !seasonAvailability || seasonAvailability.state !== 'none') return null
   if (openSeasonRequest(availability, season.seasonNumber)) return null
   return (
@@ -571,18 +586,25 @@ function SeasonBar({
         type="button"
         disabled={pending}
         onClick={() =>
-          requestItem({
-            mediaKey: buildTmdbMediaKey('tv', media.id),
-            kind: 'tv',
-            title: media.title,
-            seasonNumber: season.seasonNumber,
-          })
+          requestItem(
+            {
+              mediaKey: buildTmdbMediaKey('tv', media.id),
+              kind: 'tv',
+              title: media.title,
+              seasonNumber: season.seasonNumber,
+            },
+            { inline: true },
+          )
         }
         className="inline-flex h-[38px] items-center gap-2 rounded-[10px] bg-brand px-4 font-semibold text-[14px] text-brand-ink disabled:opacity-60"
       >
         <Download className="size-4" strokeWidth={2} aria-hidden="true" />
         {t('seriesGetSeason', { season: seasonName(season, t) })}
       </button>
+      <RequestRefusal
+        message={refusalFor({ mediaKey: buildTmdbMediaKey('tv', media.id), seasonNumber: season.seasonNumber })}
+        className="w-full"
+      />
     </div>
   )
 }

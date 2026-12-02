@@ -19,7 +19,7 @@ Feature: Users and approval policy
 
   @users/auto-approve @api
   Scenario: Turning off a member's auto-approval sends their requests to approval
-    Given a member whose requests are approved automatically
+    Given a member the administrator just added, whose requests are approved automatically
     When an administrator turns auto-approval off and the member requests a film
     Then the request waits for an administrator's approval
 
@@ -35,7 +35,15 @@ Feature: Users and approval policy
     Given a member allowed two film requests a week
     When they request a third film within seven days
     Then the request is refused, saying the quota is used up and when another request fits
+    And the member's own policy says the quota is used up and when another request fits
     And requests of other kinds, an administrator's requests and requests after the quota is cleared go through
+
+  @users/quota-at-control @web
+  Scenario: A member sees a used-up weekly quota where they asked
+    Given a member whose weekly quota for a kind is used up
+    When they choose Get it on a film, get seasons of a series, follow a series or request again
+    Then the reason and when another request fits appear beside that control, in their language, once
+    And Get it for a series says the quota is used up instead of promising an instant start, and stays open
 
   @users/role @api
   Scenario: An administrator makes a member an administrator, or back to a member

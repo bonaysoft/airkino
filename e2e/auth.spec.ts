@@ -73,8 +73,9 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await dialog.getByLabel('Name').fill(MEMBER.name)
   await dialog.getByLabel('Email').fill(MEMBER.email)
   const initialPassword = await dialog.getByLabel('Initial password').inputValue()
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Create account' }).click()
   await expect(dialog.getByText(`${MEMBER.name} added`)).toBeVisible()
+  await expect(dialog.getByText(/\/login$/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText(/Waiting for first sign-in/)).toBeVisible()
   // Their details hold the approval policy, quotas and role.
@@ -83,7 +84,8 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
     .getByRole('button', { name: new RegExp(MEMBER.name) })
     .click()
   const details = page.getByRole('complementary', { name: MEMBER.name })
-  await expect(details.getByRole('switch', { name: 'Auto-approve' })).toBeVisible()
+  // A new member's requests are approved automatically until the administrator says otherwise.
+  await expect(details.getByRole('switch', { name: 'Auto-approve' })).toHaveAttribute('aria-checked', 'true')
   await expect(details.getByText('Weekly quota')).toBeVisible()
   await expect(details.getByRole('button', { name: 'Administrator' })).toBeVisible()
 

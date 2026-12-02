@@ -79,6 +79,7 @@ function createDeps() {
               title: 'Shōgun',
               episodeTitle: 'Ep',
               backdropPath: '/backdrop.jpg',
+              posterPath: '/poster.jpg',
               stillPath: null,
               positionTicks: 1,
               isPlayed: false,
@@ -94,7 +95,7 @@ function createDeps() {
 }
 
 describe('members', () => {
-  it('lists members with their policy, what they watch and their requests this month [spec: users/list]', async () => {
+  it('lists members with their policy, the poster of what they watch and their requests this month [spec: users/list]', async () => {
     const { deps, requestsRepo } = createDeps()
     const members = await listMembers(deps, now)
     expect(requestsRepo.countMadeSinceByUser).toHaveBeenCalledWith(Date.UTC(2026, 11, 1))
@@ -112,7 +113,7 @@ describe('members', () => {
           title: 'Shōgun',
           seasonNumber: 2,
           episodeNumber: 3,
-          imageUrl: 'https://image.tmdb.org/t/p/w300/backdrop.jpg',
+          imageUrl: 'https://image.tmdb.org/t/p/w92/poster.jpg',
         },
       }),
     ])

@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
-import { useRequestComposer } from '@/components/requests/request-composer'
+import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -142,6 +142,7 @@ function TitleStage({
   availabilityLoading: boolean
 }) {
   const { t } = useTranslation()
+  const { refusalFor } = useRequestComposer()
   const [versionId, setVersionId] = useState<string | null>(null)
   const [overviewOpen, setOverviewOpen] = useState(false)
   const overviewRef = useRef<HTMLParagraphElement>(null)
@@ -216,6 +217,7 @@ function TitleStage({
           ) : null}
           <MoreMenu media={media} />
         </div>
+        <RequestRefusal message={refusalFor({ mediaKey: buildTmdbMediaKey('movie', media.id) })} className="mt-3" />
 
         {(action.kind === 'play' || action.kind === 'playExternal') && availability ? (
           <VersionChips versions={availability.versions} selected={action.version} onSelect={setVersionId} />
@@ -363,7 +365,10 @@ function PrimaryAction({
           type="button"
           disabled={pending}
           onClick={() =>
-            requestItem({ mediaKey: buildTmdbMediaKey('movie', media.id), kind: 'movie', title: media.title })
+            requestItem(
+              { mediaKey: buildTmdbMediaKey('movie', media.id), kind: 'movie', title: media.title },
+              { inline: true },
+            )
           }
           className={cn(primaryClassName, brandClassName, 'disabled:opacity-70')}
         >

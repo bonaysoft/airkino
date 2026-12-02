@@ -1,7 +1,7 @@
 import type { MemberDetail, MemberSummary } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { generateInitialPassword } from './users'
@@ -78,10 +78,10 @@ describe('Users', () => {
           title: 'Shōgun',
           seasonNumber: 2,
           episodeNumber: 3,
-          imageUrl: null,
+          imageUrl: 'https://image.tmdb.org/t/p/w92/shogun.jpg',
         },
       }),
-      summary({ id: 'm2', name: 'Kobayashi', monthRequests: 1 }),
+      summary({ id: 'm2', name: 'Kobayashi', monthRequests: 1, lastActiveAt: '2025-11-20T08:00:00Z' }),
     ])
     server.use(
       http.get('/api/members/m1', () =>
@@ -92,7 +92,7 @@ describe('Users', () => {
               name: 'Mama',
               autoApprove: true,
               monthRequests: 6,
-              weeklyQuotas: { ...noQuotas, movie: 3 },
+              weeklyQuotas: { ...noQuotas, movie: 3, book: 0 },
             }),
           ),
           monthWatched: 14,
@@ -105,6 +105,13 @@ describe('Users', () => {
                 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
               lastSeenAt: new Date().toISOString(),
             },
+            // A second session of the same browser on the same device is the same device.
+            {
+              kind: 'browser',
+              userAgent:
+                'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+              lastSeenAt: new Date().toISOString(),
+            },
           ],
         }),
       ),
@@ -115,19 +122,44 @@ describe('Users', () => {
     const mama = await within(list).findByRole('button', { name: /Mama/ })
     expect(mama).toHaveTextContent('Auto-approve')
     expect(mama).toHaveTextContent('Watching Shōgun S2E3')
+    expect(mama).toHaveTextContent('Active just now')
+    // What they watch shows as a 26×39 portrait poster.
+    expect(mama.querySelector('img')).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w92/shogun.jpg')
+    expect(mama.querySelector('img')).toHaveClass('h-[39px]', 'w-[26px]')
     expect(mama).toHaveTextContent('6 requests')
     expect(within(list).getByRole('button', { name: /Kobayashi/ })).toHaveTextContent('Needs approval')
+    expect(within(list).getByRole('button', { name: /Kobayashi/ })).toHaveTextContent('Active Nov 20, 2025')
     expect(within(list).getByRole('button', { name: /Saltbo/ })).toHaveTextContent('Administrator')
 
     const panel = await screen.findByRole('complementary', { name: 'Mama' })
     expect(await within(panel).findByText('14')).toBeInTheDocument()
     expect(within(panel).getByText('Watched this month')).toBeInTheDocument()
     expect(within(panel).getByTitle('Dune')).toBeInTheDocument()
-    expect(within(panel).getByText('Films 3')).toBeInTheDocument()
+    expect(within(panel).getByText('Member · Not signed in yet')).toBeInTheDocument()
+    expect(within(panel).getByText('3 films a week, no books')).toBeInTheDocument()
     expect(within(panel).getByText('iPad · Infuse · Mac · Safari')).toBeInTheDocument()
+    expect(
+      within(within(panel).getByText('Devices', { selector: 'dt' }).parentElement as HTMLElement).getByText('2'),
+    ).toBeInTheDocument()
 
     fireEvent.click(within(list).getByRole('button', { name: /Kobayashi/ }))
     expect(await screen.findByRole('complementary', { name: 'Kobayashi' })).toBeInTheDocument()
+  })
+
+  it('on a phone, choosing a member brings their details into view [spec: users/page]', async () => {
+    serveMembers([admin, summary({ id: 'm1', name: 'Mama' })])
+    const scrolled = vi.fn()
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: query === '(max-width: 1023px)', media: query }) as MediaQueryList,
+    )
+    Element.prototype.scrollIntoView = scrolled
+    renderApp('/admin/users')
+
+    const list = await screen.findByRole('region', { name: 'Users' })
+    fireEvent.click(await within(list).findByRole('button', { name: /Mama/ }))
+    expect(await screen.findByRole('complementary', { name: 'Mama' })).toBeInTheDocument()
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' }))
+    vi.restoreAllMocks()
   })
 
   it('turns auto-approval off and sets weekly quotas [spec: users/policy-page]', async () => {
@@ -210,21 +242,22 @@ describe('Users', () => {
     const password = within(dialog).getByLabelText('Initial password') as HTMLInputElement
     expect(password.value).toMatch(/^[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}$/)
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }))
     expect(await within(dialog).findByText('Enter a name')).toBeInTheDocument()
     expect(within(dialog).getByText('Enter a complete email address')).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mama' } })
     fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'taken@example.com' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }))
     expect(await within(dialog).findByText('This email already has an account')).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'Mama@Example.com' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }))
     expect(await within(dialog).findByText('Mama added')).toBeInTheDocument()
     expect(created).toEqual({ name: 'Mama', email: 'mama@example.com', password: password.value, role: 'user' })
     expect(within(dialog).getByText('mama@example.com')).toBeInTheDocument()
     expect(within(dialog).getByText(password.value)).toBeInTheDocument()
+    expect(within(dialog).getByText(`${window.location.origin}/login`)).toBeInTheDocument()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(await screen.findByText(/Waiting for first sign-in/)).toBeInTheDocument()
