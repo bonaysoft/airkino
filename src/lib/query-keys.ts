@@ -109,6 +109,10 @@ export const queryKeys = {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,
     details: (mediaKey: string) => ['books', 'details', mediaKey] as const,
+    drive: {
+      books: ['books', 'drive', 'books'] as const,
+      book: (bookKey: string) => ['books', 'drive', 'book', bookKey] as const,
+    },
   },
   music: {
     discover: (input: Omit<MusicDiscoveryInput, 'page'>) => ['music', 'discover', input] as const,

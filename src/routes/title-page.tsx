@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { ReleaseSearchTasksIndicator } from '@/components/app-shell/release-search-tasks'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ExternalRatings } from '@/components/title/external-ratings'
@@ -132,6 +133,7 @@ export function TopBar() {
       <span className="flex-1" />
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
       <ActivityIndicator />
+      <ReleaseSearchTasksIndicator />
     </header>
   )
 }

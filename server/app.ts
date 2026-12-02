@@ -5,6 +5,7 @@ import { createDeps } from './composition'
 import { registerAccountRoutes } from './http/account'
 import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
+import { registerBookLibraryRoutes } from './http/book-library'
 import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerCollectionRoutes } from './http/collections'
@@ -99,6 +100,7 @@ registerMusicRoutes(catalog)
 routes.route('/catalog', catalog)
 registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
+registerBookLibraryRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)
 registerIndexerRoutes(routes)

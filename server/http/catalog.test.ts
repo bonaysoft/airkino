@@ -62,6 +62,7 @@ const book: BookDetails = {
   editionKeys: [bookEditionKey],
   aliases: [],
   description: null,
+  subjects: [],
   covers: [],
   workKey: bookKey,
   editionKey: bookEditionKey,
@@ -274,6 +275,17 @@ describe('catalog resources and parent relationships', () => {
       ],
     })
     expect((await request('/api/catalog/people')).status).toBe(422)
+  })
+
+  it("lists an author's works, taking exactly one of q, subject or author", async () => {
+    const { request, deps } = fixture()
+    const response = await request('/api/catalog/books?author=Liu%20Cixin&pageSize=12')
+    expect(response.status).toBe(200)
+    expect(deps.bookProvider.discover).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ mode: 'author', author: 'Liu Cixin', pageSize: 12 }),
+    )
+    expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)
   })
 
   it('lists associated book editions while retaining one canonical edition address', async () => {

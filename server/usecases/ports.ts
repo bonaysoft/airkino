@@ -10,6 +10,7 @@ import type {
   BookDetails,
   BookDiscoveryInput,
   BookEditionSummary,
+  BookFormat,
   BookSearchItem,
   CalendarRange,
   ConnectorAuthChallenge,
@@ -197,6 +198,8 @@ export interface RequestRecord {
   requesterName: string
   mediaKey: string
   seasonNumber: number | null
+  /** A book request: the format asked for (null on an ebook request made before R17). */
+  bookFormat: BookFormat | null
   status: RequestStatus
   rejectionReason: string | null
   downloadId: string | null
@@ -224,6 +227,7 @@ export interface NewRequestRecord {
   requestedByUserId: string
   mediaKey: string
   seasonNumber: number | null
+  bookFormat?: BookFormat | null
   display: RequestDisplay
   createdAt: number
   /** `approved` when the requester's policy approves on their behalf. */
@@ -1962,6 +1966,69 @@ export interface MusicLibraryRepo {
   listTracks(albumKey?: string): Promise<MusicLibraryTrackRow[]>
   /** Completed uploads of album downloads with no music index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
+}
+
+/** A book the drive holds, named by Open Library. */
+export interface BookLibraryBookRecord {
+  id: string
+  bookKey: string
+  title: string
+  authors: string[]
+  firstPublishYear: number | null
+  coverUrl: string | null
+  subjects: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** An ebook file or an audiobook part archived to a storage, filed under its book. */
+export interface BookLibraryFileRecord {
+  id: string
+  bookId: string
+  format: BookFormat
+  fileFormat: string
+  partNumber: number | null
+  title: string
+  storageId: string
+  objectKey: string
+  fileName: string
+  sizeBytes: number
+  downloadId: string | null
+  createdAt: number
+}
+
+/** A file of the book index with the book it belongs to. */
+export interface BookLibraryFileRow extends BookLibraryFileRecord {
+  book: BookLibraryBookRecord
+}
+
+export interface BookProgressRecord {
+  userId: string
+  bookKey: string
+  format: BookFormat
+  fileId: string
+  location: string
+  fraction: number
+  chapter: string | null
+  updatedAt: number
+}
+
+export interface BookLibraryRepo {
+  /** Writes a book's Open Library details, keeping its id when it is already indexed. */
+  upsertBook(
+    book: Omit<BookLibraryBookRecord, 'id' | 'createdAt' | 'updatedAt'>,
+    now: number,
+  ): Promise<BookLibraryBookRecord>
+  findBook(bookKey: string): Promise<BookLibraryBookRecord | null>
+  /** Returns false when the stored file is already indexed. */
+  createFile(record: BookLibraryFileRecord): Promise<boolean>
+  getFile(id: string): Promise<BookLibraryFileRow | null>
+  /** Every indexed file on an enabled storage, optionally of one book, newest book first. */
+  listFiles(bookKey?: string): Promise<BookLibraryFileRow[]>
+  /** Completed uploads of book downloads with no book index entry yet, oldest first. */
+  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
+  listProgress(userId: string, bookKey?: string): Promise<BookProgressRecord[]>
+  putProgress(record: BookProgressRecord): Promise<void>
 }
 
 export interface MediaFilesRepo {

@@ -49,11 +49,13 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
           row.requestedByUserId === input.requestedByUserId &&
           row.mediaKey === input.mediaKey &&
           row.seasonNumber === input.seasonNumber &&
+          row.bookFormat === (input.bookFormat ?? null) &&
           (row.status === 'pending' || row.status === 'approved'),
       )
       if (open) return null
       const record: RequestRecord & { deleted: boolean } = {
         ...input,
+        bookFormat: input.bookFormat ?? null,
         requesterName: input.requestedByUserId,
         status: input.status ?? 'pending',
         rejectionReason: null,

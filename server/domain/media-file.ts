@@ -20,6 +20,8 @@ export interface ArchivedFile {
   sizeBytes: number
   /** The file's index in its torrent, when the downloader reported it. */
   fileIdx: number | null
+  /** The download's category, such as `airkino:audiobook`, which says what a book request asked for. */
+  category?: string | null
 }
 
 /** Where an archived file belongs in the media index, before its IMDb id is known. */

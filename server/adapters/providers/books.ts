@@ -45,6 +45,7 @@ interface OpenLibraryWorkResponse {
   authors?: Array<{ author?: { key?: string } }>
   covers?: number[]
   first_publish_date?: string
+  subjects?: string[]
 }
 
 interface OpenLibraryEditionResponse {
@@ -83,8 +84,22 @@ export async function searchBooks(
   pageSize = 20,
   base = OPEN_LIBRARY_DIRECT_BASE,
 ): Promise<ResourcePage<BookSearchItem>> {
+  return searchWorks(base, { q: query }, page, pageSize)
+}
+
+/** Search works by keyword (`q`) or by author name (`author`, the most-edited first). */
+async function searchWorks(
+  base: string,
+  filter: { q: string } | { author: string },
+  page: number,
+  pageSize: number,
+): Promise<ResourcePage<BookSearchItem>> {
   const url = new URL(`${base}/search.json`)
-  url.searchParams.set('q', query)
+  if ('q' in filter) url.searchParams.set('q', filter.q)
+  else {
+    url.searchParams.set('author', filter.author)
+    url.searchParams.set('sort', 'editions')
+  }
   url.searchParams.set(
     'fields',
     [
@@ -117,6 +132,9 @@ export async function discoverBooks(
   input: BookDiscoveryInput,
   base = OPEN_LIBRARY_DIRECT_BASE,
 ): Promise<ResourcePage<BookSearchItem>> {
+  if (input.mode === 'author' && input.author) {
+    return searchWorks(base, { author: input.author }, input.page, input.pageSize)
+  }
   if (input.mode === 'subject' && input.subject) {
     const url = new URL(`${base}/subjects/${encodeURIComponent(input.subject)}.json`)
     url.searchParams.set('limit', String(input.pageSize))
@@ -224,6 +242,7 @@ async function toBookDetailsFromEdition(
     editionKeys: uniqueStrings([editionId, ...editions.map((item) => parseOpenLibraryId(item.key, 'edition') ?? '')]),
     aliases,
     description: getDescription(work?.description),
+    subjects: workSubjects(work),
     covers: toBookCovers(firstCoverIds(edition, work) ?? []),
     workKey: workId ? buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }) : null,
     editionKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionId }),
@@ -258,6 +277,7 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
       ...editions.flatMap((edition) => edition.other_titles ?? []),
     ]),
     description: getDescription(work.description),
+    subjects: workSubjects(work),
     covers: toBookCovers(firstCoverIds(work, ...editions) ?? []),
     workKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }),
     editionKey: editionKeys[0]
@@ -265,6 +285,11 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
       : null,
     editions: toEditionSummaries(editions),
   }
+}
+
+/** The work's first few subjects: Open Library lists many, most of them catalogue noise. */
+function workSubjects(work: OpenLibraryWorkResponse | null): string[] {
+  return uniqueStrings((work?.subjects ?? []).filter((subject) => !subject.includes(':'))).slice(0, 5)
 }
 
 function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {

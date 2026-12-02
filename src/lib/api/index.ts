@@ -2,6 +2,7 @@
 
 export * from './app-passwords'
 export * from './availability'
+export * from './book-library'
 export * from './books'
 export { ApiError } from './client'
 export * from './collections'

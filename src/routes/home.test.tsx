@@ -74,6 +74,7 @@ const request: RequestSummary = {
   mediaKey: 'tmdb:movie:872585',
   kind: 'movie',
   seasonNumber: null,
+  bookFormat: null,
   title: 'Oppenheimer',
   year: '2023',
   imageUrl: null,

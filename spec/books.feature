@@ -1,0 +1,42 @@
+Feature: Books
+  Books has the same three tabs as Films & Series and Music: Library (the books the drive holds),
+  Discover (the Open Library catalogue) and Saved (the books the member saved). A book can be held
+  as an ebook, an audiobook or both. An ebook is read in the browser by default and can also be
+  downloaded as its EPUB or PDF. An audiobook plays in the persistent mini player. Getting a book
+  follows the book rules of the fulfilment rules, and each format is asked for on its own.
+
+  @books/library @web
+  Scenario: Books → Library lists the books the drive holds, by format
+    Given ebooks and audiobooks in the library
+    When a member opens Books
+    Then the Library tab shows each book's cover, author, the formats held and how far the member is
+    And it can be narrowed to ebooks or audiobooks, by reading state and by subject
+
+  @books/two-formats @api
+  Scenario: A book held in both formats keeps progress for each format
+    Given a book whose ebook and audiobook are both filed in the library
+    When a member opens the book page
+    Then they can switch between the ebook and the audiobook
+    And the place reached in one format is kept apart from the place reached in the other
+
+  @books/read-in-browser @web
+  Scenario: An ebook is read in the browser and remembers where the member stopped
+    Given an EPUB or PDF in the library
+    When a member reads it from the book page
+    Then it opens in the browser reader at the place they last reached
+    And turning pages saves the new place
+    And the file can be downloaded instead from the book page
+
+  @books/listen @web
+  Scenario: An audiobook is listened to by chapter, with speed and a sleep timer
+    Given an audiobook in the library
+    When a member plays it from the book page
+    Then it plays in the mini player from where they stopped, which keeps playing on another page
+    And they can jump to a chapter, change the speed and set a sleep timer for some minutes or the end of the chapter
+
+  @books/get-audiobook @web
+  Scenario: A member gets the audiobook of a book on its own
+    Given a book whose audiobook the drive does not hold
+    When a member chooses Get the audiobook on the book page
+    Then a request for the audiobook is made, and audiobook releases are searched for and preferred in the format the rules name
+    And once it downloads its files are filed under Audiobooks/Author/Title (Year) and play from the book page

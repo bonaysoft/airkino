@@ -22,8 +22,8 @@ const adminItems = [
 describe('app navigation', () => {
   it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: navigation/rail]', async () => {
     for (const role of ['admin', 'user'] as const) {
-      const view = renderApp('/library/books', { role })
-      await screen.findByRole('heading', { level: 1, name: 'Library' })
+      const view = renderApp('/books/saved', { role })
+      await screen.findByRole('heading', { level: 1, name: 'Books' })
       const expected =
         role === 'admin'
           ? { groups: ['Mine', 'Admin'], items: [...contentItems, ...mineItems, ...adminItems] }
@@ -61,13 +61,13 @@ describe('app navigation', () => {
         }),
       ),
     )
-    const first = renderApp('/library/books', { role: 'user' })
-    await screen.findByRole('heading', { level: 1, name: 'Library' })
+    const first = renderApp('/books/saved', { role: 'user' })
+    await screen.findByRole('heading', { level: 1, name: 'Books' })
     expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull()
     first.unmount()
 
     running = 2
-    renderApp('/library/books', { role: 'user' })
+    renderApp('/books/saved', { role: 'user' })
     const pill = await screen.findByRole('button', { name: 'Activity: 2 downloading' })
     expect(pill).toHaveTextContent('2 downloading')
     fireEvent.click(pill)
@@ -76,25 +76,18 @@ describe('app navigation', () => {
     expect(within(panel).getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/requests')
   })
 
-  it('switches library collections from the header and keeps one highlighted rail entry [spec: navigation/library-tabs]', async () => {
+  it("sends old Library addresses to each kind's Saved tab and keeps one highlighted rail entry [spec: navigation/library-tabs]", async () => {
     const { router } = renderApp('/library/books')
-    await screen.findByRole('heading', { level: 1, name: 'Library' })
-
+    await waitFor(() => expect(router.state.location.pathname).toBe('/books/saved'))
+    expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
     expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Books'])
 
-    // Liked music lives in Music → Saved.
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Library sections' })).getByRole('link', { name: /^Music/ }),
-    )
+    await act(() => router.navigate('/library/music'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/music/saved'))
     expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
     expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Music'])
-    await act(() => router.navigate('/library/books'))
-    await screen.findByRole('heading', { level: 1, name: 'Library' })
 
-    // Saved films and series live in Films & Series → Saved.
-    const sections = screen.getByRole('navigation', { name: 'Library sections' })
-    fireEvent.click(within(sections).getByRole('link', { name: /^Film & TV/ }))
+    await act(() => router.navigate('/library'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/films/saved'))
     expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
     expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Films & Series'])

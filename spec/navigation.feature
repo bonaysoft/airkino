@@ -17,10 +17,10 @@ Feature: Navigation
     And once a download runs, the indicator says how many are downloading and opens the activity panel, which links to My requests
 
   @navigation/library-tabs @web
-  Scenario: The library switches collections from its header
-    Given a user on the Library page
-    When they switch between Film & TV, Music and Books in the header
-    Then the address and the shown collection change together
+  Scenario: Saved collections live under each media kind
+    Given a user with an old Library link
+    When they open the Library address for Film & TV, Music or Books
+    Then they land on the Saved tab of Films & Series, Music or Books
     And the rail keeps a single highlighted entry
 
   @navigation/downloads-header @web

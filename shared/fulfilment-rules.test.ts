@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  audiobookFormat,
   DEFAULT_FULFILMENT_RULES,
   ebookFormat,
   type FulfilmentRules,
@@ -135,6 +136,26 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(musicFormat('Album')).toBeNull()
     expect(ebookFormat('Title.azw3')).toBe('azw3')
     expect(ebookFormat('Title')).toBeNull()
+  })
+
+  it("chooses an audiobook in the rules' format first, then the other [spec: books/get-audiobook]", () => {
+    const audiobook = { kind: 'book' as const, bookFormat: 'audiobook' as const }
+    const mp3 = release('Author - Title (Audiobook) MP3', { seeders: 80 })
+    const m4b = release('Author - Title [M4B]', { seeders: 2 })
+    const named = release('Author - Title 有声书')
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, audiobook, [mp3, m4b])?.release).toBe(m4b)
+    const mp3First = {
+      ...DEFAULT_FULFILMENT_RULES,
+      book: { ...DEFAULT_FULFILMENT_RULES.book, audiobookFormat: 'mp3' as const },
+    }
+    expect(pickRelease(mp3First, audiobook, [m4b, mp3])?.release).toBe(mp3)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, audiobook, named)).toMatchObject({ accepted: true, grade: 'mp3' })
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, audiobook, release('Author - Title.epub')).reason).toBe(
+      'format-not-wanted',
+    )
+    expect(audiobookFormat('Title audiobook epub')).toBeNull()
+    // An ebook request does not take an audiobook.
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, { kind: 'book' }, m4b).accepted).toBe(false)
   })
 
   it('lists one choice per torrent, best first', () => {

@@ -2,6 +2,7 @@ import { Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX,
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { BookMiniPlayer } from '@/components/books/book-mini-player'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useMusicPlayer } from '@/contexts/music-player'
 import { libraryTrackFavorite, useFavoriteSongs } from '@/hooks/use-music-queries'
@@ -17,6 +18,7 @@ export function MiniPlayer() {
   const player = useMusicPlayer()
   const favorites = useFavoriteSongs()
   const track = player.current
+  if (player.book) return <BookMiniPlayer />
   if (!track) return null
   const favorite = libraryTrackFavorite(track)
   const liked = favorites.has(favorite.mediaKey)

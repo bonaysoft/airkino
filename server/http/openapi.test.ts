@@ -173,7 +173,7 @@ describe('DPoP resource OpenAPI contract', () => {
     })
 
     expect(parameter(paths['/catalog/books'].get, 'q').required).toBe(false)
-    expect(paths['/catalog/books'].get.description).toMatch(/exactly one of q or subject/)
+    expect(paths['/catalog/books'].get.description).toMatch(/exactly one of q, subject or author/)
     expect(parameter(paths['/catalog/movies'].get, 'ratingGte').schema).toMatchObject({
       minimum: 0,
       maximum: 10,

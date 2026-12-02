@@ -88,7 +88,7 @@ interface SearchPlan {
 /** What to search for a request: its English title, with the season or episode it needs. */
 async function searchPlan(
   deps: Deps,
-  request: Pick<RequestRecord, 'mediaKey' | 'seasonNumber'>,
+  request: Pick<RequestRecord, 'mediaKey' | 'seasonNumber'> & { bookFormat?: RequestRecord['bookFormat'] },
   episode?: { number: number; episodeCount: number | null },
 ): Promise<SearchPlan> {
   const kind = requestKind(request.mediaKey)
@@ -140,6 +140,24 @@ async function searchPlan(
   }
   const book = await getBook(deps, request.mediaKey)
   const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
+  const display = {
+    title: book.title,
+    year: book.firstPublishYear ? String(book.firstPublishYear) : null,
+    imageUrl: book.coverUrl,
+  }
+  if (request.bookFormat === 'audiobook') {
+    // Audiobooks are filed under Audio/Audiobook (3030); some indexers only find them by name.
+    return {
+      display,
+      mediaKind: 'book',
+      target: { kind: 'book', bookFormat: 'audiobook' },
+      inputs: [
+        { query, searchType: 'search', categories: [3030] },
+        { query: `${query} audiobook`, searchType: 'search' },
+      ],
+      unreleased: false,
+    }
+  }
   return {
     display: {
       title: book.title,
@@ -592,7 +610,12 @@ async function startDownload(deps: Deps, env: Env, request: RequestRecord, choic
     env,
     { userId: request.requestedByUserId, isAdmin: false },
     `request:${request.id}:${attempt}`,
-    { magnet: magnet.uri, title: choice.release.title, mediaKey: request.mediaKey },
+    {
+      magnet: magnet.uri,
+      title: choice.release.title,
+      mediaKey: request.mediaKey,
+      ...(request.bookFormat ? { category: `airkino:${request.bookFormat}` } : {}),
+    },
   )
 }
 

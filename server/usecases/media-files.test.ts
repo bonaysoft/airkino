@@ -111,6 +111,37 @@ describe('media index', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('music_file.index.deferred'))
   })
 
+  it('sends a book file to the book index, and defers it without failing when the index is down [spec: books/two-formats]', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { deps, created } = depsWith([], {})
+    const createFile = vi.fn(async () => true)
+    Object.assign(deps, {
+      bookLibraryRepo: {
+        findBook: async () => ({
+          id: 'book-1',
+          bookKey: 'openlibrary:work:OL82563W',
+          title: 'Three-Body',
+          authors: [],
+        }),
+        createFile,
+      },
+    })
+    const file = archived({
+      mediaKey: 'openlibrary:work:OL82563W',
+      category: 'airkino:ebook',
+      fileName: 'book.epub',
+      objectKey: 'Ebooks/Liu Cixin/Three-Body/book.epub',
+      contentType: 'application/epub+zip',
+    })
+    await indexCompletedUpload(deps, 'credentials-secret', file)
+    expect(createFile).toHaveBeenCalledWith(expect.objectContaining({ bookId: 'book-1', format: 'ebook' }))
+    expect(created).toEqual([])
+
+    createFile.mockRejectedValueOnce(new Error('D1 is down'))
+    await expect(indexCompletedUpload(deps, 'credentials-secret', file)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('book_file.index.deferred'))
+  })
+
   it('leaves the upload unindexed, without failing it, when TMDB cannot be reached', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { deps, created } = depsWith([], {})

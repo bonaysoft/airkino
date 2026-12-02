@@ -1,4 +1,11 @@
-import type { OwnRequestPolicy, RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
+import type {
+  BookFormat,
+  OwnRequestPolicy,
+  RequestListGroup,
+  RequestRelease,
+  RequestStatus,
+  RequestSummary,
+} from '@shared/types'
 import { apiRequest, jsonBody, query } from './client'
 
 export interface RequestPage {
@@ -24,7 +31,10 @@ export async function listRequests(input: {
 }
 
 /** Requests a film, a season of a series, a book or an album; titles are stored in `language`. */
-export function createRequest(input: { mediaKey: string; seasonNumber?: number; follow?: boolean }, language: string) {
+export function createRequest(
+  input: { mediaKey: string; seasonNumber?: number; follow?: boolean; bookFormat?: BookFormat },
+  language: string,
+) {
   const init = jsonBody(input)
   init.headers = { 'Accept-Language': language }
   return apiRequest<RequestSummary>('/api/requests', 'Failed to submit the request.', init)

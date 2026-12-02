@@ -123,6 +123,7 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     mediaKey: 'tmdb:movie:1',
     kind: 'movie',
     seasonNumber: null,
+    bookFormat: null,
     title: 'A film',
     year: '2026',
     imageUrl: null,
@@ -454,7 +455,7 @@ describe('requests', () => {
       }),
     ])
     api.as('user')
-    const { router } = renderApp('/library/books', { role: 'user' })
+    const { router } = renderApp('/books/saved', { role: 'user' })
     const pill = await screen.findByRole('button', { name: 'Activity: 1 downloading' })
     fireEvent.click(pill)
     const panel = await screen.findByRole('region', { name: 'Activity' })

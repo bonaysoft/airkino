@@ -123,7 +123,7 @@ test.describe('mobile search regressions', () => {
         if (!booksLink) throw new Error('Expected a visible books navigation link.')
         await booksLink.click()
         await page.waitForURL((url) => url.pathname === '/books')
-        await expect(page.getByRole('heading', { name: 'Books', exact: true })).toBeVisible()
+        await expect(page.getByRole('navigation', { name: 'Books', exact: true })).toBeVisible()
 
         finishSearch?.()
         await expect(page.getByRole('button', { name: '1 unread search notifications' })).toBeVisible()
