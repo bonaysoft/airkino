@@ -240,6 +240,10 @@ export interface MusicArtistDetails {
   endYear: string | null
   genres: string[]
   albums: MusicAlbumSearchItem[]
+  /** Deezer's photo of the artist, when Deezer knows them. */
+  photoUrl: string | null
+  /** The English Wikipedia summary of the artist, with a link to the full article. */
+  biography: { summary: string; url: string } | null
 }
 
 /** An album the drive holds (Music → Library). */

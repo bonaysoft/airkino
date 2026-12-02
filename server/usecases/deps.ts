@@ -3,6 +3,7 @@ import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AccountPreferencesRepo,
   AppPasswordsRepo,
+  ArtistProfileProvider,
   BookLibraryRepo,
   BookProvider,
   CollectionsRepo,
@@ -154,6 +155,7 @@ export interface Deps {
   mediaProvider: MediaProvider
   bookProvider: BookProvider
   musicProvider: MusicProvider
+  artistProfile: ArtistProfileProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */
   importItemsRepo: ImportItemsRepo

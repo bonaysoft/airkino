@@ -19,6 +19,7 @@ import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
+import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
@@ -204,6 +205,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaProvider: tmdbMediaProvider,
     bookProvider: openLibraryBookProvider,
     musicProvider: musicBrainzMusicProvider,
+    artistProfile: artistProfileProvider,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),
     importListsRepo: createImportListsRepo(db),

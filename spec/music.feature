@@ -61,6 +61,18 @@ Feature: Music
     Then ListenBrainz data is read through AirMeta
     And when AirMeta does not list ListenBrainz, it is read from ListenBrainz directly
 
+  @music/artist-profile @api
+  Scenario: An artist page shows the artist's photo and biography
+    Given an artist MusicBrainz knows, with a Wikidata link, whom Deezer and English Wikipedia also know
+    When a member opens the artist page
+    Then it shows the artist's photo and a short biography with a link to the full Wikipedia article
+
+  @music/artist-profile-partial @api
+  Scenario: An artist page without a photo or biography still opens
+    Given an artist that Deezer or Wikipedia does not know, or AirMeta cannot be reached
+    When a member opens the artist page
+    Then the page shows what is known and leaves out the rest, without an error
+
   @music/synced-playlists @web
   Scenario: Playlists synced from Netease are in Music → Saved
     Given a member whose Netease playlists are synced

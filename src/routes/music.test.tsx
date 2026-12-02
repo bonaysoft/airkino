@@ -212,6 +212,11 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
         beginYear: '1991',
         endYear: null,
         genres: ['alternative rock'],
+        photoUrl: 'https://cdn/radiohead.jpg',
+        biography: {
+          summary: 'Radiohead are an English rock band formed in Abingdon, Oxfordshire, in 1985.',
+          url: 'https://en.wikipedia.org/wiki/Radiohead',
+        },
         albums: [
           catalogAlbum(KID_A, 'Kid A', []),
           { ...catalogAlbum(OK, 'OK Computer', []), releaseYear: '1997' },
@@ -362,6 +367,11 @@ describe('Music', () => {
     const more = screen.getByRole('region', { name: 'More albums' })
     expect(within(more).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
     expect(within(more).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+    expect(screen.getByText(/an English rock band formed in Abingdon/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Wikipedia/ })).toHaveAttribute(
+      'href',
+      'https://en.wikipedia.org/wiki/Radiohead',
+    )
   })
 
   it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {

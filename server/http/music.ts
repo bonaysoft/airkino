@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { resolveMusicTargets } from '@server/usecases/media-sources'
+import { getMusicArtistPage } from '@server/usecases/music-artist'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails } from '@shared/types'
@@ -183,7 +184,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       try {
         const mediaKey = c.req.valid('param').mediaKey
-        const artist = await c.get('deps').musicProvider.artist(await resolveMusicTargets(c.get('deps')), mediaKey)
+        const artist = await getMusicArtistPage(c.get('deps'), mediaKey)
         return c.json({
           ...artist,
           links: { self: catalogHref(c, `/artists/${encodeURIComponent(mediaKey)}`) },
