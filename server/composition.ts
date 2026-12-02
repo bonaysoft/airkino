@@ -14,11 +14,13 @@ import { createDpopTokenValidator } from './adapters/gateways/oidc'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
+import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
+import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
@@ -29,6 +31,7 @@ import { createConnectorsRepo } from './adapters/repos/connectors'
 import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
+import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
 import { createFulfilmentRulesRepo, createNeverGetRepo, createRequestPoliciesRepo } from './adapters/repos/fulfilment'
 import { createIdentityRepo } from './adapters/repos/identity'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
@@ -55,6 +58,7 @@ import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
+import { createSubtitleSettingsRepo } from './adapters/repos/subtitle-settings'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig, readResourceConfig } from './config'
@@ -147,6 +151,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     playlistsRepo: createPlaylistsRepo(db),
     mediaSegments: createMediaSegmentsGateway(db),
     subtitlesRepo: createSubtitlesRepo(db),
+    fetchedSubtitlesRepo: createFetchedSubtitlesRepo(db),
+    subtitleSettingsRepo: createSubtitleSettingsRepo(db),
+    subtitleProviders: createSubtitleProviders(),
+    subtitleTranslator: openAiCompatibleTranslator,
     playerPreferencesRepo: createPlayerPreferencesRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
     storageScansRepo: createStorageScansRepo(db),

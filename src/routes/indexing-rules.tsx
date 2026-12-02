@@ -16,10 +16,11 @@ import {
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, LoaderCircle, Plus, X } from 'lucide-react'
+import { LoaderCircle, Plus, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Sentence, Token, tokenClass } from '@/components/admin/rule-sentence'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -333,58 +334,6 @@ function SectionTitle({ children, right }: { children: ReactNode; right?: ReactN
 
 function Card({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('rounded-[14px] bg-glass px-[22px] py-5', className)}>{children}</div>
-}
-
-/** A rule sentence: plain text with `[name]` markers replaced by tokens. */
-function Sentence({ text, tokens }: { text: string; tokens: Record<string, ReactNode> }) {
-  const parts = text.split(/\[(\w+)\]/)
-  return (
-    <p className="text-[15px] text-ink-2 leading-[2.3]">
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: sentence parts are positional
-          <span key={index}>{tokens[part] ?? part}</span>
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: sentence parts are positional
-          <span key={index}>{part}</span>
-        ),
-      )}
-    </p>
-  )
-}
-
-const tokenClass =
-  'relative mx-0.5 inline-flex h-8 items-center rounded-[8px] bg-glass-hover pr-7 pl-2.5 align-middle font-semibold text-[14px] text-ink'
-
-/** A setting inside a sentence (`.tk`): a native select styled as a token. */
-function Token({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: string
-  options: Array<{ value: string; label: string }>
-  onChange: (value: string) => void
-}) {
-  return (
-    <span className={tokenClass}>
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="cursor-pointer appearance-none bg-transparent outline-none focus-visible:underline"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} className="bg-ground-raise text-ink">
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2 size-3.5 text-ink-3" aria-hidden="true" />
-    </span>
-  )
 }
 
 /** The excluded words, edited as a comma-separated token. */

@@ -288,3 +288,89 @@ describe('Admin › Metadata', () => {
     expect(ours(all).sort()).toEqual([files[9101], files[9102]].sort())
   })
 })
+
+describe('Admin › Metadata › Subtitles', () => {
+  it('keeps the subtitle rules, sources and translation settings, for administrators only', async () => {
+    const member = await signIn('user')
+    expect((await request('/api/metadata/subtitles/preferences', { cookie: member })).status).toBe(403)
+    expect((await request('/api/metadata/subtitles/coverage', { cookie: member })).status).toBe(403)
+
+    const cookie = await signIn('admin')
+    const defaults = await request('/api/metadata/subtitles/preferences', { cookie })
+    await expect(defaults.json()).resolves.toEqual({
+      primaryLanguage: 'zh-Hans',
+      fallbackLanguage: 'zh-Hant',
+      extraLanguage: 'en',
+      preferBilingual: true,
+      embeddedCounts: true,
+      retryInterval: 'daily',
+      retryDays: 30,
+      autoSync: true,
+      translation: { enabled: false, baseUrl: null, model: 'gpt-4o-mini', keyHint: null },
+    })
+
+    const refused = await request('/api/metadata/subtitles/preferences', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ translation: { enabled: true } }),
+    })
+    expect(refused.status).toBe(409)
+    expect(
+      (
+        await request('/api/metadata/subtitles/preferences', {
+          method: 'PATCH',
+          cookie,
+          body: JSON.stringify({ retryDays: 12 }),
+        })
+      ).status,
+    ).toBe(422)
+
+    const saved = await request('/api/metadata/subtitles/preferences', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({
+        retryInterval: 'weekly',
+        retryDays: 90,
+        translation: { enabled: true, baseUrl: 'https://llm.airkino.test/v1', apiKey: 'sk-test-9876' },
+      }),
+    })
+    expect(saved.status).toBe(200)
+    const body = await saved.json()
+    expect(body).toMatchObject({
+      retryInterval: 'weekly',
+      retryDays: 90,
+      translation: { enabled: true, baseUrl: 'https://llm.airkino.test/v1', keyHint: '9876' },
+    })
+    expect(JSON.stringify(body)).not.toContain('sk-test')
+    const stored = await env.DB.prepare('SELECT translation_key_encrypted AS key FROM subtitle_preferences').first<{
+      key: string
+    }>()
+    expect(stored?.key).toBeTruthy()
+    expect(stored?.key).not.toContain('sk-test')
+
+    const sources = await request('/api/metadata/subtitles/sources', { cookie })
+    expect(((await sources.json()) as { items: Array<{ id: string; enabled: boolean }> }).items).toEqual([
+      expect.objectContaining({ id: 'assrt', enabled: false, configured: false }),
+      expect.objectContaining({ id: 'opensubtitles', enabled: false, configured: false }),
+    ])
+    const noAccount = await request('/api/metadata/subtitles/sources/opensubtitles', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ enabled: true, apiKey: 'os-key' }),
+    })
+    expect(noAccount.status).toBe(409)
+    const withAccount = await request('/api/metadata/subtitles/sources/opensubtitles', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ enabled: true, apiKey: 'os-key', username: 'me', password: 'pw' }),
+    })
+    await expect(withAccount.json()).resolves.toMatchObject({ enabled: true, configured: true, username: 'me' })
+
+    const missing = await request('/api/metadata/subtitles/missing?pageSize=5', { cookie })
+    expect(missing.status).toBe(200)
+    await expect(missing.json()).resolves.toMatchObject({ pagination: { page: 1, pageSize: 5 } })
+    const again = await request('/api/metadata/subtitles/searches', { method: 'POST', cookie })
+    expect(again.status).toBe(202)
+    await expect(again.json()).resolves.toEqual({ queued: expect.any(Number) })
+  })
+})

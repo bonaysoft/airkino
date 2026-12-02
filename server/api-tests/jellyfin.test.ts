@@ -3,7 +3,9 @@ import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { reconcileCollections } from '@server/usecases/collections'
+import { backfillMediaFiles } from '@server/usecases/media-files'
 import { processStorageScan } from '@server/usecases/storage-scans'
+import { searchSubtitles } from '@server/usecases/subtitles'
 import worker from '@server/worker'
 import type {
   CollectionDetails,
@@ -112,7 +114,10 @@ async function createAppPassword(cookie: string) {
  * TMDB and a mock S3 bucket holding `stored` objects (key → size). S3 multipart uploads add
  * to the bucket, as an Airkino downloader's archive does.
  */
-function stubUpstreams(stored: Record<string, number> = {}) {
+function stubUpstreams(
+  stored: Record<string, number> = {},
+  extra?: (url: URL, request: Request) => Response | Promise<Response> | null,
+) {
   const objects = new Map(Object.entries(stored))
   const uploads = new Map<string, string>()
   const originalFetch = globalThis.fetch
@@ -120,6 +125,8 @@ function stubUpstreams(stored: Record<string, number> = {}) {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
     if (url.hostname === 'api.themoviedb.org') return tmdb(url)
+    const handled = await extra?.(url, request)
+    if (handled) return handled
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
     const key = decodeURIComponent(url.pathname.replace(/^\/media\/?/u, ''))
     if (request.method === 'GET' && url.searchParams.get('list-type') === '2') {
@@ -425,6 +432,106 @@ describe('built-in Jellyfin server', () => {
       body: JSON.stringify({ ItemId: movie?.Id, PositionTicks: 0 }),
     })
     expect(started.status).toBe(204)
+  })
+
+  it('fetches a Chinese subtitle for a newly archived film and serves it to Jellyfin clients and the web player [spec: admin/subtitles-auto-fetch]', async () => {
+    // "你好，世界" in GBK, as Chinese subtitle sites still serve many files.
+    const gbk = new Uint8Array([0xc4, 0xe3, 0xba, 0xc3, 0xa3, 0xac, 0xca, 0xc0, 0xbd, 0xe7])
+    const srt = new Uint8Array([
+      ...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n'),
+      ...gbk,
+      ...new TextEncoder().encode('\n'),
+    ])
+    const assrtCalls: string[] = []
+    stubUpstreams({}, (url) => {
+      if (url.hostname === 'api.assrt.net') {
+        assrtCalls.push(url.pathname)
+        if (url.pathname === '/v1/sub/search') {
+          return Response.json({
+            status: 0,
+            sub: { subs: [{ id: 602333, videoname: 'Fight.Club.1999.1080p', lang: { langlist: { langchs: true } } }] },
+          })
+        }
+        return Response.json({
+          status: 0,
+          sub: {
+            subs: [
+              {
+                filename: 'Fight.Club.zip',
+                filelist: [{ f: 'Fight.Club.1999.1080p.chs.srt', url: 'https://file.assrt.test/602333.srt' }],
+              },
+            ],
+          },
+        })
+      }
+      if (url.hostname === 'file.assrt.test') return new Response(srt)
+      return null
+    })
+    const instance = await configureInstance()
+    const agent = await connectDownloader(instance.admin.cookie)
+    await archiveRelease(
+      { ...instance, ...agent },
+      {
+        mediaKey: 'tmdb:movie:550',
+        title: 'Fight.Club.1999.1080p',
+        infoHash: '9'.repeat(40),
+        fileName: 'Fight Club (1999).mkv',
+      },
+    )
+    const turnedOn = await apiFetch('/api/metadata/subtitles/sources/assrt', {
+      method: 'PATCH',
+      cookie: instance.admin.cookie,
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify({ apiKey: 'assrt-token', enabled: true }),
+    })
+    expect(turnedOn.status).toBe(200)
+    await expect(turnedOn.json()).resolves.toMatchObject({ id: 'assrt', enabled: true, configured: true })
+
+    const deps = createDeps(testEnv)
+    await backfillMediaFiles(deps)
+    const files = await apiFetch('/api/media-files?tmdbId=550&mediaType=movie', { cookie: instance.admin.cookie })
+    const fileId = ((await files.json()) as { items: Array<{ id: string }> }).items[0].id
+    // The run searches the newest videos first; earlier tests' videos may come along.
+    let fetchedOne = false
+    for (let run = 0; run < 10 && !fetchedOne; run++) {
+      await searchSubtitles(deps, CREDENTIALS_SECRET)
+      const listed = await apiFetch(`/api/media-files/${fileId}/subtitles`, { cookie: instance.admin.cookie })
+      fetchedOne = ((await listed.json()) as { items: unknown[] }).items.length > 0
+    }
+    expect(assrtCalls).toContain('/v1/sub/detail')
+
+    // The web player lists it and reads it as WebVTT.
+    const web = await apiFetch(`/api/media-files/${fileId}/subtitles`, { cookie: instance.admin.cookie })
+    const { items } = (await web.json()) as {
+      items: Array<{ label: string; language: string; links: { vtt: string } }>
+    }
+    expect(items).toEqual([expect.objectContaining({ label: '简体中文', language: 'chi', isDefault: true })])
+    const vtt = await apiFetch(new URL(items[0].links.vtt).pathname, { cookie: instance.admin.cookie })
+    expect(await vtt.text()).toBe('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好，世界\n')
+
+    // A Jellyfin client sees it as an external subtitle and reads it.
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient('subtitles-tv')
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const movie = (await listItems(client, userId as string, 'Movie')).find((item) => item.ProviderIds.Tmdb === '550')
+    const info = await client.request(`/Items/${movie?.Id}/PlaybackInfo`, { method: 'POST', body: '{}' })
+    const { MediaSources } = (await info.json()) as {
+      MediaSources: Array<{ MediaStreams: Array<{ Type: string; DisplayTitle: string; DeliveryUrl?: string }> }>
+    }
+    const subtitle = MediaSources.flatMap((source) => source.MediaStreams).find((stream) => stream.Type === 'Subtitle')
+    expect(subtitle).toMatchObject({
+      DisplayTitle: '简体中文',
+      DeliveryUrl: expect.stringMatching(/\/Subtitles\/2\/Stream\.srt/u),
+    })
+    const stream = await client.request(subtitle?.DeliveryUrl as string)
+    expect(stream.status).toBe(200)
+    expect(await stream.text()).toContain('你好，世界')
+
+    // The coverage page counts it.
+    const coverage = await apiFetch('/api/metadata/subtitles/coverage', { cookie: instance.admin.cookie })
+    const counts = (await coverage.json()) as { withChinese: number; external: number }
+    expect(counts.withChinese).toBeGreaterThanOrEqual(1)
+    expect(counts.external).toBeGreaterThanOrEqual(1)
   })
 
   it('resumes a title on another client where the first stopped [spec: jellyfin/progress-sync]', async () => {

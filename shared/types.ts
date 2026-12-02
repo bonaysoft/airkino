@@ -2211,3 +2211,109 @@ export interface AdminDownloadTaskDetails extends AdminDownloadTask {
 export type AdminDownloadTaskWatch =
   | { kind: 'movie'; tmdbId: number }
   | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
+// ─── Subtitles (Admin › Metadata › Subtitles, IA D10 / G23) ─────────────────
+
+/** The subtitle languages Airkino looks for. */
+export const SUBTITLE_LANGUAGES = ['zh-Hans', 'zh-Hant', 'en'] as const
+export type SubtitleLanguage = (typeof SUBTITLE_LANGUAGES)[number]
+
+export const SUBTITLE_RETRY_INTERVALS = ['daily', 'weekly'] as const
+export type SubtitleRetryInterval = (typeof SUBTITLE_RETRY_INTERVALS)[number]
+
+/** How many days a title without a Chinese subtitle keeps being looked for; 0 is for good. */
+export const SUBTITLE_RETRY_DAYS = [7, 30, 90, 0] as const
+export type SubtitleRetryDays = (typeof SUBTITLE_RETRY_DAYS)[number]
+
+export interface SubtitlePreferences {
+  /** The language every film and episode should have. */
+  primaryLanguage: 'zh-Hans' | 'zh-Hant'
+  /** Taken when the primary language cannot be found; null takes nothing else. */
+  fallbackLanguage: 'zh-Hans' | 'zh-Hant' | null
+  /** Fetched as well, alongside the Chinese one; also the source of machine translation. */
+  extraLanguage: 'en' | null
+  /** A Chinese–English bilingual subtitle comes before a Chinese-only one. */
+  preferBilingual: boolean
+  /** A Chinese subtitle muxed into the video (read from its release name) counts as found. */
+  embeddedCounts: boolean
+  retryInterval: SubtitleRetryInterval
+  retryDays: SubtitleRetryDays
+  /** A found subtitle's timings are fitted to the library's version. */
+  autoSync: boolean
+  /** An English subtitle is machine translated when no Chinese one can be found. */
+  translation: {
+    enabled: boolean
+    /** An OpenAI-compatible API, such as https://api.openai.com/v1. */
+    baseUrl: string | null
+    model: string
+    /** The last four characters of the stored key, or null. */
+    keyHint: string | null
+  }
+}
+
+export interface SubtitlePreferencesPatch {
+  primaryLanguage?: SubtitlePreferences['primaryLanguage']
+  fallbackLanguage?: SubtitlePreferences['fallbackLanguage']
+  extraLanguage?: SubtitlePreferences['extraLanguage']
+  preferBilingual?: boolean
+  embeddedCounts?: boolean
+  retryInterval?: SubtitleRetryInterval
+  retryDays?: SubtitleRetryDays
+  autoSync?: boolean
+  translation?: { enabled?: boolean; baseUrl?: string | null; model?: string; apiKey?: string }
+}
+
+export const SUBTITLE_SOURCE_IDS = ['assrt', 'opensubtitles'] as const
+export type SubtitleSourceId = (typeof SUBTITLE_SOURCE_IDS)[number]
+
+export interface SubtitleSource {
+  id: SubtitleSourceId
+  enabled: boolean
+  /** Whether the credentials it needs are stored. */
+  configured: boolean
+  /** OpenSubtitles: the account the downloads count against. */
+  username: string | null
+  /** ok: last call answered; quota: out of downloads until resetAt; error: the last call failed. */
+  status: 'ok' | 'quota' | 'error' | null
+  message: string | null
+  resetAt: string | null
+  /** Subtitles this source supplied in the last seven days. */
+  foundThisWeek: number
+}
+
+export interface SubtitleSourcePatch {
+  enabled?: boolean
+  /** assrt.net: the API token. OpenSubtitles: the API key. */
+  apiKey?: string
+  username?: string
+  password?: string
+}
+
+/** A film or episode still without a Chinese subtitle. */
+export interface SubtitleMissingItem {
+  mediaFileId: string
+  mediaType: MediaFileMediaType
+  tmdbId: number
+  title: string | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  posterUrl: string | null
+  /** Has a machine-translated subtitle while a human one is still looked for. */
+  machineTranslated: boolean
+  /** When it is looked for next; null once Airkino stopped looking. */
+  nextSearchAt: string | null
+}
+
+export interface SubtitleCoverage {
+  /** Films and episodes in the library. */
+  total: number
+  /** Of them, with a Chinese subtitle (fetched, stored beside the video, or embedded). */
+  withChinese: number
+  /** Subtitle files beside the videos: fetched, or stored with the release. */
+  external: number
+  /** Videos whose release name says a Chinese subtitle is muxed in. */
+  embedded: number
+  /** Films and episodes still without a Chinese subtitle. */
+  missing: number
+  /** The first missing ones, newest first. */
+  missingSample: SubtitleMissingItem[]
+}

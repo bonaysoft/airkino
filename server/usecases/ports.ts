@@ -1,6 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
+import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
   BookDetails,
@@ -79,6 +80,10 @@ import type {
   StorageScanFileMedia,
   StorageScanFileStatus,
   StorageScanStatus,
+  SubtitleLanguage,
+  SubtitleMissingItem,
+  SubtitlePreferences,
+  SubtitleSourceId,
   WeeklyQuotas,
 } from '@shared/types'
 
@@ -2224,4 +2229,178 @@ export interface SubtitlesRepo {
 export interface PlayerPreferencesRepo {
   get(userId: string): Promise<PlayerPreferences | null>
   set(userId: string, preferences: PlayerPreferences, updatedAt: string): Promise<void>
+}
+
+// ─── Fetched subtitles (Admin › Metadata › Subtitles) ───────────────────────
+
+/** The subtitle preferences as stored, with the translation key still encrypted. */
+export interface SubtitlePreferencesRecord extends Omit<SubtitlePreferences, 'translation'> {
+  translation: {
+    enabled: boolean
+    baseUrl: string | null
+    model: string
+    keyEncrypted: string | null
+    keyHint: string | null
+  }
+}
+
+export interface SubtitleSourceRecord {
+  id: SubtitleSourceId
+  enabled: boolean
+  credentialsEncrypted: string | null
+  username: string | null
+  status: 'ok' | 'quota' | 'error' | null
+  message: string | null
+  resetAt: string | null
+}
+
+export type FetchedSubtitleOrigin = SubtitleSourceId | 'machine'
+
+export interface FetchedSubtitleRecord {
+  id: string
+  mediaFileId: string
+  language: SubtitleLanguage
+  bilingual: boolean
+  origin: FetchedSubtitleOrigin
+  sourceRef: string | null
+  releaseName: string | null
+  format: 'srt' | 'vtt' | 'ass' | 'ssa'
+  content: string
+  syncScale: number | null
+  syncOffsetMs: number | null
+  createdAt: number
+}
+
+export interface SubtitleSearchState {
+  mediaFileId: string
+  status: 'found' | 'missing'
+  foundIn: 'fetched' | 'stored' | 'embedded' | null
+  attempts: number
+  firstSearchedAt: number
+  lastSearchedAt: number
+  nextSearchAt: number | null
+}
+
+/** An indexed video the subtitle search works on, with what the built-in catalog knows of it. */
+export interface SubtitleSearchTarget {
+  file: MediaFileRecord
+  title: string | null
+  originalTitle: string | null
+  year: number | null
+  runtimeMs: number | null
+  state: SubtitleSearchState | null
+}
+
+export interface SubtitleCoverageCounts {
+  total: number
+  withChinese: number
+  external: number
+  embedded: number
+}
+
+export interface SubtitleSettingsRepo {
+  getPreferences(): Promise<SubtitlePreferencesRecord>
+  savePreferences(record: SubtitlePreferencesRecord): Promise<void>
+  listSources(): Promise<SubtitleSourceRecord[]>
+  saveSource(record: SubtitleSourceRecord): Promise<void>
+  setSourceStatus(
+    id: SubtitleSourceId,
+    status: Pick<SubtitleSourceRecord, 'status' | 'message' | 'resetAt'>,
+  ): Promise<void>
+}
+
+export interface FetchedSubtitlesRepo {
+  /** A video's fetched subtitles, without their text. */
+  listForFile(mediaFileId: string): Promise<Array<Omit<FetchedSubtitleRecord, 'content'>>>
+  get(id: string): Promise<FetchedSubtitleRecord | null>
+  add(record: FetchedSubtitleRecord): Promise<void>
+  /** Removes fetched subtitles and their entries in the built-in catalog. */
+  remove(ids: readonly string[]): Promise<void>
+  /** How many subtitles each origin supplied since then. */
+  countSince(since: number): Promise<Partial<Record<FetchedSubtitleOrigin, number>>>
+  /**
+   * Lists fetched subtitles in the built-in Jellyfin catalog (as jf_media_subtitles rows under
+   * FETCHED_SUBTITLE_STORAGE_ID) once their video is catalogued; returns how many it linked.
+   */
+  linkToCatalogue(label: (record: Omit<FetchedSubtitleRecord, 'content'>) => string, limit: number): Promise<number>
+  /** Live indexed videos never searched yet (newest first), then those whose next search is due. */
+  listDue(now: number, limit: number): Promise<SubtitleSearchTarget[]>
+  saveSearch(state: SubtitleSearchState): Promise<void>
+  coverage(): Promise<SubtitleCoverageCounts>
+  /** Live videos without a Chinese subtitle, newest first. */
+  listMissing(input: { page: number; pageSize: number }): Promise<{
+    items: Array<
+      Omit<SubtitleMissingItem, 'nextSearchAt' | 'posterUrl'> & {
+        posterPath: string | null
+        nextSearchAt: number | null
+        searched: boolean
+      }
+    >
+    total: number
+  }>
+  /** Makes every video still without a Chinese subtitle due now, including those no longer looked for. */
+  requeueMissing(now: number): Promise<number>
+}
+
+export interface SubtitleQuery {
+  kind: 'movie' | 'episode'
+  tmdbId: number
+  imdbId: string | null
+  title: string | null
+  originalTitle: string | null
+  year: number | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** The library file's name, its release. */
+  fileName: string
+}
+
+export interface SubtitleCandidate extends SubtitleCandidateInfo {
+  source: SubtitleSourceId
+  /** The site's id for the subtitle file. */
+  ref: string
+  /** For a season pack: the episode to take from it, as S01E02. */
+  episodeTag: string | null
+}
+
+export interface SubtitleSourceCredentials {
+  apiKey: string
+  username?: string
+  password?: string
+}
+
+/** A subtitle site. Each method throws SubtitleQuotaError when the site's quota is used up. */
+export interface SubtitleProvider {
+  search(credentials: SubtitleSourceCredentials, query: SubtitleQuery): Promise<SubtitleCandidate[]>
+  /** The subtitle file itself: its name (for the format) and bytes. */
+  download(
+    credentials: SubtitleSourceCredentials,
+    candidate: SubtitleCandidate,
+  ): Promise<{ fileName: string; bytes: Uint8Array }>
+}
+
+export class SubtitleQuotaError extends Error {
+  constructor(
+    message: string,
+    public readonly resetAt: string | null,
+  ) {
+    super(message)
+    this.name = 'SubtitleQuotaError'
+  }
+}
+
+export interface SubtitleTranslationConfig {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
+/** An OpenAI-compatible chat API that translates subtitle lines. */
+export interface SubtitleTranslator {
+  /** The lines in the target language, one for each line given. */
+  translate(
+    config: SubtitleTranslationConfig,
+    lines: readonly string[],
+    target: 'zh-Hans' | 'zh-Hant',
+  ): Promise<string[]>
 }

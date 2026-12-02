@@ -14,7 +14,7 @@ import {
   STORAGE_SCAN_STATUSES,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable(
   'users',
@@ -1021,6 +1021,106 @@ export const mediaFiles = sqliteTable(
       .where(sql`${table.imdbId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
     // Serves mediaFilesRepo.list without an id filter, newest first.
     index('media_files_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
+
+// ─── Subtitles (Admin › Metadata › Subtitles) ───────────────────────────────
+
+// What subtitles Airkino looks for, and how: a single row with id 'instance'.
+export const subtitlePreferences = sqliteTable(
+  'subtitle_preferences',
+  {
+    id: text('id').primaryKey(),
+    primaryLanguage: text('primary_language', { enum: ['zh-Hans', 'zh-Hant'] })
+      .notNull()
+      .default('zh-Hans'),
+    fallbackLanguage: text('fallback_language', { enum: ['zh-Hans', 'zh-Hant'] }),
+    extraLanguage: text('extra_language', { enum: ['en'] }),
+    preferBilingual: integer('prefer_bilingual', { mode: 'boolean' }).notNull().default(true),
+    embeddedCounts: integer('embedded_counts', { mode: 'boolean' }).notNull().default(true),
+    retryInterval: text('retry_interval', { enum: ['daily', 'weekly'] })
+      .notNull()
+      .default('daily'),
+    retryDays: integer('retry_days').notNull().default(30),
+    autoSync: integer('auto_sync', { mode: 'boolean' }).notNull().default(true),
+    translationEnabled: integer('translation_enabled', { mode: 'boolean' }).notNull().default(false),
+    translationBaseUrl: text('translation_base_url'),
+    translationModel: text('translation_model').notNull().default('gpt-4o-mini'),
+    /** The translation API key, encrypted with the connector credentials secret. */
+    translationKeyEncrypted: text('translation_key_encrypted'),
+    translationKeyHint: text('translation_key_hint'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check('subtitle_preferences_retry_days_check', sql`${table.retryDays} IN (0, 7, 30, 90)`),
+    check('subtitle_preferences_retry_interval_check', sql`${table.retryInterval} IN ('daily', 'weekly')`),
+  ],
+)
+
+// The subtitle sites Airkino searches, one row per site, with how its last call went.
+export const subtitleSources = sqliteTable(
+  'subtitle_sources',
+  {
+    id: text('id', { enum: ['assrt', 'opensubtitles'] }).primaryKey(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+    /** The site's API key (and, for OpenSubtitles, account), encrypted with the connector credentials secret. */
+    credentialsEncrypted: text('credentials_encrypted'),
+    username: text('username'),
+    status: text('status', { enum: ['ok', 'quota', 'error'] }),
+    message: text('message'),
+    resetAt: text('reset_at'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [check('subtitle_sources_id_check', sql`${table.id} IN ('assrt', 'opensubtitles')`)],
+)
+
+// Subtitles Airkino fetched or translated for an indexed video. Their text lives here; the
+// built-in Jellyfin server lists them through jf_media_subtitles rows under a virtual storage.
+export const fetchedSubtitles = sqliteTable(
+  'fetched_subtitles',
+  {
+    id: text('id').primaryKey(),
+    mediaFileId: text('media_file_id')
+      .notNull()
+      .references(() => mediaFiles.id, { onDelete: 'cascade' }),
+    language: text('language', { enum: ['zh-Hans', 'zh-Hant', 'en'] }).notNull(),
+    bilingual: integer('bilingual', { mode: 'boolean' }).notNull().default(false),
+    origin: text('origin', { enum: ['assrt', 'opensubtitles', 'machine'] }).notNull(),
+    /** The site's own id for the subtitle, so it is not fetched twice. */
+    sourceRef: text('source_ref'),
+    releaseName: text('release_name'),
+    format: text('format', { enum: ['srt', 'vtt', 'ass', 'ssa'] }).notNull(),
+    content: text('content').notNull(),
+    /** How the timings were fitted to the video: the scale and the shift (ms) applied. */
+    syncScale: real('sync_scale'),
+    syncOffsetMs: integer('sync_offset_ms'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('fetched_subtitles_file_idx').on(table.mediaFileId),
+    index('fetched_subtitles_origin_created_idx').on(table.origin, table.createdAt),
+  ],
+)
+
+// Where the search for an indexed video's Chinese subtitle stands.
+export const subtitleSearches = sqliteTable(
+  'subtitle_searches',
+  {
+    mediaFileId: text('media_file_id')
+      .primaryKey()
+      .references(() => mediaFiles.id, { onDelete: 'cascade' }),
+    /** found: a Chinese subtitle exists; missing: still looked for, or no longer once nextSearchAt is null. */
+    status: text('status', { enum: ['found', 'missing'] }).notNull(),
+    /** found only: where the Chinese subtitle is. */
+    foundIn: text('found_in', { enum: ['fetched', 'stored', 'embedded'] }),
+    attempts: integer('attempts').notNull().default(0),
+    firstSearchedAt: integer('first_searched_at').notNull(),
+    lastSearchedAt: integer('last_searched_at').notNull(),
+    nextSearchAt: integer('next_search_at'),
+  },
+  (table) => [
+    check('subtitle_searches_status_check', sql`${table.status} IN ('found', 'missing')`),
+    index('subtitle_searches_due_idx').on(table.nextSearchAt).where(sql`${table.nextSearchAt} IS NOT NULL`),
   ],
 )
 

@@ -6,6 +6,13 @@ import type {
   MetadataPreferencesPatch,
   MetadataSample,
   MetadataSampleProvider,
+  SubtitleCoverage,
+  SubtitleMissingItem,
+  SubtitlePreferences,
+  SubtitlePreferencesPatch,
+  SubtitleSource,
+  SubtitleSourceId,
+  SubtitleSourcePatch,
 } from '@shared/types'
 import { apiRequest, mergePatch } from './client'
 
@@ -38,6 +45,52 @@ export async function updateMetadataPreferences(patch: MetadataPreferencesPatch)
 
 export async function refreshMetadataNow() {
   return apiRequest<MetadataPreferences>('/api/metadata/refreshes', 'Failed to start a metadata refresh.', {
+    method: 'POST',
+  })
+}
+
+export async function getSubtitlePreferences() {
+  return apiRequest<SubtitlePreferences>('/api/metadata/subtitles/preferences', 'Failed to load subtitle settings.')
+}
+
+export async function updateSubtitlePreferences(patch: SubtitlePreferencesPatch) {
+  return apiRequest<SubtitlePreferences>('/api/metadata/subtitles/preferences', 'Failed to save subtitle settings.', {
+    ...mergePatch(patch),
+  })
+}
+
+export async function listSubtitleSources() {
+  return apiRequest<{ items: SubtitleSource[] }>(
+    '/api/metadata/subtitles/sources',
+    'Failed to load subtitle sources.',
+    {
+      cache: 'no-store',
+    },
+  )
+}
+
+export async function updateSubtitleSource(id: SubtitleSourceId, patch: SubtitleSourcePatch) {
+  return apiRequest<SubtitleSource>(`/api/metadata/subtitles/sources/${id}`, 'Failed to update the subtitle source.', {
+    ...mergePatch(patch),
+  })
+}
+
+export async function getSubtitleCoverage() {
+  return apiRequest<SubtitleCoverage>('/api/metadata/subtitles/coverage', 'Failed to load subtitle coverage.', {
+    cache: 'no-store',
+  })
+}
+
+export async function listMissingSubtitles(page: number, pageSize = 20) {
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  return apiRequest<{
+    items: SubtitleMissingItem[]
+    pagination: { page: number; pageSize: number; totalItems: number; totalPages: number }
+  }>(`/api/metadata/subtitles/missing?${query}`, 'Failed to load the titles missing subtitles.', { cache: 'no-store' })
+}
+
+export async function searchMissingSubtitlesAgain() {
+  return apiRequest<{ queued: number }>('/api/metadata/subtitles/searches', 'Failed to start a subtitle search.', {
     method: 'POST',
   })
 }

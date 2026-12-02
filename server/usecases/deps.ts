@@ -1,4 +1,4 @@
-import type { DownloaderKind, IndexerKind, StorageKind } from '@shared/types'
+import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
 import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AppPasswordsRepo,
@@ -18,6 +18,7 @@ import type {
   DownloadSourceContentGateway,
   DownloadsRepo,
   DownloadUploadsRepo,
+  FetchedSubtitlesRepo,
   FulfilmentRulesRepo,
   IndexerChecksRepo,
   IndexerGateway,
@@ -55,7 +56,10 @@ import type {
   StoredFileProxy,
   StreamBuffer,
   StremioTokensRepo,
+  SubtitleProvider,
+  SubtitleSettingsRepo,
   SubtitlesRepo,
+  SubtitleTranslator,
   TorrentSnapshotsRepo,
 } from './ports'
 
@@ -94,6 +98,10 @@ export interface Deps {
   playlistsRepo: PlaylistsRepo
   mediaSegments: MediaSegmentsGateway
   subtitlesRepo: SubtitlesRepo
+  fetchedSubtitlesRepo: FetchedSubtitlesRepo
+  subtitleSettingsRepo: SubtitleSettingsRepo
+  subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
+  subtitleTranslator: SubtitleTranslator
   playerPreferencesRepo: PlayerPreferencesRepo
   appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
