@@ -107,3 +107,32 @@ Feature: Admin connectors
     When the administrator opens Admin › Overview
     Then it shows the setup steps in order: storage, download node or hosted download, indexer, metadata sources
     And each step links to its page until it is marked done, and sections with nothing in them are left out
+
+  @admin/download-nodes @web
+  Scenario: Admin › Downloads › Nodes shows what each node is doing
+    Given the hosted download and two nodes of the instance's own, one online and downloading, one offline on an older version
+    When an administrator opens Admin › Downloads
+    Then the online node shows its speed, its running tasks, what it downloaded this week, and each film it is downloading with progress and time left
+    And the offline node says which node new tasks go to while it is away, how many tasks wait for it, and that its version is old, with the command to update it
+
+  @admin/download-node-join @web
+  Scenario: An administrator adds a node without leaving the page
+    Given an administrator on Admin › Downloads
+    When they choose Add node
+    Then the page opens, in place, a one-time join command for Docker, Docker Compose, Synology or running directly
+    And it waits for the node, closes when the node joins, and removes the unused downloader when canceled
+
+  @admin/download-tasks @api
+  Scenario: Administrators list every user's downloads, with who asked for each
+    Given downloads of several users on several nodes, one fulfilling another user's request
+    When an administrator lists the tasks, by state, node or requester
+    Then each task names its node, its requester and the request it fulfils, with how many tasks each state holds
+    And regular users are refused, while an administrator may remove another user's finished download
+
+  @admin/download-task-details @web
+  Scenario: An administrator reads and acts on any download from the Tasks tab
+    Given running and failed downloads
+    When an administrator filters the Tasks tab by state, node and requester and opens a task
+    Then it shows the release name, info hash, pieces, source, node, transfer speeds, where it is stored and its files
+    And they can cancel a running or queued download, and retry a failed one or pick another release for its request
+    And a running download of a film or episode they can stream offers to watch it while it downloads

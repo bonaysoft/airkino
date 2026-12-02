@@ -17,11 +17,14 @@ export function ConfirmDeleteButton({
   title,
   description,
   onConfirm,
+  triggerClassName,
 }: {
   label: string
   title: string
   description: string
   onConfirm: () => Promise<void>
+  /** Styles the opening button as a plain button with these classes instead of the destructive one. */
+  triggerClassName?: string
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -39,10 +42,16 @@ export function ConfirmDeleteButton({
 
   return (
     <>
-      <Button type="button" variant="destructive" onClick={() => setOpen(true)}>
-        <Trash2 data-icon="inline-start" />
-        {label}
-      </Button>
+      {triggerClassName ? (
+        <button type="button" className={triggerClassName} onClick={() => setOpen(true)}>
+          {label}
+        </button>
+      ) : (
+        <Button type="button" variant="destructive" onClick={() => setOpen(true)}>
+          <Trash2 data-icon="inline-start" />
+          {label}
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(next) => (pending ? null : setOpen(next))}>
         <DialogContent>
           <DialogHeader>

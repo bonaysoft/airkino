@@ -6,6 +6,7 @@ import {
   deleteDownload,
   getDownload,
   listDownloads,
+  managingUserId,
   resumeDownload,
   retryDownload,
   suspendDownload,
@@ -27,6 +28,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { localDownloadError, localDownloadRepresentation } from './local-downloads'
+import { isAdministrator } from './middleware'
 import { problem, setPageLinks } from './protocol'
 
 /** A retry may name another downloader, such as after the hosted downloader's entitlement ended. */
@@ -140,7 +142,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
   routes.delete('/downloads/:id', async (c) => {
     try {
-      await deleteDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
+      await deleteDownload(c.get('deps'), await managedAs(c), c.req.param('id'))
       return c.body(null, 204)
     } catch (error) {
       return resourceError(c, error)
@@ -187,7 +189,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
       }
       const body = retryBodySchema.safeParse(json)
       if (!body.success) return problem(c, 422, 'validation-error', 'Request validation failed')
-      const item = await retryDownload(c.get('deps'), c.env, c.get('principal').userId, c.req.param('id'), body.data)
+      const item = await retryDownload(c.get('deps'), c.env, await managedAs(c), c.req.param('id'), body.data)
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
       return c.json(await representation(c, item), 201)
     } catch (error) {
@@ -204,8 +206,9 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
   routes.put('/downloads/:id/cancellation', async (c) => {
     try {
-      const existing = await getDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
-      const item = await cancelDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
+      const userId = await managedAs(c)
+      const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
+      const item = await cancelDownload(c.get('deps'), userId, c.req.param('id'))
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation`)
       return existing?.cancellationCreatedAt
         ? c.json(cancellationRepresentation(c, item), 200)
@@ -214,6 +217,15 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
       return resourceError(c, error)
     }
   })
+}
+
+/** Administrators manage any user's download; everyone else only their own. */
+function managedAs(c: Context<AppEnv>): Promise<string> {
+  return managingUserId(
+    c.get('deps'),
+    { userId: c.get('principal').userId, isAdmin: isAdministrator(c) },
+    c.req.param('id') ?? '',
+  )
 }
 
 async function representation(c: Context<AppEnv>, item: DownloadRecord) {
@@ -284,7 +296,7 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
  * The reason a download failed, as its owner may read it. Addresses are replaced, since a
  * tracker or source URL can carry a private passkey.
  */
-function publicDownloadError(error: string): string {
+export function publicDownloadError(error: string): string {
   const redacted = error
     .replace(/magnet:\?\S+/giu, '<magnet>')
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/giu, '<url>')

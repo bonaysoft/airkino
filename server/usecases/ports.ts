@@ -372,6 +372,37 @@ export interface DownloadsRepo {
   ): Promise<DownloadRecord[]>
   /** Fails every unfinished download on the downloader with the error, and returns them. */
   failUnfinished(downloaderId: string, error: string, now: string): Promise<DownloadRecord[]>
+  /**
+   * Every user's downloads, newest first, for administrators: of some statuses, on one
+   * downloader, or asked for by one user (a linked request's requester, else the owner).
+   */
+  listAll(
+    filter: AdminDownloadFilter & { statuses?: readonly DownloadStatus[]; page: number; pageSize: number },
+  ): Promise<{ items: OwnedDownloadRecord[]; total: number }>
+  /** A download of any user, by id, with its owner's name. */
+  findOwnedById(id: string): Promise<OwnedDownloadRecord | null>
+  /** How many of every user's downloads have each status, under the same filter. */
+  countByStatus(filter: AdminDownloadFilter): Promise<Partial<Record<DownloadStatus, number>>>
+  /** Per downloader: its unfinished downloads, their speed, and bytes fetched by downloads active since `since`. */
+  activityByDownloader(since: string): Promise<DownloaderActivityRecord[]>
+}
+
+export interface AdminDownloadFilter {
+  downloaderId?: string
+  requesterId?: string
+}
+
+/** A download with the name of the user who owns it. */
+export interface OwnedDownloadRecord extends DownloadRecord {
+  ownerName: string
+}
+
+export interface DownloaderActivityRecord {
+  downloaderId: string
+  activeCount: number
+  unfinishedCount: number
+  downloadBps: number
+  weekBytes: number
 }
 
 export interface TorrentSnapshotRecord {

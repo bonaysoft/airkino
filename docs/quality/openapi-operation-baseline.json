@@ -14465,6 +14465,206 @@
         }
       }
     },
+    "/node-tasks": {
+      "get": {
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "listNodeTasks",
+        "summary": "List every user’s downloads, newest first, with group counts (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "queued",
+                "completed",
+                "failed"
+              ]
+            },
+            "description": "Running on a node, waiting to start, done, or stopped without finishing."
+          },
+          {
+            "name": "downloaderId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "One downloader only."
+          },
+          {
+            "name": "requesterId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Downloads one user asked for only."
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDownloadTaskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/node-tasks/{downloadId}": {
+      "get": {
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "getNodeTask",
+        "summary": "Get any user’s download with its torrent’s pieces and files and its storage (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDownloadTaskDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/requests": {
       "get": {
         "operationId": "listRequests",
@@ -24738,6 +24938,39 @@
             "$ref": "#/components/schemas/HostedAttachment",
             "description": "For the hosted downloader: its attachment at Charter’s hosted-download service."
           },
+          "activity": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Listed for administrators: what runs on the downloader and what it fetched in the last 7 days.",
+            "required": [
+              "activeCount",
+              "unfinishedCount",
+              "downloadBps",
+              "weekBytes"
+            ],
+            "properties": {
+              "activeCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Downloads on it that started and have not finished."
+              },
+              "unfinishedCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Downloads on it that have not finished."
+              },
+              "downloadBps": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The combined speed of its running downloads."
+              },
+              "weekBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes fetched by its downloads that were active in the last 7 days."
+              }
+            }
+          },
           "configuredCredentials": {
             "type": "array",
             "items": {
@@ -27684,6 +27917,629 @@
             "items": {
               "$ref": "#/components/schemas/StorageScanFileCandidate"
             }
+          }
+        }
+      },
+      "AdminDownloadTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Any user’s download, with who asked for it and the request it fulfils.",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "name",
+          "resourceKind",
+          "resourceKey",
+          "downloaderId",
+          "downloaderName",
+          "requester",
+          "request",
+          "infoHash",
+          "totalBytes",
+          "downloadedBytes",
+          "storageUploadedBytes",
+          "downloadBps",
+          "storageUploadBps",
+          "error",
+          "createdAt",
+          "updatedAt",
+          "completedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "resolving",
+              "waitingSource",
+              "submitting",
+              "submissionUnknown",
+              "submitted",
+              "running",
+              "pausing",
+              "paused",
+              "resuming",
+              "canceling",
+              "completed",
+              "failed",
+              "canceled"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "downloading",
+              "uploading",
+              null
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The release name."
+          },
+          "resourceKind": {
+            "type": "string",
+            "enum": [
+              "release",
+              "music_track"
+            ]
+          },
+          "resourceKey": {
+            "type": "string"
+          },
+          "downloaderId": {
+            "type": "string"
+          },
+          "downloaderName": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The requester of the request it fulfils, or else the user who started it.",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "year",
+                  "imageUrl",
+                  "seasonNumber",
+                  "indexer",
+                  "grade"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "seasonNumber": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "indexer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The indexer the release was found on."
+                  },
+                  "grade": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The release grade, such as 1080p WEB-DL."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infoHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "downloadedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "storageUploadedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "downloadBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "storageUploadBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminDownloadTaskPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminDownloadTask"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "How many downloads each group holds under the same node and requester filters.",
+            "required": [
+              "all",
+              "active",
+              "queued",
+              "completed",
+              "failed"
+            ],
+            "properties": {
+              "all": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "active": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "queued": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "AdminDownloadTaskDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A download with its torrent’s pieces and files and where it is stored.",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "name",
+          "resourceKind",
+          "resourceKey",
+          "downloaderId",
+          "downloaderName",
+          "requester",
+          "request",
+          "infoHash",
+          "totalBytes",
+          "downloadedBytes",
+          "storageUploadedBytes",
+          "downloadBps",
+          "storageUploadBps",
+          "error",
+          "createdAt",
+          "updatedAt",
+          "completedAt",
+          "storage",
+          "destination",
+          "pieces",
+          "files",
+          "watch"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "resolving",
+              "waitingSource",
+              "submitting",
+              "submissionUnknown",
+              "submitted",
+              "running",
+              "pausing",
+              "paused",
+              "resuming",
+              "canceling",
+              "completed",
+              "failed",
+              "canceled"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "downloading",
+              "uploading",
+              null
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The release name."
+          },
+          "resourceKind": {
+            "type": "string",
+            "enum": [
+              "release",
+              "music_track"
+            ]
+          },
+          "resourceKey": {
+            "type": "string"
+          },
+          "downloaderId": {
+            "type": "string"
+          },
+          "downloaderName": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The requester of the request it fulfils, or else the user who started it.",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "year",
+                  "imageUrl",
+                  "seasonNumber",
+                  "indexer",
+                  "grade"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "seasonNumber": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "indexer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The indexer the release was found on."
+                  },
+                  "grade": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The release grade, such as 1080p WEB-DL."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infoHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "downloadedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "storageUploadedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "downloadBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "storageUploadBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "storage": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The storage folder it is written to, once chosen."
+          },
+          "pieces": {
+            "description": "The torrent’s pieces, while its node reports them.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "count",
+                  "length"
+                ],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "length": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "type": "array",
+            "description": "The torrent’s files while it runs, the stored files once archived.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "sizeBytes"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "watch": {
+            "description": "The title the web player streams while it downloads: its film, or the first episode its torrent holds of the requested season. Null when it cannot stream now or matches no title.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "tmdbId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "movie"
+                    ]
+                  },
+                  "tmdbId": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "tmdbId",
+                  "seasonNumber",
+                  "episodeNumber"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "episode"
+                    ]
+                  },
+                  "tmdbId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "seasonNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "episodeNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

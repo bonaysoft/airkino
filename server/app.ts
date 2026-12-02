@@ -27,6 +27,7 @@ import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
+import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
@@ -105,6 +106,7 @@ registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerStorageRoutes(routes)
 registerDownloadRoutes(routes)
+registerNodeTaskRoutes(routes)
 registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
 registerFulfilmentRoutes(routes)
