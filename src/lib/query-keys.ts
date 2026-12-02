@@ -40,6 +40,10 @@ export const queryKeys = {
     count: (status: string, requestedByUserId: string | undefined) =>
       ['requests', 'count', status, requestedByUserId ?? 'all'] as const,
   },
+  availability: {
+    root: ['availability'] as const,
+    title: (mediaKey: string) => ['availability', 'title', mediaKey] as const,
+  },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,
   books: {

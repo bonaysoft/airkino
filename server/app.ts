@@ -2,6 +2,7 @@ import { readConfig } from '@server/config'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
 import { registerAppPasswordRoutes } from './http/app-passwords'
+import { registerAvailabilityRoutes } from './http/availability'
 import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerConnectorRoutes } from './http/connectors'
@@ -87,6 +88,7 @@ registerDownloadRoutes(routes)
 registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
 registerMediaFileRoutes(routes)
+registerAvailabilityRoutes(routes)
 registerAppPasswordRoutes(routes)
 registerStorageScanRoutes(routes)
 registerStremioSettingsRoutes(routes)

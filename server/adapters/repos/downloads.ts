@@ -31,6 +31,25 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .limit(1)
       return rows[0] ? mapDownload(rows[0]) : null
     },
+    async findById(id) {
+      const rows = await db.select().from(downloads).where(eq(downloads.id, id)).limit(1)
+      return rows[0] ? mapDownload(rows[0]) : null
+    },
+    async listForMedia(mediaKeys, statuses) {
+      if (mediaKeys.length === 0 || statuses.length === 0) return []
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(
+          and(
+            inArray(downloads.status, [...statuses]),
+            eq(downloads.resourceKind, 'release'),
+            inArray(downloads.resourceKey, [...mediaKeys]),
+          ),
+        )
+        .orderBy(desc(downloads.createdAt), desc(downloads.id))
+      return rows.map(mapDownload)
+    },
     async getAssigned(downloaderId, id) {
       const rows = await db
         .select()

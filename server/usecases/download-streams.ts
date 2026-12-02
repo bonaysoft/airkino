@@ -7,6 +7,7 @@
 // archived, its pieces are deleted and playback is a redirect to a short-lived
 // link of the archived file.
 
+import { mayOpenDownload, type Viewer } from '@server/domain/availability'
 import {
   type ByteRange,
   isVideoFile,
@@ -121,8 +122,8 @@ export interface StreamableFile {
 }
 
 /** The video files of a download a player can open, while it runs or once it is archived. */
-export async function listStreamableFiles(deps: Deps, userId: string, downloadId: string): Promise<StreamableFile[]> {
-  const download = await ownedDownload(deps, userId, downloadId)
+export async function listStreamableFiles(deps: Deps, viewer: Viewer, downloadId: string): Promise<StreamableFile[]> {
+  const download = await viewableDownload(deps, viewer, downloadId)
   if (download.status === 'completed') {
     const uploads = (await deps.downloadUploadsRepo?.listByDownload(download.id)) ?? []
     return uploads
@@ -161,10 +162,10 @@ export type DownloadStream =
 export async function openDownloadStream(
   deps: Deps,
   credentialsSecret: string,
-  input: { userId: string; downloadId: string; fileIdx: number; range?: string; method?: 'GET' | 'HEAD' },
+  input: { viewer: Viewer; downloadId: string; fileIdx: number; range?: string; method?: 'GET' | 'HEAD' },
   timing: StreamTiming = {},
 ): Promise<DownloadStream> {
-  const download = await ownedDownload(deps, input.userId, input.downloadId)
+  const download = await viewableDownload(deps, input.viewer, input.downloadId)
   if (download.status === 'completed') {
     return archivedFileStream(deps, credentialsSecret, download, {
       fileIdx: input.fileIdx,
@@ -326,6 +327,22 @@ async function archivedFileStream(
   })
 }
 
+/** Plays a file of the media index: any signed-in member may play what the drive holds. */
+export async function openIndexedFile(
+  deps: Deps,
+  credentialsSecret: string,
+  input: { fileId: string; range?: string; method: 'GET' | 'HEAD' },
+): Promise<DownloadStream> {
+  const file = await deps.mediaFilesRepo.get(input.fileId)
+  if (!file) throw new ResourceNotFoundError('File not found.')
+  return openArchivedFile(deps, credentialsSecret, {
+    storageId: file.storageId,
+    objectKey: file.objectKey,
+    range: input.range,
+    method: input.method,
+  })
+}
+
 /**
  * Opens an archived file for a player: a redirect to a short-lived link from its
  * storage, or, for a storage without links (Google Drive), its bytes through the Worker.
@@ -467,9 +484,20 @@ function infoHashOf(magnet: string): string {
   return match[1].toLowerCase()
 }
 
-async function ownedDownload(deps: Deps, userId: string, downloadId: string): Promise<DownloadRecord> {
-  const download = await deps.downloadsRepo.get(userId, downloadId)
+/**
+ * A download the viewer may play: their own, any for an administrator, or one that
+ * fulfils a request of theirs (domain/availability.ts `mayOpenDownload`). Any other
+ * download is reported as not found, so its existence does not leak.
+ */
+async function viewableDownload(deps: Deps, viewer: Viewer, downloadId: string): Promise<DownloadRecord> {
+  const own = await deps.downloadsRepo.get(viewer.userId, downloadId)
+  if (own) return own
+  const download = await deps.downloadsRepo.findById(downloadId)
   if (!download) throw new ResourceNotFoundError('Download not found.')
+  const requesterIds = viewer.isAdmin
+    ? []
+    : (await deps.requestsRepo.listByDownloads([download.id])).map((request) => request.requestedByUserId)
+  if (!mayOpenDownload(viewer, download, requesterIds)) throw new ResourceNotFoundError('Download not found.')
   return download
 }
 

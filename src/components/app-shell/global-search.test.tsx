@@ -105,7 +105,8 @@ describe('global search palette', () => {
     expect(groupTitles(screen.getByRole('listbox'))[0]).toBe('Pages')
     await waitFor(() => expect(selectedOption()).toHaveTextContent('Downloads'))
     fireEvent.keyDown(searchInput(), { key: 'Enter' })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/downloads'))
+    // The Downloads page of the rail is the administrators' download nodes and tasks.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/downloaders'))
   })
 
   it('lists recent searches before typing and searches again when one is chosen [spec: search/recent]', async () => {

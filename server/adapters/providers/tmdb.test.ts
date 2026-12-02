@@ -170,6 +170,77 @@ describe('TMDB request boundaries', () => {
     })
   })
 
+  it('carries the collection, the director’s other films and the logo in the reader’s language [spec: title/details-extras]', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = input.toString()
+      if (url.includes('/genre/')) return Response.json({ genres: [] })
+      if (url.includes('/collection/726871')) {
+        return Response.json({
+          id: 726871,
+          name: 'Dune Collection',
+          parts: [
+            { id: 1170608, title: 'Dune: Part Three', release_date: '' },
+            { id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27' },
+            { id: 438631, title: 'Dune', release_date: '2021-09-15' },
+          ],
+        })
+      }
+      if (url.includes('/person/137427/movie_credits')) {
+        return Response.json({
+          crew: [
+            { id: 329865, title: 'Arrival', release_date: '2016-11-10', job: 'Director', popularity: 30 },
+            { id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27', job: 'Director', popularity: 90 },
+            { id: 335984, title: 'Blade Runner 2049', release_date: '2017-10-04', job: 'Director', popularity: 50 },
+            { id: 1, title: 'Produced Only', release_date: '2010-01-01', job: 'Producer', popularity: 99 },
+            { id: 335984, title: 'Blade Runner 2049', release_date: '2017-10-04', job: 'Director', popularity: 50 },
+          ],
+        })
+      }
+      return Response.json({
+        id: 693134,
+        title: '沙丘2',
+        original_title: 'Dune: Part Two',
+        release_date: '2024-02-27',
+        belongs_to_collection: { id: 726871, name: 'Dune Collection' },
+        credits: { crew: [{ id: 137427, name: 'Denis Villeneuve', job: 'Director' }] },
+        images: {
+          logos: [
+            { file_path: '/en.png', iso_639_1: 'en', vote_average: 9 },
+            { file_path: '/zh.png', iso_639_1: 'zh', vote_average: 2 },
+          ],
+        },
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
+
+    const details = await tmdbMediaProvider.details(source, 'movie', 693134, 'US')
+    expect(details.directorId).toBe(137427)
+    expect(details.logoUrl).toMatch(/\/w500\/zh\.png$/)
+    expect(details.collection?.name).toBe('Dune Collection')
+    expect(details.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
+    expect(details.directorFilms.map((film) => film.id)).toEqual([335984, 329865])
+
+    // The extras are optional: when they cannot be read, the details still arrive without them.
+    fetch.mockImplementation(async (input: string | URL) => {
+      const url = input.toString()
+      if (url.includes('/collection/') || url.includes('/movie_credits')) return new Response(null, { status: 404 })
+      if (url.includes('/genre/')) return Response.json({ genres: [] })
+      return Response.json({
+        id: 693134,
+        title: 'Dune: Part Two',
+        release_date: '2024-02-27',
+        belongs_to_collection: { id: 726871, name: 'Dune Collection' },
+        credits: { crew: [{ id: 137427, name: 'Denis Villeneuve', job: 'Director' }] },
+      })
+    })
+    await expect(tmdbMediaProvider.details(source, 'movie', 693134, 'US')).resolves.toMatchObject({
+      collection: null,
+      directorFilms: [],
+      logoUrl: null,
+    })
+  })
+
   it('supports managed baseUrl across catalog, chart, discovery, summary, season, and person endpoints', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()

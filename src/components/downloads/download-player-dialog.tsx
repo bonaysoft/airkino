@@ -1,7 +1,7 @@
 import type { DownloadFile } from '@shared/types'
 import { LoaderCircle } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { VideoPlayer } from '@/components/player/video-player'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
@@ -24,7 +24,7 @@ export function DownloadPlayerDialog({
   const { t } = useTranslation()
   const files = useDownloadFiles(downloadId)
   const items = files.data ?? []
-  const selected = items.find((file) => file.fileIdx === fileIdx) ?? largest(items)
+  const selected = items.find((file) => file.fileIdx === fileIdx) ?? largestFile(items)
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -34,7 +34,7 @@ export function DownloadPlayerDialog({
           <DialogDescription className="line-clamp-1">{selected?.path ?? t('playerPreparing')}</DialogDescription>
         </DialogHeader>
         {selected ? (
-          <Player key={selected.links.stream} file={selected} />
+          <VideoPlayer key={selected.links.stream} src={selected.links.stream} label={selected.path} />
         ) : (
           <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-black text-sm text-white/72">
             {files.error ? (
@@ -69,33 +69,8 @@ export function DownloadPlayerDialog({
   )
 }
 
-function Player({ file }: { file: DownloadFile }) {
-  const { t } = useTranslation()
-  const [failed, setFailed] = useState(false)
-  return (
-    <div className="grid gap-2">
-      {/* biome-ignore lint/a11y/useMediaCaption: downloaded releases carry no caption track to offer */}
-      <video
-        src={file.links.stream}
-        controls
-        autoPlay
-        playsInline
-        preload="auto"
-        aria-label={file.path}
-        className="aspect-video w-full rounded-lg bg-black"
-        onError={() => setFailed(true)}
-        onPlaying={() => setFailed(false)}
-      />
-      {failed ? (
-        <p role="alert" className="text-destructive text-sm">
-          {t('playerFailed')}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function largest(files: DownloadFile[]): DownloadFile | undefined {
+/** The largest file of a download: the film, not its samples or extras. */
+export function largestFile(files: DownloadFile[]): DownloadFile | undefined {
   return files.reduce<DownloadFile | undefined>(
     (best, file) => (!best || file.sizeBytes > best.sizeBytes ? file : best),
     undefined,

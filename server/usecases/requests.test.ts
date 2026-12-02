@@ -101,6 +101,18 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         }
       }
     },
+    async listForRequester(requestedByUserId, mediaKeys) {
+      return [...rows.values()]
+        .filter(
+          (row) => !row.deleted && row.requestedByUserId === requestedByUserId && mediaKeys.includes(row.mediaKey),
+        )
+        .map(strip)
+    },
+    async listByDownloads(downloadIds) {
+      return [...rows.values()]
+        .filter((row) => !row.deleted && row.downloadId !== null && downloadIds.includes(row.downloadId))
+        .map(strip)
+    },
     async withdraw(id, requestedByUserId, now) {
       const row = live(id)
       if (!row || row.requestedByUserId !== requestedByUserId || row.status !== 'pending') return false

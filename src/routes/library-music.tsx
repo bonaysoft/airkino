@@ -304,7 +304,7 @@ function MusicCollectionHero({
   const owner = item.ownerName ?? t('unknownArtist')
 
   return (
-    <section className="overflow-hidden rounded-[28px] bg-[#130d1f] text-white shadow-[0_30px_90px_rgba(33,22,47,0.28)] sm:rounded-[34px]">
+    <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
       <div className="relative">
         {item.coverUrl ? (
           <img
@@ -313,7 +313,7 @@ function MusicCollectionHero({
             className="absolute inset-0 h-full w-full scale-110 object-cover opacity-22 blur-2xl"
           />
         ) : null}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(19,13,31,.72)_0%,#130d1f_82%)] lg:bg-[linear-gradient(90deg,#130d1f_0%,rgba(19,13,31,.94)_34%,rgba(19,13,31,.74)_72%,#130d1f_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,21,20,.72)_0%,#171514_82%)] lg:bg-[linear-gradient(90deg,#171514_0%,rgba(23,21,20,.94)_34%,rgba(23,21,20,.74)_72%,#171514_100%)]" />
 
         <div className="relative grid gap-5 p-4 sm:p-5 lg:min-h-[440px] lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:p-8">
           <div className="grid grid-cols-[116px_minmax(0,1fr)] gap-4 sm:grid-cols-[156px_minmax(0,1fr)] lg:block">

@@ -5,6 +5,7 @@ import type {
   CalendarMovieRelease,
   CalendarRange,
   MediaChartPage,
+  MediaCollection,
   MediaCredit,
   MediaDetails,
   MediaDiscoverInput,
@@ -109,6 +110,17 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
     }>
   }
   seasons?: TmdbSeason[]
+  belongs_to_collection?: { id?: number; name?: string } | null
+}
+
+interface TmdbCollectionResponse {
+  id?: number
+  name?: string
+  parts?: TmdbSearchResult[]
+}
+
+interface TmdbMovieCreditsResponse {
+  crew?: Array<TmdbSearchResult & { job?: string; popularity?: number }>
 }
 
 interface TmdbSeason {
@@ -165,6 +177,7 @@ interface TmdbVideo {
 
 interface TmdbImage {
   file_path?: string
+  iso_639_1?: string | null
   width?: number
   height?: number
   vote_average?: number
@@ -429,7 +442,59 @@ export async function getMediaDetails(
 
   const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbDetailsResponse
-  return toMediaDetails(kind, payload, genres, watchRegion)
+  const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language)
+  if (kind !== 'movie') return details
+
+  // A title page also shows the film's collection and the director's other films. Both are
+  // extras: when TMDB (or the metadata mirror) cannot answer, the page simply omits the row.
+  const collectionId = payload.belongs_to_collection?.id
+  const [collection, directorFilms] = await Promise.all([
+    collectionId ? getMovieCollection(target, collectionId, language, genres).catch(() => null) : null,
+    details.directorId
+      ? getDirectedFilms(target, details.directorId, id, language, genres).catch(() => [])
+      : ([] as MediaSearchItem[]),
+  ])
+  return { ...details, collection, directorFilms }
+}
+
+async function getMovieCollection(
+  target: TmdbClientTarget,
+  id: number,
+  language: string,
+  genres: Map<number, string>,
+): Promise<MediaCollection | null> {
+  const url = new URL(`${target.baseUrl}/collection/${id}`)
+  url.searchParams.set('language', language)
+  const payload = (await (await fetchTmdb(target, url)).json()) as TmdbCollectionResponse
+  if (!payload.id || !payload.name) return null
+  const parts = (payload.parts ?? [])
+    .map((part) => toMediaSearchItem({ ...part, media_type: 'movie' }, genres))
+    .filter((part): part is MediaSearchItem => part !== null)
+    .sort((a, b) => (a.releaseYear ?? '9999').localeCompare(b.releaseYear ?? '9999'))
+  return parts.length > 1 ? { id: payload.id, name: payload.name, parts } : null
+}
+
+async function getDirectedFilms(
+  target: TmdbClientTarget,
+  personId: number,
+  excludeId: number,
+  language: string,
+  genres: Map<number, string>,
+): Promise<MediaSearchItem[]> {
+  const url = new URL(`${target.baseUrl}/person/${personId}/movie_credits`)
+  url.searchParams.set('language', language)
+  const payload = (await (await fetchTmdb(target, url)).json()) as TmdbMovieCreditsResponse
+  const seen = new Set<number>([excludeId])
+  return (payload.crew ?? [])
+    .filter((credit) => credit.job === 'Director')
+    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+    .map((credit) => toMediaSearchItem({ ...credit, media_type: 'movie' }, genres))
+    .filter((item): item is MediaSearchItem => {
+      if (!item || seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+    .slice(0, 12)
 }
 
 export async function getImdbId(source: TmdbClientTarget, kind: MediaKind, id: number): Promise<string | null> {
@@ -747,6 +812,7 @@ function toMediaDetails(
   genreMap: Map<number, string>,
   watchRegion: string,
   watchClickouts = new Map<string, string>(),
+  language = 'en-US',
 ): MediaDetails {
   const searchItem = toMediaSearchItem(
     {
@@ -776,11 +842,15 @@ function toMediaDetails(
     language: item.original_language?.toUpperCase() ?? null,
     country: item.production_countries?.[0]?.name ?? item.origin_country?.[0] ?? null,
     director: directors[0] ?? null,
+    directorId: kind === 'movie' ? (getCrewIds(item.credits?.crew, ['Director'])[0] ?? null) : null,
     writers,
     cast: toMediaCredits(item.credits?.cast ?? []),
     watch: toWatchInfo(item['watch/providers'], watchRegion, watchClickouts),
     videos: toMediaVideos(item.videos?.results ?? []),
     images: toMediaImages(item.images),
+    logoUrl: pickLogo(item.images?.logos ?? [], language),
+    collection: null,
+    directorFilms: [],
     recommendations: toMediaResults(kind, item.recommendations?.results ?? [], genreMap),
     similar: toMediaResults(kind, item.similar?.results ?? [], genreMap),
     seasons: kind === 'tv' ? toSeasonSummaries(item.seasons ?? []) : [],
@@ -1018,6 +1088,25 @@ function getCrewNames(crew: TmdbCredit[] | undefined, jobs: string[]): string[] 
     }
   }
   return [...names]
+}
+
+function getCrewIds(crew: TmdbCredit[] | undefined, jobs: string[]): number[] {
+  return (crew ?? [])
+    .filter(
+      (credit): credit is TmdbCredit & { id: number } =>
+        typeof credit.id === 'number' && Boolean(credit.job && jobs.includes(credit.job)),
+    )
+    .map((credit) => credit.id)
+}
+
+/** The title's logo art, in the reader's language when TMDB has it, else English, else any. */
+function pickLogo(logos: TmdbImage[], language: string): string | null {
+  const wanted = language.slice(0, 2)
+  const rank = (logo: TmdbImage) => (logo.iso_639_1 === wanted ? 0 : logo.iso_639_1 === 'en' ? 1 : 2)
+  const best = logos
+    .filter((logo): logo is TmdbImage & { file_path: string } => Boolean(logo.file_path))
+    .sort((a, b) => rank(a) - rank(b) || (b.vote_average ?? 0) - (a.vote_average ?? 0))[0]
+  return best ? `${TMDB_IMAGE_BASE}/w500${best.file_path}` : null
 }
 
 function getCreatorNames(item: TmdbDetailsResponse): string[] {

@@ -43,7 +43,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   } as unknown as ExecutionContext)
 }
 
-async function signIn(label: string) {
+async function signIn(label: string, role: 'admin' | 'user' = 'admin') {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
   const now = new Date().toISOString()
@@ -51,11 +51,12 @@ async function signIn(label: string) {
     env.DB.prepare(
       `INSERT INTO users
         (id, name, oidc_email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'admin', 0, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     ).bind(
       userId,
       label,
       `${label}@airkino.test`,
+      role,
       'https://issuer.airkino.test',
       `subject-${userId}`,
       now,
@@ -304,7 +305,7 @@ describe('streaming a download while it downloads', () => {
 
     const wrongSize = await uploadPiece(downloadId, uploadToken, 0, new Uint8Array(3))
     expect(wrongSize.status).toBe(422)
-    const otherUser = await signIn('stream-other')
+    const otherUser = await signIn('stream-other', 'user')
     const foreign = await apiFetch(`/api/downloads/${downloadId}/files/1/stream`, { cookie: otherUser.cookie })
     expect(foreign.status).toBe(404)
   })

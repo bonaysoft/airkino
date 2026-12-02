@@ -881,7 +881,7 @@ function ResourceDetailLayout({
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="overflow-hidden rounded-[28px] bg-[#130d1f] text-white shadow-[0_30px_90px_rgba(33,22,47,0.28)] sm:rounded-[34px]">
+      <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
         <div className="relative">
           {imageUrl ? (
             <img
@@ -890,7 +890,7 @@ function ResourceDetailLayout({
               className="absolute inset-0 h-full w-full scale-110 object-cover opacity-22 blur-2xl"
             />
           ) : null}
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(19,13,31,.72)_0%,#130d1f_82%)] lg:bg-[linear-gradient(90deg,#130d1f_0%,rgba(19,13,31,.94)_34%,rgba(19,13,31,.74)_72%,#130d1f_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,21,20,.72)_0%,#171514_82%)] lg:bg-[linear-gradient(90deg,#171514_0%,rgba(23,21,20,.94)_34%,rgba(23,21,20,.74)_72%,#171514_100%)]" />
 
           <div className="relative grid gap-5 p-4 sm:p-5 lg:min-h-[540px] lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:p-8">
             <div className="grid grid-cols-[116px_minmax(0,1fr)] gap-4 sm:grid-cols-[156px_minmax(0,1fr)] lg:block">
@@ -1153,7 +1153,7 @@ function ResourceCard({
 
   return (
     <Card className="group gap-0 overflow-visible bg-transparent p-0 ring-0">
-      <CardContent className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_rgba(33,22,47,0.18)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_rgba(124,58,237,0.18)]">
+      <CardContent className="relative aspect-[2/3] overflow-hidden rounded-xl bg-card p-0 shadow-[0_18px_38px_rgba(0,0,0,0.18)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_28px_58px_rgba(124,58,237,0.18)]">
         {imageUrl ? (
           <img
             src={imageUrl}

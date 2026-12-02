@@ -3,7 +3,7 @@ import { downloads, downloadUploads, type MediaFileRow, mediaFiles } from '@serv
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { MediaFileQuery, MediaFileRecord, MediaFilesRepo } from '@server/usecases/ports'
 import type { MediaFileQuality } from '@shared/types'
-import { and, asc, count, desc, eq, isNull, like, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, inArray, isNotNull, isNull, like, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -48,6 +48,58 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
         db.select({ total: count() }).from(mediaFiles).where(where),
       ])
       return { items: rows.map(toMediaFileRecord), total: totals[0]?.total ?? 0 }
+    },
+
+    async get(id) {
+      const rows = await db
+        .select()
+        .from(mediaFiles)
+        .where(and(eq(mediaFiles.id, id), isNull(mediaFiles.deletedAt)))
+        .limit(1)
+      return rows[0] ? toMediaFileRecord(rows[0]) : null
+    },
+
+    async listByTitles(mediaType, tmdbIds, seasonNumber) {
+      if (tmdbIds.length === 0) return []
+      const rows = await db
+        .select()
+        .from(mediaFiles)
+        .where(
+          and(
+            isNull(mediaFiles.deletedAt),
+            eq(mediaFiles.mediaType, mediaType),
+            inArray(mediaFiles.tmdbId, [...tmdbIds]),
+            seasonNumber === undefined ? undefined : eq(mediaFiles.seasonNumber, seasonNumber),
+          ),
+        )
+        .orderBy(asc(mediaFiles.tmdbId), asc(mediaFiles.episodeNumber), asc(mediaFiles.id))
+      return rows.map(toMediaFileRecord)
+    },
+
+    async countSeriesEpisodes(tmdbIds) {
+      if (tmdbIds.length === 0) return []
+      const rows = await db
+        .select({
+          tmdbId: mediaFiles.tmdbId,
+          seasonNumber: mediaFiles.seasonNumber,
+          episodeCount: countDistinct(mediaFiles.episodeNumber),
+        })
+        .from(mediaFiles)
+        .where(
+          and(
+            isNull(mediaFiles.deletedAt),
+            eq(mediaFiles.mediaType, 'series'),
+            inArray(mediaFiles.tmdbId, [...tmdbIds]),
+            isNotNull(mediaFiles.seasonNumber),
+          ),
+        )
+        .groupBy(mediaFiles.tmdbId, mediaFiles.seasonNumber)
+        .orderBy(asc(mediaFiles.tmdbId), asc(mediaFiles.seasonNumber))
+      return rows.map((row) => ({
+        tmdbId: row.tmdbId,
+        seasonNumber: row.seasonNumber as number,
+        episodeCount: row.episodeCount,
+      }))
     },
 
     async listUnindexedArchivedFiles(limit) {

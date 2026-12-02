@@ -31,6 +31,9 @@ function depsWith(unindexed: ArchivedFile[], imdbIds: Record<string, string | nu
       return true
     },
     list: vi.fn(),
+    get: vi.fn(),
+    listByTitles: vi.fn(),
+    countSeriesEpisodes: vi.fn(),
     listUnindexedArchivedFiles: vi.fn(async () =>
       unindexed.filter((file) => !created.some((row) => row.objectKey === file.objectKey)),
     ),

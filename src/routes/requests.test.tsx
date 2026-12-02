@@ -125,8 +125,8 @@ describe('requests', () => {
     )
     const { router } = renderApp('/movies/693134', { role: 'user' })
 
-    const requestButtons = await screen.findAllByRole('button', { name: 'Request' })
-    fireEvent.click(requestButtons[0])
+    // A film that is not in the library offers Get it, which is a request.
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
     expect(await screen.findByText('Requested Dune: Part Two')).toBeInTheDocument()
     expect(api.writes).toEqual([{ method: 'POST', path: '/api/requests', body: { mediaKey: 'tmdb:movie:693134' } }])
 
@@ -179,7 +179,7 @@ describe('requests', () => {
     api.as('admin')
     const view = renderApp('/requests', { role: 'admin' })
     const menu = await screen.findByRole('list', { name: 'Main navigation' })
-    const requestsLink = () => within(menu).getByRole('link', { name: /^Requests/ })
+    const requestsLink = () => within(menu).getByRole('link', { name: /^Request approvals/ })
     await waitFor(() => expect(requestsLink()).toHaveTextContent('2'))
     expect(await screen.findByText('2 pending')).toBeInTheDocument()
 
@@ -194,7 +194,7 @@ describe('requests', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'No good release yet' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
-    await waitFor(() => expect(requestsLink()).toHaveTextContent(/^Requests$/))
+    await waitFor(() => expect(requestsLink()).toHaveTextContent(/^Request approvals$/))
     expect(api.writes.map((write) => [write.path, write.body])).toEqual([
       ['/api/requests/request-user/approval', null],
       ['/api/requests/request-other/rejection', { reason: 'No good release yet' }],

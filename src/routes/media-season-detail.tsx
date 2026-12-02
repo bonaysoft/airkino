@@ -77,7 +77,7 @@ export function MediaSeasonDetailPage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1280px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="overflow-hidden rounded-[28px] bg-[#130d1f] text-white shadow-[0_30px_90px_rgba(33,22,47,0.22)] sm:rounded-[34px]">
+      <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.22)] sm:rounded-[34px]">
         <div className="grid gap-5 p-5 sm:p-7 md:grid-cols-[220px_minmax(0,1fr)]">
           <Card className="aspect-[2/3] gap-0 overflow-hidden bg-white/8 p-0 ring-1 ring-white/12">
             {season.posterUrl ? (
@@ -191,7 +191,7 @@ function SeasonDetailSkeleton() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1280px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
       <Skeleton className="h-10 w-40 rounded-xl" />
-      <section className="mt-4 grid gap-5 rounded-[28px] bg-[#130d1f] p-5 sm:p-7 md:grid-cols-[220px_minmax(0,1fr)]">
+      <section className="mt-4 grid gap-5 rounded-[28px] bg-[#171514] p-5 sm:p-7 md:grid-cols-[220px_minmax(0,1fr)]">
         <Skeleton className="aspect-[2/3] rounded-xl bg-white/14" />
         <div className="py-3">
           <Skeleton className="h-8 w-24 rounded-full bg-white/14" />

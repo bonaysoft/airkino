@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -20,6 +21,7 @@ export function PageHeader({ title, meta, toolbar }: { title: string; meta?: Rea
           {meta}
           <span className="flex-1" />
           <GlobalSearchTrigger className="hidden w-[300px] md:inline-flex" />
+          <ActivityIndicator />
           <ReleaseSearchTasksButton />
         </div>
         <GlobalSearchTrigger className="mb-3 h-11 w-full min-w-0 md:hidden" />

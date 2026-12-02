@@ -6,6 +6,8 @@ import {
   discoverMusicAlbums,
   getBookDetails,
   getMusicAlbumDetails,
+  getSeasonAvailability,
+  getTitleAvailability,
   removeLibraryResource,
   saveLibraryResource,
   searchBooks,
@@ -319,6 +321,21 @@ describe('resource api client', () => {
       '/api/downloaders/downloader-1/health',
       expect.objectContaining({ method: 'GET', cache: 'no-store' }),
     )
+  })
+
+  it('asks for availability in batches of 50 and for a season by its path', async () => {
+    const fetch = stubJsonFetch({ items: [{ mediaKey: 'k' }] })
+    const keys = Array.from({ length: 51 }, (_, index) => `tmdb:movie:${index + 1}`)
+
+    expect(await getTitleAvailability([...keys, 'tmdb:movie:1'])).toHaveLength(2)
+    await getSeasonAvailability(1399, 2)
+
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      `/api/availability?mediaKeys=${encodeURIComponent(keys.slice(0, 50).join(','))}`,
+    )
+    expect(fetch.mock.calls[1]?.[0]).toBe('/api/availability?mediaKeys=tmdb%3Amovie%3A51')
+    expect(fetch.mock.calls[2]?.[0]).toBe('/api/availability/series/1399/seasons/2')
   })
 })
 

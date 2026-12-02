@@ -8,6 +8,7 @@ import {
   DownloadStreamError,
   listStreamableFiles,
   openDownloadStream,
+  openIndexedFile,
   startStreamingDownload,
   storeStreamPiece,
 } from './download-streams'
@@ -31,8 +32,11 @@ const claims = {
   exp: 0,
 }
 const secret = '0123456789abcdef0123456789abcdef'
+const user1 = { userId: 'user-1', isAdmin: false }
 
-function fixture(overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult } = {}) {
+function fixture(
+  overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult; requesterIds?: string[] } = {},
+) {
   let download: DownloadRecord = { ...record(), ...overrides.download }
   const uploads: DownloadUploadRecord[] = []
   const hub = {
@@ -51,8 +55,15 @@ function fixture(overrides: { download?: Partial<DownloadRecord>; wait?: StreamP
   const deps = {
     downloadsRepo: {
       get: async (userId: string, id: string) => (userId === download.userId && id === download.id ? download : null),
+      findById: async (id: string) => (id === download.id ? download : null),
       getAssigned: async (downloaderId: string, id: string) =>
         downloaderId === download.downloaderId && id === download.id ? download : null,
+    },
+    requestsRepo: {
+      listByDownloads: async (ids: string[]) =>
+        ids.includes(download.id)
+          ? (overrides.requesterIds ?? []).map((requestedByUserId) => ({ requestedByUserId, downloadId: download.id }))
+          : [],
     },
     downloadUploadsRepo: { listByDownload: async () => uploads },
     downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
@@ -71,11 +82,16 @@ function fixture(overrides: { download?: Partial<DownloadRecord>; wait?: StreamP
   }
 }
 
-const open = (deps: Deps, input: { fileIdx?: number; range?: string; userId?: string } = {}) =>
+const open = (deps: Deps, input: { fileIdx?: number; range?: string; userId?: string; isAdmin?: boolean } = {}) =>
   openDownloadStream(
     deps,
     secret,
-    { userId: input.userId ?? 'user-1', downloadId: 'download-1', fileIdx: input.fileIdx ?? 1, range: input.range },
+    {
+      viewer: { userId: input.userId ?? 'user-1', isAdmin: input.isAdmin ?? false },
+      downloadId: 'download-1',
+      fileIdx: input.fileIdx ?? 1,
+      range: input.range,
+    },
     { pieceWaitMs: 10, layoutWaitMs: 0, layoutPollMs: 0 },
   )
 
@@ -111,6 +127,22 @@ describe('opening a stream', () => {
     })
   })
 
+  it("plays someone else's download only for an administrator or the member whose request it fulfils [spec: availability/play-requested-download]", async () => {
+    await expect(open(fixture({ requesterIds: ['user-3'] }).deps, { userId: 'user-2' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+    await expect(
+      open(fixture({ requesterIds: ['user-2'], wait: 'offline' }).deps, { userId: 'user-2' }),
+    ).rejects.toMatchObject({ reason: 'agent-offline' })
+    await expect(open(fixture({ wait: 'offline' }).deps, { userId: 'admin', isAdmin: true })).rejects.toMatchObject({
+      reason: 'agent-offline',
+    })
+    const requested = fixture({ requesterIds: ['user-2'] })
+    expect(await listStreamableFiles(requested.deps, { userId: 'user-2', isAdmin: false }, 'download-1')).toEqual([
+      { fileIdx: 1, path: 'Sintel.mp4', sizeBytes: 60 },
+    ])
+  })
+
   it('waits for the torrent metadata no longer than its limit', async () => {
     const f = fixture()
     f.hub.getStreamLayout.mockResolvedValue(null)
@@ -138,13 +170,14 @@ describe('opening a stream', () => {
       storageGateways: { s3: { locateUpload } },
     } as unknown as Deps
     await expect(
-      openDownloadStream(deps, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+      openDownloadStream(deps, secret, { viewer: user1, downloadId: 'download-1', fileIdx: 1 }),
     ).rejects.toMatchObject({ reason: 'link-unsupported' })
     const createDownloadLink = vi.fn(async () => 'https://s3.example.test/media/signed')
     const linked = { ...deps, storageGateways: { s3: { locateUpload, createDownloadLink } } } as unknown as Deps
-    expect(
-      await openDownloadStream(linked, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
-    ).toEqual({ kind: 'redirect', location: 'https://s3.example.test/media/signed' })
+    expect(await openDownloadStream(linked, secret, { viewer: user1, downloadId: 'download-1', fileIdx: 1 })).toEqual({
+      kind: 'redirect',
+      location: 'https://s3.example.test/media/signed',
+    })
     expect(createDownloadLink).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'media' }), {
       objectKey: 'library/download-1/Sintel (2010).mp4',
       expiresInSeconds: 3600,
@@ -170,9 +203,7 @@ describe('opening a stream', () => {
       storagesRepo: { getEnabled: async () => storage },
       storageGateways: { zpan: { locateUpload: async () => 'library/Sintel (2010).mp4', createDownloadLink } },
     } as unknown as Deps
-    expect(
-      await openDownloadStream(located, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
-    ).toEqual({
+    expect(await openDownloadStream(located, secret, { viewer: user1, downloadId: 'download-1', fileIdx: 1 })).toEqual({
       kind: 'redirect',
       location: 'https://cdn.zpan.test/signed',
     })
@@ -185,8 +216,41 @@ describe('opening a stream', () => {
       storageGateways: { zpan: { locateUpload: async () => null, createDownloadLink } },
     } as unknown as Deps
     await expect(
-      openDownloadStream(gone, secret, { userId: 'user-1', downloadId: 'download-1', fileIdx: 1 }),
+      openDownloadStream(gone, secret, { viewer: user1, downloadId: 'download-1', fileIdx: 1 }),
     ).rejects.toMatchObject({ reason: 'file-not-found' })
+  })
+
+  it('plays a file of the media index from its storage, and says when the index has no such file', async () => {
+    const storage = {
+      id: 'storage-1',
+      kind: 'zpan',
+      endpoint: 'https://zpan.example.test',
+      bucket: 'default',
+      region: 'auto',
+      prefix: 'library',
+      credentialsEncrypted: await encryptConnectorPayload(secret, { apiKey: 'zpan-key' }),
+      options: {},
+    }
+    const createDownloadLink = vi.fn(async () => 'https://cdn.zpan.test/indexed')
+    const files = new Map([
+      ['file-1', { id: 'file-1', storageId: 'storage-1', objectKey: 'library/Sintel (2010).mp4' }],
+    ])
+    const deps = {
+      mediaFilesRepo: { get: async (id: string) => files.get(id) ?? null },
+      storagesRepo: { getEnabled: async () => storage },
+      storageGateways: { zpan: { locateUpload: async () => 'library/Sintel (2010).mp4', createDownloadLink } },
+    } as unknown as Deps
+    expect(await openIndexedFile(deps, secret, { fileId: 'file-1', method: 'GET' })).toEqual({
+      kind: 'redirect',
+      location: 'https://cdn.zpan.test/indexed',
+    })
+    expect(createDownloadLink).toHaveBeenCalledWith(expect.anything(), {
+      objectKey: 'library/Sintel (2010).mp4',
+      expiresInSeconds: 3600,
+    })
+    await expect(openIndexedFile(deps, secret, { fileId: 'missing', method: 'GET' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
   })
 
   it('reads an archived file through the Worker on a storage without links, passing the range on', async () => {
@@ -219,7 +283,7 @@ describe('opening a stream', () => {
     } as unknown as Deps
     expect(
       await openDownloadStream(deps, secret, {
-        userId: 'user-1',
+        viewer: user1,
         downloadId: 'download-1',
         fileIdx: 1,
         range: 'bytes=0-3',
@@ -231,16 +295,16 @@ describe('opening a stream', () => {
 
   it('lists the video files of a running torrent and of an archived download', async () => {
     const f = fixture()
-    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([
+    expect(await listStreamableFiles(f.deps, user1, 'download-1')).toEqual([
       { fileIdx: 1, path: 'Sintel.mp4', sizeBytes: 60 },
     ])
     f.setDownload({ status: 'completed' })
     f.uploads.push(upload(), { ...upload(), id: 'upload-2', fileIdx: null })
-    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([
+    expect(await listStreamableFiles(f.deps, user1, 'download-1')).toEqual([
       { fileIdx: 1, path: 'Sintel (2010).mp4', sizeBytes: 60 },
     ])
     f.setDownload({ status: 'canceled' })
-    expect(await listStreamableFiles(f.deps, 'user-1', 'download-1')).toEqual([])
+    expect(await listStreamableFiles(f.deps, user1, 'download-1')).toEqual([])
   })
 })
 
@@ -421,7 +485,7 @@ describe('streaming bytes', () => {
     const stream = await openDownloadStream(
       f.deps,
       secret,
-      { userId: 'user-1', downloadId: 'download-1', fileIdx: 1, range: 'bytes=20-45' },
+      { viewer: user1, downloadId: 'download-1', fileIdx: 1, range: 'bytes=20-45' },
       { pieceWaitMs: 10, layoutWaitMs: 1_000, layoutPollMs: 1 },
     )
     expect(stream).toMatchObject({ kind: 'bytes', size: 60, range: { start: 20, end: 45 }, partial: true })
@@ -523,7 +587,7 @@ describe('streaming bytes', () => {
   it('lists archived files in torrent order', async () => {
     const f = fixture({ download: { status: 'completed' } })
     f.uploads.push({ ...upload(), id: 'upload-3', fileIdx: 4, fileName: 'B.mkv' }, upload())
-    expect((await listStreamableFiles(f.deps, 'user-1', 'download-1')).map((file) => file.fileIdx)).toEqual([1, 4])
+    expect((await listStreamableFiles(f.deps, user1, 'download-1')).map((file) => file.fileIdx)).toEqual([1, 4])
   })
 })
 

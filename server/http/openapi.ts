@@ -1,5 +1,6 @@
 import type { readOpenApiConfig } from '@server/config'
 import {
+  AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
   MEDIA_FILE_MEDIA_TYPES,
   REQUEST_STATUSES,
@@ -95,6 +96,11 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         name: 'media-files',
         description:
           'The media index: film and episode files archived to a storage, located by TMDB or IMDb id (administrators).',
+      },
+      {
+        name: 'availability',
+        description:
+          'What members can watch: whether a film, series, season or episode is in the drive, downloading or requested, and how to play it.',
       },
       {
         name: 'app-passwords',
@@ -244,6 +250,9 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         },
       },
       '/media-files': mediaFileCollectionPath(),
+      '/media-files/{fileId}/stream': mediaFileStreamPath(),
+      '/availability': titleAvailabilityPath(),
+      '/availability/series/{tmdbId}/seasons/{seasonNumber}': seasonAvailabilityPath(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -1118,11 +1127,15 @@ function schemas() {
             'language',
             'country',
             'director',
+            'directorId',
             'writers',
             'cast',
             'watch',
             'videos',
             'images',
+            'logoUrl',
+            'collection',
+            'directorFilms',
             'recommendations',
             'similar',
             'seasons',
@@ -1139,11 +1152,15 @@ function schemas() {
             language: nullableString,
             country: nullableString,
             director: nullableString,
+            directorId: { type: ['integer', 'null'] },
             writers: { type: 'array', items: { type: 'string' } },
             cast: { type: 'array', items: { $ref: '#/components/schemas/MediaCredit' } },
             watch: { anyOf: [{ $ref: '#/components/schemas/MediaWatchInfo' }, { type: 'null' }] },
             videos: { type: 'array', items: { $ref: '#/components/schemas/MediaVideo' } },
             images: { type: 'array', items: { $ref: '#/components/schemas/MediaImage' } },
+            logoUrl: { type: ['string', 'null'], format: 'uri' },
+            collection: { anyOf: [{ $ref: '#/components/schemas/MediaCollection' }, { type: 'null' }] },
+            directorFilms: { type: 'array', items: { $ref: '#/components/schemas/ScreenTitleSummary' } },
             recommendations: { type: 'array', items: { $ref: '#/components/schemas/ScreenTitleSummary' } },
             similar: { type: 'array', items: { $ref: '#/components/schemas/ScreenTitleSummary' } },
             seasons: { type: 'array', items: { $ref: '#/components/schemas/SeriesSeasonSummary' } },
@@ -1156,6 +1173,16 @@ function schemas() {
           },
         },
       ],
+    },
+    MediaCollection: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'name', 'parts'],
+      properties: {
+        id: { type: 'integer' },
+        name: { type: 'string' },
+        parts: { type: 'array', items: { $ref: '#/components/schemas/ScreenTitleSummary' } },
+      },
     },
     MediaCredit: {
       type: 'object',
@@ -2653,6 +2680,151 @@ function schemas() {
       },
     },
     MediaFileCollection: collection('#/components/schemas/MediaFile'),
+    AvailabilityState: {
+      type: 'string',
+      enum: [...AVAILABILITY_STATES],
+      description:
+        'available: files are in the drive; downloading: a download in flight will bring it; requested: your own request is open; none.',
+    },
+    PlayableFile: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'An indexed film or episode file any member can play.',
+      required: ['id', 'fileName', 'sizeBytes', 'quality', 'seasonNumber', 'episodeNumber', 'links'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        fileName: { type: 'string' },
+        sizeBytes: { type: 'integer' },
+        quality: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['resolution', 'source'],
+          properties: { resolution: { type: 'string' }, source: { type: 'string' } },
+        },
+        seasonNumber: { type: ['integer', 'null'] },
+        episodeNumber: { type: ['integer', 'null'] },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['stream'],
+          properties: { stream: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    AvailabilityDownload: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A download in flight that will bring the title into the drive, whoever started it.',
+      required: ['id', 'status', 'stage', 'downloadedBytes', 'totalBytes', 'progress', 'playable', 'links'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        status: { type: 'string' },
+        stage: { type: ['string', 'null'], enum: ['downloading', 'uploading', null] },
+        downloadedBytes: { type: 'integer' },
+        totalBytes: { type: ['integer', 'null'] },
+        progress: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+        playable: { type: 'boolean', description: 'Whether you may play it now, while it downloads.' },
+        links: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['files'],
+          description: "Present when playable: the download's playable files.",
+          properties: { files: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    AvailabilityRequest: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'Your latest request for the item, or for one season of a series.',
+      required: ['id', 'status', 'seasonNumber', 'rejectionReason'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        status: { type: 'string', enum: [...REQUEST_STATUSES] },
+        seasonNumber: { type: ['integer', 'null'] },
+        rejectionReason: nullableString,
+      },
+    },
+    TitleAvailability: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mediaKey', 'kind', 'state', 'files', 'seasons', 'downloads', 'requests'],
+      properties: {
+        mediaKey: { type: 'string' },
+        kind: { type: 'string', enum: ['movie', 'tv'] },
+        state: { $ref: '#/components/schemas/AvailabilityState' },
+        files: {
+          type: 'array',
+          description: "A film's indexed files, best quality first; empty for a series.",
+          items: { $ref: '#/components/schemas/PlayableFile' },
+        },
+        seasons: {
+          type: 'array',
+          description: "A series' seasons with indexed files; empty for a film.",
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['seasonNumber', 'episodeCount'],
+            properties: { seasonNumber: { type: 'integer' }, episodeCount: { type: 'integer' } },
+          },
+        },
+        downloads: { type: 'array', items: { $ref: '#/components/schemas/AvailabilityDownload' } },
+        requests: { type: 'array', items: { $ref: '#/components/schemas/AvailabilityRequest' } },
+      },
+    },
+    TitleAvailabilityCollection: items('#/components/schemas/TitleAvailability'),
+    SeasonAvailability: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'mediaKey',
+        'seasonNumber',
+        'state',
+        'episodes',
+        'otherEpisodes',
+        'unplacedFiles',
+        'downloads',
+        'request',
+      ],
+      properties: {
+        mediaKey: { type: 'string' },
+        seasonNumber: { type: 'integer' },
+        state: { $ref: '#/components/schemas/AvailabilityState' },
+        episodes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['episodeNumber', 'state', 'files', 'download'],
+            properties: {
+              episodeNumber: { type: 'integer' },
+              state: { $ref: '#/components/schemas/AvailabilityState' },
+              files: { type: 'array', items: { $ref: '#/components/schemas/PlayableFile' } },
+              download: {
+                type: ['object', 'null'],
+                additionalProperties: false,
+                required: ['downloadId', 'fileIdx', 'playable', 'links'],
+                properties: {
+                  downloadId: { type: 'string', format: 'uuid' },
+                  fileIdx: { type: ['integer', 'null'] },
+                  playable: { type: 'boolean' },
+                  links: {
+                    type: ['object', 'null'],
+                    additionalProperties: false,
+                    required: ['stream'],
+                    properties: { stream: { type: 'string', format: 'uri' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        otherEpisodes: { $ref: '#/components/schemas/AvailabilityState' },
+        unplacedFiles: { type: 'array', items: { $ref: '#/components/schemas/PlayableFile' } },
+        downloads: { type: 'array', items: { $ref: '#/components/schemas/AvailabilityDownload' } },
+        request: { oneOf: [{ $ref: '#/components/schemas/AvailabilityRequest' }, { type: 'null' }] },
+      },
+    },
     DownloadFile: {
       type: 'object',
       additionalProperties: false,
@@ -3194,6 +3366,84 @@ function mediaFileCollectionPath() {
   }
 }
 
+function mediaFileStreamPath() {
+  const media = { schema: { type: 'string', format: 'binary' } }
+  return {
+    get: {
+      operationId: 'getMediaFileStream',
+      summary: 'Play a file of the media index',
+      description:
+        "Any signed-in member may play what the instance's drive holds. The response redirects to a short-lived link from the file's storage, or, for a storage without links, carries the file's bytes with HTTP Range support.",
+      tags: ['availability'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('fileId', { type: 'string', format: 'uuid' }),
+        { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
+      ],
+      responses: {
+        '200': { description: 'The whole file', headers: headers(), content: { 'video/*': media } },
+        '206': {
+          description: 'The requested range',
+          headers: { ...headers(), 'Content-Range': { schema: { type: 'string' } } },
+          content: { 'video/*': media },
+        },
+        '302': {
+          description: 'The file is read from its storage',
+          headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function titleAvailabilityPath() {
+  return {
+    get: {
+      operationId: 'listTitleAvailability',
+      summary: 'Whether films and series are in the drive, downloading or requested',
+      description:
+        "Answers up to 50 TMDB films and series in one call, in the order asked. `available` beats `downloading` (any member's download in flight), which beats `requested` (the caller's own open request). A download is `playable` while it streams when the caller started it, administers the instance, or requested what it fulfils.",
+      tags: ['availability'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        {
+          name: 'mediaKeys',
+          in: 'query',
+          required: true,
+          description: 'Comma-separated media keys such as `tmdb:movie:550,tmdb:tv:1399`; at most 50.',
+          schema: { type: 'string', minLength: 1 },
+        },
+      ],
+      responses: {
+        '200': success('#/components/schemas/TitleAvailabilityCollection'),
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function seasonAvailabilityPath() {
+  return {
+    get: {
+      operationId: 'getSeasonAvailability',
+      summary: 'Where each episode of a season stands, and how to play it',
+      description:
+        'Lists the episodes with indexed files or a known place in an in-flight download; `otherEpisodes` is the state of every other episode. A season pack whose files the downloader has not reported yet counts for every episode.',
+      tags: ['availability'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('tmdbId', { type: 'integer', minimum: 1 }),
+        pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
+      ],
+      responses: { '200': success('#/components/schemas/SeasonAvailability'), ...sessionErrors },
+    },
+  }
+}
+
 function appPasswordCollectionPath() {
   return {
     get: {
@@ -3655,7 +3905,7 @@ function downloadFileCollectionPath() {
   return {
     get: {
       operationId: 'listDownloadFiles',
-      summary: 'List the video files of an owned download that can be played',
+      summary: 'List the playable video files of your download, or of one that fulfils your request',
       tags: ['downloads'],
       security: [{ oidcSession: [] }],
       parameters: [...parameters, pathParameter('downloadId', { type: 'string', format: 'uuid' })],
@@ -3670,7 +3920,7 @@ function downloadFileStreamPath() {
   return {
     get: {
       operationId: 'getDownloadFileStream',
-      summary: 'Play a file of an owned download, while it downloads or once it is archived',
+      summary: 'Play a file of your download, or of one that fulfils your request, while it downloads or once archived',
       description:
         'While a torrent download runs, the file is read from verified pieces with HTTP Range support; a part not downloaded yet is fetched first and waited for. Once the download is archived, the response redirects to a short-lived link of the archived file.',
       tags: ['downloads'],

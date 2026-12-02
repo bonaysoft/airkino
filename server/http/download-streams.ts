@@ -1,3 +1,4 @@
+import type { Viewer } from '@server/domain/availability'
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import {
   type DownloadStream,
@@ -11,6 +12,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { authenticateUploadToken } from './download-uploads'
+import { isAdministrator } from './middleware'
 import { problem } from './protocol'
 
 const pieceParamsSchema = z.object({
@@ -50,7 +52,7 @@ export function registerDownloadStreamRoutes(routes: Hono<AppEnv>) {
     const params = downloadParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 404, 'not-found', 'Download not found')
     try {
-      const items = await listStreamableFiles(c.get('deps'), c.get('principal').userId, params.data.downloadId)
+      const items = await listStreamableFiles(c.get('deps'), viewer(c), params.data.downloadId)
       const base = `${new URL(c.req.url).origin}/api/downloads/${params.data.downloadId}/files`
       c.header('Cache-Control', 'private, no-store')
       return c.json({
@@ -66,7 +68,7 @@ export function registerDownloadStreamRoutes(routes: Hono<AppEnv>) {
     if (!params.success) return problem(c, 404, 'not-found', 'File not found')
     try {
       const stream = await openDownloadStream(c.get('deps'), credentialsSecret(c), {
-        userId: c.get('principal').userId,
+        viewer: viewer(c),
         ...params.data,
         range: c.req.header('Range'),
         method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
@@ -126,6 +128,11 @@ export function streamError(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
   if (error instanceof ResourceConflictError) return problem(c, 409, 'not-streamable', error.message)
   throw error
+}
+
+/** The signed-in person as the playback rules see them. */
+export function viewer(c: Context<AppEnv>): Viewer {
+  return { userId: c.get('principal').userId, isAdmin: isAdministrator(c) }
 }
 
 export function credentialsSecret(c: Context<AppEnv>): string {

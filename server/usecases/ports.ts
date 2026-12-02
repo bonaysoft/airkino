@@ -204,6 +204,10 @@ export interface RequestsRepo {
   completeForDownload(downloadId: string, now: number): Promise<void>
   /** Moves the approved request fulfilled by one download to the download that retries it. */
   moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
+  /** The requester's live requests for these media keys, newest first. */
+  listForRequester(requestedByUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
+  /** Live requests the given downloads fulfil. */
+  listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
   /** Withdraws the requester's own pending request. */
   withdraw(id: string, requestedByUserId: string, now: number): Promise<boolean>
 }
@@ -212,6 +216,10 @@ export interface DownloadsRepo {
   findByIdempotency(userId: string, key: string): Promise<DownloadRecord | null>
   create(record: DownloadRecord): Promise<boolean>
   get(userId: string, id: string): Promise<DownloadRecord | null>
+  /** A download of any user, by id. Callers decide who may see it. */
+  findById(id: string): Promise<DownloadRecord | null>
+  /** Release downloads of any user for these media keys whose status is one of `statuses`, newest first. */
+  listForMedia(mediaKeys: readonly string[], statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   /** A download of any user that runs on the given (shared) downloader. */
   getAssigned(downloaderId: string, id: string): Promise<DownloadRecord | null>
   listReconciliationCandidates(limit: number): Promise<DownloadRecord[]>
@@ -1547,6 +1555,17 @@ export interface MediaFilesRepo {
   /** Returns false when the stored file is already indexed. */
   create(record: MediaFileRecord): Promise<boolean>
   list(query: MediaFileQuery & { page: number; pageSize: number }): Promise<{ items: MediaFileRecord[]; total: number }>
+  get(id: string): Promise<MediaFileRecord | null>
+  /** Every indexed file of these titles, optionally of one season. */
+  listByTitles(
+    mediaType: MediaFileMediaType,
+    tmdbIds: readonly number[],
+    seasonNumber?: number,
+  ): Promise<MediaFileRecord[]>
+  /** How many distinct episodes each season of these series holds in the index. */
+  countSeriesEpisodes(
+    tmdbIds: readonly number[],
+  ): Promise<Array<{ tmdbId: number; seasonNumber: number; episodeCount: number }>>
   /** Completed uploads of TMDB film and series downloads that have no index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
 }

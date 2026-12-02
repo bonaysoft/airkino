@@ -1,0 +1,597 @@
+import { buildTmdbMediaKey } from '@shared/media-key'
+import type { MediaDetails, PlayableFile, TitleAvailability } from '@shared/types'
+import {
+  ArrowLeft,
+  ChevronDown,
+  Clock3,
+  Cloud,
+  Download,
+  Ellipsis,
+  Globe,
+  Play,
+  Search,
+  Star,
+  Video,
+} from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
+import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { useRequestComposer } from '@/components/requests/request-composer'
+import { Poster, Rail } from '@/components/title/poster'
+import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/contexts/auth'
+import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
+import { useTitleAvailability } from '@/hooks/use-availability-queries'
+import { useMediaDetails } from '@/hooks/use-media-queries'
+import { getTmdbLanguage } from '@/i18n'
+import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
+import { percent, qualityLabel, type TitleAction, titleAction } from '@/lib/title-action'
+import { cn, formatBytes } from '@/lib/utils'
+import { getPrimaryTrailer, VideoPlayerDialog } from '@/routes/media-detail'
+
+/** The web player's address for a film, optionally for one version (an indexed file). */
+export function watchPath(tmdbId: number, fileId?: string): string {
+  return `/watch/movie/${tmdbId}${fileId ? `?file=${encodeURIComponent(fileId)}` : ''}`
+}
+
+/** "2h 46m" from the catalogue, read aloud in the reader's language ("2 小时 46 分"). */
+export function formatRuntime(runtime: string, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const match = runtime.match(/^(?:(\d+)h)?\s*(?:(\d+)m)?$/)
+  if (!match || (!match[1] && !match[2])) return runtime
+  const hours = Number(match[1] ?? 0)
+  const minutes = Number(match[2] ?? 0)
+  if (hours && minutes) return t('runtimeHoursMinutes', { hours, minutes })
+  return hours ? t('runtimeHours', { hours }) : t('runtimeMinutes', { minutes })
+}
+
+/** A larger cut of a TMDB backdrop for the full-bleed stage; other addresses pass through. */
+function stageImage(url: string): string {
+  return url.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/')
+}
+
+/**
+ * A film's title page (docs/redesign/prototypes/title.html): the backdrop fills the stage, the
+ * logo art names the film, and one primary action follows where the film stands.
+ */
+export function MovieTitlePage() {
+  const { id } = useParams()
+  const { i18n, t } = useTranslation()
+  const tmdbId = Number(id)
+  const valid = Number.isInteger(tmdbId) && tmdbId > 0
+  const details = useMediaDetails('movie', tmdbId, getTmdbLanguage(i18n.language))
+  const availability = useTitleAvailability(valid ? buildTmdbMediaKey('movie', tmdbId) : null)
+  const media = details.data ?? null
+
+  if (!valid || (!media && !details.isLoading)) {
+    return (
+      <div className="grid min-h-[60vh] place-items-center px-4 text-ink-2">
+        {valid && details.error instanceof Error ? details.error.message : t('mediaNotFound')}
+      </div>
+    )
+  }
+
+  return (
+    <div className="pb-16">
+      {media ? (
+        <TitleStage
+          media={media}
+          availability={availability.data ?? undefined}
+          availabilityLoading={availability.isLoading}
+        />
+      ) : (
+        <StageSkeleton />
+      )}
+      {media ? <TitleRows media={media} /> : null}
+    </div>
+  )
+}
+
+function TopBar() {
+  const navigate = useNavigate()
+  const { t } = useTranslation()
+  return (
+    <header className="absolute inset-x-0 top-0 z-20 flex h-16 items-center gap-3 px-4 sm:px-8">
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        aria-label={t('back')}
+        className="grid size-[38px] shrink-0 place-items-center rounded-full bg-[rgba(12,11,10,.45)] text-ink backdrop-blur-[12px] transition-colors hover:bg-[rgba(12,11,10,.6)]"
+      >
+        <ArrowLeft className="size-[18px]" strokeWidth={1.8} />
+      </button>
+      <span className="flex-1" />
+      <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
+      <ActivityIndicator />
+    </header>
+  )
+}
+
+function TitleStage({
+  media,
+  availability,
+  availabilityLoading,
+}: {
+  media: MediaDetails
+  availability: TitleAvailability | undefined
+  availabilityLoading: boolean
+}) {
+  const { t } = useTranslation()
+  const [fileId, setFileId] = useState<string | null>(null)
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const overviewRef = useRef<HTMLParagraphElement>(null)
+  const overviewClamped = useClamped(overviewRef, media.overview)
+  const [trailerOpen, setTrailerOpen] = useState(false)
+  const action = titleAction(availability, fileId)
+  const trailer = getPrimaryTrailer(media)
+  const best = availability?.files[0]
+  const playable = action.kind === 'play'
+
+  return (
+    <section className="relative isolate flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
+      {media.backdropUrl ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-20 animate-[stage-reveal_1.6s_cubic-bezier(0.22,1,0.36,1)_both] bg-center bg-cover bg-no-repeat max-sm:bg-[62%_center]"
+          style={{ backgroundImage: `url(${stageImage(media.backdropUrl)})` }}
+        />
+      ) : null}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--color-ground),var(--color-ground)_30%,rgba(12,11,10,.82)_55%,rgba(12,11,10,.15)_85%)] sm:bg-[linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6)_38%,rgba(12,11,10,0)_70%),linear-gradient(0deg,var(--color-ground),rgba(12,11,10,.55)_26%,rgba(12,11,10,0)_55%)]"
+      />
+      <TopBar />
+
+      <div className="w-full max-w-[620px]">
+        <h1 className="mb-[18px] sm:mb-[26px]">
+          {media.logoUrl ? (
+            <img
+              src={media.logoUrl}
+              alt={media.title}
+              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_rgba(0,0,0,.5)] sm:max-h-[170px] sm:w-[min(440px,80%)]"
+            />
+          ) : (
+            <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
+              {media.title}
+            </span>
+          )}
+        </h1>
+
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 font-medium text-[15px] text-ink-2 tabular-nums">
+          {media.releaseYear ? <span>{media.releaseYear}</span> : null}
+          {media.genres.length ? <span>{media.genres.slice(0, 2).join(' · ')}</span> : null}
+          {media.runtime ? <span>{formatRuntime(media.runtime, t)}</span> : null}
+          {media.rating ? (
+            <span className="inline-flex items-center gap-1.5 text-ink">
+              <Star className="size-[15px] fill-in-flight text-in-flight" aria-hidden="true" />
+              {media.rating.toFixed(1)}
+            </span>
+          ) : null}
+          {best?.quality.resolution === '2160p' ? <QualityBadge>4K</QualityBadge> : null}
+        </div>
+
+        <div className="mt-[26px] flex items-start gap-2 sm:items-center sm:gap-3">
+          <PrimaryAction media={media} action={action} loading={availabilityLoading} />
+          <SaveMarkMenu
+            media={media}
+            trigger={(status) => (
+              <ActionSibling label={saveMarkLabel(status, t)} pressed={status !== 'none'}>
+                <SaveMarkIcon status={status} className="size-[22px]" />
+              </ActionSibling>
+            )}
+          />
+          {trailer ? (
+            <ActionSibling label={t('trailer')} className="max-sm:hidden" onClick={() => setTrailerOpen(true)}>
+              <Video className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
+            </ActionSibling>
+          ) : null}
+          <MoreMenu media={media} />
+        </div>
+
+        {playable && availability ? (
+          <VersionChips files={availability.files} selected={action.file} onSelect={setFileId} />
+        ) : null}
+
+        {media.overview ? (
+          <>
+            <p
+              ref={overviewRef}
+              className={cn(
+                'mt-6 max-w-[60ch] text-[15px] text-ink-2 leading-[1.65] sm:text-[17px]',
+                !overviewOpen && 'max-sm:line-clamp-2 sm:line-clamp-3',
+              )}
+            >
+              {media.overview}
+            </p>
+            {overviewClamped || overviewOpen ? (
+              <button
+                type="button"
+                className="mt-1.5 font-semibold text-[14px] text-ink"
+                onClick={() => setOverviewOpen((open) => !open)}
+              >
+                {overviewOpen ? t('showLess') : t('titleOverviewMore')}
+              </button>
+            ) : null}
+          </>
+        ) : null}
+
+        <Credits media={media} />
+      </div>
+      {trailerOpen && trailer ? <VideoPlayerDialog video={trailer} onClose={() => setTrailerOpen(false)} /> : null}
+    </section>
+  )
+}
+
+/** Whether a line-clamped block hides part of its text, rechecked when it resizes. */
+function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
+  const [clamped, setClamped] = useState(false)
+  useEffect(() => {
+    const element = ref.current
+    // Measured again whenever the text changes, since a new text may fit where the old one did not.
+    if (!text || !element || typeof ResizeObserver === 'undefined') {
+      setClamped(false)
+      return
+    }
+    const measure = () => setClamped(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [ref, text])
+  return clamped
+}
+
+function QualityBadge({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex h-[22px] items-center rounded-[5px] border border-ink-3/60 px-1.5 font-bold text-[11px] text-ink-2 tracking-wide">
+      {children}
+    </span>
+  )
+}
+
+const primaryClassName =
+  'inline-flex h-[52px] min-w-0 items-center justify-center gap-2.5 rounded-xl px-6 font-bold text-[17px] leading-none whitespace-nowrap transition max-sm:flex-1 max-sm:px-3.5 sm:pr-[30px]'
+const brandClassName =
+  'bg-brand text-brand-ink shadow-[0_0_32px_rgba(242,237,228,.18)] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
+const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
+
+/** The one projector-white action (DESIGN.md, One Light Rule); quiet while it cannot play yet. */
+function PrimaryAction({ media, action, loading }: { media: MediaDetails; action: TitleAction; loading: boolean }) {
+  const { t } = useTranslation()
+  const { requestItem, pending } = useRequestComposer()
+
+  if (loading) return <Skeleton className="h-[52px] w-40 rounded-xl max-sm:flex-1" />
+
+  switch (action.kind) {
+    case 'play':
+      return (
+        <Link to={watchPath(media.id, action.file.id)} className={cn(primaryClassName, brandClassName)}>
+          <Play className="size-5 fill-current" aria-hidden="true" />
+          {t('titlePlay')}
+        </Link>
+      )
+    case 'playNow': {
+      const share = percent(action.progress)
+      return (
+        <Link to={watchPath(media.id)} title={t('titlePlayNowHint')} className={cn(primaryClassName, brandClassName)}>
+          <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
+          <span className="truncate tabular-nums">{share ? `${t('titlePlayNow')} · ${share}` : t('titlePlayNow')}</span>
+          {action.progress !== null ? (
+            <span
+              className="relative h-1 w-24 shrink-0 overflow-hidden rounded-sm bg-brand-ink/20 max-sm:hidden"
+              aria-hidden="true"
+            >
+              <span
+                className="absolute inset-y-0 left-0 bg-brand-ink"
+                style={{ width: `${Math.round(action.progress * 100)}%` }}
+              />
+            </span>
+          ) : null}
+        </Link>
+      )
+    }
+    case 'arriving': {
+      const share = percent(action.progress)
+      return (
+        <span title={t('titleArrivingHint')} className={cn(primaryClassName, quietClassName)}>
+          <Download className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          <span className="truncate tabular-nums">
+            {share ? `${t('titleArriving')} · ${share}` : t('titleArriving')}
+          </span>
+        </span>
+      )
+    }
+    case 'awaitingApproval':
+      return (
+        <span title={t('titleAwaitingApprovalHint')} className={cn(primaryClassName, quietClassName)}>
+          <Clock3 className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          {t('titleAwaitingApproval')}
+        </span>
+      )
+    case 'awaitingRelease':
+      return (
+        <span title={t('titleAwaitingReleaseHint')} className={cn(primaryClassName, quietClassName)}>
+          <Clock3 className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          {t('titleAwaitingRelease')}
+        </span>
+      )
+    default:
+      return (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            requestItem({ mediaKey: buildTmdbMediaKey('movie', media.id), kind: 'movie', title: media.title })
+          }
+          className={cn(primaryClassName, brandClassName, 'disabled:opacity-70')}
+        >
+          <Download className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          {t('titleGet')}
+        </button>
+      )
+  }
+}
+
+/** A 52px glass icon button beside the primary action; on phones its label sits below it. */
+function ActionSibling({
+  label,
+  pressed,
+  className,
+  children,
+  ...props
+}: {
+  label: string
+  pressed?: boolean
+  className?: string
+  children: ReactNode
+} & Omit<ComponentProps<'button'>, 'children'>) {
+  return (
+    <span className={cn('flex shrink-0 flex-col items-center gap-1.5', className)}>
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        {...props}
+        className={cn(
+          'grid size-[52px] place-items-center rounded-xl bg-glass text-ink-2 backdrop-blur-xl transition-colors hover:bg-glass-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
+          pressed && 'bg-glass-hover text-ink',
+        )}
+      >
+        {children}
+      </button>
+      <span className="font-semibold text-[11px] text-ink-2 sm:hidden" aria-hidden="true">
+        {label}
+      </span>
+    </span>
+  )
+}
+
+function MoreMenu({ media }: { media: MediaDetails }) {
+  const { t } = useTranslation()
+  const { isAdmin } = useAuth()
+  const location = useLocation()
+  const { startTask } = useReleaseSearchTasks()
+  const tmdbUrl = `https://www.themoviedb.org/movie/${media.id}`
+  const imdbUrl = media.ids.imdb ? `https://www.imdb.com/title/${media.ids.imdb}/` : null
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <ActionSibling label={t('more')}>
+            <Ellipsis className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
+          </ActionSibling>
+        }
+      />
+      <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl p-1.5">
+        <DropdownMenuItem
+          className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+          onClick={() => window.open(tmdbUrl, '_blank', 'noopener,noreferrer')}
+        >
+          <Globe strokeWidth={1.8} />
+          {t('openOnTmdb')}
+        </DropdownMenuItem>
+        {imdbUrl ? (
+          <DropdownMenuItem
+            className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+            onClick={() => window.open(imdbUrl, '_blank', 'noopener,noreferrer')}
+          >
+            <Globe strokeWidth={1.8} />
+            {t('openOnImdb')}
+          </DropdownMenuItem>
+        ) : null}
+        {isAdmin ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-2.5 pt-2 text-[12px] text-ink-3">{t('navGroupAdmin')}</DropdownMenuLabel>
+              <DropdownMenuItem
+                className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                onClick={() =>
+                  startTask({
+                    ...getMediaReleaseSearchContext(media),
+                    resultPath: `${location.pathname}/releases`,
+                    originPath: `${location.pathname}${location.search}`,
+                  })
+                }
+              >
+                <Search strokeWidth={1.8} />
+                {t('searchReleasesManually')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The version chip (DESIGN.md, Play row): quality · source · size, and the picker when there are several. */
+function VersionChips({
+  files,
+  selected,
+  onSelect,
+}: {
+  files: PlayableFile[]
+  selected: PlayableFile
+  onSelect: (fileId: string) => void
+}) {
+  const { t } = useTranslation()
+  const chipClassName =
+    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-glass px-3 font-semibold text-[13px] text-ink tabular-nums backdrop-blur-xl'
+  const label = [qualityLabel(selected.quality), formatBytes(selected.sizeBytes)].filter(Boolean).join(' · ')
+
+  return (
+    <div className="mt-4 flex gap-2 overflow-x-auto sm:flex-wrap">
+      {files.length > 1 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button type="button" className={cn(chipClassName, 'hover:bg-glass-hover')}>
+                <Cloud className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+                {label}
+                <em className="ml-0.5 text-ink-3 not-italic">· {t('titleVersionCount', { count: files.length })}</em>
+                <ChevronDown className="size-3.5 text-ink-3" aria-hidden="true" />
+              </button>
+            }
+          />
+          <DropdownMenuContent
+            align="start"
+            sideOffset={8}
+            className="w-[min(480px,calc(100vw-2rem))] rounded-xl p-1.5"
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-3 pt-2 pb-1.5 text-[12px] text-ink-3">
+                {t('titleVersionsHeading', { count: files.length })}
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={selected.id} onValueChange={(value) => onSelect(String(value))}>
+                {files.map((file) => (
+                  <DropdownMenuRadioItem
+                    closeOnClick
+                    key={file.id}
+                    value={file.id}
+                    className="gap-3 rounded-lg py-2.5 pr-9 pl-3"
+                  >
+                    <span className="grid min-w-0 gap-0.5">
+                      <b className="font-bold text-[15px]">{qualityLabel(file.quality) || t('titleUnknownQuality')}</b>
+                      <span className="truncate text-[13px] text-ink-2">{file.fileName}</span>
+                    </span>
+                    <span className="ml-auto shrink-0 text-[13px] text-ink-3 tabular-nums">
+                      {formatBytes(file.sizeBytes)}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className={chipClassName}>
+          <Cloud className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+          {label}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function Credits({ media }: { media: MediaDetails }) {
+  const { t } = useTranslation()
+  const cast = media.cast.slice(0, 3).map((person) => person.name)
+  if (!media.director && cast.length === 0) return null
+  return (
+    <p className="mt-3.5 text-[14px] text-ink-3 max-sm:hidden">
+      {media.director ? (
+        <>
+          <b className="font-semibold text-ink-2">{t('director')}</b> {media.director}
+        </>
+      ) : null}
+      {media.director && cast.length ? ' · ' : null}
+      {cast.length ? (
+        <>
+          <b className="font-semibold text-ink-2">{t('starring')}</b> {cast.join(t('listSeparator'))}
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+function TitleRows({ media }: { media: MediaDetails }) {
+  const { t } = useTranslation()
+  const collection = media.collection
+  return (
+    <>
+      {collection ? (
+        <Rail title={t('titleCollectionHeading', { name: collection.name, count: collection.parts.length })}>
+          {collection.parts.map((part, index) => (
+            <Poster
+              key={part.id}
+              item={part}
+              sub={[
+                t('titleCollectionPart', { number: index + 1 }),
+                part.releaseYear,
+                part.id === media.id ? t('titleCollectionCurrent') : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          ))}
+        </Rail>
+      ) : null}
+      {media.cast.length ? (
+        <Rail title={t('cast')}>
+          {media.cast.map((person) => (
+            <Link
+              key={`${person.id}-${person.role}`}
+              to={`/people/${person.id}`}
+              className="group/person w-[132px] flex-none snap-start"
+            >
+              <div className="h-[176px] w-[132px] overflow-hidden rounded-[10px] bg-ground-raise">
+                {person.portraitUrl ? (
+                  <img src={person.portraitUrl} alt="" loading="lazy" className="size-full object-cover" />
+                ) : null}
+              </div>
+              <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{person.name}</b>
+              <span className="mt-0.5 block truncate text-[13px] text-ink-3">{person.role}</span>
+            </Link>
+          ))}
+        </Rail>
+      ) : null}
+      {media.director && media.directorFilms.length ? (
+        <Rail title={t('titleMoreFromDirector', { name: media.director })}>
+          {media.directorFilms.map((film) => (
+            <Poster key={film.id} item={film} />
+          ))}
+        </Rail>
+      ) : null}
+    </>
+  )
+}
+
+function StageSkeleton() {
+  return (
+    <section className="relative flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
+      <TopBar />
+      <div className="grid w-full max-w-[620px] gap-5">
+        <Skeleton className="h-24 w-72 bg-glass" />
+        <Skeleton className="h-5 w-64 bg-glass" />
+        <Skeleton className="h-[52px] w-44 rounded-xl bg-glass" />
+        <Skeleton className="h-16 w-full bg-glass" />
+      </div>
+    </section>
+  )
+}
