@@ -119,5 +119,10 @@ export function quotaUsedUp(
   const what = t(`requestQuotaKind_${kind}`)
   if (!retryAt || limit === 0) return t('requestQuotaNone', { what })
   const day = dayjs(retryAt).locale(dateLocale(language))
-  return t('requestQuotaUsed', { what, limit, date: day.format(t('requestQuotaRetryFormat')) })
+  return t('requestQuotaUsed', {
+    what,
+    limit,
+    unit: t(`requestQuotaUnit_${kind}`),
+    date: day.format(t('requestQuotaRetryFormat')),
+  })
 }

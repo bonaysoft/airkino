@@ -222,7 +222,7 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
         </button>
         {/* Once the quota is used up the line beside the button already says so. */}
         {failure && !(failure.quota && quotaUsed) ? (
-          <p role="alert" className="w-full text-right text-[13px] text-[#f08a7e] leading-snug">
+          <p role="alert" className="w-full text-right text-[13px] text-danger leading-snug">
             {failure.message}
           </p>
         ) : null}

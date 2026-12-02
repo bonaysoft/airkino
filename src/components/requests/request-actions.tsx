@@ -182,7 +182,7 @@ export function RequestAgainButton({ request }: { request: RequestSummary }) {
         {t('requestAgain')}
       </button>
       {refusal ? (
-        <span role="alert" className="max-w-[280px] text-right text-[12px] text-[#f08a7e] leading-snug">
+        <span role="alert" className="max-w-[280px] text-right text-[12px] text-danger leading-snug">
           {refusal}
         </span>
       ) : null}

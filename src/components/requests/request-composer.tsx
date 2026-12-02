@@ -113,7 +113,7 @@ function targetKey(target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>): st
 export function RequestRefusal({ message, className }: { message: string | null; className?: string }) {
   if (!message) return null
   return (
-    <p role="alert" className={cn('text-[13px] text-[#f08a7e] leading-snug', className)}>
+    <p role="alert" className={cn('text-[13px] text-danger leading-snug', className)}>
       {message}
     </p>
   )

@@ -11,7 +11,7 @@ import { Plus } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { PageHeader } from '@/components/app-shell/page-header'
+import { AdminBar, AdminMain } from '@/components/admin/admin-ui'
 import { dateLocale } from '@/components/requests/request-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { deviceName } from '@/features/account/account-settings'
@@ -31,7 +31,16 @@ export { generateInitialPassword } from '@/features/members/member-dialogs'
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
 /** Avatar colours, handed out in list order so neighbours never share one (admin-users.html). */
-const AVATAR_COLORS = ['#e8c27a', '#9fb8d8', '#c49ad0', '#8fd19e', '#d9a07a', '#e89a9a', '#9ad0c4', '#b8b0e0']
+const AVATAR_COLORS = [
+  'bg-avatar-1',
+  'bg-avatar-2',
+  'bg-avatar-3',
+  'bg-avatar-4',
+  'bg-avatar-5',
+  'bg-avatar-6',
+  'bg-avatar-7',
+  'bg-avatar-8',
+]
 /**
  * The list's columns follow its own width (it shares the row with the 400px details): all five
  * from 600px, without "watching" from 440px, and only the name and how they request below that.
@@ -44,7 +53,7 @@ const MEDIUM_UP = 'hidden @min-[440px]:block'
 /** admin-users.html `.btn`: 34px high, 13px semibold. */
 const buttonClass =
   'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] px-3.5 font-semibold text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5'
-const buttonQuiet = 'bg-glass-hover text-ink hover:bg-[rgba(243,239,233,.2)]'
+const buttonQuiet = 'bg-glass-hover text-ink hover:bg-ink/20'
 const buttonLight = 'bg-brand text-brand-ink hover:brightness-105'
 
 /**
@@ -79,8 +88,8 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t('navAdminUsers')} />
-      <main className="w-full min-w-0 max-w-[1240px] px-4 pt-5 pb-16 lg:px-14">
+      <AdminBar title={t('navAdminUsers')} />
+      <AdminMain>
         <div className="mb-3.5 flex items-center gap-2.5">
           <h2 className="flex items-baseline gap-2.5 font-bold text-[15px] text-ink">
             {t('usersMembersHeading')}
@@ -124,14 +133,14 @@ export function UsersPage() {
               </ul>
             )}
           </section>
-          {/* Below the list on a phone: scrolled to clear the sticky header (title row and search). */}
-          <div ref={detailRef} className="min-w-0 scroll-mt-[136px] lg:sticky lg:top-[85px]">
+          {/* Below the list on a phone: scrolled to clear the 64px sticky top bar. */}
+          <div ref={detailRef} className="min-w-0 scroll-mt-[80px] lg:sticky lg:top-[80px]">
             {selectedId ? (
               <MemberPanel userId={selectedId} color={colors.get(selectedId)} onRemoved={() => select(null)} />
             ) : null}
           </div>
         </div>
-      </main>
+      </AdminMain>
       <AddMemberDialog open={adding} onOpenChange={setAdding} />
     </>
   )
@@ -157,7 +166,7 @@ function MemberRow({
         onClick={onSelect}
         className={cn(
           ROW_GRID,
-          'w-full items-center px-[18px] py-3.5 text-left transition-colors hover:bg-glass',
+          'group w-full items-center px-[18px] py-3.5 text-left transition-colors hover:bg-glass',
           selected && 'bg-glass-hover hover:bg-glass-hover',
         )}
       >
@@ -167,7 +176,12 @@ function MemberRow({
             <span className="truncate">{member.name}</span>
             {member.role === 'admin' ? <RoleChip>{t('administrator')}</RoleChip> : null}
           </b>
-          <small className="mt-[3px] block truncate text-[12px] text-ink-3">
+          <small
+            className={cn(
+              'mt-[3px] block truncate text-[12px] text-ink-3 group-hover:text-ink-2',
+              selected && 'text-ink-2',
+            )}
+          >
             {member.mustChangePassword ? t('usersWaitingFirstSignIn') : lastActive(member, t, i18n.language)}
           </small>
         </span>
@@ -227,7 +241,7 @@ function MemberPanel({
   return (
     <aside
       aria-label={member.name}
-      className="overflow-hidden rounded-2xl border border-line bg-ground-raise lg:max-h-[calc(100dvh-101px)] lg:overflow-y-auto"
+      className="overflow-hidden rounded-2xl border border-line bg-ground-raise lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto"
     >
       <div className="flex items-center gap-3.5 p-5">
         <MemberAvatar member={member} color={color} large />
@@ -258,7 +272,7 @@ function MemberPanel({
                   className="aspect-[2/3] w-full rounded-[5px] object-cover"
                 />
               ) : (
-                <span className="grid aspect-[2/3] w-full place-items-center rounded-[5px] bg-glass p-1 text-center text-[10px] text-ink-3 leading-tight">
+                <span className="grid aspect-[2/3] w-full place-items-center rounded-[5px] bg-glass p-1 text-center text-[10px] text-ink-2 leading-tight">
                   {request.title}
                 </span>
               )}
@@ -312,12 +326,12 @@ function MemberPanel({
       )}
       {self ? null : (
         <PanelRow
-          label={<span className="text-[#f08a7e]">{t('usersRemoveTitle')}</span>}
+          label={<span className="text-danger">{t('usersRemoveTitle')}</span>}
           hint={admin ? t('usersRemoveAdminHint') : t('usersRemoveHint')}
         >
           <button
             type="button"
-            className={cn(buttonClass, buttonQuiet, 'text-[#f08a7e]')}
+            className={cn(buttonClass, buttonQuiet, 'text-danger')}
             disabled={admin}
             onClick={() => setRemoving(member)}
           >
@@ -359,7 +373,7 @@ function PanelRow({
         <span id={labelId}>{label}</span>
         {hint ? <small className="mt-[3px] block text-[12px] text-ink-3">{hint}</small> : null}
         {error ? (
-          <small role="alert" className="mt-[3px] block text-[#f08a7e] text-[12px]">
+          <small role="alert" className="mt-[3px] block text-[12px] text-danger">
             {error}
           </small>
         ) : null}
@@ -391,7 +405,7 @@ function PolicySwitch({
       onClick={() => (disabled ? undefined : onChange(!checked))}
       className={cn(
         'relative h-6 w-10 flex-none rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2',
-        checked ? 'bg-brand' : 'bg-[rgba(243,239,233,.2)]',
+        checked ? 'bg-brand' : 'bg-ink/20',
         disabled && 'cursor-not-allowed opacity-60',
       )}
     >
@@ -471,7 +485,7 @@ function ApprovalDot({ autoApprove }: { autoApprove: boolean }) {
 
 function WatchingLine({ watching }: { watching: MemberWatching | null }) {
   const { t } = useTranslation()
-  if (!watching) return <span className="text-[12px] text-ink-3">—</span>
+  if (!watching) return <span className="text-[12px] text-ink-3 group-hover:text-ink-2">—</span>
   return (
     <span className="flex min-w-0 items-center gap-2 text-[12px] text-ink-2">
       {watching.imageUrl ? (
@@ -496,9 +510,9 @@ function MemberAvatar({
   return (
     <span
       aria-hidden="true"
-      style={{ background: color ?? AVATAR_COLORS[0] }}
       className={cn(
-        'grid flex-none place-items-center rounded-full font-bold text-[#14110d]',
+        'grid flex-none place-items-center rounded-full font-bold text-avatar-ink',
+        color ?? AVATAR_COLORS[0],
         large ? 'size-14 text-[20px]' : 'size-10 text-[15px]',
       )}
     >

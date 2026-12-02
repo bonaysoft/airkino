@@ -6,7 +6,7 @@ colors:
   ground-raise: "#171514"
   ink: "#f3efe9"
   ink-2: "#b9b2a8"
-  ink-3: "#857e75"
+  ink-3: "#8b847b"
   brand: "#f2ede4"
   brand-ink: "#14110d"
   ready: "#8fd19e"
@@ -140,7 +140,7 @@ Every colour is a semantic token with a dark and a light value, and components u
 | `ground-raise` | `#171514` | `#ebe6de` |
 | `ink` | `#f3efe9` | `#1b1814` |
 | `ink-2` | `#b9b2a8` | `#4f4942` |
-| `ink-3` | `#857e75` | `#625b52` |
+| `ink-3` | `#8b847b` | `#625b52` |
 | `brand` | `#f2ede4` | `#1b1814` |
 | `brand-ink` | `#14110d` | `#f7f4ef` |
 | `ready` | `#8fd19e` | `#2a7346` |
@@ -150,8 +150,9 @@ Every colour is a semantic token with a dark and a light value, and components u
 | `glass` / `glass-hover` | ink at 8% / 14% | ink at 6% / 10% |
 | `shade` | `#000000` | `#2b2118` |
 | `kind-movie` / `kind-series` / `kind-other` | `#e8c27a` / `#9fb8d8` / `#6d665e` | `#a8731a` / `#4a6d99` / `#8c8379` |
+| `avatar-1` … `avatar-8` / `avatar-ink` | `#e8c27a` `#9fb8d8` `#c49ad0` `#8fd19e` `#d9a07a` `#e89a9a` `#9ad0c4` `#b8b0e0` / `#14110d` | `#d6a64a` `#86a5cc` `#b98bc8` `#74b886` `#cf8f5f` `#d98585` `#78b8aa` `#a198d4` / `#1b1814` |
 
-The light appearance is the same room with the lights on: a warm white ground (never pure white), warm black ink, and the artwork still the only large colour field. Its primary action swaps projector white for warm black with white text. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`.
+The light appearance is the same room with the lights on: a warm white ground (never pure white), warm black ink, and the artwork still the only large colour field. Its primary action swaps projector white for warm black with white text. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`, and in the dark one on `glass` over `ground`.
 
 ### Primary
 - **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), the logo mark, focus rings, text selection and progress fills. Its text is `brand-ink`. Warm black in the light appearance.
