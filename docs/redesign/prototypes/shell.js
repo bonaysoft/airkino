@@ -62,7 +62,7 @@ window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866
 // a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
  const s=STATE[t.id],m=MARK[t.id]
- const tag=o.tag!==undefined?o.tag:s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='dl'?'<span class="tag"><i style="background:var(--amber)"></i>62%</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
+ const tag=''
  const mk=`<button class="mk${m?' set':''}" data-id="${t.id}" aria-label="${m==='seen'?'已看':m==='want'?'想看':'收藏'}" aria-haspopup="menu">${ico(m==='seen'?'checkf':m==='want'?'bookmarkf':'bookmark')}</button>`
  const vote=t.vote?`<span class="vt">${ico('star')}${t.vote}</span>`:''
  return `<a class="poster" href="${o.link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${t.vote?`<span class="rate num">${ico('star')}${t.vote}</span>`:''}${mk}${o.prog?`<div class="prog"><i style="width:${o.prog}%"></i></div>`:''}</div><b>${t.title}</b><span class="sub num">${o.sub??t.year}</span></a>`}

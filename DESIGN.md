@@ -191,9 +191,8 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
 ### Poster
-2:3 artwork, 10px radius, soft shadow; below it the title and the year. The art carries three marks and nothing else:
+2:3 artwork, 10px radius, soft shadow; below it the title and the year. The art carries two marks and nothing else:
 
-- **Library state**, bottom-left, as information only: a dot plus "在库里" / "In library", a percentage while downloading, or "已请求" / "Requested". No tag means "not in the library". On the Library tab, where everything is in the library, there is no tag. Posters never carry a progress bar; watch progress lives on the landscape Continue watching cards and on the title and series pages.
 - **The rating**, flush in the bottom-right corner: a semi-transparent badge (only its top-left corner rounded), ★ plus the TMDB score.
 - **The save mark**, top-right: a bare icon (no background, border or shadow) that opens Want to watch / Watched / Remove. Unsaved, it appears on hover only; saved, it stays visible (filled bookmark for want, filled check for watched).
 
