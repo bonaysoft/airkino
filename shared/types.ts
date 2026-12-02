@@ -2099,4 +2099,11 @@ export interface AdminDownloadTaskDetails extends AdminDownloadTask {
   pieces: { count: number; length: number } | null
   /** Its files: the torrent's while it runs, the stored ones once archived. */
   files: Array<{ path: string; sizeBytes: number }>
+  /** The title the web player streams while it downloads; null when it cannot stream or matches none. */
+  watch: AdminDownloadTaskWatch | null
 }
+
+/** A web player page: a film, or one episode of a series. */
+export type AdminDownloadTaskWatch =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }

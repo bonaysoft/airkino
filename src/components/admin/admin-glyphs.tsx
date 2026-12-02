@@ -49,7 +49,13 @@ const GLYPHS = {
     </>
   ),
   chevd: <path d="m6 9 6 6 6-6" />,
-  play: <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />,
+  play: (
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"
+    />
+  ),
   chev: <path d="m9 18 6-6-6-6" />,
   back: <path d="m15 18-6-6 6-6" />,
   more: (

@@ -26856,7 +26856,8 @@
           "storage",
           "destination",
           "pieces",
-          "files"
+          "files",
+          "watch"
         ],
         "properties": {
           "id": {
@@ -27115,6 +27116,64 @@
                 }
               }
             }
+          },
+          "watch": {
+            "description": "The title the web player streams while it downloads: its film, or the first episode its torrent holds of the requested season. Null when it cannot stream now or matches no title.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "tmdbId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "movie"
+                    ]
+                  },
+                  "tmdbId": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "tmdbId",
+                  "seasonNumber",
+                  "episodeNumber"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "episode"
+                    ]
+                  },
+                  "tmdbId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "seasonNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "episodeNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

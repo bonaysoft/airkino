@@ -1,5 +1,10 @@
 import { type DownloadTaskGroup, downloadTaskGroup } from '@shared/download-task-groups'
-import type { AdminDownloadTask, AdminDownloadTaskDetails, DownloaderSummary } from '@shared/types'
+import type {
+  AdminDownloadTask,
+  AdminDownloadTaskDetails,
+  AdminDownloadTaskWatch,
+  DownloaderSummary,
+} from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +37,7 @@ import {
   useRetryNodeTask,
 } from '@/hooks/use-node-task-queries'
 import { listMembers } from '@/lib/api'
+import { episodeWatchPath } from '@/lib/episode-play'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
@@ -118,7 +124,7 @@ export function TasksTab({
       </div>
       <div className="grid items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="overflow-hidden rounded-2xl border border-line bg-ground-raise">
-          <div className="grid grid-cols-[36px_minmax(0,1fr)] gap-3.5 border-line border-b px-4 py-2.5 font-semibold text-[12px] text-ink-3 sm:grid-cols-[36px_minmax(0,1fr)_150px_100px]">
+          <div className="grid grid-cols-[36px_minmax(0,1fr)] gap-3.5 border-line border-b px-4 py-2.5 font-semibold text-[12px] text-ink-3 sm:grid-cols-[36px_minmax(0,1fr)_150px_90px]">
             <span />
             <span>{t('nodeTasksColumnResource')}</span>
             <span className="max-sm:hidden">{t('nodeTasksColumnProgress')}</span>
@@ -220,7 +226,7 @@ function TaskRow({ task, selected, onSelect }: { task: AdminDownloadTask; select
         type="button"
         aria-pressed={selected}
         onClick={onSelect}
-        className="grid w-full grid-cols-[36px_minmax(0,1fr)] items-center gap-3.5 px-4 py-3 text-left hover:bg-glass aria-pressed:bg-glass-hover sm:grid-cols-[36px_minmax(0,1fr)_150px_100px]"
+        className="grid w-full grid-cols-[36px_minmax(0,1fr)] items-center gap-3.5 px-4 py-3 text-left hover:bg-glass aria-pressed:bg-glass-hover sm:grid-cols-[36px_minmax(0,1fr)_150px_90px]"
       >
         <Poster url={task.request?.imageUrl ?? null} className="h-[54px] w-9 rounded-[5px]" />
         <div className="min-w-0">
@@ -369,9 +375,9 @@ function TaskDetail({ id, nodes }: { id: string; nodes: DownloaderSummary[] }) {
             <small className="block text-[12px] text-ink-3">{t('nodeTaskSpeedHint')}</small>
           </Row>
         ) : null}
-        {task.storage ? (
+        {task.storage || task.destination ? (
           <Row label={t('nodeTaskDestination')}>
-            {[task.storage.name, task.destination].filter(Boolean).join(' / ')}
+            {[task.storage?.name, task.destination].filter(Boolean).join(' / ')}
           </Row>
         ) : null}
       </dl>
@@ -414,6 +420,14 @@ function TaskActions({ task }: { task: AdminDownloadTaskDetails }) {
   }
   const pending = cancel.isPending || retry.isPending || remove.isPending
   const buttons: ReactNode[] = []
+  if (task.watch) {
+    buttons.push(
+      <Link key="watch" to={watchPath(task.watch)} className={adminButtonLightClass}>
+        <AdminGlyph name="play" />
+        {t('nodeTaskWatch')}
+      </Link>,
+    )
+  }
   if (group === 'active' || group === 'queued') {
     buttons.push(
       <button
@@ -463,4 +477,10 @@ function TaskActions({ task }: { task: AdminDownloadTaskDetails }) {
     )
   }
   return buttons.length > 0 ? <div className="mt-1 flex flex-wrap gap-2">{buttons}</div> : null
+}
+
+function watchPath(watch: AdminDownloadTaskWatch): string {
+  return watch.kind === 'movie'
+    ? `/watch/movie/${watch.tmdbId}`
+    : episodeWatchPath(watch.tmdbId, watch.seasonNumber, watch.episodeNumber)
 }

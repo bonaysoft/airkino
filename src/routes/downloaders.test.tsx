@@ -375,6 +375,7 @@ describe('Admin › Downloads › Tasks', () => {
                   { path: 'Oppenheimer.2023.1080p.WEB-DL.chs.srt', sizeBytes: 98_000 },
                 ]
               : [],
+          watch: base === running ? { kind: 'movie', tmdbId: 872585 } : null,
         }
         return HttpResponse.json(details)
       }),
@@ -403,6 +404,10 @@ describe('Admin › Downloads › Tasks', () => {
     expect(within(detail).getByText('Google Drive / Airkino/电影/奥本海默 (2023)/')).toBeInTheDocument()
     expect(within(detail).getByText('Oppenheimer.2023.1080p.WEB-DL.chs.srt')).toBeInTheDocument()
     expect(within(detail).getByText(/Requested by saltbo/)).toBeInTheDocument()
+    expect(within(detail).getByRole('link', { name: 'Watch while it downloads' })).toHaveAttribute(
+      'href',
+      '/watch/movie/872585',
+    )
 
     expect(within(detail).queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
     fireEvent.click(within(detail).getByRole('button', { name: 'Cancel' }))
@@ -430,6 +435,7 @@ describe('Admin › Downloads › Tasks', () => {
     fireEvent.click(await screen.findByRole('button', { name: /The Zone of Interest/ }))
     const detail = await screen.findByRole('complementary', { name: 'Task details' })
     expect(await within(detail).findByText('No peers for <magnet>')).toBeInTheDocument()
+    expect(within(detail).queryByRole('link', { name: 'Watch while it downloads' })).not.toBeInTheDocument()
     expect(within(detail).getByRole('link', { name: 'Pick another release' })).toHaveAttribute(
       'href',
       '/admin/requests?tab=all&pick=request-2',

@@ -4004,7 +4004,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: 'A download with its torrent’s pieces and files and where it is stored.',
-      required: [...adminDownloadTaskRequired, 'storage', 'destination', 'pieces', 'files'],
+      required: [...adminDownloadTaskRequired, 'storage', 'destination', 'pieces', 'files', 'watch'],
       properties: {
         ...adminDownloadTaskProperties,
         storage: {
@@ -4040,6 +4040,30 @@ function schemas() {
             required: ['path', 'sizeBytes'],
             properties: { path: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 } },
           },
+        },
+        watch: {
+          description:
+            'The title the web player streams while it downloads: its film, or the first episode its torrent holds of the requested season. Null when it cannot stream now or matches no title.',
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'tmdbId'],
+              properties: { kind: { type: 'string', enum: ['movie'] }, tmdbId: { type: 'integer', minimum: 1 } },
+            },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'tmdbId', 'seasonNumber', 'episodeNumber'],
+              properties: {
+                kind: { type: 'string', enum: ['episode'] },
+                tmdbId: { type: 'integer', minimum: 1 },
+                seasonNumber: { type: 'integer', minimum: 0 },
+                episodeNumber: { type: 'integer', minimum: 0 },
+              },
+            },
+            { type: 'null' },
+          ],
         },
       },
     },

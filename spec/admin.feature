@@ -135,3 +135,4 @@ Feature: Admin connectors
     When an administrator filters the Tasks tab by state, node and requester and opens a task
     Then it shows the release name, info hash, pieces, source, node, transfer speeds, where it is stored and its files
     And they can cancel a running or queued download, and retry a failed one or pick another release for its request
+    And a running download of a film or episode they can stream offers to watch it while it downloads
