@@ -71,7 +71,12 @@ for (const path of unitFiles) {
   }
 }
 
-if (aggregateTotal === 0) fail('No changed executable lines were found in Unit-owned production files.')
+if (failures.length > 0 && aggregateTotal === 0) fail(`Changed Unit coverage could not be measured:\n${failures.join('\n')}`)
+if (aggregateTotal === 0) {
+  // Only imports, types or comments changed (a rename, say): there is nothing executable to cover.
+  console.log('No changed executable lines were found in Unit-owned production files; changed Unit coverage is not applicable.')
+  process.exit(0)
+}
 if (failures.length > 0) fail(`Per-file changed Unit coverage is below ${threshold}%:\n${failures.join('\n')}`)
 console.log(
   `Per-file changed Unit coverage meets ${threshold}% for ${measuredFiles} executable files (${unitFiles.length} discovered); aggregate ${(

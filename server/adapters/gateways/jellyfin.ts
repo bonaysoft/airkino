@@ -1,11 +1,3 @@
-import type {
-  AuthAdapter,
-  JellyfinClientInfo,
-  JellyfinUser,
-  PlayTarget,
-  StorageProvider,
-  StorageRegistry,
-} from '@bonaysoft/airfin-core'
 import { FETCHED_SUBTITLE_STORAGE_ID } from '@server/domain/subtitle-search'
 import {
   resolveAppPasswordSession,
@@ -15,6 +7,14 @@ import {
 import type { Deps } from '@server/usecases/deps'
 import { storedFilePlayback } from '@server/usecases/media-server'
 import type { MediaServerUser } from '@server/usecases/ports'
+import type {
+  AuthAdapter,
+  JellyfinClientInfo,
+  JellyfinUser,
+  PlayTarget,
+  StorageProvider,
+  StorageRegistry,
+} from '@tftt/airfin-core'
 
 /** Jellyfin clients sign in with an Airkino username and one of that person's app passwords. */
 export function createJellyfinAuth(deps: Deps): AuthAdapter {
