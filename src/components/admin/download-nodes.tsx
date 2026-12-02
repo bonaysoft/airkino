@@ -1,0 +1,650 @@
+import type { AdminDownloadTask, DownloaderJoinCode, DownloaderSummary, InstanceLicense } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
+import { nodeName, nodeSubtitle, nodeVersion, RunningDownloadRow, taskTitle } from '@/components/admin/admin-nodes'
+import {
+  AdminSection,
+  adminButtonClass,
+  adminButtonLightClass,
+  adminCardClass,
+  DotLabel,
+  formatSize,
+  formatSpeed,
+  fromNow,
+} from '@/components/admin/admin-ui'
+import {
+  buildJoinToken,
+  buildNodeInstallCommand,
+  buildNodeUpdateCommand,
+  compareVersions,
+  NODE_INSTALL_METHODS,
+  type NodeInstallMethod,
+} from '@/components/admin/node-join'
+import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { useDownloaders } from '@/hooks/use-downloader-queries'
+import { useRunningNodeTasks } from '@/hooks/use-node-task-queries'
+import {
+  createDownloader,
+  deleteDownloader,
+  getLicense,
+  issueDownloaderJoinCode,
+  listDownloaders,
+  syncLicense,
+  updateDownloader,
+} from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
+
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/** How often the nodes refresh while a join code waits for its node. */
+const JOIN_POLL_MS = 3_000
+/** How often the nodes' figures refresh while something downloads. */
+const ACTIVITY_POLL_MS = 10_000
+
+/**
+ * Admin › Downloads › Nodes (admin-nodes.html): the hosted download, then the instance's own
+ * nodes with what each is doing, and Add node opened in place (`?join=1`, or `?join=<id>` for a
+ * downloader whose node has not joined yet).
+ */
+export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinChange: (join: string | null) => void }) {
+  const { t } = useTranslation()
+  const first = useDownloaders()
+  const busy = (first.data ?? []).some((item) => (item.activity?.activeCount ?? 0) > 0)
+  const downloaders = useDownloaders(join ? JOIN_POLL_MS : busy ? ACTIVITY_POLL_MS : false)
+  const running = useRunningNodeTasks()
+  const [editing, setEditing] = useState<DownloaderSummary | null>(null)
+  // The downloader Add node waits on shows in the panel, not as a card of its own.
+  const [joiningId, setJoiningId] = useState<string | null>(null)
+  const items = downloaders.data ?? []
+  const hosted = items.find((item) => item.kind === HOSTED_DOWNLOADER_KIND) ?? null
+  const own = items.filter((item) => item.kind !== HOSTED_DOWNLOADER_KIND)
+  const tasks = running.data?.items ?? []
+  const latest = own
+    .map(nodeVersion)
+    .filter((version): version is string => version !== null)
+    .sort(compareVersions)
+    .at(-1)
+  // New work goes to the first enabled online node (download-streams.ts `pickDownloader`).
+  const takesOver = (node: DownloaderSummary) =>
+    items.find((item) => item.id !== node.id && item.enabled && item.healthStatus === 'online') ?? null
+
+  return (
+    <>
+      <AdminSection title={t('hostedDownload')}>
+        {hosted ? (
+          <HostedCard node={hosted} tasks={tasks.filter((task) => task.downloaderId === hosted.id)} />
+        ) : (
+          <HostedPlan />
+        )}
+      </AdminSection>
+      <AdminSection
+        title={t('nodesOwn')}
+        actions={
+          <Link to="?join=1" className={adminButtonLightClass}>
+            <AdminGlyph name="plus" />
+            {t('nodesAdd')}
+          </Link>
+        }
+      >
+        {join ? (
+          <JoinPanel
+            key={join}
+            target={join}
+            nodes={items}
+            onIssued={setJoiningId}
+            onClose={() => {
+              setJoiningId(null)
+              onJoinChange(null)
+            }}
+          />
+        ) : null}
+        {downloaders.isLoading ? <p className="text-[14px] text-ink-3">{t('loading')}</p> : null}
+        {downloaders.isSuccess && own.length === 0 && !join ? (
+          <p className={cn(adminCardClass, 'text-[14px] text-ink-3')}>{t('nodesNone')}</p>
+        ) : null}
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {own
+            .filter((node) => !(join && node.id === joiningId && node.node === null))
+            .map((node) => (
+              <NodeCard
+                key={node.id}
+                node={node}
+                tasks={tasks.filter((task) => task.downloaderId === node.id)}
+                latest={latest ?? null}
+                takesOver={takesOver(node)}
+                onEdit={() => setEditing(node)}
+              />
+            ))}
+        </div>
+      </AdminSection>
+      <EditNodeDialog node={editing} onClose={() => setEditing(null)} />
+    </>
+  )
+}
+
+function useLicense() {
+  const queryClient = useQueryClient()
+  const { t } = useTranslation()
+  const license = useQuery({ queryKey: queryKeys.license, queryFn: getLicense })
+  const sync = useMutation({
+    mutationFn: syncLicense,
+    onSuccess: async (next) => {
+      queryClient.setQueryData<InstanceLicense>(queryKeys.license, next)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
+      toast.success(t('licenseSynced'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('licenseSyncFailed')),
+  })
+  return { license, sync }
+}
+
+/** The hosted downloader the license provides; the license alone adds, changes or removes it. */
+function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDownloadTask[] }) {
+  const { t, i18n } = useTranslation()
+  const { license, sync } = useLicense()
+  const granted = license.data?.license
+  const syncedAt = license.data?.syncedAt
+  return (
+    <div className={cn('rounded-2xl border border-line bg-ground-raise p-[22px]', !node.enabled && 'opacity-70')}>
+      <div className="flex flex-wrap items-center gap-3.5">
+        <GlyphTile name="cloud" />
+        <div className="min-w-0 flex-1">
+          <b className="block font-semibold text-[17px] text-ink">{t('hostedDownload')}</b>
+          <small className="mt-0.5 block text-[13px] text-ink-3">
+            {[
+              granted ? t('hostedEdition', { edition: granted.edition }) : null,
+              syncedAt ? t('licenseSyncedAt', { time: fromNow(syncedAt, i18n.language) }) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || t('hostedDownloadManaged')}
+          </small>
+        </div>
+        <DotLabel tone={hostedTone(node)}>{hostedStatus(node, t)}</DotLabel>
+        {license.data?.configured ? (
+          <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
+            <AdminGlyph name="refresh" />
+            {t('licenseRefresh')}
+          </button>
+        ) : null}
+      </div>
+      <p className="mt-3.5 text-[12px] text-ink-3 leading-normal">
+        {node.enabled ? t('hostedDownloadManaged') : t('hostedDownloadEnded')}
+        {node.attachment?.error ? ` ${node.attachment.error}` : null}
+      </p>
+      {tasks.length > 0 ? (
+        <ul className="mt-2">
+          {tasks.map((task) => (
+            <RunningDownloadRow
+              key={task.id}
+              task={task}
+              name={taskTitle(task)}
+              poster={task.request?.imageUrl ?? null}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+/** Online wins: a joined node works whatever Charter last said of its attachment. */
+function hostedTone(node: DownloaderSummary): 'ok' | 'warn' | 'off' {
+  if (!node.enabled) return 'off'
+  if (node.healthStatus === 'online') return 'ok'
+  return node.attachment?.status === 'pending' ? 'warn' : 'off'
+}
+
+function hostedStatus(node: DownloaderSummary, t: Translate): string {
+  if (!node.enabled) return t('hostedEndedShort')
+  const active = node.activity?.activeCount ?? 0
+  if (node.healthStatus === 'online') {
+    return active > 0 ? t('hostedDownloading', { count: active }) : t('overviewNode_online')
+  }
+  const attachment = node.attachment?.status
+  if (attachment === 'failed' || attachment === 'pending') return t(`hostedAttachment_${attachment}`)
+  return t(`overviewNode_${node.healthStatus}`)
+}
+
+/** The offer of the hosted download, while the license grants none. */
+function HostedPlan() {
+  const { t } = useTranslation()
+  const { license, sync } = useLicense()
+  return (
+    <div className="grid items-center gap-5 rounded-2xl border border-line bg-[linear-gradient(135deg,color-mix(in_srgb,var(--brand)_7%,transparent),color-mix(in_srgb,var(--brand)_2%,transparent))] p-[22px] sm:grid-cols-[1fr_auto]">
+      <div>
+        <b className="font-semibold text-[18px] text-ink">{t('hostedPlanTitle')}</b>
+        <p className="mt-1.5 max-w-[64ch] text-[14px] text-ink-2 leading-relaxed">{t('hostedPlanBody')}</p>
+      </div>
+      {license.data?.configured ? (
+        <button type="button" className={adminButtonLightClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
+          {t('hostedPlanSync')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function NodeCard({
+  node,
+  tasks,
+  latest,
+  takesOver,
+  onEdit,
+}: {
+  node: DownloaderSummary
+  tasks: AdminDownloadTask[]
+  latest: string | null
+  takesOver: DownloaderSummary | null
+  onEdit: () => void
+}) {
+  const { t, i18n } = useTranslation()
+  const online = node.healthStatus === 'online'
+  const joined = node.node !== null
+  const subtitle = nodeSubtitle(node, t)
+  const lastSeen = node.node?.lastSeenAt ?? null
+  const version = nodeVersion(node)
+  const outdated = node.usesLegacyToken || (version !== null && latest !== null && compareVersions(version, latest) < 0)
+  const activity = node.activity
+  const [showUpdate, setShowUpdate] = useState(false)
+  const name = nodeName(node, t)
+  return (
+    <article
+      aria-label={name}
+      className={cn(
+        'rounded-2xl border border-line bg-ground-raise p-[18px]',
+        (!online || !node.enabled) && 'opacity-70',
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <GlyphTile name="server" />
+        <div className="min-w-0">
+          <b className="block truncate font-semibold text-[16px] text-ink">{name}</b>
+          {subtitle ? <small className="mt-0.5 block truncate text-[13px] text-ink-3">{subtitle}</small> : null}
+        </div>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          <DotLabel tone={online ? 'ok' : 'off'}>
+            {!node.enabled
+              ? t('nodeDisabled')
+              : online
+                ? t('overviewNode_online')
+                : node.healthStatus === 'offline' && lastSeen
+                  ? t('overviewNodeOfflineSince', { when: fromNow(lastSeen, i18n.language) })
+                  : t(`overviewNode_${node.healthStatus}`)}
+          </DotLabel>
+          <button
+            type="button"
+            aria-label={t('nodeEdit', { name })}
+            onClick={onEdit}
+            className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-glass hover:text-ink"
+          >
+            <AdminGlyph name="edit" />
+          </button>
+        </span>
+      </div>
+      {joined ? (
+        <dl className="mt-4 mb-1 flex gap-7">
+          <Figure label={t('nodeFigureSpeed')} value={online ? formatSpeed(activity?.downloadBps ?? 0) : '—'} />
+          <Figure label={t('nodeFigureTasks')} value={String(activity?.activeCount ?? 0)} />
+          <Figure label={t('nodeFigureWeek')} value={formatSize(activity?.weekBytes ?? 0)} />
+        </dl>
+      ) : null}
+      {!joined ? (
+        <NodeNote>
+          {t('nodeNotJoined')}
+          <div className="mt-3 flex gap-2">
+            <Link to={`?join=${node.id}`} className={adminButtonClass}>
+              {t('nodeShowJoinCommand')}
+            </Link>
+            <RemoveNodeButton node={node} />
+          </div>
+        </NodeNote>
+      ) : online ? (
+        tasks.length > 0 ? (
+          <ul className="mt-3">
+            {tasks.map((task) => (
+              <RunningDownloadRow
+                key={task.id}
+                task={task}
+                name={taskTitle(task)}
+                poster={task.request?.imageUrl ?? null}
+              />
+            ))}
+          </ul>
+        ) : (
+          <NodeNote>{t('overviewNodeIdle')}</NodeNote>
+        )
+      ) : (
+        <NodeNote>
+          {takesOver ? t('nodeOfflineHandoff', { name: nodeName(takesOver, t) }) : t('nodeOfflineNoHandoff')}
+          {(activity?.unfinishedCount ?? 0) > 0
+            ? ` ${t('nodeOfflineWaiting', { count: activity?.unfinishedCount })}`
+            : null}
+          {outdated ? ` ${outdatedText(node, version, latest, t)}` : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {outdated ? (
+              <button type="button" className={adminButtonClass} onClick={() => setShowUpdate((value) => !value)}>
+                {t('nodeShowUpdate')}
+              </button>
+            ) : null}
+            <RemoveNodeButton node={node} />
+          </div>
+        </NodeNote>
+      )}
+      {online && outdated ? (
+        <NodeNote>
+          {outdatedText(node, version, latest, t)}
+          <div className="mt-3">
+            <button type="button" className={adminButtonClass} onClick={() => setShowUpdate((value) => !value)}>
+              {t('nodeShowUpdate')}
+            </button>
+          </div>
+        </NodeNote>
+      ) : null}
+      {showUpdate ? <CommandBlock command={buildNodeUpdateCommand()} className="mt-3" /> : null}
+    </article>
+  )
+}
+
+function outdatedText(node: DownloaderSummary, version: string | null, latest: string | null, t: Translate) {
+  if (node.usesLegacyToken) return t('nodeLegacyToken')
+  return t('nodeOutdated', { version: `v${version}`, latest: `v${latest}` })
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="text-[12px] text-ink-3">{label}</dt>
+      <dd className="font-bold text-[20px] text-ink tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+function NodeNote({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-3 border-line border-t pt-[18px] pb-1 text-[13px] text-ink-3 leading-relaxed">{children}</div>
+  )
+}
+
+function RemoveNodeButton({ node, onRemoved }: { node: DownloaderSummary; onRemoved?: () => void }) {
+  const { t } = useTranslation()
+  const remove = useRemoveNode()
+  return (
+    <ConfirmDeleteButton
+      label={t('nodeRemove')}
+      title={t('deleteDownloaderConfirmTitle')}
+      description={t('deleteDownloaderConfirmDescription', { name: nodeName(node, t) })}
+      triggerClassName={cn(adminButtonClass, 'text-danger')}
+      onConfirm={async () => {
+        await remove(node.id)
+        onRemoved?.()
+      }}
+    />
+  )
+}
+
+function useRemoveNode() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  return async (id: string) => {
+    try {
+      await deleteDownloader(id)
+      queryClient.setQueryData<DownloaderSummary[]>(queryKeys.downloaders, (current = []) =>
+        current.filter((item) => item.id !== id),
+      )
+      toast.success(t('downloaderDeleted'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('downloaderDeleteFailed'))
+      throw error
+    }
+  }
+}
+
+/**
+ * Add node, opened in place: a new downloader and its one-time join code (or a code for a
+ * downloader whose node has not joined), the command for each way to run a node, and a wait
+ * that ends when the node joins.
+ */
+function JoinPanel({
+  target,
+  nodes,
+  onIssued,
+  onClose,
+}: {
+  target: string
+  nodes: DownloaderSummary[]
+  onIssued: (downloaderId: string) => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [method, setMethod] = useState<NodeInstallMethod>('docker')
+  const [issued, setIssued] = useState<{ downloaderId: string; created: boolean; code: DownloaderJoinCode } | null>(
+    null,
+  )
+  const [error, setError] = useState<string | null>(null)
+  const started = useRef(false)
+  const announced = useRef(false)
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void (async () => {
+      try {
+        // A reload of `?join=1` reuses the downloader it made, while no node has joined it.
+        const pending = target === '1' ? await unjoinedPending() : null
+        const created =
+          target === '1' && !pending
+            ? await createDownloader({
+                kind: 'airkino_agent',
+                endpoint: '',
+                credentials: {},
+                options: {},
+                enabled: true,
+              })
+            : null
+        const downloaderId = created?.id ?? pending ?? target
+        if (target === '1') writePending(downloaderId)
+        const code = await issueDownloaderJoinCode(downloaderId)
+        setIssued({ downloaderId, created: target === '1', code })
+        onIssued(downloaderId)
+        await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('joinCodeIssueFailed'))
+      }
+    })()
+  }, [target, queryClient, t, onIssued])
+
+  const joined = issued ? nodes.find((node) => node.id === issued.downloaderId)?.node : null
+  useEffect(() => {
+    if (!joined || announced.current) return
+    announced.current = true
+    writePending(null)
+    toast.success(t('nodeJoined', { name: joined.nodeName ?? t('overviewUnnamedNode') }))
+    onClose()
+  }, [joined, onClose, t])
+
+  async function cancel() {
+    // A downloader made for this code and never joined is nothing but clutter.
+    if (issued?.created && !joined) {
+      await deleteDownloader(issued.downloaderId).catch(() => undefined)
+      writePending(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
+    }
+    onClose()
+  }
+
+  const command = issued ? buildNodeInstallCommand(method, buildJoinToken(issued.code)) : null
+  return (
+    <section aria-label={t('nodesAdd')} className={cn(adminCardClass, 'mb-3.5')}>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <b className="font-semibold text-[16px] text-ink">{t('nodesAdd')}</b>
+        <span className="flex-1 text-[13px] text-ink-3 max-sm:order-last max-sm:basis-full">{t('nodesAddHint')}</span>
+        <button type="button" className={cn(adminButtonClass, 'ml-auto')} onClick={() => void cancel()}>
+          {t('cancel')}
+        </button>
+      </div>
+      <div className="mb-3 overflow-x-auto">
+        <fieldset
+          aria-label={t('nodesInstallMethod')}
+          className="m-0 min-w-0 border-0 inline-flex rounded-[10px] bg-glass p-[3px]"
+        >
+          {NODE_INSTALL_METHODS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={method === value}
+              onClick={() => setMethod(value)}
+              className="h-8 whitespace-nowrap rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 aria-pressed:bg-glass-hover aria-pressed:text-ink"
+            >
+              {t(`nodesInstall_${value}`)}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+      {method === 'synology' || method === 'binary' ? (
+        <p className="mb-2.5 text-[13px] text-ink-2">{t(`nodesInstall_${method}Hint`)}</p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-[14px] text-danger">
+          {error}
+        </p>
+      ) : command ? (
+        <CommandBlock command={command} />
+      ) : (
+        <p className="text-[14px] text-ink-3">{t('loading')}</p>
+      )}
+      {command ? (
+        <div className="mt-3.5 flex items-center gap-3 rounded-xl bg-in-flight/10 px-4 py-3.5 text-[14px] text-ink">
+          <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-in-flight" aria-hidden="true" />
+          {t('nodesWaiting')}
+          <span className="text-ink-3 max-sm:hidden">{t('nodesWaitingHint')}</span>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+const PENDING_NODE_KEY = 'airkino.pendingNode'
+
+function writePending(id: string | null) {
+  try {
+    if (id) window.sessionStorage.setItem(PENDING_NODE_KEY, id)
+    else window.sessionStorage.removeItem(PENDING_NODE_KEY)
+  } catch {
+    // Without storage a reload makes a new downloader; canceling still removes it.
+  }
+}
+
+/** The downloader an earlier `?join=1` in this tab made, if it still exists with no node. */
+async function unjoinedPending(): Promise<string | null> {
+  let id: string | null = null
+  try {
+    id = window.sessionStorage.getItem(PENDING_NODE_KEY)
+  } catch {
+    return null
+  }
+  if (!id) return null
+  const current = (await listDownloaders()).items.find((item) => item.id === id)
+  if (current && current.node === null) return id
+  writePending(null)
+  return null
+}
+
+function CommandBlock({ command, className }: { command: string; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className={cn('relative rounded-xl border border-line bg-shade p-4 pr-24', className)}>
+      <pre className="overflow-x-auto">
+        <code className="font-medium font-mono text-[13px] text-ink leading-[1.8]">{command}</code>
+      </pre>
+      <button
+        type="button"
+        className={cn(adminButtonClass, 'absolute top-3 right-3')}
+        onClick={() => {
+          void navigator.clipboard?.writeText(command)
+          toast.success(t('copied'))
+        }}
+      >
+        <AdminGlyph name="copy" />
+        {t('copy')}
+      </button>
+    </div>
+  )
+}
+
+/** Renames, switches off or removes a node. */
+function EditNodeDialog({ node, onClose }: { node: DownloaderSummary | null; onClose: () => void }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [name, setName] = useState('')
+  const [enabled, setEnabled] = useState(true)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    setName(node?.description ?? '')
+    setEnabled(node?.enabled ?? true)
+  }, [node])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!node) return
+    setSaving(true)
+    try {
+      await updateDownloader(node.id, { description: name.trim() || null, enabled })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.downloaders })
+      toast.success(t('downloaderUpdated'))
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('downloaderUpdateFailed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={node !== null} onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('editDownloader')}</DialogTitle>
+          <DialogDescription>{t('editDownloaderDescription')}</DialogDescription>
+        </DialogHeader>
+        {node ? (
+          <form onSubmit={save} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5 text-[13px] text-ink-2">
+              <label htmlFor="node-name">{t('downloaderName')}</label>
+              <Input
+                id="node-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={node.node?.nodeName ?? t('downloaderNamePlaceholder')}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <label htmlFor="node-enabled" className="font-medium text-[14px] text-ink">
+                  {t('enabled')}
+                </label>
+                <div className="text-[12px] text-ink-3">{t('downloaderEnabledHint')}</div>
+              </div>
+              <Switch id="node-enabled" checked={enabled} onCheckedChange={setEnabled} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <RemoveNodeButton node={node} onRemoved={onClose} />
+              <button type="submit" className={adminButtonLightClass} disabled={saving}>
+                {t('save')}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}

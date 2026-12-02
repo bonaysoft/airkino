@@ -28,9 +28,20 @@ import {
 } from './ports'
 import { ResourceNotFoundError } from './resource-errors'
 
-export async function listDownloaders(deps: Deps): Promise<DownloaderSummary[]> {
-  const records = await deps.downloadersRepo.list()
-  return records.map((record) => toSummary(deps, record))
+/** How far back a downloader's recent work counts. */
+const ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Every downloader, with what runs on it and what it fetched in the last 7 days (administrators). */
+export async function listDownloaders(deps: Deps, now = Date.now()): Promise<DownloaderSummary[]> {
+  const [records, activity] = await Promise.all([
+    deps.downloadersRepo.list(),
+    deps.downloadsRepo.activityByDownloader(new Date(now - ACTIVITY_WINDOW_MS).toISOString()),
+  ])
+  const byDownloader = new Map(activity.map(({ downloaderId, ...rest }) => [downloaderId, rest]))
+  return records.map((record) => ({
+    ...toSummary(deps, record),
+    activity: byDownloader.get(record.id) ?? { activeCount: 0, unfinishedCount: 0, downloadBps: 0, weekBytes: 0 },
+  }))
 }
 
 /** The enabled downloaders every user may choose from when submitting a download. */

@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
-import { downloads } from '@server/db/schema'
-import type { DownloadRecord, DownloadsRepo } from '@server/usecases/ports'
-import { and, count, desc, eq, inArray, isNotNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { downloads, requests, user } from '@server/db/schema'
+import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, DownloadsRepo } from '@server/usecases/ports'
+import { and, count, desc, eq, inArray, isNotNull, lt, notInArray, or, type SQL, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -120,6 +120,66 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .orderBy(desc(downloads.createdAt))
       return rows.map(mapDownload)
     },
+    async listAll(filter) {
+      const where = and(
+        adminFilter(filter),
+        filter.statuses ? inArray(downloads.status, [...filter.statuses]) : undefined,
+      )
+      const [rows, totals] = await Promise.all([
+        db
+          .select({ download: downloads, ownerName: user.name })
+          .from(downloads)
+          .innerJoin(user, eq(user.id, downloads.userId))
+          .where(where)
+          .orderBy(desc(downloads.createdAt), desc(downloads.id))
+          .limit(filter.pageSize)
+          .offset((filter.page - 1) * filter.pageSize),
+        db.select({ value: count() }).from(downloads).where(where),
+      ])
+      return {
+        items: rows.map((row) => ({ ...mapDownload(row.download), ownerName: row.ownerName })),
+        total: totals[0]?.value ?? 0,
+      }
+    },
+    async findOwnedById(id) {
+      const rows = await db
+        .select({ download: downloads, ownerName: user.name })
+        .from(downloads)
+        .innerJoin(user, eq(user.id, downloads.userId))
+        .where(eq(downloads.id, id))
+        .limit(1)
+      const row = rows[0]
+      return row ? { ...mapDownload(row.download), ownerName: row.ownerName } : null
+    },
+    async countByStatus(filter) {
+      const rows = await db
+        .select({ status: downloads.status, value: count() })
+        .from(downloads)
+        .where(adminFilter(filter))
+        .groupBy(downloads.status)
+      return Object.fromEntries(rows.map((row) => [row.status, row.value])) as Partial<Record<DownloadStatus, number>>
+    },
+    async activityByDownloader(since) {
+      const unfinished = sql`${downloads.status} NOT IN ('completed', 'failed', 'canceled')`
+      const active = sql`${downloads.status} IN ('submitted', 'running', 'pausing', 'paused', 'resuming', 'canceling')`
+      const rows = await db
+        .select({
+          downloaderId: downloads.downloaderId,
+          activeCount: sql<number>`sum(CASE WHEN ${active} THEN 1 ELSE 0 END)`,
+          unfinishedCount: sql<number>`sum(CASE WHEN ${unfinished} THEN 1 ELSE 0 END)`,
+          downloadBps: sql<number>`sum(CASE WHEN ${downloads.status} = 'running' THEN ${downloads.downloadBps} ELSE 0 END)`,
+          weekBytes: sql<number>`sum(CASE WHEN coalesce(${downloads.completedAt}, ${downloads.updatedAt}) >= ${since} THEN ${downloads.downloadedBytes} ELSE 0 END)`,
+        })
+        .from(downloads)
+        .groupBy(downloads.downloaderId)
+      return rows.map((row) => ({
+        downloaderId: row.downloaderId,
+        activeCount: Number(row.activeCount ?? 0),
+        unfinishedCount: Number(row.unfinishedCount ?? 0),
+        downloadBps: Number(row.downloadBps ?? 0),
+        weekBytes: Number(row.weekBytes ?? 0),
+      }))
+    },
     async failUnfinished(downloaderId, error, now) {
       const rows = await db
         .update(downloads)
@@ -129,6 +189,19 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
       return rows.map(mapDownload)
     },
   }
+}
+
+/**
+ * Who asked for a download: the requester of the earliest live request it fulfils, or else
+ * the user who started it.
+ */
+const requesterId = sql`coalesce((SELECT ${requests.requestedByUserId} FROM ${requests} WHERE ${requests.downloadId} = ${downloads.id} AND ${requests.deletedAt} IS NULL ORDER BY ${requests.createdAt} LIMIT 1), ${downloads.userId})`
+
+function adminFilter(filter: AdminDownloadFilter): SQL | undefined {
+  return and(
+    filter.downloaderId ? eq(downloads.downloaderId, filter.downloaderId) : undefined,
+    filter.requesterId ? sql`${requesterId} = ${filter.requesterId}` : undefined,
+  )
 }
 
 const FINISHED_STATUSES: DownloadRecord['status'][] = ['completed', 'failed', 'canceled']

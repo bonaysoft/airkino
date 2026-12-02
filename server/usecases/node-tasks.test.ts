@@ -1,0 +1,196 @@
+import { downloadTaskGroup } from '@shared/download-task-groups'
+import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from './deps'
+import { managingUserId } from './downloads'
+import { getNodeTask, listNodeTasks } from './node-tasks'
+import type { OwnedDownloadRecord } from './ports'
+
+function record(overrides: Partial<OwnedDownloadRecord>): OwnedDownloadRecord {
+  return {
+    id: 'dl-run',
+    userId: 'admin',
+    ownerName: 'Admin',
+    downloaderId: 'nas',
+    resourceKind: 'release',
+    resourceKey: 'release-1',
+    spec: { title: 'Oppenheimer.2023.1080p' },
+    status: 'running',
+    stage: 'downloading',
+    infoHash: 'b3f1c2',
+    totalBytes: 100,
+    downloadedBytes: 40,
+    storageUploadedBytes: 0,
+    downloadBps: 12,
+    storageUploadBps: 3,
+    error: null,
+    storageId: null,
+    resultTargetFolder: null,
+    resultName: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    completedAt: null,
+    ...overrides,
+  } as OwnedDownloadRecord
+}
+
+const request = {
+  id: 'req-1',
+  downloadId: 'dl-done',
+  requestedByUserId: 'mum',
+  requesterName: '妈妈',
+  seasonNumber: null,
+  createdAt: 2,
+  display: { title: '可怜的东西', year: '2023', imageUrl: 'https://image.test/poor.jpg' },
+  release: { title: 'Poor.Things', indexerId: 'knaben', grade: '4K REMUX' },
+}
+
+function deps(overrides: Record<string, unknown> = {}) {
+  return {
+    downloadsRepo: {
+      listAll: vi.fn(async () => ({ items: [record({}), record({ id: 'dl-done', status: 'completed' })], total: 2 })),
+      countByStatus: vi.fn(async () => ({ running: 1, queued: 2, completed: 1, failed: 1, canceled: 1 })),
+      findOwnedById: vi.fn(async (id: string) => (id === 'missing' ? null : record({ id }))),
+      findById: vi.fn(async (id: string) => (id === 'missing' ? null : record({ id, userId: 'mum' }))),
+    },
+    requestsRepo: {
+      // A later request for the same download does not replace the earliest one.
+      listByDownloads: vi.fn(async () => [
+        { ...request, id: 'req-later', createdAt: 9, requesterName: 'Later' },
+        request,
+      ]),
+    },
+    downloadersRepo: {
+      list: vi.fn(async () => [
+        { id: 'nas', description: null, node: { nodeName: 'nas-node' } },
+        { id: 'attic', description: 'Attic', node: { nodeName: 'attic-host' } },
+        { id: 'office', description: 'Office', node: null },
+      ]),
+    },
+    indexersRepo: { list: vi.fn(async () => [{ id: 'knaben', description: null, kind: 'knaben' }]) },
+    storagesRepo: { get: vi.fn(async () => ({ id: 'drive', name: 'Google Drive' })) },
+    downloadUploadsRepo: {
+      listByDownload: vi.fn(async () => [
+        { status: 'completed', fileIdx: 1, fileName: 'b.srt', totalBytes: 2 },
+        { status: 'failed', fileIdx: 2, fileName: 'c.nfo', totalBytes: 1 },
+        { status: 'completed', fileIdx: 0, fileName: 'a.mkv', totalBytes: 98 },
+        { status: 'completed', fileIdx: null, fileName: 'z.txt', totalBytes: 0 },
+      ]),
+    },
+    downloaderHub: {
+      getStreamLayout: vi.fn(async () => ({
+        pieceCount: 25,
+        pieceLength: 4,
+        files: [{ path: 'Oppenheimer.mkv', length: 100 }],
+      })),
+    },
+    ...overrides,
+  } as never as Deps
+}
+
+describe('listNodeTasks', () => {
+  it('lists every user’s downloads with their requester, request, node name and group counts', async () => {
+    const d = deps()
+    const page = await listNodeTasks(d, {
+      group: 'active',
+      downloaderId: 'nas',
+      requesterId: 'mum',
+      page: 2,
+      pageSize: 10,
+    })
+
+    expect(d.downloadsRepo.listAll).toHaveBeenCalledWith({
+      downloaderId: 'nas',
+      requesterId: 'mum',
+      statuses: ['submitted', 'running', 'pausing', 'paused', 'resuming', 'canceling'],
+      page: 2,
+      pageSize: 10,
+    })
+    expect(page).toMatchObject({ total: 2, page: 2, pageSize: 10 })
+    expect(page.counts).toEqual({ all: 6, active: 1, queued: 2, completed: 1, failed: 2 })
+    const [running, done] = page.items
+    expect(running).toMatchObject({
+      name: 'Oppenheimer.2023.1080p',
+      downloaderName: 'nas-node',
+      requester: { id: 'admin', name: 'Admin' },
+      request: null,
+    })
+    expect(done).toMatchObject({
+      requester: { id: 'mum', name: '妈妈' },
+      request: { id: 'req-1', title: '可怜的东西', indexer: 'knaben', grade: '4K REMUX' },
+    })
+  })
+
+  it('lists every group when none is chosen, and nothing extra for an empty page', async () => {
+    const d = deps()
+    d.downloadsRepo.listAll = vi.fn(async () => ({ items: [], total: 0 }))
+    const page = await listNodeTasks(d, { page: 1, pageSize: 20 })
+    expect(d.downloadsRepo.listAll).toHaveBeenCalledWith(expect.objectContaining({ statuses: undefined }))
+    expect(page.items).toEqual([])
+    expect(d.requestsRepo.listByDownloads).not.toHaveBeenCalled()
+  })
+})
+
+describe('getNodeTask', () => {
+  it('reads a running download’s pieces and files from its node, and its storage and folder', async () => {
+    const d = deps()
+    d.downloadsRepo.findOwnedById = vi.fn(async () =>
+      record({ storageId: 'drive', spec: { title: 'Oppenheimer', targetFolder: 'Airkino/电影' } as never }),
+    )
+    const task = await getNodeTask(d, 'dl-run')
+    expect(task).toMatchObject({
+      storage: { id: 'drive', name: 'Google Drive' },
+      destination: 'Airkino/电影',
+      pieces: { count: 25, length: 4 },
+      files: [{ path: 'Oppenheimer.mkv', sizeBytes: 100 }],
+    })
+  })
+
+  it('lists a completed download’s stored files in order', async () => {
+    const d = deps()
+    d.downloadsRepo.findOwnedById = vi.fn(async () =>
+      record({ id: 'dl-done', status: 'completed', resultTargetFolder: 'Airkino/电影/可怜的东西' }),
+    )
+    const task = await getNodeTask(d, 'dl-done')
+    expect(task).toMatchObject({ storage: null, destination: 'Airkino/电影/可怜的东西', pieces: null })
+    expect(task?.files.map((file) => file.path)).toEqual(['a.mkv', 'z.txt', 'b.srt'])
+  })
+
+  it('reports no layout when the node has none, cannot be asked, or the download is not on a node', async () => {
+    const unreachable = deps({
+      downloaderHub: { getStreamLayout: vi.fn(async () => Promise.reject(new Error('gone'))) },
+    })
+    expect(await getNodeTask(unreachable, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+
+    const noHub = deps({ downloaderHub: undefined, downloadUploadsRepo: undefined })
+    expect(await getNodeTask(noHub, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+    noHub.downloadsRepo.findOwnedById = vi.fn(async () => record({ status: 'completed' }))
+    expect(await getNodeTask(noHub, 'dl-run')).toMatchObject({ files: [] })
+
+    const queued = deps()
+    queued.downloadsRepo.findOwnedById = vi.fn(async () => record({ status: 'queued' }))
+    expect(await getNodeTask(queued, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+  })
+
+  it('is null for a download that does not exist', async () => {
+    expect(await getNodeTask(deps(), 'missing')).toBeNull()
+  })
+})
+
+describe('managingUserId', () => {
+  it('lets an administrator manage a download as its owner, and anyone else only as themselves', async () => {
+    const d = deps()
+    expect(await managingUserId(d, { userId: 'admin', isAdmin: true }, 'dl-1')).toBe('mum')
+    expect(await managingUserId(d, { userId: 'admin', isAdmin: true }, 'missing')).toBe('admin')
+    expect(await managingUserId(d, { userId: 'kid', isAdmin: false }, 'dl-1')).toBe('kid')
+  })
+})
+
+describe('downloadTaskGroup', () => {
+  it('groups each status', () => {
+    expect(downloadTaskGroup('running')).toBe('active')
+    expect(downloadTaskGroup('waitingSource')).toBe('queued')
+    expect(downloadTaskGroup('completed')).toBe('completed')
+    expect(downloadTaskGroup('canceled')).toBe('failed')
+    expect(downloadTaskGroup('unknown' as never)).toBe('failed')
+  })
+})

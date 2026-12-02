@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
+import { nodeSubtitle, RunningDownloadRow } from '@/components/admin/admin-nodes'
 import {
   AdminBar,
   AdminMain,
@@ -416,19 +417,6 @@ function DownloadingSection({ nodes }: { nodes: DownloaderSummary[] }) {
   )
 }
 
-/** `Linux · amd64 · v0.9.2`: where a node runs and which agent it runs. */
-export function nodeSubtitle(node: DownloaderSummary, t: Translate): string | null {
-  if (node.kind === HOSTED_DOWNLOADER_KIND) return t('overviewHostedSubtitle')
-  const parts: string[] = []
-  const [os, arch] = (node.node?.platform ?? '').split('/')
-  if (os) parts.push(OS_NAMES[os] ?? os)
-  if (arch) parts.push(arch)
-  if (node.node?.agentVersion) parts.push(`v${node.node.agentVersion.replace(/^v/u, '')}`)
-  return parts.length > 0 ? parts.join(' · ') : null
-}
-
-const OS_NAMES: Record<string, string> = { linux: 'Linux', darwin: 'macOS', windows: 'Windows', freebsd: 'FreeBSD' }
-
 function NodeTile({
   node,
   tasks,
@@ -472,50 +460,11 @@ function NodeTile({
       ) : (
         <ul className="mt-3.5">
           {tasks.map((task) => (
-            <DownloadRow key={task.id} task={task} poster={posters.get(task.id) ?? null} />
+            <RunningDownloadRow key={task.id} task={task} name={task.name} poster={posters.get(task.id) ?? null} />
           ))}
         </ul>
       )}
     </div>
-  )
-}
-
-function DownloadRow({ task, poster }: { task: DownloadSummary; poster: string | null }) {
-  const { t } = useTranslation()
-  const progress = task.totalBytes ? Math.min(100, (task.downloadedBytes / task.totalBytes) * 100) : null
-  const remaining = task.totalBytes !== null ? Math.max(0, task.totalBytes - task.downloadedBytes) : null
-  const minutes =
-    remaining !== null && task.downloadBps > 0 ? Math.max(1, Math.ceil(remaining / task.downloadBps / 60)) : null
-  return (
-    <li className="grid grid-cols-[32px_minmax(0,1fr)_76px] items-center gap-3 border-line border-t py-2.5">
-      {poster ? (
-        <img src={poster} alt="" className="h-12 w-8 rounded object-cover" />
-      ) : (
-        <span className="h-12 w-8 rounded bg-glass" aria-hidden="true" />
-      )}
-      <div className="min-w-0">
-        <b className="block truncate font-semibold text-[13px] text-ink">{task.name}</b>
-        <div
-          role="progressbar"
-          aria-label={task.name}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress === null ? undefined : Math.round(progress)}
-          className="mt-1.5 h-[3px] rounded-sm bg-ink/12"
-        >
-          <i className="block h-full rounded-sm bg-in-flight" style={{ width: `${progress ?? 0}%` }} />
-        </div>
-      </div>
-      <span className="text-right text-[12px] text-ink-2 tabular-nums leading-snug">
-        {formatSpeed(task.downloadBps)}
-        {minutes !== null ? (
-          <>
-            <br />
-            {t('overviewEta', { count: minutes })}
-          </>
-        ) : null}
-      </span>
-    </li>
   )
 }
 

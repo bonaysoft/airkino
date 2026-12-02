@@ -52,32 +52,35 @@ test('an administrator adds a downloader, a node joins with its join token and a
     })
     expect(storage.status(), await storage.text()).toBe(201)
 
-    // The administrator adds a downloader and receives its join token.
+    // The administrator opens Add node in place and receives a join command.
     await page.goto('/admin/downloaders')
-    await page.getByRole('button', { name: 'Add downloader' }).first().click()
-    const form = page.getByRole('dialog', { name: 'Add downloader' })
-    await form.getByPlaceholder('e.g. Home NAS').fill('E2E node')
-    await form.getByRole('button', { name: 'Add downloader' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Edit downloader' })
-    const joinTokenField = sheet.getByLabel('Join token')
-    await expect(joinTokenField).toHaveValue(/^http:\/\/localhost:\d+#akj_[A-Za-z0-9_-]{43}$/u)
-    const joinToken = await joinTokenField.inputValue()
-    await expect(sheet.getByText(`AIRKINO_JOIN='${joinToken}'`)).toBeVisible()
-    await expect(sheet.getByText(/^airkino-downloader join 'http:\/\/localhost:\d+' 'akj_/u)).toBeVisible()
-    await expect(form).toBeHidden()
-    await sheet.getByText(/^airkino-downloader join /u).scrollIntoViewIfNeeded()
-    await sheet.screenshot({ path: test.info().outputPath('join-token.png') })
+    await page.getByRole('link', { name: 'Add node' }).click()
+    const panel = page.getByRole('region', { name: 'Add node' })
+    const command = panel.locator('code')
+    await expect(command).toContainText(/AIRKINO_JOIN='http:\/\/localhost:\d+#akj_[A-Za-z0-9_-]{43}'/u)
+    const joinToken = /AIRKINO_JOIN='([^']+)'/u.exec((await command.textContent()) ?? '')?.[1] ?? ''
+    await panel.getByRole('button', { name: 'Run directly' }).click()
+    await expect(command).toHaveText(`AIRKINO_JOIN='${joinToken}' ./airkino-downloader`)
+    await panel.getByRole('button', { name: 'Docker', exact: true }).click()
+    await expect(panel.getByText('Waiting for the node to connect…')).toBeVisible()
+    await panel.screenshot({ path: test.info().outputPath('join-token.png') })
 
-    // A node started with that join token joins, and the page shows it.
+    // A node started with that join token joins; the panel closes and the node shows online.
     node = startAgent(workDir, joinToken, nodeLog)
-    await expect(sheet.getByRole('region', { name: 'Joined node' })).toBeVisible({ timeout: 60_000 })
-    await sheet.getByRole('region', { name: 'Joined node' }).scrollIntoViewIfNeeded()
-    await sheet.screenshot({ path: test.info().outputPath('joined-node.png') })
-    await page.keyboard.press('Escape')
-    const card = page.getByRole('main').locator('[data-slot="card"]', { hasText: 'E2E node' })
-    await expect(card.getByText(/^Node: /u)).toBeVisible()
-    await card.getByRole('button', { name: 'Check connection' }).click()
-    await expect(card.getByText('Healthy')).toBeVisible({ timeout: 30_000 })
+    await expect(panel).toBeHidden({ timeout: 60_000 })
+    const joined = (
+      (await (await api.get('/api/downloaders')).json()).items as Array<{
+        kind: string
+        node: { nodeName: string | null } | null
+      }>
+    ).find((item) => item.kind === 'airkino_agent' && item.node)
+    const nodeName = joined?.node?.nodeName ?? 'Unnamed node'
+    await page.getByRole('button', { name: `Edit “${nodeName}”` }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit downloader' })
+    await dialog.getByLabel('Name').fill('E2E node')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const card = page.getByRole('article', { name: 'E2E node' })
+    await expect(card.getByText('Online')).toBeVisible({ timeout: 30_000 })
     await page.screenshot({ path: test.info().outputPath('node-connected.png') })
 
     const downloaders = (await (await api.get('/api/downloaders')).json()).items as Array<{

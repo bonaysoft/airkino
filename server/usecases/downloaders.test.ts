@@ -133,6 +133,7 @@ it('shows administrators every downloader and other users only enabled choices w
       listEnabled: async () => [downloader],
       getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
     },
+    downloadsRepo: { activityByDownloader: async () => [] },
     downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'http'] } },
   } as never as Deps
   const choice = {
@@ -653,6 +654,7 @@ describe('download node joins', () => {
           { ...downloader, config: { ...downloader.config, credentials: { tokenHash: 'h' } } },
         ],
       },
+      downloadsRepo: { activityByDownloader: async () => [] },
       downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
       downloaderHub: { closeSessions },
     } as never as Deps

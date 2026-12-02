@@ -1,26 +1,77 @@
-import type { DownloaderJoinCode, DownloaderSummary } from '@shared/types'
+import type {
+  AdminDownloadTask,
+  AdminDownloadTaskDetails,
+  AdminDownloadTaskPage,
+  DownloaderJoinCode,
+  DownloaderSummary,
+} from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
+import { buildNodeInstallCommand, compareVersions } from '@/components/admin/node-join'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
-import { buildNodeDockerRunCommand } from './downloaders'
 
-const agentSummary: DownloaderSummary = {
-  id: '11111111-1111-7111-8111-111111111111',
-  description: 'Home NAS Agent',
-  kind: 'airkino_agent',
-  supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
-  endpoint: '',
-  enabled: true,
-  healthStatus: 'offline',
-  healthMessage: null,
-  healthCheckedAt: null,
-  node: null,
-  usesLegacyToken: false,
-  createdAt: '2026-11-30T00:00:00.000Z',
-  updatedAt: '2026-11-30T00:00:00.000Z',
+const GB = 1000 ** 3
+const MB = 1000 ** 2
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+
+function downloader(overrides: Partial<DownloaderSummary>): DownloaderSummary {
+  return {
+    id: '11111111-1111-7111-8111-111111111111',
+    description: null,
+    kind: 'airkino_agent',
+    supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
+    endpoint: '',
+    enabled: true,
+    healthStatus: 'online',
+    healthMessage: null,
+    healthCheckedAt: null,
+    node: null,
+    usesLegacyToken: false,
+    activity: { activeCount: 0, unfinishedCount: 0, downloadBps: 0, weekBytes: 0 },
+    createdAt: '2026-11-30T00:00:00.000Z',
+    updatedAt: '2026-11-30T00:00:00.000Z',
+    ...overrides,
+  }
 }
+
+const nas = downloader({
+  id: '11111111-1111-7111-8111-111111111111',
+  description: '家里的 NAS',
+  node: {
+    keyThumbprint: 'nas-key',
+    nodeName: 'nas',
+    joinedAt: '2026-11-01T00:00:00.000Z',
+    agentVersion: '0.9.2',
+    platform: 'linux/amd64',
+    lastSeenAt: hoursAgo(1),
+  },
+  activity: { activeCount: 1, unfinishedCount: 1, downloadBps: 18.4 * MB, weekBytes: 41 * GB },
+})
+
+const office = downloader({
+  id: '33333333-3333-7333-8333-333333333333',
+  description: '办公室的旧电脑',
+  healthStatus: 'offline',
+  node: {
+    keyThumbprint: 'office-key',
+    nodeName: 'office',
+    joinedAt: '2026-10-01T00:00:00.000Z',
+    agentVersion: '0.8.7',
+    platform: 'linux/amd64',
+    lastSeenAt: hoursAgo(72),
+  },
+  activity: { activeCount: 0, unfinishedCount: 2, downloadBps: 0, weekBytes: 9 * GB },
+})
+
+const hosted = downloader({
+  id: '22222222-2222-7222-8222-222222222222',
+  description: 'Hosted download',
+  kind: 'airkino_cloud',
+  attachment: { attachmentId: 'att_1', status: 'joined' },
+  activity: { activeCount: 0, unfinishedCount: 0, downloadBps: 0, weekBytes: 0 },
+})
 
 const joinCode: DownloaderJoinCode = {
   joinCode: 'akj_new_join_code_value',
@@ -28,217 +79,370 @@ const joinCode: DownloaderJoinCode = {
   expiresAt: '2026-12-01T00:00:00.000Z',
 }
 
-const hostedSummary: DownloaderSummary = {
-  ...agentSummary,
-  id: '22222222-2222-7222-8222-222222222222',
-  description: 'Hosted download',
-  kind: 'airkino_cloud',
-  healthStatus: 'online',
-  attachment: { attachmentId: 'att_1', status: 'joined' },
-  node: {
-    keyThumbprint: 'official-node-key',
-    nodeName: 'official-1',
-    joinedAt: '2026-12-01T00:00:00.000Z',
-    agentVersion: '0.4.0',
-    platform: null,
-    lastSeenAt: null,
-  },
+function task(overrides: Partial<AdminDownloadTask>): AdminDownloadTask {
+  return {
+    id: 'task-run',
+    status: 'running',
+    stage: 'downloading',
+    name: 'Oppenheimer.2023.1080p.WEB-DL.DDP5.1.H.264-FLUX',
+    resourceKind: 'release',
+    resourceKey: 'release-1',
+    downloaderId: nas.id,
+    downloaderName: '家里的 NAS',
+    requester: { id: 'admin-1', name: 'saltbo' },
+    request: {
+      id: 'request-1',
+      title: 'Oppenheimer',
+      year: '2023',
+      imageUrl: 'https://image.test/oppenheimer.jpg',
+      seasonNumber: null,
+      indexer: 'Knaben',
+      grade: '1080p WEB-DL',
+    },
+    infoHash: 'b3f1c29e0a',
+    totalBytes: 6.1 * GB,
+    downloadedBytes: 3.8 * GB,
+    storageUploadedBytes: 0,
+    downloadBps: 12.1 * MB,
+    storageUploadBps: 1.2 * MB,
+    error: null,
+    createdAt: hoursAgo(2),
+    updatedAt: hoursAgo(0),
+    completedAt: null,
+    ...overrides,
+  }
 }
 
-describe('DownloadersPage', () => {
-  it('shows the license and the hosted downloader read-only, and refreshes the license [spec: hosted/provision-from-license]', async () => {
+const running = task({})
+const failed = task({
+  id: 'task-fail',
+  status: 'failed',
+  stage: null,
+  name: 'The.Zone.of.Interest.2023.720p.HDTV',
+  downloaderName: '家里的 NAS',
+  requester: { id: 'mum', name: '妈妈' },
+  request: { ...running.request!, id: 'request-2', title: 'The Zone of Interest', grade: '720p HDTV' },
+  downloadBps: 0,
+  error: 'No peers for <magnet>',
+})
+
+function page(items: AdminDownloadTask[]): AdminDownloadTaskPage {
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: 30,
+    counts: { all: 6, active: 2, queued: 1, completed: 2, failed: 1 },
+  }
+}
+
+function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [running]) {
+  server.use(
+    http.get('/api/downloaders', () => HttpResponse.json({ items })),
+    http.get('/api/license', () =>
+      HttpResponse.json({
+        configured: true,
+        instanceId: 'ins_1',
+        license: { id: 'lic_1', edition: 'pro', status: 'active', entitlements: ['hosted_download'], limits: {} },
+        syncedAt: hoursAgo(1),
+      }),
+    ),
+    http.get('/api/node-tasks', () => HttpResponse.json(page(tasks))),
+  )
+}
+
+describe('Admin › Downloads › Nodes', () => {
+  it('shows each node’s speed, tasks, this week’s downloads and the films it downloads [spec: admin/download-nodes]', async () => {
+    serveNodes([hosted, nas, office])
+    renderApp('/admin/downloaders')
+
+    const nasCard = await screen.findByRole('article', { name: '家里的 NAS' })
+    expect(within(nasCard).getByText('Linux · amd64 · v0.9.2')).toBeInTheDocument()
+    expect(within(nasCard).getByText('Online')).toBeInTheDocument()
+    expect(within(nasCard).getByText('18.4 MB/s')).toBeInTheDocument()
+    expect(within(nasCard).getByText('41 GB')).toBeInTheDocument()
+    expect(await within(nasCard).findByText('Oppenheimer · 1080p WEB-DL · 6.1 GB')).toBeInTheDocument()
+    expect(within(nasCard).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '62')
+    expect(within(nasCard).getByText(/12.1 MB\/s/)).toBeInTheDocument()
+
+    const hostedSection = screen.getByRole('heading', { name: 'Hosted download', level: 2 }).closest('section')
+    if (!hostedSection) throw new Error('Expected the hosted section.')
+    expect(within(hostedSection).getByText(/pro license/)).toBeInTheDocument()
+  })
+
+  it('says where an offline node’s tasks go and that its version is old, with the update command [spec: admin/download-nodes]', async () => {
+    serveNodes([hosted, nas, office])
+    renderApp('/admin/downloaders')
+
+    const card = await screen.findByRole('article', { name: '办公室的旧电脑' })
+    expect(within(card).getByText(/^Offline since 3 days ago$/)).toBeInTheDocument()
+    expect(within(card).getByText('—')).toBeInTheDocument()
+    expect(within(card).getByText(/new tasks go to “Hosted download”/)).toBeInTheDocument()
+    expect(within(card).getByText(/2 unfinished tasks wait for it/)).toBeInTheDocument()
+    expect(within(card).getByText(/older version \(v0\.8\.7\); update it to v0\.9\.2/)).toBeInTheDocument()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Show update command' }))
+    expect(within(card).getByText(/docker compose pull && docker compose up -d/)).toBeInTheDocument()
+  })
+
+  it('names no handoff when no other node is online, and marks a legacy-token agent for update [spec: nodes/legacy-agent-migration]', async () => {
+    serveNodes([{ ...office, usesLegacyToken: true }], [])
+    renderApp('/admin/downloaders')
+
+    const card = await screen.findByRole('article', { name: '办公室的旧电脑' })
+    expect(within(card).getByText(/No other node is online/)).toBeInTheDocument()
+    expect(within(card).getByText(/old agent token/)).toBeInTheDocument()
+    expect(screen.getByText(/Rather not run a machine/)).toBeInTheDocument()
+  })
+
+  it('refreshes the license from the hosted download card [spec: hosted/provision-from-license]', async () => {
     let synced = false
+    serveNodes([hosted, nas])
     server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: [hostedSummary, agentSummary] })),
-      http.get('/api/license', () =>
-        HttpResponse.json({ configured: true, instanceId: 'ins_1', syncedAt: '2026-12-01T00:00:00.000Z' }),
-      ),
       http.post('/api/license/syncs', () => {
         synced = true
-        return HttpResponse.json({
-          configured: true,
-          instanceId: 'ins_1',
-          license: { id: 'lic_1', edition: 'plus', status: 'active', entitlements: ['hosted_download'], limits: {} },
-          syncedAt: new Date().toISOString(),
-        })
+        return HttpResponse.json({ configured: true, instanceId: 'ins_1', syncedAt: new Date().toISOString() })
       }),
     )
     renderApp('/admin/downloaders')
 
-    const card = (await screen.findByText('No license')).closest<HTMLElement>('[data-slot="card"]')
-    if (!card) throw new Error('Expected the license card.')
-    expect(within(card).getByText(/^Synced /)).toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: 'Refresh' }))
+    const section = (await screen.findByRole('heading', { name: 'Hosted download', level: 2 })).closest('section')
+    if (!section) throw new Error('Expected the hosted section.')
+    fireEvent.click(await within(section).findByRole('button', { name: 'Refresh' }))
     await waitFor(() => expect(synced).toBe(true))
-    expect(await within(card).findByText('plus')).toBeInTheDocument()
-    expect(within(card).getByText('Hosted download')).toBeInTheDocument()
-
-    fireEvent.click(await screen.findByText('Hosted download', { selector: '[data-slot="card-title"]' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Hosted download' })
-    expect(within(sheet).getByText(/managed by your license/)).toBeInTheDocument()
-    expect(within(sheet).getByText('Assigned')).toBeInTheDocument()
-    expect(within(sheet).getByText('official-1')).toBeInTheDocument()
-    expect(within(sheet).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(within(sheet).queryByRole('button', { name: 'Delete downloader' })).not.toBeInTheDocument()
-    expect(within(sheet).queryByRole('button', { name: 'New join code' })).not.toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument()
   })
 
-  it('shows the shared downloaders under a header with their count and opens the Airkino downloader form from it', async () => {
-    server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })))
-    renderApp('/admin/downloaders')
-
-    const header = (await screen.findByRole('heading', { level: 1, name: 'Downloaders' })).closest('header')
-    if (!header) throw new Error('Expected the downloaders page header.')
-    expect(await within(header).findByText('1')).toBeInTheDocument()
-    expect(within(header).getByText('Shared download runners; every user’s downloads run on them')).toBeInTheDocument()
-    expect(await screen.findByText('Home NAS Agent')).toBeInTheDocument()
-
-    fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
-
-    expect(await screen.findByText(/A download node runs the Airkino downloader/)).toBeInTheDocument()
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-  })
-
-  it('adds an Airkino downloader and shows the join token, docker command and join command [spec: downloads/only-airkino-downloader]', async () => {
-    let created: unknown = null
+  it('opens Add node in place with a command for Docker, Compose, Synology and running directly, and closes when the node joins [spec: admin/download-node-join, downloads/only-airkino-downloader]', async () => {
+    const created = downloader({ id: '44444444-4444-7444-8444-444444444444', healthStatus: 'unknown' })
+    let items: DownloaderSummary[] = [nas]
+    let body: unknown = null
     server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: created ? [agentSummary] : [] })),
+      http.get('/api/downloaders', () => HttpResponse.json({ items })),
+      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
       http.post('/api/downloaders', async ({ request }) => {
-        created = await request.json()
-        return HttpResponse.json(agentSummary, { status: 201 })
+        body = await request.json()
+        items = [nas, created]
+        return HttpResponse.json(created, { status: 201 })
       }),
-      http.post(`/api/downloaders/${agentSummary.id}/join-codes`, () => HttpResponse.json(joinCode, { status: 201 })),
+      http.post(`/api/downloaders/${created.id}/join-codes`, () => HttpResponse.json(joinCode, { status: 201 })),
     )
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    renderApp('/admin/downloaders')
+    const { router } = renderApp('/admin/downloaders')
 
-    const header = (await screen.findByRole('heading', { level: 1, name: 'Downloaders' })).closest('header')
-    if (!header) throw new Error('Expected the downloaders page header.')
-    fireEvent.click(within(header).getByRole('button', { name: 'Add downloader' }))
-    const form = (await screen.findByText(/A download node runs the Airkino downloader/)).closest('form')
-    if (!form) throw new Error('Expected the downloader form.')
-    fireEvent.change(within(form).getByPlaceholderText('e.g. Home NAS'), {
-      target: { value: 'Home NAS Agent' },
-    })
-    fireEvent.click(within(form).getByRole('button', { name: 'Add downloader' }))
-
-    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
-    expect(await within(sheet).findByLabelText('Join token')).toHaveValue(
-      'https://airkino.example.com#akj_new_join_code_value',
-    )
+    fireEvent.click(await screen.findByRole('link', { name: 'Add node' }))
+    const panel = await screen.findByRole('region', { name: 'Add node' })
+    const token = 'https://airkino.example.com#akj_new_join_code_value'
     expect(
-      within(sheet).getByText(/AIRKINO_JOIN='https:\/\/airkino\.example\.com#akj_new_join_code_value'/),
+      await within(panel).findByText(/AIRKINO_JOIN='https:\/\/airkino\.example\.com#akj_new_join_code_value'/),
     ).toBeInTheDocument()
-    expect(
-      within(sheet).getByText("airkino-downloader join 'https://airkino.example.com' 'akj_new_join_code_value'"),
-    ).toBeInTheDocument()
-    expect(within(sheet).getByText('No node has joined yet.')).toBeInTheDocument()
-    expect(created).toEqual({
-      description: 'Home NAS Agent',
-      kind: 'airkino_agent',
-      endpoint: '',
-      credentials: {},
-      options: {},
-      enabled: true,
-    })
+    expect(body).toMatchObject({ kind: 'airkino_agent', enabled: true })
+    expect(router.state.location.search).toBe('?join=1')
 
-    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Copy command' })[0] as HTMLElement)
-    expect(writeText).toHaveBeenCalledWith(
-      buildNodeDockerRunCommand('https://airkino.example.com#akj_new_join_code_value'),
-    )
+    fireEvent.click(within(panel).getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledWith(buildNodeInstallCommand('docker', token))
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Docker Compose' }))
+    expect(within(panel).getByText(/^services:/)).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Synology' }))
+    expect(within(panel).getByText(/Container Manager/)).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Run directly' }))
+    expect(within(panel).getByText(/\.\/airkino-downloader$/)).toBeInTheDocument()
+    expect(within(panel).getByText('Waiting for the node to connect…')).toBeInTheDocument()
+
+    items = [nas, { ...created, node: { ...nas.node!, nodeName: 'garage-pc' } }]
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument(), {
+      timeout: 5_000,
+    })
+    expect(await screen.findByText('“garage-pc” connected')).toBeInTheDocument()
   })
 
-  it('shows the node that joined a downloader and gives it a new join code', async () => {
-    const joined: DownloaderSummary = {
-      ...agentSummary,
-      node: {
-        keyThumbprint: 'nodeKeyThumbprint0123456789abcdefghijklmnop',
-        nodeName: 'nas',
-        joinedAt: '2026-11-30T00:00:00.000Z',
-        agentVersion: '0.3.0',
-        platform: null,
-        lastSeenAt: null,
-      },
-    }
-    let issued = 0
+  it('removes the downloader it made when Add node is canceled before a node joins [spec: admin/download-node-join]', async () => {
+    const created = downloader({ id: '44444444-4444-7444-8444-444444444444' })
+    let deleted = false
     server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: [joined] })),
-      http.post(`/api/downloaders/${agentSummary.id}/join-codes`, () => {
-        issued += 1
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [nas] })),
+      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
+      http.post('/api/downloaders', () => HttpResponse.json(created, { status: 201 })),
+      http.post(`/api/downloaders/${created.id}/join-codes`, () => HttpResponse.json(joinCode, { status: 201 })),
+      http.delete(`/api/downloaders/${created.id}`, () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/admin/downloaders?join=1')
+
+    const panel = await screen.findByRole('region', { name: 'Add node' })
+    await within(panel).findByText(/AIRKINO_JOIN/)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(deleted).toBe(true))
+    expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument()
+  })
+
+  it('reuses the downloader an earlier Add node made when the page reloads, instead of making another [spec: admin/download-node-join]', async () => {
+    const pending = downloader({ id: '55555555-5555-7555-8555-555555555555', healthStatus: 'unknown' })
+    let creates = 0
+    let issuedFor = ''
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [nas, pending] })),
+      http.get('/api/license', () => HttpResponse.json({ configured: false })),
+      http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
+      http.post('/api/downloaders', () => {
+        creates += 1
+        return HttpResponse.json(pending, { status: 201 })
+      }),
+      http.post('/api/downloaders/:id/join-codes', ({ params }) => {
+        issuedFor = String(params.id)
         return HttpResponse.json(joinCode, { status: 201 })
       }),
     )
-    renderApp('/admin/downloaders')
+    window.sessionStorage.setItem('airkino.pendingNode', pending.id)
+    renderApp('/admin/downloaders?join=1')
 
-    expect(await screen.findByText('Node: nas')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Home NAS Agent'))
-    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
-    const node = within(sheet).getByLabelText('Joined node')
-    expect(within(node).getByText('nas')).toBeInTheDocument()
-    expect(within(node).getByText('0.3.0')).toBeInTheDocument()
-    expect(within(node).getByText(/nodeKeyThumbprint0123456789/)).toBeInTheDocument()
-    expect(within(sheet).queryByLabelText('Join token')).not.toBeInTheDocument()
-
-    fireEvent.click(within(sheet).getByRole('button', { name: 'New join code' }))
-    expect(await within(sheet).findByLabelText('Join token')).toHaveValue(
-      'https://airkino.example.com#akj_new_join_code_value',
-    )
-    expect(issued).toBe(1)
+    const panel = await screen.findByRole('region', { name: 'Add node' })
+    await within(panel).findByText(/AIRKINO_JOIN/)
+    expect(issuedFor).toBe(pending.id)
+    expect(creates).toBe(0)
+    // The downloader waiting for its node shows only in the panel.
+    expect(screen.getAllByRole('article')).toHaveLength(1)
+    window.sessionStorage.clear()
   })
 
-  it('marks a downloader whose agent still uses a legacy token as needing an agent update [spec: nodes/legacy-agent-migration]', async () => {
-    server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: [{ ...agentSummary, usesLegacyToken: true }] })),
-    )
-    renderApp('/admin/downloaders')
-
-    expect(await screen.findByText('Agent update needed')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Home NAS Agent'))
-    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
-    expect(within(sheet).getByText(/still uses a legacy connection token/)).toBeInTheDocument()
-  })
-
-  it('does not mark a downloader without a legacy token as needing an agent update', async () => {
-    server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })))
-    renderApp('/admin/downloaders')
-
-    expect(await screen.findByText('Home NAS Agent')).toBeInTheDocument()
-    expect(screen.queryByText('Agent update needed')).not.toBeInTheDocument()
-  })
-
-  it('edits a downloader by name and state only, and asks before deleting it [spec: downloads/only-airkino-downloader]', async () => {
-    let patched: unknown = null
+  it('renames a node and asks before removing it [spec: downloads/only-airkino-downloader]', async () => {
+    let patch: unknown = null
     let deleted = false
+    serveNodes([nas], [])
     server.use(
-      http.get('/api/downloaders', () => HttpResponse.json({ items: deleted ? [] : [agentSummary] })),
-      http.patch(`/api/downloaders/${agentSummary.id}`, async ({ request }) => {
-        patched = await request.json()
-        return HttpResponse.json({ ...agentSummary, enabled: false })
+      http.patch(`/api/downloaders/${nas.id}`, async ({ request }) => {
+        patch = await request.json()
+        return HttpResponse.json({ ...nas, description: 'Attic NAS' })
       }),
-      http.delete(`/api/downloaders/${agentSummary.id}`, () => {
+      http.delete(`/api/downloaders/${nas.id}`, () => {
         deleted = true
         return new HttpResponse(null, { status: 204 })
       }),
     )
     renderApp('/admin/downloaders')
 
-    fireEvent.click(await screen.findByText('Home NAS Agent'))
-    const sheet = await screen.findByRole('dialog', { name: 'Edit downloader' })
-    expect(within(sheet).queryByText(/target folder/i)).not.toBeInTheDocument()
-    fireEvent.click(within(sheet).getByRole('switch', { name: 'Enabled' }))
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(patched).toEqual({ description: 'Home NAS Agent', enabled: false }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit “家里的 NAS”' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Attic NAS' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patch).toEqual({ description: 'Attic NAS', enabled: true }))
 
-    fireEvent.click(await screen.findByText('Home NAS Agent'))
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Edit downloader' })).getByRole('button', {
-        name: 'Delete downloader',
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit “家里的 NAS”' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove node' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Delete this downloader?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove node' }))
+    await waitFor(() => expect(deleted).toBe(true))
+  })
+})
+
+describe('Admin › Downloads › Tasks', () => {
+  function serveTasks() {
+    const queries: URLSearchParams[] = []
+    const actions: string[] = []
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [nas, office] })),
+      http.get('/api/members', () =>
+        HttpResponse.json({
+          items: [
+            { id: 'admin-1', name: 'saltbo' },
+            { id: 'mum', name: '妈妈' },
+          ],
+        }),
+      ),
+      http.get('/api/node-tasks', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        queries.push(params)
+        const group = params.get('group')
+        return HttpResponse.json(page(group === 'failed' ? [failed] : [running, failed]))
+      }),
+      http.get('/api/node-tasks/:id', ({ params }) => {
+        const base = params.id === failed.id ? failed : running
+        const details: AdminDownloadTaskDetails = {
+          ...base,
+          storage: { id: 'drive', name: 'Google Drive' },
+          destination: 'Airkino/电影/奥本海默 (2023)/',
+          pieces: base === running ? { count: 1460, length: 4 * MB } : null,
+          files:
+            base === running
+              ? [
+                  { path: 'Oppenheimer.2023.1080p.WEB-DL.mkv', sizeBytes: 6 * GB },
+                  { path: 'Oppenheimer.2023.1080p.WEB-DL.chs.srt', sizeBytes: 98_000 },
+                ]
+              : [],
+        }
+        return HttpResponse.json(details)
+      }),
+      http.put('/api/downloads/:id/cancellation', ({ params }) => {
+        actions.push(`cancel ${params.id}`)
+        return HttpResponse.json({}, { status: 201 })
+      }),
+      http.post('/api/downloads/:id/retries', ({ params }) => {
+        actions.push(`retry ${params.id}`)
+        return HttpResponse.json({}, { status: 201 })
       }),
     )
-    expect(deleted).toBe(false)
-    const confirm = await screen.findByRole('dialog', { name: 'Delete this downloader?' })
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete downloader' }))
-    await waitFor(() => expect(deleted).toBe(true))
+    return { queries, actions }
+  }
+
+  it('shows a download’s torrent, transfer, source, storage and files, and cancels it [spec: admin/download-task-details]', async () => {
+    const { actions } = serveTasks()
+    renderApp('/admin/downloaders?tab=tasks')
+
+    const detail = await screen.findByRole('complementary', { name: 'Task details' })
+    expect(await within(detail).findByText('Oppenheimer.2023.1080p.WEB-DL.DDP5.1.H.264-FLUX')).toBeInTheDocument()
+    expect(within(detail).getByText('b3f1c29e0a')).toBeInTheDocument()
+    expect(within(detail).getByText('1460 × 4 MB')).toBeInTheDocument()
+    expect(within(detail).getByText('Knaben')).toBeInTheDocument()
+    expect(within(detail).getByText(/↓ 12.1 MB\/s · ↑ 1.2 MB\/s/)).toBeInTheDocument()
+    expect(within(detail).getByText('Google Drive / Airkino/电影/奥本海默 (2023)/')).toBeInTheDocument()
+    expect(within(detail).getByText('Oppenheimer.2023.1080p.WEB-DL.chs.srt')).toBeInTheDocument()
+    expect(within(detail).getByText(/Requested by saltbo/)).toBeInTheDocument()
+
+    expect(within(detail).queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
+    fireEvent.click(within(detail).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(actions).toContain('cancel task-run'))
+  })
+
+  it('filters by state, node and requester, and offers a failed download another release or a retry [spec: admin/download-task-details]', async () => {
+    const { queries, actions } = serveTasks()
+    const { router } = renderApp('/admin/downloaders?tab=tasks')
+
+    const states = await screen.findByRole('group', { name: 'Filter by state' })
+    expect(await within(states).findByRole('button', { name: /^Failed\s*1$/ })).toBeInTheDocument()
+    fireEvent.click(within(states).getByRole('button', { name: /^Failed\s*1$/ }))
+    await waitFor(() => expect(queries.at(-1)?.get('group')).toBe('failed'))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Node：All/ }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '办公室的旧电脑' }))
+    await waitFor(() => expect(queries.at(-1)?.get('downloaderId')).toBe(office.id))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Requested by：All/ }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '妈妈' }))
+    await waitFor(() => expect(queries.at(-1)?.get('requesterId')).toBe('mum'))
+    expect(router.state.location.search).toBe(`?tab=tasks&group=failed&node=${office.id}&requester=mum`)
+
+    fireEvent.click(await screen.findByRole('button', { name: /The Zone of Interest/ }))
+    const detail = await screen.findByRole('complementary', { name: 'Task details' })
+    expect(await within(detail).findByText('No peers for <magnet>')).toBeInTheDocument()
+    expect(within(detail).getByRole('link', { name: 'Pick another release' })).toHaveAttribute(
+      'href',
+      '/admin/requests?tab=all&pick=request-2',
+    )
+    fireEvent.click(within(detail).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(actions).toContain('retry task-fail'))
+  })
+})
+
+describe('compareVersions', () => {
+  it('orders agent versions by their numbers', () => {
+    expect(compareVersions('0.8.7', '0.9.2')).toBeLessThan(0)
+    expect(compareVersions('v0.10.0', '0.9.2')).toBeGreaterThan(0)
+    expect(compareVersions('1.0', '1.0.0')).toBe(0)
   })
 })

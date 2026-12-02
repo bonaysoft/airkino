@@ -15,16 +15,18 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 
 /**
  * The top bar of an admin page (admin-overview.html, admin-storages.html): the page title on the
- * left, then search and activity. Admin pages carry no headline or description below it.
+ * left, then its tabs when it has any (admin-nodes.html `.tabs`), then search and activity. Admin
+ * pages carry no headline or description below it.
  */
 export function AdminBar({ title, tabs }: { title: string; tabs?: AdminTab[] }) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:gap-7 sm:px-8">
       <h1 className="shrink-0 font-bold text-[22px] text-ink tracking-[-0.01em]">{title}</h1>
-      {tabs ? <AdminTabs tabs={tabs} /> : null}
+      {tabs ? <AdminTabs label={title} tabs={tabs} /> : null}
       <span className="flex-1 max-md:hidden" />
-      <GlobalSearchTrigger className="h-10 min-w-0 flex-1 md:hidden" />
+      <GlobalSearchTrigger className={cn('h-10 min-w-0 flex-1 md:hidden', tabs && 'max-sm:hidden')} />
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
+      {tabs ? <span className="flex-1 sm:hidden" /> : null}
       <ActivityIndicator />
     </header>
   )
@@ -37,9 +39,9 @@ export interface AdminTab {
 }
 
 /** The page's tabs beside its title (common.css `.lead .tabs`). */
-function AdminTabs({ tabs }: { tabs: AdminTab[] }) {
+function AdminTabs({ label, tabs }: { label: string; tabs: AdminTab[] }) {
   return (
-    <nav className="flex h-full items-stretch gap-1 sm:ml-4">
+    <nav aria-label={label} className="flex h-full shrink-0 items-stretch gap-1 sm:ml-4">
       {tabs.map((tab) => (
         <Link
           key={tab.to}

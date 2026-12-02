@@ -299,6 +299,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/storage-scans': storageScanCollectionPath(),
       '/storage-scans/{scanId}': storageScanItemPath(),
       ...storageScanFilePaths(),
+      ...downloadTaskPaths(),
       '/requests': requestCollectionPath(),
       '/requests/{requestId}': requestItemPath(),
       '/requests/{requestId}/approval': requestDecisionPath('approval'),
@@ -1116,6 +1117,72 @@ function schemas() {
     platform: { type: 'string', maxLength: 100 },
   }
   const nullableDateTime = { type: ['string', 'null'], format: 'date-time' }
+  const nullableInteger = { type: ['integer', 'null'], minimum: 0 }
+  const adminDownloadTaskProperties = {
+    id: { type: 'string' },
+    status: {
+      type: 'string',
+      enum: [
+        'queued',
+        'resolving',
+        'waitingSource',
+        'submitting',
+        'submissionUnknown',
+        'submitted',
+        'running',
+        'pausing',
+        'paused',
+        'resuming',
+        'canceling',
+        'completed',
+        'failed',
+        'canceled',
+      ],
+    },
+    stage: { type: ['string', 'null'], enum: ['downloading', 'uploading', null] },
+    name: { type: 'string', description: 'The release name.' },
+    resourceKind: { type: 'string', enum: ['release', 'music_track'] },
+    resourceKey: { type: 'string' },
+    downloaderId: { type: 'string' },
+    downloaderName: { type: 'string' },
+    requester: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'The requester of the request it fulfils, or else the user who started it.',
+      required: ['id', 'name'],
+      properties: { id: { type: 'string' }, name: { type: 'string' } },
+    },
+    request: {
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'title', 'year', 'imageUrl', 'seasonNumber', 'indexer', 'grade'],
+          properties: {
+            id: { type: 'string' },
+            title: { type: 'string' },
+            year: nullableString,
+            imageUrl: nullableString,
+            seasonNumber: { type: ['integer', 'null'] },
+            indexer: { ...nullableString, description: 'The indexer the release was found on.' },
+            grade: { ...nullableString, description: 'The release grade, such as 1080p WEB-DL.' },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
+    infoHash: nullableString,
+    totalBytes: nullableInteger,
+    downloadedBytes: { type: 'integer', minimum: 0 },
+    storageUploadedBytes: { type: 'integer', minimum: 0 },
+    downloadBps: { type: 'integer', minimum: 0 },
+    storageUploadBps: { type: 'integer', minimum: 0 },
+    error: nullableString,
+    createdAt: dateTime,
+    updatedAt: dateTime,
+    completedAt: nullableDateTime,
+  }
+  const adminDownloadTaskRequired = Object.keys(adminDownloadTaskProperties)
   const calendarEntryProperties = {
     id: { type: 'string' },
     date: { type: 'string', format: 'date' },
@@ -2767,6 +2834,26 @@ function schemas() {
           $ref: '#/components/schemas/HostedAttachment',
           description: 'For the hosted downloader: its attachment at Charter’s hosted-download service.',
         },
+        activity: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'Listed for administrators: what runs on the downloader and what it fetched in the last 7 days.',
+          required: ['activeCount', 'unfinishedCount', 'downloadBps', 'weekBytes'],
+          properties: {
+            activeCount: {
+              type: 'integer',
+              minimum: 0,
+              description: 'Downloads on it that started and have not finished.',
+            },
+            unfinishedCount: { type: 'integer', minimum: 0, description: 'Downloads on it that have not finished.' },
+            downloadBps: { type: 'integer', minimum: 0, description: 'The combined speed of its running downloads.' },
+            weekBytes: {
+              type: 'integer',
+              minimum: 0,
+              description: 'Bytes fetched by its downloads that were active in the last 7 days.',
+            },
+          },
+        },
         configuredCredentials: { type: 'array', items: { type: 'string' } },
         options: stringMap,
       },
@@ -3882,6 +3969,80 @@ function schemas() {
       },
     },
     StorageScanFileCandidates: items('#/components/schemas/StorageScanFileCandidate'),
+    AdminDownloadTask: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'Any user’s download, with who asked for it and the request it fulfils.',
+      required: adminDownloadTaskRequired,
+      properties: adminDownloadTaskProperties,
+    },
+    AdminDownloadTaskPage: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items', 'total', 'page', 'pageSize', 'counts'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/AdminDownloadTask' } },
+        total: { type: 'integer', minimum: 0 },
+        page: { type: 'integer', minimum: 1 },
+        pageSize: { type: 'integer', minimum: 1 },
+        counts: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'How many downloads each group holds under the same node and requester filters.',
+          required: ['all', 'active', 'queued', 'completed', 'failed'],
+          properties: {
+            all: { type: 'integer', minimum: 0 },
+            active: { type: 'integer', minimum: 0 },
+            queued: { type: 'integer', minimum: 0 },
+            completed: { type: 'integer', minimum: 0 },
+            failed: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
+    AdminDownloadTaskDetails: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A download with its torrent’s pieces and files and where it is stored.',
+      required: [...adminDownloadTaskRequired, 'storage', 'destination', 'pieces', 'files'],
+      properties: {
+        ...adminDownloadTaskProperties,
+        storage: {
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'name'],
+              properties: { id: { type: 'string' }, name: { type: 'string' } },
+            },
+            { type: 'null' },
+          ],
+        },
+        destination: { ...nullableString, description: 'The storage folder it is written to, once chosen.' },
+        pieces: {
+          description: 'The torrent’s pieces, while its node reports them.',
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['count', 'length'],
+              properties: { count: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 0 } },
+            },
+            { type: 'null' },
+          ],
+        },
+        files: {
+          type: 'array',
+          description: 'The torrent’s files while it runs, the stored files once archived.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['path', 'sizeBytes'],
+            properties: { path: { type: 'string' }, sizeBytes: { type: 'integer', minimum: 0 } },
+          },
+        },
+      },
+    },
     StorageUsageReport: {
       type: 'object',
       additionalProperties: false,
@@ -4963,6 +5124,55 @@ function storageScanItemPath() {
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageScan'), ...sessionErrors },
+    },
+  }
+}
+
+function downloadTaskPaths() {
+  const admin = { tags: ['downloads'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
+  return {
+    '/node-tasks': {
+      get: {
+        ...admin,
+        operationId: 'listNodeTasks',
+        summary: 'List every user’s downloads, newest first, with group counts (administrators)',
+        parameters: [
+          ...parameters,
+          {
+            name: 'group',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['active', 'queued', 'completed', 'failed'] },
+            description: 'Running on a node, waiting to start, done, or stopped without finishing.',
+          },
+          {
+            name: 'downloaderId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+            description: 'One downloader only.',
+          },
+          {
+            name: 'requesterId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Downloads one user asked for only.',
+          },
+          { $ref: '#/components/parameters/Page' },
+          { $ref: '#/components/parameters/PageSize' },
+        ],
+        responses: { '200': success('#/components/schemas/AdminDownloadTaskPage'), ...sessionErrors },
+      },
+    },
+    '/node-tasks/{downloadId}': {
+      get: {
+        ...admin,
+        operationId: 'getNodeTask',
+        summary: 'Get any user’s download with its torrent’s pieces and files and its storage (administrators)',
+        parameters: [...parameters, pathParameter('downloadId', { type: 'string' })],
+        responses: { '200': success('#/components/schemas/AdminDownloadTaskDetails'), ...sessionErrors },
+      },
     },
   }
 }

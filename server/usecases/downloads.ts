@@ -370,6 +370,19 @@ export async function deleteDownload(deps: Deps, userId: string, id: string): Pr
   if (!(await deps.downloadsRepo.delete(userId, id, current.updatedAt))) throw new StaleWriteError()
 }
 
+/**
+ * The user a download is managed as: its owner when an administrator manages someone else's
+ * download (Admin › Downloads › Tasks), otherwise the actor, who reaches only their own.
+ */
+export async function managingUserId(
+  deps: Deps,
+  actor: { userId: string; isAdmin: boolean },
+  id: string,
+): Promise<string> {
+  if (!actor.isAdmin) return actor.userId
+  return (await deps.downloadsRepo.findById(id))?.userId ?? actor.userId
+}
+
 async function ownedDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
   const current = await deps.downloadsRepo.get(userId, id)
   if (!current) throw new ResourceNotFoundError('Download not found.')
