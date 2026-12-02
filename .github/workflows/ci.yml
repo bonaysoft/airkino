@@ -82,7 +82,42 @@ jobs:
       - name: Build
         run: pnpm build
 
+  # The vitest suite runs in shards; each uploads a blob report, and the
+  # inventory job merges them into the one report the quality inventory reads.
   test:
+    name: test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test (unit + web + api)
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.shard }}.json
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: reports/blob-${{ matrix.shard }}.json
+          retention-days: 1
+
+  inventory:
+    needs: test
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -101,8 +136,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Test (unit + api)
-        run: pnpm test:ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-*
+          path: reports/blobs
+          merge-multiple: true
+
+      - name: Merged vitest report covers every test
+        run: |
+          pnpm exec vitest run --merge-reports=reports/blobs --reporter=json --outputFile=reports/vitest.json
+          pnpm exec tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json
 
       - name: Local download system handoff
         run: pnpm test:local-download
@@ -169,8 +212,10 @@ jobs:
             only: stremio-live-stream
           - group: streaming
             only: stream-while-downloading,z-download-live
+          - group: library
+            only: download-nodes,music-album
           - group: rest
-            exclude: stremio-live-stream,stream-while-downloading,z-download-live
+            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -242,7 +287,7 @@ jobs:
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, test, coverage, downloader, e2e]
+    needs: [static, test, inventory, coverage, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
