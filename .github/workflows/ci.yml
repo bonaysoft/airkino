@@ -28,15 +28,14 @@ permissions:
   actions: read
 
 jobs:
-  verify:
+  # testing@1: the full suite finishes in about three minutes, so independent
+  # parts run as parallel jobs and the slowest one sets the time.
+  static:
     runs-on: ubuntu-latest
     env:
-      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -77,20 +76,58 @@ jobs:
             exit 1
           fi
 
+      - name: Build
+        run: pnpm build
+
+  test:
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Test (unit + api)
         run: pnpm test:ci
 
       - name: Local download system handoff
         run: pnpm test:local-download
 
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Coverage report
         run: pnpm test:coverage
 
       - name: Changed architecture coverage threshold
         run: pnpm test:coverage:task
-
-      - name: Build
-        run: pnpm build
 
   downloader:
     runs-on: ubuntu-latest
@@ -114,16 +151,32 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+  # The suite runs as groups of about equal length. A group names its spec
+  # files (E2E_ONLY); the catch-all group runs every other file (E2E_EXCLUDE),
+  # so a new spec always runs, and each group's report is checked for exactly
+  # the files it owns.
   e2e:
+    name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - group: stremio
+            only: stremio-live-stream
+          - group: streaming
+            only: stream-while-downloading,z-download-live
+          - group: rest
+            exclude: stremio-live-stream,stream-while-downloading,z-download-live
     env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      E2E_ONLY: ${{ matrix.only }}
+      E2E_EXCLUDE: ${{ matrix.exclude }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -158,53 +211,13 @@ jobs:
           packages: ffmpeg
           version: 1
 
-      - name: E2E (real stack, shard ${{ matrix.shard }}/2)
-        run: node scripts/run-e2e.mjs --shard=${{ matrix.shard }}/2 --reporter=line,blob
+      - name: E2E (real stack)
+        run: pnpm e2e:ci
 
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: e2e-blob-${{ matrix.shard }}
-          path: blob-report
-          retention-days: 1
-
-  e2e-report:
-    needs: e2e
-    runs-on: ubuntu-latest
-    env:
-      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: e2e-blob-*
-          path: blob-report
-          merge-multiple: true
-
-      - name: Every E2E spec ran and passed
-        run: |
-          mkdir -p reports
-          PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json pnpm exec playwright merge-reports --reporter json blob-report
-          pnpm exec tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json
-
-  # testing@1: the full suite finishes in about three minutes. Time from the
-  # first job's start to the last job's end, so runner queueing before the run
-  # does not count, but a job waiting on another does.
+  # Time from the first job's start to the last job's end, so runner queueing
+  # before the run does not count, but a job waiting on another does.
   budget:
-    needs: [verify, downloader, e2e, e2e-report]
+    needs: [static, test, coverage, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -212,13 +225,12 @@ jobs:
     steps:
       - name: CI finished within its time budget
         run: |
-          span=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-            --jq '[.jobs[] | select(.name != "budget" and .started_at != null and .completed_at != null)]
-                  | ((map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min))')
+          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
+            --jq '[.jobs[] | select(.name != "budget" and .started_at != null and .completed_at != null)]')
+          span=$(jq -s 'add | (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min)' <<< "$jobs")
+          jq -rs 'add | .[] | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"' <<< "$jobs"
           echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
           if [ "$span" -gt "$BUDGET_SECONDS" ]; then
-            gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-              --jq '.jobs[] | select(.name != "budget") | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"'
             echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1). Parallelize, cache, or move tests to a cheaper layer."
             exit 1
           fi
