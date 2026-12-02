@@ -31,7 +31,9 @@ import type {
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
+  MetadataAddonsProvider,
   MetadataCloud,
+  MetadataSettingsRepo,
   MusicCollectionsRepo,
   MusicConnectorModule,
   MusicDownloadKeysRepo,
@@ -100,6 +102,8 @@ export interface Deps {
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
   mediaSourcesRepo: MediaSourcesRepo
+  metadataSettingsRepo: MetadataSettingsRepo
+  metadataAddons: MetadataAddonsProvider
   /** The Airkino cloud metadata mirror; absent when this instance reads every provider directly. */
   metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>

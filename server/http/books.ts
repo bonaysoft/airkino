@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { discoverBooks, getBook, listBookEditions, searchBooks } from '@server/usecases/books'
 import { BookProviderError } from '@server/usecases/ports'
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails } from '@shared/types'
@@ -28,8 +29,8 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     const input = c.req.valid('query')
     try {
       const result = input.q
-        ? await c.get('deps').bookProvider.search(input.q, input.page, input.pageSize)
-        : await c.get('deps').bookProvider.discover({
+        ? await searchBooks(c.get('deps'), input.q, input.page, input.pageSize)
+        : await discoverBooks(c.get('deps'), {
             mode: 'subject',
             subject: input.subject,
             period: 'daily',
@@ -44,7 +45,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
 
   routes.get('/books/:mediaKey', zValidator('param', workParams), async (c) => {
     try {
-      return c.json(bookRepresentation(c, await c.get('deps').bookProvider.details(c.req.valid('param').mediaKey)))
+      return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey)))
     } catch (error) {
       return bookProviderErrorResponse(c, error)
     }
@@ -53,7 +54,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
   routes.get('/books/:mediaKey/editions', zValidator('param', workParams), zValidator('query', paging), async (c) => {
     const { page, pageSize } = c.req.valid('query')
     try {
-      const result = await c.get('deps').bookProvider.editions(c.req.valid('param').mediaKey, page, pageSize)
+      const result = await listBookEditions(c.get('deps'), c.req.valid('param').mediaKey, page, pageSize)
       setPageLinks(c, { page, pageSize }, result.totalResults)
       return c.json(
         pageRepresentation(
@@ -90,7 +91,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     ),
     async (c) => {
       try {
-        const item = await c.get('deps').bookProvider.details(`isbn:book:${c.req.valid('query').isbn}`)
+        const item = await getBook(c.get('deps'), `isbn:book:${c.req.valid('query').isbn}`)
         return c.json({ items: [bookRepresentation(c, item)] })
       } catch (error) {
         return bookProviderErrorResponse(c, error)
@@ -100,7 +101,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
 
   routes.get('/book-editions/:mediaKey', zValidator('param', editionParams), async (c) => {
     try {
-      return c.json(bookRepresentation(c, await c.get('deps').bookProvider.details(c.req.valid('param').mediaKey)))
+      return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey)))
     } catch (error) {
       return bookProviderErrorResponse(c, error)
     }

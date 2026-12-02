@@ -20,6 +20,7 @@ import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
+import { registerMetadataRoutes } from './http/metadata'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
@@ -76,6 +77,7 @@ routes.use('/never-get/*', requireAdminMiddleware)
 routes.use('/request-policies/*', requireAdminMiddleware)
 routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
+routes.use('/metadata/*', requireAdminMiddleware)
 const catalog = new Hono<AppEnv>()
 registerResourceApiRoutes(catalog)
 registerMediaRoutes(catalog)
@@ -90,6 +92,7 @@ registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
 registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
+registerMetadataRoutes(routes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerStorageRoutes(routes)

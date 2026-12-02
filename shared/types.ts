@@ -679,6 +679,8 @@ export interface MediaDetails extends MediaSearchItem {
   seasons: MediaSeasonSummary[]
   releaseInfo: MediaReleaseInfo | null
   ids: MediaExternalIds
+  /** Scores from other sites, when OMDb or Bangumi is turned on. */
+  externalRatings?: MediaExternalRating[]
 }
 
 export type DownloadSearchTarget = 'music' | 'ebook' | 'audiobook'
@@ -823,7 +825,7 @@ export interface IndexerActivity {
 }
 
 /** The metadata providers an admin configures as a media source. */
-export const MEDIA_SOURCE_KINDS = ['tmdb', 'musicbrainz'] as const
+export const MEDIA_SOURCE_KINDS = ['tmdb', 'musicbrainz', 'openlibrary'] as const
 export type MediaSourceKind = (typeof MEDIA_SOURCE_KINDS)[number]
 
 /** The language metadata is read in when neither the request nor the source names one. */
@@ -846,6 +848,80 @@ export interface MetadataSourceRuntimeConfig {
 export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
   musicbrainz: MetadataSourceRuntimeConfig
+  openlibrary: MetadataSourceRuntimeConfig
+}
+
+/** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
+export const METADATA_ADDON_IDS = ['omdb', 'fanart', 'bangumi'] as const
+export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
+
+/** One optional provider's settings. The API key is shown masked, never in full. */
+export interface MetadataAddon {
+  id: MetadataAddonId
+  enabled: boolean
+  /** Whether this provider needs an API key before it can be turned on. */
+  requiresKey: boolean
+  /** The stored key's last four characters, or null when none is stored. */
+  keyHint: string | null
+  updatedAt: string | null
+}
+
+export interface MetadataAddonPatch {
+  enabled?: boolean
+  /** A new key; an empty string removes the stored one. */
+  apiKey?: string
+}
+
+/** Every provider the Sources tab shows a live sample for. */
+export const METADATA_SAMPLE_PROVIDERS = ['tmdb', 'musicbrainz', 'openlibrary', 'omdb', 'fanart', 'bangumi'] as const
+export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
+
+/** One item read just now through a provider's current settings, or why the read failed. */
+export type MetadataSample =
+  | {
+      ok: true
+      provider: MetadataSampleProvider
+      title: string
+      subtitle: string | null
+      imageUrl: string | null
+      /** `poster` is 2:3, `square` a cover, `logo` a wide transparent title art. */
+      imageShape: 'poster' | 'square' | 'logo'
+      /** The mode the read went through, for a primary source. */
+      mode: MediaSourceMode | null
+      language: string | null
+      latencyMs: number
+    }
+  | { ok: false; provider: MetadataSampleProvider; message: string; latencyMs: number }
+
+/** The language metadata is shown in: a TMDB language, or each title's original language. */
+export const METADATA_LANGUAGES = ['zh-CN', 'en-US', 'original'] as const
+export type MetadataLanguage = (typeof METADATA_LANGUAGES)[number]
+
+export const METADATA_REFRESH_INTERVALS = ['daily', 'weekly', 'monthly'] as const
+export type MetadataRefreshInterval = (typeof METADATA_REFRESH_INTERVALS)[number]
+
+export interface MetadataPreferences {
+  /** The instance's display language; null follows each member's interface language. */
+  language: MetadataLanguage | null
+  /** Posters and title logos prefer the display language's own version. */
+  localizedArtwork: boolean
+  refreshInterval: MetadataRefreshInterval
+  /** When the last refresh pass caught up with every library item. */
+  lastRefreshedAt: string | null
+  /** When an admin last asked for a refresh now; items older than this are refreshed. */
+  refreshRequestedAt: string | null
+}
+
+export type MetadataPreferencesPatch = Partial<
+  Pick<MetadataPreferences, 'language' | 'localizedArtwork' | 'refreshInterval'>
+>
+
+/** A score another site gives a title, read through OMDb or Bangumi. */
+export interface MediaExternalRating {
+  source: 'imdb' | 'rottenTomatoes' | 'metacritic' | 'bangumi'
+  /** As the site shows it: `8.5/10`, `92%`, `79/100`. */
+  value: string
+  url: string | null
 }
 
 export interface MediaSourceSummary {

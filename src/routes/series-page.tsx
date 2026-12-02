@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useRequestComposer } from '@/components/requests/request-composer'
+import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer-dialog'
@@ -158,6 +159,7 @@ function SeriesStage({
               {media.rating.toFixed(1)}
             </span>
           ) : null}
+          <ExternalRatings ratings={media.externalRatings} />
           {airing ? <QualityBadge>{t('seriesAiring')}</QualityBadge> : null}
         </div>
 

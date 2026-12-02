@@ -22,6 +22,7 @@ import {
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import { seasonSearchToken } from '@shared/release-season'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
+import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { searchIndexersInPriority } from './indexers'
@@ -132,7 +133,7 @@ async function searchPlan(
       unreleased: false,
     }
   }
-  const book = await deps.bookProvider.details(request.mediaKey)
+  const book = await getBook(deps, request.mediaKey)
   const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
   return {
     display: {

@@ -419,7 +419,7 @@ export async function listMediaGenres(
 }
 
 export async function getMediaDetails(
-  source: TmdbClientTarget,
+  source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork'>,
   kind: MediaKind,
   id: number,
   language: string,
@@ -448,7 +448,7 @@ export async function getMediaDetails(
 
   const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbDetailsResponse
-  const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language)
+  const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language, source.localizedArtwork)
   if (kind !== 'movie') return details
 
   // A title page also shows the film's collection and the director's other films. Both are
@@ -819,6 +819,7 @@ function toMediaDetails(
   watchRegion: string,
   watchClickouts = new Map<string, string>(),
   language = 'en-US',
+  localizedArtwork = true,
 ): MediaDetails {
   const searchItem = toMediaSearchItem(
     {
@@ -836,8 +837,11 @@ function toMediaDetails(
   const writers = getCrewNames(item.credits?.crew, ['Writer', 'Screenplay', 'Story', 'Novel', 'Teleplay'])
   const runtimeMinutes = kind === 'movie' ? item.runtime : item.episode_run_time?.[0]
 
+  const posterUrl = localizedArtwork ? searchItem.posterUrl : (pickUnlocalizedPoster(item) ?? searchItem.posterUrl)
+
   return {
     ...searchItem,
+    posterUrl,
     aliases: getAliasTitles(item, searchItem),
     englishTitle: getEnglishTitle(kind, item, searchItem),
     genres: (item.genres ?? []).map((genre) => genre.name).filter((name): name is string => Boolean(name)),
@@ -854,7 +858,8 @@ function toMediaDetails(
     watch: toWatchInfo(item['watch/providers'], watchRegion, watchClickouts),
     videos: toMediaVideos(item.videos?.results ?? []),
     images: toMediaImages(item.images),
-    logoUrl: pickLogo(item.images?.logos ?? [], language),
+    // Without localized art, the original-language or English art is preferred.
+    logoUrl: pickLogo(item.images?.logos ?? [], localizedArtwork ? language : 'en'),
     collection: null,
     directorFilms: [],
     recommendations: toMediaResults(kind, item.recommendations?.results ?? [], genreMap),
@@ -1103,6 +1108,17 @@ function getCrewIds(crew: TmdbCredit[] | undefined, jobs: string[]): number[] {
         typeof credit.id === 'number' && Boolean(credit.job && jobs.includes(credit.job)),
     )
     .map((credit) => credit.id)
+}
+
+/** The best-rated poster in the title's original language, else English or without words. */
+function pickUnlocalizedPoster(item: TmdbDetailsResponse): string | null {
+  const original = item.original_language
+  const rank = (poster: TmdbImage) =>
+    poster.iso_639_1 === original ? 0 : poster.iso_639_1 === 'en' ? 1 : poster.iso_639_1 ? 3 : 2
+  const best = (item.images?.posters ?? [])
+    .filter((poster): poster is TmdbImage & { file_path: string } => Boolean(poster.file_path))
+    .sort((a, b) => rank(a) - rank(b) || (b.vote_average ?? 0) - (a.vote_average ?? 0))[0]
+  return best ? `${TMDB_IMAGE_BASE}/w342${best.file_path}` : null
 }
 
 /** The title's logo art, in the reader's language when TMDB has it, else English, else any. */

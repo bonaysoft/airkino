@@ -137,7 +137,7 @@ function fixture() {
     bookProvider: {
       search: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
       discover: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
-      details: vi.fn(async (key: string) => ({ ...book, mediaKey: key })),
+      details: vi.fn(async (_source: unknown, key: string) => ({ ...book, mediaKey: key })),
       editions: vi.fn(async () => ({
         results: [{ mediaKey: bookEditionKey }],
         page: 2,

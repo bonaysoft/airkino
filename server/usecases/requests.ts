@@ -2,6 +2,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import type { RequestKind, RequestStage, RequestStatus } from '@shared/types'
+import { getBook } from './books'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
@@ -284,7 +285,7 @@ async function describeItem(
     }
   }
   if (kind === 'book') {
-    const book = await deps.bookProvider.details(mediaKey)
+    const book = await getBook(deps, mediaKey)
     return {
       title: book.title,
       year: book.firstPublishYear ? String(book.firstPublishYear) : null,

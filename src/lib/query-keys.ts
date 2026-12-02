@@ -66,6 +66,11 @@ export const queryKeys = {
   },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,
+  metadata: {
+    addons: ['metadata', 'addons'] as const,
+    preferences: ['metadata', 'preferences'] as const,
+    sample: (provider: string) => ['metadata', 'sample', provider] as const,
+  },
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,

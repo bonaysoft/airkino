@@ -66,6 +66,7 @@ const indexer = { id: 'ix', enabled: true } as IndexerSummary
 const runtime = (configured: boolean): AppRuntimeConfig => ({
   tmdb: { mode: 'managed', managedAvailable: true, configured, language: 'en-US' },
   musicbrainz: { mode: 'managed', managedAvailable: true, configured },
+  openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
 })
 
 function request(overrides: Partial<RequestSummary>): RequestSummary {
