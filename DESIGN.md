@@ -1,62 +1,51 @@
 ---
 name: Airkino
-description: A private cinema in the cloud — a light, quiet app shell that dims to a dark screening room whenever the film takes the stage.
+description: A private cinema in the cloud — dark, artwork-led, with one projector-white light for the action that plays the film.
 colors:
-  projector-violet: "#8b5cf6"
-  projector-violet-deep: "#6d3fd1"
-  on-violet: "#ffffff"
-  house-lights-down: "#21162f"
-  screen-dark: "#130d1f"
-  poster-shade: "#120c1d"
-  lavender-mist: "#f3f0f7"
-  card-white: "#ffffff"
-  ink: "#191420"
-  ink-muted: "#685b78"
-  violet-tint: "#f0e9ff"
-  mist-muted: "#ede7f6"
-  hairline: "#ded6ea"
-  input-line: "#d8cfe6"
-  saved-pink: "#f06595"
-  watched-mint: "#77d6a8"
-  destructive: "oklch(0.577 0.245 27.325)"
+  ground: "#0c0b0a"
+  ground-raise: "#171514"
+  ink: "#f3efe9"
+  ink-2: "#b9b2a8"
+  ink-3: "#857e75"
+  brand: "#f2ede4"
+  brand-ink: "#14110d"
+  ready: "#8fd19e"
+  in-flight: "#d9b46a"
+  line: "rgba(243,239,233,0.10)"
+  glass: "rgba(243,239,233,0.08)"
+  glass-hover: "rgba(243,239,233,0.14)"
 typography:
-  display:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "3.75rem"
-    fontWeight: 600
-    lineHeight: 1
-  headline:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 600
-    lineHeight: 1.2
   title:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 600
+    fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
     lineHeight: 1.3
-  body:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "0.875rem"
-    fontWeight: 400
-    lineHeight: 1.5
+    letterSpacing: "-0.01em"
   body-lead:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "1.125rem"
+    fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
+    fontSize: "17px"
     fontWeight: 400
-    lineHeight: 1.75
-  label:
-    fontFamily: "Geist Variable, sans-serif"
-    fontSize: "0.75rem"
+    lineHeight: 1.65
+  body:
+    fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
+    fontSize: "15px"
     fontWeight: 500
-    lineHeight: 1.33
+    lineHeight: 1.5
+  label:
+    fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 600
+    lineHeight: 1.4
+  action:
+    fontFamily: "Hanken Grotesk, PingFang SC, Noto Sans SC, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1
 rounded:
   sm: "6px"
   md: "8px"
   lg: "10px"
-  xl: "14px"
-  stage: "28px"
-  stage-wide: "34px"
+  xl: "12px"
   full: "9999px"
 spacing:
   xs: "4px"
@@ -64,213 +53,162 @@ spacing:
   md: "16px"
   lg: "24px"
   xl: "32px"
+  stage: "56px"
 components:
-  button-primary:
-    backgroundColor: "{colors.projector-violet}"
-    textColor: "{colors.on-violet}"
-    rounded: "{rounded.lg}"
-    height: "32px"
-    padding: "0 10px"
-  button-secondary:
-    backgroundColor: "{colors.card-white}"
+  button-play:
+    backgroundColor: "{colors.brand}"
+    textColor: "{colors.brand-ink}"
+    typography: "{typography.action}"
+    rounded: "{rounded.xl}"
+    height: "52px"
+    padding: "0 30px 0 24px"
+  button-quiet:
+    backgroundColor: "{colors.glass-hover}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    height: "32px"
-    padding: "0 10px"
-  button-ghost:
-    textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    height: "32px"
-    padding: "0 10px"
-  input:
-    backgroundColor: "{colors.card-white}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    height: "32px"
-  search-trigger:
-    backgroundColor: "{colors.card-white}"
-    textColor: "{colors.ink-muted}"
-    rounded: "{rounded.full}"
-  badge:
-    backgroundColor: "{colors.projector-violet}"
-    textColor: "{colors.on-violet}"
-    rounded: "{rounded.full}"
-    height: "20px"
-    padding: "2px 8px"
-  card:
-    backgroundColor: "{colors.card-white}"
+    typography: "{typography.action}"
+    rounded: "{rounded.xl}"
+    height: "52px"
+  button-icon:
+    backgroundColor: "{colors.glass}"
     textColor: "{colors.ink}"
     rounded: "{rounded.xl}"
-    padding: "16px"
+    size: "52px"
+  chip-version:
+    backgroundColor: "{colors.glass}"
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: "32px"
+    padding: "0 12px"
   poster:
-    backgroundColor: "{colors.card-white}"
-    rounded: "{rounded.xl}"
-  sidebar:
-    backgroundColor: "{colors.house-lights-down}"
-    textColor: "{colors.on-violet}"
-  stage-hero:
-    backgroundColor: "{colors.screen-dark}"
-    textColor: "{colors.on-violet}"
-    rounded: "{rounded.stage-wide}"
+    backgroundColor: "{colors.ground-raise}"
+    rounded: "{rounded.lg}"
+  poster-tag:
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    height: "24px"
+    padding: "0 9px"
+  nav-item:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "9px 10px"
+  nav-item-active:
+    backgroundColor: "{colors.glass-hover}"
+    textColor: "{colors.ink}"
+  search:
+    textColor: "{colors.ink-3}"
+    rounded: "{rounded.full}"
+    height: "38px"
 ---
 
 # Design System: Airkino
 
+> Status: **adopted for the redesign** (2026-12-01). Replaces the incumbent violet/lavender system. The reference implementation is [docs/redesign/prototypes/title.html](docs/redesign/prototypes/title.html). The brand colour and the ground are **provisional**: they live in two tokens (`brand`, `ground`) so they can change later without touching components.
+
 ## Overview
 
-**Creative North Star: "The Cloud Projector"**
+**Creative North Star: "The House Lights Are Down"**
 
-Airkino is a projector with no projection room: the films live in the user's cloud drive, and the interface is the light that throws them onto the screen. The system works in two states.
+Airkino is the household's private cinema, and the interface behaves like a cinema at showtime: the room goes dark and the film is the only light. The benchmark is Infuse, the closest product to Airkino: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino adds what Infuse does not have: every title carries an acquisition state (in your cinema, arriving, requested, waiting), and that state decides the action.
 
-- **The app shell is lit and airy:** lavender mist ground, white cards, quiet controls. It is where people browse, request and configure.
-- **The screening moments are dark:** detail heroes, season heroes, the player. When a film takes the stage, the house lights go down to a deep violet-black and the artwork carries the light.
-
-Projector violet is the beam. It marks the one thing to do next, the current place, and focus, and nothing else. Posters are the content and the colour. Controls stay small and precise so they never compete with key art. Depth belongs to the films. Posters and stages float on soft violet-tinted shadows, while forms, settings and admin cards lie flat on a hairline ring.
+Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent "glass" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.
 
 **Key Characteristics:**
-- A light shell with dark screening-room stages.
-- The poster wall is the primary texture of member surfaces.
-- One accent, projector violet, used sparingly.
-- Depth only under content, never under chrome.
-- A single variable sans (Geist) at every level.
+- Dark by use scene: evenings, living room, lights low.
+- The film's artwork is the only large colour field on any page.
+- One projector-white action per view, and it follows the title's state.
+- State has a fixed colour vocabulary: green for in your cinema, warm amber for in flight.
+- Bilingual by default: every layout is checked in zh-CN and en-US.
 
 ## Colors
 
-A violet-tinted neutral ladder, one violet accent, and a dark violet-black for screening moments.
+Warm near-black and warm off-white, with two state colours and no decorative accent.
 
 ### Primary
-- **Projector Violet** (`projector-violet`): primary actions, the active state, focus rings, links and scrollbar hover. It is the beam, so it is used on one thing at a time.
-- **Projector Violet Deep** (`projector-violet-deep`): accent foreground on violet-tint surfaces, such as a selected menu item's text.
+- **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), the logo mark, focus rings, text selection and progress fills. Its text is `brand-ink`.
 
 ### Neutral
-- **House-Lights-Down** (`house-lights-down`): the sidebar and the dark-mode background. It is the darkened auditorium framing every page.
-- **Screen Dark** (`screen-dark`): the stage behind detail heroes and screening surfaces.
-- **Poster Shade** (`poster-shade`): the bottom-up gradient over posters that keeps overlaid titles legible.
-- **Lavender Mist** (`lavender-mist`): the app shell background.
-- **Card White** (`card-white`): cards, popovers, secondary buttons and the search trigger.
-- **Ink** (`ink`): headings and body text on light surfaces.
-- **Ink Muted** (`ink-muted`): subtitles, metadata and helper text.
-- **Violet Tint / Mist Muted** (`violet-tint`, `mist-muted`): hover and selected fills, skeletons and quiet panels.
-- **Hairline / Input Line** (`hairline`, `input-line`): borders, dividers and field strokes.
+- **Showtime Black** (`ground`): every page background. Warm, not pure black.
+- **Raised Black** (`ground-raise`): image placeholders and the rare raised surface.
+- **Ink / Ink 2 / Ink 3** (`ink`, `ink-2`, `ink-3`): primary text; secondary text and inactive navigation; tertiary metadata, placeholders and group labels.
+- **Glass / Glass Hover** (`glass`, `glass-hover`): translucent fills for secondary buttons, chips, the active navigation item and hover states. They sit on artwork, so they stay translucent.
+- **Line** (`line`): dividers and the rail's edge.
 
 ### Semantic
-- **Saved Pink** (`saved-pink`): only for the "saved to my library" heart.
-- **Watched Mint** (`watched-mint`): only for the "watched" mark.
-- **Destructive** (`destructive`): delete and error states, always shown as a 10% tint fill with destructive text, never as a solid red slab.
+- **Ready** (`ready`): "in your cinema". A dot or small mark, never a fill.
+- **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
 
 ### Named Rules
-**The One Beam Rule.** Projector violet appears on at most one primary action per view, plus active navigation and focus. If two things glow violet, one of them is wrong.
+**The One Light Rule.** Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.
 
-**The House-Lights Rule.** A dark surface (`screen-dark`, `house-lights-down`) means "the film is on stage" or "this is the frame around the auditorium". Never use it as decoration on an admin or settings page.
+**The Artwork Owns Colour Rule.** No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork.
+
+**The State Colour Rule.** Green and amber mean state and nothing else. Errors use the system destructive red, only in operate surfaces.
 
 ## Typography
 
-**Display Font:** Geist Variable (with sans-serif fallback)
-**Body Font:** Geist Variable
+**Body Font:** Hanken Grotesk, falling back to PingFang SC / Noto Sans SC for Chinese.
+**Display:** none. Titles are TMDB logo art. When a title has no logo, set it in the body font at 700, 56–72px, and keep it on one or two lines.
 
-**Character:** a single neutral, slightly technical sans. It stays out of the way of poster typography, which supplies all the expressive lettering the screen needs.
+**Character:** a quiet, slightly warm grotesk that stays out of the poster's way.
 
 ### Hierarchy
-- **Display** (600, 2.25rem → 3.75rem across breakpoints, 1): the film title inside a stage hero only.
-- **Headline** (600, 1.25rem → 1.5rem, 1): the page title in the top bar, with a muted 14px subtitle below.
-- **Title** (600, 1.25rem, 1.3): section titles such as "Trending" or "Cast", each followed by a muted one-line subtitle.
-- **Body Lead** (400, 1rem → 1.125rem, 1.75): the synopsis on a stage hero, white at 78% on dark.
-- **Body** (400, 0.875rem, 1.5): the default UI text.
-- **Label** (500, 0.75rem): badges, genre pills, metadata cells and keyboard hints.
+- **Title** (700, 20px, -0.01em): section headings ("Cast", "More from Wim Wenders").
+- **Body Lead** (400, 17px, 1.65): the synopsis. 60ch measure, clamped to three lines on desktop and two on phones, with "More".
+- **Body** (500, 15px): navigation, metadata lines, status lines.
+- **Label** (600, 13px): chips, poster tags, counts, group labels.
+- **Action** (700, 17px): the play-row buttons.
 
 ### Named Rules
-**The Poster Speaks Rule.** Never set decorative or condensed display type over key art. The poster already has its own lettering. Overlaid titles use the plain sans in white, semibold.
+**The Tabular Rule.** Runtimes, years, ratings, sizes, progress and counts use tabular numerals.
 
 ## Layout
 
-The layout is a fixed dark sidebar on the left, with a lavender content column holding a sticky top bar (page title and subtitle on the left, a pill search trigger on the right). On mobile the sidebar collapses into a mobile header.
+A fixed 232px rail on the left (translucent over the content), a floating top bar (back, search, activity) with no background of its own, and the content column.
 
-The content column uses 16px gutters on mobile and 32px on desktop. Section rhythm is a title plus subtitle, then content, with roughly 48–64px between sections.
-
-- **Rails:** posters run in horizontal scroll rails that bleed to the column edge. Poster widths step 150px → 190px (sm) → 210px (md) → 230px (2xl). The scrollbar stays invisible until hover.
-- **Grids:** full listings use a poster grid starting at 2 columns, with 12–16px column gaps and 24–28px row gaps.
-- **Stages:** a detail page opens with a full-width stage hero holding the poster on the left and the title, metadata, synopsis and facts on the right. It stacks on mobile.
-- **Admin and settings pages** use single-column card stacks at a comfortable reading width.
+- **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
+- **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
+- **Phones (≤860px):** the rail becomes a bottom tab bar of the cinema items. The stage scrim becomes bottom-heavy. The synopsis clamps to two lines, credits hide, version chips scroll horizontally, and the play button takes the remaining width of its row.
 
 ## Elevation & Depth
 
-Content floats and the interface lies flat. Shadows are reserved for the film: posters, cast portraits and stage heroes, and they are tinted toward violet, never neutral grey. Cards, inputs, menus and admin panels separate from the ground by a 1px ink ring at 10% opacity and by tonal steps (lavender → white), not by shadow. Overlays (dialogs, popovers, dropdowns) use the library's standard soft shadow.
+Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (rail, top bar, activity, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
 
-### Shadow Vocabulary
-- **Poster rest** (`0 18px 38px rgba(33,22,47,0.18)`): every poster at rest.
-- **Poster lift** (`0 28px 58px rgba(124,58,237,0.18)`): poster hover, paired with a 4px rise and a 4% image zoom.
-- **Stage** (`0 30px 90px rgba(33,22,47,0.28)`): stage heroes.
-- **Icon on art** (`drop-shadow 0 2px 6px rgba(0,0,0,0.55)`): white icons sitting directly on posters.
-
-### Named Rules
-**The Content-Floats Rule.** If it is not a film, a face or a stage, it does not cast a shadow.
+**The No-Card Rule.** Content is never boxed into cards on the cinema side. Sections are a heading and a rail.
 
 ## Shapes
 
-Corners scale with the importance of the object.
-
-- Controls use a gentle curve (10px).
-- Cards and posters use a softer one (14px).
-- Stage heroes use deep, cinematic corners (28px on mobile, 34px from sm up), like a screen in a dark room.
-- Pills (full radius) are reserved for the search trigger, badges, genre chips and "View all" links.
-- Posters always keep a 2:3 aspect ratio. Portraits crop to the face.
+Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10px, pills only for search, activity and counts. Posters are always 2:3; portraits 3:4.
 
 ## Components
 
-### Buttons
-Quiet and precise: small, compact, never loud.
-- **Shape:** gently curved (10px), 32px tall by default, 28px small, 36px large.
-- **Primary:** projector violet fill with white text. Hover goes to 80% opacity. Press nudges down 1px.
-- **Secondary:** a white fill on lavender, for "View all" (as a pill) and secondary actions.
-- **Ghost / Outline:** the hover fill is mist-muted. Used in toolbars and on dense rows.
-- **Focus:** a 3px violet ring at 50% opacity.
-- **On stage:** icon buttons over dark art are white glyphs. The single primary action on a stage (release search) is a violet square icon button.
+### Play row
+- **Primary:** projector white, 52px tall, 12px radius, icon plus verb. The verb follows state: 播放 / Play, 继续播放 · 剩 N / Resume, 立即播放 + inline progress / Play now, 获取 / Get it. When the state cannot play yet (requested, waiting), the button turns quiet (glass) and says where it is.
+- **Siblings:** 52px square glass icon buttons: My List, trailer, more. On phones the trailer folds into more.
+- **Status line** above the row: a coloured dot and one sentence ("在你的影院里", "正在送进你的影院 · 62% · 约 9 分钟").
+- **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
-### Chips / Badges
-- **Style:** pills 20px tall with label type. On posters and stages they are translucent dark pills with white text (a genre and the year).
-- **State:** the secondary variant (a white fill) is used for counts in section headers.
+### Poster
+2:3 artwork, 10px radius, soft shadow, title and year below. A state tag sits bottom-left on the art: a dot plus "在影院" / "In cinema", a percentage with a thin progress line, or "已请求" / "Requested". No tag means "not here".
 
-### Cards / Containers
-- **Corner Style:** 14px.
-- **Background:** card white on lavender mist.
-- **Shadow Strategy:** none. A 1px ink ring at 10% opacity (see Elevation).
-- **Internal Padding:** 16px (12px for the small size).
+### Navigation rail
+Cinema items first (首页 Home, 浏览 Browse, 音乐 Music, 书 Books, 我的片单 My List), then the admin-only **放映机房 / Projection Room** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
 
-### Inputs / Fields
-- **Style:** 32px tall, white, an input-line stroke, 10px radius.
-- **Focus:** the stroke turns violet and gains a 3px violet ring at 50% opacity.
-- **Error:** a destructive stroke and a 20% destructive ring.
-
-### Navigation
-- **Sidebar:** house-lights-down, with white 14px items carrying 16px icons. Hover and active states are a white 10% fill, and the active item is also medium weight. An "Admin" group sits under a hairline divider with an uppercase label. The user panel is pinned to the bottom.
-- **Search trigger:** a white pill in the top bar with a muted placeholder and a keyboard hint on desktop. It opens a command palette.
-
-### Poster Card (signature)
-The unit of the whole product.
-- A 2:3 image with a 14px radius, a hairline ring, and the poster-rest shadow.
-- A poster-shade gradient rises from the bottom.
-- Genre and year pills plus the white title sit inside the art, bottom-left.
-- The status heart sits top-right. On desktop it appears on hover; once saved or watched it is always visible.
-- Below the art: the original title (muted, truncated) and a star rating in amber.
-
-### Stage Hero (signature)
-The moment the house lights go down.
-- A screen-dark section with 28–34px corners and the stage shadow.
-- The backdrop art bleeds in at low opacity.
-- Contents: a poster with a play affordance, a type badge, the display title, a metadata line separated by slashes, the synopsis in body lead, and a translucent facts strip (Director · Runtime · Language · Rating) with hairline dividers.
+### Top bar
+Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 个下载中 / 1 downloading". It appears only while something is in flight.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** let posters and stage art supply the colour. Keep the chrome lavender, white and ink.
-- **Do** go dark only for screening moments: detail heroes, the player, and the sidebar frame.
-- **Do** keep projector violet to one primary action per view, plus active state and focus.
-- **Do** put shadows only under posters, portraits and stages, and tint them toward violet (`rgba(33,22,47,…)` or `rgba(124,58,237,…)`).
-- **Do** keep posters at 2:3 and keep text on art legible with the poster-shade gradient.
+- **Do** let the backdrop fill the stage and use the title's logo art.
+- **Do** give every title a visible state, on its page and on its poster.
+- **Do** keep projector white to the one action that plays or gets the film.
+- **Do** check every surface in Chinese and English at desktop and phone widths.
 
 ### Don't:
-- **Don't** add a second accent colour. Saved pink, watched mint, and amber stars are status marks, not accents.
-- **Don't** put shadows or glows on cards, inputs, settings panels or buttons.
-- **Don't** use stage-sized radii (28–34px) on ordinary cards, or pills on ordinary buttons.
-- **Don't** set expressive display type over poster art.
-- **Don't** let download or storage machinery dominate member surfaces. Progress shows up only where it affects watching.
+- **Don't** add a decorative accent colour; the brand colour is a token decision, not a page decision.
+- **Don't** box cinema content into cards, or use stage-sized blur and glass as decoration.
+- **Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can watch.
+- **Don't** use emoji or Unicode glyphs as icons; icons are one stroked SVG set (1.8px stroke).

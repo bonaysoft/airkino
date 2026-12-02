@@ -1,454 +1,175 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T02:22:22.285176+00:00",
+  "generatedAt": "2026-12-02T03:33:53.625818+00:00",
   "title": "Design System: Airkino",
   "extensions": {
     "colorMeta": {
-      "projector-violet": {
-        "role": "primary",
-        "displayName": "Projector Violet",
-        "tonalRamp": [
-          "#2a1c4a",
-          "#462e7b",
-          "#6140ac",
-          "#7d53dd",
-          "#ae8df9",
-          "#cbb6fb",
-          "#e2d6fd",
-          "#f3effe"
-        ]
-      },
-      "projector-violet-deep": {
-        "role": "primary",
-        "displayName": "Projector Violet Deep",
-        "tonalRamp": [
-          "#21133f",
-          "#362068",
-          "#4c2c92",
-          "#6239bc",
-          "#9979df",
-          "#bda9ea",
-          "#dacff4",
-          "#f0ecfa"
-        ]
-      },
-      "on-violet": {
+      "ground": {
         "role": "neutral",
-        "displayName": "On Violet",
-        "tonalRamp": [
-          "#4c4c4c",
-          "#808080",
-          "#b2b2b2",
-          "#e6e6e6",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff"
-        ]
+        "displayName": "Showtime Black"
       },
-      "house-lights-down": {
+      "ground-raise": {
         "role": "neutral",
-        "displayName": "House-Lights-Down",
-        "tonalRamp": [
-          "#0a070e",
-          "#100b18",
-          "#170f21",
-          "#1e142a",
-          "#645c6d",
-          "#9b96a1",
-          "#c8c5cb",
-          "#e9e8ea"
-        ]
-      },
-      "screen-dark": {
-        "role": "neutral",
-        "displayName": "Screen Dark",
-        "tonalRamp": [
-          "#060409",
-          "#0a0610",
-          "#0d0916",
-          "#110c1c",
-          "#5a5662",
-          "#95929a",
-          "#c4c2c7",
-          "#e7e7e9"
-        ]
-      },
-      "poster-shade": {
-        "role": "neutral",
-        "displayName": "Poster Shade",
-        "tonalRamp": [
-          "#050409",
-          "#09060e",
-          "#0d0814",
-          "#100b1a",
-          "#595561",
-          "#949299",
-          "#c4c2c6",
-          "#e7e7e8"
-        ]
-      },
-      "lavender-mist": {
-        "role": "neutral",
-        "displayName": "Lavender Mist",
-        "tonalRamp": [
-          "#49484a",
-          "#7a787c",
-          "#aaa8ad",
-          "#dbd8de",
-          "#f7f4f9",
-          "#faf8fb",
-          "#fcfbfd",
-          "#fefefe"
-        ]
-      },
-      "card-white": {
-        "role": "neutral",
-        "displayName": "Card White",
-        "tonalRamp": [
-          "#4c4c4c",
-          "#808080",
-          "#b2b2b2",
-          "#e6e6e6",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff"
-        ]
+        "displayName": "Raised Black"
       },
       "ink": {
         "role": "neutral",
-        "displayName": "Ink",
-        "tonalRamp": [
-          "#08060a",
-          "#0c0a10",
-          "#120e16",
-          "#16121d",
-          "#5e5a63",
-          "#98959b",
-          "#c6c4c7",
-          "#e8e8e9"
-        ]
+        "displayName": "Ink"
       },
-      "ink-muted": {
+      "ink-2": {
         "role": "neutral",
-        "displayName": "Ink Muted",
-        "tonalRamp": [
-          "#1f1b24",
-          "#342e3c",
-          "#494054",
-          "#5e526c",
-          "#958ca0",
-          "#bbb5c2",
-          "#d9d6dd",
-          "#f0eff2"
-        ]
+        "displayName": "Ink 2"
       },
-      "violet-tint": {
+      "ink-3": {
         "role": "neutral",
-        "displayName": "Violet Tint",
-        "tonalRamp": [
-          "#48464c",
-          "#787480",
-          "#a8a3b2",
-          "#d8d2e6",
-          "#f4f0ff",
-          "#f8f5ff",
-          "#fbfaff",
-          "#fefdff"
-        ]
+        "displayName": "Ink 3"
       },
-      "mist-muted": {
-        "role": "neutral",
-        "displayName": "Mist Muted",
-        "tonalRamp": [
-          "#47454a",
-          "#76747b",
-          "#a6a2ac",
-          "#d5d0dd",
-          "#f2eef9",
-          "#f7f4fb",
-          "#faf9fd",
-          "#fdfdfe"
-        ]
+      "brand": {
+        "role": "primary",
+        "displayName": "Projector White"
       },
-      "hairline": {
-        "role": "neutral",
-        "displayName": "Hairline",
-        "tonalRamp": [
-          "#434046",
-          "#6f6b75",
-          "#9b96a4",
-          "#c8c1d3",
-          "#e8e2f0",
-          "#f0edf6",
-          "#f7f5fa",
-          "#fcfbfd"
-        ]
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Projector Ink"
       },
-      "input-line": {
-        "role": "neutral",
-        "displayName": "Input Line",
-        "tonalRamp": [
-          "#413e45",
-          "#6c6873",
-          "#9791a1",
-          "#c2bacf",
-          "#e4ddee",
-          "#ede9f4",
-          "#f5f3f9",
-          "#fbfafc"
-        ]
-      },
-      "saved-pink": {
+      "ready": {
         "role": "semantic",
-        "displayName": "Saved Pink",
-        "tonalRamp": [
-          "#481e2d",
-          "#78324a",
-          "#a84768",
-          "#d85b86",
-          "#f493b5",
-          "#f8bacf",
-          "#fbd8e4",
-          "#fef0f4"
-        ]
+        "displayName": "Ready"
       },
-      "watched-mint": {
+      "in-flight": {
         "role": "semantic",
-        "displayName": "Watched Mint",
-        "tonalRamp": [
-          "#244032",
-          "#3c6b54",
-          "#539676",
-          "#6bc197",
-          "#a0e2c2",
-          "#c2edd8",
-          "#ddf5e9",
-          "#f1fbf6"
-        ]
-      },
-      "destructive": {
-        "role": "semantic",
-        "displayName": "Destructive",
-        "canonical": "oklch(0.577 0.245 27.325)"
-      }
-    },
-    "typographyMeta": {
-      "display": {
-        "displayName": "Display",
-        "purpose": "Film title inside a stage hero only."
-      },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Page title in the top bar."
-      },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Section titles with a muted subtitle."
-      },
-      "body": {
-        "displayName": "Body",
-        "purpose": "Default UI text."
-      },
-      "body-lead": {
-        "displayName": "Body Lead",
-        "purpose": "Synopsis on a stage hero."
-      },
-      "label": {
-        "displayName": "Label",
-        "purpose": "Badges, chips, metadata cells, keyboard hints."
+        "displayName": "In Flight"
       }
     },
     "shadows": [
       {
-        "name": "poster-rest",
-        "value": "0 18px 38px rgba(33,22,47,0.18)",
-        "purpose": "Every poster at rest."
+        "name": "poster",
+        "value": "0 12px 28px rgba(0,0,0,.45)",
+        "purpose": "Posters at rest; lift 4px with 0 20px 40px rgba(0,0,0,.55) on hover."
       },
       {
-        "name": "poster-lift",
-        "value": "0 28px 58px rgba(124,58,237,0.18)",
-        "purpose": "Poster hover, with a 4px rise and 4% image zoom."
-      },
-      {
-        "name": "stage",
-        "value": "0 30px 90px rgba(33,22,47,0.28)",
-        "purpose": "Stage heroes."
-      },
-      {
-        "name": "icon-on-art",
-        "value": "drop-shadow(0 2px 6px rgba(0,0,0,0.55))",
-        "purpose": "White icons on poster art."
+        "name": "play-glow",
+        "value": "0 10px 30px rgba(242,237,228,.14)",
+        "purpose": "The play button's own light."
       }
     ],
     "motion": [
       {
-        "name": "poster-lift",
-        "value": "300ms",
-        "purpose": "Poster rise and shadow change on hover."
+        "name": "ease-out",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "All state transitions."
       },
       {
-        "name": "poster-zoom",
-        "value": "500ms",
-        "purpose": "Poster image zoom on hover."
-      },
-      {
-        "name": "control",
-        "value": "150ms",
-        "purpose": "Button and field state transitions."
+        "name": "stage-reveal",
+        "value": "1.6s",
+        "purpose": "Backdrop fade-and-settle on entering a title."
       }
     ],
     "breakpoints": [
       {
-        "name": "sm",
-        "value": "640px"
-      },
-      {
-        "name": "md",
-        "value": "768px"
-      },
-      {
-        "name": "lg",
-        "value": "1024px"
-      },
-      {
-        "name": "xl",
-        "value": "1280px"
-      },
-      {
-        "name": "2xl",
-        "value": "1536px"
+        "name": "phone",
+        "value": "860px"
       }
     ]
   },
   "components": [
     {
-      "name": "Primary Button",
+      "name": "Play",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "The one beam: the single primary action in a view.",
-      "html": "<button class=\"ds-btn-primary\">Search releases</button>",
-      "css": ".ds-btn-primary{height:32px;padding:0 10px;border:1px solid transparent;border-radius:10px;background:#8b5cf6;color:#fff;font:500 14px 'Geist Variable',sans-serif;transition:all .15s}.ds-btn-primary:hover{background:rgb(139 92 246/.8)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(139 92 246/.5)}.ds-btn-primary:active{transform:translateY(1px)}"
+      "refersTo": "button-play",
+      "description": "The one light: plays or gets the film.",
+      "html": "<button class=\"ds-play\">▶ 播放</button>",
+      "css": ".ds-play{height:52px;padding:0 30px 0 24px;border:0;border-radius:12px;background:#f2ede4;color:#14110d;font:700 17px 'Hanken Grotesk','PingFang SC',sans-serif;box-shadow:0 10px 30px rgba(242,237,228,.14);transition:transform .3s,box-shadow .3s}.ds-play:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(242,237,228,.22)}.ds-play:focus-visible{outline:2px solid #f2ede4;outline-offset:3px}"
     },
     {
-      "name": "Secondary Pill",
+      "name": "Quiet action",
       "kind": "button",
-      "refersTo": "button-secondary",
-      "description": "White pill for 'View all' links on lavender.",
-      "html": "<button class=\"ds-btn-secondary\">View all</button>",
-      "css": ".ds-btn-secondary{height:28px;padding:0 10px;border:0;border-radius:9999px;background:#fff;color:#21162f;font:500 13px 'Geist Variable',sans-serif;transition:background .15s}.ds-btn-secondary:hover{background:#f3f0f7}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(139 92 246/.5)}"
+      "refersTo": "button-quiet",
+      "description": "The play slot when the title cannot play yet.",
+      "html": "<button class=\"ds-quiet\">已请求</button>",
+      "css": ".ds-quiet{height:52px;padding:0 24px;border:0;border-radius:12px;background:rgba(243,239,233,.14);color:#f3efe9;font:700 17px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-quiet:hover{background:rgba(243,239,233,.2)}.ds-quiet:focus-visible{outline:2px solid #f2ede4;outline-offset:3px}"
     },
     {
-      "name": "Ghost Button",
-      "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "Toolbar and dense-row actions.",
-      "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
-      "css": ".ds-btn-ghost{height:32px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:#191420;font:500 14px 'Geist Variable',sans-serif}.ds-btn-ghost:hover{background:#ede7f6}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(139 92 246/.5)}"
-    },
-    {
-      "name": "Input",
-      "kind": "input",
-      "refersTo": "input",
-      "description": "Form field: white, input-line stroke, violet focus.",
-      "html": "<input class=\"ds-input\" placeholder=\"Base URL\">",
-      "css": ".ds-input{height:32px;padding:0 10px;border:1px solid #d8cfe6;border-radius:10px;background:#fff;color:#191420;font:400 14px 'Geist Variable',sans-serif;outline:none}.ds-input::placeholder{color:#685b78}.ds-input:focus-visible{border-color:#8b5cf6;box-shadow:0 0 0 3px rgb(139 92 246/.5)}"
-    },
-    {
-      "name": "Search Trigger",
-      "kind": "input",
-      "refersTo": "search-trigger",
-      "description": "Pill in the top bar that opens the command palette.",
-      "html": "<button class=\"ds-search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><span>Search resources</span><kbd>⌘K</kbd></button>",
-      "css": ".ds-search{display:flex;align-items:center;gap:8px;width:360px;height:40px;padding:0 14px;border:1px solid #ded6ea;border-radius:9999px;background:#fff;color:#685b78;font:400 15px 'Geist Variable',sans-serif}.ds-search span{flex:1;text-align:left}.ds-search kbd{font:500 11px 'Geist Variable',sans-serif;padding:2px 6px;border-radius:6px;background:#ede7f6;color:#685b78}.ds-search:hover{border-color:#d8cfe6}.ds-search:focus-visible{outline:none;box-shadow:0 0 0 3px rgb(139 92 246/.5)}"
-    },
-    {
-      "name": "Sidebar Nav",
-      "kind": "nav",
-      "refersTo": "sidebar",
-      "description": "House-lights-down frame; white 10% fill marks hover and active.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\">Discover</a><a class=\"ds-nav-item\" href=\"#\">Movies</a><a class=\"ds-nav-item\" href=\"#\">Series</a><div class=\"ds-nav-label\">ADMIN</div><a class=\"ds-nav-item\" href=\"#\">Indexers</a></nav>",
-      "css": ".ds-nav{display:flex;flex-direction:column;gap:4px;width:240px;padding:12px;background:#21162f;font:400 14px 'Geist Variable',sans-serif}.ds-nav-item{padding:8px;border-radius:8px;color:#fff;text-decoration:none}.ds-nav-item:hover,.ds-nav-item.is-active{background:rgb(255 255 255/.1)}.ds-nav-item.is-active{font-weight:500}.ds-nav-item:focus-visible{outline:2px solid #8b5cf6}.ds-nav-label{margin-top:12px;padding:8px;border-top:1px solid rgb(255 255 255/.1);color:rgb(255 255 255/.6);font-size:12px;font-weight:500}"
-    },
-    {
-      "name": "Genre Chip",
+      "name": "Version chip",
       "kind": "chip",
-      "refersTo": "badge",
-      "description": "Translucent dark pill on poster or stage art.",
-      "html": "<span class=\"ds-chip\">Horror</span>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;height:20px;padding:2px 8px;border-radius:9999px;background:rgb(18 12 29/.72);color:#fff;font:500 12px 'Geist Variable',sans-serif}"
+      "refersTo": "chip-version",
+      "description": "Source, quality, audio, subtitles.",
+      "html": "<button class=\"ds-chip\">Google Drive · 4K HDR · 18.2 GB</button>",
+      "css": ".ds-chip{height:32px;padding:0 12px;border:0;border-radius:8px;background:rgba(243,239,233,.08);color:#b9b2a8;font:600 13px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-chip:hover{background:rgba(243,239,233,.14);color:#f3efe9}"
     },
     {
-      "name": "Card",
+      "name": "Search",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Pill search in the floating top bar.",
+      "html": "<div class=\"ds-search\">搜索电影、剧集、影人<kbd>⌘K</kbd></div>",
+      "css": ".ds-search{display:flex;align-items:center;gap:10px;width:320px;height:38px;padding:0 14px;border-radius:999px;background:rgba(12,11,10,.45);border:1px solid rgba(243,239,233,.1);color:#857e75;font:500 14px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-search kbd{margin-left:auto;font:500 12px 'Hanken Grotesk','PingFang SC',sans-serif}"
+    },
+    {
+      "name": "Navigation rail",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Cinema items, then the admin Projection Room group.",
+      "html": "<nav class=\"ds-nav\"><a>首页</a><a class=\"on\">浏览</a><a>我的片单</a><p>放映机房</p><a>总览</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:232px;padding:14px;background:#0c0b0a;font:500 15px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-nav a{padding:9px 10px;border-radius:10px;color:#b9b2a8}.ds-nav a:hover{background:rgba(243,239,233,.08);color:#f3efe9}.ds-nav a.on{background:rgba(243,239,233,.14);color:#f3efe9}.ds-nav p{margin:16px 10px 4px;font-size:12px;font-weight:600;color:#857e75}"
+    },
+    {
+      "name": "Poster",
       "kind": "card",
-      "refersTo": "card",
-      "description": "Flat white container on lavender; hairline ring, no shadow.",
-      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Knaben</div><p>Built-in indexer · disabled</p></div>",
-      "css": ".ds-card{width:320px;padding:16px;border-radius:14px;background:#fff;color:#191420;box-shadow:0 0 0 1px rgb(25 20 32/.1);font:400 14px 'Geist Variable',sans-serif}.ds-card-title{font-weight:500;font-size:16px}.ds-card p{margin:4px 0 0;color:#685b78}"
-    },
-    {
-      "name": "Poster Card",
-      "kind": "custom",
       "refersTo": "poster",
-      "description": "The unit of the product: 2:3 art, poster-shade gradient, title inside, lifts on hover.",
-      "html": "<a class=\"ds-poster\" href=\"#\"><div class=\"ds-poster-art\"><div class=\"ds-poster-shade\"></div><div class=\"ds-poster-meta\"><span class=\"ds-poster-chip\">Drama</span> 2026<strong>Untitled Film</strong></div></div></a>",
-      "css": ".ds-poster{display:block;width:190px;text-decoration:none;font-family:'Geist Variable',sans-serif}.ds-poster-art{position:relative;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#6d3fd1,#21162f);box-shadow:0 18px 38px rgba(33,22,47,.18),0 0 0 1px rgb(25 20 32/.1);transition:transform .3s,box-shadow .3s}.ds-poster:hover .ds-poster-art{transform:translateY(-4px);box-shadow:0 28px 58px rgba(124,58,237,.18),0 0 0 1px rgb(25 20 32/.1)}.ds-poster:focus-visible{outline:2px solid #8b5cf6;outline-offset:3px;border-radius:14px}.ds-poster-shade{position:absolute;inset:0;background:linear-gradient(to top,#120c1d,rgb(18 12 29/.18),transparent)}.ds-poster-meta{position:absolute;left:14px;right:14px;bottom:14px;color:rgb(255 255 255/.8);font-size:12px}.ds-poster-meta strong{display:block;margin-top:6px;color:#fff;font-size:18px;font-weight:600}.ds-poster-chip{padding:2px 8px;border-radius:9999px;background:rgb(18 12 29/.72);color:#fff;font-weight:500}"
-    },
-    {
-      "name": "Stage Hero",
-      "kind": "custom",
-      "refersTo": "stage-hero",
-      "description": "House lights down: the dark, deep-cornered stage that opens a detail page.",
-      "html": "<section class=\"ds-stage\"><span class=\"ds-chip-light\">Movie</span><h1>Untitled Film</h1><p class=\"ds-stage-meta\">2026 / 1h 48m / ★ 7.9</p><p>A short synopsis set in the lead body size, white at 78% on the dark stage.</p></section>",
-      "css": ".ds-stage{padding:32px;border-radius:34px;background:#130d1f;color:#fff;box-shadow:0 30px 90px rgba(33,22,47,.28);font-family:'Geist Variable',sans-serif}.ds-stage h1{margin:16px 0 8px;font-size:48px;font-weight:600;line-height:1}.ds-stage-meta{color:rgb(255 255 255/.72);font-size:14px}.ds-stage p:last-child{color:rgb(255 255 255/.78);font-size:18px;line-height:1.75;max-width:60ch}.ds-chip-light{display:inline-flex;height:20px;padding:2px 8px;border-radius:9999px;background:rgb(255 255 255/.12);font-size:12px;font-weight:500}"
+      "description": "2:3 art with a state tag.",
+      "html": "<div class=\"ds-poster\"><div class=\"art\"><span class=\"tag\"><i></i>在影院</span></div><b>柏林苍穹下</b></div>",
+      "css": ".ds-poster{width:168px;font-family:'Hanken Grotesk','PingFang SC',sans-serif;color:#f3efe9}.ds-poster .art{position:relative;aspect-ratio:2/3;border-radius:10px;background:linear-gradient(160deg,#3a3f52,#171514);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s}.ds-poster:hover .art{transform:translateY(-4px)}.ds-poster .tag{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;background:rgba(12,11,10,.72);font:600 12px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-poster .tag i{width:6px;height:6px;border-radius:50%;background:#8fd19e}.ds-poster b{display:block;margin-top:10px;font-size:14px}"
     }
   ],
   "narrative": {
-    "northStar": "The Cloud Projector",
-    "overview": "Airkino is a projector with no projection room: the films live in the user's cloud drive, and the interface is the light that throws them onto the screen. The system works in two states.\n\n- **The app shell is lit and airy:** lavender mist ground, white cards, quiet controls. It is where people browse, request and configure.\n- **The screening moments are dark:** detail heroes, season heroes, the player. When a film takes the stage, the house lights go down to a deep violet-black and the artwork carries the light.\n\nProjector violet is the beam. It marks the one thing to do next, the current place, and focus, and nothing else. Posters are the content and the colour. Controls stay small and precise so they never compete with key art. Depth belongs to the films. Posters and stages float on soft violet-tinted shadows, while forms, settings and admin cards lie flat on a hairline ring.",
+    "northStar": "The House Lights Are Down",
+    "overview": "Airkino is the household's private cinema, and the interface behaves like a cinema at showtime: the room goes dark and the film is the only light. The benchmark is Infuse, the closest product to Airkino: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino adds what Infuse does not have: every title carries an acquisition state (in your cinema, arriving, requested, waiting), and that state decides the action.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
     "keyCharacteristics": [
-      "A light shell with dark screening-room stages.",
-      "The poster wall is the primary texture of member surfaces.",
-      "One accent, projector violet, used sparingly.",
-      "Depth only under content, never under chrome.",
-      "A single variable sans (Geist) at every level."
+      "Dark by use scene: evenings, living room, lights low.",
+      "The film's artwork is the only large colour field on any page.",
+      "One projector-white action per view, and it follows the title's state.",
+      "State has a fixed colour vocabulary: green for in your cinema, warm amber for in flight.",
+      "Bilingual by default: every layout is checked in zh-CN and en-US."
     ],
     "rules": [
       {
-        "name": "The One Beam Rule",
-        "body": "Projector violet appears on at most one primary action per view, plus active navigation and focus. If two things glow violet, one of them is wrong.",
+        "name": "The One Light Rule",
+        "body": "Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.",
         "section": "colors"
       },
       {
-        "name": "The House-Lights Rule",
-        "body": "A dark surface (`screen-dark`, `house-lights-down`) means \"the film is on stage\" or \"this is the frame around the auditorium\". Never use it as decoration on an admin or settings page.",
+        "name": "The Artwork Owns Colour Rule",
+        "body": "No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork.",
         "section": "colors"
       },
       {
-        "name": "The Poster Speaks Rule",
-        "body": "Never set decorative or condensed display type over key art. The poster already has its own lettering. Overlaid titles use the plain sans in white, semibold.",
+        "name": "The State Colour Rule",
+        "body": "Green and amber mean state and nothing else. Errors use the system destructive red, only in operate surfaces.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Runtimes, years, ratings, sizes, progress and counts use tabular numerals.",
         "section": "typography"
       },
       {
-        "name": "The Content-Floats Rule",
-        "body": "If it is not a film, a face or a stage, it does not cast a shadow.",
+        "name": "The No-Card Rule",
+        "body": "Content is never boxed into cards on the cinema side. Sections are a heading and a rail.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** let posters and stage art supply the colour. Keep the chrome lavender, white and ink.",
-      "**Do** go dark only for screening moments: detail heroes, the player, and the sidebar frame.",
-      "**Do** keep projector violet to one primary action per view, plus active state and focus.",
-      "**Do** put shadows only under posters, portraits and stages, and tint them toward violet (`rgba(33,22,47,…)` or `rgba(124,58,237,…)`).",
-      "**Do** keep posters at 2:3 and keep text on art legible with the poster-shade gradient."
+      "**Do** let the backdrop fill the stage and use the title's logo art.",
+      "**Do** give every title a visible state, on its page and on its poster.",
+      "**Do** keep projector white to the one action that plays or gets the film.",
+      "**Do** check every surface in Chinese and English at desktop and phone widths."
     ],
     "donts": [
-      "**Don't** add a second accent colour. Saved pink, watched mint, and amber stars are status marks, not accents.",
-      "**Don't** put shadows or glows on cards, inputs, settings panels or buttons.",
-      "**Don't** use stage-sized radii (28–34px) on ordinary cards, or pills on ordinary buttons.",
-      "**Don't** set expressive display type over poster art.",
-      "**Don't** let download or storage machinery dominate member surfaces. Progress shows up only where it affects watching."
+      "**Don't** add a decorative accent colour; the brand colour is a token decision, not a page decision.",
+      "**Don't** box cinema content into cards, or use stage-sized blur and glass as decoration.",
+      "**Don't** put downloads, release search or storage vocabulary on member surfaces except where it changes what you can watch.",
+      "**Don't** use emoji or Unicode glyphs as icons; icons are one stroked SVG set (1.8px stroke)."
     ]
   }
 }
