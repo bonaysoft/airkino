@@ -1696,6 +1696,43 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
+  it('marks a download canceled with the reason of the task.abort its node sends [spec: nodes/cloud-usage-and-abort]', async () => {
+    installMockS3()
+    const { downloader, ws } = await configureSharedAgent()
+    const user = await createAuthedUser('aborted-download-user', 'user')
+
+    const assignment = nextWsMessage(ws)
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: user.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(user.userId)).resourceRef, downloaderId: downloader.id }),
+    })
+    expect(created.status).toBe(201)
+    const download = (await created.json()) as { id: string }
+    expect(JSON.parse(await assignment)).toMatchObject({ type: 'task.assign', downloadId: download.id })
+    ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 6, totalBytes: 12 }))
+
+    // The hosted-download service aborted the task; the node tells the instance.
+    ws.send(JSON.stringify({ type: 'task.abort', downloadId: download.id, reason: 'quota_exceeded' }))
+    const canceled = await waitFor(async () => {
+      const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie: user.cookie })).json()) as {
+        status: string
+        error: string | null
+      }
+      return body.status === 'canceled' ? body : null
+    })
+    expect(canceled.error).toBe('quota_exceeded')
+    const listed = (await (await apiFetch('/api/downloads', { cookie: user.cookie })).json()) as {
+      items: Array<{ id: string; status: string; error: string | null }>
+    }
+    expect(listed.items.find((item) => item.id === download.id)).toMatchObject({
+      status: 'canceled',
+      error: 'quota_exceeded',
+    })
+    ws.close(1000, 'done')
+  })
+
   it('refuses storage and downloader changes from regular users [spec: admin/storage-write-requires-admin]', async () => {
     installMockS3()
     const { storage, downloader, ws } = await configureSharedAgent()

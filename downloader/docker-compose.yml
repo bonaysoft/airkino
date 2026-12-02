@@ -8,6 +8,9 @@ services:
     environment:
       # The join token from Airkino Downloaders; skipped once this node has joined that instance.
       AIRKINO_JOIN: ${AIRKINO_JOIN:-}
+      # Only for the nodes of a hosted-download service; set both or neither.
+      CLOUD_URL: ${CLOUD_URL:-}
+      NODE_TOKEN: ${NODE_TOKEN:-}
       UPLOAD_CONCURRENCY: 4
       # Seeding after archive is off by default. Set either limit to seed;
       # seeding stops at whichever limit is reached first.

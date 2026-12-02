@@ -1,0 +1,493 @@
+// Package cloud keeps the node's channel to the hosted-download service
+// (ADR 0008, Contract 3). The service asks the node to join instances, meters
+// the bytes of their tasks and can abort a task; task data never passes
+// through it.
+package cloud
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/bonaysoft/airkino/downloader/internal/node"
+	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airkino/downloader/internal/runner"
+	"github.com/bonaysoft/airkino/downloader/internal/sessions"
+)
+
+const (
+	defaultUsageInterval  = 15 * time.Second
+	defaultPingInterval   = 25 * time.Second
+	defaultPongTimeout    = 10 * time.Second
+	defaultInitialBackoff = time.Second
+	defaultMaxBackoff     = 60 * time.Second
+	writeTimeout          = 15 * time.Second
+	joinTimeout           = 60 * time.Second
+	// outboxLimit bounds the frames kept for delivery while disconnected.
+	outboxLimit = 4096
+)
+
+// Sessions is what the channel uses of the node's sessions.
+type Sessions interface {
+	Usage() []sessions.TaskUsage
+	Abort(attachmentID, downloadID, reason string) bool
+	Detach(attachmentID string) (bool, error)
+	Nudge()
+}
+
+// Config configures the channel. Without URL and Token a node has none.
+type Config struct {
+	// URL is the hosted-download service endpoint (CLOUD_URL), e.g.
+	// https://charter.example/v1/hosted-download.
+	URL string
+	// Token is the node token the service issued (NODE_TOKEN).
+	Token       string
+	Key         *node.Key
+	Attachments *node.Attachments
+	NodeInfo    node.NodeInfo
+	// HTTPClient dials the channel and posts joins; nil uses the default.
+	HTTPClient *http.Client
+	Logger     *slog.Logger
+
+	UsageInterval  time.Duration
+	PingInterval   time.Duration
+	PongTimeout    time.Duration
+	InitialBackoff time.Duration
+	MaxBackoff     time.Duration
+}
+
+// Channel is the node's connection to the hosted-download service.
+type Channel struct {
+	cfg        Config
+	sessionURL string
+	logger     *slog.Logger
+
+	mu     sync.Mutex
+	outbox [][]byte
+	// reported holds the last usage sent for each running task.
+	reported map[taskKey]runner.Usage
+	kick     chan struct{}
+	writeMu  sync.Mutex
+	joins    sync.WaitGroup
+}
+
+type taskKey struct{ attachmentID, downloadID string }
+
+// ParseConfig reads CLOUD_URL and NODE_TOKEN. Neither set means no channel,
+// reported as ok=false; only one of them set is an error.
+func ParseConfig(cloudURL, nodeToken string) (Config, bool, error) {
+	cloudURL, nodeToken = strings.TrimSpace(cloudURL), strings.TrimSpace(nodeToken)
+	if cloudURL == "" && nodeToken == "" {
+		return Config{}, false, nil
+	}
+	if cloudURL == "" || nodeToken == "" {
+		return Config{}, false, errors.New("CLOUD_URL and NODE_TOKEN must be set together")
+	}
+	u, err := url.Parse(cloudURL)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return Config{}, false, fmt.Errorf("CLOUD_URL %q must be an http(s) URL", cloudURL)
+	}
+	return Config{URL: strings.TrimRight(cloudURL, "/"), Token: nodeToken}, true, nil
+}
+
+// New creates the channel.
+func New(cfg Config) (*Channel, error) {
+	if cfg.URL == "" || cfg.Token == "" {
+		return nil, errors.New("URL and Token are required")
+	}
+	if cfg.Key == nil || cfg.Attachments == nil {
+		return nil, errors.New("Key and Attachments are required")
+	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = http.DefaultClient
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.UsageInterval <= 0 {
+		cfg.UsageInterval = defaultUsageInterval
+	}
+	if cfg.PingInterval <= 0 {
+		cfg.PingInterval = defaultPingInterval
+	}
+	if cfg.PongTimeout <= 0 {
+		cfg.PongTimeout = defaultPongTimeout
+	}
+	if cfg.InitialBackoff <= 0 {
+		cfg.InitialBackoff = defaultInitialBackoff
+	}
+	if cfg.MaxBackoff <= 0 {
+		cfg.MaxBackoff = defaultMaxBackoff
+	}
+	return &Channel{
+		cfg:        cfg,
+		sessionURL: strings.TrimRight(cfg.URL, "/") + "/nodes/session",
+		logger:     cfg.Logger.With("channel", "cloud"),
+		reported:   map[taskKey]runner.Usage{},
+		kick:       make(chan struct{}, 1),
+	}, nil
+}
+
+// Revoked reports attachment.revoked for a cloud attachment whose instance
+// refused its session; other attachments are none of the service's business.
+func (c *Channel) Revoked(attachment node.Attachment, status int) {
+	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
+		return
+	}
+	c.deliver(protocol.AttachmentRevoked{Type: protocol.TypeAttachmentRevoked, AttachmentID: attachment.AttachmentID, Status: status})
+}
+
+// TaskEnded sends the final usage.report of a cloud attachment's task.
+func (c *Channel) TaskEnded(attachment node.Attachment, downloadID string, usage runner.Usage) {
+	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
+		return
+	}
+	c.mu.Lock()
+	delete(c.reported, taskKey{attachment.AttachmentID, downloadID})
+	c.mu.Unlock()
+	c.deliver(usageReport(attachment.AttachmentID, downloadID, usage, true))
+}
+
+// Run keeps the channel open, reconnecting with backoff, until ctx is
+// canceled.
+func (c *Channel) Run(ctx context.Context, sessions Sessions) error {
+	defer c.joins.Wait()
+	backoff := c.cfg.InitialBackoff
+	for {
+		welcomed, err := c.runOnce(ctx, sessions)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if welcomed {
+			backoff = c.cfg.InitialBackoff
+		}
+		delay := time.Duration(float64(backoff) * (0.75 + rand.Float64()*0.5))
+		var refused *refusedError
+		if errors.As(err, &refused) {
+			c.logger.Error("the hosted-download service refused this node; check NODE_TOKEN", "status", refused.status, "retryIn", delay.String())
+		} else {
+			c.logger.Warn("hosted-download channel disconnected", "error", err, "retryIn", delay.String())
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(delay):
+		}
+		backoff = min(backoff*2, c.cfg.MaxBackoff)
+	}
+}
+
+type refusedError struct{ status int }
+
+func (e *refusedError) Error() string { return fmt.Sprintf("refused with HTTP %d", e.status) }
+
+func (c *Channel) runOnce(ctx context.Context, sessions Sessions) (bool, error) {
+	proof, err := c.cfg.Key.Proof(http.MethodGet, c.sessionURL, time.Now())
+	if err != nil {
+		return false, err
+	}
+	header := http.Header{}
+	header.Set("Authorization", "Bearer "+c.cfg.Token)
+	header.Set("DPoP", proof)
+	conn, resp, err := websocket.Dial(ctx, c.sessionURL, &websocket.DialOptions{HTTPClient: c.cfg.HTTPClient, HTTPHeader: header})
+	if err != nil {
+		if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+			return false, &refusedError{status: resp.StatusCode}
+		}
+		return false, fmt.Errorf("dial %s: %w", c.sessionURL, err)
+	}
+	conn.SetReadLimit(1 << 20)
+	defer conn.CloseNow()
+
+	hello, err := c.hello()
+	if err != nil {
+		return false, err
+	}
+	if err := c.write(ctx, conn, hello); err != nil {
+		return false, fmt.Errorf("send node.hello: %w", err)
+	}
+	sessionCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	pong := make(chan struct{}, 1)
+	errs := make(chan error, 2)
+	go func() { errs <- c.keepalive(sessionCtx, conn, pong) }()
+	go func() { errs <- c.send(sessionCtx, conn, sessions) }()
+
+	welcomed := false
+	for {
+		_, data, err := conn.Read(sessionCtx)
+		if err != nil {
+			cancel()
+			select {
+			case loopErr := <-errs:
+				if loopErr != nil && ctx.Err() == nil {
+					return welcomed, loopErr
+				}
+			default:
+			}
+			return welcomed, err
+		}
+		switch string(data) {
+		case "pong":
+			select {
+			case pong <- struct{}{}:
+			default:
+			}
+			continue
+		case "ping":
+			_ = c.write(sessionCtx, conn, []byte("pong"))
+			continue
+		}
+		frameType, err := protocol.DecodeEnvelope(data)
+		if err != nil {
+			c.logger.Warn("ignoring a malformed frame", "error", err)
+			continue
+		}
+		switch frameType {
+		case protocol.TypeCloudWelcome:
+			var msg protocol.CloudWelcome
+			_ = json.Unmarshal(data, &msg)
+			welcomed = true
+			c.logger.Info("connected to the hosted-download service", "nodeId", msg.NodeID)
+		case protocol.TypeJoinRequest:
+			var msg protocol.JoinRequest
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode join.request", "error", err)
+				continue
+			}
+			c.joins.Add(1)
+			go func() {
+				defer c.joins.Done()
+				c.join(ctx, msg, sessions)
+			}()
+		case protocol.TypeDetachRequest:
+			var msg protocol.DetachRequest
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode detach.request", "error", err)
+				continue
+			}
+			found, err := sessions.Detach(msg.AttachmentID)
+			if err != nil {
+				c.logger.Error("failed to forget the attachment", "attachmentId", msg.AttachmentID, "error", err)
+				continue
+			}
+			c.logger.Info("detached", "attachmentId", msg.AttachmentID, "found", found)
+		case protocol.TypeTaskAbort:
+			var msg protocol.CloudTaskAbort
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode task.abort", "error", err)
+				continue
+			}
+			running := sessions.Abort(msg.AttachmentID, msg.DownloadID, msg.Reason)
+			c.logger.Info("task aborted by the hosted-download service", "attachmentId", msg.AttachmentID, "downloadId", msg.DownloadID, "reason", msg.Reason, "running", running)
+		default:
+			c.logger.Debug("ignoring an unknown frame", "type", frameType)
+		}
+	}
+}
+
+// hello lists the attachments that came from the service.
+func (c *Channel) hello() ([]byte, error) {
+	items, err := c.cfg.Attachments.List()
+	if err != nil {
+		return nil, err
+	}
+	listed := []protocol.CloudAttachment{}
+	for _, item := range items {
+		if item.Source == node.SourceCloud && item.AttachmentID != "" {
+			listed = append(listed, protocol.CloudAttachment{AttachmentID: item.AttachmentID, InstanceURL: item.InstanceURL, DownloaderID: item.DownloaderID})
+		}
+	}
+	return json.Marshal(protocol.NodeHello{
+		Type:              protocol.TypeNodeHello,
+		NodeKeyThumbprint: c.cfg.Key.Thumbprint(),
+		AgentVersion:      c.cfg.NodeInfo.AgentVersion,
+		Platform:          c.cfg.NodeInfo.Platform,
+		Attachments:       listed,
+	})
+}
+
+// join joins the instance a join.request names and answers join.result.
+func (c *Channel) join(ctx context.Context, req protocol.JoinRequest, sessions Sessions) {
+	log := c.logger.With("attachmentId", req.AttachmentID, "instance", req.InstanceURL)
+	result := protocol.JoinResult{Type: protocol.TypeJoinResult, RequestID: req.RequestID, AttachmentID: req.AttachmentID}
+	joinCtx, cancel := context.WithTimeout(ctx, joinTimeout)
+	defer cancel()
+	attachment, err := node.JoinCloud(joinCtx, c.cfg.HTTPClient, c.cfg.Key, req.InstanceURL, req.JoinURL, req.JoinCode, req.AttachmentID, c.cfg.NodeInfo, time.Now())
+	if err == nil {
+		err = c.cfg.Attachments.Save(attachment)
+	}
+	if err != nil {
+		log.Error("join requested by the hosted-download service failed", "error", err)
+		result.Error = err.Error()
+	} else {
+		log.Info("joined at the hosted-download service's request", "downloaderId", attachment.DownloaderID)
+		result.OK = true
+		result.DownloaderID = attachment.DownloaderID
+		sessions.Nudge()
+	}
+	c.deliver(result)
+}
+
+// deliver queues a frame that must reach the service, even across a
+// reconnect, and sends it as soon as the channel is open.
+func (c *Channel) deliver(msg any) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		c.logger.Error("failed to encode a frame", "error", err)
+		return
+	}
+	c.mu.Lock()
+	if len(c.outbox) >= outboxLimit {
+		c.logger.Warn("dropping the oldest undelivered frame; the channel has been down too long")
+		c.outbox = c.outbox[1:]
+	}
+	c.outbox = append(c.outbox, data)
+	c.mu.Unlock()
+	select {
+	case c.kick <- struct{}{}:
+	default:
+	}
+}
+
+// send flushes queued frames as they come and reports the usage of running
+// cloud tasks that moved bytes, every UsageInterval.
+func (c *Channel) send(ctx context.Context, conn *websocket.Conn, sessions Sessions) error {
+	ticker := time.NewTicker(c.cfg.UsageInterval)
+	defer ticker.Stop()
+	for {
+		if err := c.flush(ctx, conn); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-c.kick:
+		case <-ticker.C:
+			if err := c.reportUsage(ctx, conn, sessions); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (c *Channel) flush(ctx context.Context, conn *websocket.Conn) error {
+	for {
+		c.mu.Lock()
+		if len(c.outbox) == 0 {
+			c.mu.Unlock()
+			return nil
+		}
+		next := c.outbox[0]
+		c.mu.Unlock()
+		if err := c.write(ctx, conn, next); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		if len(c.outbox) > 0 {
+			c.outbox = c.outbox[1:]
+		}
+		c.mu.Unlock()
+	}
+}
+
+func (c *Channel) reportUsage(ctx context.Context, conn *websocket.Conn, sessions Sessions) error {
+	tasks := sessions.Usage()
+	defer c.forgetEnded(tasks)
+	for _, task := range tasks {
+		a := task.Attachment
+		if a.Source != node.SourceCloud || a.AttachmentID == "" {
+			continue
+		}
+		key := taskKey{a.AttachmentID, task.DownloadID}
+		c.mu.Lock()
+		last, seen := c.reported[key]
+		c.mu.Unlock()
+		moved := task.Usage.DownloadedBytes != last.DownloadedBytes || task.Usage.UploadedBytes != last.UploadedBytes
+		if seen && !moved || !seen && task.Usage.DownloadedBytes == 0 && task.Usage.UploadedBytes == 0 {
+			continue
+		}
+		data, err := json.Marshal(usageReport(a.AttachmentID, task.DownloadID, task.Usage, false))
+		if err != nil {
+			return err
+		}
+		if err := c.write(ctx, conn, data); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		c.reported[key] = task.Usage
+		c.mu.Unlock()
+	}
+	return nil
+}
+
+// forgetEnded drops the last report of every task that no longer runs.
+func (c *Channel) forgetEnded(running []sessions.TaskUsage) {
+	keep := make(map[taskKey]bool, len(running))
+	for _, task := range running {
+		keep[taskKey{task.Attachment.AttachmentID, task.DownloadID}] = true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key := range c.reported {
+		if !keep[key] {
+			delete(c.reported, key)
+		}
+	}
+}
+
+func (c *Channel) keepalive(ctx context.Context, conn *websocket.Conn, pong <-chan struct{}) error {
+	ticker := time.NewTicker(c.cfg.PingInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+		select {
+		case <-pong:
+		default:
+		}
+		if err := c.write(ctx, conn, []byte("ping")); err != nil {
+			return fmt.Errorf("send ping: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-pong:
+		case <-time.After(c.cfg.PongTimeout):
+			return fmt.Errorf("pong timeout after %s", c.cfg.PongTimeout)
+		}
+	}
+}
+
+func (c *Channel) write(ctx context.Context, conn *websocket.Conn, data []byte) error {
+	writeCtx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return conn.Write(writeCtx, websocket.MessageText, data)
+}
+
+func usageReport(attachmentID, downloadID string, usage runner.Usage, final bool) protocol.UsageReport {
+	return protocol.UsageReport{
+		Type:            protocol.TypeUsageReport,
+		AttachmentID:    attachmentID,
+		DownloadID:      downloadID,
+		DownloadedBytes: usage.DownloadedBytes,
+		UploadedBytes:   usage.UploadedBytes,
+		TotalBytes:      usage.TotalBytes,
+		Final:           final,
+	}
+}

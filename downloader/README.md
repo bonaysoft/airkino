@@ -33,6 +33,16 @@ One node can join several instances, one downloader on each: run the join again 
 
 The node keeps its key and attachments in `STATE_DIR`, so that directory must persist. A node that loses it has to join again with a new code. Joining a downloader again, from this node or another, replaces the key bound to it and closes the old key's session.
 
+## Hosted download
+
+A hosted-download service, such as Charter's, runs its own nodes and steers them over a channel ([ADR 0008](../docs/adr/0008-hosted-download-is-a-charter-service.md), Contract 3). Such a node is configured with the service endpoint in `CLOUD_URL` and the token the service issued for it in `NODE_TOKEN`:
+
+```bash
+CLOUD_URL=https://charter.example/v1/hosted-download NODE_TOKEN=... docker compose up -d
+```
+
+Over the channel the service has the node join instances with join codes, and the node saves those attachments with source `cloud`. For their tasks the node reports the bytes it downloaded and uploaded every 15 seconds and once when a task ends, and the service can abort a task, for example with the reason `quota_exceeded`, which the instance then shows on the canceled download. Manifests, stream pieces and file bytes still go only to the instance and its storage. A node without `CLOUD_URL` and `NODE_TOKEN` opens no channel and meters nothing.
+
 ## Upgrading an agent set up with an agent token
 
 An agent configured with `UPSTREAM_URL` and `AGENT_TOKEN` keeps those settings when its image is updated. On its first start the node exchanges the token for its own key, saves the attachment in `STATE_DIR`, and from then on connects with the key. The exchange retires the token, so it no longer opens a session anywhere, and `AGENT_TOKEN` can be removed from the configuration.
@@ -44,6 +54,7 @@ Mount a volume at `/data` before updating, as [docker-compose.yml](./docker-comp
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `AIRKINO_JOIN` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
+| `CLOUD_URL`, `NODE_TOKEN` | No | — | The endpoint of a hosted-download service and this node's token for it; set both or neither. See [Hosted download](#hosted-download). |
 | `STATE_DIR` | No | `/data/state` | Holds the node key (`node.key`, PKCS#8 PEM) and `attachments.json`. |
 | `UPSTREAM_URL`, `AGENT_TOKEN`, `DOWNLOADER_ID` | No | — | The settings of an agent configured before join codes, read only to [move it to a node key](#upgrading-an-agent-set-up-with-an-agent-token). |
 | `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads, one subdirectory per attachment (cleaned after upload or cancel). |

@@ -12,9 +12,13 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/anacrolix/torrent"
+
+	"github.com/bonaysoft/airkino/downloader/internal/cloud"
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
 	"github.com/bonaysoft/airkino/downloader/internal/sessions"
@@ -62,43 +66,86 @@ func runJoin(args []string, logger *slog.Logger) int {
 }
 
 func runNode(logger *slog.Logger) int {
-	stateDir := envOrDefault("STATE_DIR", defaultStateDir)
-	downloadDir := envOrDefault("DOWNLOAD_DIR", "/data/downloads")
-	uploadConcurrency := envIntOrDefault("UPLOAD_CONCURRENCY", 4)
-	partSizeBytes := envInt64OrDefault("PART_SIZE_BYTES", 8*1024*1024)
-	progressInterval := envDurationOrDefault("PROGRESS_INTERVAL", 2*time.Second)
-	pingInterval := envDurationOrDefault("PING_INTERVAL", 25*time.Second)
-	seed, err := parseSeedPolicy(os.Args[1:], os.Getenv)
+	cfg, err := parseNodeConfig(os.Args[1:], os.Getenv)
 	if err != nil {
 		logger.Error("invalid configuration", "error", err)
 		return 1
 	}
-	legacy, err := node.ParseLegacyAgent(os.Getenv("UPSTREAM_URL"), os.Getenv("AGENT_TOKEN"), os.Getenv("DOWNLOADER_ID"))
-	if err != nil {
-		logger.Error("invalid configuration", "error", err)
-		return 1
-	}
-
-	key, err := node.LoadOrCreateKey(stateDir)
-	if err != nil {
-		logger.Error("failed to load the node key", "error", err)
-		return 1
-	}
-	attachments := node.OpenAttachments(stateDir)
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	joinFromEnv(ctx, key, attachments, os.Getenv("AIRKINO_JOIN"), logger)
-	if err := migrateLegacyAgent(ctx, key, attachments, legacy, logger); err != nil {
-		logger.Error("failed to move the agent token to this node's key", "error", err)
+	if err := serve(ctx, cfg, logger); err != nil {
+		logger.Error("airkino-downloader stopped with error", "error", err)
 		return 1
 	}
+	logger.Info("airkino-downloader stopped cleanly")
+	return 0
+}
 
-	router, torrentEngine, err := newEngines(downloadDir, seed, progressInterval, logger)
+// nodeConfig is the node's configuration, read from its environment.
+type nodeConfig struct {
+	StateDir          string
+	DownloadDir       string
+	UploadConcurrency int
+	PartSizeBytes     int64
+	ProgressInterval  time.Duration
+	PingInterval      time.Duration
+	Seed              engine.SeedPolicy
+	Join              string
+	Legacy            *node.LegacyAgent
+	// Cloud is the hosted-download channel, nil without CLOUD_URL and
+	// NODE_TOKEN.
+	Cloud *cloud.Config
+
+	// tune adjusts the sessions and the channel; tests use it.
+	tuneSessions func(*sessions.Config)
+	tuneCloud    func(*cloud.Config)
+	tuneTorrent  func(*torrent.ClientConfig)
+}
+
+func parseNodeConfig(args []string, getenv func(string) string) (nodeConfig, error) {
+	cfg := nodeConfig{
+		StateDir:          valueOr(getenv("STATE_DIR"), defaultStateDir),
+		DownloadDir:       valueOr(getenv("DOWNLOAD_DIR"), "/data/downloads"),
+		UploadConcurrency: envIntOrDefault(getenv, "UPLOAD_CONCURRENCY", 4),
+		PartSizeBytes:     envInt64OrDefault(getenv, "PART_SIZE_BYTES", 8*1024*1024),
+		ProgressInterval:  envDurationOrDefault(getenv, "PROGRESS_INTERVAL", 2*time.Second),
+		PingInterval:      envDurationOrDefault(getenv, "PING_INTERVAL", 25*time.Second),
+		Join:              getenv("AIRKINO_JOIN"),
+	}
+	var err error
+	if cfg.Seed, err = parseSeedPolicy(args, getenv); err != nil {
+		return cfg, err
+	}
+	if cfg.Legacy, err = node.ParseLegacyAgent(getenv("UPSTREAM_URL"), getenv("AGENT_TOKEN"), getenv("DOWNLOADER_ID")); err != nil {
+		return cfg, err
+	}
+	cloudCfg, ok, err := cloud.ParseConfig(getenv("CLOUD_URL"), getenv("NODE_TOKEN"))
 	if err != nil {
-		logger.Error("failed to start download engines", "error", err)
-		return 1
+		return cfg, err
+	}
+	if ok {
+		cfg.Cloud = &cloudCfg
+	}
+	return cfg, nil
+}
+
+// serve runs the node until ctx is canceled: its sessions with the instances
+// it joined and, when configured, its channel to the hosted-download service.
+func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
+	key, err := node.LoadOrCreateKey(cfg.StateDir)
+	if err != nil {
+		return fmt.Errorf("load the node key: %w", err)
+	}
+	attachments := node.OpenAttachments(cfg.StateDir)
+
+	joinFromEnv(ctx, key, attachments, cfg.Join, logger)
+	if err := migrateLegacyAgent(ctx, key, attachments, cfg.Legacy, logger); err != nil {
+		return fmt.Errorf("move the agent token to this node's key: %w", err)
+	}
+
+	router, torrentEngine, err := newEngines(cfg.DownloadDir, cfg.Seed, cfg.ProgressInterval, cfg.tuneTorrent, logger)
+	if err != nil {
+		return fmt.Errorf("start download engines: %w", err)
 	}
 	defer func() {
 		if err := router.Close(); err != nil {
@@ -107,50 +154,79 @@ func runNode(logger *slog.Logger) int {
 	}()
 
 	up := uploader.New(uploader.Config{
-		Concurrency:      uploadConcurrency,
-		PartSizeBytes:    partSizeBytes,
-		ProgressInterval: progressInterval,
+		Concurrency:      cfg.UploadConcurrency,
+		PartSizeBytes:    cfg.PartSizeBytes,
+		ProgressInterval: cfg.ProgressInterval,
 	})
+
+	var channel *cloud.Channel
+	if cfg.Cloud != nil {
+		cloudCfg := *cfg.Cloud
+		cloudCfg.Key = key
+		cloudCfg.Attachments = attachments
+		cloudCfg.NodeInfo = nodeInfo()
+		cloudCfg.Logger = logger
+		if cfg.tuneCloud != nil {
+			cfg.tuneCloud(&cloudCfg)
+		}
+		if channel, err = cloud.New(cloudCfg); err != nil {
+			return fmt.Errorf("start the hosted-download channel: %w", err)
+		}
+	}
 
 	// The legacy agent token was exchanged above, before any session starts:
 	// a legacy agent runs as an attachment with source "legacy", on its key.
-	manager, err := sessions.New(sessions.Config{
+	sessionsCfg := sessions.Config{
 		Key:           key,
 		Attachments:   attachments,
-		DownloadDir:   downloadDir,
-		PartSizeBytes: partSizeBytes,
+		DownloadDir:   cfg.DownloadDir,
+		PartSizeBytes: cfg.PartSizeBytes,
 		Engine:        router,
 		Stream:        torrentEngine,
 		Uploader:      up,
 		AgentVersion:  version,
-		PingInterval:  pingInterval,
+		PingInterval:  cfg.PingInterval,
 		Logger:        logger,
 		OnRevoked: func(attachment node.Attachment, status int) {
-			// The cloud channel (ADR 0007, Contract 3) reports this as
-			// attachment.revoked for a cloud attachment.
 			logger.Warn("attachment revoked", "instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "source", attachment.Source, "status", status)
+			if channel != nil {
+				channel.Revoked(attachment, status)
+			}
 		},
-	})
+	}
+	if channel != nil {
+		sessionsCfg.OnTaskEnd = channel.TaskEnded
+	}
+	if cfg.tuneSessions != nil {
+		cfg.tuneSessions(&sessionsCfg)
+	}
+	manager, err := sessions.New(sessionsCfg)
 	if err != nil {
-		logger.Error("failed to start sessions", "error", err)
-		return 1
+		return fmt.Errorf("start sessions: %w", err)
 	}
 
 	logger.Info("starting airkino-downloader (pure outbound mode, no inbound HTTP ports)",
 		"version", version,
 		"node", key.Thumbprint(),
-		"stateDir", stateDir,
-		"downloadDir", downloadDir,
-		"seedRatio", seed.Ratio,
-		"seedTime", seed.Time,
+		"stateDir", cfg.StateDir,
+		"downloadDir", cfg.DownloadDir,
+		"seedRatio", cfg.Seed.Ratio,
+		"seedTime", cfg.Seed.Time,
+		"cloud", cfg.Cloud != nil,
 	)
 
-	if err := manager.Run(ctx); err != nil {
-		logger.Error("sessions stopped with error", "error", err)
-		return 1
+	if channel == nil {
+		return manager.Run(ctx)
 	}
-	logger.Info("airkino-downloader stopped cleanly")
-	return 0
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = channel.Run(ctx, manager)
+	}()
+	err = manager.Run(ctx)
+	wg.Wait()
+	return err
 }
 
 const defaultStateDir = "/data/state"
@@ -222,12 +298,13 @@ func nodeInfo() node.NodeInfo {
 	return node.NodeInfo{NodeName: name, AgentVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 }
 
-func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, logger *slog.Logger) (*engine.Router, *engine.TorrentEngine, error) {
+func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval time.Duration, configure func(*torrent.ClientConfig), logger *slog.Logger) (*engine.Router, *engine.TorrentEngine, error) {
 	torrentEngine, err := engine.NewTorrent(engine.TorrentConfig{
 		DownloadDir:      downloadDir,
 		Seed:             seed,
 		ProgressInterval: progressInterval,
 		Logger:           logger,
+		Configure:        configure,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -270,42 +347,34 @@ func parseSeedPolicy(args []string, getenv func(string) string) (engine.SeedPoli
 }
 
 func envOrDefault(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+	return valueOr(os.Getenv(key), fallback)
+}
+
+func valueOr(raw, fallback string) string {
+	if v := strings.TrimSpace(raw); v != "" {
 		return v
 	}
 	return fallback
 }
 
-func envIntOrDefault(key string, fallback int) int {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	v, err := strconv.Atoi(raw)
+func envIntOrDefault(getenv func(string) string, key string, fallback int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(getenv(key)))
 	if err != nil || v <= 0 {
 		return fallback
 	}
 	return v
 }
 
-func envInt64OrDefault(key string, fallback int64) int64 {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	v, err := strconv.ParseInt(raw, 10, 64)
+func envInt64OrDefault(getenv func(string) string, key string, fallback int64) int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(getenv(key)), 10, 64)
 	if err != nil || v <= 0 {
 		return fallback
 	}
 	return v
 }
 
-func envDurationOrDefault(key string, fallback time.Duration) time.Duration {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	d, err := time.ParseDuration(raw)
+func envDurationOrDefault(getenv func(string) string, key string, fallback time.Duration) time.Duration {
+	d, err := time.ParseDuration(strings.TrimSpace(getenv(key)))
 	if err != nil || d <= 0 {
 		return fallback
 	}
