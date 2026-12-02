@@ -1,7 +1,8 @@
 import type { createDb } from '@server/db/client'
 import { fulfilmentRules, neverGet, requestPolicies } from '@server/db/schema'
-import type { FulfilmentRulesRepo, NeverGetRepo, RequestPoliciesRepo } from '@server/usecases/ports'
+import type { FulfilmentRulesRepo, NeverGetRepo, RequestPoliciesRepo, RequestPolicy } from '@server/usecases/ports'
 import type { FulfilmentRules } from '@shared/fulfilment-rules'
+import { NO_WEEKLY_QUOTAS } from '@shared/types'
 import { desc, eq } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -55,14 +56,13 @@ export function createNeverGetRepo(db: Db): NeverGetRepo {
 }
 
 export function createRequestPoliciesRepo(db: Db): RequestPoliciesRepo {
+  const get = async (userId: string): Promise<RequestPolicy> => {
+    const rows = await db.select().from(requestPolicies).where(eq(requestPolicies.userId, userId)).limit(1)
+    return rows[0] ? toPolicy(rows[0]) : { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS } }
+  }
   return {
     async autoApproves(userId) {
-      const rows = await db
-        .select({ autoApprove: requestPolicies.autoApprove })
-        .from(requestPolicies)
-        .where(eq(requestPolicies.userId, userId))
-        .limit(1)
-      return rows[0]?.autoApprove ?? false
+      return (await get(userId)).autoApprove
     },
     async set(userId, autoApprove, now) {
       await db
@@ -70,5 +70,33 @@ export function createRequestPoliciesRepo(db: Db): RequestPoliciesRepo {
         .values({ userId, autoApprove, updatedAt: now })
         .onConflictDoUpdate({ target: requestPolicies.userId, set: { autoApprove, updatedAt: now } })
     },
+    get,
+    async list() {
+      const rows = await db.select().from(requestPolicies)
+      return new Map(rows.map((row) => [row.userId, toPolicy(row)]))
+    },
+    async update(userId, patch, now) {
+      const next = { ...(await get(userId)), ...patch }
+      const columns = {
+        autoApprove: next.autoApprove,
+        weeklyMovies: next.weeklyQuotas.movie,
+        weeklySeasons: next.weeklyQuotas.tv,
+        weeklyAlbums: next.weeklyQuotas.music,
+        weeklyBooks: next.weeklyQuotas.book,
+        updatedAt: now,
+      }
+      await db
+        .insert(requestPolicies)
+        .values({ userId, ...columns })
+        .onConflictDoUpdate({ target: requestPolicies.userId, set: columns })
+      return get(userId)
+    },
+  }
+}
+
+function toPolicy(row: typeof requestPolicies.$inferSelect): RequestPolicy {
+  return {
+    autoApprove: row.autoApprove,
+    weeklyQuotas: { movie: row.weeklyMovies, tv: row.weeklySeasons, music: row.weeklyAlbums, book: row.weeklyBooks },
   }
 }

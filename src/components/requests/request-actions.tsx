@@ -21,7 +21,7 @@ import {
   useWithdrawRequest,
 } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
-import { requestPlayHref } from './request-status'
+import { quotaRefusal, requestPlayHref } from './request-status'
 
 /** The small round-cornered buttons of request rows (requests.html `.ebtn`). */
 export const requestButtonClass =
@@ -29,8 +29,9 @@ export const requestButtonClass =
 export const requestButtonQuiet = 'bg-glass text-ink hover:bg-glass-hover'
 export const requestButtonLight = 'bg-brand text-brand-ink hover:bg-brand/90'
 
-function failed(t: (key: string) => string) {
-  return (error: unknown) => toast.error(error instanceof Error ? error.message : t('requestActionFailed'))
+function failed(t: (key: string, options?: Record<string, unknown>) => string, language = 'en') {
+  return (error: unknown) =>
+    toast.error(quotaRefusal(error, t, language) ?? (error instanceof Error ? error.message : t('requestActionFailed')))
 }
 
 export function PlayRequestLink({ request, label }: { request: RequestSummary; label?: string }) {
@@ -154,7 +155,7 @@ export function UnfollowButton({ request }: { request: RequestSummary }) {
 }
 
 export function RequestAgainButton({ request }: { request: RequestSummary }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const create = useCreateRequest()
   return (
     <button
@@ -164,7 +165,10 @@ export function RequestAgainButton({ request }: { request: RequestSummary }) {
       onClick={() =>
         create.mutate(
           { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
-          { onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })), onError: failed(t) },
+          {
+            onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })),
+            onError: failed(t, i18n.language),
+          },
         )
       }
     >

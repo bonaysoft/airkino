@@ -1,4 +1,5 @@
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
+import { createMembersRepo } from '@server/adapters/repos/members'
 import { version } from '../package.json'
 import { createCharter } from './adapters/gateways/charter'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
@@ -99,6 +100,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     downloadsRepo: createDownloadsRepo(db),
     requestsRepo: createRequestsRepo(db),
     requestPoliciesRepo: createRequestPoliciesRepo(db),
+    membersRepo: createMembersRepo(db),
     fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
     neverGetRepo: createNeverGetRepo(db),
     indexerChecksRepo: createIndexerChecksRepo(db),

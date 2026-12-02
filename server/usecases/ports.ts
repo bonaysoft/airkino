@@ -74,6 +74,7 @@ import type {
   StorageScanFileMedia,
   StorageScanFileStatus,
   StorageScanStatus,
+  WeeklyQuotas,
 } from '@shared/types'
 
 /** Parsed connection settings for an external service configured by the user. */
@@ -264,6 +265,10 @@ export interface RequestsRepo {
   listForRequester(requestedByUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
   /** Live requests the given downloads fulfil. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
+  /** When the requester made their live requests since `since` that were not rejected, with what they asked for. */
+  listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ mediaKey: string; createdAt: number }>>
+  /** How many live requests each user made since `since`, by user id. */
+  countMadeSinceByUser(since: number): Promise<Map<string, number>>
   /** Withdraws the requester's own request while it is in one of `statuses`. */
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
 }
@@ -287,9 +292,49 @@ export interface NeverGetRepo {
   delete(mediaKey: string): Promise<boolean>
 }
 
+export interface RequestPolicy {
+  autoApprove: boolean
+  weeklyQuotas: WeeklyQuotas
+}
+
 export interface RequestPoliciesRepo {
   autoApproves(userId: string): Promise<boolean>
   set(userId: string, autoApprove: boolean, now: number): Promise<void>
+  /** The member's policy; a member without one needs approval and has no quotas. */
+  get(userId: string): Promise<RequestPolicy>
+  /** Every stored policy, by user id. */
+  list(): Promise<Map<string, RequestPolicy>>
+  update(userId: string, patch: Partial<RequestPolicy>, now: number): Promise<RequestPolicy>
+}
+
+export interface MemberRecord {
+  id: string
+  name: string
+  email: string
+  role: 'admin' | 'user'
+  mustChangePassword: boolean
+  createdAt: number
+  /** The latest browser session or Jellyfin client use. */
+  lastActiveAt: number | null
+}
+
+export type MemberDeviceRecord =
+  | { kind: 'browser'; userAgent: string | null; lastSeenAt: number }
+  | { kind: 'app'; client: string; device: string; lastSeenAt: number }
+
+/** The members of the library: users an administrator has not removed. */
+export interface MembersRepo {
+  list(): Promise<MemberRecord[]>
+  get(userId: string): Promise<MemberRecord | null>
+  setRole(userId: string, role: 'admin' | 'user', now: number): Promise<boolean>
+  /** Stops the member signing in, ends their sessions and stamps the removal; their data stays. */
+  remove(userId: string, now: number): Promise<boolean>
+  /** Deletes the members removed before `before`, with their data; returns how many. */
+  purgeRemoved(before: number): Promise<number>
+  /** Live browser sessions and Jellyfin clients, most recently seen first. */
+  listDevices(userId: string): Promise<MemberDeviceRecord[]>
+  /** Films and episodes the member played since `since`. */
+  countPlayedSince(userId: string, since: number): Promise<number>
 }
 
 export interface DownloadsRepo {

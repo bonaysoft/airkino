@@ -20,6 +20,7 @@ import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
+import { registerMemberRoutes } from './http/members'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
@@ -74,6 +75,8 @@ routes.use('/fulfilment-rules/*', requireAdminMiddleware)
 routes.use('/never-get', requireAdminMiddleware)
 routes.use('/never-get/*', requireAdminMiddleware)
 routes.use('/request-policies/*', requireAdminMiddleware)
+routes.use('/members', requireAdminMiddleware)
+routes.use('/members/*', requireAdminMiddleware)
 routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
 const catalog = new Hono<AppEnv>()
@@ -97,6 +100,7 @@ registerDownloadRoutes(routes)
 registerDownloadStreamRoutes(routes)
 registerRequestRoutes(routes)
 registerFulfilmentRoutes(routes)
+registerMemberRoutes(routes)
 registerMediaFileRoutes(routes)
 registerAvailabilityRoutes(routes)
 registerPlaybackRoutes(routes)

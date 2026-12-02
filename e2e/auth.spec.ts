@@ -77,6 +77,15 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await expect(dialog.getByText(`${MEMBER.name} added`)).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText(/Waiting for first sign-in/)).toBeVisible()
+  // Their details hold the approval policy, quotas and role.
+  await page
+    .getByRole('region', { name: 'Users' })
+    .getByRole('button', { name: new RegExp(MEMBER.name) })
+    .click()
+  const details = page.getByRole('complementary', { name: MEMBER.name })
+  await expect(details.getByRole('switch', { name: 'Auto-approve' })).toBeVisible()
+  await expect(details.getByText('Weekly quota')).toBeVisible()
+  await expect(details.getByRole('button', { name: 'Administrator' })).toBeVisible()
 
   // The member's first sign-in requires a password of their own, not the initial one.
   await signOut(page, E2E_ADMIN.name)

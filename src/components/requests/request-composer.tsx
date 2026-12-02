@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { useCreateRequest } from '@/hooks/use-request-queries'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { quotaRefusal } from './request-status'
 
 /** Something a user can ask for. A series without a season opens Get it's season picker first. */
 export interface RequestTarget {
@@ -29,7 +30,7 @@ interface RequestComposerValue {
 const RequestComposerContext = createContext<RequestComposerValue | null>(null)
 
 export function RequestComposerProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { openPicker } = useGlobalSearchPalette()
   const create = useCreateRequest()
   const [seriesTarget, setSeriesTarget] = useState<RequestTarget | null>(null)
@@ -42,16 +43,17 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
           onSuccess: () => toast.success(t('requestSubmitted', { title: target.title })),
           onError: (error) =>
             toast.error(
-              error instanceof ApiError && error.status === 409
-                ? t('requestAlreadyOpen')
-                : error instanceof Error
-                  ? error.message
-                  : t('requestSubmitFailed'),
+              quotaRefusal(error, t, i18n.language) ??
+                (error instanceof ApiError && error.status === 409
+                  ? t('requestAlreadyOpen')
+                  : error instanceof Error
+                    ? error.message
+                    : t('requestSubmitFailed')),
             ),
         },
       )
     },
-    [create, t],
+    [create, t, i18n.language],
   )
 
   const requestItem = useCallback(

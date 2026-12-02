@@ -53,6 +53,29 @@ export function createRequestsRepo(db: Db): RequestsRepo {
 
     get,
 
+    async listMadeSince(requestedByUserId, since) {
+      return db
+        .select({ mediaKey: requests.mediaKey, createdAt: requests.createdAt })
+        .from(requests)
+        .where(
+          and(
+            eq(requests.requestedByUserId, requestedByUserId),
+            gte(requests.createdAt, since),
+            ne(requests.status, 'rejected'),
+            isNull(requests.deletedAt),
+          ),
+        )
+    },
+
+    async countMadeSinceByUser(since) {
+      const rows = await db
+        .select({ userId: requests.requestedByUserId, value: count() })
+        .from(requests)
+        .where(and(gte(requests.createdAt, since), isNull(requests.deletedAt)))
+        .groupBy(requests.requestedByUserId)
+      return new Map(rows.map((row) => [row.userId, row.value]))
+    },
+
     async list(input) {
       const filters: SQL[] = [isNull(requests.deletedAt)]
       if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))

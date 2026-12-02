@@ -1,9 +1,10 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { RequestSummary } from '@shared/types'
+import type { RequestQuotaProblem, RequestSummary } from '@shared/types'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import { requestProgress } from '@/hooks/use-request-queries'
+import { ApiError } from '@/lib/api'
 
 dayjs.extend(relativeTime)
 
@@ -95,4 +96,17 @@ export function fulfilmentReason(request: RequestSummary, t: Translate): string 
 
 export function isAlert(request: RequestSummary): boolean {
   return request.stage === 'failed' || request.stage === 'rejected'
+}
+
+/**
+ * Why a request was refused for the member's weekly quota, with when another fits; null for
+ * any other failure.
+ */
+export function quotaRefusal(error: unknown, t: Translate, language: string): string | null {
+  if (!(error instanceof ApiError) || error.problemType !== 'request-quota-exceeded') return null
+  const { kind, limit, retryAt } = (error.problem ?? {}) as Partial<RequestQuotaProblem>
+  const what = t(`requestQuotaKind_${kind}`)
+  if (!retryAt) return t('requestQuotaNone', { what })
+  const day = dayjs(retryAt).locale(dateLocale(language))
+  return t('requestQuotaUsed', { what, limit, date: day.format(t('requestQuotaRetryFormat')) })
 }

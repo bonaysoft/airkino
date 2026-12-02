@@ -135,6 +135,8 @@ export function problem(
   type: string,
   title: string,
   detail?: string,
+  /** RFC 9457 extension members, such as the numbers a client words the problem with. */
+  extensions?: object,
 ) {
   const requestId = c.get('requestId') ?? crypto.randomUUID()
   return c.json(
@@ -144,6 +146,7 @@ export function problem(
       status,
       detail: detail ?? title,
       instance: `urn:request:${requestId}`,
+      ...extensions,
     },
     status,
     { 'Content-Type': 'application/problem+json', 'Request-Id': requestId },

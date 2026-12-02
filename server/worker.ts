@@ -26,6 +26,7 @@ import { probeEnabledIndexers } from '@server/usecases/indexers'
 import { syncLicense } from '@server/usecases/license'
 import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
+import { purgeRemovedMembers } from '@server/usecases/members'
 import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 
@@ -178,6 +179,7 @@ export default {
 
 async function runScheduled(env: Env): Promise<void> {
   const deps = createDeps(env)
+  await purgeRemovedMembers(deps, Date.now())
   await recoverQueuedConnectorSyncJobs(deps)
   await syncEnabledConnectors(deps, env)
   await recoverDownloadDispatches(deps)

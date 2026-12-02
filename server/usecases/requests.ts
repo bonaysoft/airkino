@@ -1,3 +1,4 @@
+import { QUOTA_WINDOW_MS, quotaVerdict } from '@server/domain/request-quota'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
@@ -30,6 +31,19 @@ export class RequestStateConflictError extends ResourceConflictError {}
 export class RequestForbiddenError extends Error {}
 /** The administrator excluded this item (Indexing → Rules → Never get). */
 export class RequestNeverGetError extends Error {}
+/** The member has used up their weekly quota for this kind of request. */
+export class RequestQuotaExceededError extends Error {
+  constructor(
+    readonly kind: RequestKind,
+    readonly limit: number,
+    readonly retryAt: number | null,
+  ) {
+    super(
+      `You have used your ${limit} ${kind} request${limit === 1 ? '' : 's'} for this week.` +
+        (retryAt ? ` You can make another from ${new Date(retryAt).toISOString()}.` : ''),
+    )
+  }
+}
 
 /** The release does not contain the season the request asks for. */
 export class RequestSeasonMismatchError extends RequestStateConflictError {}
@@ -57,15 +71,18 @@ export async function createRequest(
   if (await deps.neverGetRepo?.has(input.mediaKey)) {
     throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
   }
+  const now = Date.now()
+  const policy = actor.isAdmin ? null : await deps.requestPoliciesRepo?.get(actor.userId)
+  if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
   const display = await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language)
-  const approved = await isAutoApproved(deps, actor)
+  const approved = actor.isAdmin || Boolean(policy?.autoApprove)
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),
     requestedByUserId: actor.userId,
     mediaKey: input.mediaKey,
     seasonNumber: input.seasonNumber ?? null,
     display,
-    createdAt: Date.now(),
+    createdAt: now,
     status: approved ? 'approved' : 'pending',
     follow: input.follow ?? false,
   })
@@ -76,6 +93,25 @@ export async function createRequest(
 /** Whether the actor's requests are approved as they are made: always for an administrator. */
 export async function isAutoApproved(deps: Deps, actor: RequestActor): Promise<boolean> {
   return actor.isAdmin || Boolean(await deps.requestPoliciesRepo?.autoApproves(actor.userId))
+}
+
+/** Refuses a request beyond the member's weekly quota for its kind (administrators have none). */
+async function assertWithinQuota(
+  deps: Deps,
+  userId: string,
+  kind: RequestKind,
+  limit: number | null,
+  now: number,
+): Promise<void> {
+  if (limit === null) return
+  const made = await deps.requestsRepo.listMadeSince(userId, now - QUOTA_WINDOW_MS)
+  const sameKind = made.filter((request) => getMediaKeyLibraryKind(request.mediaKey) === kind)
+  const verdict = quotaVerdict(
+    limit,
+    sameKind.map((request) => request.createdAt),
+    now,
+  )
+  if (!verdict.allowed) throw new RequestQuotaExceededError(kind, verdict.limit, verdict.retryAt)
 }
 
 export async function listRequests(

@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
-import type { IndexerSearchItem } from '@shared/types'
+import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
@@ -208,7 +208,9 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
       }),
     },
     neverGetRepo: { has: vi.fn(async (key: string) => neverGet.has(key)) },
-    requestPoliciesRepo: { autoApproves: vi.fn(async (userId: string) => userId === 'trusted') },
+    requestPoliciesRepo: {
+      get: vi.fn(async (userId: string) => ({ autoApprove: userId === 'trusted', weeklyQuotas: NO_WEEKLY_QUOTAS })),
+    },
     mediaProvider: {
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,

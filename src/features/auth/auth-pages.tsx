@@ -22,7 +22,7 @@ export function LoginPage() {
   const refreshSession = useRefreshSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [failure, setFailure] = useState<'credentials' | 'locked' | 'passkey' | 'unknown' | null>(null)
+  const [failure, setFailure] = useState<'credentials' | 'locked' | 'removed' | 'passkey' | 'unknown' | null>(null)
   const [lockedEmail, setLockedEmail] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const passwordChanged = (location.state as { passwordReset?: boolean } | null)?.passwordReset
@@ -41,6 +41,8 @@ export function LoginPage() {
     if (error.status === 429) {
       setFailure('locked')
       setLockedEmail(email.trim().toLowerCase())
+    } else if (error.code === 'BANNED_USER') {
+      setFailure('removed')
     } else {
       setFailure(error.status === 401 ? 'credentials' : 'unknown')
     }
@@ -59,6 +61,7 @@ export function LoginPage() {
       {passwordChanged && !failure ? <AuthNotice tone="ok">{t('authResetDone')}</AuthNotice> : null}
       {failure === 'credentials' ? <AuthNotice tone="error">{t('authInvalidCredentials')}</AuthNotice> : null}
       {locked ? <AuthNotice tone="error">{t('authLocked')}</AuthNotice> : null}
+      {failure === 'removed' ? <AuthNotice tone="error">{t('authRemoved')}</AuthNotice> : null}
       {failure === 'passkey' ? <AuthNotice tone="error">{t('authPasskeyFailed')}</AuthNotice> : null}
       {failure === 'unknown' ? <AuthNotice tone="error">{t('authSomethingWrong')}</AuthNotice> : null}
       <AuthForm onSubmit={submit}>
