@@ -43,6 +43,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | | **Downloads** | Tabs: Nodes (hosted download and license, own nodes, join codes) and Tasks (every download with its torrent details, speed, peers and destination). |
 | | **Indexers** | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
 | | **Metadata** | Tabs: Sources (per provider, official or custom) and Preferences (language, artwork, refresh). More providers are added as sources. |
+| | **Notifications** | Channels (Telegram, Bark, WeCom, email, ntfy, Discord, webhook) and an event × channel matrix; member-facing events go to each member's own channel. |
 | | **Users** | Who has signed in, their role and approval policy (G8, G13). |
 
 Not in the sidebar:
@@ -135,3 +136,19 @@ Visual work and backend slices run as two tracks. Each backend slice is its own 
 | 3 | Web player (G18) with handoff (G17) and progress (G4). | Slice C: play state from airfin-core (G4). |
 | 4 | Home and the kind pages (Library · Discover · Saved). | Slice D: users, roles and approval policy (G8, G13). |
 | 5 | My requests, Calendar, Activity (G5), Admin pages (scan result with manual matching), Settings. | Slice E: music requests (G7, D5). Slice G: unidentified scan files and manual matching (G19). |
+
+## Adopted from HolyArrs (2026-12-02)
+
+HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has about 30 settings pages. Most of them configure paths, naming, download clients and backups, which Airkino decides itself. Adopted, in the redesign:
+
+| Area | Adopted | Where |
+|---|---|---|
+| Imports | Trakt (watchlist, lists, watch history → watched); public list links from Letterboxd, IMDb, TMDB and MDBList; per-source policy (save only, or also request); a never-get list | Settings → Imports; Indexers → Rules |
+| Notifications | Admin channels plus an event matrix; members bind their own channel for ready / declined / new episodes / failed | Admin → Notifications; Settings → Notifications |
+| Release rules | Audio language and Chinese subtitles, excluded words (CAM, TS), upgrade until a ceiling, never-get list, per-indexer priority and media kinds, Jackett/Torznab | Indexers |
+| Metadata | Optional OMDb (IMDb, Rotten Tomatoes, Metacritic scores), fanart.tv (logos, art), Bangumi (anime; not in HolyArrs, added for Chinese users) | Metadata → Sources |
+| Requests | Per-kind weekly quotas, auto-approve per member (already planned, G13) | Users |
+
+Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), password, 2FA and local-network sign-in (identity is OIDC), VPN, plugins and remote access.
+
+Open: subtitles (HolyArrs fetches from subtitle sites and can translate). Chinese subtitles matter to Airkino's users; whether to fetch them is undecided.

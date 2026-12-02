@@ -137,6 +137,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="admin-indexers.html" class="admin sm"${a('a-indexers')}>${ico('search')}<span>索引器</span></a>
     <a href="admin-sources.html" class="admin sm"${a('a-sources')}>${ico('tag')}<span>元数据</span></a>
     <a href="admin-users.html" class="admin sm"${a('a-users')}>${ico('users')}<span>用户</span></a>
+    <a href="admin-notify.html" class="admin sm"${a('a-notify')}>${ico('bell')}<span>通知</span></a>
   </div>
   <a class="me" href="settings.html"><b>S</b>saltbo<span style="margin-left:auto">${ico('gear')}</span></a>
 </nav>

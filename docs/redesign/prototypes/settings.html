@@ -40,10 +40,18 @@
     <div class="item"><span class="ic" id="i3"></span><div><b>Stremio 插件</b><small>在 Stremio 里粘贴安装。重置后旧链接立即失效</small></div><div class="r"><span class="field"><code>stremio://airkino.tftt.cc/s/••••••</code><button class="ib" id="c2"></button></span><button class="ib">重置</button></div></div>
     <div class="item"><span class="ic" id="i4"></span><div><b>网页里的默认播放方式</b><small>详情页播放按钮默认用哪个；浏览器播不了的版本会自动改用外部播放器</small></div><div class="r"><div class="seg radio"><button aria-pressed="true">浏览器</button><button>IINA</button><button>VLC</button><button>Infuse</button></div></div></div>
    </div></div>
-  <div class="sec" id="imports"><h2>导入</h2><p>把其他平台上的想看、看过和歌单导入进来。导入只同步标记和清单，不会自动下载。</p>
+  <div class="sec" id="imports"><h2>导入</h2><p>把你在其他平台的想看、看过、片单和歌单同步进来。每个来源可以决定：只同步成收藏，还是顺便发起请求。</p>
    <div class="card">
-    <div class="item"><span class="ic"><b style="font-size:15px">豆</b></span><div><b>豆瓣</b><small><span class="dot"></span>已连接 · 想看 128 · 看过 412 · 2 小时前同步</small></div><div class="r"><button class="ib">现在同步</button><button class="ib">断开</button></div></div>
-    <div class="item"><span class="ic"><b style="font-size:15px">网</b></span><div><b>网易云音乐</b><small>导入你的歌单，成为 Airkino 的播放列表</small></div><div class="r"><button class="ib light" style="background:var(--brand);color:var(--brand-ink)">连接</button></div></div>
+    <div class="item"><span class="ic"><b style="font-size:15px">豆</b></span><div><b>豆瓣</b><small><span class="dot"></span>已连接 · 想看 128 · 看过 412 · 2 小时前同步</small></div><div class="r"><span class="field" style="padding-right:12px">想看的片：只收藏</span><button class="ib">现在同步</button><button class="ib">断开</button></div></div>
+    <div class="item"><span class="ic"><b style="font-size:15px">网</b></span><div><b>网易云音乐</b><small><span class="dot"></span>已连接 · 6 个歌单 · 昨天同步</small></div><div class="r"><span class="field" style="padding-right:12px">歌单：同步成播放列表</span><button class="ib">现在同步</button><button class="ib">断开</button></div></div>
+    <div class="item"><span class="ic"><b style="font-size:13px">Trakt</b></span><div><b>Trakt</b><small>观看清单、片单和观看记录。看过的会同步成“已看”</small></div><div class="r"><button class="ib" style="background:var(--brand);color:var(--brand-ink)">连接</button></div></div>
+    <div class="item"><span class="ic" id="il"></span><div><b>片单链接</b><small>粘贴 Letterboxd、IMDb、TMDB 或 MDBList 的公开片单链接，定期同步</small></div><div class="r"><button class="ib" id="addl">添加片单</button></div></div>
+    <div class="item" style="padding-left:74px"><div><b>Letterboxd · 2020 年代最佳 100 部</b><small>每天同步 · 已有 61 部在库里 · <span style="color:var(--ink-2)">新加入的片：自动请求</span></small></div><div class="r"><button class="ib">设置</button></div></div>
+   </div></div>
+  <div class="sec" id="notify"><h2>通知</h2><p>你请求的东西入库、被拒绝，或者追的剧更新时告诉你。</p>
+   <div class="card">
+    <div class="item"><span class="ic">TG</span><div><b>Telegram</b><small><span class="dot"></span>已绑定 @saltbo</small></div><div class="r"><button class="ib">发一条测试</button><button class="ib">解绑</button></div></div>
+    <div class="item"><div style="padding-left:56px"><b>告诉我</b><small>请求入库 · 请求被拒绝 · 追的剧有新集 · 下载失败</small></div><div class="r"><button class="ib">选择</button></div></div>
    </div></div>
   <div class="sec" id="me"><h2>账号</h2><p>你通过 Realmroot 登录，账号信息由它管理。</p>
    <div class="card">
@@ -54,8 +62,8 @@
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('',{solid:true,lead:'<div class="lead"><h1>设置</h1></div>'})
-document.getElementById('snav').innerHTML=[['players','tvs','播放器'],['imports','import','导入'],['me','user','账号']].map(([id,i,n],k)=>`<a href="#${id}"${k===0?' aria-current="page"':''}>${ico(i)}${n}</a>`).join('')
+document.getElementById('snav').innerHTML=[['players','tvs','播放器'],['imports','import','导入'],['notify','bell','通知'],['me','user','账号']].map(([id,i,n],k)=>`<a href="#${id}"${k===0?' aria-current="page"':''}>${ico(i)}${n}</a>`).join('')
 const set=(id,h)=>document.getElementById(id).innerHTML=h
 set('i1',ico('link'));set('i2',ico('key'));set('i3',ico('tvs'));set('i4',ico('play'));set('i5',ico('user'));set('i6',ico('globe'))
-set('c1',ico('copy2')+'复制');set('c2',ico('copy2')+'复制');set('n1',ico('plus')+'新建')
+set('c1',ico('copy2')+'复制');set('il',ico('link'));set('addl',ico('plus')+'添加片单');set('c2',ico('copy2')+'复制');set('n1',ico('plus')+'新建')
 </script></body></html>
