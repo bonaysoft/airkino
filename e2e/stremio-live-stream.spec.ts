@@ -103,6 +103,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
       .poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime), { timeout: 30_000 })
       .toBeGreaterThan(target + 1)
     await page.goto('about:blank')
+    seeder.unthrottle()
 
     // Once downloaded, the film is archived and indexed under its title.
     await expect

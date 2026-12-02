@@ -7,9 +7,14 @@
 //	{"infoHash":"…","peer":"127.0.0.1:port","pieceLength":262144}
 //
 // and then one line per piece a peer asks for: {"requested":12}.
+//
+// A line "unthrottle" on its standard input lifts the rate limit, so a test
+// that has proved what it needed the limit for gets the rest of the file at
+// once.
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -80,7 +85,8 @@ func run(file string, pieceLength int64, bytesPerSecond int) error {
 	cfg.DisableUTP = true
 	cfg.ListenHost = func(string) string { return "127.0.0.1" }
 	cfg.ListenPort = 0
-	cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(bytesPerSecond), 64<<10)
+	limiter := rate.NewLimiter(rate.Limit(bytesPerSecond), 64<<10)
+	cfg.UploadRateLimiter = limiter
 	cfg.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg.Callbacks.ReceivedRequested = append(cfg.Callbacks.ReceivedRequested, func(event torrent.PeerMessageEvent) {
 		out.print(map[string]any{"requested": event.Message.Index})
@@ -111,6 +117,15 @@ func run(file string, pieceLength int64, bytesPerSecond int) error {
 		"peer":        fmt.Sprintf("127.0.0.1:%d", addr.Port),
 		"pieceLength": pieceLength,
 	})
+
+	go func() {
+		commands := bufio.NewScanner(os.Stdin)
+		for commands.Scan() {
+			if commands.Text() == "unthrottle" {
+				limiter.SetLimit(rate.Inf)
+			}
+		}
+	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
