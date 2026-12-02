@@ -22,6 +22,7 @@ import {
   processDownloadReconciliation,
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
+import { syncLicense } from '@server/usecases/license'
 import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
@@ -160,6 +161,29 @@ async function runScheduled(env: Env): Promise<void> {
   await backfillMediaFiles(deps)
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
+  await runLicenseSync(env, deps)
+}
+
+/** Syncs the license last, so an unreachable Charter never holds up the other scheduled work. */
+async function runLicenseSync(env: Env, deps: ReturnType<typeof createDeps>): Promise<void> {
+  try {
+    const license = await syncLicense(deps, storageCredentialsSecret(env))
+    console.log(
+      JSON.stringify({
+        event: 'license.sync.completed',
+        configured: license.configured,
+        edition: license.license?.edition,
+      }),
+    )
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'license.sync.failed',
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    )
+  }
 }
 
 function isConnectorSyncMessage(message: QueueMessage): message is ConnectorSyncMessage {

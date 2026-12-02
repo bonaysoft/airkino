@@ -9168,7 +9168,17 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "description": "Runs a failed or canceled release download again as a new Download with the same release, downloader and storage. The earlier Download is deleted and the request it fulfils moves to the new one."
+        "description": "Runs a failed or canceled release download again as a new Download with the same release and storage, on the same downloader unless `downloaderId` names another. The earlier Download is deleted and the request it fulfils moves to the new one.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRetryInput"
+              }
+            }
+          }
+        }
       }
     },
     "/media-files": {
@@ -11113,6 +11123,181 @@
           },
           "500": {
             "$ref": "#/components/responses/PublicInternalError"
+          }
+        }
+      }
+    },
+    "/license": {
+      "get": {
+        "operationId": "getLicense",
+        "summary": "Read this instance’s license",
+        "description": "The registration and license as of the last sync. Charter is not called.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/License"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/license/syncs": {
+      "post": {
+        "operationId": "createLicenseSync",
+        "summary": "Sync this instance’s license with Charter",
+        "description": "Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Content-Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/License"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "license-sync-failed: Charter could not be reached or refused the request",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -17643,8 +17828,10 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent"
-            ]
+              "airkino_agent",
+              "airkino_cloud"
+            ],
+            "description": "`airkino_cloud` is the hosted downloader, which only the license sync creates and removes."
           },
           "supportedSourceTypes": {
             "type": "array",
@@ -17707,6 +17894,10 @@
             "type": "boolean",
             "description": "The downloader still accepts a legacy agent token and has no node key."
           },
+          "attachment": {
+            "$ref": "#/components/schemas/HostedAttachment",
+            "description": "For the hosted downloader: its attachment at Charter’s hosted-download service."
+          },
           "configuredCredentials": {
             "type": "array",
             "items": {
@@ -17718,6 +17909,98 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      },
+      "DownloadRetryInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "downloaderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Another enabled downloader to run the download on."
+          }
+        }
+      },
+      "HostedAttachment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attachmentId",
+          "status"
+        ],
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "joined",
+              "failed"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "License": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "configured"
+        ],
+        "description": "This instance’s registration and license at Charter, as of the last sync.",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Whether Charter is configured. Without it the instance registers nowhere."
+          },
+          "instanceId": {
+            "type": "string",
+            "description": "Charter’s id for this instance, once registered."
+          },
+          "license": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "edition",
+              "status",
+              "entitlements",
+              "limits"
+            ],
+            "description": "Absent for an anonymous instance, which has no license.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "edition": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "entitlements": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "limits": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -18203,6 +18486,7 @@
             ],
             "enum": [
               "airkino_agent",
+              "airkino_cloud",
               null
             ]
           },

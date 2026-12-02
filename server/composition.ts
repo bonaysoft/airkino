@@ -1,4 +1,6 @@
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@bonaysoft/airfin-core'
+import { version } from '../package.json'
+import { createCharter } from './adapters/gateways/charter'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
@@ -24,6 +26,7 @@ import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createIdentityRepo } from './adapters/repos/identity'
 import { createIndexersRepo } from './adapters/repos/indexers'
+import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
 import { createLibraryRepo } from './adapters/repos/library'
 import {
   createDispatchLanesRepo,
@@ -105,6 +108,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     downloadersRepo: createDownloadersRepo(db),
+    instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
+    licensing: config.charterUrl
+      ? { charter: createCharter(config.charterUrl), instanceUrl: config.appOrigin, version }
+      : undefined,
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),

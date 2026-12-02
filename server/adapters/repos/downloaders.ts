@@ -6,7 +6,7 @@ import type {
   DownloaderRecord,
   DownloadersRepo,
 } from '@server/usecases/ports'
-import type { DownloaderInput, NodePublicKey } from '@shared/types'
+import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types'
 import { and, eq, exists, gt, isNull, lt, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -59,6 +59,9 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         nodeName: null,
         nodeAgentVersion: null,
         nodeJoinedAt: null,
+        attachmentId: null,
+        attachmentStatus: null,
+        attachmentError: null,
         createdAt: now,
         updatedAt: now,
       }
@@ -181,6 +184,74 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         .returning()
       return rows[0] ? toRecord(rows[0]) : null
     },
+
+    async getHosted() {
+      const rows = await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1)
+      return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async ensureHosted({ description, now }) {
+      await db
+        .insert(downloaders)
+        .values({
+          id: crypto.randomUUID(),
+          description,
+          kind: HOSTED_DOWNLOADER_KIND,
+          endpoint: '',
+          credentialsJson: '{}',
+          optionsJson: '{}',
+          enabled: true,
+          healthStatus: 'unknown',
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+      const rows = await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1)
+      if (!rows[0]) throw new Error('The hosted downloader was not stored.')
+      return toRecord(rows[0])
+    },
+
+    async provisionHosted(id, attachment, now) {
+      const rows = await db
+        .update(downloaders)
+        .set({
+          enabled: true,
+          attachmentId: attachment?.attachmentId ?? null,
+          attachmentStatus: attachment?.status ?? null,
+          attachmentError: attachment?.error ?? null,
+          updatedAt: now,
+        })
+        .where(and(eq(downloaders.id, id), eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)))
+        .returning()
+      return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async revokeHosted(id, now) {
+      const hosted = and(eq(downloaders.id, id), eq(downloaders.kind, HOSTED_DOWNLOADER_KIND))
+      const [revoked] = await db.batch([
+        db
+          .update(downloaders)
+          .set({
+            enabled: false,
+            nodePublicKeyJson: null,
+            nodeKeyThumbprint: null,
+            nodeName: null,
+            nodeAgentVersion: null,
+            nodeJoinedAt: null,
+            attachmentId: null,
+            attachmentStatus: null,
+            attachmentError: null,
+            updatedAt: new Date(now).toISOString(),
+          })
+          .where(hosted)
+          .returning(),
+        db
+          .update(downloaderJoinCodes)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(and(eq(downloaderJoinCodes.downloaderId, id), unusedCode())),
+      ])
+      return revoked[0] ? toRecord(revoked[0]) : null
+    },
   }
 }
 
@@ -232,6 +303,14 @@ function toRecord(row: Downloader): DownloaderRecord {
             nodeName: row.nodeName,
             agentVersion: row.nodeAgentVersion,
             joinedAt: row.nodeJoinedAt,
+          }
+        : null,
+    attachment:
+      row.attachmentId && row.attachmentStatus
+        ? {
+            attachmentId: row.attachmentId,
+            status: row.attachmentStatus,
+            ...(row.attachmentError ? { error: row.attachmentError } : {}),
           }
         : null,
     createdAt: row.createdAt,

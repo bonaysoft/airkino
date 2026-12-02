@@ -34,6 +34,8 @@ export interface MetadataCloudConfig {
 export interface AppConfig extends ResourceConfig {
   downloadResourceRefSecret?: string
   metadataCloud?: MetadataCloudConfig
+  /** CHARTER_URL: Charter's origin; unset, the instance registers nowhere and has no hosted download. */
+  charterUrl?: string
   oidc: {
     issuer: string
     clientId: string
@@ -91,6 +93,7 @@ export function readConfig(env: Env): AppConfig {
     resourceUrl,
     downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
     metadataCloud,
+    ...(env.CHARTER_URL?.trim() ? { charterUrl: parseOrigin(env.CHARTER_URL.trim(), 'CHARTER_URL') } : {}),
     oidc: {
       issuer,
       clientId,

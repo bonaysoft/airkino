@@ -1,4 +1,4 @@
-import type { DownloaderJoinCode, DownloaderSummary } from '@shared/types'
+import { type DownloaderJoinCode, type DownloaderSummary, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { HostedDownloaderDetails, LicenseSection } from '@/features/license'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
 import {
   checkDownloaderHealth,
@@ -46,6 +47,8 @@ export function DownloadersPage() {
   const [saving, setSaving] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [selected, setSelected] = useState<DownloaderSummary | null>(null)
+  // The hosted downloader opens read-only: only the license changes it.
+  const [hostedId, setHostedId] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
   const [issuingJoinCode, setIssuingJoinCode] = useState(false)
   const [issuedJoinCode, setIssuedJoinCode] = useState<(DownloaderJoinCode & { downloaderId: string }) | null>(null)
@@ -54,6 +57,7 @@ export function DownloadersPage() {
   const downloaders = useDownloaders(waitingForNode ? NODE_JOIN_POLL_MS : false)
   const items = downloaders.data ?? []
   const loading = downloaders.isLoading
+  const hosted = items.find((item) => item.id === hostedId) ?? null
   const [createForm, setCreateForm] = useState<DownloaderFormState>(initialForm)
   const [editForm, setEditForm] = useState<DownloaderFormState>(initialForm)
 
@@ -269,6 +273,17 @@ export function DownloadersPage() {
           </SheetContent>
         </Sheet>
 
+        <Sheet open={hosted !== null} onOpenChange={(open) => (open ? null : setHostedId(null))}>
+          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>{t('hostedDownload')}</SheetTitle>
+              <SheetDescription>{t('hostedDownloadDescription')}</SheetDescription>
+            </SheetHeader>
+            {hosted ? <HostedDownloaderDetails item={hosted} node={<JoinedNode item={hosted} />} /> : null}
+          </SheetContent>
+        </Sheet>
+
+        <LicenseSection />
         {loading ? <DownloadersSkeleton /> : null}
         {!loading && items.length === 0 ? <EmptyDownloaders onAdd={() => setCreateOpen(true)} /> : null}
         {!loading && items.length > 0 ? (
@@ -279,7 +294,7 @@ export function DownloadersPage() {
                   key={item.id}
                   item={item}
                   checking={checkingId === item.id}
-                  onEdit={() => openEdit(item)}
+                  onEdit={() => (item.kind === HOSTED_DOWNLOADER_KIND ? setHostedId(item.id) : openEdit(item))}
                   onHealthCheck={() => void handleHealthCheck(item)}
                 />
               ))}
@@ -446,10 +461,12 @@ function DownloaderCard({
       <CardHeader>
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <Cpu />
+            {item.kind === HOSTED_DOWNLOADER_KIND ? <Cloud /> : <Cpu />}
           </div>
           <div className="min-w-0">
-            <CardTitle className="truncate">{item.description || 'Airkino Agent'}</CardTitle>
+            <CardTitle className="truncate">
+              {item.kind === HOSTED_DOWNLOADER_KIND ? t('hostedDownload') : item.description || 'Airkino Agent'}
+            </CardTitle>
             <CardDescription className="truncate">
               {item.node
                 ? t('downloaderNodeName', { name: item.node.nodeName || item.node.keyThumbprint.slice(0, 8) })

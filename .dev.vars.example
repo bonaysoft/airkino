@@ -21,6 +21,11 @@ MUSIC_AUTO_TAGGING_ENABLED=false
 # the official mode (Admin -> Media sources); leave it empty to read every provider directly.
 AIRKINO_CLOUD_METADATA_URL=https://airkino-metadata.saltbo.workers.dev
 
+# Charter's origin (ADR 0008): the instance registers its key there, syncs its license, and gets the
+# hosted downloader while the license grants hosted download. Leave it empty to register nowhere;
+# `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.
+CHARTER_URL=
+
 # Optional: how many streams one user can have downloading for Stremio at once (default 2).
 # STREMIO_LIVE_STREAM_LIMIT=2
 #

@@ -839,8 +839,14 @@ export interface SaveTarget {
   url: string
 }
 
-export const DOWNLOADER_KINDS = ['airkino_agent'] as const
+export const DOWNLOADER_KINDS = ['airkino_agent', 'airkino_cloud'] as const
 export type DownloaderKind = (typeof DOWNLOADER_KINDS)[number]
+/** The downloader kinds that run on a joined node and speak the downloader task protocol. */
+export const NODE_DOWNLOADER_KINDS: readonly DownloaderKind[] = ['airkino_agent', 'airkino_cloud']
+/** The downloader kinds an administrator can add; the hosted one comes only from the license. */
+export const ADMIN_DOWNLOADER_KINDS = ['airkino_agent'] as const satisfies readonly DownloaderKind[]
+/** The one downloader kind the license sync creates and removes; administrators cannot change it. */
+export const HOSTED_DOWNLOADER_KIND = 'airkino_cloud' satisfies DownloaderKind
 export type DownloadSourceType = 'http' | 'magnet' | 'torrent_url'
 
 export const STORAGE_KINDS = ['s3', 'zpan', 'google_drive', 'onedrive'] as const
@@ -984,8 +990,42 @@ export interface DownloaderSummary extends DownloaderChoice {
    * agent needs an update, which exchanges the token for a node key.
    */
   usesLegacyToken: boolean
+  /** For the hosted downloader: the attachment Charter's hosted-download service holds for it. */
+  attachment?: HostedAttachment
   createdAt: string
   updatedAt: string
+}
+
+export const HOSTED_ATTACHMENT_STATUSES = ['pending', 'joined', 'failed'] as const
+export type HostedAttachmentStatus = (typeof HOSTED_ATTACHMENT_STATUSES)[number]
+
+export interface HostedAttachment {
+  attachmentId: string
+  status: HostedAttachmentStatus
+  error?: string
+}
+
+/** The entitlement that gives an instance the hosted downloader. */
+export const HOSTED_DOWNLOAD_ENTITLEMENT = 'hosted_download'
+
+/** Why a download on the hosted downloader failed when the license stopped granting it. */
+export const ENTITLEMENT_ENDED_ERROR = 'entitlement_ended'
+
+/** The administrator's view of this instance's license (ADR 0008 Contract 5). */
+export interface InstanceLicense {
+  /** Whether Charter is configured; without it the instance registers nowhere. */
+  configured: boolean
+  /** Charter's id for this instance, once it has registered. */
+  instanceId?: string
+  /** The license the last sync returned; absent for an anonymous instance. */
+  license?: {
+    id: string
+    edition: string
+    status: string
+    entitlements: string[]
+    limits: Record<string, number>
+  }
+  syncedAt?: string
 }
 
 export interface DownloaderNode {

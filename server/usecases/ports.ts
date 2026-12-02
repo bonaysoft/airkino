@@ -21,6 +21,7 @@ import type {
   DownloadUploadPartGrant,
   DownloadUploadStatus,
   HealthStatus,
+  HostedAttachment,
   IndexerInput,
   IndexerKind,
   IndexerSearchItem,
@@ -231,6 +232,8 @@ export interface DownloadsRepo {
     prefix: string,
     statuses?: readonly DownloadStatus[],
   ): Promise<DownloadRecord[]>
+  /** Fails every unfinished download on the downloader with the error, and returns them. */
+  failUnfinished(downloaderId: string, error: string, now: string): Promise<DownloadRecord[]>
 }
 
 export interface TorrentSnapshotRecord {
@@ -317,6 +320,8 @@ export interface DownloaderRecord {
   healthMessage: string | null
   healthCheckedAt: string | null
   node: DownloaderNodeRecord | null
+  /** The hosted downloader's attachment at Charter; null for any other downloader. */
+  attachment: HostedAttachment | null
   createdAt: string
   updatedAt: string
 }
@@ -371,6 +376,106 @@ export interface DownloadersRepo {
     credentials: Record<string, string>
     node: DownloaderNodeRecord
   }): Promise<DownloaderRecord | null>
+  /** The hosted downloader, enabled or not; an instance has at most one. */
+  getHosted(): Promise<DownloaderRecord | null>
+  /** Creates the enabled hosted downloader unless one exists, and returns the one that does. */
+  ensureHosted(input: { description: string; now: string }): Promise<DownloaderRecord>
+  /** Enables the hosted downloader and records its attachment. */
+  provisionHosted(id: string, attachment: HostedAttachment | null, now: string): Promise<DownloaderRecord | null>
+  /**
+   * Disables the hosted downloader, forgets its node key and attachment and
+   * revokes its unused join codes, at once.
+   */
+  revokeHosted(id: string, now: number): Promise<DownloaderRecord | null>
+}
+
+/** This instance's registration with Charter (ADR 0008 Contract 5). */
+export interface InstanceRegistrationRecord {
+  id: string
+  keyThumbprint: string
+  /** The private JWK, encrypted with CONNECTOR_CREDENTIALS_SECRET. */
+  privateKeyEncrypted: string
+  /** Charter's id for the instance; null until it has registered. */
+  instanceId: string | null
+  /** The license the last sync returned; null for an anonymous instance. */
+  license: CharterLicense | null
+  syncedAt: number | null
+}
+
+export interface InstanceRegistrationsRepo {
+  /** The registration: the oldest live row. */
+  get(): Promise<InstanceRegistrationRecord | null>
+  /** Stores a new key and returns the registration, which is an older one when another was stored meanwhile. */
+  create(input: {
+    id: string
+    keyThumbprint: string
+    privateKeyEncrypted: string
+    now: number
+  }): Promise<InstanceRegistrationRecord>
+  saveRegistration(id: string, instanceId: string, now: number): Promise<void>
+  saveSync(id: string, input: { instanceId: string; license: CharterLicense | null; now: number }): Promise<void>
+}
+
+/** A license as Charter's license sync returns it. */
+export interface CharterLicense {
+  id: string
+  edition: string
+  status: string
+  entitlements: string[]
+  limits: Record<string, number>
+  services: { key: string; endpoint: string }[]
+  refreshAfter?: string
+  /** Charter's signed statement of the license, for offline feature checks; it authenticates nothing. */
+  certificate?: string
+}
+
+/** The instance's Ed25519 key as a private JWK, and its RFC 7638 thumbprint. */
+export interface InstanceKey {
+  privateJwk: JsonWebKey
+  thumbprint: string
+}
+
+/**
+ * Charter as Airkino consumes it (ADR 0008): registration, license sync and
+ * hosted-download attachments, each authenticated by a DPoP proof of the instance key alone.
+ */
+export interface Charter {
+  generateKey(): Promise<InstanceKey>
+  register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
+  /** Throws CharterUnauthorizedError when Charter does not know the key. */
+  sync(
+    key: InstanceKey,
+    input: { instanceUrl: string; version: string },
+  ): Promise<{ instanceId: string; license: CharterLicense | null }>
+  attach(
+    key: InstanceKey,
+    serviceEndpoint: string,
+    input: { instanceUrl: string; joinUrl: string; downloaderId: string; joinCode?: string },
+  ): Promise<HostedAttachment>
+}
+
+/** Charter does not know the instance key, so the instance registers again. */
+/** Where this instance licenses itself; absent when no Charter is configured. */
+export interface Licensing {
+  charter: Charter
+  /** This instance's public origin, the `instanceUrl` Charter registers it with. */
+  instanceUrl: string
+  version: string
+}
+
+export class CharterUnauthorizedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'CharterUnauthorizedError'
+  }
+}
+
+/** Charter could not be reached, or answered with an error other than an unknown key. */
+export class CharterUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'CharterUnavailableError'
+  }
 }
 
 /** A verified DPoP proof (RFC 9449) by a node key. */

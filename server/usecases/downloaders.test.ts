@@ -15,6 +15,7 @@ import {
   joinDownloader,
   listDownloaderChoices,
   listDownloaders,
+  ManagedDownloaderError,
   submitDownload,
   updateDownloader,
 } from './downloaders'
@@ -40,6 +41,7 @@ const downloader: DownloaderRecord = {
   healthMessage: null,
   healthCheckedAt: null,
   node: null,
+  attachment: null,
   createdAt: '2026-06-01T00:00:00.000Z',
   updatedAt: '2026-06-01T00:00:00.000Z',
 }
@@ -647,4 +649,23 @@ describe('download node joins', () => {
     expect(withNode?.node).not.toHaveProperty('publicKey')
     expect(legacy).toMatchObject({ node: null, usesLegacyToken: true })
   })
+})
+
+it('refuses to change, delete or issue join codes for the hosted downloader', async () => {
+  const hosted: DownloaderRecord = { ...downloader, id: 'hosted-1', kind: 'airkino_cloud' }
+  const update = vi.fn()
+  const remove = vi.fn()
+  const issueJoinCode = vi.fn()
+  const deps = {
+    downloadersRepo: { get: async () => hosted, update, delete: remove, issueJoinCode },
+  } as unknown as Deps
+
+  await expect(updateDownloader(deps, hosted.id, { enabled: false })).rejects.toBeInstanceOf(ManagedDownloaderError)
+  await expect(deleteDownloader(deps, hosted.id)).rejects.toThrow('managed by the license')
+  await expect(issueDownloaderJoinCode(deps, hosted.id, 'https://airkino.test')).rejects.toBeInstanceOf(
+    ManagedDownloaderError,
+  )
+  expect(update).not.toHaveBeenCalled()
+  expect(remove).not.toHaveBeenCalled()
+  expect(issueJoinCode).not.toHaveBeenCalled()
 })

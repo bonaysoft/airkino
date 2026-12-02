@@ -29,6 +29,9 @@ import type { AppEnv } from './context'
 import { localDownloadError, localDownloadRepresentation } from './local-downloads'
 import { problem, setPageLinks } from './protocol'
 
+/** A retry may name another downloader, such as after the hosted downloader's entitlement ended. */
+const retryBodySchema = z.object({ downloaderId: z.string().uuid().optional() })
+
 const createSchema = z
   .object({
     resourceRef: z.string().trim().min(1).max(8_000),
@@ -175,7 +178,16 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/downloads/:id/retries', async (c) => {
     try {
-      const item = await retryDownload(c.get('deps'), c.env, c.get('principal').userId, c.req.param('id'))
+      const raw = await c.req.text()
+      let json: unknown = {}
+      try {
+        if (raw.trim()) json = JSON.parse(raw)
+      } catch {
+        return problem(c, 400, 'malformed-request', 'The request body is not valid JSON')
+      }
+      const body = retryBodySchema.safeParse(json)
+      if (!body.success) return problem(c, 422, 'validation-error', 'Request validation failed')
+      const item = await retryDownload(c.get('deps'), c.env, c.get('principal').userId, c.req.param('id'), body.data)
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
       return c.json(await representation(c, item), 201)
     } catch (error) {

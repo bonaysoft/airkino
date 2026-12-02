@@ -28,7 +28,59 @@ const joinCode: DownloaderJoinCode = {
   expiresAt: '2026-12-01T00:00:00.000Z',
 }
 
+const hostedSummary: DownloaderSummary = {
+  ...agentSummary,
+  id: '22222222-2222-7222-8222-222222222222',
+  description: 'Hosted download',
+  kind: 'airkino_cloud',
+  healthStatus: 'online',
+  attachment: { attachmentId: 'att_1', status: 'joined' },
+  node: {
+    keyThumbprint: 'official-node-key',
+    nodeName: 'official-1',
+    joinedAt: '2026-12-01T00:00:00.000Z',
+    agentVersion: '0.4.0',
+  },
+}
+
 describe('DownloadersPage', () => {
+  it('shows the license and the hosted downloader read-only, and refreshes the license [spec: hosted/provision-from-license]', async () => {
+    let synced = false
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [hostedSummary, agentSummary] })),
+      http.get('/api/license', () =>
+        HttpResponse.json({ configured: true, instanceId: 'ins_1', syncedAt: '2026-12-01T00:00:00.000Z' }),
+      ),
+      http.post('/api/license/syncs', () => {
+        synced = true
+        return HttpResponse.json({
+          configured: true,
+          instanceId: 'ins_1',
+          license: { id: 'lic_1', edition: 'plus', status: 'active', entitlements: ['hosted_download'], limits: {} },
+          syncedAt: new Date().toISOString(),
+        })
+      }),
+    )
+    renderApp('/admin/downloaders')
+
+    const card = (await screen.findByText('No license')).closest<HTMLElement>('[data-slot="card"]')
+    if (!card) throw new Error('Expected the license card.')
+    expect(within(card).getByText(/^Synced /)).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(synced).toBe(true))
+    expect(await within(card).findByText('plus')).toBeInTheDocument()
+    expect(within(card).getByText('Hosted download')).toBeInTheDocument()
+
+    fireEvent.click(await screen.findByText('Hosted download', { selector: '[data-slot="card-title"]' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hosted download' })
+    expect(within(sheet).getByText(/managed by your license/)).toBeInTheDocument()
+    expect(within(sheet).getByText('Assigned')).toBeInTheDocument()
+    expect(within(sheet).getByText('official-1')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Delete downloader' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'New join code' })).not.toBeInTheDocument()
+  })
+
   it('shows the shared downloaders under a header with their count and opens the Airkino downloader form from it', async () => {
     server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [agentSummary] })))
     renderApp('/admin/downloaders')

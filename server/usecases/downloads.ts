@@ -152,7 +152,14 @@ export async function createDownload(
  * sessions or its stream buffer) is replayed; the request it fulfils moves to it and the
  * earlier download is deleted.
  */
-export async function retryDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
+/** Runs a failed or canceled download again, on the same downloader unless the retry names another. */
+export async function retryDownload(
+  deps: Deps,
+  env: Env,
+  userId: string,
+  id: string,
+  input: { downloaderId?: string } = {},
+): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.status !== 'failed' && current.status !== 'canceled') {
     throw new ResourceConflictError('Only a failed or canceled download can be retried.')
@@ -160,8 +167,11 @@ export async function retryDownload(deps: Deps, env: Env, userId: string, id: st
   if (current.resourceKind !== 'release') {
     throw new ResourceConflictError('Only a release download can be retried; download the track again instead.')
   }
-  if (!(await deps.downloadersRepo.getEnabled(current.downloaderId))) {
-    throw new ResourceConflictError('The download’s downloader is no longer available.')
+  const downloaderId = input.downloaderId ?? current.downloaderId
+  if (!(await deps.downloadersRepo.getEnabled(downloaderId))) {
+    throw new ResourceConflictError(
+      input.downloaderId ? 'The downloader is not available.' : 'The download’s downloader is no longer available.',
+    )
   }
   if (current.storageId && !(await deps.storagesRepo?.getEnabled(current.storageId))) {
     throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
@@ -171,6 +181,7 @@ export async function retryDownload(deps: Deps, env: Env, userId: string, id: st
   const record: DownloadRecord = {
     ...current,
     id: retryId,
+    downloaderId,
     idempotencyKey: `${current.idempotencyKey}:retry:${retryId}`,
     infoHash: null,
     status: 'submitting',
