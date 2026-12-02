@@ -30,7 +30,19 @@ export function WatchMoviePage() {
 
   let body: ReactNode
   if (action?.kind === 'play') {
-    body = <VideoPlayer key={action.file.id} src={action.file.links.stream} label={title || action.file.fileName} />
+    body = (
+      <VideoPlayer key={action.version.id} src={action.version.links.stream} label={title || action.version.fileName} />
+    )
+  } else if (action?.kind === 'playExternal') {
+    // The browser cannot play this version; the title page offers the external player instead.
+    body = (
+      <Notice>
+        <p>{t('watchNeedsExternalPlayer')}</p>
+        <Link to={`/movies/${tmdbId}`} className="mt-4 inline-block font-semibold text-ink underline">
+          {t('watchBackToTitle')}
+        </Link>
+      </Notice>
+    )
   } else if (action?.kind === 'playNow') {
     const file = largestFile(downloadFiles.data ?? [])
     body = file ? (

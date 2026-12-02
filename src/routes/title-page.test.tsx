@@ -2,41 +2,106 @@ import type {
   AvailabilityDownload,
   LibraryStateItem,
   MediaDetails,
+  MediaFileTech,
   MediaSearchItem,
-  PlayableFile,
+  MediaVersion,
   TitleAvailability,
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 const DUNE = 693134
 
 describe('title page', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it('plays a film in the library, in the chosen version [spec: title/play-from-library]', async () => {
+    browserPlaysMp4()
     serveTitle(details(), {
       ...noAvailability(`tmdb:movie:${DUNE}`),
       state: 'available',
-      files: [file('f-4k', '2160p', 'remux', 62_600_000_000), file('f-1080', '1080p', 'webdl', 6_550_000_000)],
+      versions: [
+        version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4),
+        version('f-720', '720p', 'webdl', 2_100_000_000, mp4),
+      ],
     })
     const { router } = renderApp(`/movies/${DUNE}`, { role: 'user' })
 
     const play = await screen.findByRole('link', { name: 'Play' })
-    expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-4k`)
-    const chip = screen.getByRole('button', { name: /4K · REMUX/ })
+    expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`)
+    const chip = screen.getByRole('button', { name: 'Choose a version' })
+    expect(chip).toHaveTextContent('1080p · WEB-DL')
     expect(chip).toHaveTextContent('2 versions')
 
     // Picking another version moves Play to it.
     fireEvent.click(chip)
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /1080p · WEB-DL/ }))
-    await waitFor(() => expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /720p/ }))
+    await waitFor(() => expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-720`))
 
     fireEvent.click(play)
     await waitFor(() => expect(router.state.location.pathname).toBe(`/watch/movie/${DUNE}`))
     const video = await screen.findByLabelText('Dune: Part Two', { selector: 'video' })
-    expect(video).toHaveAttribute('src', '/api/media-files/f-1080/stream')
+    expect(video).toHaveAttribute('src', '/api/media-files/f-720/stream')
+  })
+
+  it('defaults to the best version the browser plays, and lists copies in two storages as one version [spec: title/default-version]', async () => {
+    browserPlaysMp4()
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [
+        version('f-4k', '2160p', 'remux', 62_600_000_000, remux, ['Google Drive', 'OneDrive']),
+        version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4),
+      ],
+    })
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    // The 4K REMUX is better, but only the 1080p plays in the browser.
+    const play = await screen.findByRole('link', { name: 'Play' })
+    expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a version' }))
+    const rows = await screen.findAllByRole('menuitemradio')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('4K HDR')
+    expect(rows[0]).toHaveTextContent('REMUX')
+    expect(rows[0]).toHaveTextContent('External player')
+    expect(rows[0]).toHaveTextContent('MKV · HEVC 10bit · Dolby Vision · TrueHD 7.1')
+    expect(within(rows[0] as HTMLElement).getByText('Google Drive')).toBeInTheDocument()
+    expect(within(rows[0] as HTMLElement).getByText('OneDrive')).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent('2 identical copies; the available one is used')
+    expect(rows[1]).toHaveTextContent('Plays in browser')
+    expect(rows[1]).toHaveTextContent('MP4 · H.264 · AAC 5.1')
+  })
+
+  it('turns Play into Play in IINA for a version the browser cannot play [spec: title/external-player]', async () => {
+    browserPlaysMp4()
+    const addressed: string[] = []
+    server.use(
+      http.post('/api/media-files/:fileId/play-addresses', ({ params }) => {
+        addressed.push(String(params.fileId))
+        return HttpResponse.json(
+          { url: `https://airkino.test/api/play/t-${params.fileId}/Dune.mkv`, expiresAt: '2026-12-02T12:00:00Z' },
+          { status: 201 },
+        )
+      }),
+    )
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-4k', '2160p', 'remux', 62_600_000_000, remux, ['Google Drive', 'OneDrive'])],
+    })
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    const external = await screen.findByRole('link', { name: 'Play in IINA' })
+    expect(external).toHaveAttribute(
+      'href',
+      `iina://open?url=${encodeURIComponent('https://airkino.test/api/play/t-f-4k/Dune.mkv')}`,
+    )
+    expect(addressed).toEqual(['f-4k'])
+    expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
   })
 
   it('plays a film while it downloads for the member who may watch it [spec: title/play-while-downloading]', async () => {
@@ -247,15 +312,54 @@ function details(overrides: Partial<MediaDetails> = {}): MediaDetails {
   }
 }
 
-function file(id: string, resolution: string, source: string, sizeBytes: number): PlayableFile {
+const mp4: MediaFileTech = {
+  container: 'mp4',
+  videoCodec: 'h264',
+  audioCodec: 'aac',
+  audioChannels: '5.1',
+  hdr: null,
+  bitDepth: null,
+}
+const remux: MediaFileTech = {
+  container: 'mkv',
+  videoCodec: 'hevc',
+  audioCodec: 'truehd',
+  audioChannels: '7.1',
+  hdr: 'dv',
+  bitDepth: 10,
+}
+
+/** A browser that plays H.264/AAC in MP4 and nothing else, as jsdom has no media support. */
+function browserPlaysMp4() {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+    type === 'video/mp4; codecs="avc1.640028, mp4a.40.2"' ? 'probably' : '',
+  )
+}
+
+function version(
+  id: string,
+  resolution: string,
+  source: string,
+  sizeBytes: number,
+  tech: MediaFileTech,
+  storages = ['Google Drive'],
+): MediaVersion {
+  const stream = `/api/media-files/${id}/stream`
   return {
     id,
-    fileName: `Dune.Part.Two.${resolution}.${source}.mkv`,
+    fileName: `Dune.Part.Two.${resolution}.${source}.${tech.container}`,
     sizeBytes,
     quality: { resolution, source },
+    tech,
     seasonNumber: null,
     episodeNumber: null,
-    links: { stream: `/api/media-files/${id}/stream` },
+    locations: storages.map((storageName, index) => ({
+      fileId: index === 0 ? id : `${id}-${index}`,
+      storageId: `s-${index}`,
+      storageName,
+      links: { stream: index === 0 ? stream : `/api/media-files/${id}-${index}/stream` },
+    })),
+    links: { stream },
   }
 }
 

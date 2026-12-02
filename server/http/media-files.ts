@@ -1,11 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
-import { openIndexedFile } from '@server/usecases/download-streams'
+import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
+import { openArchivedFile, openIndexedFile } from '@server/usecases/download-streams'
+import { issuePlayAddress } from '@server/usecases/play-addresses'
 import type { MediaFileRecord } from '@server/usecases/ports'
 import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { credentialsSecret, respondWithStream, streamError } from './download-streams'
+import { credentialsSecret, respondWithStream, streamError, viewer } from './download-streams'
 import { requireAdminMiddleware } from './middleware'
 import { pageRepresentation, problem, setPageLinks } from './protocol'
 
@@ -57,6 +59,51 @@ export function registerMediaFileRoutes(routes: Hono<AppEnv>) {
       return streamError(c, error)
     }
   })
+
+  // A play address for an external player, which opens it without the web session.
+  routes.post('/media-files/:fileId/play-addresses', async (c) => {
+    const params = fileParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 404, 'not-found', 'File not found')
+    const address = await issuePlayAddress(c.get('deps'), playTicketSecret(c), {
+      userId: viewer(c).userId,
+      fileId: params.data.fileId,
+      playBase: `${new URL(c.req.url).origin}/api/play`,
+    })
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(address, 201)
+  })
+}
+
+/** Plays a play address: the signed ticket is the credential, so it sits before sign-in. */
+export function registerPublicPlayRoutes(routes: Hono<AppEnv>) {
+  const play = async (c: Context<AppEnv>) => {
+    let ticket: Awaited<ReturnType<typeof verifyStremioTicket>>
+    try {
+      ticket = await verifyStremioTicket(playTicketSecret(c), c.req.param('ticket') ?? '')
+      if (ticket.kind !== 'play') throw new InvalidStremioTicketError()
+    } catch (error) {
+      if (error instanceof InvalidStremioTicketError) return problem(c, 404, 'not-found', error.message)
+      throw error
+    }
+    try {
+      const stream = await openArchivedFile(c.get('deps'), credentialsSecret(c), {
+        storageId: ticket.storageId,
+        objectKey: ticket.objectKey,
+        range: c.req.header('Range'),
+        method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
+      })
+      return respondWithStream(c, stream)
+    } catch (error) {
+      return streamError(c, error)
+    }
+  }
+  routes.get('/play/:ticket', play)
+  routes.get('/play/:ticket/:fileName', play)
+}
+
+/** The Stremio addon's signing secret, which play tickets share. */
+export function playTicketSecret(c: Context<AppEnv>): string {
+  return c.env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || credentialsSecret(c)
 }
 
 function representation(record: MediaFileRecord): MediaFile {

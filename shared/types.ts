@@ -1311,14 +1311,61 @@ export interface MediaFile {
 export const AVAILABILITY_STATES = ['available', 'downloading', 'requested', 'none'] as const
 export type AvailabilityState = (typeof AVAILABILITY_STATES)[number]
 
+/**
+ * A file's container and codecs as its name states them (the index does not probe files);
+ * null where the name says nothing. The web decides from these whether the browser can play it.
+ */
+export interface MediaFileTech {
+  /** `mkv`, `mp4`, `webm`, `avi`, ... */
+  container: string | null
+  /** `hevc`, `h264`, `av1`, `vp9`, `vc1`, `mpeg2`. */
+  videoCodec: string | null
+  /** `truehd`, `dts-hd`, `dts`, `eac3`, `ac3`, `flac`, `opus`, `aac`, `mp3`. */
+  audioCodec: string | null
+  /** `5.1`, `7.1`, `2.0`. */
+  audioChannels: string | null
+  /** `dv` (Dolby Vision), `hdr10+`, `hdr10`, `hlg`. */
+  hdr: string | null
+  bitDepth: number | null
+}
+
 /** An indexed film or episode file any member can play from the drive. */
 export interface PlayableFile {
   id: string
   fileName: string
   sizeBytes: number
   quality: MediaFileQuality
+  tech: MediaFileTech
   seasonNumber: number | null
   episodeNumber: number | null
+  links: { stream: string }
+}
+
+/** One storage holding a copy of a version. */
+export interface MediaLocation {
+  fileId: string
+  storageId: string
+  /** The storage's display name, such as "Google Drive". */
+  storageName: string
+  links: { stream: string }
+}
+
+/**
+ * One version of a film or episode: files with the same content are one version, whatever
+ * storages hold them. The system plays from the location most likely to answer (the first).
+ */
+export interface MediaVersion {
+  /** The first location's file id; the web player and play addresses take it. */
+  id: string
+  fileName: string
+  sizeBytes: number
+  quality: MediaFileQuality
+  tech: MediaFileTech
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** Where copies are, the one to play first first. */
+  locations: MediaLocation[]
+  /** The first location's stream. */
   links: { stream: string }
 }
 
@@ -1350,8 +1397,8 @@ export interface TitleAvailability {
   mediaKey: string
   kind: 'movie' | 'tv'
   state: AvailabilityState
-  /** A film's indexed files, best quality first. Empty for a series: ask per season. */
-  files: PlayableFile[]
+  /** A film's versions, best quality first. Empty for a series: ask per season. */
+  versions: MediaVersion[]
   /** A series' seasons with indexed files, and how many distinct episodes each holds. Empty for a film. */
   seasons: Array<{ seasonNumber: number; episodeCount: number }>
   downloads: AvailabilityDownload[]
@@ -1372,7 +1419,8 @@ export interface EpisodeDownload {
 export interface EpisodeAvailability {
   episodeNumber: number
   state: AvailabilityState
-  files: PlayableFile[]
+  /** The episode's versions, best quality first. */
+  versions: MediaVersion[]
   download: EpisodeDownload | null
 }
 
@@ -1437,4 +1485,41 @@ export interface StremioAddonInstall {
   manifestUrl: string
   /** The same manifest as a stremio:// link, which opens Stremio to install it. */
   installUrl: string
+}
+
+/** The kinds the drive's film library filters by; anime is animation, film or series. */
+export const LIBRARY_TITLE_KINDS = ['all', 'movie', 'tv', 'anime'] as const
+export type LibraryTitleKind = (typeof LIBRARY_TITLE_KINDS)[number]
+
+/** How the drive's film library is ordered: newest addition, rating, or title. */
+export const LIBRARY_TITLE_SORTS = ['added', 'rating', 'title'] as const
+export type LibraryTitleSort = (typeof LIBRARY_TITLE_SORTS)[number]
+
+/** A film or series the drive holds, with what the built-in catalog knows about it. */
+export interface LibraryTitle {
+  mediaKey: string
+  kind: MediaKind
+  id: number
+  /** When its newest file entered the library. */
+  addedAt: string
+  /** Animation by its genres. */
+  anime: boolean
+  /**
+   * The catalog's details; null until the built-in catalog has ingested the title (it
+   * catches up in the background), in which case the web reads TMDB for it.
+   */
+  media: MediaSearchItem | null
+}
+
+/** Every film and series in the drive that matches the filters, in the order asked. */
+export interface LibraryTitles {
+  items: LibraryTitle[]
+  /** The genres of the titles of the chosen kind, for the genre filter. */
+  genres: string[]
+}
+
+/** A short-lived address of a version that an external player can open without signing in. */
+export interface PlayAddress {
+  url: string
+  expiresAt: string
 }

@@ -15,6 +15,7 @@ import type { StremioAddonInstall } from '@shared/types'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
+import { playTicketSecret } from './media-files'
 import { problem } from './protocol'
 
 const ADDON_VERSION = '1.0.0'
@@ -137,5 +138,5 @@ function rejected(c: Context<AppEnv>): Response {
 }
 
 function ticketSecret(c: Context<AppEnv>): string {
-  return c.env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || credentialsSecret(c)
+  return playTicketSecret(c)
 }

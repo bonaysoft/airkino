@@ -283,6 +283,34 @@ describe('TMDB request boundaries', () => {
   })
 })
 
+describe('TMDB discovery charts', () => {
+  it('asks a rating chart for enough votes and a newest chart for what is already out', async () => {
+    const fetch = vi.fn(async (input: string | URL) =>
+      Response.json(
+        input.toString().includes('/genre/')
+          ? { genres: [] }
+          : { page: 1, total_pages: 1, total_results: 0, results: [] },
+      ),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' }
+    const today = new Date().toISOString().slice(0, 10)
+
+    await tmdbMediaProvider.discover(source, { kind: 'movie', page: 1, sortBy: 'vote_average.desc' })
+    await tmdbMediaProvider.discover(source, { kind: 'movie', page: 1, sortBy: 'primary_release_date.desc' })
+    await tmdbMediaProvider.discover(source, { kind: 'tv', page: 1, sortBy: 'first_air_date.desc', genreId: 16 })
+    const [rating, films, series] = fetch.mock.calls
+      .map(([url]) => new URL(url.toString()))
+      .filter((url) => url.pathname.includes('/discover/'))
+      .map((url) => url.searchParams)
+    expect(rating?.get('vote_count.gte')).toBe('200')
+    expect(films?.get('primary_release_date.lte')).toBe(today)
+    expect(series?.get('first_air_date.lte')).toBe(today)
+    expect(series?.get('with_genres')).toBe('16')
+    expect(series?.has('vote_count.gte')).toBe(false)
+  })
+})
+
 describe('TMDB release schedule', () => {
   const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
   const december = { from: '2026-12-01', to: '2026-12-31' }

@@ -40,21 +40,21 @@ export function DiscoverPage() {
           subtitle={t('popularMoviesSubtitle')}
           items={popularMovies.data ?? []}
           loading={loading}
-          moreTo="/movies"
+          moreTo="/films/discover?kind=movie"
         />
         <MediaRail
           title={t('popularSeries')}
           subtitle={t('popularSeriesSubtitle')}
           items={popularSeries.data ?? []}
           loading={loading}
-          moreTo="/series"
+          moreTo="/films/discover?kind=tv"
         />
         <MediaRail
           title={t('popularAnimations')}
           subtitle={t('popularAnimationsSubtitle')}
           items={animations.data?.pages[0]?.results ?? []}
           loading={loading}
-          moreTo="/animations"
+          moreTo="/films/discover?kind=anime"
         />
       </div>
     </div>

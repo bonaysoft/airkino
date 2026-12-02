@@ -81,7 +81,7 @@ export function noAvailability(mediaKey: string): TitleAvailability {
     mediaKey,
     kind: mediaKey.includes(':tv:') ? 'tv' : 'movie',
     state: 'none',
-    files: [],
+    versions: [],
     seasons: [],
     downloads: [],
     requests: [],

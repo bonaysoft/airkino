@@ -2,6 +2,8 @@ import type { readOpenApiConfig } from '@server/config'
 import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
+  LIBRARY_TITLE_KINDS,
+  LIBRARY_TITLE_SORTS,
   MEDIA_FILE_MEDIA_TYPES,
   REQUEST_STATUSES,
   STORAGE_SCAN_COLLECTION_TYPES,
@@ -251,6 +253,10 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       },
       '/media-files': mediaFileCollectionPath(),
       '/media-files/{fileId}/stream': mediaFileStreamPath(),
+      '/media-files/{fileId}/play-addresses': playAddressPath(),
+      '/play/{ticket}': playPath('playAddress'),
+      '/play/{ticket}/{fileName}': playPath('playNamedAddress'),
+      '/library/titles': libraryTitlesPath(),
       '/availability': titleAvailabilityPath(),
       '/availability/series/{tmdbId}/seasons/{seasonNumber}': seasonAvailabilityPath(),
       '/app-passwords': appPasswordCollectionPath(),
@@ -2690,17 +2696,13 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: 'An indexed film or episode file any member can play.',
-      required: ['id', 'fileName', 'sizeBytes', 'quality', 'seasonNumber', 'episodeNumber', 'links'],
+      required: ['id', 'fileName', 'sizeBytes', 'quality', 'tech', 'seasonNumber', 'episodeNumber', 'links'],
       properties: {
         id: { type: 'string', format: 'uuid' },
         fileName: { type: 'string' },
         sizeBytes: { type: 'integer' },
-        quality: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['resolution', 'source'],
-          properties: { resolution: { type: 'string' }, source: { type: 'string' } },
-        },
+        quality: { $ref: '#/components/schemas/MediaFileQuality' },
+        tech: { $ref: '#/components/schemas/MediaFileTech' },
         seasonNumber: { type: ['integer', 'null'] },
         episodeNumber: { type: ['integer', 'null'] },
         links: {
@@ -2708,6 +2710,119 @@ function schemas() {
           additionalProperties: false,
           required: ['stream'],
           properties: { stream: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    MediaFileQuality: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['resolution', 'source'],
+      properties: { resolution: { type: 'string' }, source: { type: 'string' } },
+    },
+    MediaFileTech: {
+      type: 'object',
+      additionalProperties: false,
+      description:
+        "A file's container and codecs as its name states them; null where the name says nothing. Clients decide from these whether they can play it.",
+      required: ['container', 'videoCodec', 'audioCodec', 'audioChannels', 'hdr', 'bitDepth'],
+      properties: {
+        container: { ...nullableString, description: '`mkv`, `mp4`, `webm`, `avi`, ...' },
+        videoCodec: { ...nullableString, description: '`hevc`, `h264`, `av1`, `vp9`, `vc1`, `mpeg2`.' },
+        audioCodec: {
+          ...nullableString,
+          description: '`truehd`, `dts-hd`, `dts`, `eac3`, `ac3`, `flac`, `opus`, `aac`, `mp3`.',
+        },
+        audioChannels: { ...nullableString, description: '`5.1`, `7.1`, `2.0`.' },
+        hdr: { ...nullableString, description: '`dv` (Dolby Vision), `hdr10+`, `hdr10`, `hlg`.' },
+        bitDepth: { type: ['integer', 'null'] },
+      },
+    },
+    MediaVersion: {
+      type: 'object',
+      additionalProperties: false,
+      description:
+        'One version of a film or episode. Files with the same content are one version whatever storages hold them; it plays from its first location.',
+      required: [
+        'id',
+        'fileName',
+        'sizeBytes',
+        'quality',
+        'tech',
+        'seasonNumber',
+        'episodeNumber',
+        'locations',
+        'links',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid', description: "The first location's file id." },
+        fileName: { type: 'string' },
+        sizeBytes: { type: 'integer' },
+        quality: { $ref: '#/components/schemas/MediaFileQuality' },
+        tech: { $ref: '#/components/schemas/MediaFileTech' },
+        seasonNumber: { type: ['integer', 'null'] },
+        episodeNumber: { type: ['integer', 'null'] },
+        locations: {
+          type: 'array',
+          description: 'Enabled storages holding a copy, the one to play first first.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['fileId', 'storageId', 'storageName', 'links'],
+            properties: {
+              fileId: { type: 'string', format: 'uuid' },
+              storageId: { type: 'string', format: 'uuid' },
+              storageName: { type: 'string' },
+              links: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['stream'],
+                properties: { stream: { type: 'string', format: 'uri' } },
+              },
+            },
+          },
+        },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['stream'],
+          properties: { stream: { type: 'string', format: 'uri' } },
+        },
+      },
+    },
+    PlayAddress: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A short-lived address of a version that an external player opens without signing in.',
+      required: ['url', 'expiresAt'],
+      properties: { url: { type: 'string', format: 'uri' }, expiresAt: { type: 'string', format: 'date-time' } },
+    },
+    LibraryTitle: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A film or series the drive holds.',
+      required: ['mediaKey', 'kind', 'id', 'addedAt', 'anime', 'media'],
+      properties: {
+        mediaKey: { type: 'string', pattern: '^tmdb:(movie|tv):[1-9][0-9]*$' },
+        kind: { type: 'string', enum: ['movie', 'tv'] },
+        id: { type: 'integer', minimum: 1 },
+        addedAt: { type: 'string', format: 'date-time', description: 'When its newest file entered the library.' },
+        anime: { type: 'boolean', description: 'Animation by its genres.' },
+        media: {
+          description: "The built-in catalog's details; null until it has ingested the title.",
+          oneOf: [{ $ref: '#/components/schemas/ScreenTitleSummary' }, { type: 'null' }],
+        },
+      },
+    },
+    LibraryTitles: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items', 'genres'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/LibraryTitle' } },
+        genres: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'The genres of the titles of the chosen kind, for a genre filter.',
         },
       },
     },
@@ -2748,15 +2863,15 @@ function schemas() {
     TitleAvailability: {
       type: 'object',
       additionalProperties: false,
-      required: ['mediaKey', 'kind', 'state', 'files', 'seasons', 'downloads', 'requests'],
+      required: ['mediaKey', 'kind', 'state', 'versions', 'seasons', 'downloads', 'requests'],
       properties: {
         mediaKey: { type: 'string' },
         kind: { type: 'string', enum: ['movie', 'tv'] },
         state: { $ref: '#/components/schemas/AvailabilityState' },
-        files: {
+        versions: {
           type: 'array',
-          description: "A film's indexed files, best quality first; empty for a series.",
-          items: { $ref: '#/components/schemas/PlayableFile' },
+          description: "A film's versions, best quality first; empty for a series.",
+          items: { $ref: '#/components/schemas/MediaVersion' },
         },
         seasons: {
           type: 'array',
@@ -2795,11 +2910,11 @@ function schemas() {
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['episodeNumber', 'state', 'files', 'download'],
+            required: ['episodeNumber', 'state', 'versions', 'download'],
             properties: {
               episodeNumber: { type: 'integer' },
               state: { $ref: '#/components/schemas/AvailabilityState' },
-              files: { type: 'array', items: { $ref: '#/components/schemas/PlayableFile' } },
+              versions: { type: 'array', items: { $ref: '#/components/schemas/MediaVersion' } },
               download: {
                 type: ['object', 'null'],
                 additionalProperties: false,
@@ -3394,6 +3509,86 @@ function mediaFileStreamPath() {
         },
         ...sessionErrors,
       },
+    },
+  }
+}
+
+function playAddressPath() {
+  return {
+    post: {
+      operationId: 'createPlayAddress',
+      summary: 'Get a short-lived address of a file for an external player',
+      description:
+        'The address plays the file without the session (for IINA, VLC, Infuse and the like) until it expires; anyone holding it can play that file until then.',
+      tags: ['availability'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
+      responses: { '201': success('#/components/schemas/PlayAddress'), ...sessionErrors },
+    },
+  }
+}
+
+function playPath(operationId: string) {
+  const media = { schema: { type: 'string', format: 'binary' } }
+  const named = operationId === 'playNamedAddress'
+  return {
+    get: {
+      operationId,
+      summary: named ? 'Play a play address (the file name ends the path for players)' : 'Play a play address',
+      description:
+        'The signed ticket in the path is the credential: no cookie or token is needed. Redirects to a short-lived link from the storage, or carries the bytes with HTTP Range support.',
+      tags: ['availability'],
+      security: [],
+      parameters: [
+        ...parameters,
+        pathParameter('ticket', { type: 'string', minLength: 1 }),
+        ...(named ? [pathParameter('fileName', { type: 'string', minLength: 1 })] : []),
+        { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
+      ],
+      responses: {
+        '200': { description: 'The whole file', headers: headers(), content: { 'video/*': media } },
+        '206': {
+          description: 'The requested range',
+          headers: { ...headers(), 'Content-Range': { schema: { type: 'string' } } },
+          content: { 'video/*': media },
+        },
+        '302': {
+          description: 'The file is read from its storage',
+          headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
+        },
+        '404': { $ref: '#/components/responses/NotFound' },
+        ...publicErrors,
+      },
+    },
+  }
+}
+
+function libraryTitlesPath() {
+  return {
+    get: {
+      operationId: 'listLibraryTitles',
+      summary: 'List every film and series the drive holds',
+      description:
+        "Any member may browse what the instance's drive holds. Each title appears once, with the built-in catalog's details when it has them. Anime is animation, apart from films and series.",
+      tags: ['library'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        {
+          name: 'kind',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', enum: [...LIBRARY_TITLE_KINDS], default: 'all' },
+        },
+        { name: 'genre', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 100 } },
+        {
+          name: 'sort',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', enum: [...LIBRARY_TITLE_SORTS], default: 'added' },
+        },
+      ],
+      responses: { '200': success('#/components/schemas/LibraryTitles'), ...sessionErrors },
     },
   }
 }

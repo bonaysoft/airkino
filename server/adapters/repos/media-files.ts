@@ -1,9 +1,23 @@
 import type { createDb } from '@server/db/client'
-import { downloads, downloadUploads, type MediaFileRow, mediaFiles } from '@server/db/schema'
+import { downloads, downloadUploads, jfMediaItems, type MediaFileRow, mediaFiles, storages } from '@server/db/schema'
 import type { ArchivedFile } from '@server/domain/media-file'
-import type { MediaFileQuery, MediaFileRecord, MediaFilesRepo } from '@server/usecases/ports'
+import type { IndexedTitle, MediaFileQuery, MediaFileRecord, MediaFilesRepo } from '@server/usecases/ports'
 import type { MediaFileQuality } from '@shared/types'
-import { and, asc, count, countDistinct, desc, eq, inArray, isNotNull, isNull, like, or, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  max,
+  or,
+  type SQL,
+} from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -102,6 +116,61 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
       }))
     },
 
+    async listTitles() {
+      // One row per title: the newest file's time, and the catalog's film or series item when
+      // the built-in Jellyfin catalog has ingested it (one item per TMDB id and type).
+      const rows = await db
+        .select({
+          mediaType: mediaFiles.mediaType,
+          tmdbId: mediaFiles.tmdbId,
+          addedAt: max(mediaFiles.createdAt),
+          title: max(jfMediaItems.title),
+          originalTitle: max(jfMediaItems.originalTitle),
+          overview: max(jfMediaItems.overview),
+          year: max(jfMediaItems.year),
+          rating: max(jfMediaItems.communityRating),
+          genresJson: max(jfMediaItems.genresJson),
+          posterPath: max(jfMediaItems.posterPath),
+          backdropPath: max(jfMediaItems.backdropPath),
+        })
+        .from(mediaFiles)
+        .innerJoin(
+          storages,
+          and(eq(storages.id, mediaFiles.storageId), eq(storages.isEnabled, true), isNull(storages.deletedAt)),
+        )
+        .leftJoin(
+          jfMediaItems,
+          and(
+            eq(jfMediaItems.tmdbId, mediaFiles.tmdbId),
+            or(
+              and(eq(mediaFiles.mediaType, 'movie'), eq(jfMediaItems.type, 'Movie')),
+              and(eq(mediaFiles.mediaType, 'series'), eq(jfMediaItems.type, 'Series')),
+            ),
+          ),
+        )
+        .where(isNull(mediaFiles.deletedAt))
+        .groupBy(mediaFiles.mediaType, mediaFiles.tmdbId)
+      return rows.map(
+        (row): IndexedTitle => ({
+          mediaType: row.mediaType,
+          tmdbId: row.tmdbId,
+          addedAt: row.addedAt ?? 0,
+          catalog: row.title
+            ? {
+                title: row.title,
+                originalTitle: row.originalTitle,
+                overview: row.overview,
+                year: row.year,
+                rating: row.rating,
+                genres: parseGenres(row.genresJson),
+                posterPath: row.posterPath,
+                backdropPath: row.backdropPath,
+              }
+            : null,
+        }),
+      )
+    },
+
     async listUnindexedArchivedFiles(limit) {
       const rows = await db
         .select({
@@ -144,6 +213,16 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
         }),
       )
     },
+  }
+}
+
+function parseGenres(json: string | null): string[] {
+  if (!json) return []
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return Array.isArray(parsed) ? parsed.filter((genre): genre is string => typeof genre === 'string') : []
+  } catch {
+    return []
   }
 }
 

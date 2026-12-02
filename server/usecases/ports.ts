@@ -1568,6 +1568,28 @@ export interface MediaFilesRepo {
   ): Promise<Array<{ tmdbId: number; seasonNumber: number; episodeCount: number }>>
   /** Completed uploads of TMDB film and series downloads that have no index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
+  /** Every film and series with files on an enabled storage, with the built-in catalog's details when it has them. */
+  listTitles(): Promise<IndexedTitle[]>
+}
+
+/** A film or series the index holds, as the built-in catalog describes it. */
+export interface IndexedTitle {
+  mediaType: MediaFileMediaType
+  tmdbId: number
+  /** When its newest file was indexed (epoch ms). */
+  addedAt: number
+  /** Null until the built-in catalog has ingested the title. */
+  catalog: {
+    title: string
+    originalTitle: string | null
+    overview: string | null
+    year: number | null
+    rating: number | null
+    genres: string[]
+    /** A TMDB image path (`/abc.jpg`) or an absolute URL. */
+    posterPath: string | null
+    backdropPath: string | null
+  } | null
 }
 
 /** A person as the built-in Jellyfin server sees them. */

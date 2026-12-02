@@ -7,8 +7,11 @@ import { AuthGate } from '@/routes/auth-gate'
 import { CalendarPage } from '@/routes/calendar'
 import { DownloadersPage } from '@/routes/downloaders'
 import { DownloadsPage } from '@/routes/downloads'
+import { FilmsDiscoverPage } from '@/routes/films-discover'
+import { FilmsLibraryPage } from '@/routes/films-library'
+import { FilmsSavedPage } from '@/routes/films-saved'
 import { IndexersPage } from '@/routes/indexers'
-import { LibraryBooksPage, LibraryMediaPage } from '@/routes/library'
+import { LibraryBooksPage } from '@/routes/library'
 import { MusicCollectionDetailPage, MusicLibraryCollectionsPage } from '@/routes/library-music'
 import { MediaDetailPage } from '@/routes/media-detail'
 import { MediaSeasonDetailPage } from '@/routes/media-season-detail'
@@ -45,9 +48,24 @@ export const appRoutes: RouteObject[] = [
             element: <MediaWorkspace mode="discover" />,
           },
           {
-            path: 'movies',
+            path: 'films',
             handle: pageHeaderRoute,
-            element: <MediaWorkspace mode="movie" />,
+            element: <FilmsLibraryPage />,
+          },
+          {
+            path: 'films/discover',
+            handle: pageHeaderRoute,
+            element: <FilmsDiscoverPage />,
+          },
+          {
+            path: 'films/saved',
+            handle: pageHeaderRoute,
+            element: <FilmsSavedPage />,
+          },
+          // The old catalogue and saved pages now live under Films & Series.
+          {
+            path: 'movies',
+            element: <Navigate to="/films/discover?kind=movie" replace />,
           },
           {
             path: 'movies/:id',
@@ -60,13 +78,11 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'series',
-            handle: pageHeaderRoute,
-            element: <MediaWorkspace mode="tv" />,
+            element: <Navigate to="/films/discover?kind=tv" replace />,
           },
           {
             path: 'animations',
-            handle: pageHeaderRoute,
-            element: <MediaWorkspace mode="animation" />,
+            element: <Navigate to="/films/discover?kind=anime" replace />,
           },
           {
             path: 'music',
@@ -116,8 +132,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'library/media',
-            handle: pageHeaderRoute,
-            element: <LibraryMediaPage />,
+            element: <Navigate to="/films/saved" replace />,
           },
           {
             path: 'library/books',

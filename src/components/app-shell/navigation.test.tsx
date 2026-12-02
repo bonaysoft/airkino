@@ -64,13 +64,12 @@ describe('app navigation', () => {
   })
 
   it('switches library collections from the header and keeps one highlighted rail entry [spec: navigation/library-tabs]', async () => {
-    const { router } = renderApp('/library/media')
+    const { router } = renderApp('/library/books')
     await screen.findByRole('heading', { level: 1, name: 'Library' })
 
     for (const [label, pathname, railItem] of [
       ['Music', '/library/music/playlists', 'Playlists'],
       ['Books', '/library/books', 'Books'],
-      ['Film & TV', '/library/media', 'Films & Series'],
     ] as const) {
       const sections = screen.getByRole('navigation', { name: 'Library sections' })
       fireEvent.click(within(sections).getByRole('link', { name: new RegExp(`^${label}`) }))
@@ -80,55 +79,13 @@ describe('app navigation', () => {
       const menu = screen.getByRole('list', { name: 'Main navigation' })
       expect(activeItems(menu)).toEqual([railItem])
     }
-  })
 
-  it('filters movies from the header toolbar and resets to the defaults [spec: navigation/discover-header]', async () => {
-    const requests: URL[] = []
-    server.use(
-      http.get('/api/catalog/genres', () =>
-        HttpResponse.json({
-          items: [
-            { id: 28, name: 'Action' },
-            { id: 18, name: 'Drama' },
-          ],
-        }),
-      ),
-      http.get('/api/catalog/movies', ({ request }) => {
-        const url = new URL(request.url)
-        requests.push(url)
-        const filtered = url.searchParams.get('genreId') === '18'
-        const items = filtered ? [movie(2, 'Drama Pick')] : [movie(1, 'Popular Pick'), movie(2, 'Drama Pick')]
-        return HttpResponse.json({
-          items,
-          pagination: { page: 1, pageSize: 20, totalItems: filtered ? 1 : 2, totalPages: 1 },
-        })
-      }),
-    )
-    const { router } = renderApp('/movies')
-
-    await screen.findByText('Popular Pick')
-    const header = pageHeader('Movies')
-    expect(within(header).getByTitle('2 results')).toHaveTextContent('2')
-    expect(within(header).queryByRole('button', { name: 'Reset filters' })).toBeNull()
-
-    fireEvent.click(within(header).getByRole('combobox', { name: 'Genre' }))
-    const option = await screen.findByRole('option', { name: 'Drama' })
-    fireEvent.mouseMove(option)
-    fireEvent.mouseUp(option)
-    fireEvent.click(option)
-
-    expect(await within(header).findByTitle('1 results')).toHaveTextContent('1')
-    expect(screen.getByText('Drama Pick')).toBeInTheDocument()
-    expect(screen.queryByText('Popular Pick')).toBeNull()
-    expect(router.state.location.search).toBe('?genre=18')
-    expect(requests.at(-1)?.searchParams.get('genreId')).toBe('18')
-
-    fireEvent.click(within(header).getByRole('button', { name: 'Reset filters' }))
-    expect(await within(header).findByTitle('2 results')).toHaveTextContent('2')
-    expect(screen.getByText('Popular Pick')).toBeInTheDocument()
-    expect(router.state.location.search).toBe('')
-    expect(within(header).getByRole('combobox', { name: 'Genre' })).toHaveTextContent('All')
-    expect(within(header).queryByRole('button', { name: 'Reset filters' })).toBeNull()
+    // Saved films and series live in Films & Series → Saved.
+    const sections = screen.getByRole('navigation', { name: 'Library sections' })
+    fireEvent.click(within(sections).getByRole('link', { name: /^Film & TV/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/films/saved'))
+    expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
+    expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Films & Series'])
   })
 
   it('summarises, filters and clears completed downloads from the header [spec: navigation/downloads-header]', async () => {
@@ -207,21 +164,6 @@ function activeItems(menu: HTMLElement) {
     .getAllByRole('link')
     .filter((link) => link.getAttribute('aria-current') === 'page')
     .map((link) => link.textContent)
-}
-
-function movie(id: number, title: string) {
-  return {
-    id,
-    kind: 'movie',
-    title,
-    originalTitle: `${title} (original)`,
-    overview: '',
-    posterUrl: null,
-    backdropUrl: null,
-    releaseYear: '2026',
-    rating: 7,
-    genres: [],
-  }
 }
 
 function download(id: string, status: 'running' | 'completed' | 'failed', downloadBps: number) {

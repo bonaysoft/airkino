@@ -1,7 +1,8 @@
-import type { MediaDiscoverInput, MediaKind } from '@shared/types'
+import type { LibraryTitleKind, LibraryTitleSort, MediaDiscoverInput, MediaKind } from '@shared/types'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   discoverMedia,
+  getLibraryTitles,
   getMediaDetails,
   getMediaWatchClickouts,
   getPersonCredits,
@@ -13,10 +14,11 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-export function useTrendingMedia(language: string) {
+export function useTrendingMedia(language: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.media.trending(language),
     queryFn: async () => (await getTrendingMedia(language)).results,
+    enabled: options?.enabled,
   })
 }
 
@@ -90,5 +92,13 @@ export function usePersonCredits(id: number, language: string) {
     queryKey: queryKeys.media.personCredits(id, language),
     queryFn: async () => getPersonCredits(id, language),
     enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+export function useLibraryTitles(input: { kind: LibraryTitleKind; genre?: string; sort: LibraryTitleSort }) {
+  return useQuery({
+    queryKey: queryKeys.library.titles(input),
+    queryFn: () => getLibraryTitles(input),
+    placeholderData: keepPreviousData,
   })
 }

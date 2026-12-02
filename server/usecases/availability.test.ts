@@ -2,7 +2,7 @@ import type { StreamLayout } from '@server/domain/download-stream'
 import { describe, expect, it, vi } from 'vitest'
 import { AvailabilityKeyError, getSeasonAvailability, getTitleAvailability } from './availability'
 import type { Deps } from './deps'
-import type { DownloadRecord, DownloadStatus, MediaFileRecord, RequestRecord } from './ports'
+import type { DownloadRecord, DownloadStatus, MediaFileRecord, RequestRecord, StorageRecord } from './ports'
 
 const links = {
   mediaFileStream: (id: string) => `/files/${id}`,
@@ -88,7 +88,31 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
   }
 }
 
+function storage(overrides: Partial<StorageRecord> = {}): StorageRecord {
+  return {
+    id: 'storage-1',
+    name: 'Google Drive',
+    kind: 'google_drive',
+    endpoint: '',
+    bucket: '',
+    region: 'auto',
+    prefix: null,
+    credentialsEncrypted: '',
+    options: {},
+    isDefault: true,
+    isEnabled: true,
+    healthStatus: 'online',
+    healthMessage: null,
+    healthCheckedAt: null,
+    createdAt: 0,
+    updatedAt: 0,
+    deletedAt: null,
+    ...overrides,
+  } as StorageRecord
+}
+
 function fakeDeps(state: {
+  storages?: StorageRecord[]
   files?: MediaFileRecord[]
   downloads?: DownloadRecord[]
   requests?: RequestRecord[]
@@ -130,6 +154,7 @@ function fakeDeps(state: {
         requests.filter((r) => r.requestedByUserId === userId && keys.includes(r.mediaKey)),
       listByDownloads: async (ids: string[]) => requests.filter((r) => r.downloadId && ids.includes(r.downloadId)),
     },
+    storagesRepo: { listEnabled: async () => state.storages ?? [storage()] },
     downloaderHub: { getStreamLayout },
   } as unknown as Deps
   return { deps, getStreamLayout }
@@ -139,7 +164,7 @@ describe('title availability', () => {
   it('answers many titles in one call, in the order asked [spec: availability/title-state]', async () => {
     const { deps } = fakeDeps({
       files: [
-        file({ id: 'sd', quality: { resolution: '720p', source: 'webdl' } }),
+        file({ id: 'sd', fileName: 'Fight Club 720p WEB-DL.mp4', quality: { resolution: '720p', source: 'webdl' } }),
         file({ id: 'hd' }),
         file({ id: 'ep', tmdbId: 1399, mediaType: 'series', seasonNumber: 1, episodeNumber: 1 }),
         file({ id: 'ep2', tmdbId: 1399, mediaType: 'series', seasonNumber: 1, episodeNumber: 2 }),
@@ -160,8 +185,8 @@ describe('title availability', () => {
       ['tmdb:movie:680', 'requested'],
       ['tmdb:movie:13', 'none'],
     ])
-    expect(items[0]).toMatchObject({ kind: 'tv', files: [], seasons: [{ seasonNumber: 1, episodeCount: 2 }] })
-    expect(items[1]?.files.map((f) => [f.id, f.links.stream])).toEqual([
+    expect(items[0]).toMatchObject({ kind: 'tv', versions: [], seasons: [{ seasonNumber: 1, episodeCount: 2 }] })
+    expect(items[1]?.versions.map((v) => [v.id, v.links.stream])).toEqual([
       ['hd', '/files/hd'],
       ['sd', '/files/sd'],
     ])
@@ -218,6 +243,53 @@ describe('title availability', () => {
     expect(item?.requests.map((r) => r.id)).toEqual(['new-s1', 's2'])
   })
 
+  it('shows identical copies in two storages as one version, played from the healthier storage [spec: title/versions-and-locations]', async () => {
+    const { deps } = fakeDeps({
+      storages: [
+        storage({ id: 'gd', name: 'Google Drive', healthStatus: 'offline' }),
+        storage({ id: 'od', name: 'OneDrive', healthStatus: 'online' }),
+      ],
+      files: [
+        file({
+          id: 'remux-gd',
+          storageId: 'gd',
+          fileName: 'Dune 2160p BluRay REMUX HEVC DV TrueHD 7.1.mkv',
+          sizeBytes: 900,
+          quality: { resolution: '2160p', source: 'remux' },
+        }),
+        file({ id: 'web', storageId: 'gd', fileName: 'Dune 1080p WEB-DL H.264 AAC5.1.mp4', sizeBytes: 300 }),
+        file({
+          id: 'remux-od',
+          storageId: 'od',
+          fileName: 'Dune 2160p BluRay REMUX HEVC DV TrueHD 7.1.mkv',
+          sizeBytes: 900,
+          quality: { resolution: '2160p', source: 'remux' },
+        }),
+        file({ id: 'gone', storageId: 'disabled', fileName: 'Dune 720p.mkv', sizeBytes: 50 }),
+      ],
+    })
+    const [item] = await getTitleAvailability(deps, member, ['tmdb:movie:550'], links)
+    expect(item?.versions.map((v) => [v.id, v.locations.map((l) => l.storageName)])).toEqual([
+      ['remux-od', ['OneDrive', 'Google Drive']],
+      ['web', ['Google Drive']],
+    ])
+    expect(item?.versions[0]?.tech).toEqual({
+      container: 'mkv',
+      videoCodec: 'hevc',
+      audioCodec: 'truehd',
+      audioChannels: '7.1',
+      hdr: 'dv',
+      bitDepth: null,
+    })
+    expect(item?.versions[1]?.tech).toMatchObject({ container: 'mp4', videoCodec: 'h264', audioCodec: 'aac' })
+  })
+
+  it('leaves out files whose storage is disabled', async () => {
+    const { deps } = fakeDeps({ storages: [], files: [file({ id: 'hd' })] })
+    const [item] = await getTitleAvailability(deps, member, ['tmdb:movie:550'], links)
+    expect(item).toMatchObject({ state: 'none', versions: [] })
+  })
+
   it('refuses keys that are not TMDB films or series', async () => {
     const { deps } = fakeDeps({})
     await expect(getTitleAvailability(deps, member, ['openlibrary:work:OL1W'], links)).rejects.toBeInstanceOf(
@@ -272,7 +344,7 @@ describe('season availability', () => {
       [2, 'downloading', { stream: '/downloads/pack/files/1' }],
       [3, 'downloading', { stream: '/downloads/pack/files/2' }],
     ])
-    expect(season.episodes[0]?.files.map((f) => f.id)).toEqual(['e1'])
+    expect(season.episodes[0]?.versions.map((v) => v.id)).toEqual(['e1'])
   })
 
   it('counts a season pack for every episode until its files are known', async () => {
@@ -316,7 +388,7 @@ describe('season availability', () => {
       {
         episodeNumber: 4,
         state: 'downloading',
-        files: [],
+        versions: [],
         download: { downloadId: 'download-1', fileIdx: null, playable: false, links: null },
       },
     ])

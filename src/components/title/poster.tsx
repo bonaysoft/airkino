@@ -15,10 +15,10 @@ export function titlePath(item: Pick<MediaSearchItem, 'kind' | 'id'>): string {
  * A poster (DESIGN.md, Poster): 2:3 art with the TMDB rating flush bottom-right and the save
  * mark top-right, the title and a sub line below. No other controls.
  */
-export function Poster({ item, sub }: { item: MediaSearchItem; sub?: string }) {
+export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: string; className?: string }) {
   const { t } = useTranslation()
   return (
-    <div className="group/poster relative w-[168px] flex-none snap-start">
+    <div className={cn('group/poster relative w-[168px] flex-none snap-start', className)}>
       <Link to={titlePath(item)} state={{ media: item }} className="block focus-visible:outline-none">
         <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_rgba(0,0,0,.45)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
           {item.posterUrl ? (

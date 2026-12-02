@@ -14,18 +14,20 @@ import {
   type TorrentFile,
   type Viewer,
 } from '@server/domain/availability'
+import { groupVersions, locationRank, readFileTech } from '@server/domain/media-version'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type {
   AvailabilityDownload,
   AvailabilityRequest,
   EpisodeAvailability,
   EpisodeDownload,
+  MediaVersion,
   PlayableFile,
   SeasonAvailability,
   TitleAvailability,
 } from '@shared/types'
 import type { Deps } from './deps'
-import type { DownloadRecord, MediaFileRecord, RequestRecord } from './ports'
+import type { DownloadRecord, MediaFileRecord, RequestRecord, StorageRecord } from './ports'
 
 /** The most titles one availability lookup answers. */
 export const MAX_AVAILABILITY_TITLES = 50
@@ -59,17 +61,24 @@ export async function getTitleAvailability(
   const movieIds = titles.filter((title) => title.kind === 'movie').map((title) => title.tmdbId)
   const seriesIds = titles.filter((title) => title.kind === 'tv').map((title) => title.tmdbId)
   const keys = titles.map((title) => title.mediaKey)
-  const [movieFiles, seasonCounts, downloads, requests] = await Promise.all([
+  const [movieFiles, seasonCounts, downloads, requests, storages] = await Promise.all([
     deps.mediaFilesRepo.listByTitles('movie', movieIds),
     deps.mediaFilesRepo.countSeriesEpisodes(seriesIds),
     deps.downloadsRepo.listForMedia(keys, IN_FLIGHT_DOWNLOAD_STATUSES),
     deps.requestsRepo.listForRequester(viewer.userId, keys),
+    movieIds.length > 0 ? enabledStorages(deps) : Promise.resolve([]),
   ])
   const fulfilled = await deps.requestsRepo.listByDownloads(downloads.map((download) => download.id))
 
   return titles.map((title): TitleAvailability => {
-    const files =
-      title.kind === 'movie' ? movieFiles.filter((file) => file.tmdbId === title.tmdbId).sort(compareFileQuality) : []
+    const versions =
+      title.kind === 'movie'
+        ? mediaVersions(
+            movieFiles.filter((file) => file.tmdbId === title.tmdbId),
+            storages,
+            links,
+          )
+        : []
     const seasons =
       title.kind === 'tv'
         ? seasonCounts
@@ -82,11 +91,11 @@ export async function getTitleAvailability(
       mediaKey: title.mediaKey,
       kind: title.kind,
       state: availabilityState({
-        hasFiles: files.length > 0 || seasons.length > 0,
+        hasFiles: versions.length > 0 || seasons.length > 0,
         downloading: titleDownloads.length > 0,
         requestStatuses: titleRequests.map((request) => request.status),
       }),
-      files: files.map((file) => playableFile(file, links)),
+      versions,
       seasons,
       downloads: titleDownloads.map((download) =>
         availabilityDownload(download, viewer, requestersOf(fulfilled, download.id), links),
@@ -109,10 +118,11 @@ export async function getSeasonAvailability(
 ): Promise<SeasonAvailability> {
   const { seasonNumber } = input
   const mediaKey = buildTmdbMediaKey('tv', input.tmdbId)
-  const [files, downloads, requests] = await Promise.all([
+  const [files, downloads, requests, storages] = await Promise.all([
     deps.mediaFilesRepo.listByTitles('series', [input.tmdbId], seasonNumber),
     deps.downloadsRepo.listForMedia([mediaKey], IN_FLIGHT_DOWNLOAD_STATUSES),
     deps.requestsRepo.listForRequester(viewer.userId, [mediaKey]),
+    enabledStorages(deps),
   ])
   const fulfilled = await deps.requestsRepo.listByDownloads(downloads.map((download) => download.id))
   const holding = downloads.filter((download) =>
@@ -158,16 +168,16 @@ export async function getSeasonAvailability(
 
   const episodeNumbers = [...new Set([...episodeFiles.keys(), ...episodeDownloads.keys()])].sort((a, b) => a - b)
   const episodes = episodeNumbers.map((episodeNumber): EpisodeAvailability => {
-    const filesOfEpisode = (episodeFiles.get(episodeNumber) ?? []).sort(compareFileQuality)
+    const versions = mediaVersions(episodeFiles.get(episodeNumber) ?? [], storages, links)
     const download = episodeDownloads.get(episodeNumber) ?? null
     return {
       episodeNumber,
       state: availabilityState({
-        hasFiles: filesOfEpisode.length > 0,
+        hasFiles: versions.length > 0,
         downloading: download !== null || wholeSeason,
         requestStatuses,
       }),
-      files: filesOfEpisode.map((file) => playableFile(file, links)),
+      versions,
       download,
     }
   })
@@ -265,8 +275,51 @@ function playableFile(file: MediaFileRecord, links: AvailabilityLinks): Playable
     fileName: file.fileName,
     sizeBytes: file.sizeBytes,
     quality: file.quality,
+    tech: readFileTech(file.fileName),
     seasonNumber: file.seasonNumber,
     episodeNumber: file.episodeNumber,
     links: { stream: links.mediaFileStream(file.id) },
   }
+}
+
+/**
+ * A title's (or episode's) files as versions, best quality first. Copies of one content are
+ * one version; its locations are the enabled storages holding it, the healthiest first.
+ * Files in a storage that is disabled or gone cannot be played and are left out.
+ */
+export function mediaVersions(
+  files: readonly MediaFileRecord[],
+  storages: readonly StorageRecord[],
+  links: AvailabilityLinks,
+): MediaVersion[] {
+  const byId = new Map(storages.map((storage) => [storage.id, storage]))
+  const reachable = files.filter((file) => byId.has(file.storageId))
+  return groupVersions(reachable).map((copies): MediaVersion => {
+    const locations = copies
+      .map((file) => ({ file, storage: byId.get(file.storageId) as StorageRecord }))
+      .sort((a, b) => locationRank(a.storage.healthStatus) - locationRank(b.storage.healthStatus))
+      .map(({ file, storage }) => ({
+        fileId: file.id,
+        storageId: storage.id,
+        storageName: storage.name,
+        links: { stream: links.mediaFileStream(file.id) },
+      }))
+    const first = copies.find((file) => file.id === locations[0]?.fileId) ?? (copies[0] as MediaFileRecord)
+    return {
+      id: first.id,
+      fileName: first.fileName,
+      sizeBytes: first.sizeBytes,
+      quality: first.quality,
+      tech: readFileTech(first.fileName),
+      seasonNumber: first.seasonNumber,
+      episodeNumber: first.episodeNumber,
+      locations,
+      links: { stream: links.mediaFileStream(first.id) },
+    }
+  })
+}
+
+/** The storages files can be played from; none when the instance has no storage registry. */
+async function enabledStorages(deps: Deps): Promise<StorageRecord[]> {
+  return (await deps.storagesRepo?.listEnabled()) ?? []
 }

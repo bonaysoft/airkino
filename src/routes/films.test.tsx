@@ -1,0 +1,301 @@
+import type { LibraryStateItem, LibraryTitle, LibraryTitles, MediaSearchItem } from '@shared/types'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { server } from '@/test/msw'
+import { noAvailability, renderApp } from '@/test/render-app'
+
+function media(id: number, title: string, kind: 'movie' | 'tv' = 'movie', genres: string[] = []): MediaSearchItem {
+  return {
+    id,
+    kind,
+    title,
+    originalTitle: title,
+    overview: '',
+    posterUrl: `https://image.tmdb.org/t/p/w342/${id}.jpg`,
+    backdropUrl: null,
+    releaseYear: '2024',
+    rating: 7.9,
+    genres,
+  }
+}
+
+function libraryTitle(item: MediaSearchItem, anime = false, catalogued = true): LibraryTitle {
+  return {
+    mediaKey: `tmdb:${item.kind}:${item.id}`,
+    kind: item.kind,
+    id: item.id,
+    addedAt: '2026-12-01T00:00:00.000Z',
+    anime,
+    media: catalogued ? item : null,
+  }
+}
+
+function page(items: MediaSearchItem[], pageNumber = 1, totalPages = 1) {
+  return { items, pagination: { page: pageNumber, pageSize: 20, totalItems: items.length, totalPages } }
+}
+
+function posterTitles(region: HTMLElement): string[] {
+  return within(region)
+    .getAllByRole('link')
+    .map((link) => link.querySelector('b')?.textContent ?? '')
+}
+
+describe('Films & Series → Library', () => {
+  it('lists the drive and filters it by kind, keeping the choice in the address [spec: films/library-kind-filter]', async () => {
+    const dune = media(693134, 'Dune: Part Two', 'movie', ['Science Fiction'])
+    const shogun = media(126308, 'Shōgun', 'tv', ['Drama'])
+    const frieren = media(209867, 'Frieren', 'tv', ['Animation'])
+    const asked: URL[] = []
+    server.use(
+      http.get('/api/library/titles', ({ request }) => {
+        const url = new URL(request.url)
+        asked.push(url)
+        const kind = url.searchParams.get('kind')
+        const all = [libraryTitle(dune), libraryTitle(shogun), libraryTitle(frieren, true)]
+        const items = all.filter(
+          (item) =>
+            kind === 'all' ||
+            (kind === 'anime' ? item.anime : !item.anime && item.kind === (kind === 'movie' ? 'movie' : 'tv')),
+        )
+        return HttpResponse.json({ items, genres: ['Drama'] } satisfies LibraryTitles)
+      }),
+      // A title the built-in catalog has not ingested yet is read from TMDB.
+      http.get('/api/catalog/movies/550', () => HttpResponse.json({ ...media(550, 'Fight Club'), cast: [] })),
+    )
+    const { router } = renderApp('/films', { role: 'user' })
+
+    const grid = await screen.findByRole('region', { name: 'Library' })
+    expect(posterTitles(grid)).toEqual(['Dune: Part Two', 'Shōgun', 'Frieren'])
+    expect(screen.getByText('3 titles')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Library', current: 'page' })).toHaveAttribute('href', '/films')
+    expect(asked.at(-1)?.searchParams.get('sort')).toBe('added')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anime' }))
+    await waitFor(() => expect(posterTitles(screen.getByRole('region', { name: 'Library' }))).toEqual(['Frieren']))
+    expect(router.state.location.search).toBe('?kind=anime')
+    expect(screen.getByText('1 title')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Series' }))
+    await waitFor(() => expect(posterTitles(screen.getByRole('region', { name: 'Library' }))).toEqual(['Shōgun']))
+    expect(router.state.location.search).toBe('?kind=tv')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Drama' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=tv&genre=Drama'))
+    expect(asked.at(-1)?.searchParams.get('genre')).toBe('Drama')
+    expect(screen.getByRole('button', { name: 'Genre' })).toHaveTextContent('Genre: Drama')
+  })
+
+  it('reads titles the catalog has not ingested from TMDB, and says when the library is empty', async () => {
+    server.use(
+      http.get('/api/library/titles', () =>
+        HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'), false, false)], genres: [] }),
+      ),
+      http.get('/api/catalog/movies/550', () => HttpResponse.json({ ...media(550, 'Fight Club'), cast: [] })),
+    )
+    const first = renderApp('/films', { role: 'user' })
+    expect(await screen.findByText('Fight Club')).toBeInTheDocument()
+    first.unmount()
+
+    server.use(http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })))
+    renderApp('/films', { role: 'user' })
+    expect(await screen.findByText(/Nothing is in the library yet/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Discover' })).toHaveAttribute('href', '/films/discover')
+  })
+
+  it('puts only the rating and the save mark on a poster [spec: films/poster-marks]', async () => {
+    server.use(
+      http.get('/api/library/titles', () =>
+        HttpResponse.json({ items: [libraryTitle(media(693134, 'Dune: Part Two'))], genres: [] }),
+      ),
+    )
+    renderApp('/films', { role: 'user' })
+    const grid = await screen.findByRole('region', { name: 'Library' })
+    const poster = within(grid).getByRole('link').parentElement as HTMLElement
+    expect(within(poster).getByText('7.9')).toBeInTheDocument()
+    expect(
+      within(poster)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Save'])
+    expect(poster.querySelector('[role="progressbar"], progress')).toBeNull()
+  })
+})
+
+describe('Films & Series → Discover', () => {
+  it('shows TMDB charts, turns into a grid once filtered, and clears back [spec: films/discover-charts-and-grid]', async () => {
+    const asked: URL[] = []
+    server.use(
+      http.get('/api/charts/:chart/entries', ({ params }) =>
+        HttpResponse.json({
+          items: [{ rank: 1, item: media(params.chart === 'series-popular' ? 2 : 1, `${params.chart} pick`) }],
+          pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+        }),
+      ),
+      http.get('/api/catalog/genres', ({ request }) =>
+        HttpResponse.json({
+          items:
+            new URL(request.url).searchParams.get('mediaType') === 'movie'
+              ? [
+                  { id: 18, name: 'Drama' },
+                  { id: 28, name: 'Action' },
+                ]
+              : [{ id: 18, name: 'Drama' }],
+        }),
+      ),
+      http.get('/api/catalog/:resource', ({ request, params }) => {
+        const url = new URL(request.url)
+        asked.push(url)
+        const prefix = params.resource === 'movies' ? 'Film' : 'Series'
+        if (url.searchParams.get('genreId') === '18') {
+          return HttpResponse.json(page([media(params.resource === 'movies' ? 10 : 20, `${prefix} drama`)]))
+        }
+        return HttpResponse.json(page([media(params.resource === 'movies' ? 30 : 40, `${prefix} chart`)]))
+      }),
+    )
+    const { router } = renderApp('/films/discover', { role: 'user' })
+
+    for (const heading of ['Trending this week', 'Popular films', 'Popular series', 'Top rated anime']) {
+      expect(await screen.findByRole('region', { name: heading })).toBeInTheDocument()
+    }
+    const trending = screen.getByRole('region', { name: 'Trending this week' })
+    expect(within(trending).getByText('screen-trending pick')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Popular films' })).getByRole('link', { name: 'All' }),
+    ).toHaveAttribute('href', '/films/discover?kind=movie&sort=popular')
+    expect(screen.getByText('From TMDB')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Drama' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?genre=18'))
+    const grid = await screen.findByRole('region', { name: 'Discover' })
+    await waitFor(() => expect(posterTitles(grid)).toEqual(['Film drama', 'Series drama']))
+    expect(screen.queryByRole('region', { name: 'Trending this week' })).toBeNull()
+
+    // A genre only films have leaves series out.
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Action' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?genre=28'))
+    await waitFor(() =>
+      expect(asked.filter((url) => url.searchParams.get('genreId') === '28').map((url) => url.pathname)).toEqual([
+        '/api/catalog/movies',
+      ]),
+    )
+
+    fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(await screen.findByRole('region', { name: 'Trending this week' })).toBeInTheDocument()
+  })
+
+  it('shows the charts of one kind, and sends old catalogue addresses to Discover', async () => {
+    server.use(
+      http.get('/api/charts/:chart/entries', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.get('/api/catalog/genres', () => HttpResponse.json({ items: [] })),
+      http.get('/api/catalog/:resource', ({ request, params }) => {
+        const url = new URL(request.url)
+        const name = `${params.resource} ${url.searchParams.get('orderBy')} ${url.searchParams.get('genreId') ?? ''}`
+        return HttpResponse.json(page([media(params.resource === 'movies' ? 1 : 2, name.trim())]))
+      }),
+    )
+    const { router } = renderApp('/animations', { role: 'user' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/films/discover'))
+    expect(router.state.location.search).toBe('?kind=anime')
+    expect(await screen.findByRole('region', { name: 'Popular anime' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Top rated anime' })).toHaveTextContent('series rating desc 16'),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Animated films' })).toHaveTextContent('movies popularity desc 16'),
+    )
+    expect(screen.queryByRole('button', { name: 'Genre' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Films' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=movie'))
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Top rated films' })).toHaveTextContent('movies rating desc'),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'New releases' })).toHaveTextContent('movies releaseDate desc'),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Series' }))
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Top rated series' })).toHaveTextContent('series rating desc'),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Newly aired' })).toHaveTextContent('series releaseDate desc'),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Newest' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=tv&sort=newest'))
+    const grid = await screen.findByRole('region', { name: 'Discover' })
+    await waitFor(() => expect(posterTitles(grid)).toEqual(['series releaseDate desc']))
+  })
+})
+
+describe('Films & Series → Saved', () => {
+  it('splits want to watch and watched, and can keep what the library holds [spec: films/saved-want-watched]', async () => {
+    const state = (id: number, savedAt: string, watchedAt: string | null = null): LibraryStateItem => ({
+      mediaKey: `tmdb:movie:${id}`,
+      id,
+      kind: 'movie',
+      savedAt,
+      watchedAt,
+      updatedAt: savedAt,
+    })
+    server.use(
+      http.get('/api/library/states', () =>
+        HttpResponse.json({
+          items: [
+            state(1, '2026-11-01T00:00:00Z'),
+            state(2, '2026-11-20T00:00:00Z'),
+            state(3, '2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z'),
+            { ...state(4, '2026-10-01T00:00:00Z'), kind: 'book', mediaKey: 'openlibrary:work:OL1W' },
+          ],
+        }),
+      ),
+      http.get('/api/catalog/movies/:id', ({ params }) =>
+        HttpResponse.json({ ...media(Number(params.id), `Film ${params.id}`), cast: [] }),
+      ),
+      http.get('/api/availability', ({ request }) => {
+        const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
+        return HttpResponse.json({
+          items: keys.map((key) => ({ ...noAvailability(key), state: key === 'tmdb:movie:1' ? 'available' : 'none' })),
+        })
+      }),
+    )
+    const { router } = renderApp('/films/saved', { role: 'user' })
+
+    expect(await screen.findByRole('button', { name: 'Want to watch 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Watched 1' })).toBeInTheDocument()
+    const wanted = await screen.findByRole('region', { name: 'Want to watch' })
+    await waitFor(() => expect(posterTitles(wanted)).toEqual(['Film 2', 'Film 1']))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Only in my library' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?in=1'))
+    await waitFor(() => expect(posterTitles(screen.getByRole('region', { name: 'Want to watch' }))).toEqual(['Film 1']))
+    fireEvent.click(screen.getByRole('button', { name: 'Only in my library' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'First saved' }))
+    await waitFor(() =>
+      expect(posterTitles(screen.getByRole('region', { name: 'Want to watch' }))).toEqual(['Film 1', 'Film 2']),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Watched 1' }))
+    await waitFor(() => expect(router.state.location.search).toContain('m=seen'))
+    const watched = await screen.findByRole('region', { name: 'Watched' })
+    await waitFor(() => expect(posterTitles(watched)).toEqual(['Film 3']))
+  })
+
+  it('says what to do when nothing is saved', async () => {
+    renderApp('/library/media', { role: 'user' })
+    expect(await screen.findByText(/Nothing to watch yet/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Watched 0' }))
+    expect(await screen.findByText('Nothing marked as watched yet.')).toBeInTheDocument()
+  })
+})
