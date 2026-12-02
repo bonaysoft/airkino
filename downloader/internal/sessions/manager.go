@@ -55,6 +55,9 @@ type Config struct {
 	// refused (HTTP 401 or 403) was dropped. The cloud channel reports it as
 	// attachment.revoked.
 	OnRevoked func(attachment node.Attachment, status int)
+	// OnTaskEnd, when set, receives each task's final usage once it stopped.
+	// The cloud channel reports it as the task's final usage.report.
+	OnTaskEnd func(attachment node.Attachment, downloadID string, usage runner.Usage)
 
 	// Client adjusts each session's wsclient configuration; tests use it.
 	Client func(*wsclient.Config)
@@ -71,13 +74,21 @@ type Manager struct {
 	// again until their attachment changes or is gone.
 	refused map[string]string
 	wg      sync.WaitGroup
+	nudge   chan struct{}
 }
 
 type session struct {
 	target   Target
 	identity string
+	runner   *runner.Runner
 	cancel   context.CancelFunc
 	done     chan struct{}
+}
+
+// TaskUsage is the usage of a task that runs now, with its attachment.
+type TaskUsage struct {
+	Attachment node.Attachment
+	runner.TaskUsage
 }
 
 // New creates a Manager.
@@ -103,6 +114,7 @@ func New(cfg Config) (*Manager, error) {
 		logger:  logger,
 		running: map[string]*session{},
 		refused: map[string]string{},
+		nudge:   make(chan struct{}, 1),
 	}, nil
 }
 
@@ -127,8 +139,87 @@ func (m *Manager) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+		case <-m.nudge:
 		}
 	}
+}
+
+// Nudge has Run read attachments.json now rather than at its next poll.
+func (m *Manager) Nudge() {
+	select {
+	case m.nudge <- struct{}{}:
+	default:
+	}
+}
+
+// Usage returns the counters of every task that runs now.
+func (m *Manager) Usage() []TaskUsage {
+	m.mu.Lock()
+	running := make([]*session, 0, len(m.running))
+	for _, s := range m.running {
+		running = append(running, s)
+	}
+	m.mu.Unlock()
+	var out []TaskUsage
+	for _, s := range running {
+		for _, task := range s.runner.Usage() {
+			out = append(out, TaskUsage{Attachment: s.target.Attachment, TaskUsage: task})
+		}
+	}
+	return out
+}
+
+// Abort stops a task of the attachment with this attachment id and tells its
+// instance with task.abort and the reason. It reports whether the task ran.
+func (m *Manager) Abort(attachmentID, downloadID, reason string) bool {
+	s := m.byAttachmentID(attachmentID)
+	if s == nil {
+		return false
+	}
+	return s.runner.Abort(downloadID, reason)
+}
+
+// Detach forgets the attachment with this attachment id: its tasks stop
+// without a word to the instance, its session closes, and it is removed from
+// attachments.json. It reports whether there was such an attachment.
+func (m *Manager) Detach(attachmentID string) (bool, error) {
+	// The session stays in m.running until the attachment is gone, so a
+	// reconcile in between does not start it again.
+	s := m.byAttachmentID(attachmentID)
+	if s != nil {
+		s.runner.Detach()
+	}
+	found := false
+	items, err := m.cfg.Attachments.List()
+	if err != nil {
+		return false, err
+	}
+	for _, item := range items {
+		if attachmentID != "" && item.AttachmentID == attachmentID && item.Source == node.SourceCloud {
+			found = true
+			if err := m.cfg.Attachments.Drop(item); err != nil {
+				return true, err
+			}
+		}
+	}
+	if s != nil {
+		s.cancel()
+	}
+	return found || s != nil, nil
+}
+
+func (m *Manager) byAttachmentID(attachmentID string) *session {
+	if attachmentID == "" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.running {
+		if a := s.target.Attachment; a.Source == node.SourceCloud && a.AttachmentID == attachmentID {
+			return s
+		}
+	}
+	return nil
 }
 
 // Running lists the keys of the sessions that run now.
@@ -201,28 +292,41 @@ func (m *Manager) targets() (map[string]Target, error) {
 // start runs the target's session; m.mu is held.
 func (m *Manager) start(parent context.Context, target Target) {
 	ctx, cancel := context.WithCancel(parent)
-	s := &session{target: target, identity: identity(target), cancel: cancel, done: make(chan struct{})}
+	log := m.logger.With("instance", target.InstanceURL, "session", target.Key)
+	runnerCfg := runner.Config{
+		DownloadDir:   filepath.Join(m.cfg.DownloadDir, target.Key),
+		Scope:         target.Key,
+		PartSizeBytes: m.cfg.PartSizeBytes,
+		Logger:        log,
+		Stream:        m.cfg.Stream,
+	}
+	if m.cfg.OnTaskEnd != nil {
+		attachment := target.Attachment
+		runnerCfg.OnTaskEnd = func(downloadID string, usage runner.Usage) {
+			m.cfg.OnTaskEnd(attachment, downloadID, usage)
+		}
+	}
+	s := &session{
+		target:   target,
+		identity: identity(target),
+		runner:   runner.New(runnerCfg, m.cfg.Engine, m.cfg.Uploader),
+		cancel:   cancel,
+		done:     make(chan struct{}),
+	}
 	m.running[target.Key] = s
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
 		defer close(s.done)
 		defer cancel()
-		m.serve(ctx, s)
+		m.serve(ctx, s, log)
 	}()
 }
 
 // serve runs one session until it is stopped or refused.
-func (m *Manager) serve(ctx context.Context, s *session) {
+func (m *Manager) serve(ctx context.Context, s *session, log *slog.Logger) {
 	target := s.target
-	log := m.logger.With("instance", target.InstanceURL, "session", target.Key)
-	taskRunner := runner.New(runner.Config{
-		DownloadDir:   filepath.Join(m.cfg.DownloadDir, target.Key),
-		Scope:         target.Key,
-		PartSizeBytes: m.cfg.PartSizeBytes,
-		Logger:        log,
-		Stream:        m.cfg.Stream,
-	}, m.cfg.Engine, m.cfg.Uploader)
+	taskRunner := s.runner
 	defer taskRunner.Wait()
 
 	clientCfg := wsclient.Config{

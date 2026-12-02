@@ -48,7 +48,26 @@ func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
 // Join binds the node key to the downloader of a join code (ADR 0007,
 // Contract 1) and returns the attachment to save.
 func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinCode string, info NodeInfo, now time.Time) (Attachment, error) {
-	return join(ctx, client, key, instanceURL, map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceManual)
+	return join(ctx, client, key, instanceURL, "", map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceManual)
+}
+
+// JoinCloud joins the instance as the hosted-download service asked
+// (ADR 0008, Contract 3): it posts the join code to joinURL and returns an
+// attachment with source "cloud" that carries the service's attachment id.
+func JoinCloud(ctx context.Context, client *http.Client, key *Key, instanceURL, joinURL, joinCode, attachmentID string, info NodeInfo, now time.Time) (Attachment, error) {
+	if strings.TrimSpace(attachmentID) == "" {
+		return Attachment{}, errors.New("join request omitted attachmentId")
+	}
+	endpoint, err := url.Parse(strings.TrimSpace(joinURL))
+	if err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+		return Attachment{}, fmt.Errorf("join URL %q must be an http(s) URL", joinURL)
+	}
+	attachment, err := join(ctx, client, key, instanceURL, endpoint.String(), map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceCloud)
+	if err != nil {
+		return Attachment{}, err
+	}
+	attachment.AttachmentID = attachmentID
+	return attachment, nil
 }
 
 // ExchangeAgentToken migrates an agent set up before node keys: it binds the
@@ -56,14 +75,16 @@ func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinC
 // returns the attachment to save (ADR 0007, migration from agent tokens).
 func ExchangeAgentToken(ctx context.Context, client *http.Client, key *Key, agent LegacyAgent, info NodeInfo, now time.Time) (Attachment, error) {
 	credentials := map[string]any{"downloaderId": agent.DownloaderID, "agentToken": agent.Token}
-	attachment, err := join(ctx, client, key, agent.InstanceURL, credentials, info, now, SourceLegacy)
+	attachment, err := join(ctx, client, key, agent.InstanceURL, "", credentials, info, now, SourceLegacy)
 	if err == nil && attachment.DownloaderID != agent.DownloaderID {
 		return Attachment{}, errors.New("the instance bound the key to another downloader than the agent token's")
 	}
 	return attachment, err
 }
 
-func join(ctx context.Context, client *http.Client, key *Key, instanceURL string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
+// join posts the credentials to endpoint, which defaults to the instance's
+// /api/downloaders/joins.
+func join(ctx context.Context, client *http.Client, key *Key, instanceURL, endpoint string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
 	instanceURL, err := normalizeInstanceURL(instanceURL)
 	if err != nil {
 		return Attachment{}, err
@@ -71,7 +92,9 @@ func join(ctx context.Context, client *http.Client, key *Key, instanceURL string
 	if client == nil {
 		client = http.DefaultClient
 	}
-	endpoint := instanceURL + "/api/downloaders/joins"
+	if endpoint == "" {
+		endpoint = instanceURL + "/api/downloaders/joins"
+	}
 	proof, err := key.Proof(http.MethodPost, endpoint, now)
 	if err != nil {
 		return Attachment{}, err

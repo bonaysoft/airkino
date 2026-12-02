@@ -49,6 +49,76 @@ type Config struct {
 	Stream StreamEngine
 	// HTTPClient uploads stream pieces; nil uses a client with a timeout.
 	HTTPClient *http.Client
+	// OnTaskEnd, when set, receives a task's final usage once it stopped,
+	// whatever the outcome.
+	OnTaskEnd func(downloadID string, usage Usage)
+}
+
+// Usage is a task's cumulative byte counters, as the hosted-download service
+// meters them (ADR 0008, Contract 3): DownloadedBytes came from the swarm or
+// the HTTP source, UploadedBytes went to storage and to the stream buffer.
+type Usage struct {
+	DownloadedBytes int64
+	UploadedBytes   int64
+	// TotalBytes is the task's size, or 0 while it is not known.
+	TotalBytes int64
+}
+
+// TaskUsage is the usage of one running task.
+type TaskUsage struct {
+	DownloadID string
+	Usage      Usage
+}
+
+// meter counts a task's bytes. Every counter only grows.
+type meter struct {
+	mu          sync.Mutex
+	downloaded  int64
+	total       int64
+	storageDone int64
+	storageFile int64
+	stream      int64
+}
+
+func (m *meter) observeDownload(downloaded, total int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.downloaded = max(m.downloaded, downloaded)
+	if total > 0 {
+		m.total = total
+	}
+}
+
+// observeStorageFile records how much of the current file went to storage.
+func (m *meter) observeStorageFile(uploaded int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.storageFile = max(m.storageFile, uploaded)
+}
+
+// finishStorageFile counts the current file as sent: sent is its size, or 0
+// for an instant upload, which sends nothing.
+func (m *meter) finishStorageFile(sent int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.storageDone += max(sent, m.storageFile)
+	m.storageFile = 0
+}
+
+func (m *meter) addStream(n int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stream += n
+}
+
+func (m *meter) snapshot() Usage {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return Usage{
+		DownloadedBytes: m.downloaded,
+		UploadedBytes:   m.storageDone + m.storageFile + m.stream,
+		TotalBytes:      m.total,
+	}
 }
 
 type activeTask struct {
@@ -60,6 +130,7 @@ type activeTask struct {
 	// arrived; want is the latest position asked for before that.
 	stream *streamer
 	want   *streamWant
+	usage  meter
 }
 
 // Runner implements wsclient.Handler and orchestrates download -> organize -> direct upload.
@@ -72,7 +143,10 @@ type Runner struct {
 
 	mu     sync.Mutex
 	active map[string]*activeTask
-	wg     sync.WaitGroup
+	// detached drops every message to the hub: the node forgot the
+	// attachment without telling its instance.
+	detached bool
+	wg       sync.WaitGroup
 }
 
 // New creates a Runner. Call SetSender once the wsclient is constructed.
@@ -135,6 +209,9 @@ func (r *Runner) OnTaskAssign(ctx context.Context, assign protocol.TaskAssign) {
 			r.mu.Lock()
 			delete(r.active, assign.DownloadID)
 			r.mu.Unlock()
+			if r.cfg.OnTaskEnd != nil {
+				r.cfg.OnTaskEnd(assign.DownloadID, state.usage.snapshot())
+			}
 		}()
 		r.execute(taskCtx, assign, state)
 	}()
@@ -148,6 +225,37 @@ func (r *Runner) OnTaskCancel(_ context.Context, ctrl protocol.TaskControl) {
 // OnTaskAbort aborts an active download and triggers cleanup.
 func (r *Runner) OnTaskAbort(_ context.Context, ctrl protocol.TaskControl) {
 	r.cancelTask(ctrl.DownloadID, true, ctrl.Reason)
+}
+
+// Usage returns the counters of the tasks that run now.
+func (r *Runner) Usage() []TaskUsage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]TaskUsage, 0, len(r.active))
+	for id, state := range r.active {
+		out = append(out, TaskUsage{DownloadID: id, Usage: state.usage.snapshot()})
+	}
+	return out
+}
+
+// Abort stops a running task as a task.abort from the hub would, and tells
+// the hub so with the reason. It reports whether the task was running.
+func (r *Runner) Abort(downloadID, reason string) bool {
+	return r.cancelTask(downloadID, true, reason)
+}
+
+// Detach stops every task without telling the hub anything more.
+func (r *Runner) Detach() {
+	r.mu.Lock()
+	r.detached = true
+	cancels := make([]context.CancelFunc, 0, len(r.active))
+	for _, state := range r.active {
+		cancels = append(cancels, state.cancel)
+	}
+	r.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
 }
 
 // OnStreamWant has the task's streamer fetch and upload the pieces from the
@@ -185,7 +293,15 @@ func (r *Runner) startStream(ctx context.Context, assign protocol.TaskAssign, st
 		return
 	}
 	log := r.logger.With("downloadId", assign.DownloadID, "stream", true)
-	s := newStreamer(r.engineID(assign.DownloadID), r.cfg.Stream, pieceUploader(r.cfg.HTTPClient, uploadBaseURL, assign.UploadToken), log)
+	put := pieceUploader(r.cfg.HTTPClient, uploadBaseURL, assign.UploadToken)
+	metered := func(ctx context.Context, piece int, data []byte) error {
+		if err := put(ctx, piece, data); err != nil {
+			return err
+		}
+		state.usage.addStream(int64(len(data)))
+		return nil
+	}
+	s := newStreamer(r.engineID(assign.DownloadID), r.cfg.Stream, metered, log)
 	r.mu.Lock()
 	state.stream = s
 	want := state.want
@@ -202,7 +318,7 @@ func (r *Runner) startStream(ctx context.Context, assign protocol.TaskAssign, st
 	}
 }
 
-func (r *Runner) cancelTask(downloadID string, abort bool, reason string) {
+func (r *Runner) cancelTask(downloadID string, abort bool, reason string) bool {
 	r.mu.Lock()
 	state, ok := r.active[downloadID]
 	if ok {
@@ -219,6 +335,7 @@ func (r *Runner) cancelTask(downloadID string, abort bool, reason string) {
 		r.logger.Info("stopping task", "downloadId", downloadID, "abort", abort, "reason", reason)
 		state.cancel()
 	}
+	return ok
 }
 
 // engineID is the task's key in the engines shared by every runner.
@@ -257,6 +374,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 			for _, f := range meta.Files {
 				files = append(files, protocol.TorrentFile{Index: f.Index, Path: f.Path, Offset: f.Offset, Length: f.Length})
 			}
+			state.usage.observeDownload(0, meta.TotalBytes)
 			r.emit(ctx, protocol.TaskMetadata{
 				Type:        protocol.TypeTaskMetadata,
 				DownloadID:  assign.DownloadID,
@@ -272,6 +390,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 			}
 		},
 		OnProgress: func(p engine.Progress) {
+			state.usage.observeDownload(p.DownloadedBytes, p.TotalBytes)
 			r.emit(ctx, protocol.TaskProgress{
 				Type:            protocol.TypeTaskProgress,
 				DownloadID:      assign.DownloadID,
@@ -286,13 +405,14 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("download: %w", err))
 		return
 	}
+	state.usage.observeDownload(dlResult.TotalBytes, dlResult.TotalBytes)
 
 	uploadBaseURL, err := protocol.ResolveUploadBaseURL(assign)
 	if err != nil {
 		r.handleTaskError(assign.DownloadID, state, err)
 		return
 	}
-	if err := r.archive(ctx, assign, uploadBaseURL, taskDir, dlResult); err != nil {
+	if err := r.archive(ctx, assign, uploadBaseURL, taskDir, dlResult, &state.usage); err != nil {
 		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("upload: %w", err))
 		return
 	}
@@ -303,7 +423,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 // archive reports every downloaded file to Airkino and uploads the ones it
 // archives to the sessions it opened for them. Airkino decides which files
 // are kept and where they go in the storage.
-func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, uploadBaseURL, taskDir string, result *engine.DownloadResult) error {
+func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, uploadBaseURL, taskDir string, result *engine.DownloadResult, usage *meter) error {
 	local := make(map[string]string, len(result.Files))
 	files := make([]protocol.ManifestFile, 0, len(result.Files))
 	for _, f := range result.Files {
@@ -336,11 +456,16 @@ func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, upload
 			"sizeBytes", entry.Upload.TotalBytes,
 		)
 		base := doneBytes
+		// An instant upload sends no bytes, so it is not metered.
+		instant := entry.Upload.IsInstantUpload()
 		res, err := r.uploader.Transfer(ctx, uploader.UploadRequest{
 			UploadBaseURL: uploadBaseURL,
 			UploadToken:   assign.UploadToken,
 			FilePath:      path,
 			OnProgress: func(uploadedBytes, _, uploadBps int64) {
+				if !instant {
+					usage.observeStorageFile(uploadedBytes)
+				}
 				r.emit(ctx, protocol.TaskProgress{
 					Type:                 protocol.TypeTaskProgress,
 					DownloadID:           assign.DownloadID,
@@ -356,6 +481,11 @@ func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, upload
 			return fmt.Errorf("%s: %w", entry.SourcePath, err)
 		}
 		doneBytes += entry.Upload.TotalBytes
+		if instant {
+			usage.finishStorageFile(0)
+		} else {
+			usage.finishStorageFile(entry.Upload.TotalBytes)
+		}
 		r.logger.Info("archived file",
 			"downloadId", assign.DownloadID,
 			"uploadId", res.UploadID,
@@ -404,8 +534,9 @@ func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error
 func (r *Runner) emit(ctx context.Context, msg any) {
 	r.mu.Lock()
 	sender := r.sender
+	detached := r.detached
 	r.mu.Unlock()
-	if sender == nil {
+	if sender == nil || detached {
 		return
 	}
 	if err := sender.SendJSON(ctx, msg); err != nil {

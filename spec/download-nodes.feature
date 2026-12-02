@@ -40,3 +40,22 @@ Feature: Download nodes
     Given one node process joined to two Airkino instances
     When each instance assigns it a download
     Then both downloads run at the same time and each finishes on its own instance and storage
+
+  @nodes/cloud-join-request @e2e
+  Scenario: A node connected to the hosted-download service joins an instance on request
+    Given a node configured with a cloud URL and node token
+    When the service sends it a join request carrying an instance's join code
+    Then the node joins that instance, reports the result to the service, and serves that instance's downloads
+
+  @nodes/cloud-usage-and-abort @e2e
+  Scenario: The hosted-download service meters a node's tasks and can abort one
+    Given a node attached to an instance through the service, running a download
+    Then it reports the task's downloaded and uploaded bytes to the service while it runs and once more when it ends
+    When the service aborts the task with reason quota_exceeded
+    Then the node stops the task and the instance shows the download canceled with reason quota_exceeded
+
+  @nodes/no-cloud-without-config @e2e
+  Scenario: A node without cloud configuration never contacts a cloud
+    Given a node with no cloud URL
+    When it runs and serves downloads
+    Then it opens no cloud connection and reports no usage
