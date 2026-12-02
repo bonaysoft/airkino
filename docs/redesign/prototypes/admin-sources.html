@@ -20,10 +20,11 @@ const subsHtml=`
  <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>OpenSubtitles</b><small>多语言 · 需要账号和 API Key · 免费账号每天 20 次下载</small></div><div class="r"><span class="dotl warn"><i></i>今天额度已用完 · 明天 08:00 恢复</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
  <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>字幕库（zimuku）</b><small>中文字幕 · 不需要 Key</small></div><div class="r"><span class="dotl off"><i></i>未开启</span><span class="sw2"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
 </div>
+<h3>找到之后</h3>
+<div class="card2" style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">自动对齐时间轴</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">字幕和库里的版本对不上时，按音轨自动调整时间</div></div><span class="sw2 on"><i></i></span></div>
 <h3>找不到时</h3>
 <div class="card2" style="display:flex;flex-direction:column;gap:0;padding:0">
- <div style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">自动对齐时间轴</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">字幕和版本对不上时，按音轨自动调整时间</div></div><span class="sw2 on"><i></i></span></div>
- <div style="display:flex;align-items:center;gap:16px;padding:18px 20px;border-top:1px solid var(--line)"><div style="flex:1"><b style="font-size:15px">用英文字幕机器翻译成中文</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">需要一个兼容 OpenAI 的接口。翻译出的字幕会标注“机翻”，找到人工字幕后自动替换</div></div><input class="inp" placeholder="接口地址和 Key" style="min-width:280px"><span class="sw2"><i></i></span></div>
+ <div style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">用英文字幕机器翻译成中文</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">需要一个兼容 OpenAI 的接口。翻译出的字幕会标注“机翻”，找到人工字幕后自动替换</div></div><input class="inp" placeholder="接口地址和 Key" style="min-width:280px"><span class="sw2"><i></i></span></div>
 </div>`
 
 if(tab==='subs')document.getElementById('pg').innerHTML=subsHtml
