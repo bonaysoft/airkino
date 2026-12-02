@@ -12,6 +12,9 @@ const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'fanart',
   'mdblist',
   'listenbrainz',
+  'deezer',
+  'wikidata',
+  'wikipedia',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
 const UNREACHABLE_TTL_MS = 60 * 1000

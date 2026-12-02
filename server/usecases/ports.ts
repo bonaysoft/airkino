@@ -1290,6 +1290,9 @@ export type MetadataProviderId =
   | 'fanart'
   | 'mdblist'
   | 'listenbrainz'
+  | 'deezer'
+  | 'wikidata'
+  | 'wikipedia'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1315,6 +1318,28 @@ export interface MetadataCloud {
   baseUrl(provider: MetadataProviderId): string | undefined
   /** The providers the cloud says it mirrors; empty when it cannot be reached. */
   providers(): Promise<MetadataProviderId[]>
+}
+
+/** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */
+export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'biography'> & {
+  /** Deezer artist ids from MusicBrainz's links; an artist can have several. */
+  deezerIds: string[]
+  wikidataId: string | null
+}
+
+/** Where an artist's photo and biography are read: AirMeta's mirrors, absent when AirMeta does not list one. */
+export interface ArtistProfileSources {
+  deezer?: string
+  wikidata?: string
+  wikipedia?: string
+}
+
+/** Reads an artist's photo (Deezer) and biography (Wikidata → English Wikipedia). Never throws. */
+export interface ArtistProfileProvider {
+  profile(
+    sources: ArtistProfileSources,
+    artist: Pick<MusicArtistLookup, 'name' | 'deezerIds' | 'wikidataId'>,
+  ): Promise<Pick<MusicArtistDetails, 'photoUrl' | 'biography'>>
 }
 
 /** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
@@ -1422,7 +1447,7 @@ export interface MusicProvider {
   discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   /** A MusicBrainz artist (`musicbrainz:artist:<mbid>`) with their albums. */
-  artist(source: MusicSourceTargets, mediaKey: string): Promise<MusicArtistDetails>
+  artist(source: MusicSourceTargets, mediaKey: string): Promise<MusicArtistLookup>
   editions(
     source: MusicSourceTargets,
     mediaKey: string,

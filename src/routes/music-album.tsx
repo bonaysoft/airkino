@@ -1,6 +1,7 @@
 import type { LibraryTrack, MusicAlbumDetails, RequestSummary } from '@shared/types'
 import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
@@ -420,7 +421,7 @@ export function MusicArtistPage() {
       </>
     )
   }
-  const portrait = mine[0]?.coverUrl ?? artist.albums[0]?.coverArt.frontThumbnailUrl ?? null
+  const portrait = artist.photoUrl ?? mine[0]?.coverUrl ?? artist.albums[0]?.coverArt.frontThumbnailUrl ?? null
   const facts = [
     artist.type ? t(`musicArtistType.${artist.type}`, { defaultValue: artist.type }) : null,
     artist.country,
@@ -448,6 +449,7 @@ export function MusicArtistPage() {
           </h1>
           {artist.disambiguation ? <div className="mt-3 text-[15px] text-ink-2">{artist.disambiguation}</div> : null}
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{facts}</div>
+          {artist.biography ? <ArtistBiography {...artist.biography} /> : null}
           <div className="mt-6 flex gap-3">
             {mine.length > 0 ? (
               <button
@@ -493,6 +495,25 @@ export function MusicArtistPage() {
           ))}
         </ArtistShelf>
       ) : null}
+    </div>
+  )
+}
+
+/** The Wikipedia summary, three lines until the member opens it, with a link to the full article. */
+function ArtistBiography({ summary, url }: { summary: string; url: string }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="mt-4 max-w-[680px] text-[14px] text-ink-2 leading-[1.55]">
+      <p className={cn(!open && 'line-clamp-3')}>{summary}</p>
+      <div className="mt-1.5 flex gap-4 font-semibold text-[13px]">
+        <button type="button" className="text-ink hover:underline" onClick={() => setOpen(!open)}>
+          {open ? t('musicArtistBioLess') : t('musicArtistBioMore')}
+        </button>
+        <a href={url} target="_blank" rel="noreferrer" className="text-ink-3 hover:underline">
+          {t('musicArtistBioWikipedia')}
+        </a>
+      </div>
     </div>
   )
 }

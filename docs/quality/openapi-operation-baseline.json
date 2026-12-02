@@ -23474,6 +23474,8 @@
           "beginYear",
           "endYear",
           "genres",
+          "photoUrl",
+          "biography",
           "albums",
           "links"
         ],
@@ -23521,6 +23523,32 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "biography": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "summary",
+              "url"
+            ],
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
             }
           },
           "albums": {

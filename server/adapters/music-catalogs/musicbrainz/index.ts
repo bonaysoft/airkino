@@ -1,4 +1,5 @@
 import {
+  type MusicArtistLookup,
   type MusicProvider,
   MusicProviderError,
   type MusicSourceTargets,
@@ -10,7 +11,6 @@ import type {
   MusicAlbumSearchItem,
   MusicAlias,
   MusicArtistCredit,
-  MusicArtistDetails,
   MusicCoverArt,
   MusicDiscoveryInput,
   MusicMedium,
@@ -52,6 +52,7 @@ interface MusicBrainzArtist {
   disambiguation?: string
   'life-span'?: { begin?: string | null; end?: string | null }
   genres?: MusicBrainzGenre[]
+  relations?: Array<{ type?: string; url?: { resource?: string } }>
 }
 
 interface MusicBrainzReleaseGroupBrowse {
@@ -323,12 +324,12 @@ function genreNames(genres: MusicBrainzGenre[] | undefined): string[] {
 }
 
 /** A MusicBrainz artist with their albums and EPs (studio releases, no compilations or lives). */
-export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: string): Promise<MusicArtistDetails> {
+export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: string): Promise<MusicArtistLookup> {
   const mbid = parseMusicBrainzArtistKey(mediaKey)
   if (!mbid) throw new MusicProviderError('Unsupported music artist key.', 400, 'INVALID_MUSIC_MEDIA_KEY')
   const lookup = new URL(`${targets.musicbrainz.baseUrl}/artist/${mbid}`)
   lookup.searchParams.set('fmt', 'json')
-  lookup.searchParams.set('inc', 'genres')
+  lookup.searchParams.set('inc', 'genres+url-rels')
   const artist = (await fetchMusicBrainzJson(lookup)) as MusicBrainzArtist
   if (!artist.id || !artist.name) {
     throw new MusicProviderError(
@@ -363,7 +364,18 @@ export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: stri
     endYear: artist['life-span']?.end?.slice(0, 4) ?? null,
     genres: genreNames(artist.genres),
     albums,
+    ...linkedIds(artist.relations ?? []),
   }
+}
+
+/** The Deezer and Wikidata ids MusicBrainz links the artist to. */
+function linkedIds(relations: NonNullable<MusicBrainzArtist['relations']>) {
+  const resources = relations.map((relation) => relation.url?.resource ?? '')
+  const deezerIds = resources.flatMap((url) => /^https?:\/\/(?:www\.)?deezer\.com\/artist\/(\d+)$/.exec(url)?.[1] ?? [])
+  const wikidataId = resources
+    .map((url) => /^https?:\/\/www\.wikidata\.org\/wiki\/(Q\d+)$/.exec(url)?.[1])
+    .find(Boolean)
+  return { deezerIds: [...new Set(deezerIds)], wikidataId: wikidataId ?? null }
 }
 
 function releaseGroupCoverArt(mbid: string): MusicCoverArt {
