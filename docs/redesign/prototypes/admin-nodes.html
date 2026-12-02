@@ -19,7 +19,11 @@ const add=Q.get('join')==='1'
 const P=id=>img(T(id).poster,'w185')
 if(tab==='nodes')document.getElementById('pg').innerHTML=`
 <h3>托管下载</h3>
-<div class="plan"><div><b>不想自己跑机器？用托管下载</b><p>由 Airkino 提供的下载节点，开通后请求会自动交给它。你自己的节点可以继续用，两边会一起分担任务。</p></div><button class="btn light">开通</button></div>
+${Q.get('hosted')==='on'?`<div class="card2" style="padding:22px">
+ <div style="display:flex;align-items:center;gap:14px"><span class="pg">${ico('cloud')}</span><div style="flex:1"><b style="font-size:17px">托管下载</b><div style="font-size:13px;color:var(--ink-3);margin-top:3px">Pro 赠送 · 每月 300 GB · 到 2027 年 12 月 2 日</div></div><span class="dotl ok"><i></i>正在下载 1 个任务</span><button class="btn">购买流量</button></div>
+ <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:13px;color:var(--ink-2)"><span>本月已用 186 GB</span><span class="num">剩 114 GB · 另有流量包 200 GB</span></div>
+ <div class="cap" style="margin-top:8px"><i style="width:62%;background:var(--ink-2)"></i></div>
+ <div style="margin-top:10px;font-size:12px;color:var(--ink-3)">每月额度 12 月 2 日重置。额度用完后先用流量包；流量包也用完时，新任务交给你自己的节点。</div></div>`:`<div class="plan"><div><b>不想自己跑机器？用托管下载</b><p>由 Airkino 提供的下载节点，按流量付费。开通后请求会自动交给它，你自己的节点也可以继续用。购买 Pro 赠送一年托管下载。</p></div><a class="btn light" href="?hosted=on">开通</a></div>`}
 <h3>自己的节点<span class="r"><button class="btn light" onclick="needPro('下载节点已达上限','社区版可以添加 1 个下载节点，你已经添加了。升级到 Pro 后可以添加更多节点，一起分担下载任务。')">${ico('plus')}添加节点</button></span></h3>
 ${add?`<div class="card2" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><b style="font-size:16px">添加节点</b><span style="font-size:13px;color:var(--ink-3)">在要运行节点的机器上执行下面的命令。加入码 24 小时内有效，只能用一次</span><a class="btn" style="margin-left:auto" href="admin-nodes.html">取消</a></div>
  <div class="os"><div class="seg"><button aria-pressed="true">Docker</button><button>Docker Compose</button><button>群晖</button><button>直接运行</button></div></div>

@@ -175,4 +175,12 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 
 Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open. One "Add member" dialog takes an email; "add directly" is available in both editions, "send an invite link by email" only in Pro (choosing it in Community explains that it needs Pro). Members never see upgrade prompts; only admin pages do.
 
-Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Prices are not decided. The relationship between Pro and hosted download is undecided.
+Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
+
+## Hosted download (decided, 2026-12-02)
+
+- Hosted download is a separate, **usage-based** service, available to both editions. It is what makes "no NAS" true for people who do not run a node.
+- **Pro includes one year** of hosted download with a monthly allowance (the prototype shows 300 GB; the figure is set from measured usage). Whether it becomes two years is open.
+- Beyond the allowance: prepaid traffic packs that do not expire; when both run out, new tasks go to the user's own node. Subscriptions can come later.
+- Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users, so traffic is metered per instance from the first day, reported with the Charter licence sync.
+- Risk to manage before launch: copyright complaints against the hosting provider's IPs. Choose complaint-tolerant hosting or seedbox providers, keep seeding minimal, state responsibility in the terms, and run several nodes with failover.
