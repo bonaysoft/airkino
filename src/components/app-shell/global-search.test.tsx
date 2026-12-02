@@ -46,6 +46,7 @@ describe('global search palette', () => {
   it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results]', async () => {
     serveCatalog({
       media: [1, 2, 3, 4, 5].map((id) => movie(id, `Dune ${id}`)),
+      people: [person(137427, 'Denis Villeneuve')],
       music: [album('mbid-1', 'Dune Soundtrack'), album('mbid-2', 'Dune Remixes')],
       books: [book('OL1W', 'Dune')],
     })
@@ -56,22 +57,26 @@ describe('global search palette', () => {
     const list = await screen.findByRole('listbox')
     await within(list).findByText('Dune Soundtrack')
 
-    expect(groupTitles(list)).toEqual(['Film & TV', 'Music', 'Books'])
+    expect(groupTitles(list)).toEqual(['Film & TV', 'People', 'Music', 'Books'])
     expect(optionTitles(list)).toEqual([
       'Dune 1',
       'Dune 2',
       'Dune 3',
       'Dune 4',
+      'Denis Villeneuve',
       'Dune Soundtrack',
       'Dune Remixes',
       'Dune',
     ])
-    expect(scopeCounts()).toEqual({ All: '8', 'Film & TV': '5', Music: '2', Books: '1' })
+    expect(scopeCounts()).toEqual({ All: '9', 'Film & TV': '5', People: '1', Music: '2', Books: '1' })
 
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
     expect(optionTitles(list)).toEqual(['Dune 1', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5'])
     expect(screen.getByRole('button', { name: /^Film & TV/ })).toHaveAttribute('aria-pressed', 'true')
 
+    fireEvent.keyDown(searchInput(), { key: 'Tab' })
+    expect(screen.getByRole('button', { name: /^People/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(optionTitles(list)).toEqual(['Denis Villeneuve'])
     fireEvent.keyDown(searchInput(), { key: 'Tab' })
     expect(screen.getByRole('button', { name: /^Music/ })).toHaveAttribute('aria-pressed', 'true')
     expect(optionTitles(list)).toEqual(['Dune Soundtrack', 'Dune Remixes'])
@@ -107,6 +112,34 @@ describe('global search palette', () => {
     fireEvent.keyDown(searchInput(), { key: 'Enter' })
     // The Downloads page of the rail is the administrators' download nodes and tasks.
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/downloaders'))
+  })
+
+  it('marks each film and series as in the library or not [spec: search/library-state]', async () => {
+    serveCatalog({
+      media: [movie(1, 'Dune'), movie(2, 'Dune: Part Two')],
+      music: [],
+      books: [],
+      held: ['tmdb:movie:2'],
+    })
+    renderApp('/downloads')
+    await openPalette()
+    fireEvent.change(searchInput(), { target: { value: 'dune' } })
+    const list = await screen.findByRole('listbox')
+    await waitFor(() => expect(within(list).getAllByRole('option')[1]).toHaveTextContent('Dune: Part Two'))
+    await waitFor(() => expect(within(list).getAllByRole('option')[1]).toHaveTextContent(/In library$/))
+    expect(within(list).getAllByRole('option')[0]).toHaveTextContent(/Not in library$/)
+  })
+
+  it('opens a person from the keyboard [spec: search/open-person]', async () => {
+    serveCatalog({ media: [], people: [person(137427, 'Denis Villeneuve')], music: [], books: [] })
+    const { router } = renderApp('/downloads')
+    await openPalette()
+    fireEvent.change(searchInput(), { target: { value: 'villeneuve' } })
+    const option = await screen.findByRole('option', { name: /Denis Villeneuve/ })
+    expect(option).toHaveTextContent('Director · Dune / Arrival')
+    await waitFor(() => expect(selectedOption()).toHaveTextContent('Denis Villeneuve'))
+    fireEvent.keyDown(searchInput(), { key: 'Enter' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/people/137427'))
   })
 
   it('lists recent searches before typing and searches again when one is chosen [spec: search/recent]', async () => {
@@ -158,7 +191,7 @@ function selectedOption() {
 function optionTitles(list: HTMLElement) {
   return within(list)
     .getAllByRole('option')
-    .map((option) => option.querySelector('.font-medium')?.textContent)
+    .map((option) => option.querySelector('.font-semibold')?.textContent)
 }
 
 function groupTitles(list: HTMLElement) {
@@ -177,13 +210,35 @@ function scopeCounts() {
   )
 }
 
-function serveCatalog(results: { media: unknown[]; music: unknown[]; books: unknown[] }) {
+function serveCatalog(results: {
+  media: unknown[]
+  people?: unknown[]
+  music: unknown[]
+  books: unknown[]
+  /** Media keys the library holds. */
+  held?: string[]
+}) {
   const page = (items: unknown[]) => ({
     items,
     pagination: { page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 },
   })
   server.use(
     http.get('/api/catalog/items', () => HttpResponse.json({ items: results.media })),
+    http.get('/api/catalog/people', () => HttpResponse.json({ items: results.people ?? [] })),
+    http.get('/api/availability', ({ request }) => {
+      const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
+      return HttpResponse.json({
+        items: keys.map((mediaKey) => ({
+          mediaKey,
+          kind: 'movie',
+          state: results.held?.includes(mediaKey) ? 'available' : 'none',
+          versions: [],
+          seasons: [],
+          downloads: [],
+          requests: [],
+        })),
+      })
+    }),
     http.get('/api/catalog/albums', () => HttpResponse.json(page(results.music))),
     http.get('/api/catalog/books', () => HttpResponse.json(page(results.books))),
     // Detail pages are not under test here; they show their own error state.
@@ -204,6 +259,10 @@ function movie(id: number, title: string) {
     rating: 8,
     genres: [],
   }
+}
+
+function person(id: number, name: string) {
+  return { id, name, knownForDepartment: 'Directing', portraitUrl: null, knownFor: ['Dune', 'Arrival', 'Sicario'] }
 }
 
 function album(mbid: string, title: string) {

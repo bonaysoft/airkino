@@ -132,7 +132,16 @@ function fixture() {
       details: vi.fn(async () => ({ ...movie, seasons: [season] }) as unknown as MediaDetails),
       season: vi.fn(async () => season),
       chartPage: vi.fn(async () => ({ results: [movie], ranks: [22], page: 2, totalResults: 50, totalPages: 3 })),
-      personCredits: vi.fn(async () => ({ person: { id: 7, name: 'Person' }, results: [movie] })),
+      personCredits: vi.fn(async () => ({
+        person: { id: 7, name: 'Person' },
+        credits: [
+          { kind: 'cast', role: 'Hero', media: movie },
+          { kind: 'crew', role: 'Director', media: movie },
+        ],
+      })),
+      searchPeople: vi.fn(async () => [
+        { id: 7, name: 'Person', knownForDepartment: 'Directing', portraitUrl: null, knownFor: ['Film'] },
+      ]),
     },
     bookProvider: {
       search: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
@@ -241,8 +250,30 @@ describe('catalog resources and parent relationships', () => {
       links: { credits: 'https://airkino.test/api/catalog/people/7/credits' },
     })
     const credits = await (await request('/api/catalog/people/7/credits')).json()
-    expect(credits).toMatchObject({ items: [{ kind: 'cast', media: { id: 550 } }] })
+    expect(credits).toMatchObject({
+      items: [
+        { kind: 'cast', role: 'Hero', media: { id: 550 } },
+        { kind: 'crew', role: 'Director', media: { id: 550 } },
+      ],
+    })
     expect(credits).not.toHaveProperty('person')
+  })
+
+  it('finds people by name, each linking to their profile', async () => {
+    const { request } = fixture()
+    expect(await (await request('/api/catalog/people?q=Person')).json()).toEqual({
+      items: [
+        {
+          id: 7,
+          name: 'Person',
+          knownForDepartment: 'Directing',
+          portraitUrl: null,
+          knownFor: ['Film'],
+          links: { self: 'https://airkino.test/api/catalog/people/7' },
+        },
+      ],
+    })
+    expect((await request('/api/catalog/people')).status).toBe(422)
   })
 
   it('lists associated book editions while retaining one canonical edition address', async () => {

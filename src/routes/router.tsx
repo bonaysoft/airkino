@@ -133,6 +133,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'people/:id',
+            handle: pageHeaderRoute,
             element: <PersonCreditsPage />,
           },
           {
@@ -207,6 +208,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'settings',
+            handle: pageHeaderRoute,
             element: <SettingsPage />,
           },
           {

@@ -7,6 +7,7 @@ import type {
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
+  PersonSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { type ReaderLanguage, resolveSourceTarget } from './media-sources'
@@ -97,6 +98,11 @@ export async function getSeasonDetails(
 export async function getPersonCredits(deps: Deps, id: number, language?: ReaderLanguage): Promise<MediaPersonCredits> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   return deps.mediaProvider.personCredits(source, id)
+}
+
+export async function searchPeople(deps: Deps, query: string, language?: ReaderLanguage): Promise<PersonSearchItem[]> {
+  const source = await resolveSourceTarget(deps, 'tmdb', language)
+  return deps.mediaProvider.searchPeople(source, query)
 }
 
 export async function getWatchClickouts(

@@ -21,6 +21,8 @@ import type {
   MediaVideo,
   MediaWatchInfo,
   MediaWatchProviderGroup,
+  PersonCredit,
+  PersonSearchItem,
 } from '@shared/types'
 
 interface TmdbSearchResponse {
@@ -205,8 +207,20 @@ interface TmdbPersonResponse {
   known_for_department?: string | null
   profile_path?: string | null
   combined_credits?: {
-    cast?: TmdbSearchResult[]
+    cast?: Array<TmdbSearchResult & { character?: string }>
+    crew?: Array<TmdbSearchResult & { job?: string }>
   }
+}
+
+interface TmdbPersonSearchResponse {
+  results?: Array<{
+    id?: number
+    name?: string
+    known_for_department?: string | null
+    profile_path?: string | null
+    popularity?: number
+    known_for?: TmdbSearchResult[]
+  }>
 }
 
 interface TmdbGenreResponse {
@@ -631,18 +645,16 @@ export async function getPersonCredits(
     throw new Error('TMDB person response is missing required fields.')
   }
 
-  const seen = new Set<string>()
-  const results = (payload.combined_credits?.cast ?? [])
-    .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
-    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
-    .map((item) => toMediaSearchItem(item, item.media_type === 'movie' ? movieGenres : tvGenres))
-    .filter((item): item is MediaSearchItem => item !== null)
-    .filter((item) => {
-      const key = `${item.kind}:${item.id}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+  const genresOf = (item: TmdbSearchResult) => (item.media_type === 'movie' ? movieGenres : tvGenres)
+  const credits = [
+    ...personCreditsOf(payload.combined_credits?.cast ?? [], 'cast', (item) => item.character, genresOf),
+    ...personCreditsOf(
+      (payload.combined_credits?.crew ?? []).filter((item) => item.job === PERSON_DIRECTOR_JOB),
+      'crew',
+      (item) => item.job,
+      genresOf,
+    ),
+  ]
 
   return {
     person: {
@@ -655,8 +667,60 @@ export async function getPersonCredits(
       knownForDepartment: payload.known_for_department ?? null,
       portraitUrl: payload.profile_path ? `${TMDB_IMAGE_BASE}/w342${payload.profile_path}` : null,
     },
-    results,
+    credits,
   }
+}
+
+/** The crew job a person page lists besides the cast: directing. */
+const PERSON_DIRECTOR_JOB = 'Director'
+
+/** One kind of a person's credits, most popular first, each title once (TMDB lists a series per episode). */
+function personCreditsOf<T extends TmdbSearchResult>(
+  items: T[],
+  kind: PersonCredit['kind'],
+  roleOf: (item: T) => string | undefined,
+  genresOf: (item: TmdbSearchResult) => Map<number, string>,
+): PersonCredit[] {
+  const seen = new Set<string>()
+  const credits: PersonCredit[] = []
+  for (const item of [...items].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))) {
+    if (item.media_type !== 'movie' && item.media_type !== 'tv') continue
+    const media = toMediaSearchItem(item, genresOf(item))
+    if (!media) continue
+    const key = `${media.kind}:${media.id}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    credits.push({ kind, role: roleOf(item)?.trim() || null, media })
+  }
+  return credits
+}
+
+/** People whose name matches, most popular first (TMDB's own order). */
+export async function searchPeople(
+  source: TmdbClientTarget,
+  query: string,
+  language: string,
+): Promise<PersonSearchItem[]> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/search/person`)
+  url.searchParams.set('query', query)
+  url.searchParams.set('language', language)
+  url.searchParams.set('include_adult', 'false')
+
+  const payload = (await (await fetchTmdb(target, url)).json()) as TmdbPersonSearchResponse
+  return (payload.results ?? []).flatMap((item) =>
+    item.id && item.name
+      ? [
+          {
+            id: item.id,
+            name: item.name,
+            knownForDepartment: item.known_for_department ?? null,
+            portraitUrl: item.profile_path ? `${TMDB_IMAGE_BASE}/w185${item.profile_path}` : null,
+            knownFor: (item.known_for ?? []).map((title) => (title.title ?? title.name ?? '').trim()).filter(Boolean),
+          },
+        ]
+      : [],
+  )
 }
 
 export async function getWatchClickouts(kind: MediaKind, id: number, region: string): Promise<Record<string, string>> {
@@ -1206,6 +1270,7 @@ export const tmdbMediaProvider: MediaProvider = {
   details: (source, kind, id, watchRegion) => getMediaDetails(source, kind, id, source.language, watchRegion),
   season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
   personCredits: (source, id) => getPersonCredits(source, id, source.language),
+  searchPeople: (source, query) => searchPeople(source, query, source.language),
   collection: (source, id) => getCollection(source, id, source.language),
   watchClickouts: (kind, id, watchRegion) => getWatchClickouts(kind, id, watchRegion),
   schedule: (source, kind, id, range) => getMediaSchedule(source, kind, id, range, source.language),

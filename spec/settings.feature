@@ -26,3 +26,11 @@ Feature: Settings
     Given the light appearance
     When the user opens the sign-in page or a title page
     Then the sign-in page and the title's backdrop stage keep their dark scrim and light text, while the rest of the page is light
+
+  @settings/players @web
+  Scenario: Players are set up from Settings
+    Given a signed-in user on Settings › Players
+    Then they can copy the server address for Jellyfin players
+    And they can create an app password, see it once and copy it, and revoke an app password
+    And they can copy and reset their Stremio addon link
+    And they can choose which player Play uses on title pages

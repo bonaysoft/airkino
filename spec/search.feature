@@ -1,5 +1,5 @@
 Feature: Global search
-  One search, reachable from every page, finds media, music and books and jumps to pages.
+  One search, reachable from every page, finds films and series, people, music and books and jumps to pages.
 
   @search/open-palette @web
   Scenario: The search palette opens from anywhere
@@ -12,7 +12,7 @@ Feature: Global search
   Scenario: Results are grouped by kind with counts
     Given the search palette is open
     When the user types a query
-    Then results are grouped into Film & TV, Music and Books
+    Then results are grouped into Film & TV, People, Music and Books
     And each scope shows its count
     And choosing a scope shows only that kind
 
@@ -29,3 +29,15 @@ Feature: Global search
     When they open the search palette without typing
     Then their recent searches are listed
     And choosing one searches for it again
+
+  @search/library-state @web
+  Scenario: Film and series results say whether they are in the library
+    Given the search palette shows films and series
+    Then each one the library holds is marked "In library"
+    And each one it does not hold is marked "Not in library"
+
+  @search/open-person @web
+  Scenario: A person result opens their page
+    Given the search palette shows a person
+    When the user selects them and presses Enter
+    Then the person's page opens

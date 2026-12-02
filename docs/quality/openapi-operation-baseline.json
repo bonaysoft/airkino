@@ -1702,6 +1702,106 @@
         }
       }
     },
+    "/catalog/people": {
+      "get": {
+        "operationId": "listPeople",
+        "summary": "Find people by name",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          },
+          {
+            "oidcDpop": [
+              "media:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonSummaryCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/catalog/people/{id}": {
       "get": {
         "operationId": "getPerson",
@@ -1804,7 +1904,7 @@
     "/catalog/people/{id}/credits": {
       "get": {
         "operationId": "listPersonCredits",
-        "summary": "List credited cast relationships",
+        "summary": "List credited cast and directing relationships",
         "tags": [
           "catalog"
         ],
@@ -3899,7 +3999,7 @@
     "/library/calendar-entries": {
       "get": {
         "operationId": "listCalendarEntries",
-        "summary": "List release and air dates of library titles",
+        "summary": "List release and air dates of saved and followed titles",
         "tags": [
           "library"
         ],
@@ -19258,15 +19358,86 @@
         "type": "object",
         "required": [
           "kind",
+          "role",
           "media"
         ],
         "properties": {
           "kind": {
             "type": "string",
-            "const": "cast"
+            "enum": [
+              "cast",
+              "crew"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character played (cast), or the job (crew: Director)."
           },
           "media": {
             "$ref": "#/components/schemas/CatalogItem"
+          }
+        }
+      },
+      "PersonSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "knownForDepartment",
+          "portraitUrl",
+          "knownFor",
+          "links"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "knownForDepartment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "portraitUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "knownFor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      },
+      "PersonSummaryCollection": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            }
           }
         }
       },
@@ -21558,6 +21729,7 @@
           "tmdbId",
           "title",
           "posterUrl",
+          "status",
           "release"
         ],
         "properties": {
@@ -21584,6 +21756,15 @@
               "null"
             ],
             "format": "uri"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "following",
+              "saved"
+            ],
+            "description": "available: the film or episode is in the library; following: a followed season, fetched once it airs; saved: the title is only saved."
           },
           "type": {
             "type": "string",
@@ -21616,6 +21797,7 @@
           "tmdbId",
           "title",
           "posterUrl",
+          "status",
           "seasonNumber",
           "episodeNumber",
           "episodeTitle",
@@ -21645,6 +21827,15 @@
               "null"
             ],
             "format": "uri"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "following",
+              "saved"
+            ],
+            "description": "available: the film or episode is in the library; following: a followed season, fetched once it airs; saved: the title is only saved."
           },
           "type": {
             "type": "string",

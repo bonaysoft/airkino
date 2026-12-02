@@ -1,202 +1,240 @@
-import { useEffect, useState } from 'react'
+import { buildTmdbMediaKey } from '@shared/media-key'
+import type { MediaPerson, PersonCredit } from '@shared/types'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useOutletContext, useParams } from 'react-router'
-import type { AppOutletContext } from '@/components/app-shell/types'
-import { MediaWall } from '@/components/media/media-components'
-import { Card } from '@/components/ui/card'
+import { useParams, useSearchParams } from 'react-router'
+import {
+  EmptyList,
+  FilterBar,
+  FilterMenu,
+  FilterToggle,
+  GridPoster,
+  PosterGrid,
+  PosterGridSkeleton,
+  Segments,
+} from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useTitlesAvailability } from '@/hooks/use-availability-queries'
 import { usePersonCredits } from '@/hooks/use-media-queries'
 import { getTmdbLanguage } from '@/i18n'
+import {
+  defaultPersonTab,
+  departmentLabel,
+  type PersonCreditSort,
+  type PersonCreditTab,
+  sortPersonCredits,
+  splitPersonCredits,
+} from '@/lib/people'
+import { TopBar } from '@/routes/title-page'
 
+/**
+ * A person (person.html): portrait, biography and counts, then what they directed or acted in,
+ * optionally only what the library holds.
+ */
 export function PersonCreditsPage() {
   const { id } = useParams()
-  const location = useLocation()
-  const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const { i18n, t } = useTranslation()
+  const [params, setParams] = useSearchParams()
   const personId = Number(id)
   const credits = usePersonCredits(personId, getTmdbLanguage(i18n.language))
   const person = credits.data?.person ?? null
-  const results = credits.data?.results ?? []
-  const backTo = getBackTo(location.state)
-  const [bioExpanded, setBioExpanded] = useState(false)
+  const split = useMemo(() => splitPersonCredits(credits.data?.credits ?? []), [credits.data])
+  const keys = useMemo(
+    () => (credits.data?.credits ?? []).map((credit) => buildTmdbMediaKey(credit.media.kind, credit.media.id)),
+    [credits.data],
+  )
+  const availability = useTitlesAvailability(keys)
+  const held = (credit: PersonCredit) =>
+    availability.data?.get(buildTmdbMediaKey(credit.media.kind, credit.media.id))?.state === 'available'
 
-  useEffect(() => {
-    if (!person) return
+  const requestedTab = params.get('tab')
+  const tab: PersonCreditTab =
+    requestedTab === 'directed' || requestedTab === 'acted'
+      ? requestedTab
+      : defaultPersonTab(person?.knownForDepartment ?? null, split)
+  const onlyInLibrary = params.get('in') === '1'
+  const sort: PersonCreditSort = params.get('sort') === 'popular' ? 'popular' : 'year'
 
-    setTopbarOverride({
-      pathname: location.pathname,
-      title: person.name,
-      subtitle: t('personCreditsSubtitle', { count: results.length }),
-      backTo,
-    })
-
-    return () => setTopbarOverride(null)
-  }, [backTo, location.pathname, person, results.length, setTopbarOverride, t])
-
-  useEffect(() => {
-    if (!id) return
-    setBioExpanded(false)
-  }, [id])
+  function update(key: string, value: string | null) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
+  }
 
   if (!Number.isInteger(personId) || personId <= 0) {
     return (
-      <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-        <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">
-          {t('invalidPersonRoute')}
-        </Card>
+      <div className="relative min-h-svh">
+        <TopBar />
+        <EmptyList>{t('invalidPersonRoute')}</EmptyList>
       </div>
     )
   }
 
-  if (credits.isLoading) {
+  if (credits.isError) {
     return (
-      <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-        <Skeleton className="h-44 rounded-xl" />
-        <div className="mt-6">
-          <MediaWall items={[]} loading />
-        </div>
+      <div className="relative min-h-svh">
+        <TopBar />
+        <EmptyList>{credits.error instanceof Error ? credits.error.message : t('unableToLoadPersonCredits')}</EmptyList>
       </div>
     )
   }
 
-  if (credits.isError || !person) {
-    return (
-      <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-        <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">
-          {credits.error instanceof Error ? credits.error.message : t('unableToLoadPersonCredits')}
-        </Card>
-      </div>
-    )
-  }
-
-  const lifeDates = [person.birthday, person.deathday].filter(Boolean).join(' - ')
-  const facts = [
-    person.knownForDepartment ? { label: t('knownFor'), value: person.knownForDepartment } : null,
-    lifeDates ? { label: t('lifeDates'), value: lifeDates } : null,
-    person.placeOfBirth ? { label: t('placeOfBirth'), value: person.placeOfBirth } : null,
-  ].filter((item): item is { label: string; value: string } => item !== null)
-  const bioText = person.biography || t('noPersonBiography')
-  const canToggleBio = Boolean(person.biography && person.biography.length > 180)
+  const heldCount = new Set(
+    (credits.data?.credits ?? []).filter(held).map((credit) => buildTmdbMediaKey(credit.media.kind, credit.media.id)),
+  ).size
+  const listed = sortPersonCredits(split[tab], sort).filter((credit) => !onlyInLibrary || held(credit))
+  const pending = credits.isPending || (onlyInLibrary && availability.isPending)
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="mb-6 overflow-hidden rounded-[24px] bg-ground-raise text-ink shadow-[0_22px_60px_color-mix(in_srgb,var(--shade)_24%,transparent)] ring-1 ring-ink/10 lg:hidden">
-        <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[164px_minmax(0,1fr)] sm:gap-5 sm:p-5">
-          <div className="overflow-hidden rounded-[18px] bg-ink/8 shadow-[0_18px_40px_color-mix(in_srgb,var(--shade)_34%,transparent)] ring-1 ring-ink/12">
-            {person.portraitUrl ? (
-              <img src={person.portraitUrl} alt={person.name} className="aspect-[2/3] w-full object-cover" />
-            ) : (
-              <div className="flex aspect-[2/3] w-full items-center justify-center text-ink/50 text-xs">
-                {t('noPortrait')}
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 self-center">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-ink/12 px-2.5 py-1 font-medium text-ink/72 text-xs">
-                {t('personCreditsSubtitle', { count: results.length })}
-              </span>
-              {person.knownForDepartment ? (
-                <span className="rounded-full bg-ink/14 px-2.5 py-1 font-medium text-ink text-xs">
-                  {person.knownForDepartment}
-                </span>
-              ) : null}
-            </div>
-            <h1 className="line-clamp-3 font-semibold text-2xl leading-tight sm:text-4xl">{person.name}</h1>
-          </div>
-        </div>
-
-        {facts.length > 0 ? (
-          <dl className="grid gap-2 px-4 pb-4 sm:grid-cols-3 sm:px-5 sm:pb-5">
-            {facts.map((fact) => (
-              <div key={fact.label} className="min-w-0 rounded-xl bg-ink/10 p-3">
-                <dt className="font-medium text-ink/54 text-xs">{fact.label}</dt>
-                <dd className="mt-1 line-clamp-2 font-medium text-sm text-ink/90">{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-
-        <div className="border-ink/10 border-t px-4 py-4 sm:px-5">
-          <p className={`${bioExpanded ? '' : 'line-clamp-4'} text-ink/76 text-sm leading-6 sm:text-base sm:leading-7`}>
-            {bioText}
-          </p>
-          {canToggleBio ? (
-            <button
-              type="button"
-              onClick={() => setBioExpanded((value) => !value)}
-              className="mt-3 font-medium text-ink-2 text-sm transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-            >
-              {bioExpanded ? t('showLess') : t('showMore')}
-            </button>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="relative mb-6 hidden overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_28px_80px_color-mix(in_srgb,var(--shade)_28%,transparent)] ring-1 ring-ink/10 lg:block">
-        {person.portraitUrl ? (
-          <img
-            src={person.portraitUrl}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-18 blur-2xl"
-          />
-        ) : null}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,color-mix(in_srgb,var(--ink)_10%,transparent),transparent_34%),linear-gradient(120deg,var(--ground-raise)_0%,color-mix(in_srgb,var(--ground-raise)_94%,transparent)_48%,color-mix(in_srgb,var(--ground-raise)_72%,transparent)_100%)]" />
-
-        <div className="relative grid gap-0 lg:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
-          <div className="relative min-h-[520px] overflow-hidden">
-            {person.portraitUrl ? (
-              <img src={person.portraitUrl} alt={person.name} className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-ink/8 text-ink/50 text-sm">
-                {t('noPortrait')}
-              </div>
-            )}
-            <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,color-mix(in_srgb,var(--ground-raise)_8%,transparent)_62%,var(--ground-raise)_100%)]" />
-          </div>
-
-          <div className="relative flex min-w-0 flex-col justify-end p-10">
-            <div className="max-w-4xl">
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-ink/12 px-3 py-1 font-medium text-ink/72 text-xs backdrop-blur">
-                  {t('personCreditsSubtitle', { count: results.length })}
-                </span>
-                {person.knownForDepartment ? (
-                  <span className="rounded-full bg-ink/14 px-3 py-1 font-medium text-ink text-xs">
-                    {person.knownForDepartment}
-                  </span>
-                ) : null}
-              </div>
-              <h1 className="text-balance font-semibold text-6xl leading-none">{person.name}</h1>
-              {facts.length > 0 ? (
-                <dl className="mt-5 grid gap-2 sm:grid-cols-3">
-                  {facts.map((fact) => (
-                    <div key={fact.label} className="min-w-0 rounded-xl bg-ink/10 p-3 backdrop-blur">
-                      <dt className="font-medium text-ink/54 text-xs">{fact.label}</dt>
-                      <dd className="mt-1 line-clamp-2 font-medium text-sm text-ink/90">{fact.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-              <p className="mt-5 line-clamp-6 max-w-3xl text-base text-ink/76 leading-7">{bioText}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {results.length > 0 ? (
-        <MediaWall items={results} loading={false} />
+    <div className="relative min-h-svh pb-10">
+      <TopBar />
+      {person ? (
+        <PersonHeader
+          person={person}
+          stats={[
+            { label: t('personStatDirected'), value: split.directed.length },
+            { label: t('personStatInLibrary'), value: availability.data ? heldCount : null },
+            { label: t('personStatActed'), value: split.acted.length },
+          ]}
+        />
       ) : (
-        <Card className="flex min-h-80 items-center justify-center p-8 text-muted-foreground">
-          {t('noPersonCredits')}
-        </Card>
+        <PersonHeaderSkeleton />
       )}
+      <FilterBar>
+        <Segments
+          label={t('personCredits')}
+          value={tab}
+          options={[
+            { value: 'directed', label: t('personTabDirected'), count: split.directed.length },
+            { value: 'acted', label: t('personTabActed'), count: split.acted.length },
+          ]}
+          onChange={(value) => update('tab', value)}
+        />
+        <FilterToggle
+          label={t('personOnlyInLibrary')}
+          pressed={onlyInLibrary}
+          onChange={(pressed) => update('in', pressed ? '1' : null)}
+        />
+        <FilterMenu
+          label={t('sort')}
+          value={sort}
+          options={[
+            { value: 'year', label: t('personSortYear') },
+            { value: 'popular', label: t('personSortPopular') },
+          ]}
+          onChange={(value) => update('sort', value === 'year' ? null : value)}
+        />
+      </FilterBar>
+      {pending ? <PosterGridSkeleton /> : null}
+      {!pending && listed.length === 0 ? (
+        <EmptyList>
+          {onlyInLibrary && split[tab].length > 0
+            ? t('personNoneInLibrary')
+            : tab === 'directed'
+              ? t('personNoDirected')
+              : t('noPersonCredits')}
+        </EmptyList>
+      ) : null}
+      {!pending && listed.length > 0 ? (
+        <PosterGrid label={tab === 'directed' ? t('personTabDirected') : t('personTabActed')}>
+          {listed.map((credit) => (
+            <GridPoster
+              key={`${credit.media.kind}:${credit.media.id}`}
+              item={credit.media}
+              sub={tab === 'acted' && credit.role ? credit.role : (credit.media.releaseYear ?? undefined)}
+            />
+          ))}
+        </PosterGrid>
+      ) : null}
     </div>
   )
 }
 
-function getBackTo(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object' || !('from' in state)) return undefined
-  const from = (state as { from?: unknown }).from
-  return typeof from === 'string' ? from : undefined
+function PersonHeader({
+  person,
+  stats,
+}: {
+  person: MediaPerson
+  stats: Array<{ label: string; value: number | null }>
+}) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const facts = [
+    departmentLabel(person.knownForDepartment, t),
+    person.birthday ? t('personBornYear', { year: person.birthday.slice(0, 4) }) : null,
+    person.deathday ? t('personDiedYear', { year: person.deathday.slice(0, 4) }) : null,
+    person.placeOfBirth,
+  ].filter((fact): fact is string => Boolean(fact))
+  const bio = person.biography ?? t('noPersonBiography')
+  return (
+    <header className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-5 gap-y-4 px-4 pt-20 sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-x-10 sm:px-[56px] sm:pt-24 lg:max-w-[1200px]">
+      <div
+        data-theme="dark"
+        className="row-span-1 aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_18px_40px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:row-span-2 sm:rounded-[14px]"
+      >
+        {person.portraitUrl ? (
+          <img src={person.portraitUrl} alt={person.name} className="size-full object-cover" />
+        ) : null}
+      </div>
+      <div className="min-w-0 self-center sm:self-start">
+        <h1 className="font-bold text-[28px] text-ink leading-tight tracking-[-0.02em] sm:mt-2 sm:text-[40px]">
+          {person.name}
+        </h1>
+        {facts.length ? (
+          <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[14px] text-ink-2 tabular-nums sm:text-[15px]">
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+        <p
+          className={
+            expanded
+              ? 'max-w-[68ch] whitespace-pre-line text-[15px] text-ink-2 leading-[1.7] sm:text-[16px]'
+              : 'line-clamp-4 max-w-[68ch] whitespace-pre-line text-[15px] text-ink-2 leading-[1.7] sm:text-[16px]'
+          }
+        >
+          {bio}
+        </p>
+        {person.biography && person.biography.length > 180 ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            className="mt-1.5 font-semibold text-[14px] text-ink hover:underline"
+          >
+            {expanded ? t('showLess') : t('personBioExpand')}
+          </button>
+        ) : null}
+        <dl className="mt-5 flex gap-7 tabular-nums">
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex flex-col-reverse">
+              <dt className="text-[13px] text-ink-3">{stat.label}</dt>
+              <dd className="font-bold text-[22px] text-ink">{stat.value ?? '–'}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </header>
+  )
+}
+
+function PersonHeaderSkeleton() {
+  return (
+    <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-5 px-4 pt-20 sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-10 sm:px-[56px] sm:pt-24">
+      <Skeleton className="aspect-[2/3] rounded-[14px] bg-glass" />
+      <div className="flex flex-col gap-3 pt-2">
+        <Skeleton className="h-10 w-2/3 bg-glass" />
+        <Skeleton className="h-4 w-1/2 bg-glass" />
+        <Skeleton className="h-24 w-full bg-glass" />
+      </div>
+    </div>
+  )
 }

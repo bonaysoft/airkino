@@ -2,7 +2,7 @@
  * Calendar rules: which dated events of a user's library titles fall in a range,
  * and how they are grouped and ordered.
  */
-import type { CalendarEntry, CalendarMovieRelease, CalendarRange, MediaKind } from '@shared/types'
+import type { CalendarEntry, CalendarEntryStatus, CalendarMovieRelease, CalendarRange, MediaKind } from '@shared/types'
 
 /** A title's dated releases (films) or episodes (series), as read from the catalog. */
 export interface MediaSchedule {
@@ -25,6 +25,15 @@ export interface ScheduledTitle {
   kind: MediaKind
   tmdbId: number
   schedule: MediaSchedule
+  /** What the library already holds: the film, or a series' episodes as `s<season>e<episode>`. */
+  held: { film: boolean; episodes: ReadonlySet<string> }
+  /** Seasons the member follows; `'all'` follows every season. Always empty for a film. */
+  followed: ReadonlySet<number> | 'all'
+}
+
+/** The key `held.episodes` uses for one episode. */
+export function episodeKey(seasonNumber: number, episodeNumber: number): string {
+  return `s${seasonNumber}e${episodeNumber}`
 }
 
 export function buildCalendarEntries(titles: ScheduledTitle[], range: CalendarRange): CalendarEntry[] {
@@ -37,11 +46,13 @@ export function buildCalendarEntries(titles: ScheduledTitle[], range: CalendarRa
     )
 }
 
-function toEntries({ mediaKey, kind, tmdbId, schedule }: ScheduledTitle): CalendarEntry[] {
+function toEntries({ mediaKey, kind, tmdbId, schedule, held, followed }: ScheduledTitle): CalendarEntry[] {
   const base = { mediaKey, tmdbId, title: schedule.title, posterUrl: schedule.posterUrl }
   if (kind === 'movie') {
+    const status: CalendarEntryStatus = held.film ? 'available' : 'saved'
     return schedule.releases.map((release) => ({
       ...base,
+      status,
       id: `${mediaKey}:${release.release}`,
       type: 'release',
       kind: 'movie',
@@ -54,8 +65,19 @@ function toEntries({ mediaKey, kind, tmdbId, schedule }: ScheduledTitle): Calend
     id: `${mediaKey}:s${episode.seasonNumber}e${episode.episodeNumber}`,
     type: 'episode',
     kind: schedule.animation ? 'animation' : 'series',
+    status: episodeStatus(held.episodes, followed, episode.seasonNumber, episode.episodeNumber),
     ...episode,
   }))
+}
+
+function episodeStatus(
+  held: ReadonlySet<string>,
+  followed: ReadonlySet<number> | 'all',
+  seasonNumber: number,
+  episodeNumber: number,
+): CalendarEntryStatus {
+  if (held.has(episodeKey(seasonNumber, episodeNumber))) return 'available'
+  return followed === 'all' || followed.has(seasonNumber) ? 'following' : 'saved'
 }
 
 /** Whole days from `from` to `to`, counting both ends. */

@@ -560,9 +560,28 @@ export interface MediaPerson {
   portraitUrl: string | null
 }
 
+/** A person found by name, with the titles they are known for. */
+export interface PersonSearchItem {
+  id: number
+  name: string
+  knownForDepartment: string | null
+  portraitUrl: string | null
+  /** Titles of their best-known films and series, most popular first. */
+  knownFor: string[]
+}
+
+/** How a person is credited on a title: in the cast, or in the crew as its director. */
+export interface PersonCredit {
+  kind: 'cast' | 'crew'
+  /** The character played (cast), or the job (crew: `Director`). */
+  role: string | null
+  media: MediaSearchItem
+}
+
 export interface MediaPersonCredits {
   person: MediaPerson
-  results: MediaSearchItem[]
+  /** Cast credits, then directing credits, each most popular first and each title once. */
+  credits: PersonCredit[]
 }
 
 export interface MediaExternalIds {
@@ -1340,6 +1359,12 @@ export type CalendarEntryKind = 'movie' | 'series' | 'animation'
 /** A film release event; TMDB's theatrical (limited or wide), digital, and physical release types. */
 export type CalendarMovieRelease = 'theatrical' | 'digital' | 'physical'
 
+/**
+ * Where a calendar event stands for the member: its film or episode is already in the library,
+ * it is fetched once it airs (a followed season), or the title is only saved.
+ */
+export type CalendarEntryStatus = 'available' | 'following' | 'saved'
+
 interface CalendarEntryBase {
   /** Stable within a response: the title's media key, the date, and the event. */
   id: string
@@ -1350,6 +1375,7 @@ interface CalendarEntryBase {
   tmdbId: number
   title: string
   posterUrl: string | null
+  status: CalendarEntryStatus
 }
 
 export interface CalendarReleaseEntry extends CalendarEntryBase {

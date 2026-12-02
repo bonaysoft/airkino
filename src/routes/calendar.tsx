@@ -1,20 +1,12 @@
-import type { CalendarEntry } from '@shared/types'
+import type { CalendarEntry, CalendarEntryStatus } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import {
-  PageHeader,
-  PageHeaderCount,
-  SegmentedControl,
-  ToolbarDivider,
-  ToolbarSpacer,
-} from '@/components/app-shell/page-header'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { AdminBar } from '@/components/admin/admin-ui'
+import { EmptyList, Segments } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getTmdbLanguage } from '@/i18n'
 import { listCalendarEntries } from '@/lib/api'
@@ -39,8 +31,14 @@ import {
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
-const navButtonClassName = 'h-[34px] shrink-0 rounded-[10px] bg-card'
+const roundButtonClassName =
+  'grid size-9 shrink-0 place-items-center rounded-[9px] bg-glass text-ink transition-colors hover:bg-glass-hover [&_svg]:size-4'
 
+/**
+ * Mine → Calendar (calendar.html): release and air dates of the titles the member saved or
+ * follows, by month, week or as a list, each marked with whether it is in the library or will be
+ * fetched once it airs.
+ */
 export function CalendarPage() {
   const { i18n, t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -72,85 +70,76 @@ export function CalendarPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('calendar')}
-        meta={
-          calendar.data ? (
-            <PageHeaderCount>
-              {t(period.unit === 'week' ? 'calendarWeekCount' : 'calendarMonthCount', { count: entries.length })}
-            </PageHeaderCount>
-          ) : null
-        }
-        toolbar={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className={cn(navButtonClassName, 'w-[34px]')}
-              aria-label={t('calendarPrevious')}
-              onClick={() => update({ date: shiftCalendarAnchor(view, anchor, -1) })}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className={cn(navButtonClassName, 'w-[34px]')}
-              aria-label={t('calendarNext')}
-              onClick={() => update({ date: shiftCalendarAnchor(view, anchor, 1) })}
-            >
-              <ChevronRight />
-            </Button>
-            <h2 className="mx-1 shrink-0 font-semibold text-[15px] tabular-nums" aria-live="polite">
-              {formatPeriod(period, i18n.language)}
-            </h2>
-            <Button
-              type="button"
-              variant="outline"
-              className={navButtonClassName}
-              onClick={() => update({ date: null })}
-            >
-              {t('calendarToday')}
-            </Button>
-            <ToolbarDivider />
-            <SegmentedControl
-              label={t('calendarViews')}
-              value={view}
-              options={[
-                { value: 'month', label: t('calendarViewMonth') },
-                { value: 'week', label: t('calendarViewWeek') },
-                { value: 'list', label: t('calendarViewList') },
-              ]}
-              onValueChange={(value) => update({ view: value })}
-            />
-            <ToolbarSpacer />
-            <SegmentedControl
-              label={t('calendarKinds')}
-              value={kind}
-              options={calendarKindFilters.map((value) => ({
-                value,
-                label: t(kindLabelKey[value]),
-                count: calendar.data ? counts[value] : undefined,
-              }))}
-              onValueChange={(value) => update({ kind: value })}
-            />
-          </>
-        }
-      />
-      <div className="mx-auto w-full min-w-0 max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+      <AdminBar title={t('calendar')} />
+      <main className="w-full min-w-0 px-4 pt-5 pb-14 sm:px-8 lg:px-[56px]">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-3">
+          <h2 className="mr-2 font-bold text-[22px] text-ink tabular-nums" aria-live="polite">
+            {formatPeriod(period, i18n.language)}
+          </h2>
+          <button
+            type="button"
+            className={roundButtonClassName}
+            aria-label={t(view === 'week' ? 'calendarPreviousWeek' : 'calendarPrevious')}
+            onClick={() => update({ date: shiftCalendarAnchor(view, anchor, -1) })}
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            type="button"
+            className={roundButtonClassName}
+            aria-label={t(view === 'week' ? 'calendarNextWeek' : 'calendarNext')}
+            onClick={() => update({ date: shiftCalendarAnchor(view, anchor, 1) })}
+          >
+            <ChevronRight />
+          </button>
+          <button
+            type="button"
+            className="h-9 shrink-0 rounded-[9px] bg-glass px-3.5 font-semibold text-[14px] text-ink transition-colors hover:bg-glass-hover"
+            onClick={() => update({ date: null })}
+          >
+            {t('calendarToday')}
+          </button>
+          <span className="flex-1 max-lg:basis-full" />
+          <Segments
+            label={t('calendarViews')}
+            value={view}
+            options={[
+              { value: 'month', label: t('calendarViewMonth') },
+              { value: 'week', label: t('calendarViewWeek') },
+              { value: 'list', label: t('calendarViewList') },
+            ]}
+            onChange={(value) => update({ view: value })}
+          />
+          <Segments
+            label={t('calendarKinds')}
+            value={kind}
+            options={calendarKindFilters.map((value) => ({
+              value,
+              label: t(kindLabelKey[value]),
+              count: calendar.data ? counts[value] : undefined,
+            }))}
+            onChange={(value) => update({ kind: value })}
+          />
+        </div>
         {calendar.error ? (
-          <Card className="border-destructive/30 bg-destructive/5 p-5 text-destructive">
+          <p role="alert" className="rounded-xl bg-glass p-5 text-[14px] text-destructive">
             {calendar.error instanceof Error ? calendar.error.message : t('calendarLoadFailed')}
-          </Card>
+          </p>
         ) : null}
-        {calendar.isLoading ? <Skeleton className="h-[560px] w-full rounded-2xl" /> : null}
-        {calendar.data && visible.length === 0 ? <EmptyCalendar /> : null}
-        {calendar.data && visible.length > 0 ? (
+        {calendar.isLoading ? <Skeleton className="h-[560px] w-full rounded-xl bg-glass" /> : null}
+        {calendar.data && visible.length === 0 && view === 'list' ? (
+          <EmptyList>
+            <b className="block font-semibold text-ink">{t('calendarEmpty')}</b>
+            {t('calendarEmptyDescription')}
+          </EmptyList>
+        ) : null}
+        {calendar.data && (visible.length > 0 || view !== 'list') ? (
           <CalendarBody view={view} period={period} entries={visible} today={today} />
         ) : null}
-      </div>
+        {calendar.data && visible.length === 0 && view !== 'list' ? (
+          <p className="mt-4 text-center text-[14px] text-ink-3">{t('calendarEmpty')}</p>
+        ) : null}
+      </main>
     </>
   )
 }
@@ -182,9 +171,9 @@ function CalendarBody({
   today: string
 }) {
   const byDate = useMemo(() => groupCalendarEntries(entries), [entries])
-  if (view === 'week') return <WeekView period={period} byDate={byDate} today={today} />
   if (view === 'list') return <ListView byDate={byDate} today={today} />
-  return <MonthView period={period} byDate={byDate} today={today} />
+  const weeks = view === 'week' ? [calendarDays(period.from, period.to)] : calendarMonthWeeks(period)
+  return <DayGrid weeks={weeks} period={period} byDate={byDate} today={today} tall={view === 'week'} />
 }
 
 function useDayLabels() {
@@ -192,39 +181,41 @@ function useDayLabels() {
   return useMemo(() => {
     const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: 'short' })
     const full = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'full' })
-    const short = new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' })
     return {
       weekday: (date: string) => weekday.format(dayjs(date).toDate()),
       full: (date: string) => full.format(dayjs(date).toDate()),
-      short: (date: string) => short.format(dayjs(date).toDate()),
     }
   }, [i18n.language])
 }
 
-function MonthView({
+/** Weeks of days in a ruled grid (calendar.html `.grid7`); a week view is one tall row. */
+function DayGrid({
+  weeks,
   period,
   byDate,
   today,
+  tall,
 }: {
+  weeks: string[][]
   period: CalendarPeriod
   byDate: Map<string, CalendarEntry[]>
   today: string
+  tall: boolean
 }) {
   const labels = useDayLabels()
-  const weeks = calendarMonthWeeks(period)
   return (
-    <div className="overflow-hidden rounded-2xl bg-border ring-1 ring-border">
-      <div className="grid grid-cols-7 gap-px border-b" aria-hidden="true">
+    <div className="border-line border-t border-l">
+      <div className="grid grid-cols-7" aria-hidden="true">
         {(weeks[0] ?? []).map((date) => (
           <div
             key={`weekday-${date}`}
-            className="bg-card bg-linear-to-b from-muted/40 to-muted/40 px-1.5 py-2.5 font-semibold text-muted-foreground text-xs sm:px-3"
+            className="border-line border-r border-b px-1.5 py-2.5 font-semibold text-[12px] text-ink-3 sm:px-3"
           >
             {labels.weekday(date)}
           </div>
         ))}
       </div>
-      <ol className="grid grid-cols-7 gap-px">
+      <ol className="grid grid-cols-7">
         {weeks.flat().map((date) => {
           const inPeriod = date >= period.from && date <= period.to
           return (
@@ -232,13 +223,13 @@ function MonthView({
               key={date}
               aria-label={labels.full(date)}
               className={cn(
-                'flex min-h-[84px] min-w-0 flex-col gap-1.5 bg-card p-1 sm:min-h-[118px] sm:p-2',
-                !inPeriod && 'bg-linear-to-b from-muted/40 to-muted/40',
+                'flex min-w-0 flex-col gap-1.5 border-line border-r border-b p-1 sm:p-2',
+                tall ? 'min-h-[220px] sm:min-h-[420px]' : 'min-h-[84px] sm:min-h-[132px]',
               )}
             >
               <DayNumber date={date} today={date === today} muted={!inPeriod} />
               {inPeriod
-                ? (byDate.get(date) ?? []).map((entry) => <CalendarEntryLink key={entry.id} entry={entry} />)
+                ? (byDate.get(date) ?? []).map((entry) => <CalendarEvent key={entry.id} entry={entry} />)
                 : null}
             </li>
           )
@@ -249,53 +240,84 @@ function MonthView({
 }
 
 function DayNumber({ date, today, muted }: { date: string; today: boolean; muted?: boolean }) {
-  const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-1.5">
-      <span
-        className={cn(
-          'font-semibold text-[13px] tabular-nums',
-          muted && 'text-muted-foreground/60',
-          today && 'inline-grid size-6 place-items-center rounded-full bg-primary text-primary-foreground',
-        )}
-      >
-        {dayjs(date).date()}
-      </span>
-      {today ? (
-        <span className="hidden font-semibold text-[11px] text-primary sm:inline">{t('calendarToday')}</span>
-      ) : null}
-    </div>
+    <span
+      className={cn(
+        'font-semibold text-[13px] text-ink-3 tabular-nums',
+        muted && 'opacity-40',
+        today && 'inline-grid size-[26px] place-items-center rounded-full bg-brand text-brand-ink',
+      )}
+    >
+      {dayjs(date).date()}
+    </span>
   )
 }
 
-function WeekView({
-  period,
-  byDate,
-  today,
-}: {
-  period: CalendarPeriod
-  byDate: Map<string, CalendarEntry[]>
-  today: string
-}) {
-  const labels = useDayLabels()
+/** One release or episode on its day (calendar.html `.ev`): poster, title, and its status. */
+function CalendarEvent({ entry }: { entry: CalendarEntry }) {
   return (
-    <ol className="grid gap-px overflow-hidden rounded-2xl bg-border ring-1 ring-border md:grid-cols-7">
-      {calendarDays(period.from, period.to).map((date) => (
-        <li
-          key={date}
-          aria-label={labels.full(date)}
-          className="flex min-w-0 flex-col gap-2 bg-card p-3 md:min-h-[420px]"
-        >
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-muted-foreground text-xs">{labels.weekday(date)}</span>
-            <DayNumber date={date} today={date === today} />
-          </div>
-          {(byDate.get(date) ?? []).map((entry) => (
-            <CalendarEntryLink key={entry.id} entry={entry} size="lg" />
-          ))}
-        </li>
-      ))}
-    </ol>
+    <Link
+      to={calendarEntryHref(entry)}
+      className="flex min-w-0 items-center gap-2 rounded-lg bg-glass p-[5px] transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      <EventPoster entry={entry} />
+      <span className="min-w-0 max-sm:sr-only">
+        <b className="block truncate font-semibold text-[12px] text-ink leading-[1.3]">
+          <EntryTitle entry={entry} />
+        </b>
+        <StatusLine entry={entry} />
+      </span>
+    </Link>
+  )
+}
+
+function EventPoster({ entry, large = false }: { entry: CalendarEntry; large?: boolean }) {
+  return (
+    <span
+      data-theme="dark"
+      className={cn(
+        'shrink-0 overflow-hidden bg-ground-raise',
+        large ? 'h-[60px] w-10 rounded-md' : 'h-[42px] w-7 rounded-[4px]',
+      )}
+    >
+      {entry.posterUrl ? <img src={entry.posterUrl} alt="" loading="lazy" className="size-full object-cover" /> : null}
+    </span>
+  )
+}
+
+function EntryTitle({ entry }: { entry: CalendarEntry }) {
+  const { t } = useTranslation()
+  if (entry.type === 'release') return entry.title
+  const number = t('calendarEpisodeNumber', {
+    season: entry.seasonNumber,
+    episode: entry.episodeNumber,
+    code: formatEpisodeNumber(entry),
+  })
+  return `${entry.title} · ${number}`
+}
+
+const statusDotClassName: Record<CalendarEntryStatus, string> = {
+  available: 'bg-ready',
+  following: 'bg-in-flight',
+  saved: 'bg-ink-3',
+}
+
+/** Whether the event is in the library, will be fetched once it airs, or is only saved. */
+function StatusLine({ entry }: { entry: CalendarEntry }) {
+  const { t } = useTranslation()
+  const label =
+    entry.status === 'available'
+      ? t('calendarStatusAvailable')
+      : entry.status === 'following'
+        ? t('calendarStatusFollowing')
+        : entry.type === 'release'
+          ? t('calendarStatusSavedRelease', { release: t(releaseLabelKey[entry.release]) })
+          : t('calendarStatusSaved')
+  return (
+    <small className="flex min-w-0 items-center gap-[5px] text-[11px] text-ink-3">
+      <i aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', statusDotClassName[entry.status])} />
+      <span className="truncate">{label}</span>
+    </small>
   )
 }
 
@@ -303,29 +325,35 @@ function ListView({ byDate, today }: { byDate: Map<string, CalendarEntry[]>; tod
   const { t } = useTranslation()
   const labels = useDayLabels()
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {[...byDate].map(([date, entries]) => (
-        <section key={date} aria-label={labels.full(date)} className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 px-1 font-semibold text-sm">
+        <section key={date} aria-label={labels.full(date)}>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold text-[14px] text-ink-2">
             {labels.full(date)}
-            {date === today ? <span className="text-primary text-xs">{t('calendarToday')}</span> : null}
+            {date === today ? <span className="text-[12px] text-ink">{t('calendarToday')}</span> : null}
           </h3>
-          <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-border">
+          <div className="overflow-hidden rounded-[14px] bg-glass">
             {entries.map((entry) => (
               <Link
                 key={entry.id}
                 to={calendarEntryHref(entry)}
-                className="flex items-center gap-4 border-t px-4 py-3 first:border-t-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none sm:px-5"
+                className="flex items-center gap-4 border-line border-t px-4 py-3 first:border-t-0 hover:bg-glass-hover focus-visible:bg-glass-hover focus-visible:outline-none"
               >
-                <Poster entry={entry} size="lg" />
+                <EventPoster entry={entry} large />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-[14.5px]">{entry.title}</span>
-                  <span className="block truncate text-[12.5px] text-muted-foreground">
-                    <EntryDetail entry={entry} withEpisodeTitle />
+                  <span className="block truncate font-semibold text-[15px] text-ink">
+                    <EntryTitle entry={entry} />
                   </span>
+                  {entry.type === 'episode' && (entry.episodeTitle || entry.seasonFinale) ? (
+                    <span className="block truncate text-[13px] text-ink-3">
+                      {[entry.episodeTitle, entry.seasonFinale ? t('calendarSeasonFinale') : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  ) : null}
                 </span>
-                <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 font-medium text-muted-foreground text-xs">
-                  {t(kindLabelKey[entry.kind])}
+                <span className="shrink-0">
+                  <StatusLine entry={entry} />
                 </span>
               </Link>
             ))}
@@ -336,65 +364,8 @@ function ListView({ byDate, today }: { byDate: Map<string, CalendarEntry[]>; tod
   )
 }
 
-function CalendarEntryLink({ entry, size = 'sm' }: { entry: CalendarEntry; size?: 'sm' | 'lg' }) {
-  return (
-    <Link
-      to={calendarEntryHref(entry)}
-      className="flex min-w-0 items-center gap-2 rounded-[9px] bg-muted/60 p-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <Poster entry={entry} size={size} />
-      <span className={cn('min-w-0 leading-tight', size === 'sm' && 'max-sm:sr-only')}>
-        <span className="block truncate font-semibold text-[12.5px]">{entry.title}</span>
-        <span className="block truncate text-[11.5px] text-muted-foreground">
-          <EntryDetail entry={entry} />
-        </span>
-      </span>
-    </Link>
-  )
-}
-
-function Poster({ entry, size }: { entry: CalendarEntry; size: 'sm' | 'lg' }) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 overflow-hidden bg-muted ring-1 ring-foreground/5',
-        size === 'sm' ? 'h-8 w-[22px] rounded-[5px]' : 'h-[58px] w-10 rounded-lg',
-      )}
-    >
-      {entry.posterUrl ? <img src={entry.posterUrl} alt="" loading="lazy" className="size-full object-cover" /> : null}
-    </span>
-  )
-}
-
-function EntryDetail({ entry, withEpisodeTitle = false }: { entry: CalendarEntry; withEpisodeTitle?: boolean }) {
-  const { t } = useTranslation()
-  if (entry.type === 'release') return t(releaseLabelKey[entry.release])
-  return [
-    formatEpisodeNumber(entry),
-    withEpisodeTitle ? entry.episodeTitle : null,
-    entry.seasonFinale ? t('calendarSeasonFinale') : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 const releaseLabelKey = {
   theatrical: 'calendarReleaseTheatrical',
   digital: 'calendarReleaseDigital',
   physical: 'calendarReleasePhysical',
 } as const
-
-function EmptyCalendar() {
-  const { t } = useTranslation()
-  return (
-    <Empty className="min-h-[360px] border">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <CalendarDays />
-        </EmptyMedia>
-        <EmptyTitle>{t('calendarEmpty')}</EmptyTitle>
-        <EmptyDescription>{t('calendarEmptyDescription')}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  )
-}
