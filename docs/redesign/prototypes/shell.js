@@ -64,8 +64,8 @@ window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
  const s=STATE[t.id],m=MARK[t.id]
  const tag=o.tag!==undefined?o.tag:s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='dl'?'<span class="tag"><i style="background:var(--amber)"></i>62%</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
  const mk=`<button class="mk${m?' set':''}" data-id="${t.id}" aria-label="${m==='seen'?'已看':m==='want'?'想看':'收藏'}" aria-haspopup="menu">${ico(m==='seen'?'checkf':m==='want'?'bookmarkf':'bookmark')}</button>`
- const vote=t.vote?` · <span class="vt">${ico('star')}${t.vote}</span>`:''
- return `<a class="poster" href="${o.link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${mk}${o.prog?`<div class="prog"><i style="width:${o.prog}%"></i></div>`:''}</div><b>${t.title}</b><span class="sub num">${o.sub??(t.year+vote)}</span></a>`}
+ const vote=t.vote?`<span class="vt">${ico('star')}${t.vote}</span>`:''
+ return `<a class="poster" href="${o.link||href(t)}"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">${tag}${mk}${o.prog?`<div class="prog"><i style="width:${o.prog}%"></i></div>`:''}</div><b>${t.title}</b><span class="sub num"><span class="yr">${o.sub??t.year}</span>${vote}</span></a>`}
 document.addEventListener('click',e=>{
  const b=e.target.closest('.mk');const old=document.getElementById('pmenu')
  if(e.target.closest('#pmenu a')){e.preventDefault();const a=e.target.closest('#pmenu a'),id=+old.dataset.id,v=a.dataset.v;if(v==='none')delete MARK[id];else MARK[id]=v;const btn=document.querySelector(`.mk[data-id="${id}"]`);if(btn){btn.classList.toggle('set',v!=='none');btn.innerHTML=ico(v==='seen'?'checkf':v==='want'?'bookmarkf':'bookmark')}old.remove();return}
