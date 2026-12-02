@@ -3,9 +3,10 @@ import { LibraryHeader } from '@/components/library/library-navigation'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
-import { LibraryResourceCard } from '@/routes/resource-pages'
+import { SavedBookPoster } from '@/routes/books'
 
-// Saved films and series moved to Films & Series → Saved (routes/films-saved.tsx).
+// Saved films and series moved to Films & Series → Saved (routes/films-saved.tsx); saved books are
+// also Books → Saved (routes/books.tsx). This page keeps the Library header's collection switch.
 
 export function LibraryBooksPage() {
   const { t } = useTranslation()
@@ -20,7 +21,7 @@ export function LibraryBooksPage() {
         {!loading && items.length > 0 ? (
           <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6">
             {items.map((item) => (
-              <LibraryResourceCard key={item.mediaKey} kind="book" mediaKey={item.mediaKey} />
+              <SavedBookPoster key={item.mediaKey} mediaKey={item.mediaKey} />
             ))}
           </div>
         ) : null}

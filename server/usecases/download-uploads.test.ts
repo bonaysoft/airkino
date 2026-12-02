@@ -414,6 +414,39 @@ describe('download upload usecases', () => {
     }
   })
 
+  it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-audiobook]', async () => {
+    const bookKey = 'openlibrary:work:OL82563W'
+    const book = { id: 'b', bookKey, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
+    for (const [category, findBook, objectKeys] of [
+      [
+        'airkino:audiobook',
+        async () => book,
+        ['airkino/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 Chapter One.mp3'],
+      ],
+      ['airkino:ebook', async () => book, ['airkino/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
+      [
+        'airkino:ebook',
+        async () => {
+          throw new Error('D1 is down')
+        },
+        ['airkino/Ebooks/Three-Body/book.epub'],
+      ],
+    ] as const) {
+      const { deps, setDownload, getDownload } = await createUploadDeps()
+      Object.assign(deps, { bookLibraryRepo: { findBook } })
+      setDownload({ resourceKey: bookKey, spec: { ...getDownload().spec, title: 'Three-Body', category } })
+      const entries = await submitDownloadManifest(deps, SECRET, claims, {
+        downloadId: 'download-1',
+        files: [
+          { path: 'Release/01 Chapter One.mp3', sizeBytes: 100, fileIdx: 0 },
+          { path: 'Release/book.epub', sizeBytes: 100, fileIdx: 1 },
+          { path: 'Release/cover.jpg', sizeBytes: 10, fileIdx: 2 },
+        ],
+      })
+      expect(entries.map((entry) => entry.upload.objectKey)).toEqual(objectKeys)
+    }
+  })
+
   it('returns the session another request opened for the same file at the same moment', async () => {
     const { deps, storageGateway } = await createUploadDeps()
     const repo = deps.downloadUploadsRepo as NonNullable<Deps['downloadUploadsRepo']>

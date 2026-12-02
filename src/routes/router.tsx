@@ -8,6 +8,9 @@ import { AdminNotificationsPage } from '@/routes/admin-notifications'
 import { AdminOverviewPage } from '@/routes/admin-overview'
 import { AdminRequestsPage } from '@/routes/admin-requests'
 import { AuthGate } from '@/routes/auth-gate'
+import { BookPage } from '@/routes/book-page'
+import { BookReaderPage } from '@/routes/book-reader'
+import { BooksDiscoverPage, BooksLibraryPage, BooksSavedPage } from '@/routes/books'
 import { CalendarPage } from '@/routes/calendar'
 import { CollectionPage, TmdbCollectionPage } from '@/routes/collection-page'
 import { DownloadersPage } from '@/routes/downloaders'
@@ -27,7 +30,6 @@ import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
 import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
-import { BookDetailPage, BooksPage } from '@/routes/resource-pages'
 import { SeriesTitlePage } from '@/routes/series-page'
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
@@ -128,11 +130,27 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'books',
             handle: pageHeaderRoute,
-            element: <BooksPage />,
+            element: <BooksLibraryPage />,
+          },
+          {
+            path: 'books/discover',
+            handle: pageHeaderRoute,
+            element: <BooksDiscoverPage />,
+          },
+          {
+            path: 'books/saved',
+            handle: pageHeaderRoute,
+            element: <BooksSavedPage />,
           },
           {
             path: 'books/:key',
-            element: <BookDetailPage />,
+            handle: pageHeaderRoute,
+            element: <BookPage />,
+          },
+          {
+            path: 'books/:key/read',
+            handle: pageHeaderRoute,
+            element: <BookReaderPage />,
           },
           {
             path: 'books/:key/releases/:target',

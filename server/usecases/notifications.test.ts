@@ -136,6 +136,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     requesterName: 'Alice',
     mediaKey: 'tmdb:movie:1',
     seasonNumber: null,
+    bookFormat: null,
     status: 'approved',
     rejectionReason: null,
     downloadId: 'dl-1',

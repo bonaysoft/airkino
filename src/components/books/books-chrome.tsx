@@ -1,0 +1,114 @@
+import { Bookmark, BookmarkCheck, BookOpen, CircleCheckBig } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { KindHeader } from '@/components/title/films-chrome'
+import { type MediaStatus, useLibrary } from '@/contexts/library'
+import { cn } from '@/lib/utils'
+
+export type BooksTab = 'library' | 'discover' | 'saved'
+
+export const booksTabPaths: Record<BooksTab, string> = {
+  library: '/books',
+  discover: '/books/discover',
+  saved: '/books/saved',
+}
+
+/** The Books top bar (books.html): Library, Discover and Saved, like Films & Series and Music. */
+export function BooksHeader({ tab }: { tab: BooksTab }) {
+  const { t } = useTranslation()
+  const tabs: Array<[BooksTab, string]> = [
+    ['library', t('filmsTabLibrary')],
+    ['discover', t('filmsTabDiscover')],
+    ['saved', t('filmsTabSaved')],
+  ]
+  return (
+    <KindHeader
+      title={t('navBooks')}
+      tabs={tabs.map(([key, label]) => ({ to: booksTabPaths[key], label, current: key === tab }))}
+    />
+  )
+}
+
+/** A 2:3 book cover, or a quiet book glyph when the book has none. */
+export function BookCover({ url, className }: { url: string | null; className?: string }) {
+  if (!url) {
+    return (
+      <span className={cn('grid place-items-center bg-ground-raise text-ink-3', className)}>
+        <BookOpen className="size-1/4" strokeWidth={1.5} aria-hidden="true" />
+      </span>
+    )
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      className={cn('object-cover', className)}
+      onError={(event) => {
+        event.currentTarget.style.visibility = 'hidden'
+      }}
+    />
+  )
+}
+
+/**
+ * A book poster (books.html .poster): the cover with the save mark in its corner, the title, the
+ * author and a line naming the formats held and where the member is.
+ */
+export function BookPoster({
+  to,
+  mediaKey,
+  title,
+  author,
+  coverUrl,
+  sub,
+}: {
+  to: string
+  mediaKey: string
+  title: string
+  author: string | null
+  coverUrl: string | null
+  sub?: string | null
+}) {
+  const { t } = useTranslation()
+  const library = useLibrary()
+  const input = { mediaKey, kind: 'book' as const }
+  const status = library.getResourceStatus(input)
+  const next: MediaStatus = status === 'none' ? 'saved' : 'none'
+  return (
+    <div className="group/poster relative min-w-0">
+      <Link to={to} className="block focus-visible:outline-none">
+        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
+          <BookCover url={coverUrl} className="size-full" />
+        </div>
+        <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
+        <span className="mt-0.5 block truncate text-[13px] text-ink-3">{author ?? t('unknown')}</span>
+        {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+      </Link>
+      <button
+        type="button"
+        data-theme="dark"
+        aria-label={status === 'none' ? t('bookSave') : t('bookUnsave')}
+        aria-pressed={status !== 'none'}
+        onClick={() => void library.setResourceStatus(input, next)}
+        className={cn(
+          'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shade)_70%,transparent)] transition-opacity focus-visible:opacity-100',
+          status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
+        )}
+      >
+        <BookMarkIcon status={status} />
+      </button>
+    </div>
+  )
+}
+
+export function BookMarkIcon({ status, className }: { status: MediaStatus; className?: string }) {
+  const Icon = status === 'watched' ? CircleCheckBig : status === 'saved' ? BookmarkCheck : Bookmark
+  return (
+    <Icon
+      className={cn('size-5', status !== 'none' && 'fill-ink/25', className)}
+      strokeWidth={1.8}
+      aria-hidden="true"
+    />
+  )
+}

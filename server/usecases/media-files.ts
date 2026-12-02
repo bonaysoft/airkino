@@ -1,5 +1,6 @@
 import { type ArchivedFile, placeArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { indexArchivedBookFile, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
 import { resolveSourceTarget } from './media-sources'
@@ -52,6 +53,19 @@ export async function indexArchivedFile(
  * add the file later.
  */
 export async function indexCompletedUpload(deps: Deps, credentialsSecret: string, file: ArchivedFile): Promise<void> {
+  if (isBookKey(file.mediaKey)) {
+    // A book's files go to the book index; the scheduled backfill retries a failure.
+    await indexArchivedBookFile(deps, file).catch((error: unknown) => {
+      console.warn(
+        JSON.stringify({
+          event: 'book_file.index.deferred',
+          downloadId: file.downloadId,
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    })
+    return
+  }
   if (isAlbumKey(file.mediaKey)) {
     // An album's tracks go to the music index; the scheduled backfill retries a failure.
     await indexArchivedMusicFile(deps, file).catch((error: unknown) => {

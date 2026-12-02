@@ -376,6 +376,8 @@ export interface StartStreamInput {
   storageId?: string
   /** The title the finished download is indexed under, such as `tmdb:movie:550`. */
   mediaKey?: string
+  /** What the download is for, such as `airkino:audiobook`, which decides where its files go. */
+  category?: string
 }
 
 /**
@@ -418,7 +420,13 @@ export async function startStreamingDownload(
     downloaderId: downloader.id,
     storageId: storage.id,
     infoHash,
-    spec: { sourceType: 'magnet', uri, title: input.title, tags: [] },
+    spec: {
+      sourceType: 'magnet',
+      uri,
+      title: input.title,
+      tags: [],
+      ...(input.category ? { category: input.category } : {}),
+    },
     status: 'submitting',
     stage: null,
     externalTaskId: null,

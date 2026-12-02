@@ -96,6 +96,8 @@ export interface FulfilmentTarget {
   episodeNumber?: number | null
   /** Episodes in the season, to apply the per-episode size limit to a season pack. */
   episodeCount?: number | null
+  /** For a book: an ebook (the default) or an audiobook. */
+  bookFormat?: 'ebook' | 'audiobook' | null
 }
 
 export type { RejectionReason }
@@ -189,7 +191,11 @@ export function judgeRelease(
   })
   if (!releaseMagnet(release)) return verdict('no-magnet', null)
   if (target.kind === 'music') return judgeMusic(rules.music, release, verdict)
-  if (target.kind === 'book') return judgeBook(rules.book, release, verdict)
+  if (target.kind === 'book') {
+    return target.bookFormat === 'audiobook'
+      ? judgeAudiobook(release, verdict)
+      : judgeBook(rules.book, release, verdict)
+  }
 
   const video = rules.video
   const tier = videoTier(release)
@@ -304,8 +310,21 @@ function judgeBook(
   return verdict(null, format)
 }
 
+/** An audiobook in the rules' format, or in the other one when none is: M4B keeps chapters, MP3 plays anywhere. */
+function judgeAudiobook(
+  release: IndexerSearchItem,
+  verdict: (reason: RejectionReason | null, grade: string | null) => ReleaseVerdict,
+): ReleaseVerdict {
+  const format = audiobookFormat(release.title)
+  if (!format) return verdict('format-not-wanted', null)
+  return verdict(null, format)
+}
+
 function gradeOrder(rules: FulfilmentRules, target: FulfilmentTarget): string[] {
   if (target.kind === 'music') return rules.music.formats.filter(Boolean) as string[]
+  if (target.kind === 'book' && target.bookFormat === 'audiobook') {
+    return [rules.book.audiobookFormat, ...AUDIOBOOK_FORMATS.filter((format) => format !== rules.book.audiobookFormat)]
+  }
   if (target.kind === 'book') return rules.book.ebookFormats.filter(Boolean) as string[]
   return rules.video.tiers.filter(Boolean) as string[]
 }
@@ -315,6 +334,15 @@ export function musicFormat(title: string): MusicFormat | null {
   if (/\bFLAC\b|\bALAC\b|LOSSLESS|无损/.test(text)) return 'flac'
   if (/\b320\s?(K|KBPS)\b|MP3[ ._-]?320/.test(text)) return 'mp3-320'
   if (/\bMP3\b/.test(text)) return 'mp3'
+  return null
+}
+
+/** The audiobook format a release names: M4B, or MP3 (also an MP3 release that only says `audiobook`). */
+export function audiobookFormat(title: string): AudiobookFormat | null {
+  const text = title.toLowerCase()
+  if (/\bm4b\b/.test(text)) return 'm4b'
+  if (/\bmp3\b/.test(text)) return 'mp3'
+  if (/audio\s?book|有声书|有聲書/.test(text) && !/\b(epub|pdf|mobi|azw3)\b/.test(text)) return 'mp3'
   return null
 }
 

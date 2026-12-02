@@ -3,6 +3,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
+  type BookFormat,
   type OwnRequestPolicy,
   REQUEST_KINDS,
   type RequestKind,
@@ -27,6 +28,8 @@ export interface CreateRequestInput {
   seasonNumber?: number
   /** A series season only: fetch its episodes as they air. */
   follow?: boolean
+  /** A book only: an ebook (the default) or an audiobook. */
+  bookFormat?: BookFormat
 }
 
 /** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
@@ -76,6 +79,7 @@ export async function createRequest(
     throw new RequestItemInvalidError('Only a series takes a season.')
   }
   if (kind !== 'tv' && input.follow) throw new RequestItemInvalidError('Only a series season can be followed.')
+  if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
   if (await deps.neverGetRepo?.has(input.mediaKey)) {
     throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
   }
@@ -89,6 +93,8 @@ export async function createRequest(
     requestedByUserId: actor.userId,
     mediaKey: input.mediaKey,
     seasonNumber: input.seasonNumber ?? null,
+    // An ebook request stores no format, as every book request before audiobooks did.
+    bookFormat: input.bookFormat === 'audiobook' ? 'audiobook' : null,
     display,
     createdAt: now,
     status: approved ? 'approved' : 'pending',

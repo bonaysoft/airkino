@@ -5,6 +5,7 @@ import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@
 import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
+import { bookArchiveFolder, downloadBookFormat, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { hashSecret } from './identity'
@@ -180,6 +181,13 @@ async function archiveSubject(deps: Deps, download: DownloadRecord): Promise<Arc
     // An album request: `Music/Artist/Album (Year)/…`, keeping the release's own disc folders.
     const folder = await albumArchiveFolder(deps, download.resourceKey)
     return { kind: 'files', folder: folder ?? `Music/${fallbackTitle}`, accept: ['audio'] }
+  }
+  if (isBookKey(download.resourceKey)) {
+    // A book request: `Ebooks/Author/Title (Year)/…` or `Audiobooks/…`, keeping only the asked-for kind.
+    const format = downloadBookFormat(download.spec.category)
+    const folder = await bookArchiveFolder(deps, download.resourceKey, format)
+    const fallback = format === 'audiobook' ? `Audiobooks/${fallbackTitle}` : `Ebooks/${fallbackTitle}`
+    return { kind: 'files', folder: folder ?? fallback, accept: [format === 'audiobook' ? 'audio' : 'book'] }
   }
   const directory = getAirkinoDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
   if (type === 'music') {
@@ -430,6 +438,7 @@ function archivedFile(download: DownloadRecord, upload: DownloadUploadRecord): A
     contentType: upload.contentType,
     sizeBytes: upload.totalBytes,
     fileIdx: upload.fileIdx,
+    category: download.spec.category ?? null,
   }
 }
 

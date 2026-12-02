@@ -3,6 +3,7 @@ import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AccountPreferencesRepo,
   AppPasswordsRepo,
+  BookLibraryRepo,
   BookProvider,
   CollectionsRepo,
   ConnectorLoginAttemptsRepo,
@@ -108,6 +109,7 @@ export interface Deps {
   mediaFilesRepo: MediaFilesRepo
   /** Albums and tracks the drive holds (Music → Library). */
   musicLibraryRepo: MusicLibraryRepo
+  bookLibraryRepo: BookLibraryRepo
   mediaServerCatalog: MediaServerCatalog
   /** The built-in Jellyfin server's play state, shared with Jellyfin clients. */
   playStateRepo: PlayStateRepo

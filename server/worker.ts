@@ -5,6 +5,7 @@ import type { Env } from '@server/env'
 import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
 import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
+import { backfillBookFiles } from '@server/usecases/book-files'
 import { reconcileCollections } from '@server/usecases/collections'
 import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@server/usecases/connector-auth'
 import {
@@ -253,6 +254,7 @@ async function runScheduled(env: Env): Promise<void> {
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
   await backfillMediaFiles(deps)
   await backfillMusicFiles(deps)
+  await backfillBookFiles(deps)
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
   await refreshLibraryMetadata(deps, storageCredentialsSecret(env)).catch((error: unknown) => {

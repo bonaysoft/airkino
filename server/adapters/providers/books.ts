@@ -45,6 +45,7 @@ interface OpenLibraryWorkResponse {
   authors?: Array<{ author?: { key?: string } }>
   covers?: number[]
   first_publish_date?: string
+  subjects?: string[]
 }
 
 interface OpenLibraryEditionResponse {
@@ -224,6 +225,7 @@ async function toBookDetailsFromEdition(
     editionKeys: uniqueStrings([editionId, ...editions.map((item) => parseOpenLibraryId(item.key, 'edition') ?? '')]),
     aliases,
     description: getDescription(work?.description),
+    subjects: workSubjects(work),
     covers: toBookCovers(firstCoverIds(edition, work) ?? []),
     workKey: workId ? buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }) : null,
     editionKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionId }),
@@ -258,6 +260,7 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
       ...editions.flatMap((edition) => edition.other_titles ?? []),
     ]),
     description: getDescription(work.description),
+    subjects: workSubjects(work),
     covers: toBookCovers(firstCoverIds(work, ...editions) ?? []),
     workKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }),
     editionKey: editionKeys[0]
@@ -265,6 +268,11 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
       : null,
     editions: toEditionSummaries(editions),
   }
+}
+
+/** The work's first few subjects: Open Library lists many, most of them catalogue noise. */
+function workSubjects(work: OpenLibraryWorkResponse | null): string[] {
+  return uniqueStrings((work?.subjects ?? []).filter((subject) => !subject.includes(':'))).slice(0, 5)
 }
 
 function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {

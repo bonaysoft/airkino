@@ -146,6 +146,7 @@ const bookFixture: BookDetails = {
   editionKeys: ['OL7353617M'],
   aliases: ['Matilda, or, The Child Genius'],
   description: 'A clever child loves books.',
+  subjects: [],
   covers: [],
   workKey: 'openlibrary:work:OL45883W',
   editionKey: 'openlibrary:edition:OL7353617M',

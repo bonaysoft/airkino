@@ -62,6 +62,7 @@ const book: BookDetails = {
   editionKeys: [bookEditionKey],
   aliases: [],
   description: null,
+  subjects: [],
   covers: [],
   workKey: bookKey,
   editionKey: bookEditionKey,

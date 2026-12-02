@@ -61,6 +61,8 @@ export interface ResourcePage<T> {
 
 export interface BookDetails extends BookSearchItem {
   description: string | null
+  /** The work's subjects, as Open Library lists them. */
+  subjects: string[]
   covers: BookCover[]
   workKey: string | null
   editionKey: string | null
@@ -292,6 +294,66 @@ export interface LibraryTrack {
 export interface LibraryAlbumDetails {
   album: LibraryAlbum
   tracks: LibraryTrack[]
+}
+
+/** The two formats a book can be held in: read in the browser, or listened to in the mini player. */
+export const BOOK_FORMATS = ['ebook', 'audiobook'] as const
+export type BookFormat = (typeof BOOK_FORMATS)[number]
+
+/** Where a member is in one format of a book. */
+export interface BookProgress {
+  format: BookFormat
+  /** The file the position is in. */
+  fileId: string
+  /** Ebook: an EPUB CFI, or `page:<n>` in a PDF. Audiobook: the second in the file. */
+  location: string
+  /** 0–1 through the whole book. */
+  fraction: number
+  /** The chapter the position is in, as the reader or player names it. */
+  chapter: string | null
+  updatedAt: string
+}
+
+/** A book the drive holds (Books → Library), with the member's own progress per format. */
+export interface LibraryBook {
+  mediaKey: string
+  title: string
+  authors: string[]
+  firstPublishYear: number | null
+  coverUrl: string | null
+  subjects: string[]
+  formats: BookFormat[]
+  progress: BookProgress[]
+  addedAt: string
+}
+
+/** A file of a held book: an ebook file to read or download, or one part of an audiobook. */
+export interface LibraryBookFile {
+  id: string
+  format: BookFormat
+  /** `epub`, `pdf`, `mobi`, `m4b`, `mp3`… */
+  fileFormat: string
+  /** An audiobook part's position; null for an ebook file. */
+  partNumber: number | null
+  title: string
+  fileName: string
+  sizeBytes: number
+  /** Opens the file for the reader or the audio player (byte ranges allowed). */
+  contentUrl: string
+  /** The same file as an attachment, to save. */
+  downloadUrl: string
+}
+
+export interface LibraryBookDetails {
+  book: LibraryBook
+  files: LibraryBookFile[]
+}
+
+export interface BookProgressInput {
+  fileId: string
+  location: string
+  fraction: number
+  chapter?: string | null
 }
 
 export interface CatalogAlbumEdition extends MusicAlbumSearchItem {
@@ -1606,6 +1668,8 @@ export interface RequestSummary {
   mediaKey: string
   kind: RequestKind
   seasonNumber: number | null
+  /** A book request: the format asked for. */
+  bookFormat: BookFormat | null
   title: string
   year: string | null
   imageUrl: string | null

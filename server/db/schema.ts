@@ -1,4 +1,5 @@
 import {
+  BOOK_FORMATS,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
@@ -1035,6 +1036,8 @@ export const requests = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     mediaKey: text('media_key').notNull(),
     seasonNumber: integer('season_number'),
+    // A book request: the format asked for. Null means an ebook (every book request before R17).
+    bookFormat: text('book_format', { enum: BOOK_FORMATS }),
     status: text('status', { enum: REQUEST_STATUSES }).notNull(),
     rejectionReason: text('rejection_reason'),
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
@@ -1064,11 +1067,17 @@ export const requests = sqliteTable(
   },
   (table) => [
     check('requests_status_check', sql`${table.status} IN ('pending', 'approved', 'completed', 'rejected')`),
-    // Enforces one open (pending or approved) request per user for a film, book or album.
+    // Enforces one open (pending or approved) request per user for a film, ebook or album.
     uniqueIndex('requests_requester_item_open_idx')
       .on(table.requestedByUserId, table.mediaKey)
       .where(
-        sql`${table.seasonNumber} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+      ),
+    // Enforces one open (pending or approved) request per user for each format of a book.
+    uniqueIndex('requests_requester_book_format_open_idx')
+      .on(table.requestedByUserId, table.mediaKey, table.bookFormat)
+      .where(
+        sql`${table.bookFormat} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
     // Enforces one open (pending or approved) request per user for a season of a series.
     uniqueIndex('requests_requester_season_open_idx')
@@ -1582,3 +1591,83 @@ export const musicLibraryFiles = sqliteTable(
 )
 export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
 export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
+
+/** Books the drive holds (instance-wide), named by Open Library; their files are book_library_files. */
+export const bookLibraryBooks = sqliteTable(
+  'book_library_books',
+  {
+    id: text('id').primaryKey(),
+    // The Open Library work, `openlibrary:work:OL…W`.
+    bookKey: text('book_key').notNull(),
+    title: text('title').notNull(),
+    authorsJson: text('authors_json').notNull().default('[]'),
+    firstPublishYear: integer('first_publish_year'),
+    coverUrl: text('cover_url'),
+    subjectsJson: text('subjects_json').notNull().default('[]'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('book_library_books_book_key_idx').on(table.bookKey)],
+)
+
+/**
+ * Files of a book archived to a storage: an ebook file (EPUB, PDF…), or an audiobook part (one
+ * M4B, or one MP3 per chapter, in `part_number` order).
+ */
+export const bookLibraryFiles = sqliteTable(
+  'book_library_files',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => bookLibraryBooks.id, { onDelete: 'cascade' }),
+    format: text('format', { enum: BOOK_FORMATS }).notNull(),
+    // The file's own format: `epub`, `pdf`, `m4b`, `mp3`…
+    fileFormat: text('file_format').notNull(),
+    // An audiobook part's position and title, read from its name; null for an ebook file.
+    partNumber: integer('part_number'),
+    title: text('title').notNull(),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'restrict' }),
+    objectKey: text('object_key').notNull(),
+    fileName: text('file_name').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // One live entry per stored file; serves idempotent indexing and the backfill's anti-join.
+    uniqueIndex('book_library_files_storage_object_live_idx')
+      .on(table.storageId, table.objectKey)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index('book_library_files_book_idx').on(table.bookId, table.format, table.partNumber),
+  ],
+)
+
+/** Where each member is in each format of a book: reading and listening are kept apart. */
+export const bookProgress = sqliteTable(
+  'book_progress',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    bookKey: text('book_key').notNull(),
+    format: text('format', { enum: BOOK_FORMATS }).notNull(),
+    // Ebook: the file and its EPUB CFI or PDF page. Audiobook: the part file and the second in it.
+    fileId: text('file_id').notNull(),
+    location: text('location').notNull(),
+    // 0–1 through the whole book, and the chapter it is in, for the cards and the detail page.
+    fraction: real('fraction').notNull(),
+    chapter: text('chapter'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.bookKey, table.format] }),
+    index('book_progress_user_updated_idx').on(table.userId, table.updatedAt),
+  ],
+)
+export type BookLibraryBookRow = typeof bookLibraryBooks.$inferSelect
+export type BookLibraryFileRow = typeof bookLibraryFiles.$inferSelect
+export type BookProgressRow = typeof bookProgress.$inferSelect

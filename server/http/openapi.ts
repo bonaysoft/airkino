@@ -283,6 +283,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/media-files': mediaFileCollectionPath(),
       '/media-files/{fileId}/stream': mediaFileStreamPath(),
       '/music-library/tracks/{trackId}/stream': libraryTrackStreamPath(),
+      '/book-library/files/{fileId}/content': bookFileContentPath(),
       '/media-files/{fileId}/play-addresses': playAddressPath(),
       '/play/{ticket}': playPath('playAddress'),
       '/play/{ticket}/{fileName}': playPath('playNamedAddress'),
@@ -604,6 +605,21 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/music-library/albums', 'listLibraryAlbums', 'List the albums the drive holds, newest first', 'library'],
   ['get', '/music-library/artists', 'listLibraryArtists', 'List the artists with albums in the drive', 'library'],
   ['get', '/music-library/tracks', 'listLibraryTracks', 'List the songs the drive holds', 'library'],
+  ['get', '/book-library/books', 'listLibraryBooks', 'List the books the drive holds, with your progress', 'library'],
+  [
+    'get',
+    '/book-library/books/{mediaKey}',
+    'getLibraryBook',
+    "Get a held book's files and your progress in each format",
+    'library',
+  ],
+  [
+    'put',
+    '/book-library/books/{mediaKey}/progress/{format}',
+    'putBookProgress',
+    'Save where you are in one format of a book',
+    'library',
+  ],
   [
     'get',
     '/music-library/albums/{mediaKey}',
@@ -901,6 +917,9 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listLibraryArtists: 'LibraryArtistCollection',
   listLibraryTracks: 'LibraryTrackCollection',
   getLibraryAlbum: 'LibraryAlbumDetails',
+  listLibraryBooks: 'LibraryBookCollection',
+  getLibraryBook: 'LibraryBookDetails',
+  putBookProgress: 'BookProgress',
   listPlaylists: 'PlaylistCollection',
   createPlaylist: 'PlaylistDetails',
   getPlaylist: 'PlaylistDetails',
@@ -950,6 +969,7 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   putFulfilmentRules: '#/components/schemas/FulfilmentRules',
   putNeverGet: '#/components/schemas/NeverGetInput',
   putMyNeverGet: '#/components/schemas/NeverGetInput',
+  putBookProgress: '#/components/schemas/BookProgressInput',
   putRequestPolicy: '#/components/schemas/RequestPolicyInput',
   updateMember: '#/components/schemas/MemberPatch',
   updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
@@ -3297,6 +3317,99 @@ function schemas() {
       },
     },
     LibraryTrackCollection: items('#/components/schemas/LibraryTrack'),
+    BookProgress: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'Where the member is in one format of a book; reading and listening are kept apart.',
+      required: ['format', 'fileId', 'location', 'fraction', 'chapter', 'updatedAt'],
+      properties: {
+        format: { type: 'string', enum: ['ebook', 'audiobook'] },
+        fileId: { type: 'string', format: 'uuid' },
+        location: {
+          type: 'string',
+          description: 'Ebook: an EPUB CFI, or `page:<n>` in a PDF. Audiobook: the second in the file.',
+        },
+        fraction: { type: 'number', minimum: 0, maximum: 1 },
+        chapter: nullableString,
+        updatedAt: { type: 'string', format: 'date-time' },
+      },
+    },
+    BookProgressInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['fileId', 'location', 'fraction'],
+      properties: {
+        fileId: { type: 'string', format: 'uuid' },
+        location: { type: 'string', minLength: 1, maxLength: 2000 },
+        fraction: { type: 'number', minimum: 0, maximum: 1 },
+        chapter: { type: ['string', 'null'], maxLength: 300 },
+      },
+    },
+    LibraryBook: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A book the drive holds, named by Open Library, with the formats it is held in.',
+      required: [
+        'mediaKey',
+        'title',
+        'authors',
+        'firstPublishYear',
+        'coverUrl',
+        'subjects',
+        'formats',
+        'progress',
+        'addedAt',
+      ],
+      properties: {
+        mediaKey: { type: 'string', pattern: '^openlibrary:work:' },
+        title: { type: 'string' },
+        authors: { type: 'array', items: { type: 'string' } },
+        firstPublishYear: { type: ['integer', 'null'] },
+        coverUrl: { type: ['string', 'null'], format: 'uri' },
+        subjects: { type: 'array', items: { type: 'string' } },
+        formats: { type: 'array', items: { type: 'string', enum: ['ebook', 'audiobook'] } },
+        progress: { type: 'array', items: { $ref: '#/components/schemas/BookProgress' } },
+        addedAt: { type: 'string', format: 'date-time' },
+      },
+    },
+    LibraryBookCollection: items('#/components/schemas/LibraryBook'),
+    LibraryBookFile: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'An ebook file to read or download, or one part of an audiobook.',
+      required: [
+        'id',
+        'format',
+        'fileFormat',
+        'partNumber',
+        'title',
+        'fileName',
+        'sizeBytes',
+        'contentUrl',
+        'downloadUrl',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        format: { type: 'string', enum: ['ebook', 'audiobook'] },
+        fileFormat: { type: 'string', examples: ['epub', 'pdf', 'm4b', 'mp3'] },
+        partNumber: { type: ['integer', 'null'], minimum: 0 },
+        title: { type: 'string' },
+        fileName: { type: 'string' },
+        sizeBytes: { type: 'integer', minimum: 0 },
+        contentUrl: { type: 'string', format: 'uri' },
+        downloadUrl: { type: 'string', format: 'uri' },
+      },
+    },
+    LibraryBookDetails: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A held book with its ebook files first and its audiobook parts in order.',
+      required: ['book', 'files'],
+      properties: {
+        book: { $ref: '#/components/schemas/LibraryBook' },
+        files: { type: 'array', items: { $ref: '#/components/schemas/LibraryBookFile' } },
+      },
+    },
     LibraryAlbumDetails: {
       type: 'object',
       additionalProperties: false,
@@ -5057,6 +5170,11 @@ function schemas() {
         mediaKey: { type: 'string' },
         kind: { type: 'string', enum: ['movie', 'tv', 'book', 'music'] },
         seasonNumber: { type: ['integer', 'null'] },
+        bookFormat: {
+          type: ['string', 'null'],
+          enum: ['ebook', 'audiobook', null],
+          description: 'A book request: the format asked for. Null for anything else.',
+        },
         title: { type: 'string' },
         year: nullableString,
         imageUrl: { type: ['string', 'null'], format: 'uri' },
@@ -5122,6 +5240,11 @@ function schemas() {
           description: 'Required for a series and not allowed otherwise.',
         },
         follow: { type: 'boolean', description: 'A series season only: fetch its episodes as they air.' },
+        bookFormat: {
+          type: 'string',
+          enum: ['ebook', 'audiobook'],
+          description: 'A book only: the format to get. An ebook when left out; a member may request both.',
+        },
       },
     },
     OwnRequestPolicy: {
@@ -5712,6 +5835,54 @@ function libraryTrackStreamPath() {
       tags: ['library'],
       security: [{ oidcSession: [] }],
       parameters: [...parameters, pathParameter('trackId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '200': { description: 'The file’s length and type', headers: headers() },
+        '302': {
+          description: 'The file is read from its storage',
+          headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function bookFileContentPath() {
+  const media = { schema: { type: 'string', format: 'binary' } }
+  return {
+    get: {
+      operationId: 'getLibraryBookFileContent',
+      summary: 'Read, play or download a file of a held book',
+      description:
+        "Any signed-in member may read and listen to the library's books; `download=1` asks for an attachment. The response redirects to a short-lived link from the file's storage, or, for a storage without links, carries the file's bytes with HTTP Range support.",
+      tags: ['library'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('fileId', { type: 'string', format: 'uuid' }),
+        { name: 'download', in: 'query', required: false, schema: { type: 'string', enum: ['1'] } },
+        { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
+      ],
+      responses: {
+        '200': { description: 'The whole file', headers: headers(), content: { '*/*': media } },
+        '206': {
+          description: 'The requested range',
+          headers: { ...headers(), 'Content-Range': { schema: { type: 'string' } } },
+          content: { '*/*': media },
+        },
+        '302': {
+          description: 'The file is read from its storage',
+          headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
+        },
+        ...sessionErrors,
+      },
+    },
+    head: {
+      operationId: 'headLibraryBookFileContent',
+      summary: 'Inspect a file of a held book before reading or playing it',
+      tags: ['library'],
+      security: [{ oidcSession: [] }],
+      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
       responses: {
         '200': { description: 'The file’s length and type', headers: headers() },
         '302': {

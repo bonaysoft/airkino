@@ -28,13 +28,16 @@ export function AuthenticatedShell() {
 function AuthenticatedShellContent() {
   const [topbarOverride, setTopbarOverride] = useState<TopbarOverride | null>(null)
   const ownsPageHeader = useMatches().some((match) => routeOwnsPageHeader(match.handle))
-  const { current } = useMusicPlayer()
+  const { current, book } = useMusicPlayer()
 
   return (
     <div className="min-h-dvh bg-ground text-ink">
       <AppSidebar />
       <main
-        className={cn('relative flex min-h-dvh min-w-0 flex-col lg:pl-[232px]', current && 'pb-[84px] sm:pb-[96px]')}
+        className={cn(
+          'relative flex min-h-dvh min-w-0 flex-col lg:pl-[232px]',
+          (current || book) && 'pb-[84px] sm:pb-[96px]',
+        )}
       >
         <MobileHeader />
         <ScrollToTop />

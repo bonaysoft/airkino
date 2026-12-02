@@ -95,6 +95,7 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
     requesterName: 'Member',
     mediaKey: 'tmdb:movie:467244',
     seasonNumber: null,
+    bookFormat: null,
     status: 'approved',
     rejectionReason: null,
     downloadId: null,
@@ -529,6 +530,29 @@ describe('automatic fulfilment', () => {
     expect((await fulfilRequest(deps, env, 'album')).kind).toBe('started')
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Joni Mitchell Blue', 'Dune Frank Herbert'])
+  })
+})
+
+describe('audiobook requests', () => {
+  it("searches audiobooks by name, keeps the rules' format first and files the download as an audiobook [spec: books/get-audiobook]", async () => {
+    const { deps, rows, searches } = createDeps({
+      releases: {
+        // An ebook found by the plain search is not an audiobook, so the named search runs too.
+        'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')],
+        'Dune Frank Herbert audiobook': [
+          release('Frank Herbert - Dune (Audiobook) [MP3]', { seeders: 40 }),
+          release('Frank Herbert - Dune [M4B]', { seeders: 3 }),
+        ],
+      },
+    })
+    rows.set('audio', requestRecord({ id: 'audio', mediaKey: 'openlibrary:work:OL893415W', bookFormat: 'audiobook' }))
+    expect((await fulfilRequest(deps, env, 'audio')).kind).toBe('started')
+    expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert', 'Dune Frank Herbert audiobook'])
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
+      title: 'Frank Herbert - Dune [M4B]',
+      mediaKey: 'openlibrary:work:OL893415W',
+      category: 'airkino:audiobook',
+    })
   })
 })
 

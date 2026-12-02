@@ -75,6 +75,7 @@ function request(overrides: Partial<RequestSummary>): RequestSummary {
     mediaKey: 'tmdb:movie:1',
     kind: 'movie',
     seasonNumber: null,
+    bookFormat: null,
     title: 'A film',
     year: '2026',
     imageUrl: null,

@@ -29,6 +29,7 @@ import { createTraktGateway } from './adapters/providers/trakt'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
+import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
@@ -165,6 +166,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),
     musicLibraryRepo: createMusicLibraryRepo(db),
+    bookLibraryRepo: createBookLibraryRepo(db),
     mediaServerCatalog: createMediaServerCatalog(db),
     playStateRepo: createPlayStateRepo(db),
     collectionsRepo: createCollectionsRepo(db),
