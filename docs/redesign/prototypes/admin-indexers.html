@@ -1,10 +1,17 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>索引器 · 管理 · Airkino</title></head><body>
 <main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
-shell('a-indexers',{solid:true,lead:'<div class="lead"><h1>索引器</h1></div>'})
+const tab=new URLSearchParams(location.search).get('tab')||'list'
+shell('a-indexers',{solid:true,lead:adminLead('索引器',[['list','索引器'],['rules','规则']],tab)})
 const t=(n,bad)=>Array.from({length:48},(_,i)=>`<i class="${bad&&i>=n?'b':bad&&i===n-1?'s':''}"></i>`).join('')
 const z=T(467244)
-document.getElementById('pg').innerHTML=`
+const rulesHtml=`<div class="hl">请求按这些规则自动挑资源</div><div class="sub2">本周 31 个请求里，29 个一次就挑中，2 个没有符合规则的资源</div><h3>影视</h3>
+<div class="card2"><p class="rule">优先选 <span class="tk">4K HDR ${ico('chevd')}</span>，找不到就退到 <span class="tk">1080p ${ico('chevd')}</span>，再找不到用 <span class="tk">720p ${ico('chevd')}</span>。同档里 <span class="tk">浏览器能直接播的优先 ${ico('chevd')}</span>，做种少于 <span class="tk">5 个 ${ico('chevd')}</span> 的不要，单集超过 <span class="tk">8 GB ${ico('chevd')}</span> 的不要。都不满足时 <span class="tk">每天 ${ico('chevd')}</span> 再找一次。</p>
+ <div class="preview"><img src="${img(z.poster,'w185')}" alt=""><div><small>按这段规则，现在给《${z.title}》会选</small><b>4K · WEB-DL · DV HDR · 14.8 GB · 486 做种 · 来自 Knaben</b><code>The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX</code></div></div></div><h3>音乐</h3><div class="card2"><p class="rule">优先选 <span class="tk">FLAC 无损 ${ico('chevd')}</span>，找不到就用 <span class="tk">320 kbps MP3 ${ico('chevd')}</span>。整张专辑优先于单曲，做种少于 <span class="tk">3 个 ${ico('chevd')}</span> 的不要。</p></div>
+<h3>书</h3><div class="card2"><p class="rule">电子书优先 <span class="tk">EPUB ${ico('chevd')}</span>，其次 <span class="tk">PDF ${ico('chevd')}</span>；有声书优先 <span class="tk">M4B 带章节 ${ico('chevd')}</span>。</p></div>
+`
+if(tab==='rules')document.getElementById('pg').innerHTML=rulesHtml
+else document.getElementById('pg').innerHTML=`
 <div class="hl">请求会在 <em style="color:var(--ink)">2 个索引器</em>里找资源</div><div class="sub2">本周自动获取了 31 个请求，其中 29 个一次成功</div>
 <h3>索引器<span class="r"><button class="btn">${ico('plus')}添加 Prowlarr</button></span></h3>
 <div style="display:flex;flex-direction:column;gap:14px">
@@ -15,7 +22,5 @@ document.getElementById('pg').innerHTML=`
   <div class="ticks">${t(46,true)}</div><div class="ticksl"><span>24 小时前</span><span class="bad">最后一次：connect ECONNREFUSED 192.168.1.20:9696</span><span>现在</span></div>
   <div class="stats"><div><b>5</b>本周找到资源的请求</div><div><b>11.8</b>平均每次结果数</div></div></div>
 </div>
-<h3>怎么挑资源<small>每个请求都按这段规则从结果里选一个</small></h3>
-<div class="card2"><p class="rule">优先选 <span class="tk">4K HDR ${ico('chevd')}</span>，找不到就退到 <span class="tk">1080p ${ico('chevd')}</span>，再找不到用 <span class="tk">720p ${ico('chevd')}</span>。同档里 <span class="tk">浏览器能直接播的优先 ${ico('chevd')}</span>，做种少于 <span class="tk">5 个 ${ico('chevd')}</span> 的不要，单集超过 <span class="tk">8 GB ${ico('chevd')}</span> 的不要。都不满足时 <span class="tk">每天 ${ico('chevd')}</span> 再找一次。</p>
- <div class="preview"><img src="${img(z.poster,'w185')}" alt=""><div><small>按这段规则，现在给《${z.title}》会选</small><b>4K · WEB-DL · DV HDR · 14.8 GB · 486 做种 · 来自 Knaben</b><code>The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX</code></div></div></div>`
+`
 </script></body></html>

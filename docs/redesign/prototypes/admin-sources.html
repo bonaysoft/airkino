@@ -1,9 +1,15 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据源 · 管理 · Airkino</title></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据 · 管理 · Airkino</title></head><body>
 <main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
-shell('a-sources',{solid:true,lead:'<div class="lead"><h1>元数据源</h1></div>'})
+const tab=new URLSearchParams(location.search).get('tab')||'src'
+shell('a-sources',{solid:true,lead:adminLead('元数据',[['src','来源'],['pref','偏好']],tab)})
 const d=T(693134),a=DATA.albums[0],b=DATA.books[0]
-document.getElementById('pg').innerHTML=`
+const prefHtml=`<div class="hl">元数据怎么显示、多久更新</div><div class="sub2">对所有成员生效。成员也可以在自己的设置里改语言</div><h3>显示语言</h3>
+<div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">优先用中文的片名、简介和海报</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">没有中文时退回原语言。每个成员也可以在自己的设置里改</div></div><div class="seg"><button aria-pressed="true">中文</button><button>English</button><button>原语言</button></div></div><h3>图片</h3><div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">海报和片名图优先用同语言版本</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">比如中文环境下优先显示中文海报和中文片名 Logo</div></div><span class="sw2 on"><i></i></span></div>
+<h3>更新</h3><div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">多久刷新一次库里条目的元数据</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">更新中的剧集每天刷新，其余按这里的频率。上次全量刷新：11 月 30 日</div></div><div class="seg"><button>每天</button><button aria-pressed="true">每周</button><button>每月</button></div><button class="btn">${ico('refresh')}现在刷新</button></div>
+`
+if(tab==='pref')document.getElementById('pg').innerHTML=prefHtml
+else document.getElementById('pg').innerHTML=`
 <div class="hl">片名、海报、简介和演职员从这里来</div><div class="sub2">默认使用 Airkino 官方源，不需要任何 Key。想直连上游或用自己的配额时，切到“自定义”</div>
 <h3>来源</h3>
 <div class="srcs">
@@ -21,6 +27,5 @@ document.getElementById('pg').innerHTML=`
   <div class="sample"><img src="${bcover(b.cover,'S')}" alt=""><div><b>${b.title}</b><small>${b.author} · 官方源 · 820 ms</small></div></div>
   <span class="dotl warn"><i></i>偶尔超时 · 今天 2 次</span></div>
 </div>
-<h3>显示语言</h3>
-<div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">优先用中文的片名、简介和海报</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">没有中文时退回原语言。每个成员也可以在自己的设置里改</div></div><div class="seg"><button aria-pressed="true">中文</button><button>English</button><button>原语言</button></div></div>`
+`
 </script></body></html>

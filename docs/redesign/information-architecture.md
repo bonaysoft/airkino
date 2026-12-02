@@ -40,9 +40,9 @@ Organized by media kind. Every kind page has the same three tabs.
 | Admin (admin only) | **Overview** | Health of storages, download nodes, hosted download and license, indexers and metadata sources. A fresh instance shows a setup checklist in dependency order: storage → download node or hosted download → indexer → metadata sources. |
 | | **Request approvals** | Requests awaiting approval, and requests automatic fulfilment could not satisfy (with manual release search as the override). |
 | | **Storages** | Storages and their health, and **storage scans**: importing files that were already in a storage. A scan's result lists the files the system could not identify, and each can be matched by hand there (search a title, pick the season and episode when it is a series). This is the only place manual matching exists (D9). |
-| | **Download nodes** | Nodes, join codes, hosted download and license. |
-| | **Indexers** | Unchanged. |
-| | **Metadata sources** | Unchanged. |
+| | **Downloads** | Tabs: Nodes (hosted download and license, own nodes, join codes) and Tasks (every download with its torrent details, speed, peers and destination). |
+| | **Indexers** | Tabs: Indexers (health) and Rules (fulfilment rules per media kind). |
+| | **Metadata** | Tabs: Sources (per provider, official or custom) and Preferences (language, artwork, refresh). More providers are added as sources. |
 | | **Users** | Who has signed in, their role and approval policy (G8, G13). |
 
 Not in the sidebar:

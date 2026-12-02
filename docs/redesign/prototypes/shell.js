@@ -96,6 +96,8 @@ window.bcover=(id,s='L')=>`https://covers.openlibrary.org/b/id/${id}-${s}.jpg`
 window.nowPlaying=()=>{const a=DATA.albums[0],tr=DATA.okc_tracks[1];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${cover(a.id,250)}" alt=""><div class="mt"><b>${tr.title}</b><small>${a.artist} · ${a.title}</small></div><div class="mc"><button aria-label="上一首">${ico('prev')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="下一首">${ico('next')}</button></div><div class="ms"><span class="num">2:14</span><div class="mbar"><i style="width:35%"></i></div><span class="num">6:23</span></div><div class="mr"><button aria-label="喜欢">${ico('heartf')}</button><button aria-label="播放队列">${ico('queue')}</button><button aria-label="音量">${ico('vol')}</button></div></div>`);document.body.classList.add('has-mini')}
 // audiobook mini player
 window.nowListening=()=>{const b=DATA.books[0];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${bcover(b.cover,'M')}" alt="" style="width:40px;height:56px;border-radius:5px"><div class="mt"><b>第 12 章 · 红岸之一</b><small>${b.title} · 有声书 · 剩 9 小时 12 分</small></div><div class="mc"><button aria-label="后退 15 秒">${ico('back15')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="前进 30 秒">${ico('fwd30')}</button></div><div class="ms"><span class="num">12:40</span><div class="mbar"><i style="width:38%"></i></div><span class="num">33:05</span></div><div class="mr"><button aria-label="播放速度" style="width:auto;padding:0 10px;font-weight:700;font-size:13px">1.25×</button><button aria-label="定时关闭">${ico('moon')}</button><button aria-label="章节">${ico('list')}</button></div></div>`);document.body.classList.add('has-mini')}
+// admin page header with in-page tabs
+window.adminLead=(title,tabs,cur)=>`<div class="lead"><h1>${title}</h1><nav class="tabs">${tabs.map(([k,n])=>`<a href="?tab=${k}"${k===cur?' aria-current="page"':''}>${n}</a>`).join('')}</nav></div>`
 window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
 // a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
@@ -131,9 +133,9 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="admin-overview.html" class="admin sm"${a('a-overview')}>${ico('room')}<span>总览</span></a>
     <a href="admin-requests.html" class="admin sm"${a('a-requests')}>${ico('inbox')}<span>请求审批</span><em class="count num">3</em></a>
     <a href="admin-storages.html" class="admin sm"${a('a-storages')}>${ico('db')}<span>存储</span></a>
-    <a href="admin-nodes.html" class="admin sm"${a('a-nodes')}>${ico('server')}<span>下载节点</span></a>
+    <a href="admin-nodes.html" class="admin sm"${a('a-nodes')}>${ico('server')}<span>下载</span></a>
     <a href="admin-indexers.html" class="admin sm"${a('a-indexers')}>${ico('search')}<span>索引器</span></a>
-    <a href="admin-sources.html" class="admin sm"${a('a-sources')}>${ico('tag')}<span>元数据源</span></a>
+    <a href="admin-sources.html" class="admin sm"${a('a-sources')}>${ico('tag')}<span>元数据</span></a>
     <a href="admin-users.html" class="admin sm"${a('a-users')}>${ico('users')}<span>用户</span></a>
   </div>
   <a class="me" href="settings.html"><b>S</b>saltbo<span style="margin-left:auto">${ico('gear')}</span></a>

@@ -27,9 +27,9 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `admin-overview.html` | Admin → Overview: system health and what needs attention; `?fresh=1` shows the setup checklist of a new instance |
 | `admin-requests.html` | Admin → Request approvals: approve or reject; `?tab=failed&rel=1` shows failed fulfilments and the manual release picker |
 | `admin-storages.html` | Admin → Storages: storages, scan history; `?match=1` opens the match workspace for a scan's unidentified files (file list, system guesses with posters, match and move on) |
-| `admin-nodes.html` | Admin → Download nodes: hosted download, own nodes; `?join=1` shows adding a node with its join command |
-| `admin-indexers.html` | Admin → Indexers, plus the automatic fulfilment rules |
-| `admin-sources.html` | Admin → Metadata sources: official or custom per provider |
+| `admin-nodes.html` | Admin → Downloads, tabs **Nodes** (hosted download, own nodes, add a node) and **Tasks** (`?tab=tasks`: every download with release name, progress, speed, peers, node; a detail panel with info hash, pieces, files, destination) |
+| `admin-indexers.html` | Admin → Indexers, tabs **Indexers** (health history) and **Rules** (`?tab=rules`: fulfilment rules per kind, written as sentences, with a live preview) |
+| `admin-sources.html` | Admin → Metadata, tabs **Sources** (official or custom per provider, live sample) and **Preferences** (`?tab=pref`: language, localized artwork, refresh frequency) |
 | `admin-users.html` | Admin → Users: role, approval policy and quota per user |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
 
