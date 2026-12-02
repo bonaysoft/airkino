@@ -48,6 +48,10 @@ heartf:'<path class="fill" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1
 prev:'<path d="m19 20-10-8 10-8z"/><path d="M5 19V5"/>',
 queue:'<path d="M3 6h13M3 12h13M3 18h9M17 15v6l5-3z"/>',
 bookopen:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+headphones:'<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
+back15:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+fwd30:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -81,6 +85,8 @@ window.cover=(mbid,s=500)=>`https://coverartarchive.org/release-group/${mbid}/fr
 window.bcover=(id,s='L')=>`https://covers.openlibrary.org/b/id/${id}-${s}.jpg`
 // persistent mini player for music pages
 window.nowPlaying=()=>{const a=DATA.albums[0],tr=DATA.okc_tracks[1];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${cover(a.id,250)}" alt=""><div class="mt"><b>${tr.title}</b><small>${a.artist} · ${a.title}</small></div><div class="mc"><button aria-label="上一首">${ico('prev')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="下一首">${ico('next')}</button></div><div class="ms"><span class="num">2:14</span><div class="mbar"><i style="width:35%"></i></div><span class="num">6:23</span></div><div class="mr"><button aria-label="喜欢">${ico('heartf')}</button><button aria-label="播放队列">${ico('queue')}</button><button aria-label="音量">${ico('vol')}</button></div></div>`);document.body.classList.add('has-mini')}
+// audiobook mini player
+window.nowListening=()=>{const b=DATA.books[0];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${bcover(b.cover,'M')}" alt="" style="width:40px;height:56px;border-radius:5px"><div class="mt"><b>第 12 章 · 红岸之一</b><small>${b.title} · 有声书 · 剩 9 小时 12 分</small></div><div class="mc"><button aria-label="后退 15 秒">${ico('back15')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="前进 30 秒">${ico('fwd30')}</button></div><div class="ms"><span class="num">12:40</span><div class="mbar"><i style="width:38%"></i></div><span class="num">33:05</span></div><div class="mr"><button aria-label="播放速度" style="width:auto;padding:0 10px;font-weight:700;font-size:13px">1.25×</button><button aria-label="定时关闭">${ico('moon')}</button><button aria-label="章节">${ico('list')}</button></div></div>`);document.body.classList.add('has-mini')}
 window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
 // a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}

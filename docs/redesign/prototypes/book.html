@@ -9,22 +9,45 @@
 .bhd .m{margin-top:6px;font-size:14px;color:var(--ink-2)}
 .bhd .actions{position:relative;display:flex;gap:12px;margin-top:24px}
 .bhd p{margin-top:22px;font-size:16px;line-height:1.7;color:var(--ink-2);max-width:62ch}
+.fmt{display:inline-flex;padding:3px;border-radius:10px;background:var(--glass);margin-top:16px}
+.fmt button{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink-2)}
+.fmt button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}.fmt svg{width:15px;height:15px}
+.chs{padding:0 56px 32px}
+.ch{display:grid;grid-template-columns:48px minmax(0,1fr) 80px;gap:12px;align-items:center;height:48px;padding:0 12px;border-radius:10px;font-size:15px}
+.ch:hover{background:var(--glass)}.ch .n{color:var(--ink-3);font-size:14px;text-align:center}.ch .d{text-align:right;color:var(--ink-3);font-size:14px}
+.ch.done{color:var(--ink-3)}.ch.on{font-weight:700}
+.chs h2{font-size:20px;font-weight:700;margin-bottom:10px}
 .split{display:flex}.split .primary{border-radius:12px 0 0 12px}.split .caret{height:52px;width:44px;border-radius:0 12px 12px 0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;border-left:1px solid rgba(20,17,13,.2)}
 .prog2{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--ink-2)}.prog2 .b{width:180px;height:4px;border-radius:2px;background:rgba(243,239,233,.15)}.prog2 .b i{display:block;height:100%;border-radius:2px;background:var(--brand)}
 </style></head><body>
 <main>
  <div class="bhd" id="hd"></div>
+ <div class="chs" id="chs" hidden></div>
  <section><div class="sec-h"><h2>刘慈欣的其他作品</h2></div><div class="row" id="more"></div></section>
 </main>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('books',{back:true})
 const b=DATA.books[0]
-document.getElementById('hd').innerHTML=`<div class="blur" style="background-image:url(${bcover(b.cover,'M')})"></div><img src="${bcover(b.cover)}" alt=""><div><h1>${b.title}</h1><div class="by">${b.author}</div><div class="m num">${b.year} · 科幻 · ${b.pages||302} 页 · EPUB · 2.1 MB</div>
- <div class="prog2"><span class="b"><i style="width:42%"></i></span>读到 42% · 第 17 章</div>
- <div class="actions" id="acts"><div class="split"><a class="primary" href="#">${ico('bookopen')}继续阅读</a><button class="caret" id="caret" aria-label="更多方式">${ico('chevd')}</button></div><button class="icon-btn" aria-label="收藏">${ico('bookmarkf')}</button><button class="icon-btn" aria-label="更多">${ico('more')}</button></div>
- <p>文化大革命期间，天体物理学家叶文洁向宇High宙发出了人类的第一声啼鸣。四十多年后，纳米材料科学家汪淼被卷入一系列科学家离奇自杀的调查，并在一款名为“三体”的游戏里，逐渐看清了一个即将到来的文明。</p></div>`
-document.querySelector('.bhd p').textContent=document.querySelector('.bhd p').textContent.replace('宇High宙','宇宙')
-document.getElementById('caret').onclick=()=>{const m=document.getElementById('bm');if(m){m.remove();return}document.getElementById('acts').insertAdjacentHTML('beforeend',`<div class="menu" id="bm" style="left:0;top:60px"><a href="#">${ico('bookopen')}在浏览器里阅读<small>默认</small></a><a href="#">${ico('down')}下载 EPUB<small>2.1 MB</small></a><a href="#">${ico('down')}下载 PDF<small>8.4 MB</small></a><hr><a href="#">${ico('copy')}复制下载地址</a></div>`)}
+let f=new URLSearchParams(location.search).get('f')||'ebook'
+function render(){
+ const au=f==='audio'
+ const meta=au?`${b.year} · 科幻 · 朗读：示例朗读者 · 14 小时 30 分 · M4B · 412 MB`:`${b.year} · 科幻 · ${b.pages||416} 页 · EPUB · 2.1 MB`
+ const prog=au?['38%','听到 38% · 第 12 章']:['42%','读到 42% · 第 17 章']
+ const primary=au?`<a class="primary" href="#">${ico('headphones')}继续收听</a>`:`<a class="primary" href="#">${ico('bookopen')}继续阅读</a>`
+ document.getElementById('hd').innerHTML=`<div class="blur" style="background-image:url(${bcover(b.cover,'M')})"></div><img src="${bcover(b.cover)}" alt=""><div><h1>${b.title}</h1><div class="by">${b.author}</div>
+ <div class="fmt" role="tablist"><button role="tab" aria-pressed="${!au}" data-f="ebook">${ico('bookopen')}电子书</button><button role="tab" aria-pressed="${au}" data-f="audio">${ico('headphones')}有声书</button></div>
+ <div class="m num" style="margin-top:12px">${meta}</div>
+ <div class="prog2"><span class="b"><i style="width:${prog[0]}"></i></span>${prog[1]}</div>
+ <div class="actions" id="acts"><div class="split">${primary}<button class="caret" id="caret" aria-label="更多方式">${ico('chevd')}</button></div><button class="icon-btn" aria-label="收藏">${ico('bookmarkf')}</button><button class="icon-btn" aria-label="更多">${ico('more')}</button></div>
+ <p>文化大革命期间，天体物理学家叶文洁向宇宙发出了人类的第一声啼鸣。四十多年后，纳米材料科学家汪淼被卷入一系列科学家离奇自杀的调查，并在一款名为“三体”的游戏里，逐渐看清了一个即将到来的文明。</p></div>`
+ document.querySelectorAll('.fmt button').forEach(x=>x.onclick=()=>{f=x.dataset.f;render()})
+ document.getElementById('caret').onclick=()=>{const m=document.getElementById('bm');if(m){m.remove();return}document.getElementById('acts').insertAdjacentHTML('beforeend',au?`<div class="menu" id="bm" style="left:0;top:60px"><a href="#">${ico('headphones')}在浏览器收听<small>默认</small></a><a href="#">${ico('down')}下载 M4B<small>412 MB</small></a><hr><a href="#">${ico('copy')}复制播放地址</a><a href="#">${ico('tvs')}在其他设备上听…</a></div>`:`<div class="menu" id="bm" style="left:0;top:60px"><a href="#">${ico('bookopen')}在浏览器里阅读<small>默认</small></a><a href="#">${ico('down')}下载 EPUB<small>2.1 MB</small></a><a href="#">${ico('down')}下载 PDF<small>8.4 MB</small></a><hr><a href="#">${ico('copy')}复制下载地址</a></div>`)}
+ const chs=document.getElementById('chs');chs.hidden=!au
+ if(au){const names=['科学边界','台球','射手和农场主','三体、周文王、长夜','叶文洁','宇宙闪烁','三体、墨子、烈焰','叶文洁','寂静的春天','大史','三体、哥白尼、宇宙橄榄球、三日凌空','红岸之一','红岸之二','红岸之三']
+  chs.innerHTML='<h2>章节</h2>'+names.map((n,i)=>`<div class="ch${i<11?' done':''}${i===11?' on':''}"><span class="n num">${i===11?ico('play'):i+1}</span><span>第 ${i+1} 章 · ${n}</span><span class="d num">${[32,41,38,45,29,36,44,27,33,40,47,33,35,31][i]} 分钟</span></div>`).join('')}
+ document.querySelectorAll('.mini').forEach(x=>x.remove());document.body.classList.remove('has-mini');if(au)nowListening()
+}
+render()
 document.getElementById('more').innerHTML=DATA.liu.filter(x=>x.cover).map(x=>`<a class="poster" href="#"><div class="art"><img src="${bcover(x.cover)}" alt=""></div><b>${x.title}</b><span class="sub">刘慈欣</span></a>`).join('')
 </script></body></html>

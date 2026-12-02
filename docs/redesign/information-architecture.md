@@ -33,7 +33,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | (no label) | **Home** | Continue watching (from the Jellyfin play state), recently added, new episodes of followed series, my requests in progress, recommendations. Across all kinds. |
 | | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (my marks: want to watch and watched, the existing library state where watched implies saved). One Save control on the title page sets none / want / watched. |
 | | **Music** | **Library** · **Discover** · **Saved** (playlists, albums, favourite songs, subscriptions) |
-| | **Books** | **Library** · **Discover** · **Saved** |
+| | **Books** | **Library** · **Discover** · **Saved**. A book is one work with up to two formats, e-book (EPUB/PDF, read in the browser or downloaded) and audiobook (M4B/MP3 with chapters, listened to in the persistent mini player with speed and sleep timer); the book page switches between them and each keeps its own progress |
 | Mine | **Playlists** | My playlists across kinds (Jellyfin playlists), with a playlist page: play all, shuffle, reorder |
 | | **Calendar** | Release and air dates of saved and followed titles |
 | | **My requests** | Every request I made, across kinds, in a poster view or a list view; tabs: on the way, recently added, following, not approved (with the reason). Each shows one status line, plus a progress bar only while downloading |
