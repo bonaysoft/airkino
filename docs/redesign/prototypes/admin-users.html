@@ -27,41 +27,10 @@ function detail(){const [n,a,c,role,auto,last,w,req,watched,rec,dev]=U[sel]
  ${role==='管理员'?'':`<div class="rowx"><div class="l">角色</div><div class="seg"><button aria-pressed="true">成员</button><button>管理员</button></div></div>
  <div class="rowx"><div class="l" style="color:#f08a7e">移出这个媒体库<small>他的收藏和观看记录会保留 30 天</small></div><button class="btn danger">移出</button></div>`}</aside>`}
 function render(){
- document.getElementById('pg').innerHTML=`<h3 style="margin-top:0">成员<small>5 / 5</small><span class="r"><button class="btn light" onclick="addMember(false)">${ico('plus')}添加成员</button></span></h3><div class="ppl"><div class="plist">
+ document.getElementById('pg').innerHTML=`<h3 style="margin-top:0">成员<small>5 / 5</small><span class="r"><button class="btn light">${ico('plus')}添加成员</button></span></h3><div class="ppl"><div class="plist">
  <div class="phd"><span></span><span>成员</span><span>请求</span><span>正在看</span><span style="text-align:right">本月</span></div>
  ${U.map(row).join('')}</div>${detail()}</div>`
  document.querySelectorAll('.prw[data-i]').forEach(r=>r.onclick=()=>{sel=+r.dataset.i;render()})
 }
-window.addMember=(full)=>{if(full&&U.length>=5)return needPro('成员已达上限','社区版最多 5 位成员（含管理员），现在已经满了。升级到 Pro 后成员人数不限。')
- let mode='password',done=false,err=''
- const close=()=>document.getElementById('am').remove()
- const field=(label,inner,hint)=>`<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600;color:var(--ink-2)">${label}</span>${inner}${hint?`<span style="font-size:12px;color:var(--ink-3)">${hint}</span>`:''}</label>`
- const radio=(k,title,desc)=>`<button type="button" role="radio" aria-checked="${mode===k}" data-m="${k}" style="display:flex;gap:12px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid ${mode===k?'rgba(243,239,233,.4)':'var(--line)'};background:${mode===k?'var(--glass)':'transparent'}"><span style="width:18px;height:18px;border-radius:50%;flex:none;margin-top:2px;border:${mode===k?'5px solid var(--brand)':'2px solid var(--ink-3)'}"></span><span><b style="display:block;font-size:14px">${title}</b><span style="display:block;font-size:13px;color:var(--ink-3);margin-top:3px;line-height:1.5">${desc}</span></span></button>`
- const draw=()=>{document.getElementById('am')?.remove()
-  const body=done?`<div style="padding:22px;display:flex;flex-direction:column;gap:14px">
-     <div style="display:flex;align-items:center;gap:10px;font-size:15px"><span class="dotl ok"><i></i></span><b>已为 林晓 创建账号</b></div>
-     <p style="font-size:14px;color:var(--ink-2);line-height:1.6">把下面的登录信息发给对方。初始密码只显示这一次，对方首次登录后需要修改。</p>
-     <div style="border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line);padding:4px 16px">
-      ${[['登录地址','https://airkino.tftt.cc'],['邮箱','linxiao@example.com'],['初始密码','tide-lamp-orbit-42']].map(([k,v],i)=>`<div style="display:flex;align-items:center;gap:12px;padding:12px 0;${i?'border-top:1px solid var(--line)':''}"><span style="width:72px;font-size:13px;color:var(--ink-3)">${k}</span><code class="k" style="flex:1">${v}</code></div>`).join('')}
-     </div></div>
-    <footer><button class="btn" onclick="document.getElementById('am').remove()">完成</button><button class="btn light">${ico('copy2')}复制登录信息</button></footer>`
-   :`<div style="padding:20px 22px;display:flex;flex-direction:column;gap:18px">
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      ${field('名字','<input class="inp" style="min-width:0" value="林晓" autocomplete="off">')}
-      ${field('邮箱',`<input class="inp" style="min-width:0;${err?'border-color:#f08a7e':''}" value="${err?'mama@example.com':'linxiao@example.com'}" type="email" autocomplete="off">`,err?`<span style="color:#f08a7e">${err}</span>`:'')}
-     </div>
-     <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600;color:var(--ink-2)">登录方式</span>
-      ${radio('password','设置初始密码','你把密码告诉对方，对方首次登录后需要修改。')}
-      ${radio('invite','发送邀请邮件','对方点邮件里的链接，自己设置密码。链接 7 天内有效。')}</div>
-     ${mode==='password'?field('初始密码',`<div style="display:flex;gap:8px"><input class="inp" style="flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace" value="tide-lamp-orbit-42"><button type="button" class="btn">${ico('refresh')}重新生成</button></div>`,'至少 8 个字符'):''}
-     <div style="display:flex;align-items:flex-start;gap:12px;padding-top:4px"><div style="flex:1"><b style="display:block;font-size:14px">自动批准请求</b><span style="display:block;font-size:13px;color:var(--ink-3);margin-top:3px">关闭后，这位成员的请求需要你批准</span></div><span class="sw2 on"><i></i></span></div>
-    </div>
-    <footer><button class="btn" onclick="document.getElementById('am').remove()">取消</button><button class="btn light" id="am-ok">${mode==='invite'?'发送邀请':'创建账号'}</button></footer>`
-  document.body.insertAdjacentHTML('beforeend',`<div class="dlg2-scrim" id="am" role="dialog" aria-modal="true" aria-labelledby="am-t"><div class="dlg2" style="width:540px"><header><h3 id="am-t">${done?'账号已创建':'添加成员'}</h3><button class="x" aria-label="关闭" onclick="document.getElementById('am').remove()">${ico('x')}</button></header>${body}</div></div>`)
-  document.querySelectorAll('#am [data-m]').forEach(b=>b.onclick=()=>{if(b.dataset.m==='invite')return needPro('邀请邮件是 Pro 功能','升级到 Pro 后，可以给对方发一封邀请邮件，由对方自己设置密码。社区版请为对方设置初始密码。');mode=b.dataset.m;draw()})
-  const ok=document.getElementById('am-ok');if(ok)ok.onclick=()=>{done=true;draw()}}
- const q=new URLSearchParams(location.search);if(q.get('add')==='done')done=true;if(q.get('add')==='err')err='这个邮箱已经是成员了'
- draw()}
 render()
-if(new URLSearchParams(location.search).get('add'))addMember(false)
 </script></body></html>

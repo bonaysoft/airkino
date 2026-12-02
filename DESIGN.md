@@ -218,7 +218,7 @@ Admin pages are held to the same bar as member pages; they are operate surfaces,
 The prototypes in `docs/redesign/prototypes/` are built 1:1. Every word in them is production copy and every flow shows all of its states.
 
 - **Copy is final**: short, plain, addressed to the reader ("你把密码告诉对方"), never a note to the designer. Titles state the situation ("成员已达上限", "邀请邮件是 Pro 功能"), not a stitched phrase.
-- **Each flow shows its states**: the form, validation errors next to the field that caused them, the result (for example, the created account with its sign-in details to copy), and the limit or permission dialog.
+- **Each flow shows its states**: the form, validation errors next to the field that caused them, the result, and the limit or permission dialog.
 - **Dialogs** have a title, a body that says what happens and what to do, and a cancel plus one primary action named for the action ("创建账号", "发送邀请").
 
 ## Do's and Don'ts
