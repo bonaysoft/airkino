@@ -26,9 +26,9 @@ export function useLicenseRefresh() {
 }
 
 /**
- * The Charter account this instance belongs to (ADR 0011): connected, it names the account and
- * links to managing it; not connected, it starts a claim whose code the administrator approves on
- * Charter, and syncs until the account appears.
+ * The cloud account this instance belongs to (ADR 0011): connected, it names the account and
+ * links to managing it; not connected, it starts a claim whose code the administrator approves in the
+ * cloud, and syncs until the account appears.
  */
 export function CloudAccount({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
@@ -70,17 +70,15 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
             {account ? account.name : t('cloudAccountNotConnected')}
           </h2>
         </div>
-        {!summary.licensing ? null : account ? (
+        {account ? (
           <>
             <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
               <AdminGlyph name="refresh" />
               {t('licenseSyncNow')}
             </button>
-            {summary.manageUrl ? (
-              <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
-                {t('cloudAccountManage')}
-              </a>
-            ) : null}
+            <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
+              {t('cloudAccountManage')}
+            </a>
           </>
         ) : claim ? null : (
           <button
@@ -94,14 +92,14 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
         )}
       </div>
       <p className="mt-2.5 max-w-[72ch] text-[13px] text-ink-3 leading-normal">
-        {!summary.licensing ? t('licenseNoCharter') : account ? t('cloudAccountConnectedLead') : t('cloudAccountLead')}
+        {account ? t('cloudAccountConnectedLead') : t('cloudAccountLead')}
       </p>
       {claim && !account ? <PendingClaim claim={claim} onRestart={() => setClaim(null)} /> : null}
     </section>
   )
 }
 
-/** The code to approve on Charter, while the page syncs until the account appears or the code expires. */
+/** The code to approve in the cloud, while the page syncs until the account appears or the code expires. */
 function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: () => void }) {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()

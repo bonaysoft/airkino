@@ -101,7 +101,7 @@ The primary action follows the title's state:
 | G7 | Music download is disabled, and its i18n key is missing. | resource-pages.tsx:652-661, 704 | M–L | Built through requests (D5). |
 | G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | Include, on Better Auth (D11): its admin plugin provides user creation, roles and bans. |
 | G24 | **Identity moves from external OIDC to Better Auth** (D11): email and password, passkeys, sessions on D1; admin-created members; email invitations (Pro) need an email sender. The resource API's DPoP Agent tokens and the Jellyfin and Stremio credentials must keep working on the new identity. | ADR 0001; `server/http/identity.ts` | L | Include. Needs a new ADR superseding 0001, and a migration for existing instances. |
-| G10 | Hosted download exists but is not live (`CHARTER_URL` unset). | wrangler.toml:11 | — | Rendered only when the license says it is available. |
+| G10 | Hosted download exists but was not live (no cloud configured); the cloud is built in since ADR 0012. | ADR 0012 | — | Rendered only when the license says it is available. |
 | G12 | Approved requests are fulfilled by hand. | `usecases/requests.ts` | M | Include. Reuse the Stremio addon's release selection rules. |
 | G13 | No approval policy. | pending → approved/rejected only | S–M | Include, with G8. |
 | G14 | No monitoring for waiting requests or airing series. | | M | Include, on the existing cron. |
@@ -159,7 +159,7 @@ Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and 
 
 ## Editions (confirmed limits, 2026-12-02)
 
-Two editions. Community is free with scale limits; Pro is a one-time purchase (a perpetual licence, synced from Charter) and lifts every limit without redeploying. The core loop (request, automatic fulfilment, play while downloading, web player, Jellyfin and Stremio, Douban, Netease and Trakt imports, subtitles) is never limited.
+Two editions. Community is free with scale limits; Pro is a one-time purchase (a perpetual licence, synced from the cloud) and lifts every limit without redeploying. The core loop (request, automatic fulfilment, play while downloading, web player, Jellyfin and Stremio, Douban, Netease and Trakt imports, subtitles) is never limited.
 
 | | Community | Pro |
 |---|---|---|
@@ -176,14 +176,14 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 
 Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open. One "Add member" dialog takes an email; "add directly" is available in both editions, "send an invite link by email" only in Pro (choosing it in Community explains that it needs Pro). Members never see upgrade prompts; only admin pages do.
 
-Admin → Licence shows, first, the cloud account the instance is connected to, or a button to connect one ([ADR 0011](../adr/0011-instances-belong-to-cloud-accounts.md)); then, on Community, usage against each limit next to what Pro unlocks (bought on Charter for this instance, with no licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
+Admin → Licence shows, first, the cloud account the instance is connected to, or a button to connect one ([ADR 0011](../adr/0011-instances-belong-to-cloud-accounts.md)); then, on Community, usage against each limit next to what Pro unlocks (bought in the cloud for this instance, with no licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
 
 ## Hosted download (decided, 2026-12-02; revised by ADR 0011)
 
 - Hosted download is a separate service, available to both editions. It is what makes "no NAS" true for people who do not run a node.
-- It follows the **cloud account**, not the licence: the administrator connects the instance to a Charter account, which holds a free monthly allowance; a hosted-download plan bought on Charter, or Pro, adds to it. The account's instances share one allowance. Figures are Charter configuration, set from measured usage.
+- It follows the **cloud account**, not the licence: the administrator connects the instance to a cloud account, which holds a free monthly allowance; a hosted-download plan bought in the cloud, or Pro, adds to it. The account's instances share one allowance. Figures are the cloud configuration, set from measured usage.
 - When the allowance runs out, new tasks go to the user's own node until it resets or more is bought.
-- Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users. Charter counts it per account from its nodes; the instance meters its own share to show it.
+- Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users. The cloud counts it per account from its nodes; the instance meters its own share to show it.
 - Risk to manage before launch: copyright complaints against the hosting provider's IPs. Choose complaint-tolerant hosting or seedbox providers, keep seeding minimal, state responsibility in the terms, and run several nodes with failover.
 
 ## Sign-in and first run (2026-12-02)

@@ -342,14 +342,13 @@ async function runCollectionRebuild(
   }
 }
 
-/** Syncs the license last, so an unreachable Charter never holds up the other scheduled work. */
+/** Syncs the license last, so an unreachable cloud never holds up the other scheduled work. */
 async function runLicenseSync(env: Env, deps: ReturnType<typeof createDeps>): Promise<void> {
   try {
     const license = await syncLicense(deps, storageCredentialsSecret(env))
     console.log(
       JSON.stringify({
         event: 'license.sync.completed',
-        configured: license.configured,
         edition: license.license?.edition,
       }),
     )

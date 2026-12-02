@@ -2,11 +2,11 @@ import type { HostedRefusal } from './types'
 
 /**
  * Airkino's two editions (docs/redesign/information-architecture.md, Editions; ADR 0010, ADR 0011).
- * Community is free with scale limits; Pro, bought on Charter and synced from it, lifts them and
+ * Community is free with scale limits; Pro, bought in the cloud and synced from it, lifts them and
  * adds a few features. Existing items always keep working: a limit only refuses adding one more.
  */
 
-/** The entitlement a Charter license carries for Airkino Pro. */
+/** The entitlement a cloud license carries for Airkino Pro. */
 export const PRO_ENTITLEMENT = 'pro'
 
 /** What Community counts, each against a fixed limit. */
@@ -71,7 +71,7 @@ export interface HostedDownloadUsage {
   allowanceBytes: number | null
   /** How many hosted tasks the account's instances may run at once; null when unlimited or unavailable. */
   concurrentTasks: number | null
-  /** Why Charter last refused to attach the hosted node; null once it attaches. */
+  /** Why the cloud last refused to attach the hosted node; null once it attaches. */
   refusal: HostedRefusal | null
 }
 
@@ -79,16 +79,14 @@ export interface HostedDownloadUsage {
 export interface EditionSummary {
   edition: 'community' | 'pro'
   usage: EditionUsageItem[]
-  /** Whether Charter is configured, so the instance can be connected to an account at all. */
-  licensing: boolean
-  /** The Charter account the instance belongs to; null while it is not connected. */
+  /** The cloud account the instance belongs to; null while it is not connected. */
   account: { id: string; name: string } | null
-  /** Where the account holder manages their instances on Charter; null without Charter. */
-  manageUrl: string | null
-  /** Where to buy Pro, when configured. */
-  proPurchaseUrl: string | null
-  /** Where to buy hosted download, when configured. */
-  hostedPurchaseUrl: string | null
+  /** Where the account holder manages their instances in the cloud. */
+  manageUrl: string
+  /** Where to buy Pro in the cloud. */
+  proPurchaseUrl: string
+  /** Where to buy hosted download in the cloud. */
+  hostedPurchaseUrl: string
   /** The license's details, on Pro. */
   license: {
     id: string

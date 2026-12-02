@@ -1,9 +1,9 @@
 import {
-  type Charter,
-  type CharterRefusal,
-  CharterRefusedError,
-  CharterUnauthorizedError,
-  CharterUnavailableError,
+  type Cloud,
+  type CloudRefusal,
+  CloudRefusedError,
+  CloudUnauthorizedError,
+  CloudUnavailableError,
   type InstanceKey,
 } from '@server/usecases/ports'
 import { HOSTED_ATTACHMENT_STATUSES } from '@shared/types'
@@ -11,6 +11,18 @@ import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT 
 import { z } from 'zod'
 
 const PRODUCT_LINE = 'airkino'
+
+/** The cloud every instance registers with (ADR 0012); tests stand one in with CLOUD_ORIGIN. */
+export const CLOUD_ORIGIN = 'https://cloud.tftt.cc'
+
+/** The cloud's dashboard pages an administrator is sent to, under its origin. */
+export function cloudPages(origin: string) {
+  return {
+    manageUrl: `${origin}/instances`,
+    proPurchaseUrl: `${origin}/billing`,
+    hostedPurchaseUrl: `${origin}/billing`,
+  }
+}
 
 const licenseSchema = z.object({
   id: z.string().min(1),
@@ -57,19 +69,19 @@ const attachmentSchema = z.object({
   error: z.string().optional(),
 })
 
-/** The refusals Charter answers with, each with the status it carries. */
-const REFUSALS: Readonly<Record<CharterRefusal, number>> = {
+/** The refusals the cloud answers with, each with the status it carries. */
+const REFUSALS: Readonly<Record<CloudRefusal, number>> = {
   'account-required': 403,
   'quota-exhausted': 403,
   'instance-claimed': 409,
 }
 
 /**
- * Charter as ADR 0008 Contract 5 and ADR 0011 define it. Every call carries a DPoP proof
- * (RFC 9449) by the instance key and no Authorization header: Charter finds
+ * The cloud as ADR 0008 Contract 5 and ADR 0011 define it. Every call carries a DPoP proof
+ * (RFC 9449) by the instance key and no Authorization header: Cloud finds
  * the instance, its account and its license, by the proof key.
  */
-export function createCharter(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Charter {
+export function createCloud(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Cloud {
   async function post(key: InstanceKey, url: string, body: unknown): Promise<unknown> {
     const headers = new Headers({
       'Content-Type': 'application/json',
@@ -80,19 +92,19 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
     try {
       response = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body) })
     } catch (cause) {
-      throw new CharterUnavailableError(`Charter could not be reached at ${url}.`, { cause })
+      throw new CloudUnavailableError(`The cloud could not be reached at ${url}.`, { cause })
     }
     const json = await response.json().catch(() => null)
     if (response.status === 401) {
-      throw new CharterUnauthorizedError(problemDetail(json) ?? 'Charter does not know the instance key.')
+      throw new CloudUnauthorizedError(problemDetail(json) ?? 'The cloud does not know the instance key.')
     }
-    const refusal = (Object.keys(REFUSALS) as CharterRefusal[]).find(
+    const refusal = (Object.keys(REFUSALS) as CloudRefusal[]).find(
       (reason) => reason === problemCode(json) && REFUSALS[reason] === response.status,
     )
-    if (refusal) throw new CharterRefusedError(refusal, problemDetail(json) ?? 'Charter refused the request.')
+    if (refusal) throw new CloudRefusedError(refusal, problemDetail(json) ?? 'The cloud refused the request.')
     if (!response.ok) {
-      throw new CharterUnavailableError(
-        `Charter answered ${response.status} at ${url}: ${problemDetail(json) ?? response.statusText}`,
+      throw new CloudUnavailableError(
+        `The cloud answered ${response.status} at ${url}: ${problemDetail(json) ?? response.statusText}`,
       )
     }
     return json
@@ -138,7 +150,7 @@ function publicJwk(privateJwk: JsonWebKey) {
 
 function parse<T>(schema: z.ZodType<T>, json: unknown, what: string): T {
   const parsed = schema.safeParse(json)
-  if (!parsed.success) throw new CharterUnavailableError(`Charter's ${what} response is not as expected.`)
+  if (!parsed.success) throw new CloudUnavailableError(`the cloud's ${what} response is not as expected.`)
   return parsed.data
 }
 

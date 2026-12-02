@@ -2124,7 +2124,6 @@ const resources = {
       proOfferHosted: '每月更多托管下载额度',
       proOfferHostedHint: '不需要自己的机器也能下载',
       proBuy: '购买 Pro',
-      licenseNoCharter: '这个实例没有配置授权服务（CHARTER_URL），暂时不能连接云账户。',
       cloudAccount: '云账户',
       cloudAccountNotConnected: '未连接云账户',
       cloudAccountLead:
@@ -4509,8 +4508,6 @@ const resources = {
       proOfferHosted: 'More hosted download every month',
       proOfferHostedHint: 'Download without a machine of your own',
       proBuy: 'Buy Pro',
-      licenseNoCharter:
-        'This instance is not set up with the licensing service (CHARTER_URL), so it cannot connect to a cloud account.',
       cloudAccount: 'Cloud account',
       cloudAccountNotConnected: 'No cloud account connected',
       cloudAccountLead:

@@ -1347,7 +1347,7 @@ export interface DownloaderSummary extends DownloaderChoice {
    * agent needs an update, which exchanges the token for a node key.
    */
   usesLegacyToken: boolean
-  /** For the hosted downloader: the attachment Charter's hosted-download service holds for it. */
+  /** For the hosted downloader: the attachment the cloud's hosted-download service holds for it. */
   attachment?: HostedAttachment
   /** What the downloader is doing and has done lately; listed for administrators. */
   activity?: DownloaderActivity
@@ -1384,11 +1384,9 @@ export const ENTITLEMENT_ENDED_ERROR = 'entitlement_ended'
 
 /** The administrator's view of this instance's license (ADR 0008 Contract 5). */
 export interface InstanceLicense {
-  /** Whether Charter is configured; without it the instance registers nowhere. */
-  configured: boolean
-  /** Charter's id for this instance, once it has registered. */
+  /** The cloud's id for this instance, once it has registered. */
   instanceId?: string
-  /** The Charter account the instance belongs to; absent while it is not connected (ADR 0011). */
+  /** The cloud account the instance belongs to; absent while it is not connected (ADR 0011). */
   account?: { id: string; name: string }
   /** The cloud services the account may use, with their effective limits; a missing limit is unlimited. */
   services: CloudServiceGrant[]
@@ -1400,10 +1398,10 @@ export interface InstanceLicense {
     entitlements: string[]
     limits: Record<string, number>
   }
-  /** Why Charter last refused to attach the hosted node; absent once it attaches. */
+  /** Why the cloud last refused to attach the hosted node; absent once it attaches. */
   hostedRefusal?: HostedRefusal
-  /** Where the administrator manages the account and its instances on Charter. */
-  manageUrl?: string
+  /** Where the administrator manages the account and its instances in the cloud. */
+  manageUrl: string
   syncedAt?: string
 }
 
@@ -1413,7 +1411,7 @@ export interface CloudServiceGrant {
   limits: Record<string, number>
 }
 
-/** What an administrator starting a claim is shown: the code to approve on Charter, and where. */
+/** What an administrator starting a claim is shown: the code to approve in the cloud, and where. */
 export interface InstanceClaim {
   userCode: string
   verificationUri: string
@@ -1421,7 +1419,7 @@ export interface InstanceClaim {
   expiresAt: string
 }
 
-/** Why Charter refuses the hosted-download attachment (ADR 0011). */
+/** Why the cloud refuses the hosted-download attachment (ADR 0011). */
 export const HOSTED_REFUSALS = ['account-required', 'quota-exhausted'] as const
 export type HostedRefusal = (typeof HOSTED_REFUSALS)[number]
 

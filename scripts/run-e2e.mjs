@@ -7,8 +7,8 @@ import { join } from 'node:path'
 const appPort = await availablePort()
 // Where specs serve what stands in for outside services (indexer, storage, TMDB).
 const outsidePort = await availablePort()
-// Where the hosted-download spec serves the Charter test double.
-const charterPort = await availablePort()
+// Where the hosted-download spec serves the cloud test double.
+const cloudPort = await availablePort()
 const persistPath = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
 const appOrigin = `http://localhost:${appPort}`
 const cloudflareEnv = `e2e-${process.pid}-${Date.now()}`
@@ -18,7 +18,7 @@ const e2eVars = {
   AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   // The specs stand AirMeta (/v1/providers, /v1/tmdb/...) in on the outside port.
   AIRMETA_ORIGIN: `http://outside.localtest.me:${outsidePort}`,
-  CHARTER_URL: `http://localhost:${charterPort}`,
+  CLOUD_ORIGIN: `http://localhost:${cloudPort}`,
 }
 
 try {
@@ -33,7 +33,7 @@ try {
     ...process.env,
     E2E_APP_PORT: String(appPort),
     E2E_OUTSIDE_PORT: String(outsidePort),
-    E2E_CHARTER_PORT: String(charterPort),
+    E2E_CLOUD_PORT: String(cloudPort),
     E2E_PERSIST: persistPath,
     CLOUDFLARE_ENV: cloudflareEnv,
     ...e2eVars,

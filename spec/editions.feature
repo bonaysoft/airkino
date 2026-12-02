@@ -1,6 +1,6 @@
 Feature: Editions and hosted-download usage
-  Community is free with scale limits; Pro, a license bought on Charter and synced from it, lifts them.
-  Hosted download is metered per instance to show what it used; Charter counts it per account.
+  Community is free with scale limits; Pro, a license bought in the cloud and synced from it, lifts them.
+  Hosted download is metered per instance to show what it used; the cloud counts it per account.
 
   @editions/community-limit @usecase
   Scenario: Community refuses one more item past a limit, and what exists keeps working
@@ -24,9 +24,9 @@ Feature: Editions and hosted-download usage
     And upgrades and machine translations turned on before the license ended do not run
 
   @editions/pro-from-sync @api
-  Scenario: Pro bought on Charter unlocks at the next sync
-    Given a Community instance connected to Charter
-    When Pro is bought for the instance on Charter and the instance syncs
+  Scenario: Pro bought in the cloud unlocks at the next sync
+    Given a Community instance connected to the cloud
+    When Pro is bought for the instance in the cloud and the instance syncs
     Then the instance is Pro without a redeploy, and the limits no longer apply
 
   @editions/license-page @web
@@ -34,7 +34,7 @@ Feature: Editions and hosted-download usage
     Given a Community instance
     When an administrator opens Admin › License
     Then each limit shows its usage, the full ones highlighted, next to what Pro unlocks and the features both editions share
-    And Pro is bought on Charter, with no licence code to enter
+    And Pro is bought in the cloud, with no licence code to enter
     And on Pro the page shows the license details and the usage without limits
 
   @editions/members-count @web
@@ -54,4 +54,4 @@ Feature: Editions and hosted-download usage
     Given a download running on the hosted downloader
     When its node reports progress
     Then the bytes it downloaded and uploaded since its last report are added to this month's usage
-    And the license sync no longer reports usage to Charter
+    And the license sync no longer reports usage to the cloud

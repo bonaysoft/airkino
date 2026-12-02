@@ -1,6 +1,6 @@
 # ADR 0003: Storages and downloaders are instance-wide and administrator-managed
 
-- Status: accepted; the external downloader kinds it covers were removed by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md), and issuing agent tokens was replaced by join codes in [ADR 0007](0007-download-nodes-join-instances-and-charter-licensing.md)
+- Status: accepted; the external downloader kinds it covers were removed by [ADR 0004](0004-airkino-downloader-streaming-and-opt-in-indexers.md), and issuing agent tokens was replaced by join codes in [ADR 0007](0007-download-nodes-join-instances-and-cloud-licensing.md)
 - Date: 2026-12-01
 - Supersedes: the per-user ownership of storages and downloaders introduced with ADR 0002
 

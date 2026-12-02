@@ -26,15 +26,9 @@ export class ProRequiredError extends Error {
   }
 }
 
-/** Where to buy Pro or hosted-download traffic, from configuration. */
-export interface PurchaseLinks {
-  proPurchaseUrl?: string
-  hostedPurchaseUrl?: string
-}
-
 /**
- * Whether the license last synced from Charter is Pro. Pro is perpetual, so a synced Pro
- * license keeps counting while Charter is unreachable or no longer configured.
+ * Whether the license last synced from the cloud is Pro. Pro is perpetual, so a synced Pro
+ * license keeps counting while the cloud is unreachable or no longer configured.
  */
 export async function isPro(deps: Deps): Promise<boolean> {
   const registration = await deps.instanceRegistrationsRepo.get()
@@ -54,11 +48,7 @@ export async function assertProFeature(deps: Deps, feature: ProFeature): Promise
 }
 
 /** The edition, its usage against Community's limits, the account, the license and hosted-download usage. */
-export async function getEditionSummary(
-  deps: Deps,
-  links: PurchaseLinks = {},
-  now = Date.now(),
-): Promise<EditionSummary> {
+export async function getEditionSummary(deps: Deps, now = Date.now()): Promise<EditionSummary> {
   const registration = await deps.instanceRegistrationsRepo.get()
   const license = registration?.license ?? null
   const pro = isProLicense(license)
@@ -70,11 +60,10 @@ export async function getEditionSummary(
   return {
     edition: pro ? 'pro' : 'community',
     usage,
-    licensing: Boolean(deps.licensing),
     account: registration?.account ? { id: registration.account.id, name: registration.account.name } : null,
-    manageUrl: deps.licensing?.manageUrl ?? null,
-    proPurchaseUrl: links.proPurchaseUrl ?? null,
-    hostedPurchaseUrl: links.hostedPurchaseUrl ?? null,
+    manageUrl: deps.licensing.manageUrl,
+    proPurchaseUrl: deps.licensing.proPurchaseUrl,
+    hostedPurchaseUrl: deps.licensing.hostedPurchaseUrl,
     license:
       pro && license
         ? {

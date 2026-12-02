@@ -1,13 +1,6 @@
 // Bindings are generated from wrangler.toml and .dev.vars.example. Every variable is optional:
 // the generated types are overridden here so code never assumes one is set.
-type OptionalVars =
-  | 'PUBLIC_APP_ORIGIN'
-  | 'AIRKINO_SECRET'
-  | 'CHARTER_URL'
-  | 'OIDC_ISSUER'
-  | 'PRO_PURCHASE_URL'
-  | 'HOSTED_DOWNLOAD_PURCHASE_URL'
-  | 'EMAIL'
+type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'OIDC_ISSUER' | 'EMAIL'
 
 /** The environment as Cloudflare passes it to the Worker. */
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
@@ -21,16 +14,12 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
    * and kept in D1.
    */
   AIRKINO_SECRET?: string
-  /** Charter's origin; unset, the instance registers nowhere and has no hosted download. */
-  CHARTER_URL?: string
   /** The authorization server whose DPoP access tokens Agents present; unset, Agents are refused. */
   OIDC_ISSUER?: string
   /** Tests only: where AirMeta stands in. Deployments always read the built-in AirMeta origin. */
   AIRMETA_ORIGIN?: string
-  /** Where Admin › Licence links to buy Airkino Pro on Charter; unset, it links to no purchase. */
-  PRO_PURCHASE_URL?: string
-  /** Where the hosted-download card links to buy traffic; unset, the card offers no purchase. */
-  HOSTED_DOWNLOAD_PURCHASE_URL?: string
+  /** Tests only: where the cloud stands in. Deployments always use the built-in cloud origin. */
+  CLOUD_ORIGIN?: string
   /** Cloudflare Email Service; mail goes out once Admin › Instance names the sender. */
   EMAIL?: SendEmail
 }

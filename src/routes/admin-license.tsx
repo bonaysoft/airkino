@@ -120,7 +120,7 @@ function UsageRow({ item }: { item: EditionUsageItem }) {
   )
 }
 
-/** What Pro unlocks, with where to buy it on Charter and a sync for once it is bought (common.css `.offer`). */
+/** What Pro unlocks, with where to buy it in the cloud and a sync for once it is bought (common.css `.offer`). */
 function ProOffer({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
   const sync = useSync()
@@ -151,31 +151,23 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
         </li>
       </ul>
       <div className="mt-auto flex flex-col gap-2.5">
-        {!summary.licensing ? (
-          <p className="text-[13px] text-ink-3">{t('licenseNoCharter')}</p>
-        ) : (
-          <>
-            {summary.proPurchaseUrl ? (
-              <a
-                href={summary.proPurchaseUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={cn(adminButtonLightClass, 'h-[46px] justify-center text-[16px]')}
-              >
-                {t('proBuy')}
-              </a>
-            ) : null}
-            <p className="text-center text-[13px] text-ink-3">{t('proBuyHint')}</p>
-            <button
-              type="button"
-              className="text-center text-[13px] text-ink-2 hover:text-ink disabled:opacity-40"
-              disabled={sync.isPending}
-              onClick={() => sync.mutate()}
-            >
-              {t('proBoughtSync')}
-            </button>
-          </>
-        )}
+        <a
+          href={summary.proPurchaseUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={cn(adminButtonLightClass, 'h-[46px] justify-center text-[16px]')}
+        >
+          {t('proBuy')}
+        </a>
+        <p className="text-center text-[13px] text-ink-3">{t('proBuyHint')}</p>
+        <button
+          type="button"
+          className="text-center text-[13px] text-ink-2 hover:text-ink disabled:opacity-40"
+          disabled={sync.isPending}
+          onClick={() => sync.mutate()}
+        >
+          {t('proBoughtSync')}
+        </button>
       </div>
     </section>
   )

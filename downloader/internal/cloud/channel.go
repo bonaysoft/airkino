@@ -48,7 +48,7 @@ type Sessions interface {
 // Config configures the channel. Without URL and Token a node has none.
 type Config struct {
 	// URL is the hosted-download service endpoint (CLOUD_URL), e.g.
-	// https://charter.example/v1/hosted-download.
+	// https://cloud.example/v1/hosted-download.
 	URL string
 	// Token is the node token the service issued (NODE_TOKEN).
 	Token       string

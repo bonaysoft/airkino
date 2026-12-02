@@ -14,7 +14,7 @@ import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
 import { updateMember } from './members'
 import { createNotificationChannel } from './notifications'
-import type { CharterAccount, CharterLicense, CharterService, HostedUsageRecord } from './ports'
+import type { CloudAccount, CloudLicense, CloudService, HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
@@ -22,7 +22,7 @@ import { updateSubtitlePreferences } from './subtitles'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
 const SECRET = 'editions-usecase-test-secret-0123456789'
 
-const proLicense: CharterLicense = {
+const proLicense: CloudLicense = {
   id: 'lic_pro',
   edition: 'pro',
   status: 'active',
@@ -30,20 +30,19 @@ const proLicense: CharterLicense = {
   limits: {},
 }
 
-const ACCOUNT: CharterAccount = { id: 'acc_1', name: 'Saltbo' }
-const hostedService: CharterService = {
+const ACCOUNT: CloudAccount = { id: 'acc_1', name: 'Saltbo' }
+const hostedService: CloudService = {
   key: 'hosted_download',
-  endpoint: 'https://charter.test/v1/hosted-download',
+  endpoint: 'https://cloud.test/v1/hosted-download',
   limits: { 'hosted_download.bytes_per_month': 300 * 1024 ** 3, 'hosted_download.concurrent_tasks': 3 },
 }
 
 function setup(
   options: {
-    license?: CharterLicense | null
-    account?: CharterAccount | null
-    services?: CharterService[]
+    license?: CloudLicense | null
+    account?: CloudAccount | null
+    services?: CloudService[]
     hostedRefusal?: HostedRefusal | null
-    charter?: boolean
   } = {},
 ) {
   const usage = new Map<string, HostedUsageRecord>()
@@ -57,10 +56,14 @@ function setup(
   ]
   const members = ['saltbo', 'mum', 'lin', 'jie', 'dad'].map((name) => ({ id: name, name, email: `${name}@x.test` }))
   const deps = {
-    licensing:
-      options.charter === false
-        ? undefined
-        : { charter: {}, instanceUrl: 'https://a.test', version: '1', manageUrl: 'https://charter.test/instances' },
+    licensing: {
+      cloud: {},
+      instanceUrl: 'https://a.test',
+      version: '1',
+      manageUrl: 'https://cloud.test/instances',
+      proPurchaseUrl: 'https://cloud.test/billing',
+      hostedPurchaseUrl: 'https://cloud.test/billing',
+    },
     instanceRegistrationsRepo: {
       get: async () => ({
         license: options.license ?? null,
@@ -147,7 +150,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
 
   it('does not count the hosted downloader or the built-in Knaben, and synced lists start empty', async () => {
     const { deps } = setup()
-    const summary = await getEditionSummary(deps, {}, NOW)
+    const summary = await getEditionSummary(deps, NOW)
     expect(Object.fromEntries(summary.usage.map((item) => [item.limit, [item.used, item.max]]))).toEqual({
       storages: [1, 1],
       downloadNodes: [1, 1],
@@ -193,10 +196,10 @@ describe('Community limits [spec: editions/community-limit]', () => {
     expect(fakes.downloadersRepo.create).toHaveBeenCalled()
   })
 
-  it('stays Pro without Charter, and is Community with a licence that only grants hosted download', async () => {
-    // Pro is perpetual: a synced Pro licence keeps counting when Charter is unset or unreachable.
-    expect((await getEditionSummary(setup({ license: proLicense, charter: false }).deps)).edition).toBe('pro')
-    expect((await getEditionSummary(setup({ charter: false }).deps)).edition).toBe('community')
+  it('stays Pro on the synced licence, and is Community with a licence that only grants hosted download', async () => {
+    // Pro is perpetual: a synced Pro licence keeps counting while the cloud is unreachable.
+    expect((await getEditionSummary(setup({ license: proLicense }).deps)).edition).toBe('pro')
+    expect((await getEditionSummary(setup().deps)).edition).toBe('community')
     const hostedOnly = { ...proLicense, entitlements: ['hosted_download'] }
     expect((await getEditionSummary(setup({ license: hostedOnly }).deps)).edition).toBe('community')
     expect((await getEditionSummary(setup({ license: { ...proLicense, status: 'expired' } }).deps)).edition).toBe(
@@ -245,24 +248,19 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
 describe('edition summary [spec: editions/license-page]', () => {
   it('shows the licence details, the account and no limits on Pro', async () => {
     const { deps } = setup({ license: proLicense, account: ACCOUNT })
-    const summary = await getEditionSummary(deps, { proPurchaseUrl: 'https://buy.test/pro' }, NOW)
+    const summary = await getEditionSummary(deps, NOW)
     expect(summary.edition).toBe('pro')
     expect(summary.usage.every((item) => item.max === null)).toBe(true)
     expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
     expect(summary.account).toEqual(ACCOUNT)
-    expect(summary.manageUrl).toBe('https://charter.test/instances')
-    expect(summary.proPurchaseUrl).toBe('https://buy.test/pro')
-    expect(summary.hostedPurchaseUrl).toBeNull()
+    expect(summary.manageUrl).toBe('https://cloud.test/instances')
+    expect(summary.proPurchaseUrl).toBe('https://cloud.test/billing')
+    expect(summary.hostedPurchaseUrl).toBe('https://cloud.test/billing')
   })
 
   it('has no licence details or account on an unconnected Community instance', async () => {
-    const summary = await getEditionSummary(setup().deps, {}, NOW)
-    expect(summary).toMatchObject({ edition: 'community', license: null, licensing: true, account: null })
-  })
-
-  it('has no account page without Charter', async () => {
-    const summary = await getEditionSummary(setup({ charter: false }).deps, {}, NOW)
-    expect(summary).toMatchObject({ licensing: false, manageUrl: null })
+    const summary = await getEditionSummary(setup().deps, NOW)
+    expect(summary).toMatchObject({ edition: 'community', license: null, account: null })
   })
 })
 
@@ -308,7 +306,7 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
   it('reports usage against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
     const { deps, usage } = setup({ account: ACCOUNT, services: [hostedService], hostedRefusal: 'quota-exhausted' })
     usage.set('2026-12', { period: '2026-12', downloadedBytes: 100 * 1024 ** 3, uploadedBytes: 86 * 1024 ** 3 })
-    const { hostedDownload } = await getEditionSummary(deps, {}, NOW)
+    const { hostedDownload } = await getEditionSummary(deps, NOW)
     expect(hostedDownload).toEqual({
       period: '2026-12',
       resetsAt: '2027-01-01T00:00:00.000Z',
@@ -323,11 +321,10 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
   })
 
   it('reports no allowance while the account may not use hosted download, and none for a missing limit', async () => {
-    const none = await getEditionSummary(setup({ license: proLicense }).deps, {}, NOW)
+    const none = await getEditionSummary(setup({ license: proLicense }).deps, NOW)
     expect(none.hostedDownload).toMatchObject({ available: false, allowanceBytes: null, concurrentTasks: null })
     const unlimited = await getEditionSummary(
       setup({ account: ACCOUNT, services: [{ ...hostedService, limits: {} }] }).deps,
-      {},
       NOW,
     )
     expect(unlimited.hostedDownload).toMatchObject({ available: true, allowanceBytes: null, concurrentTasks: null })
