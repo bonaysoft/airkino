@@ -3,6 +3,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { StorageScanCollectionType, StorageScanFileGuess } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
+import { notifyScanUnidentified } from './notifications'
 import type { SourceTarget, StorageScanPatch, StorageScanRecord, StoredFile, StoredFilePage } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
@@ -121,13 +122,14 @@ export async function processStorageScan(
   }
 
   const done = page.cursor === null
-  await deps.storageScansRepo.update(scan.id, running.updatedAt, {
+  const saved = await deps.storageScansRepo.update(scan.id, running.updatedAt, {
     ...patch,
     status: done ? 'completed' : 'running',
     cursor: page.cursor,
     finishedAt: done ? now() : null,
     updatedAt: now(),
   })
+  if (done && saved) await notifyScanUnidentified(deps, patch.unidentifiedCount, scan.path)
   return !done
 }
 

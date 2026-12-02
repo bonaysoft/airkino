@@ -289,6 +289,22 @@ describe('automatic fulfilment', () => {
     expect(await fulfilRequest(deps, env, pending.id)).toEqual({ kind: 'skipped' })
   })
 
+  it('tells the administrators once that a request needs a release picked by hand', async () => {
+    const notifications = await import('./notifications')
+    const told = vi.spyOn(notifications, 'notifyRequest').mockResolvedValue()
+    const { deps, rows } = createDeps({ releases: {} })
+    rows.set('request-1', requestRecord())
+
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(await fulfilRequest(deps, env, 'request-1', NOW + 2 * DAY)).toEqual({
+      kind: 'waiting',
+      message: 'no-release',
+    })
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(told).toHaveBeenCalledWith(deps, 'fulfilment-failed', expect.objectContaining({ id: 'request-1' }))
+    told.mockRestore()
+  })
+
   it('a search whose releases all fail the rules records how many it found and why', async () => {
     const { deps, rows } = createDeps({
       releases: {

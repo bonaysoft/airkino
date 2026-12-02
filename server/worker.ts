@@ -29,6 +29,12 @@ import { backfillMediaFiles } from '@server/usecases/media-files'
 import { backfillMediaServerCatalog } from '@server/usecases/media-server'
 import { purgeRemovedMembers } from '@server/usecases/members'
 import { refreshLibraryMetadata } from '@server/usecases/metadata'
+import {
+  checkInstanceHealth,
+  deliverDueNotifications,
+  deliverNotification,
+  type NotificationDeliveryMessage,
+} from '@server/usecases/notifications'
 import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 import { searchSubtitles } from '@server/usecases/subtitles'
@@ -42,6 +48,7 @@ type QueueMessage =
   | ConnectorLoginPollMessage
   | StorageScanMessage
   | RequestFulfilmentMessage
+  | NotificationDeliveryMessage
 
 /** The frequent cron: indexer health probes and due request searches (wrangler.toml). */
 export const FREQUENT_CRON = '*/30 * * * *'
@@ -77,6 +84,24 @@ export default {
             delay,
           )
         message.ack()
+        continue
+      }
+      if ('type' in message.body && message.body.type === 'notification_delivery') {
+        try {
+          await deliverNotification(tracedDeps, message.body.deliveryId)
+          message.ack()
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: 'notification.delivery.failed',
+              deliveryId: message.body.deliveryId,
+              errorClass: error instanceof Error ? error.name : 'UnknownError',
+              traceId: trace.traceId,
+              spanId: trace.spanId,
+            }),
+          )
+          message.retry({ delaySeconds: 300 })
+        }
         continue
       }
       if ('type' in message.body && message.body.type === 'request_fulfilment') {
@@ -208,8 +233,9 @@ async function runScheduled(env: Env): Promise<void> {
 
 /**
  * Every 30 minutes: probe the indexers, search the requests whose next search is due, rebuild
- * the collections when the library changed, and look for subtitles for newly indexed videos and
- * those whose next subtitle search is due.
+ * the collections when the library changed, look for subtitles for newly indexed videos and
+ * those whose next subtitle search is due, check the instance's health for notifications, and
+ * send notifications their queue message left behind.
  */
 async function runFrequent(env: Env): Promise<void> {
   const deps = createDeps(env)
@@ -218,6 +244,8 @@ async function runFrequent(env: Env): Promise<void> {
     ['request.due.failed', () => fulfilDueRequests(deps, env)],
     ['collections.rebuild.failed', () => reconcileCollections(deps, { onlyWhenChanged: true })],
     ['subtitles.run.failed', () => searchSubtitles(deps, storageCredentialsSecret(env))],
+    ['notification.health.failed', () => checkInstanceHealth(deps, storageCredentialsSecret(env))],
+    ['notification.due.failed', () => deliverDueNotifications(deps)],
   ] as const) {
     try {
       await task()

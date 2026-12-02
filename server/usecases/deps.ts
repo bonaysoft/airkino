@@ -43,11 +43,15 @@ import type {
   MusicProvider,
   NeverGetRepo,
   NodeProofVerifier,
+  NotificationQueue,
+  NotificationsRepo,
+  NotifierGateway,
   PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
   RequestPoliciesRepo,
   RequestsRepo,
+  SecretSealer,
   StorageGateway,
   StorageScanFilesRepo,
   StorageScanQueue,
@@ -134,4 +138,10 @@ export interface Deps {
   musicProvider: MusicProvider
   libraryImporters: { douban: LibraryEntryImporter }
   musicConnectors: ReadonlyMap<string, MusicConnectorModule>
+  /** Admin › Notifications and members' own channels; absent, nothing is notified. */
+  notificationsRepo?: NotificationsRepo
+  notifier?: NotifierGateway
+  notificationQueue?: NotificationQueue
+  /** Seals notification channels' credentials; absent, a channel with credentials cannot be saved or used. */
+  secretSealer?: SecretSealer
 }

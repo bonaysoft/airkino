@@ -1,6 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
+import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
@@ -45,6 +46,7 @@ import type {
   MediaSeasonDetails,
   MediaSourceInput,
   MediaSourceKind,
+  MemberNotificationEvent,
   MetadataAddonId,
   MetadataLanguage,
   MetadataPreferences,
@@ -65,6 +67,10 @@ import type {
   MusicReleaseSummary,
   MusicSearchItem,
   NodePublicKey,
+  NotificationChannelConfig,
+  NotificationChannelKind,
+  NotificationEvent,
+  NotificationLanguage,
   PersonSearchItem,
   PlayerPreferences,
   PlaylistTitle,
@@ -268,8 +274,8 @@ export interface RequestsRepo {
   listDue(now: number, limit: number): Promise<RequestRecord[]>
   /** Requests fulfilled since `since`, counted by the indexer their release came from. */
   countFulfilledByIndexerSince(since: number): Promise<Record<string, number>>
-  /** Completes the approved request fulfilled by this download, if any. */
-  completeForDownload(downloadId: string, now: number): Promise<void>
+  /** Completes the approved request fulfilled by this download, if any; returns the ids completed. */
+  completeForDownload(downloadId: string, now: number): Promise<string[]>
   /** Moves the approved request fulfilled by one download to the download that retries it. */
   moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
   /** The requester's live requests for these media keys, newest first. */
@@ -2406,4 +2412,100 @@ export interface SubtitleTranslator {
     lines: readonly string[],
     target: 'zh-Hans' | 'zh-Hant',
   ): Promise<string[]>
+}
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+/** A notification channel: an administrator's (userId null) or a member's own. */
+export interface NotificationChannelRecord {
+  id: string
+  userId: string | null
+  kind: NotificationChannelKind
+  label: string
+  /** The settings stored in the clear: everything but the kind's credentials. */
+  config: NotificationChannelConfig
+  /** The kind's credentials (NOTIFICATION_SECRET_FIELDS), sealed; opened only to send. */
+  secretsEncrypted: string | null
+  /** The credentials masked, for showing them without opening them. */
+  secretHints: NotificationChannelConfig
+  language: NotificationLanguage
+  /** A member's channel: the events they want on it. Null on an administrator's channel. */
+  events: MemberNotificationEvent[] | null
+  createdAt: number
+  updatedAt: number
+  lastSentAt: number | null
+  lastError: string | null
+}
+
+export type NotificationDeliveryStatus = 'pending' | 'sending' | 'sent' | 'failed'
+
+/** One notification on its way to one channel. */
+export interface NotificationDeliveryRecord {
+  id: string
+  channelId: string
+  event: NotificationEvent
+  /** Deliveries with the same key wait together and go out as one (new episodes of a season). */
+  groupKey: string | null
+  payload: NotificationPayload
+  status: NotificationDeliveryStatus
+  attempts: number
+  deliverAfter: number
+  createdAt: number
+  sentAt: number | null
+  error: string | null
+}
+
+export interface NotificationsRepo {
+  /** The administrators' channels, oldest first. */
+  listChannels(): Promise<NotificationChannelRecord[]>
+  getChannel(id: string): Promise<NotificationChannelRecord | null>
+  getMemberChannel(userId: string): Promise<NotificationChannelRecord | null>
+  saveChannel(record: NotificationChannelRecord): Promise<void>
+  deleteChannel(id: string): Promise<void>
+  /** Records a delivery's outcome on its channel: the time it was sent, or why it failed. */
+  recordChannelResult(id: string, result: { ok: boolean; error: string | null }, now: number): Promise<void>
+  /** Deliveries sent since `since`, by channel id. */
+  countSentSince(since: number): Promise<Record<string, number>>
+  /** The matrix cells that were set; a missing cell takes its default. */
+  listRoutes(): Promise<Array<{ event: NotificationEvent; target: string; enabled: boolean }>>
+  setRoute(event: NotificationEvent, target: string, enabled: boolean): Promise<void>
+  createDelivery(record: NotificationDeliveryRecord): Promise<void>
+  /** A delivery with this group key still waiting to go to this channel. */
+  findWaitingGroup(channelId: string, groupKey: string): Promise<NotificationDeliveryRecord | null>
+  updateDeliveryPayload(id: string, payload: NotificationPayload): Promise<void>
+  getDelivery(id: string): Promise<NotificationDeliveryRecord | null>
+  /** Takes a pending delivery for sending; false when another worker took it first. */
+  claimDelivery(id: string): Promise<boolean>
+  finishDelivery(
+    id: string,
+    patch: Pick<NotificationDeliveryRecord, 'status' | 'attempts' | 'error' | 'sentAt' | 'deliverAfter'>,
+  ): Promise<void>
+  /** Pending deliveries due before `before`, oldest first. */
+  listDueDeliveries(before: number, limit: number): Promise<NotificationDeliveryRecord[]>
+  /**
+   * Records one health check of a subject (node:<id>, storage:<id>, indexer:<id>): a pass clears
+   * it, a failure adds one to its run of failures. Returns the run and whether it was reported.
+   */
+  recordHealth(subject: string, ok: boolean, now: number): Promise<{ failures: number; alerted: boolean }>
+  markHealthAlerted(subject: string): Promise<void>
+}
+
+/** Sends one message through a channel. Throws with a readable reason when the channel refuses. */
+export interface NotifierGateway {
+  send(
+    channel: Pick<NotificationChannelRecord, 'kind' | 'config'>,
+    message: NotificationMessage,
+    envelope: { id: string; event: NotificationEvent | 'test'; payload: NotificationPayload; sentAt: number },
+  ): Promise<void>
+}
+
+/** Encrypts credentials at rest (with CONNECTOR_CREDENTIALS_SECRET) and decrypts them to use. */
+export interface SecretSealer {
+  seal(value: unknown): Promise<string>
+  open(envelope: string): Promise<unknown>
+}
+
+/** Sends a delivery in the background, after `delaySeconds`. */
+export interface NotificationQueue {
+  enqueue(deliveryId: string, delaySeconds?: number): Promise<void>
 }

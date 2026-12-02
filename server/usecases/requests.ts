@@ -12,6 +12,7 @@ import {
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
+import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
@@ -94,6 +95,7 @@ export async function createRequest(
     follow: input.follow ?? false,
   })
   if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
+  if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
   return created
 }
 
@@ -298,13 +300,14 @@ export async function attachRequestDownload(deps: Deps, id: string, downloadId: 
   }
 }
 
-/** A request is completed by the download that fulfils it. */
+/** A request is completed by the download that fulfils it, and its requester is told. */
 export async function settleRequestForDownload(
   deps: Deps,
-  download: { id: string; status: string } | null,
+  download: { id: string; status: string; idempotencyKey: string } | null,
 ): Promise<void> {
   if (download?.status !== 'completed') return
-  await deps.requestsRepo.completeForDownload(download.id, Date.now())
+  const completed = await deps.requestsRepo.completeForDownload(download.id, Date.now())
+  await notifyDownloadCompleted(deps, download, completed)
 }
 
 async function decide(
@@ -320,6 +323,7 @@ async function decide(
   if (current.status !== 'pending') throw new RequestStateConflictError('Only a pending request can be decided.')
   const updated = await deps.requestsRepo.transition(id, 'pending', patch, Date.now())
   if (!updated) throw new RequestStateConflictError('Only a pending request can be decided.')
+  if (updated.status === 'rejected') await notifyRequest(deps, 'request-rejected', updated)
   return updated
 }
 

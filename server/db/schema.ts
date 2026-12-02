@@ -5,6 +5,11 @@ import {
   HOSTED_ATTACHMENT_STATUSES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
+  type MemberNotificationEvent,
+  NOTIFICATION_CHANNEL_KINDS,
+  NOTIFICATION_EVENTS,
+  NOTIFICATION_LANGUAGES,
+  type NotificationChannelConfig,
   PLAYER_KINDS,
   REQUEST_FULFILMENT_STATES,
   REQUEST_STATUSES,
@@ -14,7 +19,17 @@ import {
   STORAGE_SCAN_STATUSES,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 export const user = sqliteTable(
   'users',
@@ -1329,3 +1344,81 @@ export const stremioTokens = sqliteTable('stremio_tokens', {
   createdAt: integer('created_at').notNull(),
 })
 export type StremioTokenRow = typeof stremioTokens.$inferSelect
+
+// Notification channels: an administrator's (user_id null, routed by the event matrix) or a
+// member's own (one per member, with the events they want on it). config is the kind's settings
+// without its credentials; those (bot tokens, keys, webhook URLs, signing secrets) are sealed with
+// CONNECTOR_CREDENTIALS_SECRET in secrets_encrypted, and secret_hints keeps them masked for display.
+export const notificationChannels = sqliteTable(
+  'notification_channels',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: NOTIFICATION_CHANNEL_KINDS }).notNull(),
+    label: text('label').notNull(),
+    config: text('config', { mode: 'json' }).$type<NotificationChannelConfig>().notNull(),
+    secretsEncrypted: text('secrets_encrypted'),
+    secretHints: text('secret_hints', { mode: 'json' }).$type<NotificationChannelConfig>().notNull(),
+    language: text('language', { enum: NOTIFICATION_LANGUAGES }).notNull(),
+    events: text('events', { mode: 'json' }).$type<MemberNotificationEvent[]>(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastSentAt: integer('last_sent_at'),
+    lastError: text('last_error'),
+  },
+  (table) => [
+    uniqueIndex('notification_channels_user_idx').on(table.userId),
+    check(
+      'notification_channels_kind_check',
+      sql`${table.kind} IN ('telegram', 'bark', 'wecom', 'email', 'ntfy', 'discord', 'webhook')`,
+    ),
+    check('notification_channels_language_check', sql`${table.language} IN ('zh', 'en')`),
+  ],
+)
+
+// The event × channel matrix: a row is a cell somebody set. target is a channel id or 'requester'.
+export const notificationRoutes = sqliteTable(
+  'notification_routes',
+  {
+    event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
+    target: text('target').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.event, table.target] })],
+)
+
+// Notifications on their way to one channel. New episodes of one season wait an hour under one
+// group key and go out together.
+export const notificationDeliveries = sqliteTable(
+  'notification_deliveries',
+  {
+    id: text('id').primaryKey(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => notificationChannels.id, { onDelete: 'cascade' }),
+    event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
+    groupKey: text('group_key'),
+    payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    status: text('status', { enum: ['pending', 'sending', 'sent', 'failed'] }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    deliverAfter: integer('deliver_after').notNull(),
+    createdAt: integer('created_at').notNull(),
+    sentAt: integer('sent_at'),
+    error: text('error'),
+  },
+  (table) => [
+    index('notification_deliveries_group_idx').on(table.channelId, table.groupKey, table.status),
+    index('notification_deliveries_due_idx').on(table.status, table.deliverAfter),
+    index('notification_deliveries_sent_idx').on(table.channelId, table.sentAt),
+    check('notification_deliveries_status_check', sql`${table.status} IN ('pending', 'sending', 'sent', 'failed')`),
+  ],
+)
+
+// Health checks failing in a row (node:<id>, storage:<id>, indexer:<id>); a passing check
+// deletes the row. alerted: the administrators were told about this run.
+export const notificationHealth = sqliteTable('notification_health', {
+  subject: text('subject').primaryKey(),
+  failures: integer('failures').notNull(),
+  alerted: integer('alerted', { mode: 'boolean' }).notNull().default(false),
+  updatedAt: integer('updated_at').notNull(),
+})
