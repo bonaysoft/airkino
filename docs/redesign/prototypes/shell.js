@@ -40,7 +40,7 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l
 window.ico=(id,cls='')=>`<svg viewBox="0 0 24 24" class="${cls}">${ICONS[id]||''}</svg>`;
 window.img=(p,size='w342')=>p?`https://image.tmdb.org/t/p/${size}${p}`:'';
 window.T=id=>DATA.titles.find(t=>t.id===id);
-function shell(active,{solid=false,back=false}={}){
+function shell(active,{solid=false,back=false,lead=''}={}){
   const a=k=>k===active?' aria-current="page"':'';
   document.body.insertAdjacentHTML('afterbegin',`
 <nav class="rail" aria-label="主导航">
@@ -65,7 +65,7 @@ function shell(active,{solid=false,back=false}={}){
   <div class="me"><b>S</b>saltbo</div>
 </nav>
 <header class="top${solid?' solid':''}">
-  ${back?`<a class="round" href="javascript:history.back()" aria-label="返回">${ico('back')}</a>`:''}
+  ${back?`<a class="round" href="javascript:history.back()" aria-label="返回">${ico('back')}</a>`:''}${lead}
   <div class="pill search">${ico('search')}<span>搜索影视、音乐、书、影人</span><kbd>⌘K</kbd></div>
   <button class="pill activity" aria-label="活动：1 个下载中"><span class="dot"></span>1 个下载中</button>
 </header>`);

@@ -3,13 +3,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <style>
-.head{padding:96px 56px 0}
-.head h1{font-size:34px;font-weight:700;letter-spacing:-.02em}
-.tabs{display:flex;gap:28px;margin-top:18px;border-bottom:1px solid var(--line)}
-.tabs a{padding:12px 0;font-size:16px;font-weight:600;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
+.lead{display:flex;align-items:center;gap:28px;height:100%}
+.lead h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.tabs{display:flex;gap:4px;height:100%;align-items:stretch}
+.tabs a{display:flex;align-items:center;padding:0 12px;font-size:15px;font-weight:600;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a[aria-current]{color:var(--ink);border-color:var(--ink)}
 .tabs a:hover{color:var(--ink)}
-.bar{display:flex;align-items:center;gap:10px;padding:20px 56px 8px;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:10px;padding:84px 56px 4px;flex-wrap:wrap}
 .seg{display:flex;padding:3px;border-radius:10px;background:var(--glass)}
 .seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink-2)}
 .seg button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
@@ -17,12 +17,10 @@
 .sel svg{width:14px;height:14px}
 .bar .count{margin-left:auto;font-size:14px;color:var(--ink-3)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px;padding:16px 56px 56px}
-.grid .poster{width:auto}
-@media (max-width:860px){.head{padding:80px 16px 0}.bar{padding:16px 16px 4px}.grid{padding:12px 16px 40px;grid-template-columns:repeat(3,1fr);gap:18px 10px}.sel:not(.keep){display:none}}
+.grid .poster{width:auto;min-width:0}
+@media (max-width:860px){.lead h1{display:none}.lead{gap:0}.bar{padding:76px 16px 4px}.grid{padding:12px 16px 40px;grid-template-columns:repeat(3,1fr);gap:18px 10px}.sel:not(.keep){display:none}}
 </style></head><body>
 <main>
-  <div class="head"><h1>影视</h1>
-    <nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>
   <div class="bar">
     <div class="seg" id="kind"></div>
     <button class="sel">类型：全部 ${''}</button>
@@ -34,7 +32,7 @@
 </main>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
-shell('video',{solid:true})
+shell('video',{solid:true,lead:'<div class="lead"><h1>影视</h1><nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>'})
 document.querySelectorAll('.sel').forEach(b=>b.insertAdjacentHTML('beforeend',ico('chevd')))
 document.querySelector('.sel').firstChild.textContent='类型：全部 '
 // every item here is in the library; posters show only what differs: progress, watched, new, quality
