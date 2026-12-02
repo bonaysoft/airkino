@@ -1,5 +1,7 @@
-import type { MetadataCloudConfig } from '@server/config'
 import type { MetadataCloud, MetadataProviderId } from '@server/usecases/ports'
+
+/** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
+export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 
 const PROVIDER_IDS: readonly MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
 const LISTED_TTL_MS = 10 * 60 * 1000
@@ -10,33 +12,22 @@ interface CachedListing {
   expiresAt: number
 }
 
-// One listing per cloud origin per isolate: the cloud changes its providers only on a deploy.
+// One listing per origin per isolate: AirMeta changes its providers only on a deploy.
 const listings = new Map<string, CachedListing>()
 
 /**
- * The Airkino cloud metadata mirror. Every provider it lists is served under
- * `{origin}/v1/{provider}` with the provider's own API shape (ADR 0005). A deployment that
- * still sets only the deprecated TMDB base URL gets a cloud that mirrors TMDB alone.
+ * AirMeta. Every provider it lists is served under `{origin}/v1/{provider}` with the
+ * provider's own API shape (ADR 0006). The origin is fixed; only tests point it elsewhere.
  */
 export function createMetadataCloud(
-  config: MetadataCloudConfig,
+  origin: string = AIRMETA_ORIGIN,
   fetchImpl: typeof fetch = fetch,
   now: () => number = Date.now,
-): MetadataCloud | undefined {
-  const { origin, legacyTmdbBaseUrl } = config
-  if (origin) {
-    return {
-      baseUrl: (provider) => `${origin}/v1/${provider}`,
-      providers: () => listProviders(origin, fetchImpl, now),
-    }
+): MetadataCloud {
+  return {
+    baseUrl: (provider) => `${origin}/v1/${provider}`,
+    providers: () => listProviders(origin, fetchImpl, now),
   }
-  if (legacyTmdbBaseUrl) {
-    return {
-      baseUrl: (provider) => (provider === 'tmdb' ? legacyTmdbBaseUrl : undefined),
-      providers: async () => ['tmdb'],
-    }
-  }
-  return undefined
 }
 
 async function listProviders(
@@ -52,7 +43,7 @@ async function listProviders(
     if (response.ok) providers = parseProviders(await response.json())
     else await response.body?.cancel()
   } catch (error) {
-    console.warn(`Airkino cloud metadata providers could not be read: ${String(error)}`)
+    console.warn(`AirMeta providers could not be read: ${String(error)}`)
   }
   listings.set(origin, {
     providers: providers ?? [],

@@ -137,7 +137,7 @@ export interface Deps {
   mediaSourcesRepo: MediaSourcesRepo
   metadataSettingsRepo: MetadataSettingsRepo
   metadataAddons: MetadataAddonsProvider
-  /** The Airkino cloud metadata mirror; absent when this instance reads every provider directly. */
+  /** AirMeta, the metadata mirror the official mode reads. */
   metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>

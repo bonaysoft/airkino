@@ -1020,7 +1020,7 @@ export interface TmdbRuntimeConfig extends MetadataSourceRuntimeConfig {
 
 export interface MetadataSourceRuntimeConfig {
   mode: MediaSourceMode
-  /** The Airkino cloud mirrors this provider, so the official mode can be chosen. */
+  /** AirMeta mirrors this provider, so the official mode can be chosen. */
   managedAvailable: boolean
   configured: boolean
 }

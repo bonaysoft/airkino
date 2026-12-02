@@ -9,7 +9,7 @@
 ADR 0007 split the paid side in two: Charter licensed instances and issued short-lived service tokens, and `airkino-cloud` ran the official download nodes, accepted attachments with those tokens, and also served a mock of Charter. The owner has since decided where each part lives:
 
 - **Charter** (repository `saltbo/zpan-cloud`) is the commerce platform and also runs the cloud services that are sold. Hosted download is one of them. It is product-agnostic: any product line's license can include it, and a product is configuration in Charter (which editions include which services, with which limits).
-- **`airkino-cloud`** keeps only Airkino's free, product-specific features, the metadata mirrors of [ADR 0006](0006-metadata-sources-through-the-airkino-cloud.md). It has no part in hosted download or licensing.
+- **AirMeta** serves the metadata mirrors of [ADR 0006](0006-metadata-sources-through-airmeta.md). It has no part in hosted download or licensing.
 
 Because licensing and hosted download are one service, a second credential between them buys nothing.
 

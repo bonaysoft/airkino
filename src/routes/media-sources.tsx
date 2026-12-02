@@ -223,7 +223,7 @@ function PrimarySourceCard({
           {
             value: 'managed' as const,
             label: t('metadataModeOfficial'),
-            // The official mode exists only for providers the Airkino cloud lists.
+            // The official mode exists only for providers AirMeta lists.
             disabled: !config?.[kind].managedAvailable && mode !== 'managed',
           },
           { value: 'custom' as const, label: t('metadataModeCustomShort') },

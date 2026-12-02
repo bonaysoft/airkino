@@ -1268,7 +1268,7 @@ export interface MusicDownloadKeysRepo {
   revoke(id: string, revokedAt: string): Promise<void>
 }
 
-/** A metadata provider whose API Airkino reads: directly, or through the Airkino cloud mirror. */
+/** A metadata provider whose API Airkino reads: directly, or through the AirMeta mirror. */
 export type MetadataProviderId = 'tmdb' | 'musicbrainz' | 'coverartarchive' | 'openlibrary'
 
 /**
@@ -1289,7 +1289,7 @@ export interface SourceTarget {
   originalLanguage?: boolean
 }
 
-/** Where the Airkino cloud metadata mirror is, when this instance uses one. */
+/** AirMeta, the metadata mirror the official mode reads. */
 export interface MetadataCloud {
   /** The base URL the cloud mirrors this provider's API at, or undefined when it does not. */
   baseUrl(provider: MetadataProviderId): string | undefined

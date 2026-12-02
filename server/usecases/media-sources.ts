@@ -116,11 +116,11 @@ function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
 export type ReaderLanguage = string | { userId?: string; language?: string }
 
 /**
- * Where to send one provider's API requests. The official (managed) mode reads the Airkino
- * cloud mirror at `{cloud}/v1/{provider}` without credentials; the custom mode reads the
- * provider's own API with the admin's credentials. Without a configured source, TMDB, which
- * has no keyless custom mode, runs official whenever a cloud is configured, and MusicBrainz
- * runs official only when the cloud lists it, so an unreachable cloud leaves it on its own API.
+ * Where to send one provider's API requests. The official (managed) mode reads AirMeta at
+ * `{origin}/v1/{provider}` without credentials; the custom mode reads the provider's own API
+ * with the admin's credentials. Without a configured source, TMDB, which has no keyless custom
+ * mode, runs official, and MusicBrainz runs official only when AirMeta lists it, so an
+ * unreachable AirMeta leaves it on its own API.
  */
 export async function resolveSourceTarget(
   deps: Deps,
@@ -200,7 +200,7 @@ function targetFor(
   return { baseUrl: DIRECT_API_BASE[provider], auth: { apiKey }, language }
 }
 
-/** The cloud mirrors every provider this source kind governs. */
+/** AirMeta mirrors every provider this source kind governs. */
 async function isManagedAvailable(deps: Deps, kind: MediaSourceKind): Promise<boolean> {
   const cloud = deps.metadataCloud
   if (!cloud) return false

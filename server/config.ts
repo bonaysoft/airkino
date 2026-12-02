@@ -18,16 +18,10 @@ export interface ResourceConfig {
   resourceUrl: string
 }
 
-export interface MetadataCloudConfig {
-  /** AIRKINO_CLOUD_METADATA_URL: the cloud origin; each provider is mirrored under /v1/{provider}. */
-  origin?: string
-  /** A deprecated TMDB-only mirror base URL, read only while AIRKINO_CLOUD_METADATA_URL is unset. */
-  legacyTmdbBaseUrl?: string
-}
-
 export interface AppConfig extends ResourceConfig {
   downloadResourceRefSecret?: string
-  metadataCloud?: MetadataCloudConfig
+  /** AIRMETA_ORIGIN: tests only, to stand AirMeta in; deployments always read the built-in origin. */
+  metadataOrigin?: string
   /** CHARTER_URL: Charter's origin; unset, the instance registers nowhere and has no hosted download. */
   charterUrl?: string
   /** BETTER_AUTH_SECRET: signs account session cookies. */
@@ -63,7 +57,7 @@ export function readConfig(env: Env): AppConfig {
       ? { agentTokens: { issuer: parseIssuer(issuer), allowedAlgorithms: [...ASYMMETRIC_JWT_ALGORITHMS] } }
       : {}),
     downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
-    metadataCloud: readMetadataCloudConfig(env),
+    ...(env.AIRMETA_ORIGIN?.trim() ? { metadataOrigin: parseOrigin(env.AIRMETA_ORIGIN.trim(), 'AIRMETA_ORIGIN') } : {}),
     ...(env.CHARTER_URL?.trim() ? { charterUrl: parseOrigin(env.CHARTER_URL.trim(), 'CHARTER_URL') } : {}),
   }
 }
@@ -74,34 +68,6 @@ function readMailConfig(env: Pick<Env, 'RESEND_API_KEY' | 'MAIL_FROM'>): AppConf
   if (!resendApiKey && !from) return undefined
   if (!resendApiKey || !from) throw new Error('RESEND_API_KEY and MAIL_FROM must be set together.')
   return { resendApiKey, from }
-}
-
-export function readMetadataCloudConfig(
-  env: Pick<Env, 'AIRKINO_CLOUD_METADATA_URL' | 'AIRKINO_CLOUD_TMDB_BASE_URL' | 'ZME_CLOUD_TMDB_BASE_URL'>,
-): MetadataCloudConfig {
-  const value = env.AIRKINO_CLOUD_METADATA_URL?.trim()
-  if (value) return { origin: parseOrigin(value, 'AIRKINO_CLOUD_METADATA_URL') }
-  for (const legacyName of DEPRECATED_TMDB_BASE_URL_VARS) {
-    const legacyValue = env[legacyName]?.trim()
-    if (!legacyValue) continue
-    warnDeprecatedOnce(
-      legacyName,
-      `${legacyName} is deprecated and will stop being read in the next release; set AIRKINO_CLOUD_METADATA_URL to the cloud origin instead.`,
-    )
-    return { legacyTmdbBaseUrl: parseOptionalBaseUrl(legacyValue, legacyName) }
-  }
-  return {}
-}
-
-// TMDB-only mirror variables replaced by AIRKINO_CLOUD_METADATA_URL. They are still read, with a
-// deprecation warning once per isolate, for one release; remove the fallback after that.
-const DEPRECATED_TMDB_BASE_URL_VARS = ['AIRKINO_CLOUD_TMDB_BASE_URL', 'ZME_CLOUD_TMDB_BASE_URL'] as const
-const warnedLegacyVars = new Set<string>()
-
-function warnDeprecatedOnce(name: string, message: string) {
-  if (warnedLegacyVars.has(name)) return
-  warnedLegacyVars.add(name)
-  console.warn(message)
 }
 
 function required(value: string | undefined, name: string): string {
@@ -115,17 +81,6 @@ function parseOrigin(value: string, name: string): string {
   if (url.href !== `${url.origin}/`) throw new Error(`${name} must be an origin without a path, query, or fragment.`)
   requireSecureUrl(url, name)
   return url.origin
-}
-
-function parseOptionalBaseUrl(value: string | undefined, name: string): string | undefined {
-  const trimmed = value?.trim()
-  if (!trimmed) return undefined
-  const url = new URL(trimmed)
-  requireSecureUrl(url, name)
-  if (url.search || url.hash || url.username || url.password) {
-    throw new Error(`${name} must not contain credentials, a query, or a fragment.`)
-  }
-  return trimmed.replace(/\/+$/, '')
 }
 
 function parseIssuer(value: string): string {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMetadataCloud, resetMetadataCloudListings } from './metadata-cloud'
+import { AIRMETA_ORIGIN, createMetadataCloud, resetMetadataCloudListings } from './metadata-cloud'
 
 afterEach(() => {
   resetMetadataCloudListings()
@@ -14,18 +14,19 @@ const listing = {
   ],
 }
 
-describe('Airkino cloud metadata mirror', () => {
-  it('is absent when no cloud is configured', () => {
-    expect(createMetadataCloud({})).toBeUndefined()
+describe('AirMeta', () => {
+  it('reads the built-in AirMeta origin by default', () => {
+    expect(AIRMETA_ORIGIN).toBe('https://airmeta.tftt.cc')
+    expect(createMetadataCloud().baseUrl('tmdb')).toBe('https://airmeta.tftt.cc/v1/tmdb')
   })
 
   it('mirrors each provider under /v1/{provider} and lists the providers the cloud names', async () => {
     const fetch = vi.fn(async () => Response.json(listing))
-    const cloud = createMetadataCloud({ origin: 'https://metadata.airkino.test' }, fetch)
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
 
-    expect(cloud?.baseUrl('tmdb')).toBe('https://metadata.airkino.test/v1/tmdb')
-    expect(cloud?.baseUrl('coverartarchive')).toBe('https://metadata.airkino.test/v1/coverartarchive')
-    await expect(cloud?.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
+    expect(cloud.baseUrl('tmdb')).toBe('https://metadata.airkino.test/v1/tmdb')
+    expect(cloud.baseUrl('coverartarchive')).toBe('https://metadata.airkino.test/v1/coverartarchive')
+    await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledWith('https://metadata.airkino.test/v1/providers', {
       headers: { Accept: 'application/json' },
     })
@@ -34,14 +35,14 @@ describe('Airkino cloud metadata mirror', () => {
   it('reads the listing once per ten minutes', async () => {
     let now = 0
     const fetch = vi.fn(async () => Response.json(listing))
-    const cloud = createMetadataCloud({ origin: 'https://metadata.airkino.test' }, fetch, () => now)
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, () => now)
 
-    await cloud?.providers()
+    await cloud.providers()
     now = 9 * 60 * 1000
-    await cloud?.providers()
+    await cloud.providers()
     expect(fetch).toHaveBeenCalledTimes(1)
     now = 11 * 60 * 1000
-    await cloud?.providers()
+    await cloud.providers()
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
@@ -54,24 +55,14 @@ describe('Airkino cloud metadata mirror', () => {
       .mockResolvedValueOnce(new Response('busy', { status: 503 }))
       .mockResolvedValueOnce(Response.json({ unexpected: true }))
       .mockResolvedValue(Response.json(listing))
-    const cloud = createMetadataCloud({ origin: 'https://metadata.airkino.test' }, fetch, () => now)
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, () => now)
 
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await expect(cloud?.providers()).resolves.toEqual([])
-      await expect(cloud?.providers()).resolves.toEqual([])
+      await expect(cloud.providers()).resolves.toEqual([])
+      await expect(cloud.providers()).resolves.toEqual([])
       now += 61 * 1000
     }
-    await expect(cloud?.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
+    await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledTimes(4)
-  })
-
-  it('mirrors only TMDB, at the deprecated base URL, when only that is configured', async () => {
-    const fetch = vi.fn()
-    const cloud = createMetadataCloud({ legacyTmdbBaseUrl: 'https://cloud.example/tmdb/3' }, fetch)
-
-    expect(cloud?.baseUrl('tmdb')).toBe('https://cloud.example/tmdb/3')
-    expect(cloud?.baseUrl('musicbrainz')).toBeUndefined()
-    await expect(cloud?.providers()).resolves.toEqual(['tmdb'])
-    expect(fetch).not.toHaveBeenCalled()
   })
 })

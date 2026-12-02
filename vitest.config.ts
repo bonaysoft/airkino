@@ -61,8 +61,8 @@ export default defineConfig({
                 PUBLIC_APP_ORIGIN: 'https://airkino.test',
                 BETTER_AUTH_SECRET: 'api-test-better-auth-secret-0123456789abcdef',
                 OIDC_ISSUER: 'https://issuer.airkino.test',
-                // No metadata cloud unless a test configures one: never read the production mirror.
-                AIRKINO_CLOUD_METADATA_URL: '',
+                // Never read the real AirMeta: a test that needs it stubs fetch for this origin.
+                AIRMETA_ORIGIN: 'https://airmeta.airkino.test',
               },
             },
           })),

@@ -1,5 +1,5 @@
 import type { Env } from '@server/env'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readConfig, readStremioLiveStreamLimit } from './config'
 
 const validEnv = {
@@ -45,84 +45,20 @@ describe('readConfig', () => {
     expect(readConfig({ ...validEnv, OIDC_ISSUER: issuer } as Env).agentTokens?.issuer).toBe(issuer)
   })
 
-  it('reads AIRKINO_CLOUD_METADATA_URL as the cloud origin and rejects anything but an origin', () => {
-    const config = readConfig({ ...validEnv, AIRKINO_CLOUD_METADATA_URL: 'https://metadata.airkino.app/' } as Env)
-    expect(config.metadataCloud).toEqual({ origin: 'https://metadata.airkino.app' })
+  it('reads AIRMETA_ORIGIN, the test stand-in for AirMeta, and rejects anything but an origin', () => {
+    const config = readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.airkino.app/' } as Env)
+    expect(config.metadataOrigin).toBe('https://metadata.airkino.app')
 
-    expect(() =>
-      readConfig({ ...validEnv, AIRKINO_CLOUD_METADATA_URL: 'https://metadata.airkino.app/v1/tmdb' } as Env),
-    ).toThrow('AIRKINO_CLOUD_METADATA_URL must be an origin without a path, query, or fragment.')
-    expect(() => readConfig({ ...validEnv, AIRKINO_CLOUD_METADATA_URL: 'http://metadata.airkino.app' } as Env)).toThrow(
-      'AIRKINO_CLOUD_METADATA_URL must use HTTPS except in an explicit local environment.',
+    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.airkino.app/v1/tmdb' } as Env)).toThrow(
+      'AIRMETA_ORIGIN must be an origin without a path, query, or fragment.',
+    )
+    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'http://metadata.airkino.app' } as Env)).toThrow(
+      'AIRMETA_ORIGIN must use HTTPS except in an explicit local environment.',
     )
   })
 
-  it('has no metadata cloud when no cloud variable is set', () => {
-    expect(readConfig(validEnv as Env).metadataCloud).toEqual({})
-  })
-})
-
-describe('readConfig with the deprecated TMDB mirror variables', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.resetModules()
-  })
-
-  async function freshReadConfig() {
-    vi.resetModules()
-    return (await import('./config')).readConfig
-  }
-
-  it.each([
-    'AIRKINO_CLOUD_TMDB_BASE_URL',
-    'ZME_CLOUD_TMDB_BASE_URL',
-  ] as const)('still reads %s as a TMDB-only mirror and logs a deprecation once', async (name) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const read = await freshReadConfig()
-    const config = read({ ...validEnv, [name]: 'https://cloud.example/tmdb/3/' } as Env)
-    expect(config.metadataCloud).toEqual({ legacyTmdbBaseUrl: 'https://cloud.example/tmdb/3' })
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]?.[0]).toBe(
-      `${name} is deprecated and will stop being read in the next release; set AIRKINO_CLOUD_METADATA_URL to the cloud origin instead.`,
-    )
-
-    read({ ...validEnv, [name]: 'https://cloud.example/tmdb/3/' } as Env)
-    expect(warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('prefers AIRKINO_CLOUD_METADATA_URL and ignores the deprecated variables without a warning', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const read = await freshReadConfig()
-    const config = read({
-      ...validEnv,
-      AIRKINO_CLOUD_METADATA_URL: 'https://metadata.example',
-      AIRKINO_CLOUD_TMDB_BASE_URL: 'https://new.example/tmdb/3',
-      ZME_CLOUD_TMDB_BASE_URL: 'https://old.example/tmdb/3',
-    } as Env)
-    expect(config.metadataCloud).toEqual({ origin: 'https://metadata.example' })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('prefers AIRKINO_CLOUD_TMDB_BASE_URL over ZME_CLOUD_TMDB_BASE_URL', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const read = await freshReadConfig()
-    const config = read({
-      ...validEnv,
-      AIRKINO_CLOUD_TMDB_BASE_URL: 'https://new.example/tmdb/3',
-      ZME_CLOUD_TMDB_BASE_URL: 'https://old.example/tmdb/3',
-    } as Env)
-    expect(config.metadataCloud).toEqual({ legacyTmdbBaseUrl: 'https://new.example/tmdb/3' })
-  })
-
-  it('validates a deprecated variable under its own name', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const read = await freshReadConfig()
-    expect(() => read({ ...validEnv, ZME_CLOUD_TMDB_BASE_URL: 'http://old.example/tmdb/3' } as Env)).toThrow(
-      'ZME_CLOUD_TMDB_BASE_URL must use HTTPS except in an explicit local environment.',
-    )
-    expect(() =>
-      read({ ...validEnv, AIRKINO_CLOUD_TMDB_BASE_URL: 'https://cloud.airkino.app/tmdb/3?token=bad' } as Env),
-    ).toThrow('AIRKINO_CLOUD_TMDB_BASE_URL must not contain credentials, a query, or a fragment.')
+  it('leaves AirMeta at its built-in origin when no stand-in is set', () => {
+    expect(readConfig(validEnv as Env).metadataOrigin).toBeUndefined()
   })
 })
 
