@@ -54,6 +54,13 @@ Feature: Music
     When a member opens the artist page
     Then it shows who the artist is, their albums in the library, and their other albums and EPs, each once
 
+  @music/charts-through-airmeta @usecase
+  Scenario: Music charts read AirMeta
+    Given AirMeta lists ListenBrainz
+    When a member opens the music charts
+    Then ListenBrainz data is read through AirMeta
+    And when AirMeta does not list ListenBrainz, it is read from ListenBrainz directly
+
   @music/synced-playlists @web
   Scenario: Playlists synced from Netease are in Music → Saved
     Given a member whose Netease playlists are synced

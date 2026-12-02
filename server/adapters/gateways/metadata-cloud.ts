@@ -3,7 +3,16 @@ import type { MetadataCloud, MetadataProviderId } from '@server/usecases/ports'
 /** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
 export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 
-const PROVIDER_IDS: readonly MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
+const PROVIDER_IDS: readonly MetadataProviderId[] = [
+  'tmdb',
+  'musicbrainz',
+  'coverartarchive',
+  'openlibrary',
+  'omdb',
+  'fanart',
+  'mdblist',
+  'listenbrainz',
+]
 const LISTED_TTL_MS = 10 * 60 * 1000
 const UNREACHABLE_TTL_MS = 60 * 1000
 

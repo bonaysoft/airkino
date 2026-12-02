@@ -154,7 +154,6 @@ interface ListenBrainzTopRecording {
   listen_count?: number
 }
 
-const LISTENBRAINZ_API_BASE = 'https://api.listenbrainz.org/1'
 // Image URLs the browser loads; the cover lookups themselves go to the configured target.
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
@@ -244,7 +243,7 @@ export async function discoverMusicAlbums(
   }
 
   const url = new URL(
-    `${LISTENBRAINZ_API_BASE}/stats/sitewide/${input.chartType === 'tracks' ? 'recordings' : 'releases'}`,
+    `${targets.listenBrainzBaseUrl}/stats/sitewide/${input.chartType === 'tracks' ? 'recordings' : 'releases'}`,
   )
   url.searchParams.set('count', String(input.pageSize))
   url.searchParams.set('offset', String((input.page - 1) * input.pageSize))

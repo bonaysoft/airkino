@@ -138,6 +138,7 @@ describe('saving a music album', () => {
       {
         musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
         coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+        listenBrainzBaseUrl: 'https://api.listenbrainz.org/1',
       },
       'musicbrainz:release-group:album',
     )

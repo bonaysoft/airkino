@@ -60,6 +60,14 @@ function addonsProvider() {
       ],
     })),
     fanartLogo: vi.fn(async () => 'https://assets.fanart.tv/logo.png'),
+    mdblistRatings: vi.fn(async () => ({
+      title: 'Dune: Part Two',
+      ratings: [
+        { source: 'imdb' as const, value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' },
+        { source: 'letterboxd' as const, value: '4.4/5', url: null },
+        { source: 'trakt' as const, value: '86%', url: null },
+      ],
+    })),
     bangumiSearch: vi.fn(async () => ({
       id: 400602,
       name: '葬送のフリーレン',
@@ -77,7 +85,13 @@ function addonsProvider() {
   }
 }
 
-function createDeps(addons: MetadataAddonRecord[] = [], preferences: Partial<MetadataPreferences> = {}) {
+const MEDIA_PROVIDERS = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
+
+function createDeps(
+  addons: MetadataAddonRecord[] = [],
+  preferences: Partial<MetadataPreferences> = {},
+  listed: string[] = MEDIA_PROVIDERS,
+) {
   const metadataSettingsRepo = settingsRepo(addons, preferences)
   const metadataAddons = addonsProvider()
   const mediaProvider = {
@@ -109,7 +123,7 @@ function createDeps(addons: MetadataAddonRecord[] = [], preferences: Partial<Met
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
       baseUrl: (provider: string) => `https://metadata.airkino.test/v1/${provider}`,
-      providers: async () => ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary'],
+      providers: async () => listed,
     },
     metadataSettingsRepo,
     metadataAddons,
@@ -139,10 +153,19 @@ describe('metadata add-ons', () => {
     const { deps } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
     ])
+    const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
     await expect(listMetadataAddons(deps)).resolves.toEqual([
-      { id: 'omdb', enabled: true, requiresKey: true, keyHint: 'abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
-      { id: 'fanart', enabled: false, requiresKey: true, keyHint: null, updatedAt: null },
-      { id: 'bangumi', enabled: false, requiresKey: false, keyHint: null, updatedAt: null },
+      {
+        id: 'omdb',
+        enabled: true,
+        requiresKey: true,
+        servedByAirMeta: false,
+        keyHint: 'abcd',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      { id: 'fanart', enabled: false, requiresKey: true, ...off },
+      { id: 'mdblist', enabled: false, requiresKey: true, ...off },
+      { id: 'bangumi', enabled: false, requiresKey: false, ...off },
     ])
     await expect(updateMetadataAddon(deps, 'fanart', { enabled: true })).rejects.toThrow(
       'fanart.tv needs an API key before it can be turned on.',
@@ -157,6 +180,74 @@ describe('metadata add-ons', () => {
       enabled: false,
       keyHint: null,
     })
+  })
+
+  it('turns on the add-ons AirMeta serves until the administrator turns one off [spec: admin/metadata-addons-default-on]', async () => {
+    const { deps } = createDeps([], {}, [...MEDIA_PROVIDERS, 'omdb', 'fanart', 'mdblist'])
+    expect(
+      (await listMetadataAddons(deps)).map(({ id, enabled, requiresKey, servedByAirMeta }) => ({
+        id,
+        enabled,
+        requiresKey,
+        servedByAirMeta,
+      })),
+    ).toEqual([
+      { id: 'omdb', enabled: true, requiresKey: false, servedByAirMeta: true },
+      { id: 'fanart', enabled: true, requiresKey: false, servedByAirMeta: true },
+      { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true },
+      { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
+    ])
+    await updateMetadataAddon(deps, 'fanart', { enabled: false })
+    expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)
+
+    // An add-on that needs a key and that AirMeta does not list stays off until it gets one.
+    const { deps: withoutOmdb } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart', 'mdblist'])
+    expect((await listMetadataAddons(withoutOmdb)).find((addon) => addon.id === 'omdb')).toMatchObject({
+      enabled: false,
+      requiresKey: true,
+    })
+    await expect(updateMetadataAddon(withoutOmdb, 'omdb', { enabled: true })).rejects.toThrow(
+      'OMDb needs an API key before it can be turned on.',
+    )
+  })
+
+  it('reads AirMeta without a key, and the provider itself once the administrator saves their own [spec: admin/metadata-addons-through-airmeta]', async () => {
+    const listed = [...MEDIA_PROVIDERS, 'omdb', 'fanart', 'mdblist']
+    const { deps, metadataAddons } = createDeps([], {}, listed)
+    await enrichMediaDetails(deps, details(), cloudTarget)
+    expect(metadataAddons.omdbRatings).toHaveBeenCalledWith(
+      { baseUrl: 'https://metadata.airkino.test/v1/omdb', apiKey: null },
+      'tt15239678',
+    )
+    expect(metadataAddons.mdblistRatings).toHaveBeenCalledWith(
+      { baseUrl: 'https://metadata.airkino.test/v1/mdblist', apiKey: null },
+      'movie',
+      'tt15239678',
+    )
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledWith(
+      { baseUrl: 'https://metadata.airkino.test/v1/fanart', apiKey: null },
+      { kind: 'movie', tmdbId: 693134 },
+      'zh',
+    )
+
+    await updateMetadataAddon(deps, 'omdb', { apiKey: 'own-omdb-key' })
+    await updateMetadataAddon(deps, 'mdblist', { apiKey: 'own-mdblist-key' })
+    await updateMetadataAddon(deps, 'fanart', { apiKey: 'own-fanart-key' })
+    await enrichMediaDetails(deps, details(), cloudTarget)
+    expect(metadataAddons.omdbRatings).toHaveBeenLastCalledWith(
+      { baseUrl: 'https://www.omdbapi.com', apiKey: 'own-omdb-key' },
+      'tt15239678',
+    )
+    expect(metadataAddons.mdblistRatings).toHaveBeenLastCalledWith(
+      { baseUrl: 'https://api.mdblist.com', apiKey: 'own-mdblist-key' },
+      'movie',
+      'tt15239678',
+    )
+    expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(
+      { baseUrl: 'https://webservice.fanart.tv/v3', apiKey: 'own-fanart-key' },
+      { kind: 'movie', tmdbId: 693134 },
+      'zh',
+    )
   })
 })
 
@@ -318,22 +409,37 @@ describe('enrichMediaDetails', () => {
       { id: 'omdb', enabled: true, apiKey: 'omdb-key', updatedAt: null },
       { id: 'fanart', enabled: true, apiKey: 'fanart-key', updatedAt: null },
     ])
+    const fanartTarget = { baseUrl: 'https://webservice.fanart.tv/v3', apiKey: 'fanart-key' }
     const enriched = await enrichMediaDetails(deps, details(), cloudTarget)
     expect(enriched.externalRatings).toHaveLength(2)
     expect(enriched.logoUrl).toBe('https://assets.fanart.tv/logo.png')
-    expect(metadataAddons.fanartLogo).toHaveBeenCalledWith('fanart-key', { kind: 'movie', tmdbId: 693134 }, 'zh')
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledWith(fanartTarget, { kind: 'movie', tmdbId: 693134 }, 'zh')
 
     // A series is looked up by its TVDB id, with the original art when localized art is off.
     await enrichMediaDetails(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: '42' } }), {
       ...cloudTarget,
       localizedArtwork: false,
     })
-    expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith('fanart-key', { kind: 'tv', tvdbId: '42' }, null)
+    expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(fanartTarget, { kind: 'tv', tvdbId: '42' }, null)
     // Without a TVDB id there is nothing to look up; with a TMDB logo there is no need.
     metadataAddons.fanartLogo.mockClear()
     await enrichMediaDetails(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: null } }), cloudTarget)
     await enrichMediaDetails(deps, details({ logoUrl: 'https://tmdb/logo.png' }), cloudTarget)
     expect(metadataAddons.fanartLogo).not.toHaveBeenCalled()
+  })
+
+  it('adds each score once, OMDb first, and MDBList for the sources OMDb does not have', async () => {
+    const { deps } = createDeps([
+      { id: 'omdb', enabled: true, apiKey: 'omdb-key', updatedAt: null },
+      { id: 'mdblist', enabled: true, apiKey: 'mdblist-key', updatedAt: null },
+    ])
+    const enriched = await enrichMediaDetails(deps, details(), cloudTarget)
+    expect(enriched.externalRatings?.map((rating) => `${rating.source} ${rating.value}`)).toEqual([
+      'imdb 8.5/10',
+      'rottenTomatoes 92%',
+      'letterboxd 4.4/5',
+      'trakt 86%',
+    ])
   })
 
   it('keeps the title when an add-on cannot answer', async () => {

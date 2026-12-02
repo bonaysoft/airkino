@@ -50,9 +50,10 @@ describe('Admin › Metadata', () => {
     const listed = await request('/api/metadata/addons', { cookie })
     expect(await listed.json()).toEqual({
       items: [
-        { id: 'omdb', enabled: false, requiresKey: true, keyHint: null, updatedAt: null },
-        { id: 'fanart', enabled: false, requiresKey: true, keyHint: null, updatedAt: null },
-        { id: 'bangumi', enabled: false, requiresKey: false, keyHint: null, updatedAt: null },
+        { id: 'omdb', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
+        { id: 'fanart', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
+        { id: 'mdblist', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
+        { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false, keyHint: null, updatedAt: null },
       ],
     })
 
@@ -173,7 +174,7 @@ describe('Admin › Metadata', () => {
     expect(await instance.json()).toMatchObject({ title: 'Dune: Part Two' })
   })
 
-  it('adds OMDb scores and a fanart.tv logo to a title once they are turned on [spec: admin/metadata-addons]', async () => {
+  it('adds OMDb and MDBList scores and a fanart.tv logo to a title once they are turned on [spec: admin/metadata-addons]', async () => {
     const cookie = await signIn('admin')
     vi.stubGlobal(
       'fetch',
@@ -202,6 +203,16 @@ describe('Admin › Metadata', () => {
             ],
           })
         }
+        if (url.hostname === 'api.mdblist.com' && url.pathname === '/imdb/movie/tt15239678') {
+          return Response.json({
+            title: 'Dune: Part Two',
+            ratings: [
+              { source: 'imdb', value: 8.5 },
+              { source: 'letterboxd', value: 4.4 },
+              { source: 'trakt', value: 86 },
+            ],
+          })
+        }
         if (url.hostname === 'webservice.fanart.tv') {
           return Response.json({ hdmovielogo: [{ url: 'https://assets.fanart.tv/dune.png', lang: 'en', likes: '4' }] })
         }
@@ -216,6 +227,7 @@ describe('Admin › Metadata', () => {
     for (const [id, apiKey] of [
       ['omdb', 'omdb-key'],
       ['fanart', 'fanart-key'],
+      ['mdblist', 'mdblist-key'],
     ]) {
       const saved = await request(`/api/metadata/addons/${id}`, {
         method: 'PATCH',
@@ -231,6 +243,8 @@ describe('Admin › Metadata', () => {
         { source: 'imdb', value: '8.5/10' },
         { source: 'rottenTomatoes', value: '92%' },
         { source: 'metacritic', value: '79/100' },
+        { source: 'letterboxd', value: '4.4/5' },
+        { source: 'trakt', value: '86%' },
       ],
     })
   })

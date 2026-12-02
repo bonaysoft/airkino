@@ -1,9 +1,7 @@
-import type { BangumiSubject, FanartTitle, MetadataAddonsProvider } from '@server/usecases/ports'
+import type { AddonTarget, BangumiSubject, FanartTitle, MetadataAddonsProvider } from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type { MediaExternalRating } from '@shared/types'
 
-const OMDB_BASE = 'https://www.omdbapi.com'
-const FANART_BASE = 'https://webservice.fanart.tv/v3'
 const BANGUMI_BASE = 'https://api.bgm.tv/v0'
 // Bangumi asks every client to name itself.
 const BANGUMI_USER_AGENT = 'airkino/1.0 (https://github.com/bonaysoft/airkino)'
@@ -30,6 +28,11 @@ interface BangumiSubjectResponse {
   name_cn?: string
   rating?: { score?: number }
   images?: { common?: string; medium?: string; large?: string }
+}
+
+interface MdblistResponse {
+  title?: string
+  ratings?: Array<{ source?: string; value?: number | null; score?: number | null; url?: string | null }>
 }
 
 const OMDB_SOURCES: Record<string, MediaExternalRating['source']> = {
@@ -70,9 +73,15 @@ function errorDetail(body: string): string {
   }
 }
 
-export async function readOmdbRatings(apiKey: string, imdbId: string) {
-  const url = new URL(OMDB_BASE)
-  url.searchParams.set('apikey', apiKey)
+/** The target's URL for a provider path, with the administrator's key as the query parameter the provider reads. */
+function addonUrl(target: AddonTarget, path: string, keyParam: string): URL {
+  const url = new URL(`${target.baseUrl}/${path}`)
+  if (target.apiKey) url.searchParams.set(keyParam, target.apiKey)
+  return url
+}
+
+export async function readOmdbRatings(target: AddonTarget, imdbId: string) {
+  const url = addonUrl(target, '', 'apikey')
   url.searchParams.set('i', imdbId)
   const payload = await readJson<OmdbResponse>('OMDb', url)
   if (payload.Response === 'False') throw new ResourceUpstreamError(`OMDb: ${payload.Error || 'no answer'}`)
@@ -88,10 +97,30 @@ function ratingUrl(source: MediaExternalRating['source'], imdbId: string): strin
   return source === 'imdb' ? `https://www.imdb.com/title/${imdbId}/` : null
 }
 
-export async function readFanartLogo(apiKey: string, title: FanartTitle, language: string | null) {
+// MDBList's sources, by its own names, and how each one shows its score.
+const MDBLIST_SOURCES: Record<string, { source: MediaExternalRating['source']; format: (value: number) => string }> = {
+  imdb: { source: 'imdb', format: (value) => `${value}/10` },
+  tomatoes: { source: 'rottenTomatoes', format: (value) => `${value}%` },
+  metacritic: { source: 'metacritic', format: (value) => `${value}/100` },
+  letterboxd: { source: 'letterboxd', format: (value) => `${value}/5` },
+  trakt: { source: 'trakt', format: (value) => `${value}%` },
+}
+
+export async function readMdblistRatings(target: AddonTarget, kind: 'movie' | 'show', imdbId: string) {
+  const payload = await readJson<MdblistResponse>('MDBList', addonUrl(target, `imdb/${kind}/${imdbId}`, 'apikey'))
+  const ratings = (payload.ratings ?? []).flatMap((rating): MediaExternalRating[] => {
+    const known = rating.source ? MDBLIST_SOURCES[rating.source] : undefined
+    if (!known || rating.value === null || rating.value === undefined) return []
+    return [
+      { source: known.source, value: known.format(rating.value), url: rating.url || ratingUrl(known.source, imdbId) },
+    ]
+  })
+  return { title: payload.title || null, ratings }
+}
+
+export async function readFanartLogo(target: AddonTarget, title: FanartTitle, language: string | null) {
   const path = title.kind === 'movie' ? `movies/${title.tmdbId}` : `tv/${encodeURIComponent(title.tvdbId)}`
-  const url = new URL(`${FANART_BASE}/${path}`)
-  url.searchParams.set('api_key', apiKey)
+  const url = addonUrl(target, path, 'api_key')
   let payload: Record<string, FanartImage[] | undefined>
   try {
     payload = await readJson('fanart.tv', url)
@@ -161,6 +190,7 @@ export async function readBangumiSubject(id: number): Promise<BangumiSubject> {
 export const metadataAddonsProvider: MetadataAddonsProvider = {
   omdbRatings: readOmdbRatings,
   fanartLogo: readFanartLogo,
+  mdblistRatings: readMdblistRatings,
   bangumiSearch: searchBangumi,
   bangumiSubject: readBangumiSubject,
 }

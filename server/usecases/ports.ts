@@ -865,12 +865,24 @@ export interface BangumiSubject {
   imageUrl: string | null
 }
 
+/** Where a keyed add-on reads: AirMeta without a key, or the provider itself with the administrator's. */
+export interface AddonTarget {
+  baseUrl: string
+  apiKey: string | null
+}
+
 /** The optional providers' own APIs. Each method throws when the provider cannot answer. */
 export interface MetadataAddonsProvider {
   /** IMDb, Rotten Tomatoes and Metacritic scores for an IMDb id. */
-  omdbRatings(apiKey: string, imdbId: string): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
+  omdbRatings(target: AddonTarget, imdbId: string): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
   /** The best title logo, preferring `language` (a two-letter code) and then English. */
-  fanartLogo(apiKey: string, title: FanartTitle, language: string | null): Promise<string | null>
+  fanartLogo(target: AddonTarget, title: FanartTitle, language: string | null): Promise<string | null>
+  /** Scores MDBList aggregates for an IMDb id, such as Letterboxd and Trakt. */
+  mdblistRatings(
+    target: AddonTarget,
+    kind: 'movie' | 'show',
+    imdbId: string,
+  ): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
   /** The anime Bangumi lists under this name, best match first; null when none. */
   bangumiSearch(name: string): Promise<BangumiSubject | null>
   bangumiSubject(id: number): Promise<BangumiSubject>
@@ -1269,7 +1281,15 @@ export interface MusicDownloadKeysRepo {
 }
 
 /** A metadata provider whose API Airkino reads: directly, or through the AirMeta mirror. */
-export type MetadataProviderId = 'tmdb' | 'musicbrainz' | 'coverartarchive' | 'openlibrary'
+export type MetadataProviderId =
+  | 'tmdb'
+  | 'musicbrainz'
+  | 'coverartarchive'
+  | 'openlibrary'
+  | 'omdb'
+  | 'fanart'
+  | 'mdblist'
+  | 'listenbrainz'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1301,6 +1321,8 @@ export interface MetadataCloud {
 export interface MusicSourceTargets {
   musicbrainz: SourceTarget
   coverArt: SourceTarget
+  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself. */
+  listenBrainzBaseUrl: string
 }
 
 export interface MediaProvider {

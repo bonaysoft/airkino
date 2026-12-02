@@ -82,14 +82,17 @@ export async function deleteMediaSource(deps: Deps, id: string): Promise<boolean
 }
 
 /** Each media source kind, the providers its mode governs, and the provider's own API. */
-const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly MetadataProviderId[]> = {
+/** The providers a media source governs; the add-ons and ListenBrainz are read elsewhere. */
+type SourceProviderId = Extract<MetadataProviderId, 'tmdb' | 'musicbrainz' | 'coverartarchive' | 'openlibrary'>
+
+const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly SourceProviderId[]> = {
   tmdb: ['tmdb'],
   // Covers come from Cover Art Archive, which keys them by MusicBrainz ids.
   musicbrainz: ['musicbrainz', 'coverartarchive'],
   openlibrary: ['openlibrary'],
 }
 
-const DIRECT_API_BASE: Record<MetadataProviderId, string> = {
+const DIRECT_API_BASE: Record<SourceProviderId, string> = {
   tmdb: TMDB_DIRECT_API_BASE,
   musicbrainz: MUSICBRAINZ_DIRECT_API_BASE,
   coverartarchive: COVER_ART_ARCHIVE_DIRECT_BASE,
@@ -105,7 +108,7 @@ const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
   openlibrary: 'Open Library',
 }
 
-function sourceKindOf(provider: MetadataProviderId): MediaSourceKind {
+function sourceKindOf(provider: SourceProviderId): MediaSourceKind {
   return provider === 'coverartarchive' ? 'musicbrainz' : provider
 }
 
@@ -124,7 +127,7 @@ export type ReaderLanguage = string | { userId?: string; language?: string }
  */
 export async function resolveSourceTarget(
   deps: Deps,
-  provider: MetadataProviderId,
+  provider: SourceProviderId,
   reader?: ReaderLanguage,
 ): Promise<SourceTarget> {
   const kind = sourceKindOf(provider)
@@ -160,13 +163,17 @@ async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences 
   return (await deps.metadataSettingsRepo?.getPreferences()) ?? null
 }
 
-/** The MusicBrainz and Cover Art Archive targets music catalog requests use. */
+export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
+
+/** The MusicBrainz, Cover Art Archive and ListenBrainz targets music catalog requests use. */
 export async function resolveMusicTargets(deps: Deps): Promise<MusicSourceTargets> {
-  const [musicbrainz, coverArt] = await Promise.all([
+  const [musicbrainz, coverArt, listed] = await Promise.all([
     resolveSourceTarget(deps, 'musicbrainz'),
     resolveSourceTarget(deps, 'coverartarchive'),
+    deps.metadataCloud?.providers() ?? Promise.resolve<MetadataProviderId[]>([]),
   ])
-  return { musicbrainz, coverArt }
+  const airMetaListenBrainz = listed.includes('listenbrainz') ? deps.metadataCloud?.baseUrl('listenbrainz') : undefined
+  return { musicbrainz, coverArt, listenBrainzBaseUrl: airMetaListenBrainz ?? LISTENBRAINZ_DIRECT_API_BASE }
 }
 
 async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSourceMode> {
@@ -180,7 +187,7 @@ async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSour
 function targetFor(
   deps: Deps,
   kind: MediaSourceKind,
-  provider: MetadataProviderId,
+  provider: SourceProviderId,
   mode: MediaSourceMode,
   credentials: Record<string, string>,
   language: string,

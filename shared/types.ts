@@ -1032,15 +1032,17 @@ export interface AppRuntimeConfig {
 }
 
 /** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
-export const METADATA_ADDON_IDS = ['omdb', 'fanart', 'bangumi'] as const
+export const METADATA_ADDON_IDS = ['omdb', 'fanart', 'mdblist', 'bangumi'] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
 /** One optional provider's settings. The API key is shown masked, never in full. */
 export interface MetadataAddon {
   id: MetadataAddonId
   enabled: boolean
-  /** Whether this provider needs an API key before it can be turned on. */
+  /** Whether this provider needs the administrator's API key before it can be turned on. */
   requiresKey: boolean
+  /** AirMeta serves this provider, so it reads AirMeta while no key of the administrator's is stored. */
+  servedByAirMeta: boolean
   /** The stored key's last four characters, or null when none is stored. */
   keyHint: string | null
   updatedAt: string | null
@@ -1053,7 +1055,15 @@ export interface MetadataAddonPatch {
 }
 
 /** Every provider the Sources tab shows a live sample for. */
-export const METADATA_SAMPLE_PROVIDERS = ['tmdb', 'musicbrainz', 'openlibrary', 'omdb', 'fanart', 'bangumi'] as const
+export const METADATA_SAMPLE_PROVIDERS = [
+  'tmdb',
+  'musicbrainz',
+  'openlibrary',
+  'omdb',
+  'fanart',
+  'mdblist',
+  'bangumi',
+] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 
 /** One item read just now through a provider's current settings, or why the read failed. */
@@ -1118,7 +1128,7 @@ export const AIRING_SERIES_STATUSES: readonly string[] = ['Returning Series', 'I
 
 /** A score another site gives a title, read through OMDb or Bangumi. */
 export interface MediaExternalRating {
-  source: 'imdb' | 'rottenTomatoes' | 'metacritic' | 'bangumi'
+  source: 'imdb' | 'rottenTomatoes' | 'metacritic' | 'letterboxd' | 'trakt' | 'bangumi'
   /** As the site shows it: `8.5/10`, `92%`, `79/100`. */
   value: string
   url: string | null

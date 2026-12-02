@@ -8,6 +8,7 @@ import {
   deleteMediaSource,
   getAppRuntimeConfig,
   getMediaSourceHealth,
+  LISTENBRAINZ_DIRECT_API_BASE,
   MUSICBRAINZ_DIRECT_API_BASE,
   resolveMusicTargets,
   resolveSourceTarget,
@@ -122,6 +123,7 @@ describe('resolveSourceTarget', () => {
     await expect(resolveMusicTargets(depsWith({}))).resolves.toEqual({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
       coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
+      listenBrainzBaseUrl: LISTENBRAINZ_DIRECT_API_BASE,
     })
     await expect(resolveMusicTargets(depsWith({}, cloud(['tmdb'])))).resolves.toMatchObject({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE },
@@ -141,11 +143,22 @@ describe('resolveSourceTarget', () => {
     await expect(resolveMusicTargets(depsWith({ musicbrainz: official }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
       coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+      listenBrainzBaseUrl: LISTENBRAINZ_DIRECT_API_BASE,
     })
     const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: own }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
       coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
+      listenBrainzBaseUrl: LISTENBRAINZ_DIRECT_API_BASE,
+    })
+  })
+
+  it('reads ListenBrainz charts through AirMeta while it lists ListenBrainz, and ListenBrainz itself otherwise [spec: music/charts-through-airmeta]', async () => {
+    await expect(resolveMusicTargets(depsWith({}, cloud(['musicbrainz', 'listenbrainz'])))).resolves.toMatchObject({
+      listenBrainzBaseUrl: 'https://metadata.airkino.test/v1/listenbrainz',
+    })
+    await expect(resolveMusicTargets(depsWith({}, cloud(['musicbrainz'])))).resolves.toMatchObject({
+      listenBrainzBaseUrl: LISTENBRAINZ_DIRECT_API_BASE,
     })
   })
 })

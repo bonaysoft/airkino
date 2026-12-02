@@ -17,13 +17,28 @@ import {
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
 import { getAppRuntimeConfig, resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import type { MetadataAddonRecord, SourceTarget } from './ports'
+import type { AddonTarget, MetadataAddonRecord, MetadataProviderId, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
 
-/** The providers that cannot answer without the admin's own API key. */
-const KEYED_ADDONS: Record<MetadataAddonId, boolean> = { omdb: true, fanart: true, bangumi: false }
+/** The providers that need an API key: the administrator's, or AirMeta's when it serves them. */
+type KeyedAddonId = Exclude<MetadataAddonId, 'bangumi'>
+const KEYED_ADDONS: Record<MetadataAddonId, boolean> = { omdb: true, fanart: true, mdblist: true, bangumi: false }
 
-const ADDON_NAMES: Record<MetadataAddonId, string> = { omdb: 'OMDb', fanart: 'fanart.tv', bangumi: 'Bangumi' }
+const ADDON_NAMES: Record<MetadataAddonId, string> = {
+  omdb: 'OMDb',
+  fanart: 'fanart.tv',
+  mdblist: 'MDBList',
+  bangumi: 'Bangumi',
+}
+
+/** Each keyed add-on's own API, read with the administrator's key. */
+const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
+
+const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
+  omdb: 'https://www.omdbapi.com',
+  fanart: 'https://webservice.fanart.tv/v3',
+  mdblist: 'https://api.mdblist.com',
+}
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -41,8 +56,8 @@ const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
 const REFRESH_BATCH_LIMIT = 40
 
 export async function listMetadataAddons(deps: Deps): Promise<MetadataAddon[]> {
-  const records = new Map((await deps.metadataSettingsRepo.listAddons()).map((record) => [record.id, record]))
-  return METADATA_ADDON_IDS.map((id) => toAddon(id, records.get(id)))
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  return METADATA_ADDON_IDS.map((id) => toAddon(id, records.get(id), served.has(id)))
 }
 
 export async function updateMetadataAddon(
@@ -50,33 +65,67 @@ export async function updateMetadataAddon(
   id: MetadataAddonId,
   patch: MetadataAddonPatch,
 ): Promise<MetadataAddon> {
-  const current = (await deps.metadataSettingsRepo.listAddons()).find((record) => record.id === id)
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  const current = records.get(id)
   const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
-  const enabled = patch.enabled ?? current?.enabled ?? false
-  if (enabled && KEYED_ADDONS[id] && !apiKey) {
+  const enabled = patch.enabled ?? isOn(id, current, served.has(id))
+  if (enabled && needsOwnKey(id, served.has(id)) && !apiKey) {
     throw new ResourceConflictError(`${ADDON_NAMES[id]} needs an API key before it can be turned on.`)
   }
-  return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }))
+  return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }), served.has(id))
 }
 
-function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undefined): MetadataAddon {
+function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): MetadataAddon {
   return {
     id,
-    enabled: record?.enabled ?? false,
-    requiresKey: KEYED_ADDONS[id],
+    enabled: isOn(id, record, served),
+    requiresKey: needsOwnKey(id, served),
+    servedByAirMeta: served,
     keyHint: record?.apiKey ? record.apiKey.slice(-4) : null,
     updatedAt: record?.updatedAt ?? null,
   }
 }
 
-/** The enabled add-ons' keys; a keyed add-on without a key counts as off. */
-async function enabledAddons(deps: Deps): Promise<Partial<Record<MetadataAddonId, { apiKey: string | null }>>> {
+async function addonRecords(deps: Deps): Promise<Map<MetadataAddonId, MetadataAddonRecord>> {
   const records = (await deps.metadataSettingsRepo?.listAddons()) ?? []
-  return Object.fromEntries(
-    records
-      .filter((record) => record.enabled && (!KEYED_ADDONS[record.id] || record.apiKey))
-      .map((record) => [record.id, { apiKey: record.apiKey }]),
-  )
+  return new Map(records.map((record) => [record.id, record]))
+}
+
+/** The keyed add-ons AirMeta lists, so they need no key of the administrator's. */
+async function servedByAirMeta(deps: Deps): Promise<Set<MetadataAddonId>> {
+  const listed = new Set<MetadataProviderId>((await deps.metadataCloud?.providers()) ?? [])
+  return new Set(METADATA_ADDON_IDS.filter((id) => KEYED_ADDONS[id] && listed.has(id as MetadataProviderId)))
+}
+
+function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
+  return KEYED_ADDONS[id] && !served
+}
+
+/** An add-on the administrator never set is on when AirMeta serves it; once set, their choice holds. */
+function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): boolean {
+  return record ? record.enabled : KEYED_ADDONS[id] && served
+}
+
+/** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
+async function enabledAddons(
+  deps: Deps,
+): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: boolean }> {
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
+  for (const id of KEYED_ADDON_IDS) {
+    const record = records.get(id)
+    if (!isOn(id, record, served.has(id))) continue
+    const target = addonTarget(deps, id, record?.apiKey ?? null, served.has(id))
+    if (target) targets[id] = target
+  }
+  return { targets, bangumi: isOn('bangumi', records.get('bangumi'), false) }
+}
+
+/** The administrator's key reads the provider itself; without one, AirMeta when it serves the add-on. */
+function addonTarget(deps: Deps, id: KeyedAddonId, apiKey: string | null, served: boolean): AddonTarget | null {
+  if (apiKey) return { baseUrl: DIRECT_ADDON_BASE[id], apiKey }
+  const baseUrl = served ? deps.metadataCloud?.baseUrl(id) : undefined
+  return baseUrl ? { baseUrl, apiKey: null } : null
 }
 
 export function getMetadataPreferences(deps: Deps): Promise<MetadataPreferences> {
@@ -233,9 +282,13 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         language: null,
       }
     }
-    case 'omdb': {
-      const apiKey = await addonKey(deps, 'omdb')
-      const { title, ratings } = await deps.metadataAddons.omdbRatings(apiKey, SAMPLE_MOVIE.imdbId)
+    case 'omdb':
+    case 'mdblist': {
+      const target = await sampleTarget(deps, provider)
+      const { title, ratings } =
+        provider === 'omdb'
+          ? await deps.metadataAddons.omdbRatings(target, SAMPLE_MOVIE.imdbId)
+          : await deps.metadataAddons.mdblistRatings(target, 'movie', SAMPLE_MOVIE.imdbId)
       return {
         title: title ?? SAMPLE_MOVIE.imdbId,
         subtitle: ratings.map((rating) => rating.value).join(' · ') || null,
@@ -246,10 +299,10 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       }
     }
     case 'fanart': {
-      const apiKey = await addonKey(deps, 'fanart')
+      const target = await sampleTarget(deps, 'fanart')
       const source = await resolveSourceTarget(deps, 'tmdb', language).catch(() => null)
       const logo = await deps.metadataAddons.fanartLogo(
-        apiKey,
+        target,
         { kind: 'movie', tmdbId: SAMPLE_MOVIE.tmdbId },
         artworkLanguage(source),
       )
@@ -274,11 +327,12 @@ async function sourceMode(deps: Deps, kind: MediaSourceKind) {
   return (await getAppRuntimeConfig(deps))[kind].mode
 }
 
-/** A keyed add-on's stored key, whether or not it is turned on, so its card can show a sample. */
-async function addonKey(deps: Deps, id: MetadataAddonId): Promise<string> {
-  const record = (await deps.metadataSettingsRepo.listAddons()).find((item) => item.id === id)
-  if (!record?.apiKey) throw new Error(`${ADDON_NAMES[id]} API key is missing.`)
-  return record.apiKey
+/** Where a keyed add-on's card reads its sample, whether or not the add-on is turned on. */
+async function sampleTarget(deps: Deps, id: KeyedAddonId): Promise<AddonTarget> {
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  const target = addonTarget(deps, id, records.get(id)?.apiKey ?? null, served.has(id))
+  if (!target) throw new Error(`${ADDON_NAMES[id]} API key is missing.`)
+  return target
 }
 
 /** The two-letter language title art should be in, or null when the original art is preferred. */
@@ -288,8 +342,8 @@ function artworkLanguage(source: SourceTarget | null): string | null {
 }
 
 /**
- * Adds what the turned-on add-ons know to a title: OMDb scores, a fanart.tv logo when TMDB
- * has none, and Bangumi's Chinese name and score for anime. An add-on that cannot answer
+ * Adds what the turned-on add-ons know to a title: OMDb and MDBList scores, a fanart.tv logo
+ * when TMDB has none, and Bangumi's Chinese name and score for anime. An add-on that cannot answer
  * leaves the title as it was.
  */
 export async function enrichMediaDetails(
@@ -297,17 +351,23 @@ export async function enrichMediaDetails(
   details: MediaDetails,
   source: SourceTarget,
 ): Promise<MediaDetails> {
-  const addons = await enabledAddons(deps)
-  const [omdb, logo, bangumi] = await Promise.all([
-    addons.omdb?.apiKey && details.ids.imdb
-      ? deps.metadataAddons.omdbRatings(addons.omdb.apiKey, details.ids.imdb).catch(() => null)
+  const { targets, bangumi: bangumiOn } = await enabledAddons(deps)
+  const imdbId = targets.omdb || targets.mdblist ? details.ids.imdb : null
+  const [omdb, mdblist, logo, bangumi] = await Promise.all([
+    targets.omdb && imdbId ? deps.metadataAddons.omdbRatings(targets.omdb, imdbId).catch(() => null) : null,
+    targets.mdblist && imdbId
+      ? deps.metadataAddons
+          .mdblistRatings(targets.mdblist, details.kind === 'movie' ? 'movie' : 'show', imdbId)
+          .catch(() => null)
       : null,
-    addons.fanart?.apiKey && !details.logoUrl ? fanartLogo(deps, addons.fanart.apiKey, details, source) : null,
-    addons.bangumi && isAnime(details)
-      ? deps.metadataAddons.bangumiSearch(details.originalTitle).catch(() => null)
-      : null,
+    targets.fanart && !details.logoUrl ? fanartLogo(deps, targets.fanart, details, source) : null,
+    bangumiOn && isAnime(details) ? deps.metadataAddons.bangumiSearch(details.originalTitle).catch(() => null) : null,
   ])
-  const ratings: MediaExternalRating[] = [...(omdb?.ratings ?? [])]
+  // OMDb's scores come first; MDBList adds the sources OMDb does not have.
+  const ratings: MediaExternalRating[] = []
+  for (const rating of [...(omdb?.ratings ?? []), ...(mdblist?.ratings ?? [])]) {
+    if (!ratings.some((known) => known.source === rating.source)) ratings.push(rating)
+  }
   if (bangumi?.score) {
     ratings.push({ source: 'bangumi', value: bangumi.score.toFixed(1), url: `https://bgm.tv/subject/${bangumi.id}` })
   }
@@ -321,7 +381,7 @@ export async function enrichMediaDetails(
   return enriched
 }
 
-function fanartLogo(deps: Deps, apiKey: string, details: MediaDetails, source: SourceTarget) {
+function fanartLogo(deps: Deps, target: AddonTarget, details: MediaDetails, source: SourceTarget) {
   const title =
     details.kind === 'movie'
       ? ({ kind: 'movie', tmdbId: details.id } as const)
@@ -329,7 +389,7 @@ function fanartLogo(deps: Deps, apiKey: string, details: MediaDetails, source: S
         ? ({ kind: 'tv', tvdbId: details.ids.tvdb } as const)
         : null
   if (!title) return null
-  return deps.metadataAddons.fanartLogo(apiKey, title, artworkLanguage(source)).catch(() => null)
+  return deps.metadataAddons.fanartLogo(target, title, artworkLanguage(source)).catch(() => null)
 }
 
 /** TMDB's Animation genre, by the names it gives it in the languages Airkino reads. */

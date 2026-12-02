@@ -4,6 +4,7 @@ import { discoverMusicAlbums, getMusicAlbumDetails, getMusicArtist, searchMusicA
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
   coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
+  listenBrainzBaseUrl: 'https://api.listenbrainz.org/1',
 }
 const releaseGroupMbid = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
 const releaseMbid = '59211ea4-fb59-49dd-a69e-83d1666a1aa5'
@@ -422,6 +423,7 @@ describe('music provider', () => {
       {
         musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
         coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+        listenBrainzBaseUrl: 'https://metadata.airkino.test/v1/listenbrainz',
       },
       { title: 'Kind of Blue' },
     )

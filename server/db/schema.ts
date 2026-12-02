@@ -484,12 +484,12 @@ export const mediaSources = sqliteTable(
 export const metadataAddons = sqliteTable(
   'metadata_addons',
   {
-    id: text('id', { enum: ['omdb', 'fanart', 'bangumi'] }).primaryKey(),
+    id: text('id', { enum: ['omdb', 'fanart', 'mdblist', 'bangumi'] }).primaryKey(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
     apiKey: text('api_key'),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [check('metadata_addons_id_check', sql`${table.id} IN ('omdb', 'fanart', 'bangumi')`)],
+  (table) => [check('metadata_addons_id_check', sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi')`)],
 )
 
 // The instance's metadata preferences: a single row with id 'instance'.
