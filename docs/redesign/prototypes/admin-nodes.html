@@ -20,7 +20,7 @@ const P=id=>img(T(id).poster,'w185')
 if(tab==='nodes')document.getElementById('pg').innerHTML=`
 <h3>托管下载</h3>
 <div class="plan"><div><b>不想自己跑机器？用托管下载</b><p>由 Airkino 提供的下载节点，开通后请求会自动交给它。你自己的节点可以继续用，两边会一起分担任务。</p></div><button class="btn light">开通</button></div>
-<h3>自己的节点<span class="r"><a class="btn" href="admin-license.html">${ico('plus')}添加节点 <span class="pro">PRO</span></a></span></h3>
+<h3>自己的节点<span class="r"><button class="btn light" onclick="needPro('添加第 2 个下载节点','社区版可以运行 1 个自己的下载节点。升级到 Pro 后可以加更多节点，一起分担下载。')">${ico('plus')}添加节点</button></span></h3>
 ${add?`<div class="card2" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><b style="font-size:16px">添加节点</b><span style="font-size:13px;color:var(--ink-3)">在要运行节点的机器上执行下面的命令。加入码 24 小时内有效，只能用一次</span><a class="btn" style="margin-left:auto" href="admin-nodes.html">取消</a></div>
  <div class="os"><div class="seg"><button aria-pressed="true">Docker</button><button>Docker Compose</button><button>群晖</button><button>直接运行</button></div></div>
  <div class="cmd"><code>docker run -d --name airkino-node --restart unless-stopped \\

@@ -154,9 +154,9 @@ Not adopted: backups UI, URL base and proxy, naming patterns and library folders
 
 Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).
 
-## Editions (proposal, 2026-12-02)
+## Editions (confirmed limits, 2026-12-02)
 
-Two editions. Community is free with scale limits; Pro is bought as a licence (synced from Charter) and lifts every limit without redeploying. The core loop (request, automatic fulfilment, play while downloading, web player, Jellyfin and Stremio, Douban, Netease and Trakt imports, subtitles) is never limited.
+Two editions. Community is free with scale limits; Pro is a one-time purchase (a perpetual licence, synced from Charter) and lifts every limit without redeploying. The core loop (request, automatic fulfilment, play while downloading, web player, Jellyfin and Stremio, Douban, Netease and Trakt imports, subtitles) is never limited.
 
 | | Community | Pro |
 |---|---|---|
@@ -171,6 +171,6 @@ Two editions. Community is free with scale limits; Pro is bought as a licence (s
 | Keep several versions of one title | — | yes |
 | Machine-translated subtitles | — | yes |
 
-Behaviour at a limit: existing items keep working. Adding one more shows the add button with a PRO mark and an inline explanation. A person who signs in beyond the member limit can browse but not request or play; the admin sees them on Users and can swap a member out or upgrade. Members never see upgrade prompts; only admin pages do.
+Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. A person who signs in beyond the member limit can browse but not request or play; the admin sees them on Users and can swap a member out or upgrade. Members never see upgrade prompts; only admin pages do.
 
-Admin → Licence shows the edition, usage against each limit, and the comparison. Prices are not decided.
+Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Prices are not decided. The relationship between Pro and hosted download is undecided.
