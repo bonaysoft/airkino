@@ -6,6 +6,8 @@ import type {
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
+  PersonCredit,
+  PersonSearchItem,
 } from '@shared/types'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
@@ -42,18 +44,27 @@ export async function getMediaWatchClickouts(kind: MediaKind, id: number, watchR
   return Object.fromEntries(response.items.map((item) => [item.provider, item.href]))
 }
 
-export async function getPersonCredits(id: number, language: string) {
+export async function getPersonCredits(id: number, language: string): Promise<MediaPersonCredits> {
   const [person, credits] = await Promise.all([
     apiRequest<MediaPersonCredits['person']>(
       `/api/catalog/people/${id}${query({ language })}`,
       'Failed to load person.',
     ),
-    apiRequest<{ items: Array<{ kind: 'cast'; media: MediaSearchItem }> }>(
+    apiRequest<{ items: PersonCredit[] }>(
       `/api/catalog/people/${id}/credits${query({ language })}`,
       'Failed to load person credits.',
     ),
   ])
-  return { person, results: credits.items.map(({ media }) => media) }
+  return { person, credits: credits.items }
+}
+
+/** People whose name matches, most popular first. */
+export async function searchPeople(queryValue: string, language: string): Promise<PersonSearchItem[]> {
+  const response = await apiRequest<{ items: PersonSearchItem[] }>(
+    `/api/catalog/people${query({ q: queryValue, language })}`,
+    'Failed to search people.',
+  )
+  return response.items
 }
 
 export async function getTrendingMedia(language: string) {

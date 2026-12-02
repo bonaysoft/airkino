@@ -48,11 +48,12 @@ export const catalogOperations = [
     'catalog',
   ],
   ['/catalog/genres', 'listGenres', 'List the genre vocabulary for movies or series', 'MediaGenreResults', 'catalog'],
+  ['/catalog/people', 'listPeople', 'Find people by name', 'PersonSummaryCollection', 'catalog'],
   ['/catalog/people/{id}', 'getPerson', 'Get a person profile', 'MediaPerson', 'catalog'],
   [
     '/catalog/people/{id}/credits',
     'listPersonCredits',
-    'List credited cast relationships',
+    'List credited cast and directing relationships',
     'PersonCreditCollection',
     'catalog',
   ],

@@ -6,6 +6,7 @@ import {
   getSeasonDetails,
   getWatchClickouts,
   listMediaGenres,
+  searchPeople,
 } from '@server/usecases/media'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
@@ -67,6 +68,8 @@ const seasonParamsSchema = z.object({
   seasonNumber: z.coerce.number().int().min(0),
 })
 
+const peopleQuerySchema = languageQuerySchema.extend({ q: z.string().trim().min(1).max(200) }).strict()
+
 const personParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
 })
@@ -115,6 +118,14 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     return c.json({ items: genres })
   })
 
+  routes.get('/people', zValidator('query', peopleQuerySchema), async (c) => {
+    const { q, language } = c.req.valid('query')
+    const people = await searchPeople(c.get('deps'), q, readerOf(c, language))
+    return c.json({
+      items: people.map((person) => ({ ...person, links: { self: catalogHref(c, `/people/${person.id}`) } })),
+    })
+  })
+
   routes.get(
     '/people/:id',
     zValidator('param', personParamsSchema),
@@ -137,8 +148,10 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const { id } = c.req.valid('param')
       const { language } = c.req.valid('query')
-      const credits = await getPersonCredits(c.get('deps'), id, readerOf(c, language))
-      return c.json({ items: credits.results.map((item) => ({ kind: 'cast' as const, media: catalogItem(c, item) })) })
+      const { credits } = await getPersonCredits(c.get('deps'), id, readerOf(c, language))
+      return c.json({
+        items: credits.map((credit) => ({ kind: credit.kind, role: credit.role, media: catalogItem(c, credit.media) })),
+      })
     },
   )
 

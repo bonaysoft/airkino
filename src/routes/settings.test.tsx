@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -15,9 +15,10 @@ describe('personal settings', () => {
     serveAccount()
     const settings = renderApp('/settings', { role: 'user' })
 
-    const main = (await screen.findByText('Account')).closest('main')
+    const main = (await screen.findByRole('heading', { level: 2, name: 'Account' })).closest('main')
     if (!main) throw new Error('Expected the settings page.')
-    expect(within(main).getByText('Connectors')).toBeInTheDocument()
+    expect(within(main).getByRole('heading', { level: 2, name: 'Players' })).toBeInTheDocument()
+    expect(within(main).getByRole('heading', { level: 2, name: 'Imports' })).toBeInTheDocument()
     expect(within(main).queryByText(/storage/i)).toBeNull()
     expect(within(main).queryByText(/downloader/i)).toBeNull()
     settings.unmount()
@@ -174,7 +175,7 @@ describe('Settings › Account › Appearance', () => {
 })
 
 describe('the Stremio addon card', () => {
-  it('shows the install link and replaces it on reset', async () => {
+  it('shows the addon link and replaces it on reset', async () => {
     let resets = 0
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
@@ -189,17 +190,90 @@ describe('the Stremio addon card', () => {
 
     const field = await screen.findByLabelText('Addon URL')
     await waitFor(() => expect(field).toHaveValue(stremioLink('first').manifestUrl))
-    expect(screen.getByRole('link', { name: 'Install in Stremio' })).toHaveAttribute(
-      'href',
-      stremioLink('first').installUrl,
-    )
     fireEvent.click(screen.getByRole('button', { name: 'Reset link' }))
     await waitFor(() => expect(field).toHaveValue(stremioLink('second').manifestUrl))
     expect(resets).toBe(1)
-    expect(screen.getByRole('link', { name: 'Install in Stremio' })).toHaveAttribute(
-      'href',
-      stremioLink('second').installUrl,
+  })
+})
+
+describe('Settings › Players', () => {
+  it('copies the server address, creates and revokes app passwords, and picks the default player [spec: settings/players]', async () => {
+    const passwords = [
+      {
+        id: 'ap-1',
+        name: 'Living room · Infuse',
+        createdAt: '2026-11-01T00:00:00.000Z',
+        lastUsedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      },
+    ]
+    let created: unknown
+    let revoked: string | null = null
+    let defaultPlayer: unknown = null
+    server.use(
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: passwords })),
+      http.post('/api/app-passwords', async ({ request }) => {
+        created = await request.json()
+        passwords.push({ id: 'ap-2', name: 'MacBook · IINA', createdAt: new Date().toISOString(), lastUsedAt: '' })
+        return HttpResponse.json(
+          { id: 'ap-2', name: 'MacBook · IINA', password: 'abcd-efgh-ijkl', createdAt: new Date().toISOString() },
+          { status: 201 },
+        )
+      }),
+      http.delete('/api/app-passwords/:id', ({ params }) => {
+        revoked = String(params.id)
+        passwords.splice(
+          passwords.findIndex((item) => item.id === params.id),
+          1,
+        )
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.put('/api/me/player-preferences', async ({ request }) => {
+        const body = (await request.json()) as { defaultPlayer: string }
+        defaultPlayer = body
+        return HttpResponse.json(body)
+      }),
     )
+    serveAccount()
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderApp('/settings', { role: 'user' })
+
+    const players = await screen.findByRole('region', { name: 'Players' })
+    const address = within(players).getByLabelText('Server address')
+    expect(address).toHaveValue(`${window.location.origin}/jellyfin`)
+    fireEvent.click(within(address.parentElement as HTMLElement).getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/jellyfin`))
+
+    expect(await within(players).findByText('Living room · Infuse')).toBeInTheDocument()
+    expect(within(players).getByText('Used 3 days ago')).toBeInTheDocument()
+
+    fireEvent.click(within(players).getByRole('button', { name: 'New' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New app password' })
+    fireEvent.change(within(dialog).getByLabelText('App password name'), { target: { value: 'MacBook · IINA' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate app password' }))
+    const shown = await screen.findByRole('dialog', { name: /MacBook · IINA/ })
+    expect(within(shown).getByLabelText('App passwords')).toHaveValue('abcd-efgh-ijkl')
+    expect(created).toEqual({ name: 'MacBook · IINA' })
+    fireEvent.click(within(shown).getByRole('button', { name: 'Done' }))
+    expect(await within(players).findByText('MacBook · IINA')).toBeInTheDocument()
+
+    const living = within(players).getByText('Living room · Infuse').closest('div')?.parentElement as HTMLElement
+    fireEvent.click(within(living).getByRole('button', { name: 'Revoke' }))
+    await waitFor(() => expect(revoked).toBe('ap-1'))
+    await waitFor(() => expect(within(players).queryByText('Living room · Infuse')).toBeNull())
+
+    const stremio = within(players).getByLabelText('Addon URL')
+    await waitFor(() => expect(stremio).toHaveValue(stremioLink('first').manifestUrl))
+    fireEvent.click(within(stremio.parentElement as HTMLElement).getByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(stremioLink('first').manifestUrl))
+
+    const player = within(players).getByRole('group', { name: 'Default player on the web' })
+    await waitFor(() => expect(within(player).getByRole('radio', { name: 'Browser' })).toBeChecked())
+    fireEvent.click(within(player).getByRole('radio', { name: 'IINA' }))
+    await waitFor(() => expect(defaultPlayer).toEqual({ defaultPlayer: 'iina' }))
   })
 })
 

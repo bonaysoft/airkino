@@ -1,5 +1,5 @@
 Feature: Calendar
-  A user sees when the films and series in their own library release.
+  A user sees when the films and series they saved or follow release, and whether each will be in the library.
 
   @calendar/library-episodes @web
   Scenario: Upcoming episodes of a saved series appear on their air dates
@@ -33,3 +33,12 @@ Feature: Calendar
     And other titles with release or air dates in the month
     When they open the calendar for that month
     Then the other titles appear on their dates and the unavailable title is left out
+
+  @calendar/status @usecase
+  Scenario: Each date says whether it is in the library or will be fetched
+    Given a user who saved a film the library holds, and follows a season of a series they never saved
+    And the library holds one aired episode of that season
+    When they open the calendar for the month
+    Then the film's release and the held episode are marked as in the library
+    And the season's other episodes appear, marked as fetched once they air
+    And a title whose save mark they removed is not shown

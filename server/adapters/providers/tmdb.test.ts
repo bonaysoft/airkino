@@ -343,6 +343,73 @@ describe('TMDB request boundaries', () => {
   })
 })
 
+describe('TMDB people', () => {
+  it('splits a person into acting and directing credits, each title once', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = input.toString()
+        if (url.includes('/genre/')) return Response.json({ genres: [] })
+        return Response.json({
+          id: 7,
+          name: 'Director Actor',
+          known_for_department: 'Directing',
+          combined_credits: {
+            cast: [
+              { id: 1, media_type: 'movie', title: 'Cameo', character: ' Himself ', popularity: 2 },
+              { id: 2, media_type: 'tv', name: 'Show', character: 'Host', popularity: 9 },
+              { id: 2, media_type: 'tv', name: 'Show', character: 'Host', popularity: 9 },
+              { id: 3, media_type: 'person', name: 'Not a title' },
+            ],
+            crew: [
+              { id: 10, media_type: 'movie', title: 'Feature', job: 'Director', popularity: 5 },
+              { id: 11, media_type: 'movie', title: 'Written', job: 'Writer', popularity: 50 },
+              { id: 12, media_type: 'movie', title: 'Later', job: 'Director', popularity: 8 },
+            ],
+          },
+        })
+      }),
+    )
+    const result = await tmdbMediaProvider.personCredits({ baseUrl: '', language: 'en-US' }, 7)
+    expect(result.credits.map((credit) => [credit.kind, credit.media.id, credit.role])).toEqual([
+      ['cast', 2, 'Host'],
+      ['cast', 1, 'Himself'],
+      ['crew', 12, 'Director'],
+      ['crew', 10, 'Director'],
+    ])
+  })
+
+  it('finds people by name with what they are known for', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        results: [
+          {
+            id: 137427,
+            name: 'Denis Villeneuve',
+            known_for_department: 'Directing',
+            profile_path: '/dv.jpg',
+            known_for: [{ title: 'Dune' }, { name: 'Show' }, {}],
+          },
+          { name: 'No id' },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    await expect(tmdbMediaProvider.searchPeople({ baseUrl: '', language: 'zh-CN' }, 'villeneuve')).resolves.toEqual([
+      {
+        id: 137427,
+        name: 'Denis Villeneuve',
+        knownForDepartment: 'Directing',
+        portraitUrl: 'https://image.tmdb.org/t/p/w185/dv.jpg',
+        knownFor: ['Dune', 'Show'],
+      },
+    ])
+    const url = new URL(String((fetch.mock.calls[0] as unknown[])[0]))
+    expect(url.pathname).toBe('/3/search/person')
+    expect(url.searchParams.get('language')).toBe('zh-CN')
+  })
+})
+
 describe('TMDB discovery charts', () => {
   it('asks a rating chart for enough votes and a newest chart for what is already out', async () => {
     const fetch = vi.fn(async (input: string | URL) =>

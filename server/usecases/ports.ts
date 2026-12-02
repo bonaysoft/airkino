@@ -65,6 +65,7 @@ import type {
   MusicReleaseSummary,
   MusicSearchItem,
   NodePublicKey,
+  PersonSearchItem,
   PlayerPreferences,
   PlaylistTitle,
   RequestDownload,
@@ -1234,6 +1235,8 @@ export interface MediaProvider {
   details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
   season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
   personCredits(source: SourceTarget, id: number): Promise<MediaPersonCredits>
+  /** People whose name matches, most popular first. */
+  searchPeople(source: SourceTarget, query: string): Promise<PersonSearchItem[]>
   /** A TMDB film series with every part, oldest first; null when TMDB knows no such collection. */
   collection(source: SourceTarget, id: number): Promise<TmdbCollection | null>
   watchClickouts(kind: MediaKind, id: number, watchRegion: string): Promise<Record<string, string>>

@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -31,21 +30,21 @@ export function AccountSettings() {
   const { t } = useTranslation()
   const { user } = useAuth()
   return (
-    <Card id="account">
-      <CardHeader>
-        <CardTitle>{t('accountTitle')}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-0 divide-y divide-line p-0">
-        <Row icon={<UserRound />} title={user.name}>
-          {user.email} · {isAdminUser(user) ? t('administrator') : t('standardUser')}
-        </Row>
-        <AppearanceRow />
-        <PasswordRow />
-        <PasskeysRow />
-        <DevicesRow />
-      </CardContent>
-    </Card>
+    <SettingsCard>
+      <Row icon={<UserRound />} title={user.name}>
+        {user.email} · {isAdminUser(user) ? t('administrator') : t('standardUser')}
+      </Row>
+      <AppearanceRow />
+      <PasswordRow />
+      <PasskeysRow />
+      <DevicesRow />
+    </SettingsCard>
   )
+}
+
+/** A card of settings rows (settings.html `.card`). */
+export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('divide-y divide-line overflow-hidden rounded-[14px] bg-glass', className)}>{children}</div>
 }
 
 const THEME_CHOICES: { value: ThemePreference; label: 'appearanceSystem' | 'appearanceLight' | 'appearanceDark' }[] = [
@@ -92,8 +91,8 @@ function AppearanceRow() {
   )
 }
 
-/** One line of the account card; a row without an icon is an item of the row above it. */
-function Row({
+/** One line of a settings card (settings.html `.item`); a row without an icon is an item of the row above it. */
+export function Row({
   icon,
   title,
   children,

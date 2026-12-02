@@ -3,6 +3,8 @@ import { buildCalendarEntries, calendarRangeDays, type MediaSchedule } from './c
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
+const nothingHeld = { held: { film: false, episodes: new Set<string>() }, followed: new Set<number>() }
+
 function schedule(input: Partial<MediaSchedule> & { title: string }): MediaSchedule {
   return { posterUrl: null, animation: false, releases: [], episodes: [], ...input }
 }
@@ -15,6 +17,7 @@ describe('calendar entries', () => {
           mediaKey: 'tmdb:tv:1',
           kind: 'tv',
           tmdbId: 1,
+          ...nothingHeld,
           schedule: schedule({
             title: 'Gilded',
             posterUrl: 'https://image.test/g.jpg',
@@ -28,6 +31,7 @@ describe('calendar entries', () => {
           mediaKey: 'tmdb:tv:2',
           kind: 'tv',
           tmdbId: 2,
+          ...nothingHeld,
           schedule: schedule({
             title: 'Avatar',
             animation: true,
@@ -40,6 +44,7 @@ describe('calendar entries', () => {
           mediaKey: 'tmdb:movie:3',
           kind: 'movie',
           tmdbId: 3,
+          ...nothingHeld,
           schedule: schedule({
             title: 'Dune',
             releases: [
@@ -62,6 +67,7 @@ describe('calendar entries', () => {
         tmdbId: 3,
         title: 'Dune',
         posterUrl: null,
+        status: 'saved',
         release: 'theatrical',
       },
       expect.objectContaining({ id: 'tmdb:tv:2:s2e1', kind: 'animation', date: '2026-12-22', title: 'Avatar' }),
@@ -74,6 +80,7 @@ describe('calendar entries', () => {
         tmdbId: 1,
         title: 'Gilded',
         posterUrl: 'https://image.test/g.jpg',
+        status: 'saved',
         seasonNumber: 3,
         episodeNumber: 9,
         episodeTitle: 'End',
@@ -89,6 +96,7 @@ describe('calendar entries', () => {
           mediaKey: 'tmdb:tv:1',
           kind: 'tv',
           tmdbId: 1,
+          ...nothingHeld,
           schedule: schedule({
             title: 'Show',
             episodes: [
@@ -102,6 +110,50 @@ describe('calendar entries', () => {
       december,
     )
     expect(entries.map((entry) => entry.id)).toEqual(['tmdb:tv:1:s1e1', 'tmdb:tv:1:s1e2', 'tmdb:tv:1:s1e2'])
+  })
+
+  it('marks what the library holds, then what a followed season fetches once it airs', () => {
+    const episodes = [1, 2, 3].map((episodeNumber) => ({
+      date: `2026-12-0${episodeNumber}`,
+      seasonNumber: 2,
+      episodeNumber,
+      episodeTitle: null,
+      seasonFinale: false,
+    }))
+    const series = (followed: ReadonlySet<number> | 'all') =>
+      buildCalendarEntries(
+        [
+          {
+            mediaKey: 'tmdb:tv:1',
+            kind: 'tv',
+            tmdbId: 1,
+            held: { film: false, episodes: new Set(['s2e1']) },
+            followed,
+            schedule: schedule({ title: 'Show', episodes }),
+          },
+        ],
+        december,
+      ).map((entry) => entry.status)
+    expect(series(new Set([2]))).toEqual(['available', 'following', 'following'])
+    expect(series('all')).toEqual(['available', 'following', 'following'])
+    expect(series(new Set([1]))).toEqual(['available', 'saved', 'saved'])
+
+    const film = (held: boolean) =>
+      buildCalendarEntries(
+        [
+          {
+            mediaKey: 'tmdb:movie:3',
+            kind: 'movie',
+            tmdbId: 3,
+            held: { film: held, episodes: new Set() },
+            followed: new Set(),
+            schedule: schedule({ title: 'Dune', releases: [{ date: '2026-12-01', release: 'digital' }] }),
+          },
+        ],
+        december,
+      )[0].status
+    expect(film(true)).toBe('available')
+    expect(film(false)).toBe('saved')
   })
 
   it('counts both ends of a range', () => {

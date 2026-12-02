@@ -16,6 +16,7 @@ function release(date: string, tmdbId: number, title: string): CalendarEntry {
     tmdbId,
     title,
     posterUrl: null,
+    status: 'saved',
   }
 }
 
@@ -35,6 +36,7 @@ function episode(
     tmdbId,
     title,
     posterUrl: null,
+    status: tmdbId === 1399 ? 'following' : 'available',
     seasonNumber,
     episodeNumber,
     episodeTitle: null,
@@ -71,17 +73,19 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
+/** The period heading and its controls, above the grid. */
 function toolbar(): HTMLElement {
-  const header = screen.getByRole('heading', { level: 1, name: 'Calendar' }).closest('header')
-  if (!header) throw new Error('The calendar page header is missing.')
-  return header
+  const bar = screen.getByRole('button', { name: 'Today' }).parentElement
+  if (!bar) throw new Error('The calendar controls are missing.')
+  return bar
 }
 
+/** Each entry's title line (its first bold or semibold text), in page order. */
 function entryNames(): string[] {
   return screen
     .queryAllByRole('link')
     .filter((link) => /^\/(movies|series)\/\d+$/.test(link.getAttribute('href') ?? ''))
-    .map((link) => link.textContent ?? '')
+    .map((link) => link.querySelector('b, span.font-semibold')?.textContent ?? '')
 }
 
 async function shownPeriod(name: string | RegExp) {
@@ -96,29 +100,31 @@ describe('calendar', () => {
     expect(await screen.findByText('Nothing new in this period')).toBeInTheDocument()
     expect(requests.at(-1)?.search).toBe('?from=2026-11-01&to=2026-11-30&language=en-US')
 
-    fireEvent.click(within(toolbar()).getByRole('button', { name: 'Next' }))
+    fireEvent.click(within(toolbar()).getByRole('button', { name: 'Next month' }))
     await shownPeriod('December 2026')
     const day = await screen.findByRole('listitem', { name: 'Tuesday, December 8, 2026' })
     const link = within(day).getByRole('link', { name: /Beta Series/ })
-    expect(link).toHaveTextContent('Beta SeriesS02E04')
+    expect(link).toHaveTextContent('Beta Series · S02E04Fetched when it airs')
     expect(link).toHaveAttribute('href', '/series/1399')
     expect(requests.at(-1)?.search).toBe('?from=2026-12-01&to=2026-12-31&language=en-US')
-    expect(screen.getByText('6 updates this month')).toBeInTheDocument()
+    const library = within(await screen.findByRole('listitem', { name: 'Thursday, December 3, 2026' }))
+    expect(library.getByRole('link', { name: /Gilded Age/ })).toHaveTextContent('Gilded Age · S03E06In library')
+    expect(library.getByRole('link', { name: /Dune Three/ })).toHaveTextContent('Dune ThreeIn theaters · Saved')
   })
 
   it('filters by kind with a count on each filter [spec: calendar/filter-kind]', async () => {
     const { router } = renderApp('/calendar?date=2026-12-01')
     const kinds = await screen.findByRole('group', { name: 'Kind' })
-    await waitFor(() => expect(within(kinds).getByRole('button', { name: /^All/ })).toHaveTextContent('All6'))
-    expect(within(kinds).getByRole('button', { name: /^Movies/ })).toHaveTextContent('Movies2')
-    expect(within(kinds).getByRole('button', { name: /^Series/ })).toHaveTextContent('Series3')
-    expect(within(kinds).getByRole('button', { name: /^Animations/ })).toHaveTextContent('Animations1')
+    await waitFor(() => expect(within(kinds).getByRole('button', { name: /^All/ })).toHaveTextContent(/^All\s*6$/))
+    expect(within(kinds).getByRole('button', { name: /^Movies/ })).toHaveTextContent(/^Movies\s*2$/)
+    expect(within(kinds).getByRole('button', { name: /^Series/ })).toHaveTextContent(/^Series\s*3$/)
+    expect(within(kinds).getByRole('button', { name: /^Animations/ })).toHaveTextContent(/^Animations\s*1$/)
     expect(entryNames()).toHaveLength(6)
 
     const expected = {
-      Movies: ['Dune ThreeIn theaters', 'Avengers FiveIn theaters'],
-      Series: ['Gilded AgeS03E06', 'Beta SeriesS02E04', 'Gilded AgeS03E09'],
-      Animations: ['KorraS02E01'],
+      Movies: ['Dune Three', 'Avengers Five'],
+      Series: ['Gilded Age · S03E06', 'Beta Series · S02E04', 'Gilded Age · S03E09'],
+      Animations: ['Korra · S02E01'],
     }
     for (const [label, names] of Object.entries(expected)) {
       fireEvent.click(within(kinds).getByRole('button', { name: new RegExp(`^${label}`) }))
@@ -136,12 +142,12 @@ describe('calendar', () => {
     await screen.findByRole('listitem', { name: 'Tuesday, December 8, 2026' })
     const month = entryNames()
     expect(month).toEqual([
-      'Dune ThreeIn theaters',
-      'Gilded AgeS03E06',
-      'KorraS02E01',
-      'Beta SeriesS02E04',
-      'Avengers FiveIn theaters',
-      'Gilded AgeS03E09',
+      'Dune Three',
+      'Gilded Age · S03E06',
+      'Korra · S02E01',
+      'Beta Series · S02E04',
+      'Avengers Five',
+      'Gilded Age · S03E09',
     ])
 
     fireEvent.click(within(views).getByRole('button', { name: 'List' }))
@@ -149,25 +155,25 @@ describe('calendar', () => {
     await waitFor(() =>
       expect(screen.queryByRole('listitem', { name: 'Tuesday, December 8, 2026' })).not.toBeInTheDocument(),
     )
-    const kindLabels = ['Movies', 'Series', 'Animations', 'Series', 'Movies', 'Series']
-    expect(entryNames()).toEqual(month.map((name, index) => `${name}${kindLabels[index]}`))
+    expect(entryNames()).toEqual(month)
     expect(screen.getByRole('region', { name: 'Tuesday, December 8, 2026' })).toHaveTextContent('Beta Series')
 
     fireEvent.click(within(views).getByRole('button', { name: 'Week' }))
     await shownPeriod('November 30 – December 6')
     await screen.findByRole('listitem', { name: 'Sunday, December 6, 2026' })
-    await waitFor(() => expect(entryNames()).toEqual(['Dune ThreeIn theaters', 'Gilded AgeS03E06', 'KorraS02E01']))
-    expect(screen.getByText('3 updates this week')).toBeInTheDocument()
+    await waitFor(() => expect(entryNames()).toEqual(['Dune Three', 'Gilded Age · S03E06', 'Korra · S02E01']))
     expect(requests.at(-1)?.search).toBe('?from=2026-11-30&to=2026-12-06&language=en-US')
 
-    fireEvent.click(within(toolbar()).getByRole('button', { name: 'Next' }))
+    fireEvent.click(within(toolbar()).getByRole('button', { name: 'Next week' }))
     await shownPeriod('December 7 – December 13')
-    await waitFor(() => expect(entryNames()).toEqual(['Beta SeriesS02E04']))
+    await waitFor(() => expect(entryNames()).toEqual(['Beta Series · S02E04']))
 
     fireEvent.click(within(toolbar()).getByRole('button', { name: 'Today' }))
     await shownPeriod('November 30 – December 6')
     expect(router.state.location.search).toBe('?view=week')
-    expect(within(screen.getByRole('listitem', { name: 'Monday, November 30, 2026' })).getByText('Today')).toBeVisible()
+    expect(within(screen.getByRole('listitem', { name: 'Monday, November 30, 2026' })).getByText('30')).toHaveClass(
+      'bg-brand',
+    )
 
     fireEvent.click(within(views).getByRole('button', { name: 'Month' }))
     await shownPeriod('November 2026')

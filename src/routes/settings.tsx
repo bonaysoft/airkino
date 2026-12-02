@@ -2,22 +2,26 @@ import type { ConnectorSummary, CreatedAppPassword } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Copy,
-  ExternalLink,
+  Download,
   KeyRound,
+  Link2,
   LoaderCircle,
+  Play,
   Plug,
   Plus,
   RefreshCw,
-  RotateCcw,
   Settings2,
   Trash2,
+  Tv,
+  UserRound,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { AdminBar, fromNow } from '@/components/admin/admin-ui'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -30,8 +34,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/contexts/auth'
-import { AccountSettings } from '@/features/account/account-settings'
+import { AccountSettings, Row, SettingsCard } from '@/features/account/account-settings'
 import { musicConnectorUiModules } from '@/features/music-connectors/registry'
+import { usePlayerPreferences, useSetDefaultPlayer } from '@/hooks/use-playback-queries'
 import {
   createAppPassword,
   deleteAppPassword,
@@ -44,39 +49,167 @@ import {
   syncConnector,
   updateConnector,
 } from '@/lib/api'
+import { PLAYER_NAMES, PLAYERS } from '@/lib/players'
 import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
 
+type SettingsSectionId = 'players' | 'imports' | 'me'
+
+const SECTIONS: Array<{ id: SettingsSectionId; labelKey: string; icon: typeof Tv }> = [
+  { id: 'players', labelKey: 'settingsPlayers', icon: Tv },
+  { id: 'imports', labelKey: 'settingsImports', icon: Download },
+  { id: 'me', labelKey: 'accountTitle', icon: UserRound },
+]
+
+/**
+ * Settings (settings.html), the avatar at the bottom of the sidebar: players, imports and the
+ * account, with a section index on the left.
+ */
 export function SettingsPage() {
+  const { t } = useTranslation()
+  const { hash } = useLocation()
+  const current = SECTIONS.find((section) => `#${section.id}` === hash)?.id ?? 'players'
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-      <JellyfinSettings />
-      <StremioSettings />
-      <ConnectorSettings />
-      <AccountSettings />
-    </main>
+    <>
+      <AdminBar title={t('settings')} />
+      <main className="grid w-full min-w-0 max-w-[1180px] gap-8 px-4 pt-5 pb-14 sm:px-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12 lg:px-[56px]">
+        <nav
+          aria-label={t('settings')}
+          className="airkino-x-scroll -mx-4 flex gap-0.5 overflow-x-auto px-4 lg:sticky lg:top-[84px] lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
+        >
+          {SECTIONS.map(({ id, labelKey, icon: Icon }) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              aria-current={id === current ? 'page' : undefined}
+              className={cn(
+                'flex shrink-0 items-center gap-2.5 rounded-[10px] px-3 py-[9px] font-medium text-[15px] text-ink-2 transition-colors hover:text-ink [&_svg]:size-4',
+                id === current && 'bg-glass-hover text-ink',
+              )}
+            >
+              <Icon aria-hidden="true" />
+              {t(labelKey)}
+            </a>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          <SettingsSection id="players" title={t('settingsPlayers')} description={t('settingsPlayersDescription')}>
+            <PlayerSettings />
+          </SettingsSection>
+          <SettingsSection id="imports" title={t('settingsImports')} description={t('connectorsDescription')}>
+            <ConnectorSettings />
+          </SettingsSection>
+          <SettingsSection id="me" title={t('accountTitle')}>
+            <AccountSettings />
+          </SettingsSection>
+        </div>
+      </main>
+    </>
   )
 }
 
-function JellyfinSettings() {
-  const { user } = useAuth()
+function SettingsSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: SettingsSectionId
+  title: string
+  description?: string
+  children: ReactNode
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="mb-12 scroll-mt-[84px]">
+      <h2 id={`${id}-title`} className="font-bold text-[22px] text-ink">
+        {title}
+      </h2>
+      {description ? <p className="mt-1.5 max-w-[66ch] text-[14px] text-ink-3 leading-[1.6]">{description}</p> : null}
+      <div className="mt-[18px] grid gap-3">{children}</div>
+    </section>
+  )
+}
+
+const smallButtonClassName =
+  'inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[13px] text-ink transition-colors hover:bg-ink/20 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
+
+/** A value to copy (settings.html `.field`): the text and a Copy button. */
+function CopyField({ label, value, onCopy }: { label: string; value: string; onCopy: () => void }) {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const [name, setName] = useState('')
-  const [created, setCreated] = useState<CreatedAppPassword | null>(null)
+  return (
+    <span className="flex h-[38px] min-w-0 max-w-full items-center gap-2 rounded-[10px] border border-line bg-ground/50 pr-1.5 pl-3.5">
+      <input
+        readOnly
+        aria-label={label}
+        value={value}
+        onFocus={(event) => event.target.select()}
+        className="w-[min(300px,52vw)] min-w-0 truncate bg-transparent font-medium font-mono text-[13px] text-ink outline-none"
+      />
+      <button type="button" className={smallButtonClassName} onClick={onCopy} disabled={!value}>
+        <Copy aria-hidden="true" />
+        {t('copy')}
+      </button>
+    </span>
+  )
+}
+
+async function copyText(value: string, done: string) {
+  await navigator.clipboard.writeText(value)
+  toast.success(done)
+}
+
+/** Settings › Players: Jellyfin players, app passwords, Stremio and the web's default player. */
+function PlayerSettings() {
+  const { t } = useTranslation()
   const serverAddress = `${window.location.origin}/jellyfin`
+  return (
+    <>
+      <SettingsCard>
+        <Row
+          icon={<Link2 />}
+          title={t('jellyfinServerAddress')}
+          actions={
+            <CopyField
+              label={t('jellyfinServerAddress')}
+              value={serverAddress}
+              onCopy={() => void copyText(serverAddress, t('copied'))}
+            />
+          }
+        >
+          {t('settingsServerAddressHint')}
+        </Row>
+        <AppPasswords />
+      </SettingsCard>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {PLAYER_APPS.map((app) => (
+          <li key={app.name} className="rounded-xl bg-glass p-3.5 text-[13px] text-ink-3 leading-[1.5]">
+            <b className="mb-1 block font-semibold text-[14px] text-ink">{app.name ?? t(app.nameKey)}</b>
+            {t(app.stepsKey)}
+          </li>
+        ))}
+      </ul>
+      <SettingsCard>
+        <StremioRow />
+        <DefaultPlayerRow />
+      </SettingsCard>
+    </>
+  )
+}
+
+const PLAYER_APPS: Array<{ name?: string; nameKey: string; stepsKey: string }> = [
+  { name: 'Infuse', nameKey: '', stepsKey: 'settingsAppInfuse' },
+  { name: 'Jellyfin / Swiftfin', nameKey: '', stepsKey: 'settingsAppJellyfin' },
+  { nameKey: 'settingsAppTvBox', stepsKey: 'settingsAppTvBoxSteps' },
+  { name: 'Stremio', nameKey: '', stepsKey: 'settingsAppStremio' },
+]
+
+/** App passwords: one per player, each revoked on its own; a new one is shown once. */
+function AppPasswords() {
+  const { t, i18n } = useTranslation()
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
   const appPasswords = useQuery({ queryKey: queryKeys.appPasswords, queryFn: listAppPasswords })
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.appPasswords })
-
-  const create = useMutation({
-    mutationFn: () => createAppPassword(name.trim()),
-    onSuccess: async (result) => {
-      setCreated(result)
-      setName('')
-      await refresh()
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('appPasswordCreateFailed')),
-  })
-
   const revoke = useMutation({
     mutationFn: deleteAppPassword,
     onSuccess: async () => {
@@ -86,103 +219,118 @@ function JellyfinSettings() {
     onError: (error) => toast.error(error instanceof Error ? error.message : t('appPasswordRevokeFailed')),
   })
 
-  async function copy(value: string) {
-    await navigator.clipboard.writeText(value)
-    toast.success(t('copied'))
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('jellyfin')}</CardTitle>
-        <CardDescription>{t('jellyfinDescription')}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-2">
-          <div className="min-w-0">
-            <div className="text-muted-foreground text-xs">{t('jellyfinServerAddress')}</div>
-            <div className="flex items-center gap-1">
-              <span className="truncate font-mono">{serverAddress}</span>
-              <Button variant="ghost" size="icon-sm" aria-label={t('copy')} onClick={() => void copy(serverAddress)}>
-                <Copy />
-              </Button>
-            </div>
-          </div>
-          <div className="min-w-0">
-            <div className="text-muted-foreground text-xs">{t('jellyfinUsername')}</div>
-            <div className="truncate py-1 font-mono">{user.name}</div>
-          </div>
-        </div>
-        {created ? (
-          <div className="grid gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
-            <div className="font-medium">{t('appPasswordCreated', { name: created.name })}</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="rounded bg-background px-2 py-1 font-mono text-base">{created.password}</code>
-              <Button variant="outline" size="sm" onClick={() => void copy(created.password)}>
-                <Copy />
-                {t('copy')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setCreated(null)}>
-                {t('done')}
-              </Button>
-            </div>
-            <div className="text-muted-foreground text-xs">{t('appPasswordShownOnce')}</div>
-          </div>
-        ) : null}
-        <form
-          className="flex flex-col gap-2 sm:flex-row"
-          onSubmit={(event) => {
-            event.preventDefault()
-            create.mutate()
-          }}
+    <>
+      <Row icon={<KeyRound />} title={t('settingsAppPasswords')} actions={<NewAppPasswordDialog onCreated={refresh} />}>
+        {t('settingsAppPasswordsHint', { name: user.name })}
+      </Row>
+      {(appPasswords.data ?? []).map((item) => (
+        <Row
+          key={item.id}
+          title={item.name}
+          actions={
+            <button
+              type="button"
+              className={smallButtonClassName}
+              onClick={() => revoke.mutate(item.id)}
+              disabled={revoke.isPending && revoke.variables === item.id}
+            >
+              {revoke.isPending && revoke.variables === item.id ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : null}
+              {t('revoke')}
+            </button>
+          }
         >
-          <Input
-            aria-label={t('appPasswordName')}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t('appPasswordNamePlaceholder')}
-            maxLength={100}
-          />
-          <Button type="submit" disabled={!name.trim() || create.isPending}>
-            {create.isPending ? <LoaderCircle className="animate-spin" /> : <Plus />}
-            {t('generateAppPassword')}
-          </Button>
-        </form>
-        {appPasswords.data?.length ? (
-          <ul className="grid gap-2">
-            {appPasswords.data.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm">
-                <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{item.name}</div>
-                  <div className="text-muted-foreground text-xs">
-                    {t('appPasswordCreatedAt', { date: new Date(item.createdAt).toLocaleString() })} ·{' '}
-                    {item.lastUsedAt
-                      ? t('appPasswordLastUsed', { date: new Date(item.lastUsedAt).toLocaleString() })
-                      : t('appPasswordNeverUsed')}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => revoke.mutate(item.id)}
-                  disabled={revoke.isPending && revoke.variables === item.id}
-                >
-                  <Trash2 />
-                  {t('revoke')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="text-muted-foreground text-sm">{t('noAppPasswords')}</div>
-        )}
-      </CardContent>
-    </Card>
+          {item.lastUsedAt
+            ? t('settingsAppPasswordUsed', { when: fromNow(item.lastUsedAt, i18n.language) })
+            : t('appPasswordNeverUsed')}
+        </Row>
+      ))}
+      {appPasswords.data?.length === 0 ? <Row title={t('noAppPasswords')} /> : null}
+    </>
   )
 }
 
-function StremioSettings() {
+function NewAppPasswordDialog({ onCreated }: { onCreated: () => Promise<unknown> }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [created, setCreated] = useState<CreatedAppPassword | null>(null)
+  const create = useMutation({
+    mutationFn: () => createAppPassword(name.trim()),
+    onSuccess: async (result) => {
+      setCreated(result)
+      await onCreated()
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('appPasswordCreateFailed')),
+  })
+
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    if (!next) {
+      setName('')
+      setCreated(null)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger render={<button type="button" className={smallButtonClassName} />}>
+        <Plus aria-hidden="true" />
+        {t('settingsNewAppPassword')}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {created ? t('appPasswordCreated', { name: created.name }) : t('settingsNewAppPasswordTitle')}
+          </DialogTitle>
+          <DialogDescription>{created ? t('appPasswordShownOnce') : t('settingsNewAppPasswordHint')}</DialogDescription>
+        </DialogHeader>
+        {created ? (
+          <>
+            <CopyField
+              label={t('settingsAppPasswords')}
+              value={created.password}
+              onCopy={() => void copyText(created.password, t('copied'))}
+            />
+            <DialogFooter>
+              <Button type="button" onClick={() => changeOpen(false)}>
+                {t('done')}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              create.mutate()
+            }}
+          >
+            <Input
+              aria-label={t('appPasswordName')}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t('appPasswordNamePlaceholder')}
+              maxLength={100}
+              autoFocus
+            />
+            <DialogFooter>
+              <Button type="submit" disabled={!name.trim() || create.isPending}>
+                {create.isPending ? <LoaderCircle className="animate-spin" /> : null}
+                {t('generateAppPassword')}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The member's Stremio addon link: copy it into Stremio, or reset it so the old one stops working. */
+function StremioRow() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const addon = useQuery({ queryKey: queryKeys.stremioAddon, queryFn: getStremioAddon })
@@ -195,49 +343,71 @@ function StremioSettings() {
     onError: (error) => toast.error(error instanceof Error ? error.message : t('stremioResetFailed')),
   })
   const install = addon.data
-
-  async function copy() {
-    if (!install) return
-    await navigator.clipboard.writeText(install.manifestUrl)
-    toast.success(t('stremioLinkCopied'))
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('stremioAddon')}</CardTitle>
-        <CardDescription>{t('stremioAddonDescription')}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3">
-        <label htmlFor="settings-stremio-manifest" className="grid gap-2 text-sm">
-          {t('stremioManifestUrl')}
-          <Input
-            id="settings-stremio-manifest"
-            readOnly
+    <Row
+      icon={<Tv />}
+      title={t('stremioAddon')}
+      actions={
+        <>
+          <CopyField
+            label={t('stremioManifestUrl')}
             value={install?.manifestUrl ?? ''}
-            placeholder={addon.isPending ? '…' : ''}
-            onFocus={(event) => event.target.select()}
-            className="font-mono text-xs"
+            onCopy={() => install && void copyText(install.manifestUrl, t('stremioLinkCopied'))}
           />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {install ? (
-            <a href={install.installUrl} className={buttonVariants()}>
-              <ExternalLink />
-              {t('stremioInstall')}
-            </a>
-          ) : null}
-          <Button variant="outline" onClick={() => void copy()} disabled={!install}>
-            <Copy />
-            {t('stremioCopyLink')}
-          </Button>
-          <Button variant="ghost" onClick={() => reset.mutate()} disabled={!install || reset.isPending}>
-            {reset.isPending ? <LoaderCircle className="animate-spin" /> : <RotateCcw />}
+          <button
+            type="button"
+            className={smallButtonClassName}
+            onClick={() => reset.mutate()}
+            disabled={!install || reset.isPending}
+          >
+            {reset.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             {t('stremioReset')}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+          </button>
+        </>
+      }
+    >
+      {t('settingsStremioHint')}
+    </Row>
+  )
+}
+
+/** What Play does on a title page; a version the browser cannot play still goes to an external player. */
+function DefaultPlayerRow() {
+  const { t } = useTranslation()
+  const preferences = usePlayerPreferences()
+  const setDefault = useSetDefaultPlayer()
+  const value = preferences.data?.defaultPlayer ?? 'web'
+  return (
+    <Row
+      icon={<Play />}
+      title={t('settingsDefaultPlayer')}
+      actions={
+        <fieldset className="inline-flex rounded-[10px] bg-glass p-[3px]" disabled={!preferences.data}>
+          <legend className="sr-only">{t('settingsDefaultPlayer')}</legend>
+          {PLAYERS.map((player) => (
+            <label
+              key={player}
+              className={cn(
+                'grid h-8 cursor-pointer place-items-center rounded-lg px-3.5 font-semibold text-[13px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
+                value === player && 'bg-glass-hover text-ink',
+              )}
+            >
+              <input
+                type="radio"
+                name="default-player"
+                value={player}
+                checked={value === player}
+                onChange={() => setDefault.mutate(player)}
+                className="sr-only"
+              />
+              {player === 'web' ? t('settingsPlayerBrowser') : PLAYER_NAMES[player]}
+            </label>
+          ))}
+        </fieldset>
+      }
+    >
+      {t('settingsDefaultPlayerHint')}
+    </Row>
   )
 }
 
@@ -288,36 +458,30 @@ function ConnectorSettings() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('connectors')}</CardTitle>
-        <CardDescription>{t('connectorsDescription')}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3 lg:grid-cols-2">
-        <ConnectorCard
-          icon={<Plug className="size-5" />}
-          title={t('douban')}
-          description={t('doubanConnectorDescription')}
-          connector={douban}
-          actions={douban ? connectorActions(douban) : null}
-          configure={<DoubanConnectorDialog connector={douban} onSaved={refreshConnectors} />}
-        />
-        {musicConnectorUiModules.map(({ kind, Icon, titleKey, descriptionKey, Configure }) => {
-          const connector = connectors.data?.find((item) => item.kind === kind) ?? null
-          return (
-            <ConnectorCard
-              key={kind}
-              icon={<Icon className="size-5" />}
-              title={t(titleKey)}
-              description={t(descriptionKey)}
-              connector={connector}
-              actions={connector ? connectorActions(connector) : null}
-              configure={<Configure connector={connector} onChanged={refreshConnectors} />}
-            />
-          )
-        })}
-      </CardContent>
-    </Card>
+    <div className="grid gap-3 lg:grid-cols-2">
+      <ConnectorCard
+        icon={<Plug className="size-5" />}
+        title={t('douban')}
+        description={t('doubanConnectorDescription')}
+        connector={douban}
+        actions={douban ? connectorActions(douban) : null}
+        configure={<DoubanConnectorDialog connector={douban} onSaved={refreshConnectors} />}
+      />
+      {musicConnectorUiModules.map(({ kind, Icon, titleKey, descriptionKey, Configure }) => {
+        const connector = connectors.data?.find((item) => item.kind === kind) ?? null
+        return (
+          <ConnectorCard
+            key={kind}
+            icon={<Icon className="size-5" />}
+            title={t(titleKey)}
+            description={t(descriptionKey)}
+            connector={connector}
+            actions={connector ? connectorActions(connector) : null}
+            configure={<Configure connector={connector} onChanged={refreshConnectors} />}
+          />
+        )
+      })}
+    </div>
   )
 }
 

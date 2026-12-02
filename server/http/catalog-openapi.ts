@@ -64,6 +64,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('year', { type: 'integer', minimum: 1900, maximum: new Date().getUTCFullYear() + 2 }),
       query('ratingGte', { type: 'number', minimum: 0, maximum: 10 }),
     ]
+  if (operationId === 'listPeople') return [{ ...q, required: true }, language]
   if (operationId === 'listGenres')
     return [query('mediaType', { type: 'string', enum: ['movie', 'series'] }, true), language]
   if (operationId === 'listBooks') return [q, query('subject', { type: 'string', minLength: 1 }), page, pageSize]
@@ -161,9 +162,29 @@ export function catalogSchemas() {
     SeriesEpisodeCollection: list('SeriesEpisode'),
     PersonCredit: {
       type: 'object',
-      required: ['kind', 'media'],
-      properties: { kind: { type: 'string', const: 'cast' }, media: ref('CatalogItem') },
+      required: ['kind', 'role', 'media'],
+      properties: {
+        kind: { type: 'string', enum: ['cast', 'crew'] },
+        role: {
+          type: ['string', 'null'],
+          description: 'The character played (cast), or the job (crew: Director).',
+        },
+        media: ref('CatalogItem'),
+      },
     },
+    PersonSummary: {
+      type: 'object',
+      required: ['id', 'name', 'knownForDepartment', 'portraitUrl', 'knownFor', 'links'],
+      properties: {
+        id: { type: 'integer', minimum: 1 },
+        name: string,
+        knownForDepartment: { type: ['string', 'null'] },
+        portraitUrl: { type: ['string', 'null'], format: 'uri' },
+        knownFor: strings,
+        links,
+      },
+    },
+    PersonSummaryCollection: list('PersonSummary'),
     PersonCreditCollection: list('PersonCredit'),
     BookSummary: {
       allOf: [

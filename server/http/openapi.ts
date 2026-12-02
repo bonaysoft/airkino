@@ -451,7 +451,7 @@ const sessionOperations: SessionOperation[] = [
     'get',
     '/library/calendar-entries',
     'listCalendarEntries',
-    'List release and air dates of library titles',
+    'List release and air dates of saved and followed titles',
     'library',
   ],
   ['put', '/library/items/{mediaKey}', 'putLibraryResource', 'Create or replace a library resource', 'library'],
@@ -1291,6 +1291,12 @@ function schemas() {
     tmdbId: { type: 'integer', minimum: 1 },
     title: { type: 'string' },
     posterUrl: { type: ['string', 'null'], format: 'uri' },
+    status: {
+      type: 'string',
+      enum: ['available', 'following', 'saved'],
+      description:
+        'available: the film or episode is in the library; following: a followed season, fetched once it airs; saved: the title is only saved.',
+    },
   }
   const stringMapPatch = { type: ['object', 'null'], additionalProperties: { type: ['string', 'null'] } }
   const stringMap = { type: 'object', additionalProperties: { type: 'string' } }
@@ -1808,7 +1814,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: 'A film release in the default region: theatrical, digital, or physical.',
-      required: ['id', 'type', 'date', 'kind', 'mediaKey', 'tmdbId', 'title', 'posterUrl', 'release'],
+      required: ['id', 'type', 'date', 'kind', 'mediaKey', 'tmdbId', 'title', 'posterUrl', 'status', 'release'],
       properties: {
         ...calendarEntryProperties,
         type: { type: 'string', const: 'release' },
@@ -1829,6 +1835,7 @@ function schemas() {
         'tmdbId',
         'title',
         'posterUrl',
+        'status',
         'seasonNumber',
         'episodeNumber',
         'episodeTitle',
