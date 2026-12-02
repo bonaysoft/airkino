@@ -33,9 +33,12 @@ jobs:
   static:
     runs-on: ubuntu-latest
     env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
