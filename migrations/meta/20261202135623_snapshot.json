@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c6ec6a62-d1c1-4ded-9f94-463cf4bb29b0",
+  "id": "3978a83e-e5af-4197-b8e1-fb3128b1f8fa",
   "prevId": "ba2e866c-3dab-4eeb-98bb-ebe619492c79",
   "tables": {
     "accounts": {
@@ -5276,6 +5276,20 @@
         },
         "config": {
           "name": "config",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "secrets_encrypted": {
+          "name": "secrets_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "secret_hints": {
+          "name": "secret_hints",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

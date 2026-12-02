@@ -4,6 +4,8 @@ CREATE TABLE `notification_channels` (
 	`kind` text NOT NULL,
 	`label` text NOT NULL,
 	`config` text NOT NULL,
+	`secrets_encrypted` text,
+	`secret_hints` text NOT NULL,
 	`language` text NOT NULL,
 	`events` text,
 	`created_at` integer NOT NULL,

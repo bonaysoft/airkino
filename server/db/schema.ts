@@ -1346,7 +1346,9 @@ export const stremioTokens = sqliteTable('stremio_tokens', {
 export type StremioTokenRow = typeof stremioTokens.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
-// member's own (one per member, with the events they want on it). Config is the kind's settings.
+// member's own (one per member, with the events they want on it). config is the kind's settings
+// without its credentials; those (bot tokens, keys, webhook URLs, signing secrets) are sealed with
+// CONNECTOR_CREDENTIALS_SECRET in secrets_encrypted, and secret_hints keeps them masked for display.
 export const notificationChannels = sqliteTable(
   'notification_channels',
   {
@@ -1355,6 +1357,8 @@ export const notificationChannels = sqliteTable(
     kind: text('kind', { enum: NOTIFICATION_CHANNEL_KINDS }).notNull(),
     label: text('label').notNull(),
     config: text('config', { mode: 'json' }).$type<NotificationChannelConfig>().notNull(),
+    secretsEncrypted: text('secrets_encrypted'),
+    secretHints: text('secret_hints', { mode: 'json' }).$type<NotificationChannelConfig>().notNull(),
     language: text('language', { enum: NOTIFICATION_LANGUAGES }).notNull(),
     events: text('events', { mode: 'json' }).$type<MemberNotificationEvent[]>(),
     createdAt: integer('created_at').notNull(),

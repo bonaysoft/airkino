@@ -1,4 +1,5 @@
 import {
+  isNotificationSecretField,
   MEMBER_NOTIFICATION_EVENTS,
   NOTIFICATION_CHANNEL_KINDS,
   type NotificationChannel,
@@ -6,10 +7,11 @@ import {
   type NotificationChannelKind,
   type NotificationEvent,
   type NotificationLanguage,
+  type NotificationWebhookSecret,
 } from '@shared/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellRing, Check, Copy, Link2, Mail, MessageSquare, MessagesSquare, Send } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Bell, BellRing, Check, Copy, Eye, Link2, Mail, MessageSquare, MessagesSquare, Send } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { DotLabel } from '@/components/admin/admin-ui'
@@ -129,15 +131,33 @@ export function KindPicker({ onPick }: { onPick: (kind: NotificationChannelKind)
   )
 }
 
-/** The fields a kind needs, with a hint on where to find each. */
+/**
+ * What an edit form starts from: a saved channel's settings without its credentials, which the
+ * API only returns masked. A credential left empty keeps the saved one.
+ */
+export function editableConfig(
+  kind: NotificationChannelKind,
+  config: NotificationChannelConfig | undefined,
+): NotificationChannelConfig {
+  return Object.fromEntries(
+    Object.entries(config ?? {}).filter(([field]) => !isNotificationSecretField(kind, field as ConfigField)),
+  )
+}
+
+/**
+ * The fields a kind needs, with a hint on where to find each. `stored` is the saved channel's
+ * masked settings: a credential it has shows its mask and may be left empty.
+ */
 export function ChannelFields({
   kind,
   config,
+  stored,
   onChange,
   idPrefix,
 }: {
   kind: NotificationChannelKind
   config: NotificationChannelConfig
+  stored?: NotificationChannelConfig
   onChange: (config: NotificationChannelConfig) => void
   idPrefix: string
 }) {
@@ -146,6 +166,7 @@ export function ChannelFields({
     <>
       {CHANNEL_KINDS[kind].fields.map((field) => {
         const id = `${idPrefix}-${field.key}`
+        const saved = isNotificationSecretField(kind, field.key) ? stored?.[field.key] : undefined
         return (
           <Field key={field.key}>
             <FieldLabel htmlFor={id}>
@@ -155,13 +176,15 @@ export function ChannelFields({
             <Input
               id={id}
               value={config[field.key] ?? ''}
-              placeholder={field.placeholder}
+              placeholder={saved ?? field.placeholder}
               autoComplete="off"
               spellCheck={false}
               type={field.key === 'email' ? 'email' : 'text'}
               onChange={(event) => onChange({ ...config, [field.key]: event.target.value })}
             />
-            <FieldDescription>{t(`notifyHint_${kind}_${field.key}`, { defaultValue: '' })}</FieldDescription>
+            <FieldDescription>
+              {saved ? t('notifySecretKept') : t(`notifyHint_${kind}_${field.key}`, { defaultValue: '' })}
+            </FieldDescription>
           </Field>
         )
       })}
@@ -169,29 +192,57 @@ export function ChannelFields({
   )
 }
 
-/** Whether every required field of the kind has a value. */
-export function channelComplete(kind: NotificationChannelKind, config: NotificationChannelConfig): boolean {
-  return CHANNEL_KINDS[kind].fields.every((field) => field.optional || Boolean(config[field.key]?.trim()))
+/** Whether every required field of the kind has a value, typed or already saved. */
+export function channelComplete(
+  kind: NotificationChannelKind,
+  config: NotificationChannelConfig,
+  stored?: NotificationChannelConfig,
+): boolean {
+  return CHANNEL_KINDS[kind].fields.every(
+    (field) =>
+      field.optional ||
+      Boolean(config[field.key]?.trim()) ||
+      (isNotificationSecretField(kind, field.key) && Boolean(stored?.[field.key])),
+  )
 }
 
-/** A webhook's signing secret and how a receiver checks it. */
-export function WebhookSecret({ secret }: { secret: string }) {
+const secretButton =
+  'inline-flex h-[30px] items-center gap-1.5 rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[12px] text-ink disabled:opacity-60 [&_svg]:size-3.5'
+
+/**
+ * A webhook's signing secret and how a receiver checks it. It shows masked; "Show" fetches it
+ * once so it can be copied into the receiver.
+ */
+export function WebhookSecret({ hint, reveal }: { hint: string; reveal: () => Promise<NotificationWebhookSecret> }) {
   const { t } = useTranslation()
+  const [secret, setSecret] = useState<string | null>(null)
+  const show = useMutation({
+    mutationFn: reveal,
+    onSuccess: (result) => setSecret(result.secret),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('notifySecretRevealFailed')),
+  })
   return (
     <div className="grid gap-2 rounded-xl border border-line bg-ground-raise p-3 text-[13px]">
       <div className="font-semibold text-ink">{t('notifyWebhookSecret')}</div>
       <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{secret}</code>
-        <button
-          type="button"
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[12px] text-ink [&_svg]:size-3.5"
-          onClick={() => {
-            void navigator.clipboard.writeText(secret).then(() => toast.success(t('copied')))
-          }}
-        >
-          <Copy />
-          {t('copy')}
-        </button>
+        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{secret ?? hint}</code>
+        {secret ? (
+          <button
+            type="button"
+            className={secretButton}
+            onClick={() => {
+              void navigator.clipboard.writeText(secret).then(() => toast.success(t('copied')))
+            }}
+          >
+            <Copy />
+            {t('copy')}
+          </button>
+        ) : (
+          <button type="button" className={secretButton} disabled={show.isPending} onClick={() => show.mutate()}>
+            <Eye />
+            {t('notifySecretShow')}
+          </button>
+        )}
       </div>
       <p className="text-ink-3 leading-relaxed">{t('notifyWebhookVerify')}</p>
       <pre className="overflow-x-auto rounded-lg bg-glass p-2.5 font-mono text-[11px] text-ink-2 leading-relaxed">

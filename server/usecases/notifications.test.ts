@@ -18,6 +18,8 @@ import {
   notifyDownloadFailed,
   notifyRequest,
   notifyScanUnidentified,
+  revealMemberWebhookSecret,
+  revealNotificationWebhookSecret,
   setMemberNotifications,
   setNotificationRoute,
   testMemberNotifications,
@@ -155,6 +157,24 @@ interface Setup {
   send?: (kind: string) => Promise<void>
 }
 
+/** Stands in for AES-GCM: reversible, and visibly not the plain value. */
+const sealer = {
+  async seal(value: unknown) {
+    return `sealed:${btoa(JSON.stringify(value))}`
+  },
+  async open(envelope: string) {
+    return JSON.parse(atob(envelope.slice('sealed:'.length))) as unknown
+  },
+}
+
+/** A stored channel's settings with its credentials opened, as the notifier gets them. */
+async function opened(channel: NotificationChannelRecord) {
+  return {
+    ...channel.config,
+    ...(channel.secretsEncrypted ? ((await sealer.open(channel.secretsEncrypted)) as object) : {}),
+  }
+}
+
 function setup(options: Setup = {}) {
   const repo = new MemoryNotifications()
   const sent: Array<{ kind: string; channelId: string; title: string; text: string; event: string }> = []
@@ -162,6 +182,7 @@ function setup(options: Setup = {}) {
   const requests = new Map((options.requests ?? [request()]).map((item) => [item.id, item]))
   const deps = {
     notificationsRepo: repo,
+    secretSealer: sealer,
     notifier: {
       async send(
         channel: { kind: string; config: unknown },
@@ -169,7 +190,12 @@ function setup(options: Setup = {}) {
         envelope: { event: string },
       ) {
         await options.send?.(channel.kind)
-        const id = [...repo.channels.values()].find((item) => item.config === channel.config)?.id ?? ''
+        let id = ''
+        for (const item of repo.channels.values()) {
+          if (item.kind === channel.kind && JSON.stringify(await opened(item)) === JSON.stringify(channel.config)) {
+            id = item.id
+          }
+        }
         sent.push({ kind: channel.kind, channelId: id, ...message, event: envelope.event })
       },
     },
@@ -208,6 +234,70 @@ async function bindAlice(
 }
 
 describe('Admin › Notifications', () => {
+  it('stores credentials sealed, shows them masked, and keeps one an update leaves empty [spec: notifications/credentials-encrypted]', async () => {
+    const { deps, repo, sent } = setup()
+    const channel = await createNotificationChannel(deps, {
+      kind: 'telegram',
+      label: 'Ops',
+      config: { botToken: '123456:ABCDEFghijkl', chatId: '-100' },
+      language: 'en',
+    })
+    const stored = repo.channels.get(channel.id) as NotificationChannelRecord
+    expect(stored.config).toEqual({ chatId: '-100' })
+    expect(stored.secretsEncrypted).toMatch(/^sealed:/)
+    expect(JSON.stringify(stored)).not.toContain('ABCDEFghijkl')
+    expect(channel.config).toEqual({ botToken: '••••ijkl', chatId: '-100' })
+    expect((await listNotificationChannels(deps))[0]?.config.botToken).toBe('••••ijkl')
+
+    for (const botToken of ['', '••••ijkl']) {
+      await updateNotificationChannel(deps, channel.id, { config: { botToken, chatId: '-200' } })
+      expect(await opened(repo.channels.get(channel.id) as NotificationChannelRecord)).toEqual({
+        botToken: '123456:ABCDEFghijkl',
+        chatId: '-200',
+      })
+    }
+    await testNotificationChannel(deps, channel.id)
+    expect(sent.at(-1)).toMatchObject({ channelId: channel.id, event: 'test' })
+
+    const replaced = await updateNotificationChannel(deps, channel.id, { config: { botToken: '999:newtoken-wxyz' } })
+    expect(replaced.config.botToken).toBe('••••wxyz')
+
+    const email = await createNotificationChannel(deps, {
+      kind: 'email',
+      label: 'Mail',
+      config: { email: 'ops@example.com' },
+      language: 'en',
+    })
+    expect(repo.channels.get(email.id)).toMatchObject({ secretsEncrypted: null, secretHints: {} })
+  })
+
+  it('cannot store or use credentials without the credentials secret', async () => {
+    const { deps } = setup()
+    const withSecret = await createNotificationChannel(deps, {
+      kind: 'ntfy',
+      label: 'n',
+      config: { topic: 't', token: 'tk_1234567890' },
+      language: 'en',
+    })
+    const bare = { ...deps, secretSealer: undefined } as Deps
+    await expect(
+      createNotificationChannel(bare, {
+        kind: 'discord',
+        label: 'd',
+        config: { url: 'https://d.test/x' },
+        language: 'en',
+      }),
+    ).rejects.toBeInstanceOf(ResourceUnavailableError)
+    expect(await testNotificationChannel(bare, withSecret.id)).toMatchObject({ ok: false })
+    const plain = await createNotificationChannel(bare, {
+      kind: 'ntfy',
+      label: 'p',
+      config: { topic: 'p' },
+      language: 'en',
+    })
+    expect(await testNotificationChannel(bare, plain.id)).toEqual({ ok: true, error: null })
+  })
+
   it('adds a channel with the administrator events on and keeps the matrix', async () => {
     const { deps } = setup()
     const channel = await createNotificationChannel(deps, {
@@ -231,7 +321,7 @@ describe('Admin › Notifications', () => {
     })
 
     const renamed = await updateNotificationChannel(deps, channel.id, { label: '管理群', config: { chatId: '-200' } })
-    expect(renamed).toMatchObject({ label: '管理群', config: { botToken: '1:abc', chatId: '-200' } })
+    expect(renamed).toMatchObject({ label: '管理群', config: { botToken: '••••', chatId: '-200' } })
     expect((await updateNotificationChannel(deps, channel.id, { language: 'en' })).language).toBe('en')
     expect(await listNotificationChannels(deps)).toHaveLength(1)
 
@@ -250,9 +340,20 @@ describe('Admin › Notifications', () => {
       config: { url: 'https://hooks.test/a' },
       language: 'en',
     })
-    expect(hook.config.secret).toMatch(/^whsec_[0-9a-f]{48}$/)
+    expect(hook.config.secret).toMatch(/^••••[0-9a-f]{4}$/)
+    const { secret } = await revealNotificationWebhookSecret(deps, hook.id)
+    expect(secret).toMatch(/^whsec_[0-9a-f]{48}$/)
+    expect(hook.config.secret).toBe(`••••${secret.slice(-4)}`)
     const kept = await updateNotificationChannel(deps, hook.id, { config: { url: 'https://hooks.test/b' } })
     expect(kept.config.secret).toBe(hook.config.secret)
+    expect((await revealNotificationWebhookSecret(deps, hook.id)).secret).toBe(secret)
+    const bark = await createNotificationChannel(deps, {
+      kind: 'bark',
+      label: 'B',
+      config: { deviceKey: 'bark-device-key' },
+      language: 'en',
+    })
+    await expect(revealNotificationWebhookSecret(deps, bark.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
     await expect(
       createNotificationChannel(deps, { kind: 'bark', label: 'B', config: {}, language: 'en' }),
     ).rejects.toBeInstanceOf(NotificationConfigError)
@@ -347,6 +448,41 @@ describe('Settings › Notifications', () => {
     await deleteMemberNotifications(deps, 'alice')
     await deleteMemberNotifications(deps, 'alice')
     expect((await getMemberNotifications(deps, 'alice')).channel).toBeNull()
+  })
+})
+
+describe('Settings › Notifications: credentials', () => {
+  it("keeps the member's sealed credentials across event changes and shows their webhook secret", async () => {
+    const { deps, repo } = setup()
+    await expect(revealMemberWebhookSecret(deps, 'alice')).rejects.toBeInstanceOf(ResourceNotFoundError)
+    const bound = await setMemberNotifications(deps, 'alice', {
+      kind: 'webhook',
+      config: { url: 'https://alice.test/hook' },
+      language: 'en',
+      events: ['request-completed'],
+    })
+    const { secret } = await revealMemberWebhookSecret(deps, 'alice')
+    expect(bound.channel?.config).toEqual({ url: 'https://alice.test/hook', secret: `••••${secret.slice(-4)}` })
+
+    const changed = await setMemberNotifications(deps, 'alice', {
+      kind: 'webhook',
+      config: {},
+      language: 'en',
+      events: ['request-rejected'],
+    })
+    expect(changed.events).toEqual(['request-rejected'])
+    expect((await revealMemberWebhookSecret(deps, 'alice')).secret).toBe(secret)
+
+    await setMemberNotifications(deps, 'alice', {
+      kind: 'bark',
+      config: { deviceKey: 'alice-device-key' },
+      language: 'en',
+      events: [],
+    })
+    const stored = await repo.getMemberChannel('alice')
+    expect(stored?.config).toEqual({})
+    expect(await opened(stored as NotificationChannelRecord)).toEqual({ deviceKey: 'alice-device-key' })
+    await expect(revealMemberWebhookSecret(deps, 'alice')).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 })
 

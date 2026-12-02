@@ -8,13 +8,15 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => vi.unstubAllGlobals())
 
+const testEnv = { ...env, CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef' }
+
 type Session = { userId: string; cookie: string }
 
 function api(path: string, session: Session, init: RequestInit & { contentType?: string } = {}) {
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', init.contentType ?? 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -129,6 +131,65 @@ describe('Admin › Notifications', () => {
     await api(`/api/notifications/channels/${channel.id}`, admin, { method: 'DELETE' })
   })
 
+  it('stores credentials encrypted and returns them masked [spec: notifications/credentials-encrypted]', async () => {
+    const admin = await signIn('Admin', 'admin')
+    const created = await api('/api/notifications/channels', admin, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: 'webhook',
+        label: 'Hook',
+        config: { url: 'https://hooks.test/airkino' },
+        language: 'en',
+      }),
+    })
+    const hook = (await created.json()) as NotificationChannel
+    expect(hook.config.secret).toMatch(/^••••[0-9a-f]{4}$/)
+    const shown = await api(`/api/notifications/channels/${hook.id}/webhook-secret`, admin)
+    expect(shown.headers.get('cache-control')).toContain('no-store')
+    const { secret } = (await shown.json()) as { secret: string }
+    expect(secret).toMatch(/^whsec_[0-9a-f]{48}$/)
+
+    const bot = (await (
+      await api('/api/notifications/channels', admin, {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'telegram',
+          label: 'Bot',
+          config: { botToken: '123456:SECRET-token-wxyz', chatId: '-1001' },
+          language: 'en',
+        }),
+      })
+    ).json()) as NotificationChannel
+    expect(bot.config).toEqual({ botToken: '••••wxyz', chatId: '-1001' })
+    const rows = await env.DB.prepare(
+      'SELECT config, secrets_encrypted, secret_hints FROM notification_channels WHERE id IN (?, ?)',
+    )
+      .bind(hook.id, bot.id)
+      .all<{ config: string; secrets_encrypted: string; secret_hints: string }>()
+    const raw = JSON.stringify(rows.results)
+    expect(raw).not.toContain('SECRET-token')
+    expect(raw).not.toContain(secret)
+    for (const row of rows.results) expect(row.secrets_encrypted).toMatch(/^v1\./)
+
+    const kept = await api(`/api/notifications/channels/${bot.id}`, admin, {
+      method: 'PATCH',
+      contentType: 'application/merge-patch+json',
+      body: JSON.stringify({ config: { botToken: '', chatId: '-1002' } }),
+    })
+    expect(((await kept.json()) as NotificationChannel).config).toEqual({ botToken: '••••wxyz', chatId: '-1002' })
+    const calls = captureFetch()
+    await api(`/api/notifications/channels/${bot.id}/tests`, admin, { method: 'POST' })
+    expect(calls[0]?.url).toBe('https://api.telegram.org/bot123456:SECRET-token-wxyz/sendMessage')
+
+    const listed = (await (await api('/api/notifications/channels', admin)).json()) as { items: NotificationChannel[] }
+    expect(JSON.stringify(listed)).not.toContain('SECRET-token')
+    expect((await api(`/api/notifications/channels/${bot.id}/webhook-secret`, admin)).status).toBe(404)
+    const member = await signIn('Mallory', 'user')
+    expect((await api(`/api/notifications/channels/${hook.id}/webhook-secret`, member)).status).toBe(403)
+    expect((await api('/api/me/notification-channel/webhook-secret', member)).status).toBe(404)
+    for (const id of [hook.id, bot.id]) await api(`/api/notifications/channels/${id}`, admin, { method: 'DELETE' })
+  })
+
   it('is for administrators only, while members keep their own channel [spec: notifications/admin-only]', async () => {
     const member = await signIn('Bob', 'user')
     expect((await api('/api/notifications/channels', member)).status).toBe(403)
@@ -176,7 +237,7 @@ describe('Settings › Notifications', () => {
     expect(delivery).toMatchObject({ event: 'request-rejected', status: 'pending' })
 
     const calls = captureFetch()
-    await deliverNotification(createDeps(env), delivery?.id as string)
+    await deliverNotification(createDeps(testEnv), delivery?.id as string)
     expect(calls).toEqual([
       {
         url: 'https://ntfy.sh/',

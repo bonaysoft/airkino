@@ -14652,6 +14652,90 @@
         }
       }
     },
+    "/notifications/channels/{channelId}/webhook-secret": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "getNotificationWebhookSecret",
+        "summary": "Show a webhook channel's signing secret (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationWebhookSecret"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/notifications/routes": {
       "get": {
         "tags": [
@@ -15100,6 +15184,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotificationTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/me/notification-channel/webhook-secret": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "operationId": "getMemberNotificationWebhookSecret",
+        "summary": "Show the signing secret of your own webhook channel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationWebhookSecret"
                 }
               }
             }
@@ -28795,7 +28954,7 @@
       "NotificationChannelConfig": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Settings by kind: telegram (botToken, chatId), bark (serverUrl, deviceKey), wecom and discord (url), email (email), ntfy (serverUrl, topic, token), webhook (url, secret; a secret is generated when none is given).",
+        "description": "Settings by kind: telegram (botToken, chatId), bark (serverUrl, deviceKey), wecom and discord (url), email (email), ntfy (serverUrl, topic, token), webhook (url, secret; a secret is generated when none is given). Credentials (telegram botToken, bark deviceKey, wecom and discord url, ntfy token, webhook secret) are stored encrypted and returned masked as \"••••\" plus their last four characters; on an update, leaving one empty or sending its mask keeps it.",
         "properties": {
           "botToken": {
             "type": "string",
@@ -29108,6 +29267,19 @@
                 "download-failed"
               ]
             }
+          }
+        }
+      },
+      "NotificationWebhookSecret": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The key webhook signatures are made with."
           }
         }
       },

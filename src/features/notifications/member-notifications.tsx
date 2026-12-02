@@ -24,6 +24,7 @@ import { Row, SettingsCard } from '@/features/account/account-settings'
 import {
   deleteMemberNotifications,
   getMemberNotifications,
+  getMemberNotificationWebhookSecret,
   setMemberNotifications,
   testMemberNotifications,
 } from '@/lib/api'
@@ -35,6 +36,7 @@ import {
   ChannelStatus,
   channelComplete,
   channelTarget,
+  editableConfig,
   KindPicker,
   notificationLanguage,
   useKindName,
@@ -153,7 +155,10 @@ function BindDialog({ settings, onClose }: { settings: MemberNotificationSetting
   const kindName = useKindName()
   const current = settings.channel
   const [kind, setKind] = useState<NotificationChannelKind | null>(current?.kind ?? null)
-  const [config, setConfig] = useState<NotificationChannelConfig>(current?.config ?? {})
+  const [config, setConfig] = useState<NotificationChannelConfig>(
+    current ? editableConfig(current.kind, current.config) : {},
+  )
+  const stored = current && current.kind === kind ? current.config : undefined
   const save = useSaveMine(onClose)
 
   function pick(next: NotificationChannelKind) {
@@ -176,15 +181,15 @@ function BindDialog({ settings, onClose }: { settings: MemberNotificationSetting
               <DialogTitle>{t('notifyBindKind', { kind: kindName(kind) })}</DialogTitle>
               <DialogDescription>{t(`notifyKindLead_${kind}`)}</DialogDescription>
             </DialogHeader>
-            <ChannelFields kind={kind} config={config} onChange={setConfig} idPrefix="my-channel" />
-            {current?.kind === 'webhook' && current.config.secret && kind === 'webhook' ? (
-              <WebhookSecret secret={current.config.secret} />
+            <ChannelFields kind={kind} config={config} stored={stored} onChange={setConfig} idPrefix="my-channel" />
+            {kind === 'webhook' && stored?.secret ? (
+              <WebhookSecret hint={stored.secret} reveal={getMemberNotificationWebhookSecret} />
             ) : null}
             <DialogFooter className="gap-2 sm:justify-between">
               <Button type="button" variant="ghost" onClick={() => setKind(null)}>
                 {t('notifyOtherKind')}
               </Button>
-              <Button type="submit" disabled={save.isPending || !channelComplete(kind, config)}>
+              <Button type="submit" disabled={save.isPending || !channelComplete(kind, config, stored)}>
                 {save.isPending ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : null}
                 {t('notifyBind')}
               </Button>

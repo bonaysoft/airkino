@@ -3,6 +3,8 @@ import {
   DEFAULT_REQUESTER_EVENTS,
   HEALTH_FAILURE_THRESHOLD,
   isMemberEvent,
+  maskSecrets,
+  mergeChannelConfig,
   mergeEpisodes,
   NEW_EPISODE_WINDOW_MS,
   NotificationConfigError,
@@ -10,6 +12,7 @@ import {
   normalizeChannelConfig,
   renderNotification,
   STORAGE_NEARLY_FULL_RATIO,
+  splitChannelConfig,
 } from '@server/domain/notifications'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import {
@@ -19,10 +22,13 @@ import {
   NOTIFICATION_EVENTS,
   NOTIFICATION_REQUESTER_TARGET,
   type NotificationChannel,
+  type NotificationChannelConfig,
   type NotificationChannelInput,
+  type NotificationChannelKind,
   type NotificationEvent,
   type NotificationRoutes,
   type NotificationTestResult,
+  type NotificationWebhookSecret,
 } from '@shared/types'
 import type { Deps } from './deps'
 import type {
@@ -31,6 +37,7 @@ import type {
   NotificationDeliveryRecord,
   NotificationsRepo,
   RequestRecord,
+  SecretSealer,
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { storageUsage } from './storage-usage'
@@ -76,7 +83,7 @@ export async function createNotificationChannel(
     userId: null,
     kind: input.kind,
     label: input.label.trim(),
-    config: withWebhookSecret(input.kind, normalizeChannelConfig(input.kind, input.config)),
+    ...(await sealConfig(deps, input.kind, input.config)),
     language: input.language,
     events: null,
     createdAt: now,
@@ -98,13 +105,17 @@ export async function updateNotificationChannel(
   const repo = requireRepo(deps)
   const current = await adminChannel(repo, id)
   const config = patch.config
-    ? withWebhookSecret(current.kind, normalizeChannelConfig(current.kind, { ...current.config, ...patch.config }))
-    : current.config
+    ? await sealConfig(
+        deps,
+        current.kind,
+        mergeChannelConfig(current.kind, await openConfig(deps, current), patch.config),
+      )
+    : {}
   const next: NotificationChannelRecord = {
     ...current,
     label: patch.label?.trim() || current.label,
     language: patch.language ?? current.language,
-    config,
+    ...config,
     updatedAt: now,
   }
   await repo.saveChannel(next)
@@ -121,6 +132,11 @@ export async function deleteNotificationChannel(deps: Deps, id: string): Promise
 export async function testNotificationChannel(deps: Deps, id: string): Promise<NotificationTestResult> {
   const repo = requireRepo(deps)
   return sendTest(deps, await adminChannel(repo, id))
+}
+
+/** A webhook channel's signing secret, for setting up the receiver that checks it. */
+export async function revealNotificationWebhookSecret(deps: Deps, id: string): Promise<NotificationWebhookSecret> {
+  return webhookSecret(deps, await adminChannel(requireRepo(deps), id))
 }
 
 /** The event × channel matrix, with the defaults filled in for cells nobody set. */
@@ -203,10 +219,11 @@ export async function setMemberNotifications(
     userId,
     kind: input.kind,
     label: input.kind,
-    config: withWebhookSecret(
+    ...(await sealConfig(
+      deps,
       input.kind,
-      normalizeChannelConfig(input.kind, sameKind ? { ...current.config, ...input.config } : input.config),
-    ),
+      sameKind ? mergeChannelConfig(input.kind, await openConfig(deps, current), input.config) : input.config,
+    )),
     language: input.language,
     events: ALL_MEMBER_EVENTS.filter((event) => input.events.includes(event)),
     createdAt: current?.createdAt ?? now,
@@ -229,6 +246,19 @@ export async function testMemberNotifications(deps: Deps, userId: string): Promi
   const channel = await repo.getMemberChannel(userId)
   if (!channel) throw new ResourceNotFoundError('You have not bound a notification channel.')
   return sendTest(deps, channel)
+}
+
+/** The signing secret of the member's own webhook channel. */
+export async function revealMemberWebhookSecret(deps: Deps, userId: string): Promise<NotificationWebhookSecret> {
+  const channel = await requireRepo(deps).getMemberChannel(userId)
+  if (!channel) throw new ResourceNotFoundError('You have not bound a notification channel.')
+  return webhookSecret(deps, channel)
+}
+
+async function webhookSecret(deps: Deps, channel: NotificationChannelRecord): Promise<NotificationWebhookSecret> {
+  const secret = channel.kind === 'webhook' ? (await openConfig(deps, channel)).secret : undefined
+  if (!secret) throw new ResourceNotFoundError('This channel has no webhook secret.')
+  return { secret }
 }
 
 async function sendTest(deps: Deps, channel: NotificationChannelRecord): Promise<NotificationTestResult> {
@@ -379,7 +409,7 @@ async function send(
   if (!deps.notifier) return { ok: false, error: 'Notifications are not configured.' }
   try {
     const message = renderNotification(envelope.event, envelope.payload, channel.language)
-    await deps.notifier.send(channel, message, envelope)
+    await deps.notifier.send({ kind: channel.kind, config: await openConfig(deps, channel) }, message, envelope)
     return { ok: true, error: null }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -453,7 +483,7 @@ function toChannel(record: NotificationChannelRecord, sentToday: number): Notifi
     id: record.id,
     kind: record.kind,
     label: record.label,
-    config: record.config,
+    config: { ...record.config, ...record.secretHints },
     language: record.language,
     sentToday,
     lastSentAt: record.lastSentAt === null ? null : new Date(record.lastSentAt).toISOString(),
@@ -462,11 +492,39 @@ function toChannel(record: NotificationChannelRecord, sentToday: number): Notifi
   }
 }
 
+type SealedConfig = Pick<NotificationChannelRecord, 'config' | 'secretsEncrypted' | 'secretHints'>
+
+function requireSealer(deps: Deps): SecretSealer {
+  if (!deps.secretSealer) throw new ResourceUnavailableError('Credentials encryption is not configured.')
+  return deps.secretSealer
+}
+
+/**
+ * Checks a channel's settings and splits them for storage: the credentials sealed, with masked
+ * hints to show, and the rest in the clear.
+ */
+async function sealConfig(
+  deps: Deps,
+  kind: NotificationChannelKind,
+  config: NotificationChannelConfig,
+): Promise<SealedConfig> {
+  const { plain, secrets } = splitChannelConfig(kind, withWebhookSecret(kind, normalizeChannelConfig(kind, config)))
+  const sealed = Object.keys(secrets).length > 0 ? await requireSealer(deps).seal(secrets) : null
+  return { config: plain, secretsEncrypted: sealed, secretHints: maskSecrets(secrets) }
+}
+
+/** A channel's full settings, its credentials opened: only to send through it or to change it. */
+async function openConfig(deps: Deps, channel: NotificationChannelRecord): Promise<NotificationChannelConfig> {
+  if (!channel.secretsEncrypted) return { ...channel.config }
+  const secrets = (await requireSealer(deps).open(channel.secretsEncrypted)) as NotificationChannelConfig
+  return { ...channel.config, ...secrets }
+}
+
 /** A webhook keeps the secret it was given or generated; Airkino signs every delivery with it. */
 function withWebhookSecret(
-  kind: NotificationChannelRecord['kind'],
-  config: NotificationChannelRecord['config'],
-): NotificationChannelRecord['config'] {
+  kind: NotificationChannelKind,
+  config: NotificationChannelConfig,
+): NotificationChannelConfig {
   if (kind !== 'webhook' || config.secret) return config
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   return { ...config, secret: `whsec_${[...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')}` }

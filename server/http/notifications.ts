@@ -7,6 +7,8 @@ import {
   getNotificationRoutes,
   listNotificationChannels,
   NotificationConfigError,
+  revealMemberWebhookSecret,
+  revealNotificationWebhookSecret,
   setMemberNotifications,
   setNotificationRoute,
   testMemberNotifications,
@@ -120,6 +122,11 @@ export function registerNotificationRoutes(routes: Hono<AppEnv>) {
     c.json(await testNotificationChannel(c.get('deps'), c.req.valid('param').channelId)),
   )
 
+  routes.get('/notifications/channels/:channelId/webhook-secret', zValidator('param', channelParams), async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await revealNotificationWebhookSecret(c.get('deps'), c.req.valid('param').channelId))
+  })
+
   routes.get('/notifications/routes', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await getNotificationRoutes(c.get('deps')))
@@ -159,4 +166,9 @@ export function registerMemberNotificationRoutes(routes: Hono<AppEnv>) {
   routes.post('/me/notification-channel/tests', async (c) =>
     c.json(await testMemberNotifications(c.get('deps'), viewer(c).userId)),
   )
+
+  routes.get('/me/notification-channel/webhook-secret', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await revealMemberWebhookSecret(c.get('deps'), viewer(c).userId))
+  })
 }

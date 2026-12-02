@@ -2422,7 +2422,12 @@ export interface NotificationChannelRecord {
   userId: string | null
   kind: NotificationChannelKind
   label: string
+  /** The settings stored in the clear: everything but the kind's credentials. */
   config: NotificationChannelConfig
+  /** The kind's credentials (NOTIFICATION_SECRET_FIELDS), sealed; opened only to send. */
+  secretsEncrypted: string | null
+  /** The credentials masked, for showing them without opening them. */
+  secretHints: NotificationChannelConfig
   language: NotificationLanguage
   /** A member's channel: the events they want on it. Null on an administrator's channel. */
   events: MemberNotificationEvent[] | null
@@ -2492,6 +2497,12 @@ export interface NotifierGateway {
     message: NotificationMessage,
     envelope: { id: string; event: NotificationEvent | 'test'; payload: NotificationPayload; sentAt: number },
   ): Promise<void>
+}
+
+/** Encrypts credentials at rest (with CONNECTOR_CREDENTIALS_SECRET) and decrypts them to use. */
+export interface SecretSealer {
+  seal(value: unknown): Promise<string>
+  open(envelope: string): Promise<unknown>
 }
 
 /** Sends a delivery in the background, after `delaySeconds`. */

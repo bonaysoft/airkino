@@ -1,6 +1,8 @@
 import {
   MEMBER_NOTIFICATION_EVENTS,
   type MemberNotificationEvent,
+  NOTIFICATION_SECRET_FIELDS,
+  NOTIFICATION_SECRET_MASK,
   type NotificationChannelConfig,
   type NotificationChannelKind,
   type NotificationEvent,
@@ -108,6 +110,58 @@ function isHttpUrl(value: string): boolean {
   } catch {
     return false
   }
+}
+
+/** A channel's settings split into what is stored in the clear and its credentials. */
+export interface SplitChannelConfig {
+  plain: NotificationChannelConfig
+  secrets: NotificationChannelConfig
+}
+
+export function splitChannelConfig(
+  kind: NotificationChannelKind,
+  config: NotificationChannelConfig,
+): SplitChannelConfig {
+  const secretFields: readonly string[] = NOTIFICATION_SECRET_FIELDS[kind]
+  const plain: NotificationChannelConfig = {}
+  const secrets: NotificationChannelConfig = {}
+  for (const [field, value] of Object.entries(config) as [keyof NotificationChannelConfig, string | undefined][]) {
+    if (value === undefined) continue
+    if (secretFields.includes(field)) secrets[field] = value
+    else plain[field] = value
+  }
+  return { plain, secrets }
+}
+
+/** `••••` and the last four characters: enough to recognise a credential, not to use it. */
+export function maskSecret(value: string): string {
+  return `${NOTIFICATION_SECRET_MASK}${value.length > 8 ? value.slice(-4) : ''}`
+}
+
+export function maskSecrets(secrets: NotificationChannelConfig): NotificationChannelConfig {
+  return Object.fromEntries(
+    Object.entries(secrets).map(([field, value]) => [field, maskSecret(value as string)]),
+  ) as NotificationChannelConfig
+}
+
+/**
+ * The settings an update leaves: plain fields it sends replace the stored ones (an empty one
+ * clears it); a credential it leaves empty, or sends back masked, keeps the stored one.
+ */
+export function mergeChannelConfig(
+  kind: NotificationChannelKind,
+  stored: NotificationChannelConfig,
+  update: NotificationChannelConfig,
+): NotificationChannelConfig {
+  const secretFields: readonly string[] = NOTIFICATION_SECRET_FIELDS[kind]
+  const result: NotificationChannelConfig = { ...stored }
+  for (const [field, value] of Object.entries(update) as [keyof NotificationChannelConfig, string | undefined][]) {
+    if (value === undefined) continue
+    const kept = !value.trim() || value.startsWith(NOTIFICATION_SECRET_MASK)
+    if (secretFields.includes(field) && kept) continue
+    result[field] = value
+  }
+  return result
 }
 
 /** Adds the episodes of a later new-episode notification to one still waiting to be sent. */

@@ -51,6 +51,7 @@ import type {
   PlayStateRepo,
   RequestPoliciesRepo,
   RequestsRepo,
+  SecretSealer,
   StorageGateway,
   StorageScanFilesRepo,
   StorageScanQueue,
@@ -141,4 +142,6 @@ export interface Deps {
   notificationsRepo?: NotificationsRepo
   notifier?: NotifierGateway
   notificationQueue?: NotificationQueue
+  /** Seals notification channels' credentials; absent, a channel with credentials cannot be saved or used. */
+  secretSealer?: SecretSealer
 }

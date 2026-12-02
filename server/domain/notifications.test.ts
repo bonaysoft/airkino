@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   isMemberEvent,
+  maskSecret,
+  maskSecrets,
+  mergeChannelConfig,
   mergeEpisodes,
   NotificationConfigError,
   normalizeChannelConfig,
   renderNotification,
+  splitChannelConfig,
 } from './notifications'
 
 describe('notification channel settings', () => {
@@ -111,5 +115,41 @@ describe('notification rules', () => {
   it('tells member events from administrator events', () => {
     expect(isMemberEvent('request-completed')).toBe(true)
     expect(isMemberEvent('health')).toBe(false)
+  })
+})
+
+describe('channel credentials', () => {
+  it('splits the credentials of a kind from its plain settings', () => {
+    expect(splitChannelConfig('ntfy', { topic: 't', serverUrl: 'https://n.test', token: 'tk' })).toEqual({
+      plain: { topic: 't', serverUrl: 'https://n.test' },
+      secrets: { token: 'tk' },
+    })
+    expect(splitChannelConfig('webhook', { url: 'https://h.test', secret: 's' })).toEqual({
+      plain: { url: 'https://h.test' },
+      secrets: { secret: 's' },
+    })
+    expect(splitChannelConfig('discord', { url: 'https://d.test/x' }).plain).toEqual({})
+  })
+
+  it('masks a credential to its last four characters, and a short one entirely', () => {
+    expect(maskSecret('123456:ABCDEFghijkl')).toBe('••••ijkl')
+    expect(maskSecret('short')).toBe('••••')
+    expect(maskSecrets({ botToken: 'abcdefghijk', deviceKey: 'k' })).toEqual({
+      botToken: '••••hijk',
+      deviceKey: '••••',
+    })
+  })
+
+  it('keeps a stored credential an update leaves empty or sends back masked', () => {
+    const stored = { botToken: 'real-token', chatId: '-1' }
+    expect(mergeChannelConfig('telegram', stored, { botToken: '', chatId: '-2' })).toEqual({
+      botToken: 'real-token',
+      chatId: '-2',
+    })
+    expect(mergeChannelConfig('telegram', stored, { botToken: '••••oken' })).toEqual(stored)
+    expect(mergeChannelConfig('telegram', stored, { botToken: 'new', chatId: '' })).toEqual({
+      botToken: 'new',
+      chatId: '',
+    })
   })
 })

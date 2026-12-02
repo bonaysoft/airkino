@@ -51,6 +51,14 @@ Feature: Notifications
     Then the request carries X-Airkino-Timestamp and X-Airkino-Signature
     And the signature is the HMAC-SHA256 of "timestamp.body" with the secret, which the receiver can recompute
 
+  @notifications/credentials-encrypted @usecase @api
+  Scenario: Channel credentials are stored encrypted and shown masked
+    Given an administrator who added a channel with a credential (a bot token, a key, a webhook URL or signing secret)
+    When the channel is saved and read back
+    Then the credential is stored encrypted with the instance's credentials secret and decrypted only to send
+    And it is shown masked as "••••" with its last four characters, and saving it left empty keeps it
+    And a webhook's signing secret can be shown on request to set up the receiver
+
   @notifications/new-episodes-hourly @usecase
   Scenario: New episodes of one series within an hour arrive as one message
     Given a member following a season

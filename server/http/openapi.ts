@@ -3923,7 +3923,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description:
-        'Settings by kind: telegram (botToken, chatId), bark (serverUrl, deviceKey), wecom and discord (url), email (email), ntfy (serverUrl, topic, token), webhook (url, secret; a secret is generated when none is given).',
+        'Settings by kind: telegram (botToken, chatId), bark (serverUrl, deviceKey), wecom and discord (url), email (email), ntfy (serverUrl, topic, token), webhook (url, secret; a secret is generated when none is given). Credentials (telegram botToken, bark deviceKey, wecom and discord url, ntfy token, webhook secret) are stored encrypted and returned masked as "••••" plus their last four characters; on an update, leaving one empty or sending its mask keeps it.',
       properties: Object.fromEntries(
         ['botToken', 'chatId', 'serverUrl', 'deviceKey', 'url', 'email', 'topic', 'token', 'secret'].map((name) => [
           name,
@@ -4022,6 +4022,12 @@ function schemas() {
         language: { type: 'string', enum: [...NOTIFICATION_LANGUAGES] },
         events: { type: 'array', items: { type: 'string', enum: [...MEMBER_NOTIFICATION_EVENTS] } },
       },
+    },
+    NotificationWebhookSecret: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['secret'],
+      properties: { secret: { type: 'string', description: 'The key webhook signatures are made with.' } },
     },
     NotificationTestResult: {
       type: 'object',
@@ -5664,6 +5670,15 @@ function notificationPaths() {
         responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
       },
     },
+    '/notifications/channels/{channelId}/webhook-secret': {
+      get: {
+        ...admin,
+        operationId: 'getNotificationWebhookSecret',
+        summary: "Show a webhook channel's signing secret (administrators)",
+        parameters: [...parameters, channelId],
+        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...sessionErrors },
+      },
+    },
     '/notifications/routes': {
       get: {
         ...admin,
@@ -5718,6 +5733,15 @@ function notificationPaths() {
         summary: 'Send a test notification to your own channel',
         parameters,
         responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
+      },
+    },
+    '/me/notification-channel/webhook-secret': {
+      get: {
+        ...own,
+        operationId: 'getMemberNotificationWebhookSecret',
+        summary: 'Show the signing secret of your own webhook channel',
+        parameters,
+        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...sessionErrors },
       },
     },
   }

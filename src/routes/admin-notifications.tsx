@@ -31,6 +31,7 @@ import {
   ChannelStatus,
   channelComplete,
   channelTarget,
+  editableConfig,
   isMemberEventKey,
   KindPicker,
   MatrixCheck,
@@ -43,6 +44,7 @@ import {
   createNotificationChannel,
   deleteNotificationChannel,
   getNotificationRoutes,
+  getNotificationWebhookSecret,
   listNotificationChannels,
   setNotificationRoute,
   testNotificationChannel,
@@ -217,7 +219,9 @@ function ChannelDialog({ channel, onClose }: { channel: NotificationChannel | nu
   const queryClient = useQueryClient()
   const [kind, setKind] = useState<NotificationChannelKind | null>(channel?.kind ?? null)
   const [label, setLabel] = useState(channel?.label ?? '')
-  const [config, setConfig] = useState<NotificationChannelConfig>(channel?.config ?? {})
+  const [config, setConfig] = useState<NotificationChannelConfig>(
+    channel ? editableConfig(channel.kind, channel.config) : {},
+  )
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.channels }),
@@ -264,8 +268,16 @@ function ChannelDialog({ channel, onClose }: { channel: NotificationChannel | nu
                 onChange={(event) => setLabel(event.target.value)}
               />
             </Field>
-            <ChannelFields kind={kind} config={config} onChange={setConfig} idPrefix="channel" />
-            {channel?.config.secret ? <WebhookSecret secret={channel.config.secret} /> : null}
+            <ChannelFields
+              kind={kind}
+              config={config}
+              stored={channel?.config}
+              onChange={setConfig}
+              idPrefix="channel"
+            />
+            {channel?.config.secret ? (
+              <WebhookSecret hint={channel.config.secret} reveal={() => getNotificationWebhookSecret(channel.id)} />
+            ) : null}
             {kind === 'webhook' && !channel ? (
               <p className="text-[13px] text-ink-3">{t('notifyWebhookSecretLater')}</p>
             ) : null}
@@ -286,7 +298,7 @@ function ChannelDialog({ channel, onClose }: { channel: NotificationChannel | nu
                   {t('back')}
                 </Button>
               )}
-              <Button type="submit" disabled={save.isPending || !channelComplete(kind, config)}>
+              <Button type="submit" disabled={save.isPending || !channelComplete(kind, config, channel?.config)}>
                 {save.isPending ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : null}
                 {channel ? t('save') : t('notifyAddChannel')}
               </Button>

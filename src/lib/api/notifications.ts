@@ -6,6 +6,7 @@ import type {
   NotificationEvent,
   NotificationRoutes,
   NotificationTestResult,
+  NotificationWebhookSecret,
 } from '@shared/types'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
@@ -66,4 +67,18 @@ export async function testMemberNotifications() {
   return apiRequest<NotificationTestResult>('/api/me/notification-channel/tests', 'Failed to send a test.', {
     method: 'POST',
   })
+}
+
+export async function getNotificationWebhookSecret(id: string) {
+  return apiRequest<NotificationWebhookSecret>(
+    `/api/notifications/channels/${id}/webhook-secret`,
+    'Failed to load the signing secret.',
+  )
+}
+
+export async function getMemberNotificationWebhookSecret() {
+  return apiRequest<NotificationWebhookSecret>(
+    '/api/me/notification-channel/webhook-secret',
+    'Failed to load the signing secret.',
+  )
 }

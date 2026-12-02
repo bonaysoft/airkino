@@ -12,6 +12,7 @@ import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
 import { createDpopTokenValidator } from './adapters/gateways/oidc'
+import { createSecretSealer } from './adapters/gateways/secret-sealer'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
@@ -189,6 +190,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicConnectors: createMusicConnectorRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),
+    secretSealer: createSecretSealer(() => storageCredentialsSecret(env)),
     notificationQueue: {
       async enqueue(deliveryId, delaySeconds) {
         const message: NotificationDeliveryMessage = {

@@ -14,7 +14,7 @@ const telegram: NotificationChannel = {
   id: 'ch-tg',
   kind: 'telegram',
   label: 'Airkino admins',
-  config: { botToken: '1:abc', chatId: '-1001' },
+  config: { botToken: '••••wxyz', chatId: '-1001' },
   language: 'en',
   sentToday: 4,
   lastSentAt: '2026-12-02T10:00:00.000Z',
@@ -26,7 +26,7 @@ const webhook: NotificationChannel = {
   id: 'ch-hook',
   kind: 'webhook',
   label: 'Webhook',
-  config: { url: 'https://hooks.example/airkino', secret: 'whsec_abc' },
+  config: { url: 'https://hooks.example/airkino', secret: '••••9f3a' },
   language: 'en',
   sentToday: 0,
   lastSentAt: null,
@@ -73,6 +73,15 @@ function useNotificationsApi() {
       calls.push({ test: params.id })
       return HttpResponse.json({ ok: true, error: null })
     }),
+    http.get('/api/notifications/channels/:id/webhook-secret', ({ params }) => {
+      calls.push({ revealed: params.id })
+      return HttpResponse.json({ secret: 'whsec_0123456789f3a' })
+    }),
+    http.patch('/api/notifications/channels/:id', async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      calls.push({ updated: params.id, body })
+      return HttpResponse.json({ ...telegram, ...body, config: telegram.config })
+    }),
     http.post('/api/notifications/channels', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       calls.push({ created: body })
@@ -115,7 +124,7 @@ describe('AdminNotificationsPage', () => {
     expect(calls).toContainEqual({ test: 'ch-tg' })
   })
 
-  it('adds a channel by kind, and shows a webhook secret with how to verify it', async () => {
+  it('adds a channel by kind, and shows a webhook secret on request with how to verify it', async () => {
     const { calls } = useNotificationsApi()
     renderApp('/admin/notifications')
 
@@ -134,8 +143,34 @@ describe('AdminNotificationsPage', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1] as HTMLElement)
     const edit = await screen.findByRole('dialog')
-    expect(within(edit).getByText('whsec_abc')).toBeInTheDocument()
+    expect(within(edit).getByText('••••9f3a')).toBeInTheDocument()
     expect(within(edit).getByText(/HMAC_SHA256\(secret, X-Airkino-Timestamp/)).toBeInTheDocument()
+    fireEvent.click(within(edit).getByRole('button', { name: 'Show' }))
+    expect(await within(edit).findByText('whsec_0123456789f3a')).toBeInTheDocument()
+    expect(calls).toContainEqual({ revealed: 'ch-hook' })
+    expect(within(edit).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  })
+
+  it('edits a channel without retyping its saved credential [spec: notifications/credentials-encrypted]', async () => {
+    const { calls } = useNotificationsApi()
+    renderApp('/admin/notifications')
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[0] as HTMLElement)
+    const edit = await screen.findByRole('dialog')
+    const token = within(edit).getByLabelText('Bot token') as HTMLInputElement
+    expect(token.value).toBe('')
+    expect(token.placeholder).toBe('••••wxyz')
+    expect(within(edit).getByText(/Leave empty to keep it/)).toBeInTheDocument()
+    fireEvent.change(within(edit).getByLabelText('Chat ID'), { target: { value: '-1002' } })
+    const save = within(edit).getByRole('button', { name: 'Save' })
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        updated: 'ch-tg',
+        body: { label: 'Airkino admins', config: { chatId: '-1002' } },
+      }),
+    )
   })
 })
 
