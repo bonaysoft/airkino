@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
-import { and, count, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -13,6 +13,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         requesterName: user.name,
         download: {
           id: downloads.id,
+          userId: downloads.userId,
           status: downloads.status,
           downloadedBytes: downloads.downloadedBytes,
           totalBytes: downloads.totalBytes,
@@ -38,7 +39,8 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           requestedByUserId: input.requestedByUserId,
           mediaKey: input.mediaKey,
           seasonNumber: input.seasonNumber,
-          status: 'pending',
+          status: input.status ?? 'pending',
+          follow: input.follow ?? false,
           displayJson: JSON.stringify(input.display),
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
@@ -54,14 +56,30 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       const filters: SQL[] = [isNull(requests.deletedAt)]
       if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))
       if (input.status) filters.push(eq(requests.status, input.status))
+      if (input.group === 'active') filters.push(inArray(requests.status, ['pending', 'approved']))
+      if (input.group === 'following') filters.push(eq(requests.follow, true), ne(requests.status, 'rejected'))
+      if (input.group === 'attention') {
+        filters.push(
+          eq(requests.status, 'approved'),
+          or(and(isNull(requests.downloadId), isNotNull(requests.fulfilment)), eq(downloads.status, 'failed')) as SQL,
+        )
+      }
       const where = and(...filters)
       const [rows, totals] = await Promise.all([
         selectRequests()
           .where(where)
-          .orderBy(desc(requests.createdAt), desc(requests.id))
+          .orderBy(
+            ...(input.status === 'completed'
+              ? [desc(requests.updatedAt), desc(requests.id)]
+              : [desc(requests.createdAt), desc(requests.id)]),
+          )
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
-        db.select({ value: count() }).from(requests).where(where),
+        db
+          .select({ value: count() })
+          .from(requests)
+          .leftJoin(downloads, eq(downloads.id, requests.downloadId))
+          .where(where),
       ])
       return { items: rows.map(toRecord), total: totals[0]?.value ?? 0 }
     },
@@ -75,13 +93,70 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       return rows[0] ? get(rows[0].id) : null
     },
 
-    async attachDownload(id, downloadId, now) {
+    async attachDownload(id, downloadId, now, release) {
       const rows = await db
         .update(requests)
-        .set({ downloadId, updatedAt: now })
-        .where(and(eq(requests.id, id), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
+        .set({
+          downloadId,
+          status: 'approved',
+          fulfilment: null,
+          fulfilmentMessage: null,
+          ...(release
+            ? {
+                releaseTitle: release.title,
+                releaseIndexer: release.indexerId,
+                releaseGrade: release.grade,
+                nextSearchAt: release.nextSearchAt,
+                lastSearchedAt: now,
+              }
+            : { nextSearchAt: null }),
+          updatedAt: now,
+        })
+        .where(
+          and(eq(requests.id, id), inArray(requests.status, ['approved', 'completed']), isNull(requests.deletedAt)),
+        )
         .returning({ id: requests.id })
       return rows.length === 1
+    },
+
+    async setFulfilment(id, patch, now) {
+      await db
+        .update(requests)
+        .set({ ...patch, updatedAt: now })
+        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+    },
+
+    async setFollow(id, follow, now) {
+      const rows = await db
+        .update(requests)
+        .set({ follow, updatedAt: now })
+        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+        .returning({ id: requests.id })
+      return rows[0] ? get(rows[0].id) : null
+    },
+
+    async listDue(now, limit) {
+      const rows = await selectRequests()
+        .where(
+          and(
+            isNull(requests.deletedAt),
+            inArray(requests.status, ['approved', 'completed']),
+            isNotNull(requests.nextSearchAt),
+            lte(requests.nextSearchAt, now),
+          ),
+        )
+        .orderBy(asc(requests.nextSearchAt))
+        .limit(limit)
+      return rows.map(toRecord)
+    },
+
+    async countFulfilledByIndexerSince(since) {
+      const rows = await db
+        .select({ indexerId: requests.releaseIndexer, value: count() })
+        .from(requests)
+        .where(and(isNotNull(requests.releaseIndexer), gte(requests.lastSearchedAt, since)))
+        .groupBy(requests.releaseIndexer)
+      return Object.fromEntries(rows.flatMap((row) => (row.indexerId ? [[row.indexerId, row.value]] : [])))
     },
 
     async completeForDownload(downloadId, now) {
@@ -122,7 +197,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       return rows.map(toRecord)
     },
 
-    async withdraw(id, requestedByUserId, now) {
+    async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
       const rows = await db
         .update(requests)
         .set({ deletedAt: now, updatedAt: now })
@@ -130,7 +205,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           and(
             eq(requests.id, id),
             eq(requests.requestedByUserId, requestedByUserId),
-            eq(requests.status, 'pending'),
+            inArray(requests.status, [...statuses]),
             isNull(requests.deletedAt),
           ),
         )
@@ -145,6 +220,7 @@ function toRecord(row: {
   requesterName: string
   download: {
     id: string | null
+    userId: string | null
     status: RequestRecord['status'] | string | null
     downloadedBytes: number | null
     totalBytes: number | null
@@ -169,7 +245,17 @@ function toRecord(row: {
             totalBytes: download.totalBytes,
           }
         : null,
+    downloadOwnerId: download?.id ? download.userId : null,
     display: JSON.parse(request.displayJson) as RequestDisplay,
+    follow: request.follow,
+    fulfilment: request.fulfilment,
+    fulfilmentMessage: request.fulfilmentMessage,
+    lastSearchedAt: request.lastSearchedAt,
+    nextSearchAt: request.nextSearchAt,
+    nextAirDate: request.nextAirDate,
+    release: request.releaseTitle
+      ? { title: request.releaseTitle, indexerId: request.releaseIndexer, grade: request.releaseGrade }
+      : null,
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
   }

@@ -1,4 +1,4 @@
-import type { RequestSummary } from '@shared/types'
+import type { RequestRelease, RequestSummary } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -7,25 +7,40 @@ import { renderApp } from '@/test/render-app'
 
 type Role = 'admin' | 'user'
 
-/** An in-memory requests API with the server's visibility and state rules. */
+const terminal = new Set(['completed', 'failed', 'canceled'])
+
+function stageOf(item: RequestSummary): RequestSummary['stage'] {
+  if (item.status === 'pending' || item.status === 'rejected') return item.status
+  if (item.download && !terminal.has(item.download.status)) return 'downloading'
+  if (item.status === 'completed') return 'completed'
+  if (item.download?.status === 'failed') return 'failed'
+  return item.fulfilmentMessage ? 'waiting' : 'searching'
+}
+
+/** An in-memory requests API with the server's visibility, grouping and state rules. */
 function serveRequests(initial: RequestSummary[]) {
   const store = initial.map((item) => structuredClone(item))
   const writes: Array<{ method: string; path: string; body: unknown }> = []
   const viewer = { id: 'user-1', role: 'user' as Role }
+  const present = (item: RequestSummary) => ({ ...item, stage: stageOf(item) })
   server.use(
     http.get('/api/requests', ({ request }) => {
       const url = new URL(request.url)
       const status = url.searchParams.get('status')
+      const group = url.searchParams.get('group')
       const requestedBy = url.searchParams.get('requestedByUserId')
       const pageSize = Number(url.searchParams.get('pageSize') ?? 20)
       const items = store.filter(
         (item) =>
           (viewer.role === 'admin' || item.requester.id === viewer.id) &&
           (!requestedBy || item.requester.id === requestedBy) &&
-          (!status || item.status === status),
+          (!status || item.status === status) &&
+          (group !== 'active' || item.status === 'pending' || item.status === 'approved') &&
+          (group !== 'following' || (item.follow && item.status !== 'rejected')) &&
+          (group !== 'attention' || ['waiting', 'failed'].includes(stageOf(item))),
       )
       return HttpResponse.json({
-        items: items.slice(0, pageSize),
+        items: items.slice(0, pageSize).map(present),
         pagination: { page: 1, pageSize, totalItems: items.length, totalPages: 1 },
       })
     }),
@@ -51,14 +66,14 @@ function serveRequests(initial: RequestSummary[]) {
         requester: { id: viewer.id, name: 'Test User' },
       })
       store.unshift(created)
-      return HttpResponse.json(created, { status: 201 })
+      return HttpResponse.json(present(created), { status: 201 })
     }),
     http.put('/api/requests/:id/approval', ({ params }) => {
       writes.push({ method: 'PUT', path: `/api/requests/${params.id}/approval`, body: null })
       const item = store.find((candidate) => candidate.id === params.id)
       if (!item) return new HttpResponse(null, { status: 404 })
       item.status = 'approved'
-      return HttpResponse.json(item)
+      return HttpResponse.json(present(item))
     }),
     http.put('/api/requests/:id/rejection', async ({ params, request }) => {
       const body = (await request.json()) as { reason?: string }
@@ -67,7 +82,30 @@ function serveRequests(initial: RequestSummary[]) {
       if (!item) return new HttpResponse(null, { status: 404 })
       item.status = 'rejected'
       item.rejectionReason = body.reason ?? null
-      return HttpResponse.json(item)
+      return HttpResponse.json(present(item))
+    }),
+    http.put('/api/requests/:id/cancellation', ({ params }) => {
+      writes.push({ method: 'PUT', path: `/api/requests/${params.id}/cancellation`, body: null })
+      const index = store.findIndex((candidate) => candidate.id === params.id)
+      if (index < 0) return new HttpResponse(null, { status: 404 })
+      store.splice(index, 1)
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post('/api/requests/:id/searches', ({ params }) => {
+      writes.push({ method: 'POST', path: `/api/requests/${params.id}/searches`, body: null })
+      const item = store.find((candidate) => candidate.id === params.id)
+      if (!item) return new HttpResponse(null, { status: 404 })
+      return HttpResponse.json(present(item), { status: 202 })
+    }),
+    http.get('/api/requests/:id/releases', () => HttpResponse.json({ items: releases })),
+    http.put('/api/requests/:id/fulfilment', async ({ params, request }) => {
+      const body = await request.json()
+      writes.push({ method: 'PUT', path: `/api/requests/${params.id}/fulfilment`, body })
+      const item = store.find((candidate) => candidate.id === params.id)
+      if (!item) return new HttpResponse(null, { status: 404 })
+      item.fulfilmentMessage = null
+      item.download = { id: 'download-picked', status: 'submitted', downloadedBytes: 0, totalBytes: null }
+      return HttpResponse.json(present(item))
     }),
   )
   return {
@@ -89,14 +127,54 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     year: '2026',
     imageUrl: null,
     status: 'pending',
+    stage: 'pending',
     rejectionReason: null,
     requester: { id: 'user-1', name: 'Test User' },
     download: null,
+    follow: false,
+    fulfilmentMessage: null,
+    nextSearchAt: null,
+    nextAirDate: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...overrides,
   }
 }
+
+const releases: RequestRelease[] = [
+  {
+    id: 'release-remux',
+    title: 'Zone.of.Interest.2023.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-FGT',
+    magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}`,
+    infoHash: 'a'.repeat(40),
+    quality: '2160p',
+    source: 'REMUX',
+    hdr: 'HDR',
+    codec: 'x265',
+    sizeBytes: 58_200_000_000,
+    seeders: 212,
+    indexer: 'Knaben',
+    accepted: false,
+    rejection: 'too-large',
+    browserPlayable: false,
+  },
+  {
+    id: 'release-web',
+    title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264',
+    magnetUrl: `magnet:?xt=urn:btih:${'b'.repeat(40)}`,
+    infoHash: 'b'.repeat(40),
+    quality: '1080p',
+    source: 'WEB-DL',
+    hdr: null,
+    codec: 'x264',
+    sizeBytes: 3_200_000_000,
+    seeders: 1204,
+    indexer: 'Knaben',
+    accepted: true,
+    rejection: null,
+    browserPlayable: true,
+  },
+]
 
 const fromUser = requestFixture({ id: 'request-user', title: 'Dune: Prophecy', kind: 'tv', seasonNumber: 2 })
 const fromOther = requestFixture({
@@ -130,10 +208,10 @@ describe('requests', () => {
     expect(await screen.findByText('Requested Dune: Part Two')).toBeInTheDocument()
     expect(api.writes).toEqual([{ method: 'POST', path: '/api/requests', body: { mediaKey: 'tmdb:movie:693134' } }])
 
-    await router.navigate('/requests')
-    const list = await screen.findByRole('list', { name: 'Requests' })
+    await router.navigate('/requests?view=list')
+    const list = await screen.findByRole('list', { name: 'On the way' })
     const row = within(list).getByRole('listitem', { name: 'Dune: Part Two' })
-    expect(within(row).getByText('Pending')).toBeInTheDocument()
+    expect(within(row).getByText('Waiting for approval')).toBeInTheDocument()
 
     // New request opens the search palette; picking the same film again is refused with a message.
     fireEvent.click(screen.getByRole('button', { name: 'New request' }))
@@ -144,53 +222,54 @@ describe('requests', () => {
     expect(api.writes).toHaveLength(2)
   })
 
-  it('a regular user sees only their own requests without approval actions or the user switch [spec: requests/visibility]', async () => {
+  it('a regular user sees only their own requests without approval actions; administrators see every request [spec: requests/visibility]', async () => {
     const api = serveRequests([fromUser, fromOther])
     api.as('user')
-    const view = renderApp('/requests', { role: 'user' })
-    const list = await screen.findByRole('list', { name: 'Requests' })
+    const view = renderApp('/requests?view=list', { role: 'user' })
+    const list = await screen.findByRole('list', { name: 'On the way' })
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.getAttribute('aria-label')),
     ).toEqual(['Dune: Prophecy'])
-    expect(within(list).getByText('Series · Season 2')).toBeInTheDocument()
+    expect(within(list).getByText('Season 2')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Request scope' })).toBeNull()
-    expect(within(list).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
+    expect(within(list).getByRole('button', { name: 'Withdraw Dune: Prophecy' })).toBeInTheDocument()
     view.unmount()
 
     api.as('admin')
-    renderApp('/requests', { role: 'admin' })
-    const adminList = await screen.findByRole('list', { name: 'Requests' })
+    renderApp('/admin/requests?tab=all', { role: 'admin' })
+    const table = await screen.findByRole('table')
     await waitFor(() =>
       expect(
-        within(adminList)
-          .getAllByRole('listitem')
-          .map((item) => item.getAttribute('aria-label')),
+        within(table)
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => row.getAttribute('aria-label')),
       ).toEqual(['Dune: Prophecy', 'The Gilded Age']),
     )
-    expect(screen.getByRole('group', { name: 'Request scope' })).toBeInTheDocument()
-    expect(within(adminList).getAllByRole('button', { name: 'Approve' })).toHaveLength(2)
+    expect(within(table).getAllByRole('button', { name: 'Approve' })).toHaveLength(2)
   })
 
   it('an administrator approves and rejects with a reason; the badge goes down and the requester sees why [spec: requests/approve-reject]', async () => {
     const api = serveRequests([fromUser, requestFixture({ id: 'request-other', title: 'The Gilded Age' })])
     api.as('admin')
-    const view = renderApp('/requests', { role: 'admin' })
+    const view = renderApp('/admin/requests', { role: 'admin' })
     const menu = await screen.findByRole('list', { name: 'Main navigation' })
     const requestsLink = () => within(menu).getByRole('link', { name: /^Request approvals/ })
     await waitFor(() => expect(requestsLink()).toHaveTextContent('2'))
-    expect(await screen.findByText('2 pending')).toBeInTheDocument()
+    const tabs = screen.getByRole('group', { name: 'Request groups' })
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: /Awaiting approval/ })).toHaveTextContent('2'))
 
-    const list = await screen.findByRole('list', { name: 'Requests' })
-    const first = within(list).getByRole('listitem', { name: 'Dune: Prophecy' })
-    fireEvent.click(within(first).getByRole('button', { name: 'Approve' }))
+    const table = await screen.findByRole('table')
+    fireEvent.click(
+      within(within(table).getByRole('row', { name: 'Dune: Prophecy' })).getByRole('button', { name: 'Approve' }),
+    )
     await waitFor(() => expect(requestsLink()).toHaveTextContent('1'))
-    expect(await screen.findByText('1 pending')).toBeInTheDocument()
 
-    const second = within(list).getByRole('listitem', { name: 'The Gilded Age' })
-    fireEvent.click(within(second).getByRole('button', { name: 'Reject' }))
+    fireEvent.click(
+      within(within(table).getByRole('row', { name: 'The Gilded Age' })).getByRole('button', { name: 'Reject' }),
+    )
     const dialog = await screen.findByRole('dialog', { name: 'Reject request' })
     fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'No good release yet' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
@@ -201,47 +280,170 @@ describe('requests', () => {
     ])
     view.unmount()
 
-    // The requester sees the rejection and its reason.
+    // The requester sees the rejection and its reason under Not approved.
     api.as('user')
-    renderApp('/requests?status=rejected', { role: 'user' })
-    const requesterList = await screen.findByRole('list', { name: 'Requests' })
+    renderApp('/requests?tab=rejected&view=list', { role: 'user' })
+    const requesterList = await screen.findByRole('list', { name: 'Not approved' })
     const rejected = within(requesterList).getByRole('listitem', { name: 'The Gilded Age' })
-    expect(within(rejected).getByText('Rejected')).toBeInTheDocument()
-    expect(within(rejected).getByText('No good release yet')).toBeInTheDocument()
+    expect(within(rejected).getByText('Administrator: No good release yet')).toBeInTheDocument()
+    expect(within(rejected).getByRole('button', { name: 'Request again' })).toBeInTheDocument()
   })
 
-  it('shows an approved request with the progress of its download and a release search for administrators', async () => {
-    serveRequests([
+  it('groups my requests by where they stand, with progress, Play now and Cancel while downloading [spec: requests/my-requests]', async () => {
+    const api = serveRequests([
       requestFixture({
-        id: 'request-approved',
+        id: 'request-downloading',
         title: 'Avengers',
+        mediaKey: 'tmdb:movie:299534',
         status: 'approved',
         download: { id: 'download-1', status: 'running', downloadedBytes: 640, totalBytes: 1000 },
       }),
-      requestFixture({ id: 'request-waiting', title: 'Iron Man', status: 'approved', mediaKey: 'tmdb:movie:1726' }),
       requestFixture({
-        id: 'request-season',
-        title: 'Fake Series',
+        id: 'request-waiting',
+        title: 'Iron Man',
         status: 'approved',
-        kind: 'tv',
-        mediaKey: 'tmdb:tv:1399',
-        seasonNumber: 2,
+        fulfilmentMessage: 'no-release',
+        mediaKey: 'tmdb:movie:1726',
       }),
-    ]).as('admin')
-    renderApp('/requests?status=approved', { role: 'admin' })
-    const list = await screen.findByRole('list', { name: 'Requests' })
-    expect(within(within(list).getByRole('listitem', { name: 'Avengers' })).getByText('Downloading 64%')).toBeVisible()
-    const waiting = within(list).getByRole('listitem', { name: 'Iron Man' })
-    expect(within(waiting).getByRole('link', { name: 'Find release' })).toHaveAttribute(
-      'href',
-      '/movies/1726/releases?request=request-waiting',
+      requestFixture({ id: 'request-done', title: 'Arrival', status: 'completed' }),
+      requestFixture({
+        id: 'request-follow',
+        title: 'Severance',
+        kind: 'tv',
+        mediaKey: 'tmdb:tv:95396',
+        seasonNumber: 3,
+        status: 'completed',
+        follow: true,
+        nextAirDate: '2026-12-11',
+      }),
+      requestFixture({ id: 'request-no', title: 'Big Film', status: 'rejected', rejectionReason: 'Too large' }),
+    ])
+    api.as('user')
+    const { router } = renderApp('/requests', { role: 'user' })
+
+    // Poster view: one status line per request, and a progress bar only while downloading.
+    const grid = await screen.findByRole('list', { name: 'On the way' })
+    const downloading = within(grid).getByRole('link', { name: 'Avengers' })
+    expect(downloading).toHaveTextContent('Arriving · 64%')
+    expect(within(downloading).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '64')
+    expect(within(grid).getByRole('link', { name: 'Iron Man' })).toHaveTextContent('Waiting for a release')
+    expect(within(within(grid).getByRole('link', { name: 'Iron Man' })).queryByRole('progressbar')).toBeNull()
+    const tabs = screen.getByRole('group', { name: 'Request groups' })
+    await waitFor(() => expect(within(tabs).getByRole('button', { name: /On the way/ })).toHaveTextContent('2'))
+
+    // List view: Play now opens the player on the download; Cancel asks first, then stops it.
+    fireEvent.click(screen.getByRole('button', { name: 'List' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?view=list'))
+    const list = await screen.findByRole('list', { name: 'On the way' })
+    const row = within(list).getByRole('listitem', { name: 'Avengers' })
+    expect(within(row).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/299534')
+    fireEvent.click(within(row).getByRole('button', { name: 'Cancel Avengers' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Cancel Avengers?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Stop and withdraw' }))
+    await waitFor(() =>
+      expect(api.writes).toContainEqual({
+        method: 'PUT',
+        path: '/api/requests/request-downloading/cancellation',
+        body: null,
+      }),
     )
-    // A season request searches for that season only.
-    const season = within(list).getByRole('listitem', { name: 'Fake Series' })
-    expect(within(season).getByRole('link', { name: 'Find release' })).toHaveAttribute(
-      'href',
-      '/series/1399/releases?request=request-season&season=2',
+    await waitFor(() => expect(within(list).queryByRole('listitem', { name: 'Avengers' })).toBeNull())
+    expect(
+      within(within(list).getByRole('listitem', { name: 'Iron Man' })).getByRole('button', { name: 'Retry now' }),
+    ).toBeInTheDocument()
+
+    // The other tabs.
+    fireEvent.click(within(tabs).getByRole('button', { name: /Recently added/ }))
+    const added = await screen.findByRole('list', { name: 'Recently added' })
+    expect(within(added).getByRole('listitem', { name: 'Arrival' })).toHaveTextContent('Added today')
+    fireEvent.click(within(tabs).getByRole('button', { name: /Following/ }))
+    const following = await screen.findByRole('list', { name: 'Following' })
+    const followed = within(following).getByRole('listitem', { name: 'Severance' })
+    expect(followed).toHaveTextContent('Next episode Dec 11')
+    expect(within(followed).getByRole('button', { name: 'Stop following' })).toBeInTheDocument()
+    fireEvent.click(within(tabs).getByRole('button', { name: /Not approved/ }))
+    expect(await screen.findByRole('list', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
+  })
+
+  it('an administrator picks a release by hand for a request that could not be fetched [spec: requests/manual-pick]', async () => {
+    const api = serveRequests([
+      requestFixture({
+        id: 'request-waiting',
+        title: 'The Zone of Interest',
+        status: 'approved',
+        fulfilmentMessage: 'no-release',
+        mediaKey: 'tmdb:movie:467244',
+        requester: { id: 'other-1', name: 'Mum' },
+      }),
+      requestFixture({ id: 'request-pending', title: 'Pending film' }),
+    ])
+    api.as('admin')
+    renderApp('/admin/requests?tab=attention', { role: 'admin' })
+    const table = await screen.findByRole('table')
+    const row = await within(table).findByRole('row', { name: 'The Zone of Interest' })
+    expect(within(row).getByText('No release passes the rules')).toBeInTheDocument()
+    expect(within(table).queryByRole('row', { name: 'Pending film' })).toBeNull()
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Search by hand' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pick a release for The Zone of Interest' })
+    expect(await within(dialog).findByText('2 results · by seeders')).toBeInTheDocument()
+    const rows = within(dialog).getAllByRole('row').slice(1)
+    // Sorted by seeders; the release the rules accept is marked.
+    expect(rows[0]).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')
+    expect(rows[0]).toHaveTextContent('Passes rules')
+    expect(rows[1]).not.toHaveTextContent('Passes rules')
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Pick The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264' }),
     )
+    await waitFor(() =>
+      expect(api.writes).toContainEqual({
+        method: 'PUT',
+        path: '/api/requests/request-waiting/fulfilment',
+        body: {
+          title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264',
+          magnetUrl: `magnet:?xt=urn:btih:${'b'.repeat(40)}`,
+          infoHash: 'b'.repeat(40),
+          indexer: 'Knaben',
+        },
+      }),
+    )
+    // Started, the request leaves Could not fetch.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Pick a release/ })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+  })
+
+  it('the activity panel lists downloads and requests that need attention, and links to My requests [spec: requests/activity]', async () => {
+    const api = serveRequests([
+      requestFixture({
+        id: 'request-downloading',
+        title: 'Avengers',
+        mediaKey: 'tmdb:movie:299534',
+        status: 'approved',
+        download: { id: 'download-1', status: 'running', downloadedBytes: 620, totalBytes: 1000 },
+      }),
+      requestFixture({
+        id: 'request-waiting',
+        title: 'Iron Man',
+        status: 'approved',
+        fulfilmentMessage: 'no-release',
+      }),
+    ])
+    api.as('user')
+    const { router } = renderApp('/library/books', { role: 'user' })
+    const pill = await screen.findByRole('button', { name: 'Activity: 1 downloading' })
+    fireEvent.click(pill)
+    const panel = await screen.findByRole('region', { name: 'Activity' })
+    expect(within(panel).getByText('Arriving · 62%')).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/299534')
+    expect(within(panel).getByRole('button', { name: 'Cancel Avengers' })).toBeInTheDocument()
+    expect(within(panel).getByText('Needs attention')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Retry now' }))
+    await waitFor(() =>
+      expect(api.writes).toContainEqual({ method: 'POST', path: '/api/requests/request-waiting/searches', body: null }),
+    )
+    fireEvent.click(within(panel).getByRole('link', { name: 'See my requests' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/requests'))
   })
 })
 

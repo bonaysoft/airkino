@@ -1,23 +1,26 @@
 import {
   DEFAULT_KNABEN_ENDPOINT,
+  INDEXER_MEDIA_KINDS,
+  type IndexerActivity,
   type IndexerDetails,
   type IndexerInput,
   type IndexerKind,
+  type IndexerMediaKind,
   type IndexerSummary,
 } from '@shared/types'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Activity, Database, LoaderCircle, MapPin, Plus, RefreshCw } from 'lucide-react'
+import { Database, Ellipsis, LoaderCircle, Plus, RefreshCw, Search, Server } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { PageHeader, PageHeaderCount, ToolbarSpacer, ToolbarText } from '@/components/app-shell/page-header'
+import { PageHeader, SegmentedLinks, ToolbarSpacer } from '@/components/app-shell/page-header'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
-import { Badge } from '@/components/ui/badge'
+import { dateLocale } from '@/components/requests/request-status'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,11 +28,18 @@ import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIndexers } from '@/hooks/use-admin-queries'
-import { checkIndexerHealth, createIndexer, deleteIndexer, getIndexer, updateIndexer } from '@/lib/api'
+import {
+  checkIndexerHealth,
+  createIndexer,
+  deleteIndexer,
+  getIndexer,
+  listIndexerActivity,
+  updateIndexer,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
+import { RulesTab } from '@/routes/indexing-rules'
 
 dayjs.extend(relativeTime)
 
@@ -40,6 +50,8 @@ type IndexerFormState = {
   apiKey: string
   enabled: boolean
   builtIn: boolean
+  priority: number
+  mediaKinds: IndexerMediaKind[]
 }
 
 const initialForm: IndexerFormState = {
@@ -49,16 +61,72 @@ const initialForm: IndexerFormState = {
   apiKey: '',
   enabled: true,
   builtIn: false,
+  priority: 1,
+  mediaKinds: [...INDEXER_MEDIA_KINDS],
 }
 
+const DEFAULT_ENDPOINTS: Record<IndexerKind, string> = {
+  prowlarr: 'http://127.0.0.1:9696',
+  knaben: DEFAULT_KNABEN_ENDPOINT,
+  jackett: 'http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/',
+  torznab: 'https://indexer.example/api',
+}
+
+/** Probes run every 30 minutes, so a day of history is 48 ticks (admin-indexers.html). */
+const HISTORY_TICKS = 48
+const TICK_MS = 30 * 60_000
+
+/** Indexing (admin-indexers.html): Indexers (health, priority, use) and Rules, as tabs in the top bar. */
 export function IndexersPage() {
+  const { t } = useTranslation()
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const tab = searchParams.get('tab') === 'rules' ? 'rules' : 'list'
+  const [createOpen, setCreateOpen] = useState(false)
+  return (
+    <>
+      <PageHeader
+        title={t('navAdminIndexers')}
+        toolbar={
+          <>
+            <SegmentedLinks
+              label={t('indexingTabs')}
+              items={[
+                { to: location.pathname, label: t('indexingTabIndexers'), active: tab === 'list' },
+                { to: `${location.pathname}?tab=rules`, label: t('indexingTabRules'), active: tab === 'rules' },
+              ]}
+            />
+            <ToolbarSpacer />
+            {tab === 'list' ? (
+              <button
+                type="button"
+                className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
+                onClick={() => setCreateOpen(true)}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t('addIndexerKinds')}
+              </button>
+            ) : null}
+          </>
+        }
+      />
+      {tab === 'rules' ? <RulesTab /> : <IndexersTab createOpen={createOpen} setCreateOpen={setCreateOpen} />}
+    </>
+  )
+}
+
+function IndexersTab({ createOpen, setCreateOpen }: { createOpen: boolean; setCreateOpen: (open: boolean) => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const indexers = useIndexers()
+  const activity = useQuery({
+    queryKey: [...queryKeys.indexers, 'activity'] as const,
+    queryFn: listIndexerActivity,
+    refetchInterval: TICK_MS,
+  })
   const items = indexers.data ?? []
   const loading = indexers.isLoading
   const [saving, setSaving] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -153,6 +221,7 @@ export function IndexersPage() {
             : item,
         ),
       )
+      await queryClient.invalidateQueries({ queryKey: [...queryKeys.indexers, 'activity'] })
       toast.success(t('indexerHealthChecked'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('indexerHealthCheckFailed'))
@@ -177,104 +246,99 @@ export function IndexersPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        title={t('indexers')}
-        meta={loading ? null : <PageHeaderCount>{items.length}</PageHeaderCount>}
-        toolbar={
-          <>
-            <ToolbarText>{t('indexersDescription')}</ToolbarText>
-            <ToolbarSpacer />
-            <Button type="button" className="h-[34px] shrink-0 rounded-[10px]" onClick={() => setCreateOpen(true)}>
-              <Plus data-icon="inline-start" />
-              {t('addIndexer')}
-            </Button>
-          </>
-        }
-      />
-      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-        <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-            <SheetHeader>
-              <SheetTitle>{t('addIndexer')}</SheetTitle>
-              <SheetDescription>{t('addIndexerDescription')}</SheetDescription>
-            </SheetHeader>
-            <IndexerForm
-              form={createForm}
-              saving={saving}
-              allowKindChange
-              submitLabel={t('addIndexer')}
-              onChange={setCreateForm}
-              onSubmit={handleCreate}
-            />
-          </SheetContent>
-        </Sheet>
-
-        <Sheet
-          open={editOpen}
-          onOpenChange={(open) => {
-            setEditOpen(open)
-            if (!open) setSelectedId(null)
-          }}
+    <main className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-3.5 px-4 pt-4 pb-14 sm:px-6 lg:px-8">
+      <h3 className="flex items-center font-bold text-[16px] text-ink">
+        {t('indexingTabIndexers')}
+        <ToolbarSpacer />
+        <button
+          type="button"
+          className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
+          onClick={() => setCreateOpen(true)}
         >
-          <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
-            <SheetHeader>
-              <SheetTitle>{t('editIndexer')}</SheetTitle>
-              <SheetDescription>{t('editIndexerDescription')}</SheetDescription>
-            </SheetHeader>
-            {editing ? (
-              <div className="flex flex-col gap-3 p-4">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-2/3" />
-              </div>
-            ) : (
-              <>
-                <IndexerForm
-                  form={editForm}
-                  saving={saving}
-                  allowKindChange={false}
-                  submitLabel={t('save')}
-                  onChange={setEditForm}
-                  onSubmit={handleUpdate}
-                />
-                {!editForm.builtIn ? (
-                  <div className="px-4 pb-4">
-                    <Separator className="mb-4" />
-                    <ConfirmDeleteButton
-                      label={t('deleteIndexer')}
-                      title={t('deleteConfirmTitle')}
-                      description={t('deleteIndexerConfirmDescription')}
-                      onConfirm={handleDeleteSelected}
-                    />
-                  </div>
-                ) : null}
-              </>
-            )}
-          </SheetContent>
-        </Sheet>
+          <Plus className="size-4" aria-hidden="true" />
+          {t('addIndexerKinds')}
+        </button>
+      </h3>
+      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>{t('addIndexer')}</SheetTitle>
+            <SheetDescription>{t('addIndexerDescription')}</SheetDescription>
+          </SheetHeader>
+          <IndexerForm
+            form={createForm}
+            saving={saving}
+            allowKindChange
+            submitLabel={t('addIndexer')}
+            onChange={setCreateForm}
+            onSubmit={handleCreate}
+          />
+        </SheetContent>
+      </Sheet>
 
-        {loading ? <IndexersSkeleton /> : null}
-        {!loading && items.length === 0 ? <EmptyIndexers /> : null}
-        {!loading && items.length > 0 ? (
-          <TooltipProvider>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {items.map((item) => (
-                <IndexerCard
-                  key={item.id}
-                  item={item}
-                  checking={checkingId === item.id}
-                  toggling={togglingId === item.id}
-                  onEdit={openEdit}
-                  onHealthCheck={handleHealthCheck}
-                  onToggleEnabled={handleToggleEnabled}
-                />
-              ))}
+      <Sheet
+        open={editOpen}
+        onOpenChange={(open) => {
+          setEditOpen(open)
+          if (!open) setSelectedId(null)
+        }}
+      >
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>{t('editIndexer')}</SheetTitle>
+            <SheetDescription>{t('editIndexerDescription')}</SheetDescription>
+          </SheetHeader>
+          {editing ? (
+            <div className="flex flex-col gap-3 p-4">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-2/3" />
             </div>
-          </TooltipProvider>
-        ) : null}
-      </main>
-    </>
+          ) : (
+            <>
+              <IndexerForm
+                form={editForm}
+                saving={saving}
+                allowKindChange={false}
+                submitLabel={t('save')}
+                onChange={setEditForm}
+                onSubmit={handleUpdate}
+              />
+              {!editForm.builtIn ? (
+                <div className="px-4 pb-4">
+                  <Separator className="mb-4" />
+                  <ConfirmDeleteButton
+                    label={t('deleteIndexer')}
+                    title={t('deleteConfirmTitle')}
+                    description={t('deleteIndexerConfirmDescription')}
+                    onConfirm={handleDeleteSelected}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {loading ? <IndexersSkeleton /> : null}
+      {!loading && items.length === 0 ? <EmptyIndexers /> : null}
+      {!loading && items.length > 0 ? (
+        <div className="flex flex-col gap-3.5">
+          {items.map((item) => (
+            <IndexerRow
+              key={item.id}
+              item={item}
+              activity={activity.data?.find((entry) => entry.indexerId === item.id)}
+              checking={checkingId === item.id}
+              toggling={togglingId === item.id}
+              onEdit={openEdit}
+              onHealthCheck={handleHealthCheck}
+              onToggleEnabled={handleToggleEnabled}
+            />
+          ))}
+        </div>
+      ) : null}
+    </main>
   )
 }
 
@@ -294,20 +358,18 @@ function IndexerForm({
   submitLabel: string
 }) {
   const { t } = useTranslation()
-  const kindItems = [
-    { label: 'Prowlarr', value: 'prowlarr' },
-    { label: 'Knaben', value: 'knaben' },
-  ]
+  const kinds: IndexerKind[] = ['prowlarr', 'jackett', 'torznab', 'knaben']
+  const kindItems = kinds.map((value) => ({ label: formatIndexerKind(value), value }))
 
   function handleKindChange(kind: string | null) {
-    const nextKind: IndexerKind = kind === 'knaben' ? 'knaben' : 'prowlarr'
-    const nextEndpoint =
-      nextKind === 'knaben'
-        ? DEFAULT_KNABEN_ENDPOINT
-        : form.endpoint === DEFAULT_KNABEN_ENDPOINT
-          ? 'http://127.0.0.1:9696'
-          : form.endpoint
-    onChange({ ...form, kind: nextKind, endpoint: nextEndpoint })
+    const nextKind = kinds.find((value) => value === kind) ?? 'prowlarr'
+    const isDefault = Object.values(DEFAULT_ENDPOINTS).includes(form.endpoint)
+    onChange({ ...form, kind: nextKind, endpoint: isDefault ? DEFAULT_ENDPOINTS[nextKind] : form.endpoint })
+  }
+
+  function toggleKind(kind: IndexerMediaKind, on: boolean) {
+    const next = on ? [...new Set([...form.mediaKinds, kind])] : form.mediaKinds.filter((value) => value !== kind)
+    if (next.length > 0) onChange({ ...form, mediaKinds: INDEXER_MEDIA_KINDS.filter((value) => next.includes(value)) })
   }
 
   return (
@@ -320,8 +382,11 @@ function IndexerForm({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="prowlarr">Prowlarr</SelectItem>
-                <SelectItem value="knaben">Knaben</SelectItem>
+                {kindItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -334,12 +399,12 @@ function IndexerForm({
         <Input
           value={form.endpoint}
           onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
-          placeholder={form.kind === 'knaben' ? DEFAULT_KNABEN_ENDPOINT : 'http://127.0.0.1:9696'}
+          placeholder={DEFAULT_ENDPOINTS[form.kind]}
           required
         />
       </Field>
 
-      {form.kind === 'prowlarr' ? (
+      {form.kind !== 'knaben' ? (
         <Field label={t('apiKey')}>
           <Input
             type="password"
@@ -358,6 +423,37 @@ function IndexerForm({
         />
       </Field>
 
+      <Field label={t('indexerPriority')}>
+        <Input
+          type="number"
+          min={1}
+          max={99}
+          value={form.priority}
+          onChange={(event) =>
+            onChange({ ...form, priority: Math.max(1, Math.min(99, Number(event.target.value) || 1)) })
+          }
+        />
+        <span className="mt-1 block text-muted-foreground text-xs">{t('indexerPriorityHint')}</span>
+      </Field>
+
+      <fieldset>
+        <legend className="mb-1.5 block font-medium text-muted-foreground text-xs uppercase tracking-[0.08em]">
+          {t('indexerUsedFor')}
+        </legend>
+        <div className="flex flex-wrap gap-3">
+          {INDEXER_MEDIA_KINDS.map((kind) => (
+            <label key={kind} className="inline-flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.mediaKinds.includes(kind)}
+                onChange={(event) => toggleKind(kind, event.target.checked)}
+              />
+              {t(`indexerKind_${kind}`)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
         <span className="font-medium text-sm">{t('indexerEnabled')}</span>
         <Switch checked={form.enabled} onCheckedChange={(enabled) => onChange({ ...form, enabled })} />
@@ -375,10 +471,11 @@ function IndexerForm({
   )
 }
 
-function IndexerCard({
+function IndexerRow({
   checking,
   toggling,
   item,
+  activity,
   onEdit,
   onHealthCheck,
   onToggleEnabled,
@@ -386,117 +483,171 @@ function IndexerCard({
   checking: boolean
   toggling: boolean
   item: IndexerSummary
+  activity: IndexerActivity | undefined
   onEdit: (item: IndexerSummary) => Promise<void>
   onHealthCheck: (id: string) => Promise<void>
   onToggleEnabled: (item: IndexerSummary, enabled: boolean) => Promise<void>
 }) {
-  const { t } = useTranslation()
-
+  const { t, i18n } = useTranslation()
+  const Icon = item.kind === 'knaben' ? Search : Server
+  const failing = item.healthStatus === 'offline'
+  const lastFailure = activity?.checks.filter((check) => !check.ok).at(-1)
   return (
-    <Card
-      className="w-full cursor-pointer transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      onClick={() => void onEdit(item)}
-    >
-      <CardHeader>
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <Database />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <CardTitle className="truncate">{formatIndexerKind(item.kind)}</CardTitle>
-              {item.builtIn ? <Badge variant="secondary">{t('builtIn')}</Badge> : null}
-            </div>
-            <CardDescription className="line-clamp-2">{item.description || t('indexerNoDescription')}</CardDescription>
-          </div>
+    <section aria-label={formatIndexerKind(item.kind)} className="rounded-[14px] bg-glass px-5 py-[18px]">
+      <div className="flex items-center gap-3.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-glass-hover text-ink-2">
+          <Icon className="size-[18px]" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <b className="flex items-center gap-1.5 font-semibold text-[15px] text-ink">
+            {formatIndexerKind(item.kind)}
+            {item.builtIn ? (
+              <span className="inline-flex h-[22px] items-center rounded-[5px] bg-glass-hover px-1.5 font-medium text-[11.5px] text-ink-2">
+                {t('builtIn')}
+              </span>
+            ) : null}
+          </b>
+          <small className="block truncate text-[13px] text-ink-3">
+            {[item.description, hostOf(item.endpoint)].filter(Boolean).join(' · ')}
+          </small>
         </div>
-        <CardAction>
-          <HealthBadge item={item} />
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/40 p-3 text-muted-foreground text-xs">
-          <MapPin />
-          <span className="min-w-0 truncate font-mono text-foreground">{item.endpoint}</span>
-        </div>
-        <div className="grid gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
-          <div className="flex items-center gap-2">
-            <Switch
-              aria-label={`${t('indexerEnabled')} ${formatIndexerKind(item.kind)}`}
-              checked={item.enabled}
-              disabled={toggling}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => event.stopPropagation()}
-              onCheckedChange={(enabled) => void onToggleEnabled(item, enabled)}
-            />
-            <StatusBadge enabled={item.enabled} />
-          </div>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void onHealthCheck(item.id)
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  disabled={checking}
-                />
-              }
-            >
-              {checking ? (
-                <LoaderCircle data-icon="inline-start" className="animate-spin" />
-              ) : (
-                <RefreshCw data-icon="inline-start" />
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <span
+            className={cn('inline-flex items-center gap-[7px] text-[13px] text-ink-2', failing && 'text-[#f08a7e]')}
+          >
+            <i
+              aria-hidden="true"
+              className={cn(
+                'size-2 rounded-full',
+                item.healthStatus === 'online' ? 'bg-ready' : failing ? 'bg-[#f08a7e]' : 'bg-ink-3',
               )}
-              {t('checkConnection')}
-            </TooltipTrigger>
-            <TooltipContent>{getHealthDetails(item, t)}</TooltipContent>
-          </Tooltip>
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-function formatIndexerKind(kind: IndexerKind): string {
-  return kind === 'knaben' ? 'Knaben' : 'Prowlarr'
-}
-
-function StatusBadge({ enabled }: { enabled: boolean }) {
-  const { t } = useTranslation()
-  return <Badge variant={enabled ? 'outline' : 'secondary'}>{enabled ? t('enabled') : t('disabled')}</Badge>
-}
-
-function HealthBadge({ item }: { item: IndexerSummary }) {
-  const { t } = useTranslation()
-  const label =
-    item.healthStatus === 'online'
-      ? t('healthOnline')
-      : item.healthStatus === 'offline'
-        ? t('healthOffline')
-        : t('healthUnknown')
-
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        onClick={(event) => event.stopPropagation()}
-        render={
-          <Badge
-            variant={item.healthStatus === 'online' ? 'outline' : 'secondary'}
-            className={cn(item.healthStatus === 'offline' && 'text-destructive')}
+            />
+            {healthLine(item, activity, t, i18n.language)}
+          </span>
+          <Switch
+            aria-label={`${t('indexerEnabled')} ${formatIndexerKind(item.kind)}`}
+            checked={item.enabled}
+            disabled={toggling}
+            onCheckedChange={(enabled) => void onToggleEnabled(item, enabled)}
           />
-        }
-      >
-        <Activity />
-        {label}
-      </TooltipTrigger>
-      <TooltipContent>{getHealthDetails(item, t)}</TooltipContent>
-    </Tooltip>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('checkConnectionOf', { name: formatIndexerKind(item.kind) })}
+            disabled={checking}
+            onClick={() => void onHealthCheck(item.id)}
+          >
+            {checking ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('editIndexerOf', { name: formatIndexerKind(item.kind) })}
+            onClick={() => void onEdit(item)}
+          >
+            <Ellipsis />
+          </Button>
+        </div>
+      </div>
+      <HealthTicks checks={activity?.checks ?? []} />
+      <div className="mt-1.5 flex justify-between text-[12px] text-ink-3">
+        <span>{t('indexerHistoryStart')}</span>
+        <span className={cn(lastFailure && failing && 'text-[#f08a7e]')}>
+          {lastFailure && failing ? t('indexerLastError', { message: lastFailure.message }) : t('indexerHistoryEvery')}
+        </span>
+        <span>{t('indexerHistoryNow')}</span>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat value={String(activity?.requestsFoundThisWeek ?? 0)} label={t('indexerStatFound')} />
+        <Stat
+          value={activity?.averageResults === null || !activity ? '—' : String(activity.averageResults)}
+          label={t('indexerStatResults')}
+        />
+        <Stat
+          value={t('indexerPriorityValue', { value: item.priority })}
+          label={item.priority === 1 ? t('indexerPriorityFirst') : ''}
+        />
+        <Stat value={item.mediaKinds.map((kind) => t(`indexerKind_${kind}`)).join(' · ')} label={t('indexerUsedFor')} />
+      </div>
+    </section>
   )
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="text-[12.5px] text-ink-3">
+      <b className="block font-semibold text-[16px] text-ink tabular-nums">{value}</b>
+      {label}
+    </div>
+  )
+}
+
+/** 48 half-hour slots for the last day, oldest first: green when a probe passed, red when it failed. */
+function HealthTicks({ checks }: { checks: IndexerActivity['checks'] }) {
+  const { t } = useTranslation()
+  const now = Date.now()
+  const slots = Array.from({ length: HISTORY_TICKS }, (_, index) => {
+    const end = now - (HISTORY_TICKS - 1 - index) * TICK_MS
+    const inSlot = checks.filter((check) => {
+      const at = Date.parse(check.checkedAt)
+      return at > end - TICK_MS && at <= end
+    })
+    if (inSlot.length === 0) return 'none'
+    return inSlot.every((check) => check.ok) ? 'ok' : 'bad'
+  })
+  return (
+    <div
+      role="img"
+      aria-label={t('indexerHistoryLabel', {
+        ok: slots.filter((slot) => slot === 'ok').length,
+        bad: slots.filter((slot) => slot === 'bad').length,
+      })}
+      className="mt-4 flex h-6 gap-[3px]"
+    >
+      {slots.map((slot, index) => (
+        <i
+          // biome-ignore lint/suspicious/noArrayIndexKey: slots are positional
+          key={index}
+          data-state={slot}
+          className={cn(
+            'flex-1 rounded-[2px]',
+            slot === 'ok' ? 'bg-ready/70' : slot === 'bad' ? 'bg-[#f08a7e]' : 'bg-[rgba(243,239,233,.08)]',
+          )}
+        />
+      ))}
+    </div>
+  )
+}
+
+function healthLine(
+  item: IndexerSummary,
+  activity: IndexerActivity | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  language: string,
+): string {
+  if (!item.enabled) return t('disabled')
+  if (item.healthStatus === 'offline') {
+    const since = activity?.failingSince ?? item.healthCheckedAt
+    return since
+      ? t('indexerFailingSince', { since: dayjs(since).locale(dateLocale(language)).fromNow() })
+      : t('healthOffline')
+  }
+  if (item.healthStatus === 'online') {
+    return activity?.averageLatencyMs
+      ? t('indexerHealthyLatency', { ms: activity.averageLatencyMs })
+      : t('healthOnline')
+  }
+  return t('healthUnknown')
+}
+
+function hostOf(endpoint: string): string {
+  try {
+    return new URL(endpoint).host
+  } catch {
+    return endpoint
+  }
 }
 
 function Field({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
@@ -511,15 +662,7 @@ function Field({ children, className, label }: { children: ReactNode; className?
 }
 
 function IndexersSkeleton() {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-3">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-4 w-72" />
-        <Skeleton className="h-10 w-full" />
-      </CardContent>
-    </Card>
-  )
+  return <Skeleton className="h-40 w-full rounded-[14px]" />
 }
 
 function EmptyIndexers() {
@@ -543,9 +686,11 @@ function toIndexerInput(form: IndexerFormState): IndexerInput {
     description: form.description.trim() || undefined,
     kind: form.kind,
     endpoint: form.endpoint.trim(),
-    credentials: form.kind === 'prowlarr' ? { apiKey: form.apiKey } : {},
+    credentials: form.kind === 'knaben' ? {} : { apiKey: form.apiKey },
     options: {},
     enabled: form.enabled,
+    priority: form.priority,
+    mediaKinds: form.mediaKinds,
   }
 }
 
@@ -557,6 +702,8 @@ function fromSummary(item: IndexerSummary): IndexerFormState {
     endpoint: item.endpoint,
     enabled: item.enabled,
     builtIn: item.builtIn,
+    priority: item.priority,
+    mediaKinds: item.mediaKinds,
   }
 }
 
@@ -568,11 +715,11 @@ function fromDetails(item: IndexerDetails): IndexerFormState {
     apiKey: item.credentials.apiKey || '',
     enabled: item.enabled,
     builtIn: item.builtIn,
+    priority: item.priority,
+    mediaKinds: item.mediaKinds,
   }
 }
 
-function getHealthDetails(item: IndexerSummary, t: (key: string, options?: Record<string, string>) => string) {
-  const checkedAt = item.healthCheckedAt ? dayjs(item.healthCheckedAt).fromNow() : t('neverChecked')
-  const message = item.healthMessage || t('noHealthMessage')
-  return t('healthDetails', { checkedAt, message })
+function formatIndexerKind(kind: IndexerKind): string {
+  return { prowlarr: 'Prowlarr', knaben: 'Knaben', jackett: 'Jackett', torznab: 'Torznab' }[kind]
 }

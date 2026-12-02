@@ -6730,6 +6730,673 @@
         "x-airkino-local-role": "admin"
       }
     },
+    "/indexer-activity": {
+      "get": {
+        "operationId": "listIndexerActivity",
+        "summary": "Read every indexer's health history and weekly stats",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexerActivityCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      }
+    },
+    "/fulfilment-rules": {
+      "get": {
+        "operationId": "getFulfilmentRules",
+        "summary": "Read the fulfilment rules",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FulfilmentRules"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      },
+      "put": {
+        "operationId": "putFulfilmentRules",
+        "summary": "Replace the fulfilment rules",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FulfilmentRules"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FulfilmentRules"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fulfilment-rules/preview": {
+      "get": {
+        "operationId": "getFulfilmentRulesPreview",
+        "summary": "Read the releases a rules preview is computed against",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "video",
+                "music",
+                "book"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FulfilmentRulesPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      }
+    },
+    "/never-get": {
+      "get": {
+        "operationId": "listNeverGet",
+        "summary": "List the titles that are never fetched",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeverGetCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      }
+    },
+    "/never-get/{mediaKey}": {
+      "put": {
+        "operationId": "putNeverGet",
+        "summary": "Never fetch a title",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeverGetEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeverGetInput"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteNeverGet",
+        "summary": "Fetch a title again",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Resource deleted",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      }
+    },
+    "/request-policies/{userId}": {
+      "put": {
+        "operationId": "putRequestPolicy",
+        "summary": "Replace a member's approval policy",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPolicyInput"
+              }
+            }
+          }
+        }
+      }
+    },
     "/media-sources": {
       "get": {
         "operationId": "listMediaSources",
@@ -10579,6 +11246,20 @@
             }
           },
           {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "attention",
+                "following"
+              ]
+            },
+            "description": "active: pending or approved; attention: approved but waiting for a release or failed; following: followed seasons."
+          },
+          {
             "name": "requestedByUserId",
             "in": "query",
             "required": false,
@@ -11032,6 +11713,441 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RequestRejectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/requests/{requestId}/cancellation": {
+      "put": {
+        "operationId": "replaceRequestCancellation",
+        "summary": "Cancel a downloading request: stop its download and withdraw it",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Request cancelled",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/requests/{requestId}/searches": {
+      "post": {
+        "operationId": "createRequestSearch",
+        "summary": "Search for a waiting request now instead of at its next search",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Search started",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/requests/{requestId}/follow": {
+      "put": {
+        "operationId": "replaceRequestFollow",
+        "summary": "Follow or stop following a season's new episodes",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestFollowInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/requests/{requestId}/releases": {
+      "get": {
+        "operationId": "listRequestReleases",
+        "summary": "List the releases found for a request, judged by the rules (administrators)",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestReleaseCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/requests/{requestId}/fulfilment": {
+      "put": {
+        "operationId": "replaceRequestFulfilment",
+        "summary": "Fulfil a request with a release an administrator picked",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestFulfilmentInput"
               }
             }
           }
@@ -18242,7 +19358,9 @@
             "type": "string",
             "enum": [
               "prowlarr",
-              "knaben"
+              "knaben",
+              "jackett",
+              "torznab"
             ]
           },
           "endpoint": {
@@ -18276,6 +19394,22 @@
             ],
             "format": "date-time"
           },
+          "priority": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mediaKinds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "video",
+                "music",
+                "book"
+              ]
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -18295,6 +19429,409 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      },
+      "IndexerActivityCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IndexerActivity"
+            }
+          }
+        }
+      },
+      "IndexerActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "An indexer's health probes of the last day and its fulfilment searches of the last week.",
+        "required": [
+          "indexerId",
+          "checks",
+          "averageLatencyMs",
+          "failingSince",
+          "requestsFoundThisWeek",
+          "averageResults"
+        ],
+        "properties": {
+          "indexerId": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "checkedAt",
+                "ok",
+                "latencyMs",
+                "message"
+              ],
+              "properties": {
+                "checkedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "latencyMs": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "averageLatencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "failingSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestsFoundThisWeek": {
+            "type": "integer"
+          },
+          "averageResults": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "FulfilmentRules": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "How a request's release is chosen, one paragraph per media kind (Indexing → Rules).",
+        "required": [
+          "video",
+          "music",
+          "book"
+        ],
+        "properties": {
+          "video": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tiers",
+              "preferBrowserPlayable",
+              "minSeeders",
+              "maxSizeGb",
+              "audio",
+              "subtitles",
+              "excludedWords",
+              "upgrade",
+              "upgradeCeiling",
+              "retryEvery"
+            ],
+            "properties": {
+              "tiers": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "2160p-hdr",
+                    "2160p",
+                    "1080p",
+                    "720p",
+                    null
+                  ]
+                }
+              },
+              "preferBrowserPlayable": {
+                "type": "boolean"
+              },
+              "minSeeders": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "maxSizeGb": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "audio": {
+                "type": "string",
+                "enum": [
+                  "original",
+                  "any"
+                ]
+              },
+              "subtitles": {
+                "type": "string",
+                "enum": [
+                  "prefer-chinese",
+                  "require-chinese",
+                  "any"
+                ]
+              },
+              "excludedWords": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "upgrade": {
+                "type": "boolean"
+              },
+              "upgradeCeiling": {
+                "type": "string",
+                "enum": [
+                  "2160p-hdr",
+                  "2160p",
+                  "1080p",
+                  "720p"
+                ]
+              },
+              "retryEvery": {
+                "type": "string",
+                "enum": [
+                  "6h",
+                  "1d",
+                  "3d",
+                  "1w"
+                ]
+              }
+            }
+          },
+          "music": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "formats",
+              "minSeeders"
+            ],
+            "properties": {
+              "formats": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "flac",
+                    "mp3-320",
+                    "mp3",
+                    null
+                  ]
+                }
+              },
+              "minSeeders": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "book": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ebookFormats",
+              "audiobookFormat"
+            ],
+            "properties": {
+              "ebookFormats": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "epub",
+                    "pdf",
+                    "mobi",
+                    "azw3",
+                    null
+                  ]
+                }
+              },
+              "audiobookFormat": {
+                "type": "string",
+                "enum": [
+                  "m4b",
+                  "mp3"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "FulfilmentRulesPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A sample title and every release the indexers find for it; the page applies the rules to them.",
+        "required": [
+          "sample",
+          "target",
+          "releases"
+        ],
+        "properties": {
+          "sample": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "mediaKey",
+              "title",
+              "year",
+              "imageUrl"
+            ],
+            "properties": {
+              "mediaKey": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "year": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "imageUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "target": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "NeverGetEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mediaKey",
+          "title",
+          "note",
+          "createdAt"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NeverGetCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NeverGetEntry"
+            }
+          }
+        }
+      },
+      "NeverGetInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "RequestPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "autoApprove"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "autoApprove": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RequestPolicyInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "autoApprove"
+        ],
+        "properties": {
+          "autoApprove": {
+            "type": "boolean"
           }
         }
       },
@@ -18331,7 +19868,9 @@
             "type": "string",
             "enum": [
               "prowlarr",
-              "knaben"
+              "knaben",
+              "jackett",
+              "torznab"
             ]
           },
           "endpoint": {
@@ -18352,6 +19891,23 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "mediaKinds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "video",
+                "music",
+                "book"
+              ]
+            }
           }
         }
       },
@@ -18370,7 +19926,9 @@
             "type": "string",
             "enum": [
               "prowlarr",
-              "knaben"
+              "knaben",
+              "jackett",
+              "torznab"
             ]
           },
           "endpoint": {
@@ -18403,6 +19961,23 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "mediaKinds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "video",
+                "music",
+                "book"
+              ]
+            }
           }
         }
       },
@@ -20860,8 +22435,13 @@
           "year",
           "imageUrl",
           "status",
+          "stage",
           "rejectionReason",
           "requester",
+          "follow",
+          "fulfilmentMessage",
+          "nextSearchAt",
+          "nextAirDate",
           "createdAt",
           "updatedAt",
           "links"
@@ -20914,6 +22494,18 @@
               "rejected"
             ]
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "searching",
+              "waiting",
+              "failed",
+              "downloading",
+              "completed",
+              "rejected"
+            ]
+          },
           "rejectionReason": {
             "type": [
               "string",
@@ -20933,6 +22525,64 @@
               },
               "name": {
                 "type": "string"
+              }
+            }
+          },
+          "follow": {
+            "type": "boolean"
+          },
+          "fulfilmentMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "no-release",
+              "not-released",
+              "not-aired",
+              "no-indexer",
+              "indexers-unreachable",
+              "no-downloader",
+              "no-storage",
+              "start-failed",
+              "never-get",
+              null
+            ]
+          },
+          "nextSearchAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nextAirDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "release": {
+            "description": "Administrators only: the release that fulfils the request.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "grade"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "grade": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -21039,6 +22689,163 @@
             "minimum": 0,
             "maximum": 1000,
             "description": "Required for a series and not allowed otherwise."
+          },
+          "follow": {
+            "type": "boolean",
+            "description": "A series season only: fetch its episodes as they air."
+          }
+        }
+      },
+      "RequestFollowInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "follow"
+        ],
+        "properties": {
+          "follow": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RequestFulfilmentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "description": "The picked release; a magnet link or an info hash is required.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "magnetUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "infoHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-fA-F]{40}$"
+          },
+          "indexer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RequestReleaseCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestRelease"
+            }
+          }
+        }
+      },
+      "RequestRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "magnetUrl",
+          "infoHash",
+          "quality",
+          "source",
+          "hdr",
+          "codec",
+          "sizeBytes",
+          "seeders",
+          "indexer",
+          "accepted",
+          "rejection",
+          "browserPlayable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "magnetUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "infoHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hdr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "codec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seeders": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean",
+            "description": "Whether the fulfilment rules accept it."
+          },
+          "rejection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "browserPlayable": {
+            "type": "boolean"
           }
         }
       },

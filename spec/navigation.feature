@@ -14,7 +14,7 @@ Feature: Navigation
     Given a member with no running download
     When they open a page
     Then the top bar shows no activity indicator
-    And once a download runs, the indicator says how many are downloading and opens the downloads
+    And once a download runs, the indicator says how many are downloading and opens the activity panel, which links to My requests
 
   @navigation/library-tabs @web
   Scenario: The library switches collections from its header

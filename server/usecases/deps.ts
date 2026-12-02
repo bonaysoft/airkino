@@ -17,6 +17,8 @@ import type {
   DownloadSourceContentGateway,
   DownloadsRepo,
   DownloadUploadsRepo,
+  FulfilmentRulesRepo,
+  IndexerChecksRepo,
   IndexerGateway,
   IndexersRepo,
   InstanceRegistrationsRepo,
@@ -33,7 +35,9 @@ import type {
   MusicConnectorModule,
   MusicDownloadKeysRepo,
   MusicProvider,
+  NeverGetRepo,
   NodeProofVerifier,
+  RequestPoliciesRepo,
   RequestsRepo,
   StorageGateway,
   StorageScanQueue,
@@ -89,6 +93,12 @@ export interface Deps {
   metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>
+  indexerChecksRepo?: IndexerChecksRepo
+  fulfilmentRulesRepo?: FulfilmentRulesRepo
+  neverGetRepo?: NeverGetRepo
+  requestPoliciesRepo?: RequestPoliciesRepo
+  /** Starts automatic fulfilment of a request in the background. */
+  requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   mediaProvider: MediaProvider
   bookProvider: BookProvider
   musicProvider: MusicProvider

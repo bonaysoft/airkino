@@ -1,10 +1,10 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
-import type { RequestKind, RequestStatus } from '@shared/types'
+import type { RequestKind, RequestStage, RequestStatus } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import type { RequestDisplay, RequestRecord } from './ports'
+import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** Who is acting on requests: administrators decide, everyone else sees only their own. */
@@ -16,6 +16,8 @@ export interface RequestActor {
 export interface CreateRequestInput {
   mediaKey: string
   seasonNumber?: number
+  /** A series season only: fetch its episodes as they air. */
+  follow?: boolean
 }
 
 /** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
@@ -26,6 +28,8 @@ export class RequestAlreadyOpenError extends ResourceConflictError {}
 export class RequestStateConflictError extends ResourceConflictError {}
 /** Only an administrator may do this. */
 export class RequestForbiddenError extends Error {}
+/** The administrator excluded this item (Indexing → Rules → Never get). */
+export class RequestNeverGetError extends Error {}
 
 /** The release does not contain the season the request asks for. */
 export class RequestSeasonMismatchError extends RequestStateConflictError {}
@@ -49,7 +53,12 @@ export async function createRequest(
   if (kind !== 'tv' && input.seasonNumber !== undefined) {
     throw new RequestItemInvalidError('Only a series takes a season.')
   }
+  if (kind !== 'tv' && input.follow) throw new RequestItemInvalidError('Only a series season can be followed.')
+  if (await deps.neverGetRepo?.has(input.mediaKey)) {
+    throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
+  }
   const display = await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language)
+  const approved = actor.isAdmin || Boolean(await deps.requestPoliciesRepo?.autoApproves(actor.userId))
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),
     requestedByUserId: actor.userId,
@@ -57,6 +66,8 @@ export async function createRequest(
     seasonNumber: input.seasonNumber ?? null,
     display,
     createdAt: Date.now(),
+    status: approved ? 'approved' : 'pending',
+    follow: input.follow ?? false,
   })
   if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
   return created
@@ -65,7 +76,13 @@ export async function createRequest(
 export async function listRequests(
   deps: Deps,
   actor: RequestActor,
-  input: { requestedByUserId?: string; status?: RequestStatus; page: number; pageSize: number },
+  input: {
+    requestedByUserId?: string
+    status?: RequestStatus
+    group?: RequestListGroup
+    page: number
+    pageSize: number
+  },
 ) {
   if (!actor.isAdmin && input.requestedByUserId && input.requestedByUserId !== actor.userId) {
     throw new RequestForbiddenError('You can only list your own requests.')
@@ -84,13 +101,90 @@ export async function getRequest(deps: Deps, actor: RequestActor, id: string): P
   return request
 }
 
+/**
+ * The requester withdraws a request that is not downloading: one waiting for approval, or an
+ * approved one still waiting for a release. A downloading one is cancelled instead.
+ */
 export async function withdrawRequest(deps: Deps, actor: RequestActor, id: string): Promise<void> {
   const request = await getRequest(deps, actor, id)
   if (request.requestedByUserId !== actor.userId) throw new RequestForbiddenError('Only the requester can withdraw it.')
-  if (request.status !== 'pending') throw new RequestStateConflictError('Only a pending request can be withdrawn.')
-  if (!(await deps.requestsRepo.withdraw(id, actor.userId, Date.now()))) {
-    throw new RequestStateConflictError('Only a pending request can be withdrawn.')
+  if (!isWithdrawable(request)) {
+    throw new RequestStateConflictError('Only a request that is not downloading can be withdrawn.')
   }
+  if (!(await deps.requestsRepo.withdraw(id, actor.userId, Date.now(), ['pending', 'approved']))) {
+    throw new RequestStateConflictError('Only a request that is not downloading can be withdrawn.')
+  }
+}
+
+/**
+ * Cancels a request that is downloading (G5): its download stops and the request is
+ * withdrawn. The requester or an administrator may cancel.
+ */
+export async function cancelRequest(
+  deps: Deps,
+  actor: RequestActor,
+  id: string,
+  cancel: (ownerId: string, downloadId: string) => Promise<unknown>,
+): Promise<void> {
+  const request = await getRequest(deps, actor, id)
+  if (request.status !== 'approved' || !request.download || !request.downloadOwnerId) {
+    throw new RequestStateConflictError('Only a downloading request can be cancelled.')
+  }
+  if (!TERMINAL_DOWNLOAD.has(request.download.status)) await cancel(request.downloadOwnerId, request.download.id)
+  if (!(await deps.requestsRepo.withdraw(id, request.requestedByUserId, Date.now(), ['approved']))) {
+    throw new RequestStateConflictError('Only a downloading request can be cancelled.')
+  }
+}
+
+/** The requester turns following a season's new episodes on or off. */
+export async function setRequestFollow(
+  deps: Deps,
+  actor: RequestActor,
+  id: string,
+  follow: boolean,
+): Promise<RequestRecord> {
+  const request = await getRequest(deps, actor, id)
+  if (request.requestedByUserId !== actor.userId && !actor.isAdmin) {
+    throw new RequestForbiddenError('Only the requester can change following.')
+  }
+  if (requestKind(request.mediaKey) !== 'tv') throw new RequestItemInvalidError('Only a series season can be followed.')
+  if (request.status === 'rejected')
+    throw new RequestStateConflictError('A request that was not approved cannot be followed.')
+  const now = Date.now()
+  const updated = await deps.requestsRepo.setFollow(id, follow, now)
+  if (!updated) throw new ResourceNotFoundError('Request not found.')
+  if (follow && updated.status !== 'pending') {
+    await deps.requestsRepo.setFulfilment(
+      id,
+      {
+        fulfilment: updated.fulfilment,
+        fulfilmentMessage: updated.fulfilmentMessage,
+        lastSearchedAt: updated.lastSearchedAt,
+        nextSearchAt: now,
+      },
+      now,
+    )
+  }
+  return (await deps.requestsRepo.get(id)) ?? updated
+}
+
+const TERMINAL_DOWNLOAD = new Set(['completed', 'failed', 'canceled'])
+
+function isWithdrawable(request: RequestRecord): boolean {
+  if (request.status === 'pending') return true
+  if (request.status !== 'approved') return false
+  return !request.download || TERMINAL_DOWNLOAD.has(request.download.status)
+}
+
+/** Where a request stands, in one value (see REQUEST_STAGES). */
+export function requestStage(request: RequestRecord): RequestStage {
+  if (request.status === 'pending' || request.status === 'rejected') return request.status
+  const download = request.download
+  if (download && !TERMINAL_DOWNLOAD.has(download.status)) return 'downloading'
+  if (request.status === 'completed') return 'completed'
+  if (download?.status === 'failed') return 'failed'
+  if (request.fulfilment) return request.fulfilment
+  return 'searching'
 }
 
 export function approveRequest(deps: Deps, actor: RequestActor, id: string): Promise<RequestRecord> {

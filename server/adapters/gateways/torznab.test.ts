@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseTorznabFeed, searchTorznab, torznabIndexerGateway } from './torznab'
+
+const hash = 'abcdef0123456789abcdef0123456789abcdef01'
+const feed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Combined Results</title>
+    <item>
+      <title><![CDATA[The.Zone.of.Interest.2023.1080p.WEB-DL &amp; Extras]]></title>
+      <guid>https://tracker.test/details/1</guid>
+      <jackettindexer id="tracker">Tracker</jackettindexer>
+      <comments>https://tracker.test/details/1</comments>
+      <pubDate>Sat, 02 Mar 2024 10:00:00 +0000</pubDate>
+      <size>3435973837</size>
+      <link>http://127.0.0.1:9117/dl/tracker/?jackett_apikey=secret&amp;path=abc</link>
+      <enclosure url="http://127.0.0.1:9117/dl/tracker/?jackett_apikey=secret&amp;path=abc" length="3435973837" type="application/x-bittorrent" />
+      <torznab:attr name="seeders" value="1204" />
+      <torznab:attr name="peers" value="1300" />
+      <torznab:attr name="infohash" value="${hash}" />
+      <torznab:attr name="magneturl" value="magnet:?xt=urn:btih:${hash}&amp;dn=zone" />
+      <torznab:attr name="category" value="2000" />
+      <torznab:attr name="category" value="2040" />
+      <torznab:attr name="imdbid" value="tt7160372" />
+      <torznab:attr name="tmdbid" value="467244" />
+    </item>
+    <item>
+      <title>Bare release</title>
+      <link>magnet:?xt=urn:btih:${'1'.repeat(40)}</link>
+    </item>
+  </channel>
+</rss>`
+
+describe('Torznab indexers [spec: indexing/torznab]', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('reads each item as a release, keeping the API key out of links', () => {
+    const [first, second] = parseTorznabFeed(feed)
+    expect(first).toMatchObject({
+      id: 'https://tracker.test/details/1',
+      title: 'The.Zone.of.Interest.2023.1080p.WEB-DL & Extras',
+      indexer: 'Tracker',
+      size: 3435973837,
+      seeders: 1204,
+      leechers: 96,
+      infoHash: hash,
+      magnetUrl: `magnet:?xt=urn:btih:${hash}&dn=zone`,
+      downloadUrl: 'http://127.0.0.1:9117/dl/tracker/?path=abc',
+      categoryIds: [2000, 2040],
+      imdbId: 7160372,
+      tmdbId: 467244,
+      publishDate: '2024-03-02T10:00:00.000Z',
+    })
+    expect(JSON.stringify(first)).not.toContain('secret')
+    expect(second).toMatchObject({
+      title: 'Bare release',
+      magnetUrl: `magnet:?xt=urn:btih:${'1'.repeat(40)}`,
+      seeders: null,
+    })
+  })
+
+  it('searches the Torznab API of a Jackett endpoint with the query, type and categories', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(feed, { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const items = await searchTorznab('http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/', 'secret', {
+      query: 'The Zone of Interest 2023',
+      searchType: 'audiosearch',
+      categories: [3000, 3040],
+    })
+    expect(items).toHaveLength(2)
+    const url = new URL(String(fetch.mock.calls[0]?.[0]))
+    expect(url.pathname).toBe('/api/v2.0/indexers/all/results/torznab/api')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      apikey: 'secret',
+      t: 'music',
+      q: 'The Zone of Interest 2023',
+      cat: '3000,3040',
+    })
+  })
+
+  it('uses an endpoint that already names its API as it is, and reports Torznab errors', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<error code="100" description="Incorrect user credentials"/>'))
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.stubGlobal('fetch', fetch)
+    await expect(searchTorznab('https://indexer.test/api', 'k', { query: 'x' })).rejects.toThrow(
+      'Torznab search failed: Incorrect user credentials',
+    )
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).pathname).toBe('/api')
+    await expect(searchTorznab('https://indexer.test/api', '', { query: 'x' })).rejects.toThrow('503')
+    await expect(
+      searchTorznab('https://indexer.test/api', '', { query: 'x', searchType: 'booksearch' }),
+    ).rejects.toThrow('request failed')
+  })
+
+  it('probes the capabilities and resolves download links with the key restored', async () => {
+    const config = { endpoint: 'https://indexer.test/', credentials: { apiKey: 'k' }, options: {} }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<caps><server title="Jackett"/></caps>'))
+      .mockResolvedValueOnce(new Response('<error description="Bad key"/>'))
+      .mockResolvedValueOnce(new Response('<html/>'))
+      .mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: `magnet:?xt=urn:btih:${hash}` } }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(torznabIndexerGateway.probe(config)).resolves.toBeUndefined()
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get('t')).toBe('caps')
+    await expect(torznabIndexerGateway.probe(config)).rejects.toThrow('Bad key')
+    await expect(torznabIndexerGateway.probe(config)).rejects.toThrow('did not answer like a Torznab indexer')
+    await expect(torznabIndexerGateway.probe(config)).rejects.toThrow('401')
+
+    expect(torznabIndexerGateway.matchesDownloadUrl(config, 'https://indexer.test/dl/x')).toBe(true)
+    expect(torznabIndexerGateway.matchesDownloadUrl(config, 'https://other.test/dl/x')).toBe(false)
+    await expect(
+      torznabIndexerGateway.resolveDownloadSource(config, 'https://indexer.test/dl/x?path=1'),
+    ).resolves.toEqual({
+      uri: `magnet:?xt=urn:btih:${hash}`,
+      sourceType: 'magnet',
+    })
+    expect(new URL(String(fetch.mock.calls[4]?.[0])).searchParams.get('jackett_apikey')).toBe('k')
+  })
+
+  it('searches through the gateway with the configured key', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('<rss><channel></channel></rss>'))
+    vi.stubGlobal('fetch', fetch)
+    await expect(
+      torznabIndexerGateway.search({ endpoint: 'https://indexer.test', credentials: {}, options: {} }, { query: 'x' }),
+    ).resolves.toEqual([])
+    expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.has('apikey')).toBe(false)
+  })
+})

@@ -17,6 +17,7 @@ import {
   StaleWriteError,
   type StorageGateway,
 } from './ports'
+import { scheduleUpgradeSearch } from './request-fulfilment'
 import { settleRequestForDownload } from './requests'
 import {
   IdempotencyConflictError,
@@ -310,6 +311,7 @@ async function completeDownloadIfArchived(
   })
   if (completed) await releaseDownloadStream(deps, completed)
   await settleRequestForDownload(deps, completed)
+  if (completed) await scheduleUpgradeSearch(deps, completed.id)
 }
 
 export async function cancelDownloadUpload(

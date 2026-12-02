@@ -2,14 +2,22 @@ import { patchStringMap } from '@server/domain/connection-patch'
 import {
   BUILTIN_KNABEN_INDEXER_ID,
   type ConnectionPatch,
+  type IndexerActivity,
   type IndexerDetails,
   type IndexerHealth,
   type IndexerInput,
+  type IndexerMediaKind,
   type IndexerSearchItem,
   type IndexerSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { IndexerNotConfiguredError, type IndexerRecord, type IndexerSearchInput, StaleWriteError } from './ports'
+import {
+  IndexerNotConfiguredError,
+  type IndexerRecord,
+  IndexerSearchError,
+  type IndexerSearchInput,
+  StaleWriteError,
+} from './ports'
 import { ResourceConflictError } from './resource-errors'
 
 export async function listIndexers(deps: Deps): Promise<IndexerSummary[]> {
@@ -51,6 +59,8 @@ export async function updateIndexer(
     credentials: patchStringMap(current.config.credentials, input.credentials),
     options: patchStringMap(current.config.options, input.options),
     enabled: input.enabled ?? current.enabled,
+    priority: input.priority ?? current.priority,
+    mediaKinds: input.mediaKinds ?? current.mediaKinds,
   }
   const record = await deps.indexersRepo.update(id, merged, current.updatedAt)
   if (!record) throw new StaleWriteError()
@@ -118,7 +128,7 @@ export async function checkIndexerHealth(deps: Deps, id: string): Promise<Indexe
   if (!indexer) return null
 
   const checkedAt = new Date().toISOString()
-  const result = await probeIndexer(deps, indexer)
+  const result = await probeAndRecord(deps, indexer)
   const updated = await deps.indexersRepo.setHealth(id, { ...result, checkedAt })
   if (!updated) return null
 
@@ -140,6 +150,8 @@ function toSummary(record: IndexerRecord): IndexerSummary {
     healthStatus: record.healthStatus,
     healthMessage: record.healthMessage,
     healthCheckedAt: record.healthCheckedAt,
+    priority: record.priority,
+    mediaKinds: record.mediaKinds,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }
@@ -151,6 +163,145 @@ function toDetails(record: IndexerRecord): IndexerDetails {
     credentials: record.config.credentials,
     options: record.config.options,
   }
+}
+
+/** How long probe and search records are kept. */
+export const INDEXER_CHECK_RETENTION_MS = 8 * 24 * 3_600_000
+const HISTORY_MS = 24 * 3_600_000
+const WEEK_MS = 7 * 24 * 3_600_000
+
+/** Probes every enabled indexer and records the outcome (the scheduled health check). */
+export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promise<void> {
+  await deps.indexersRepo.ensureBuiltinKnaben?.()
+  const rows = await deps.indexersRepo.listEnabled()
+  await Promise.all(
+    rows.map(async (indexer) => {
+      const result = await probeAndRecord(deps, indexer)
+      await deps.indexersRepo.setHealth(indexer.id, { ...result, checkedAt: new Date().toISOString() })
+    }),
+  )
+  await deps.indexerChecksRepo?.deleteBefore(now - INDEXER_CHECK_RETENTION_MS)
+}
+
+/** Every indexer's probes of the last day and its fulfilment searches of the last week. */
+export async function listIndexerActivity(deps: Deps, now: number): Promise<IndexerActivity[]> {
+  await deps.indexersRepo.ensureBuiltinKnaben?.()
+  const [indexers, checks, found] = await Promise.all([
+    deps.indexersRepo.list(),
+    deps.indexerChecksRepo?.listSince(now - WEEK_MS) ?? Promise.resolve([]),
+    deps.requestsRepo.countFulfilledByIndexerSince(now - WEEK_MS),
+  ])
+  return indexers.map((indexer) => {
+    const own = checks.filter((check) => check.indexerId === indexer.id)
+    const probes = own.filter((check) => check.kind === 'probe' && check.checkedAt >= now - HISTORY_MS)
+    const searches = own.filter((check) => check.kind === 'search' && check.ok)
+    const healthy = probes.filter((check) => check.ok)
+    let failingSince: number | null = null
+    for (let index = probes.length - 1; index >= 0 && !probes[index]?.ok; index -= 1) {
+      failingSince = probes[index]?.checkedAt ?? failingSince
+    }
+    return {
+      indexerId: indexer.id,
+      checks: probes.map((check) => ({
+        checkedAt: new Date(check.checkedAt).toISOString(),
+        ok: check.ok,
+        latencyMs: check.latencyMs,
+        message: check.message,
+      })),
+      averageLatencyMs: healthy.length
+        ? Math.round(healthy.reduce((sum, check) => sum + check.latencyMs, 0) / healthy.length)
+        : null,
+      failingSince: failingSince === null ? null : new Date(failingSince).toISOString(),
+      requestsFoundThisWeek: found[indexer.id] ?? 0,
+      averageResults: searches.length
+        ? Math.round((searches.reduce((sum, check) => sum + (check.resultCount ?? 0), 0) / searches.length) * 10) / 10
+        : null,
+    }
+  })
+}
+
+export interface FulfilmentSearchOutcome<T> {
+  /** The first acceptable choice, from the first indexer (by priority) that had one. */
+  choice: T | null
+  indexerId: string | null
+  /** Every release found across the indexers searched. */
+  releases: IndexerSearchItem[]
+  /** Whether at least one indexer answered. */
+  answered: boolean
+}
+
+/**
+ * Searches the enabled indexers meant for `mediaKind`, in priority order, and stops at the
+ * first whose releases yield a choice. Every search is recorded for the indexer's stats.
+ */
+export async function searchIndexersInPriority<T>(
+  deps: Deps,
+  mediaKind: IndexerMediaKind,
+  inputs: IndexerSearchInput[],
+  choose: (releases: IndexerSearchItem[]) => T | null,
+): Promise<FulfilmentSearchOutcome<T>> {
+  await deps.indexersRepo.ensureBuiltinKnaben?.()
+  const rows = (await deps.indexersRepo.listEnabled()).filter((row) => row.mediaKinds.includes(mediaKind))
+  if (rows.length === 0) throw new IndexerNotConfiguredError()
+  const releases: IndexerSearchItem[] = []
+  let answered = false
+  let lastError: unknown = null
+  for (const row of rows) {
+    const found: IndexerSearchItem[] = []
+    for (const input of inputs) {
+      const started = Date.now()
+      try {
+        const items = await deps.indexerGateways[row.kind].search(row.config, input)
+        answered = true
+        found.push(...items)
+        await deps.indexerChecksRepo?.add({
+          indexerId: row.id,
+          kind: 'search',
+          checkedAt: Date.now(),
+          ok: true,
+          latencyMs: Date.now() - started,
+          resultCount: items.length,
+        })
+      } catch (error) {
+        lastError = error
+        await deps.indexerChecksRepo?.add({
+          indexerId: row.id,
+          kind: 'search',
+          checkedAt: Date.now(),
+          ok: false,
+          latencyMs: Date.now() - started,
+          message: error instanceof Error ? error.message : 'Indexer search failed.',
+        })
+      }
+      if (found.length > 0 && choose(found) !== null) break
+    }
+    releases.push(...found)
+    const choice = choose(found)
+    if (choice !== null) return { choice, indexerId: row.id, releases, answered }
+  }
+  if (!answered) {
+    throw new IndexerSearchError(lastError instanceof Error ? lastError.message : 'Indexer search failed.', {
+      cause: lastError,
+    })
+  }
+  return { choice: null, indexerId: null, releases, answered }
+}
+
+async function probeAndRecord(
+  deps: Deps,
+  indexer: IndexerRecord,
+): Promise<{ status: 'online' | 'offline'; message: string }> {
+  const started = Date.now()
+  const result = await probeIndexer(deps, indexer)
+  await deps.indexerChecksRepo?.add({
+    indexerId: indexer.id,
+    kind: 'probe',
+    checkedAt: Date.now(),
+    ok: result.status === 'online',
+    latencyMs: Date.now() - started,
+    message: result.status === 'online' ? null : result.message,
+  })
+  return result
 }
 
 async function probeIndexer(

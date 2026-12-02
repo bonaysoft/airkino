@@ -6,6 +6,7 @@ import {
   approveRequest,
   assertRequestFulfillable,
   attachRequestDownload,
+  cancelRequest,
   createRequest,
   getRequest,
   listRequests,
@@ -16,6 +17,8 @@ import {
   RequestStateConflictError,
   rejectRequest,
   requestKind,
+  requestStage,
+  setRequestFollow,
   settleRequestForDownload,
   withdrawRequest,
 } from './requests'
@@ -47,13 +50,21 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
           (row.status === 'pending' || row.status === 'approved'),
       )
       if (open) return null
-      const record = {
+      const record: RequestRecord & { deleted: boolean } = {
         ...input,
         requesterName: input.requestedByUserId,
-        status: 'pending' as const,
+        status: input.status ?? 'pending',
         rejectionReason: null,
         downloadId: null,
         download: null,
+        downloadOwnerId: null,
+        follow: input.follow ?? false,
+        fulfilment: null,
+        fulfilmentMessage: null,
+        lastSearchedAt: null,
+        nextSearchAt: null,
+        nextAirDate: null,
+        release: null,
         updatedAt: input.createdAt,
         deleted: false,
       }
@@ -87,6 +98,24 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       Object.assign(row, { downloadId, updatedAt: now })
       return true
     },
+    async setFulfilment(id, patch, now) {
+      const row = live(id)
+      if (row) Object.assign(row, patch, { updatedAt: now })
+    },
+    async setFollow(id, follow, now) {
+      const row = live(id)
+      if (!row) return null
+      Object.assign(row, { follow, updatedAt: now })
+      return strip(row)
+    },
+    async listDue(now) {
+      return [...rows.values()]
+        .filter((row) => !row.deleted && row.nextSearchAt !== null && row.nextSearchAt <= now)
+        .map(strip)
+    },
+    async countFulfilledByIndexerSince() {
+      return {}
+    },
     async completeForDownload(downloadId, now) {
       for (const row of rows.values()) {
         if (!row.deleted && row.downloadId === downloadId && row.status === 'approved') {
@@ -113,9 +142,9 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         .filter((row) => !row.deleted && row.downloadId !== null && downloadIds.includes(row.downloadId))
         .map(strip)
     },
-    async withdraw(id, requestedByUserId, now) {
+    async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
       const row = live(id)
-      if (!row || row.requestedByUserId !== requestedByUserId || row.status !== 'pending') return false
+      if (!row || row.requestedByUserId !== requestedByUserId || !statuses.includes(row.status)) return false
       Object.assign(row, { deleted: true, updatedAt: now })
       return true
     },
@@ -276,6 +305,84 @@ describe('requests', () => {
     await expect(approveRequest(deps, admin, crypto.randomUUID())).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
+  it('cancels a downloading request: its download stops and the request is withdrawn', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const cancel = vi.fn(async () => undefined)
+    // Not downloading yet: nothing to cancel.
+    await expect(cancelRequest(deps, alice, asked.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
+    await approveRequest(deps, admin, asked.id)
+    Object.assign(requestsRepo.rows.get(asked.id) as object, {
+      downloadId: 'download-1',
+      downloadOwnerId: 'admin',
+      download: { id: 'download-1', status: 'running', downloadedBytes: 1, totalBytes: 10 },
+    })
+    await expect(cancelRequest(deps, bob, asked.id, cancel)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    // An administrator's download is stopped for the requester as well.
+    await cancelRequest(deps, alice, asked.id, cancel)
+    expect(cancel).toHaveBeenCalledWith('admin', 'download-1')
+    expect(requestsRepo.rows.get(asked.id)?.deleted).toBe(true)
+
+    // A download that already ended is not cancelled again, and a lost race is a conflict.
+    const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    await approveRequest(deps, admin, again.id)
+    Object.assign(requestsRepo.rows.get(again.id) as object, {
+      downloadId: 'download-2',
+      downloadOwnerId: 'alice',
+      download: { id: 'download-2', status: 'failed', downloadedBytes: 0, totalBytes: null },
+    })
+    vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
+    await expect(cancelRequest(deps, admin, again.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows a season only for its requester, and schedules a search when following starts', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 3, follow: true })
+    expect(season.follow).toBe(true)
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:1', follow: true })).rejects.toBeInstanceOf(
+      RequestItemInvalidError,
+    )
+    await expect(setRequestFollow(deps, bob, season.id, false)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    const stopped = await setRequestFollow(deps, alice, season.id, false)
+    expect(stopped.follow).toBe(false)
+    // Pending: following again waits for approval before searching.
+    expect((await setRequestFollow(deps, alice, season.id, true)).nextSearchAt).toBeNull()
+    await approveRequest(deps, admin, season.id)
+    expect((await setRequestFollow(deps, admin, season.id, true)).nextSearchAt).toEqual(expect.any(Number))
+
+    const film = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:3' })
+    await expect(setRequestFollow(deps, alice, film.id, true)).rejects.toBeInstanceOf(RequestItemInvalidError)
+    await expect(setRequestFollow(deps, admin, 'missing', true)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    const other = await createRequest(deps, bob, { mediaKey: 'tmdb:tv:2', seasonNumber: 1 })
+    await expect(setRequestFollow(deps, { userId: 'carol', isAdmin: false }, other.id, true)).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+    await rejectRequest(deps, admin, other.id, null)
+    await expect(setRequestFollow(deps, bob, other.id, true)).rejects.toBeInstanceOf(RequestStateConflictError)
+    vi.spyOn(requestsRepo, 'setFollow').mockResolvedValueOnce(null)
+    await expect(setRequestFollow(deps, alice, season.id, true)).rejects.toBeInstanceOf(ResourceNotFoundError)
+  })
+
+  it('says where a request stands in one value', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const row = () => requestsRepo.rows.get(asked.id) as Parameters<typeof requestStage>[0]
+    expect(requestStage(row())).toBe('pending')
+    await approveRequest(deps, admin, asked.id)
+    expect(requestStage(row())).toBe('searching')
+    Object.assign(row(), { fulfilment: 'waiting' })
+    expect(requestStage(row())).toBe('waiting')
+    Object.assign(row(), { download: { id: 'd', status: 'running', downloadedBytes: 0, totalBytes: null } })
+    expect(requestStage(row())).toBe('downloading')
+    Object.assign(row(), { download: { id: 'd', status: 'failed', downloadedBytes: 0, totalBytes: null } })
+    expect(requestStage(row())).toBe('failed')
+    Object.assign(row(), { status: 'completed' })
+    expect(requestStage(row())).toBe('completed')
+    Object.assign(row(), { status: 'rejected' })
+    expect(requestStage(row())).toBe('rejected')
+  })
+
   it('surfaces a decision that lost a race as a conflict', async () => {
     const { deps, requestsRepo } = createDeps()
     const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
@@ -283,7 +390,7 @@ describe('requests', () => {
     await expect(approveRequest(deps, admin, created.id)).rejects.toBeInstanceOf(RequestStateConflictError)
   })
 
-  it('only the requester withdraws a pending request', async () => {
+  it('only the requester withdraws a request that is not downloading', async () => {
     const { deps, requestsRepo } = createDeps()
     const pending = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     await expect(withdrawRequest(deps, bob, pending.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
@@ -294,7 +401,15 @@ describe('requests', () => {
     const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
 
     await approveRequest(deps, admin, again.id)
+    // Approved but downloading: it is cancelled, not withdrawn.
+    Object.assign(requestsRepo.rows.get(again.id) as object, {
+      downloadId: 'download-1',
+      download: { id: 'download-1', status: 'running', downloadedBytes: 1, totalBytes: 10 },
+    })
     await expect(withdrawRequest(deps, alice, again.id)).rejects.toBeInstanceOf(RequestStateConflictError)
+    // Approved and still waiting for a release: the requester can withdraw it.
+    Object.assign(requestsRepo.rows.get(again.id) as object, { downloadId: null, download: null })
+    await withdrawRequest(deps, alice, again.id)
 
     const raced = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
     vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)

@@ -302,6 +302,20 @@
       "when": 1796167800665,
       "tag": "20261201233000_add_instance_registration_and_hosted_downloader",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796196361770,
+      "tag": "20261202072601_request_fulfilment",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796196362254,
+      "tag": "20261202072602_torznab_indexers",
+      "breakpoints": true
     }
   ]
 }

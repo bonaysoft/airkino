@@ -26,7 +26,7 @@ migrations_dir = "migrations"
 enabled = true
 
 [triggers]
-crons = ["0 */6 * * *"]
+crons = ["0 */6 * * *", "*/30 * * * *"]
 
 [[queues.producers]]
 binding = "MEDIA_DOWNLOAD_DISPATCH"

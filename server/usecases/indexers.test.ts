@@ -28,6 +28,8 @@ const indexer: IndexerRecord = {
   healthStatus: 'online',
   healthMessage: null,
   healthCheckedAt: null,
+  priority: 1,
+  mediaKinds: ['video', 'music', 'book'],
   createdAt: '2026-06-04T00:00:00.000Z',
   updatedAt: '2026-06-04T00:00:00.000Z',
 }
@@ -79,6 +81,8 @@ describe('searchIndexers', () => {
       healthStatus: 'unknown',
       healthMessage: null,
       healthCheckedAt: null,
+      priority: 1,
+      mediaKinds: ['video', 'music', 'book'],
       createdAt: '2026-06-04T00:00:00.000Z',
       updatedAt: '2026-06-04T00:00:00.000Z',
     }
@@ -120,6 +124,8 @@ describe('searchIndexers', () => {
       healthStatus: 'unknown',
       healthMessage: null,
       healthCheckedAt: null,
+      priority: 1,
+      mediaKinds: ['video', 'music', 'book'],
       createdAt: '2026-06-04T00:00:00.000Z',
       updatedAt: '2026-06-04T00:00:00.000Z',
     }
@@ -173,7 +179,7 @@ it('applies indexer mutations against the latest record', async () => {
   await expect(deleteIndexer(deps, 'indexer-1')).resolves.toBe(true)
   expect(update).toHaveBeenCalledWith(
     'indexer-1',
-    { ...input, description: indexer.description ?? undefined },
+    { ...input, description: indexer.description ?? undefined, priority: 1, mediaKinds: ['video', 'music', 'book'] },
     indexer.updatedAt,
   )
   expect(remove).toHaveBeenCalledWith('indexer-1', indexer.updatedAt)

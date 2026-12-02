@@ -1,12 +1,36 @@
 import type { createDb } from '@server/db/client'
-import { type Indexer, indexers } from '@server/db/schema'
+import { type Indexer, indexerPreferences, indexers } from '@server/db/schema'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '@server/usecases/ports'
-import { BUILTIN_KNABEN_INDEXER_ID, DEFAULT_KNABEN_ENDPOINT, type IndexerInput } from '@shared/types'
+import {
+  BUILTIN_KNABEN_INDEXER_ID,
+  DEFAULT_KNABEN_ENDPOINT,
+  INDEXER_MEDIA_KINDS,
+  type IndexerInput,
+  type IndexerMediaKind,
+} from '@shared/types'
 import { and, eq, isNull, lt, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
+const ALL_KINDS = JSON.stringify(INDEXER_MEDIA_KINDS)
+
 export function createIndexersRepo(db: Db): IndexersRepo {
+  const selectIndexers = () =>
+    db
+      .select({ indexer: indexers, preferences: indexerPreferences })
+      .from(indexers)
+      .leftJoin(indexerPreferences, eq(indexerPreferences.indexerId, indexers.id))
+
+  async function get(id: string): Promise<IndexerRecord | null> {
+    const rows = await selectIndexers().where(eq(indexers.id, id)).limit(1)
+    return rows[0] ? toRecord(rows[0].indexer, rows[0].preferences) : null
+  }
+
+  async function preferencesOf(id: string) {
+    const rows = await db.select().from(indexerPreferences).where(eq(indexerPreferences.indexerId, id)).limit(1)
+    return rows[0] ?? null
+  }
+
   return {
     async ensureBuiltinKnaben() {
       const now = new Date().toISOString()
@@ -31,18 +55,14 @@ export function createIndexersRepo(db: Db): IndexersRepo {
     },
 
     async list() {
-      const rows = await db.select().from(indexers).orderBy(indexers.createdAt)
-      return rows.map(toRecord)
+      return sorted((await selectIndexers()).map(({ indexer, preferences }) => toRecord(indexer, preferences)))
     },
 
-    async get(id) {
-      const rows = await db.select().from(indexers).where(eq(indexers.id, id)).limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
-    },
+    get,
 
     async listEnabled() {
-      const rows = await db.select().from(indexers).where(eq(indexers.enabled, true))
-      return rows.map(toRecord)
+      const rows = await selectIndexers().where(eq(indexers.enabled, true))
+      return sorted(rows.map(({ indexer, preferences }) => toRecord(indexer, preferences)))
     },
 
     async create(input: IndexerInput) {
@@ -62,8 +82,13 @@ export function createIndexersRepo(db: Db): IndexersRepo {
         updatedAt: now,
       }
 
-      await db.insert(indexers).values(row)
-      return toRecord(row)
+      const preferences = {
+        indexerId: row.id,
+        priority: input.priority ?? 1,
+        mediaKindsJson: JSON.stringify(input.mediaKinds ?? INDEXER_MEDIA_KINDS),
+      }
+      await db.batch([db.insert(indexers).values(row), db.insert(indexerPreferences).values(preferences)])
+      return toRecord(row, preferences)
     },
 
     async update(id, input: IndexerInput, expectedUpdatedAt) {
@@ -81,8 +106,23 @@ export function createIndexersRepo(db: Db): IndexersRepo {
         })
         .where(and(eq(indexers.id, id), eq(indexers.updatedAt, expectedUpdatedAt)))
         .returning()
-
-      return rows[0] ? toRecord(rows[0]) : null
+      if (!rows[0]) return null
+      if (input.priority !== undefined || input.mediaKinds !== undefined) {
+        const current = await preferencesOf(id)
+        const next = {
+          indexerId: id,
+          priority: input.priority ?? current?.priority ?? 1,
+          mediaKindsJson: input.mediaKinds ? JSON.stringify(input.mediaKinds) : (current?.mediaKindsJson ?? ALL_KINDS),
+        }
+        await db
+          .insert(indexerPreferences)
+          .values(next)
+          .onConflictDoUpdate({
+            target: indexerPreferences.indexerId,
+            set: { priority: next.priority, mediaKindsJson: next.mediaKindsJson },
+          })
+      }
+      return get(id)
     },
 
     async delete(id, expectedUpdatedAt) {
@@ -94,7 +134,7 @@ export function createIndexersRepo(db: Db): IndexersRepo {
     },
 
     async setHealth(id, health: ConnectorHealthPatch) {
-      const rows = await db
+      await db
         .update(indexers)
         .set({
           healthStatus: health.status,
@@ -107,10 +147,7 @@ export function createIndexersRepo(db: Db): IndexersRepo {
             or(isNull(indexers.healthCheckedAt), lt(indexers.healthCheckedAt, health.checkedAt)),
           ),
         )
-        .returning()
-      if (rows[0]) return toRecord(rows[0])
-      const current = await db.select().from(indexers).where(eq(indexers.id, id)).limit(1)
-      return current[0] ? toRecord(current[0]) : null
+      return get(id)
     },
   }
 }
@@ -119,7 +156,15 @@ function nextUpdatedAt(expectedUpdatedAt: string) {
   return new Date(Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)).toISOString()
 }
 
-function toRecord(row: Indexer): IndexerRecord {
+/** Searched first by priority, then by age. */
+function sorted(records: IndexerRecord[]): IndexerRecord[] {
+  return records.sort((a, b) => a.priority - b.priority || a.createdAt.localeCompare(b.createdAt))
+}
+
+function toRecord(
+  row: Indexer,
+  preferences: { priority: number; mediaKindsJson: string } | null = null,
+): IndexerRecord {
   return {
     id: row.id,
     description: row.description,
@@ -133,7 +178,21 @@ function toRecord(row: Indexer): IndexerRecord {
     healthStatus: row.healthStatus,
     healthMessage: row.healthMessage,
     healthCheckedAt: row.healthCheckedAt,
+    priority: preferences?.priority ?? 1,
+    mediaKinds: parseMediaKinds(preferences?.mediaKindsJson ?? ALL_KINDS),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
+}
+
+function parseMediaKinds(value: string): IndexerMediaKind[] {
+  try {
+    const parsed = JSON.parse(value) as unknown
+    if (Array.isArray(parsed)) {
+      return INDEXER_MEDIA_KINDS.filter((kind) => parsed.includes(kind))
+    }
+  } catch {
+    // A malformed value falls back to every kind.
+  }
+  return [...INDEXER_MEDIA_KINDS]
 }

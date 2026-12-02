@@ -1,10 +1,23 @@
 import type { readOpenApiConfig } from '@server/config'
 import {
+  AUDIO_PREFERENCES,
+  AUDIOBOOK_FORMATS,
+  EBOOK_FORMATS,
+  MUSIC_FORMATS,
+  RETRY_INTERVALS,
+  SUBTITLE_PREFERENCES,
+  VIDEO_TIERS,
+} from '@shared/fulfilment-rules'
+import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
+  FULFILMENT_MESSAGES,
+  INDEXER_KINDS,
+  INDEXER_MEDIA_KINDS,
   LIBRARY_TITLE_KINDS,
   LIBRARY_TITLE_SORTS,
   MEDIA_FILE_MEDIA_TYPES,
+  REQUEST_STAGES,
   REQUEST_STATUSES,
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_STATUSES,
@@ -267,6 +280,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/requests/{requestId}': requestItemPath(),
       '/requests/{requestId}/approval': requestDecisionPath('approval'),
       '/requests/{requestId}/rejection': requestDecisionPath('rejection'),
+      ...requestFulfilmentPaths(),
       '/storages': storageCollectionPath(),
       '/storages/{storageId}': storageItemPath(),
       '/storages/{storageId}/health': storageHealthPath(),
@@ -503,6 +517,35 @@ const sessionOperations: SessionOperation[] = [
   ['delete', '/indexers/{id}', 'deleteIndexer', 'Delete an indexer', 'configuration', 'admin'],
 
   ['get', '/indexers/{id}/health', 'getIndexerHealth', 'Read current connection health', 'configuration', 'admin'],
+  [
+    'get',
+    '/indexer-activity',
+    'listIndexerActivity',
+    "Read every indexer's health history and weekly stats",
+    'configuration',
+    'admin',
+  ],
+  ['get', '/fulfilment-rules', 'getFulfilmentRules', 'Read the fulfilment rules', 'configuration', 'admin'],
+  ['put', '/fulfilment-rules', 'putFulfilmentRules', 'Replace the fulfilment rules', 'configuration', 'admin'],
+  [
+    'get',
+    '/fulfilment-rules/preview',
+    'getFulfilmentRulesPreview',
+    'Read the releases a rules preview is computed against',
+    'configuration',
+    'admin',
+  ],
+  ['get', '/never-get', 'listNeverGet', 'List the titles that are never fetched', 'configuration', 'admin'],
+  ['put', '/never-get/{mediaKey}', 'putNeverGet', 'Never fetch a title', 'configuration', 'admin'],
+  ['delete', '/never-get/{mediaKey}', 'deleteNeverGet', 'Fetch a title again', 'configuration', 'admin'],
+  [
+    'put',
+    '/request-policies/{userId}',
+    'putRequestPolicy',
+    "Replace a member's approval policy",
+    'configuration',
+    'admin',
+  ],
 
   ['get', '/media-sources', 'listMediaSources', 'List media sources', 'configuration', 'admin'],
   ['get', '/media-sources/{id}', 'getMediaSource', 'Get a media source', 'configuration', 'admin'],
@@ -606,6 +649,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     putMusicCollectionSubscription: '202',
     deleteConnector: '204',
     deleteIndexer: '204',
+    deleteNeverGet: '204',
     deleteMediaSource: '204',
     deleteDownloader: '204',
     putFavoriteMusicTrack: '204',
@@ -653,6 +697,13 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getIndexer: 'Indexer',
   createIndexer: 'Indexer',
   updateIndexer: 'Indexer',
+  listIndexerActivity: 'IndexerActivityCollection',
+  getFulfilmentRules: 'FulfilmentRules',
+  putFulfilmentRules: 'FulfilmentRules',
+  getFulfilmentRulesPreview: 'FulfilmentRulesPreview',
+  listNeverGet: 'NeverGetCollection',
+  putNeverGet: 'NeverGetEntry',
+  putRequestPolicy: 'RequestPolicy',
   listMediaSources: 'MediaSourceCollection',
   getMediaSource: 'MediaSource',
   createMediaSource: 'MediaSource',
@@ -676,6 +727,9 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   putConnectorPlaylistSelection: '#/components/schemas/PlaylistSelectionInput',
   createIndexer: '#/components/schemas/IndexerInput',
   updateIndexer: '#/components/schemas/IndexerPatch',
+  putFulfilmentRules: '#/components/schemas/FulfilmentRules',
+  putNeverGet: '#/components/schemas/NeverGetInput',
+  putRequestPolicy: '#/components/schemas/RequestPolicyInput',
   createMediaSource: '#/components/schemas/MediaSourceInput',
   updateMediaSource: '#/components/schemas/MediaSourcePatch',
   createDownloader: '#/components/schemas/DownloaderInput',
@@ -758,6 +812,7 @@ function sessionQueryParameters(operationId: string): object[] {
       language,
     ],
     listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
+    getFulfilmentRulesPreview: [queryParameter('kind', { type: 'string', enum: ['video', 'music', 'book'] }, true)],
   }
   return byOperation[operationId] ?? []
 }
@@ -988,6 +1043,7 @@ function schemas() {
   }
   const stringMapPatch = { type: ['object', 'null'], additionalProperties: { type: ['string', 'null'] } }
   const stringMap = { type: 'object', additionalProperties: { type: 'string' } }
+  const indexerMediaKinds = { type: 'array', minItems: 1, items: { type: 'string', enum: [...INDEXER_MEDIA_KINDS] } }
   const health = {
     type: 'object',
     additionalProperties: false,
@@ -2124,18 +2180,164 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', enum: ['prowlarr', 'knaben'] },
+        kind: { type: 'string', enum: [...INDEXER_KINDS] },
         endpoint: { type: 'string', format: 'uri' },
         enabled: { type: 'boolean' },
         builtIn: { type: 'boolean' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
         healthMessage: nullableString,
         healthCheckedAt: nullableDateTime,
+        priority: { type: 'integer', minimum: 1 },
+        mediaKinds: indexerMediaKinds,
         createdAt: dateTime,
         updatedAt: dateTime,
         credentials: stringMap,
         options: stringMap,
       },
+    },
+    IndexerActivityCollection: items('#/components/schemas/IndexerActivity'),
+    IndexerActivity: {
+      type: 'object',
+      additionalProperties: false,
+      description: "An indexer's health probes of the last day and its fulfilment searches of the last week.",
+      required: ['indexerId', 'checks', 'averageLatencyMs', 'failingSince', 'requestsFoundThisWeek', 'averageResults'],
+      properties: {
+        indexerId: { type: 'string' },
+        checks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['checkedAt', 'ok', 'latencyMs', 'message'],
+            properties: {
+              checkedAt: dateTime,
+              ok: { type: 'boolean' },
+              latencyMs: { type: 'integer' },
+              message: nullableString,
+            },
+          },
+        },
+        averageLatencyMs: { type: ['integer', 'null'] },
+        failingSince: nullableDateTime,
+        requestsFoundThisWeek: { type: 'integer' },
+        averageResults: { type: ['number', 'null'] },
+      },
+    },
+    FulfilmentRules: {
+      type: 'object',
+      additionalProperties: false,
+      description: "How a request's release is chosen, one paragraph per media kind (Indexing → Rules).",
+      required: ['video', 'music', 'book'],
+      properties: {
+        video: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'tiers',
+            'preferBrowserPlayable',
+            'minSeeders',
+            'maxSizeGb',
+            'audio',
+            'subtitles',
+            'excludedWords',
+            'upgrade',
+            'upgradeCeiling',
+            'retryEvery',
+          ],
+          properties: {
+            tiers: { type: 'array', minItems: 1, items: { type: ['string', 'null'], enum: [...VIDEO_TIERS, null] } },
+            preferBrowserPlayable: { type: 'boolean' },
+            minSeeders: { type: 'integer', minimum: 0 },
+            maxSizeGb: { type: ['number', 'null'] },
+            audio: { type: 'string', enum: [...AUDIO_PREFERENCES] },
+            subtitles: { type: 'string', enum: [...SUBTITLE_PREFERENCES] },
+            excludedWords: { type: 'array', items: { type: 'string' } },
+            upgrade: { type: 'boolean' },
+            upgradeCeiling: { type: 'string', enum: [...VIDEO_TIERS] },
+            retryEvery: { type: 'string', enum: [...RETRY_INTERVALS] },
+          },
+        },
+        music: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['formats', 'minSeeders'],
+          properties: {
+            formats: {
+              type: 'array',
+              minItems: 1,
+              items: { type: ['string', 'null'], enum: [...MUSIC_FORMATS, null] },
+            },
+            minSeeders: { type: 'integer', minimum: 0 },
+          },
+        },
+        book: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ebookFormats', 'audiobookFormat'],
+          properties: {
+            ebookFormats: {
+              type: 'array',
+              minItems: 1,
+              items: { type: ['string', 'null'], enum: [...EBOOK_FORMATS, null] },
+            },
+            audiobookFormat: { type: 'string', enum: [...AUDIOBOOK_FORMATS] },
+          },
+        },
+      },
+    },
+    FulfilmentRulesPreview: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A sample title and every release the indexers find for it; the page applies the rules to them.',
+      required: ['sample', 'target', 'releases'],
+      properties: {
+        sample: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['mediaKey', 'title', 'year', 'imageUrl'],
+          properties: {
+            mediaKey: { type: 'string' },
+            title: { type: 'string' },
+            year: nullableString,
+            imageUrl: nullableString,
+          },
+        },
+        target: { type: ['object', 'null'], additionalProperties: true },
+        releases: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      },
+    },
+    NeverGetEntry: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mediaKey', 'title', 'note', 'createdAt'],
+      properties: {
+        mediaKey: { type: 'string' },
+        title: { type: 'string' },
+        note: nullableString,
+        createdAt: dateTime,
+      },
+    },
+    NeverGetCollection: items('#/components/schemas/NeverGetEntry'),
+    NeverGetInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title'],
+      properties: {
+        title: { type: 'string', minLength: 1, maxLength: 300 },
+        note: { type: ['string', 'null'], maxLength: 200 },
+      },
+    },
+    RequestPolicy: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['userId', 'autoApprove'],
+      properties: { userId: { type: 'string' }, autoApprove: { type: 'boolean' } },
+    },
+    RequestPolicyInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['autoApprove'],
+      properties: { autoApprove: { type: 'boolean' } },
     },
     IndexerCollection: items('#/components/schemas/Indexer'),
     IndexerInput: {
@@ -2144,11 +2346,13 @@ function schemas() {
       required: ['kind', 'endpoint', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', enum: ['prowlarr', 'knaben'] },
+        kind: { type: 'string', enum: [...INDEXER_KINDS] },
         endpoint: { type: 'string', format: 'uri' },
         credentials: stringMap,
         options: stringMap,
         enabled: { type: 'boolean' },
+        priority: { type: 'integer', minimum: 1, maximum: 99 },
+        mediaKinds: indexerMediaKinds,
       },
     },
     IndexerPatch: {
@@ -2157,11 +2361,13 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', enum: ['prowlarr', 'knaben'] },
+        kind: { type: 'string', enum: [...INDEXER_KINDS] },
         endpoint: { type: 'string', format: 'uri' },
         credentials: stringMapPatch,
         options: stringMapPatch,
         enabled: { type: 'boolean' },
+        priority: { type: 'integer', minimum: 1, maximum: 99 },
+        mediaKinds: indexerMediaKinds,
       },
     },
     MediaSource: {
@@ -3071,8 +3277,13 @@ function schemas() {
         'year',
         'imageUrl',
         'status',
+        'stage',
         'rejectionReason',
         'requester',
+        'follow',
+        'fulfilmentMessage',
+        'nextSearchAt',
+        'nextAirDate',
         'createdAt',
         'updatedAt',
         'links',
@@ -3086,12 +3297,24 @@ function schemas() {
         year: nullableString,
         imageUrl: { type: ['string', 'null'], format: 'uri' },
         status: { type: 'string', enum: [...REQUEST_STATUSES] },
+        stage: { type: 'string', enum: [...REQUEST_STAGES] },
         rejectionReason: nullableString,
         requester: {
           type: 'object',
           additionalProperties: false,
           required: ['id', 'name'],
           properties: { id: { type: 'string' }, name: { type: 'string' } },
+        },
+        follow: { type: 'boolean' },
+        fulfilmentMessage: { type: ['string', 'null'], enum: [...FULFILMENT_MESSAGES, null] },
+        nextSearchAt: nullableDateTime,
+        nextAirDate: { type: ['string', 'null'], format: 'date' },
+        release: {
+          description: 'Administrators only: the release that fulfils the request.',
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['title', 'grade'],
+          properties: { title: { type: 'string' }, grade: nullableString },
         },
         download: {
           description: 'Present with include=download: the linked download, or null before one is started.',
@@ -3123,6 +3346,62 @@ function schemas() {
           maximum: 1000,
           description: 'Required for a series and not allowed otherwise.',
         },
+        follow: { type: 'boolean', description: 'A series season only: fetch its episodes as they air.' },
+      },
+    },
+    RequestFollowInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['follow'],
+      properties: { follow: { type: 'boolean' } },
+    },
+    RequestFulfilmentInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title'],
+      description: 'The picked release; a magnet link or an info hash is required.',
+      properties: {
+        title: { type: 'string', minLength: 1, maxLength: 500 },
+        magnetUrl: { type: ['string', 'null'] },
+        infoHash: { type: ['string', 'null'], pattern: '^[0-9a-fA-F]{40}$' },
+        indexer: { type: ['string', 'null'] },
+      },
+    },
+    RequestReleaseCollection: items('#/components/schemas/RequestRelease'),
+    RequestRelease: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'id',
+        'title',
+        'magnetUrl',
+        'infoHash',
+        'quality',
+        'source',
+        'hdr',
+        'codec',
+        'sizeBytes',
+        'seeders',
+        'indexer',
+        'accepted',
+        'rejection',
+        'browserPlayable',
+      ],
+      properties: {
+        id: { type: 'string' },
+        title: { type: 'string' },
+        magnetUrl: nullableString,
+        infoHash: nullableString,
+        quality: nullableString,
+        source: nullableString,
+        hdr: nullableString,
+        codec: nullableString,
+        sizeBytes: { type: ['integer', 'null'] },
+        seeders: { type: ['integer', 'null'] },
+        indexer: { type: 'string' },
+        accepted: { type: 'boolean', description: 'Whether the fulfilment rules accept it.' },
+        rejection: nullableString,
+        browserPlayable: { type: 'boolean' },
       },
     },
     RequestRejectionInput: {
@@ -3368,6 +3647,14 @@ function requestCollectionPath() {
         ...parameters,
         { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: [...REQUEST_STATUSES] } },
         {
+          name: 'group',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', enum: ['active', 'attention', 'following'] },
+          description:
+            'active: pending or approved; attention: approved but waiting for a release or failed; following: followed seasons.',
+        },
+        {
           name: 'requestedByUserId',
           in: 'query',
           required: false,
@@ -3442,6 +3729,59 @@ function requestDecisionPath(decision: 'approval' | 'rejection') {
             },
           }),
       responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+    },
+  }
+}
+
+function requestFulfilmentPaths() {
+  const requestId = pathParameter('requestId', { type: 'string', format: 'uuid' })
+  const operation = (operationId: string, summary: string, extra: Record<string, unknown>) => ({
+    operationId,
+    summary,
+    tags: ['requests'],
+    security: [{ oidcSession: [] }],
+    parameters: [...parameters, requestId],
+    ...extra,
+  })
+  const json = (ref: string) => ({
+    requestBody: { required: true, content: { 'application/json': { schema: { $ref: ref } } } },
+  })
+  return {
+    '/requests/{requestId}/cancellation': {
+      put: operation('replaceRequestCancellation', 'Cancel a downloading request: stop its download and withdraw it', {
+        responses: { '204': { description: 'Request cancelled', headers: headers() }, ...sessionErrors },
+      }),
+    },
+    '/requests/{requestId}/searches': {
+      post: operation('createRequestSearch', 'Search for a waiting request now instead of at its next search', {
+        responses: {
+          '202': { ...success('#/components/schemas/Request'), description: 'Search started' },
+          ...sessionErrors,
+        },
+      }),
+    },
+    '/requests/{requestId}/follow': {
+      put: operation('replaceRequestFollow', "Follow or stop following a season's new episodes", {
+        ...json('#/components/schemas/RequestFollowInput'),
+        responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+      }),
+    },
+    '/requests/{requestId}/releases': {
+      get: operation(
+        'listRequestReleases',
+        'List the releases found for a request, judged by the rules (administrators)',
+        {
+          'x-airkino-local-role': 'admin',
+          responses: { '200': success('#/components/schemas/RequestReleaseCollection'), ...sessionErrors },
+        },
+      ),
+    },
+    '/requests/{requestId}/fulfilment': {
+      put: operation('replaceRequestFulfilment', 'Fulfil a request with a release an administrator picked', {
+        'x-airkino-local-role': 'admin',
+        ...json('#/components/schemas/RequestFulfilmentInput'),
+        responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+      }),
     },
   }
 }

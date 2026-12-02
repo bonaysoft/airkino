@@ -5,6 +5,7 @@ import {
   HOSTED_ATTACHMENT_STATUSES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
+  REQUEST_FULFILMENT_STATES,
   REQUEST_STATUSES,
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
@@ -256,8 +257,66 @@ export const indexers = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [check('indexers_kind_check', sql`${table.kind} IN ('prowlarr', 'knaben')`)],
+  (table) => [check('indexers_kind_check', sql`${table.kind} IN ('prowlarr', 'knaben', 'jackett', 'torznab')`)],
 )
+
+/** How fulfilment uses an indexer: its search order and the media kinds it is searched for. */
+export const indexerPreferences = sqliteTable('indexer_preferences', {
+  indexerId: text('indexer_id')
+    .primaryKey()
+    .references(() => indexers.id, { onDelete: 'cascade' }),
+  // Lower is searched first when a request is fulfilled.
+  priority: integer('priority').notNull().default(1),
+  // A JSON array of `video`, `music` and `book`.
+  mediaKindsJson: text('media_kinds_json').notNull().default('["video","music","book"]'),
+})
+
+/** One health probe or fulfilment search of an indexer, kept for about a week. */
+export const indexerChecks = sqliteTable(
+  'indexer_checks',
+  {
+    id: text('id').primaryKey(),
+    indexerId: text('indexer_id')
+      .notNull()
+      .references(() => indexers.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['probe', 'search'] }).notNull(),
+    checkedAt: integer('checked_at').notNull(),
+    ok: integer('ok', { mode: 'boolean' }).notNull(),
+    latencyMs: integer('latency_ms').notNull(),
+    resultCount: integer('result_count'),
+    message: text('message'),
+  },
+  (table) => [
+    // Serves the health history and the weekly stats of one indexer.
+    index('indexer_checks_indexer_checked_idx').on(table.indexerId, table.checkedAt),
+    // Serves pruning old checks.
+    index('indexer_checks_checked_idx').on(table.checkedAt),
+  ],
+)
+
+/** The instance's fulfilment rules (Indexing → Rules), one JSON document. */
+export const fulfilmentRules = sqliteTable('fulfilment_rules', {
+  id: text('id').primaryKey(),
+  rulesJson: text('rules_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
+/** Titles that are never requested or fetched, even from an imported list. */
+export const neverGet = sqliteTable('never_get', {
+  mediaKey: text('media_key').primaryKey(),
+  title: text('title').notNull(),
+  note: text('note'),
+  createdAt: integer('created_at').notNull(),
+})
+
+/** A member's approval policy (G13): whether their requests are approved without an administrator. */
+export const requestPolicies = sqliteTable('request_policies', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  autoApprove: integer('auto_approve', { mode: 'boolean' }).notNull().default(false),
+  updatedAt: integer('updated_at').notNull(),
+})
 
 export const mediaSources = sqliteTable(
   'media_sources',
@@ -716,6 +775,20 @@ export const requests = sqliteTable(
     status: text('status', { enum: REQUEST_STATUSES }).notNull(),
     rejectionReason: text('rejection_reason'),
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
+    // A followed season: newly aired episodes are fetched as they appear.
+    follow: integer('follow', { mode: 'boolean' }).notNull().default(false),
+    // Automatic fulfilment of an approved request: `waiting` when no release passes the rules,
+    // `failed` when one was chosen but its download could not start. Both are searched again.
+    fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),
+    fulfilmentMessage: text('fulfilment_message'),
+    lastSearchedAt: integer('last_searched_at'),
+    nextSearchAt: integer('next_search_at'),
+    // A followed season: the air date (YYYY-MM-DD) of its next episode, when TMDB knows it.
+    nextAirDate: text('next_air_date'),
+    // The release that fulfils the request: its name, the indexer it came from and its grade.
+    releaseTitle: text('release_title'),
+    releaseIndexer: text('release_indexer'),
+    releaseGrade: text('release_grade'),
     // Display-only snapshot of the requested item ({ title, year, imageUrl }), taken when it was requested.
     displayJson: text('display_json').notNull(),
     createdAt: integer('created_at').notNull(),
@@ -744,6 +817,10 @@ export const requests = sqliteTable(
     index('requests_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
     // Serves requestsRepo.completeForDownload when the linked download completes.
     index('requests_download_idx').on(table.downloadId),
+    // Serves the scheduled search of requests that wait for a release.
+    index('requests_next_search_live_idx')
+      .on(table.nextSearchAt)
+      .where(sql`${table.nextSearchAt} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -912,6 +989,7 @@ export type NewDownloader = typeof downloaders.$inferInsert
 export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect
 export type NewTorrentSnapshot = typeof torrentSnapshots.$inferInsert
 export type Indexer = typeof indexers.$inferSelect
+export type IndexerCheckRow = typeof indexerChecks.$inferSelect
 export type NewIndexer = typeof indexers.$inferInsert
 export type MediaSource = typeof mediaSources.$inferSelect
 export type NewMediaSource = typeof mediaSources.$inferInsert

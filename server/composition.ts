@@ -24,7 +24,9 @@ import { createConnectorsRepo } from './adapters/repos/connectors'
 import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
+import { createFulfilmentRulesRepo, createNeverGetRepo, createRequestPoliciesRepo } from './adapters/repos/fulfilment'
 import { createIdentityRepo } from './adapters/repos/identity'
+import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
 import { createIndexersRepo } from './adapters/repos/indexers'
 import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
 import { createLibraryRepo } from './adapters/repos/library'
@@ -52,6 +54,7 @@ import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import { resolveSourceTarget } from './usecases/media-sources'
+import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
 import type { StorageScanMessage } from './usecases/storage-scans'
 
@@ -88,6 +91,16 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     downloadRecordsRepo: createDownloadRecordsRepo(db),
     downloadsRepo: createDownloadsRepo(db),
     requestsRepo: createRequestsRepo(db),
+    requestPoliciesRepo: createRequestPoliciesRepo(db),
+    fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
+    neverGetRepo: createNeverGetRepo(db),
+    indexerChecksRepo: createIndexerChecksRepo(db),
+    requestFulfilmentQueue: {
+      async enqueue(input, delaySeconds) {
+        const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+      },
+    },
     downloadReconciliationQueue: {
       async enqueue(input, delaySeconds) {
         const message: DownloadReconciliationMessage = {
