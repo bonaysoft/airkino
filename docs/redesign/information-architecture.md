@@ -128,17 +128,18 @@ The primary action follows the title's state:
 - **D10. Subtitles are fetched automatically**, Chinese first, configured under Metadata → Subtitles.
 - **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
-## Delivery plan
+## Delivery
 
-Visual work and backend slices run as two tracks. Each backend slice is its own PR, merged before the page that uses it.
+Delivered as docket tasks R1-R19 in project `bonaysoft/airkino` (approved 2026-12-02). Each task is one PR.
 
-| Step | Visual track | Backend track |
-|---|---|---|
-| 1 | Prototypes: Home, Films & Series library, and the web player, in the adopted design system. | Slice A merged (done, awaiting PR). |
-| 2 | Pilot in code: tokens, shell, title page on slice A. | Slice B: self-fulfilling requests (G12–G14). Slice F: library listing and playability (G15, G16). |
-| 3 | Web player (G18) with handoff (G17) and progress (G4). | Slice C: play state from airfin-core (G4). |
-| 4 | Home and the kind pages (Library · Discover · Saved). | Slice D: users, roles and approval policy (G8, G13). |
-| 5 | My requests, Calendar, Activity (G5), Admin pages (scan result with manual matching), Settings. | Slice E: music requests (G7, D5). Slice G: unidentified scan files and manual matching (G19). |
+Conventions for every task:
+
+- The prototypes in `docs/redesign/prototypes/` are the 1:1 spec: copy, states and layout. Their prototype control panels are not part of the design. A page or state the prototypes do not cover is designed in the same system, per `DESIGN.md` and `UX.md`.
+- Behavior is written as scenarios in `spec/` first, each covered by a test.
+- Desktop web only. Every string has zh-CN and en-US.
+- Gaps (G numbers) are built inside the task that needs them.
+
+Answers recorded at approval: books open in the web reader by default and can be downloaded (R17); Pro includes one year of hosted download with 300 GB a month, adjusted after launch from measured usage (R19).
 
 ## Adopted from HolyArrs (2026-12-02)
 

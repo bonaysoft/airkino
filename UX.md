@@ -1,0 +1,30 @@
+# UX
+
+Airkino's own interaction rules. Every page follows them. The visual system is in [DESIGN.md](DESIGN.md), the product in [PRODUCT.md](PRODUCT.md), and the reference screens in [docs/redesign/prototypes](docs/redesign/prototypes/README.md).
+
+## Structure
+
+- The sidebar holds content first (Home, Films & Series, Music, Books), then **Mine** (Playlists, Calendar, My requests), then **Admin**, which only administrators see. Settings opens from the user at the bottom of the sidebar.
+- Each content kind has the same three tabs in the top bar: **Library** (what is in the drive), **Discover** (the catalogue), **Saved** (want to watch / watched). Admin pages with more than one view use tabs in the top bar the same way.
+- Search is the ⌘K palette, reachable from every page. Activity is a pill in the top bar that appears only while something is in flight; it opens a panel that links to My requests.
+- Pages have no headline or description block under the top bar. The title lives in the top bar; content starts immediately.
+
+## Titles and playing
+
+- A title page has one primary action, and it carries the state on its own: Play, Play in <external player>, Resume · N left, Play now · N% (while downloading), Waiting for approval, Waiting for release, Get it. There is no separate status line.
+- The caret beside Play switches the default player (browser, IINA, VLC, Infuse). The checked one is what Play does, and the choice is remembered per user. A version the browser cannot play disables the browser entry and falls back to the first external player.
+- Get it creates a request. A film is requested directly; a series opens a season picker, with Follow on by default for airing series.
+- Several files of one title are versions; identical copies in different storages are one version with several locations, chosen by the system.
+
+## Cards and lists
+
+- A poster carries exactly two marks: the rating badge flush in the bottom-right corner and the save mark (want / watched / remove) top-right, which shows on hover until set. Nothing else goes on a poster. Portrait posters never show progress; progress lives on landscape cards and title pages.
+- Lists that can be long offer filters in a bar above them and keep filters, tabs and the selected item in the URL.
+
+## Actions and feedback
+
+- Destructive actions confirm in a dialog that names what will be lost.
+- Errors appear where the user acted: a field error under its field, a failed action next to its control.
+- Limits of the Community edition are never advertised on pages. Buttons look normal; an action that would exceed a limit explains in a dialog that it needs Pro.
+- Members never see upgrade prompts, machinery (torrents, indexers, nodes) or admin vocabulary unless it changes what they can play.
+- Copy is short, plain and addressed to the reader. Every string exists in zh-CN and en-US.
