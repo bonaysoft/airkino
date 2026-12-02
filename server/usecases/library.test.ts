@@ -10,6 +10,7 @@ describe('library pages', () => {
       mediaSourcesRepo: { findEnabled },
       metadataCloud: { baseUrl: () => 'https://metadata.airkino.test/v1/tmdb', providers: async () => ['tmdb'] },
       libraryRepo: { listPage: async () => ({ rows: [], total: 0 }) },
+      playStateRepo: { listTitleMarks: async () => [] },
     } as never as Deps
 
     await expect(
@@ -89,6 +90,7 @@ function createInsertOnlyLibraryDeps(): Deps & { inserted: LibraryRecord[] } {
         inserted.push(record)
       },
     },
+    playStateRepo: { listTitleItemIds: async () => [] },
   }
 
   return deps as never as Deps & { inserted: LibraryRecord[] }
@@ -99,6 +101,7 @@ function createDeleteOnlyLibraryDeps(): Deps & { deletedKeys: string[] } {
   const deps = {
     deletedKeys,
     libraryRepo: {
+      get: async () => null,
       delete: async (_userId: string, mediaKey: string) => {
         deletedKeys.push(mediaKey)
         return true

@@ -1,5 +1,5 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaDetails, MediaVersion, TitleAvailability } from '@shared/types'
+import type { MediaDetails, MediaVersion, PlaybackState, TitleAvailability } from '@shared/types'
 import {
   ArrowLeft,
   ChevronDown,
@@ -7,7 +7,6 @@ import {
   Cloud,
   Download,
   Ellipsis,
-  ExternalLink,
   Globe,
   Play,
   Search,
@@ -21,6 +20,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { useRequestComposer } from '@/components/requests/request-composer'
+import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import {
@@ -37,14 +37,14 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
-import { usePlayAddress, useTitleAvailability } from '@/hooks/use-availability-queries'
+import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
+import { usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { techLabel } from '@/lib/playability'
 import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
 import {
   canPlayInBrowser,
-  iinaUrl,
   percent,
   qualityLabel,
   resolutionLabel,
@@ -148,6 +148,8 @@ function TitleStage({
   const overviewClamped = useClamped(overviewRef, media.overview)
   const [trailerOpen, setTrailerOpen] = useState(false)
   const action = titleAction(availability, versionId)
+  const playable = action.kind === 'play' || action.kind === 'playExternal'
+  const playback = usePlayback(playable ? { kind: 'movie', tmdbId: media.id } : null)
   const trailer = getPrimaryTrailer(media)
   const best = availability?.versions[0]
 
@@ -195,7 +197,7 @@ function TitleStage({
         </div>
 
         <div className="mt-[26px] flex items-start gap-2 sm:items-center sm:gap-3">
-          <PrimaryAction media={media} action={action} loading={availabilityLoading} />
+          <PrimaryAction media={media} action={action} loading={availabilityLoading} playback={playback.data} />
           <SaveMarkMenu
             media={media}
             trigger={(status) => (
@@ -280,7 +282,17 @@ const brandClassName =
 const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
 
 /** The one projector-white action (DESIGN.md, One Light Rule); quiet while it cannot play yet. */
-function PrimaryAction({ media, action, loading }: { media: MediaDetails; action: TitleAction; loading: boolean }) {
+function PrimaryAction({
+  media,
+  action,
+  loading,
+  playback,
+}: {
+  media: MediaDetails
+  action: TitleAction
+  loading: boolean
+  playback: PlaybackState | undefined
+}) {
   const { t } = useTranslation()
   const { requestItem, pending } = useRequestComposer()
 
@@ -288,14 +300,15 @@ function PrimaryAction({ media, action, loading }: { media: MediaDetails; action
 
   switch (action.kind) {
     case 'play':
-      return (
-        <Link to={watchPath(media.id, action.version.id)} className={cn(primaryClassName, brandClassName)}>
-          <Play className="size-5 fill-current" aria-hidden="true" />
-          {t('titlePlay')}
-        </Link>
-      )
     case 'playExternal':
-      return <PlayExternal version={action.version} />
+      return (
+        <PlaySplit
+          version={action.version}
+          webPlayable={action.kind === 'play'}
+          watchHref={watchPath(media.id, action.version.id)}
+          playback={playback}
+        />
+      )
     case 'playNow': {
       const share = percent(action.progress)
       return (
@@ -356,38 +369,6 @@ function PrimaryAction({ media, action, loading }: { media: MediaDetails; action
         </button>
       )
   }
-}
-
-/**
- * Play in IINA, for a version the browser cannot play (IA: no web player page opens). The play
- * address is fetched ahead so the click itself opens the app's URL scheme.
- */
-function PlayExternal({ version }: { version: MediaVersion }) {
-  const { t } = useTranslation()
-  const address = usePlayAddress(version.id)
-  const label = t('titlePlayIn', { player: 'IINA' })
-  if (!address.data) {
-    return (
-      <span
-        aria-disabled="true"
-        title={address.error ? t('titlePlayExternalFailed') : undefined}
-        className={cn(primaryClassName, brandClassName, 'cursor-default opacity-70')}
-      >
-        <ExternalLink className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        {label}
-      </span>
-    )
-  }
-  return (
-    <a
-      href={iinaUrl(address.data.url)}
-      title={t('titlePlayExternalHint')}
-      className={cn(primaryClassName, brandClassName)}
-    >
-      <ExternalLink className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-      {label}
-    </a>
-  )
 }
 
 /** A 52px glass icon button beside the primary action; on phones its label sits below it. */

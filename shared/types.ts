@@ -1629,3 +1629,60 @@ export interface PlayAddress {
   url: string
   expiresAt: string
 }
+
+/** Where Play sends a title: the web player, or an external player by its URL scheme. */
+export const PLAYER_KINDS = ['web', 'iina', 'vlc', 'infuse'] as const
+export type PlayerKind = (typeof PLAYER_KINDS)[number]
+
+/** A person's web playing preferences, kept per user. */
+export interface PlayerPreferences {
+  /** What Play does on a title page; a version the browser cannot play falls back to an external player. */
+  defaultPlayer: PlayerKind
+}
+
+/** A stretch of a title, in seconds. */
+export interface PlaybackSegment {
+  start: number
+  end: number
+}
+
+/**
+ * A person's place in a film or episode, read from the built-in Jellyfin server's play state, so
+ * it is the same one Jellyfin clients see.
+ */
+export interface PlaybackState {
+  /** Where to resume, in seconds; 0 when not started or finished. */
+  positionSeconds: number
+  /** The title's length from the catalogue, when it is known. */
+  durationSeconds: number | null
+  played: boolean
+  /** Whether the title is in the media server's catalogue; progress is kept only for titles that are. */
+  tracked: boolean
+  /** The opening titles, when the media server has markers for them. */
+  intro: PlaybackSegment | null
+  /** The end credits, when the media server has markers for them. */
+  credits: PlaybackSegment | null
+}
+
+/** What the web player reports as it plays. */
+export interface PlaybackReport {
+  positionSeconds: number
+  /** What the player measured, used when the catalogue does not know the length. */
+  durationSeconds: number | null
+  /** The player closed or reached the end. */
+  stopped: boolean
+}
+
+/** A subtitle file stored next to a video. */
+export interface ExternalSubtitle {
+  id: string
+  /** ISO 639 code as the file name gave it, or "und". */
+  language: string
+  label: string
+  /** The stored format, such as srt, ass or vtt. */
+  format: string
+  isDefault: boolean
+  isForced: boolean
+  /** The subtitle as WebVTT, for the browser's text tracks. */
+  links: { vtt: string }
+}

@@ -1,0 +1,512 @@
+import type {
+  ExternalSubtitle,
+  MediaDetails,
+  MediaFileTech,
+  MediaSeasonDetails,
+  MediaVersion,
+  PlaybackReport,
+  PlaybackState,
+  SeasonAvailability,
+} from '@shared/types'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { server } from '@/test/msw'
+import { noAvailability, renderApp } from '@/test/render-app'
+
+const DUNE = 693134
+const SEVERANCE = 95396
+
+/**
+ * jsdom has no media pipeline: this gives video elements a clock, play and pause, a length, and
+ * text tracks built from their <track> children, the way a browser exposes them.
+ */
+const media = { duration: 6000 }
+beforeAll(() => {
+  const state = new WeakMap<HTMLMediaElement, { time: number; paused: boolean }>()
+  const of = (element: HTMLMediaElement) => {
+    if (!state.has(element)) state.set(element, { time: 0, paused: true })
+    return state.get(element) as { time: number; paused: boolean }
+  }
+  const trackModes = new WeakMap<HTMLTrackElement, TextTrackMode>()
+  Object.defineProperties(HTMLMediaElement.prototype, {
+    currentTime: {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return of(this).time
+      },
+      set(this: HTMLMediaElement, value: number) {
+        of(this).time = value
+      },
+    },
+    duration: { configurable: true, get: () => media.duration },
+    paused: {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return of(this).paused
+      },
+    },
+    ended: { configurable: true, get: () => false },
+    play: {
+      configurable: true,
+      value(this: HTMLMediaElement) {
+        of(this).paused = false
+        this.dispatchEvent(new Event('play'))
+        this.dispatchEvent(new Event('playing'))
+        return Promise.resolve()
+      },
+    },
+    pause: {
+      configurable: true,
+      value(this: HTMLMediaElement) {
+        of(this).paused = true
+        this.dispatchEvent(new Event('pause'))
+      },
+    },
+    textTracks: {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return [...this.querySelectorAll('track')].map((element) => ({
+          id: element.id,
+          kind: element.kind,
+          label: element.label,
+          language: element.srclang,
+          get mode() {
+            return trackModes.get(element) ?? 'disabled'
+          },
+          set mode(value: TextTrackMode) {
+            trackModes.set(element, value)
+          },
+        }))
+      },
+    },
+  })
+  Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true })
+  HTMLElement.prototype.setPointerCapture = () => {}
+  HTMLElement.prototype.releasePointerCapture = () => {}
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  media.duration = 6000
+})
+
+describe('web player', () => {
+  it('plays full screen with tracks, a scrub preview and keyboard control [spec: playback/web-player]', async () => {
+    const reports = serveFilm({ subtitles: [subtitle('sub-zh', 'zh', '简体中文', true)] })
+    renderApp(`/watch/movie/${DUNE}?file=f-1080`, { role: 'user' })
+
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    expect(video).toHaveAttribute('src', '/api/media-files/f-1080/stream')
+    await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
+    fireEvent(video, new Event('loadedmetadata'))
+    await act(() => video.play())
+
+    // The stored subtitle the file marks as default is on; the tracks panel switches it.
+    const tracksButton = screen.getByRole('button', { name: 'Audio and subtitles' })
+    await waitFor(() => expect(tracksButton).toHaveTextContent('简体中文'))
+    fireEvent.click(tracksButton)
+    const subtitles = screen.getByRole('region', { name: 'Subtitles' })
+    expect(within(subtitles).getByRole('menuitemradio', { name: /简体中文/ })).toHaveAttribute('aria-checked', 'true')
+    expect(within(subtitles).getByRole('menuitemradio', { name: /简体中文/ })).toHaveTextContent('External SRT')
+    expect(within(screen.getByRole('region', { name: 'Audio' })).getByRole('menuitemradio')).toHaveTextContent(
+      'Default audio',
+    )
+    fireEvent.click(within(subtitles).getByRole('menuitemradio', { name: 'Off' }))
+    expect(tracksButton).toHaveTextContent('Off')
+    // C switches subtitles back on; Escape closes the panel.
+    fireEvent.keyDown(window, { key: 'c' })
+    expect(tracksButton).toHaveTextContent('简体中文')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Subtitles' })).toBeNull()
+
+    // Keys: arrows seek ten seconds, M mutes, Space pauses.
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(video.currentTime).toBe(10)
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(video.currentTime).toBe(0)
+    fireEvent.keyDown(window, { key: 'm' })
+    expect(video.muted).toBe(true)
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'f' })
+    fireEvent.keyDown(window, { key: 'x' })
+
+    // Hovering the scrub bar shows a frame and the time there; clicking seeks.
+    const scrub = screen.getByRole('slider', { name: 'Playback position' })
+    vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
+    fireEvent.pointerMove(scrub, { clientX: 250 })
+    expect(within(scrub).getByText('25:00')).toBeInTheDocument()
+    expect(scrub.querySelector('video')).toHaveAttribute('src', '/api/media-files/f-1080/stream')
+    fireEvent.pointerDown(scrub, { clientX: 500, pointerId: 1 })
+    fireEvent.pointerUp(scrub, { pointerId: 1 })
+    expect(video.currentTime).toBe(3000)
+    fireEvent.keyDown(scrub, { key: 'ArrowRight' })
+    fireEvent.pointerLeave(scrub)
+
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(video.paused).toBe(true)
+    // Pausing saves where it is to the shared play state.
+    await waitFor(() =>
+      expect(reports.at(-1)).toEqual({ positionSeconds: 3010, durationSeconds: 6000, stopped: false }),
+    )
+    expect(screen.getByRole('button', { name: 'Picture in picture' })).toBeInTheDocument()
+  })
+
+  it('starts where the member stopped and saves the place when it closes [spec: playback/resume]', async () => {
+    const reports = serveFilm({ playback: { positionSeconds: 46 * 60, durationSeconds: 6000, tracked: true } })
+    const view = renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    fireEvent(video, new Event('loadedmetadata'))
+    expect(video.currentTime).toBe(46 * 60)
+    fireEvent(video, new Event('timeupdate'))
+    expect(screen.getByText('46:00')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/movies/${DUNE}`))
+    await waitFor(() => expect(reports).toContainEqual({ positionSeconds: 2760, durationSeconds: 6000, stopped: true }))
+  })
+
+  it('shows a title still downloading as arriving, with amber buffered stretches [spec: playback/play-while-downloading]', async () => {
+    serveFilm({ downloading: true })
+    renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    expect(video).toHaveAttribute('src', '/api/downloads/dl-1/files/0/stream')
+    expect(screen.getByText('Arriving · 62%')).toBeInTheDocument()
+    fireEvent(video, new Event('loadedmetadata'))
+    Object.defineProperty(video, 'buffered', {
+      configurable: true,
+      value: { length: 1, start: () => 0, end: () => 1200 },
+    })
+    fireEvent(video, new Event('progress'))
+    const scrub = screen.getByRole('slider', { name: 'Playback position' })
+    const stretch = scrub.querySelector('[style*="width: 20%"]')
+    expect(stretch).toHaveClass('bg-[rgba(217,180,106,.55)]')
+    // While it downloads the preview shows the time only, so hovering pulls no far pieces.
+    vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
+    fireEvent.pointerMove(scrub, { clientX: 100 })
+    expect(within(scrub).getByText('10:00')).toBeInTheDocument()
+    expect(scrub.querySelector('video')).toBeNull()
+  })
+
+  it('says when the browser cannot play the chosen version', async () => {
+    serveFilm({ tech: { ...mp4, container: 'mkv', videoCodec: 'hevc' } })
+    renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+    expect(await screen.findByText(/Your browser cannot play this version/)).toBeInTheDocument()
+  })
+
+  it('reports a file that fails to play', async () => {
+    serveFilm({})
+    renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+    const video = await screen.findByLabelText('Dune: Part Two', { selector: 'video' })
+    fireEvent(video, new Event('error'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+})
+
+describe('web player for series', () => {
+  it('shows Skip intro during the opening when there are markers [spec: playback/skip-intro]', async () => {
+    serveSeason({ playback: { intro: { start: 30, end: 90 }, tracked: true } })
+    renderApp(`/watch/tv/${SEVERANCE}/1/3`, { role: 'user' })
+
+    const video = (await screen.findByLabelText('Severance · Season 1 · Episode 3 · In Perpetuity', {
+      selector: 'video',
+    })) as HTMLVideoElement
+    fireEvent(video, new Event('loadedmetadata'))
+    expect(screen.queryByRole('button', { name: /Skip intro/ })).toBeNull()
+    video.currentTime = 45
+    fireEvent(video, new Event('timeupdate'))
+    fireEvent.click(await screen.findByRole('button', { name: /Skip intro/ }))
+    expect(video.currentTime).toBe(90)
+    video.currentTime = 45
+    fireEvent(video, new Event('timeupdate'))
+    fireEvent.keyDown(window, { key: 's' })
+    expect(video.currentTime).toBe(90)
+  })
+
+  it('has no Skip intro without markers, and lists the season to jump between episodes', async () => {
+    serveSeason({})
+    const view = renderApp(`/watch/tv/${SEVERANCE}/1/3`, { role: 'user' })
+    const video = (await screen.findByLabelText(/^Severance/, { selector: 'video' })) as HTMLVideoElement
+    video.currentTime = 45
+    fireEvent(video, new Event('timeupdate'))
+    expect(screen.queryByRole('button', { name: /Skip intro/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Episodes' }))
+    const list = screen.getByRole('navigation', { name: 'Episodes' })
+    expect(within(list).getByText('Episode 3 · In Perpetuity')).toHaveAttribute('aria-current', 'true')
+    // Episode 5 is not in the library, so it is not a link.
+    expect(within(list).queryByRole('link', { name: /Episode 5/ })).toBeNull()
+    fireEvent.click(within(list).getByRole('link', { name: 'Episode 4 · The You You Are' }))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/4`))
+  })
+
+  it('offers the next episode at the credits; Watch credits cancels it, Play now plays it [spec: playback/next-episode]', async () => {
+    serveSeason({ playback: { credits: { start: 2900, end: 3000 }, tracked: true } })
+    media.duration = 3000
+    const view = renderApp(`/watch/tv/${SEVERANCE}/1/3`, { role: 'user' })
+
+    const video = (await screen.findByLabelText(/^Severance/, { selector: 'video' })) as HTMLVideoElement
+    fireEvent(video, new Event('loadedmetadata'))
+    video.currentTime = 2950
+    fireEvent(video, new Event('timeupdate'))
+    const card = await screen.findByRole('region', { name: 'Next episode' })
+    expect(card).toHaveTextContent('Next episode · plays in 8 s')
+    expect(card).toHaveTextContent('Episode 4 · The You You Are')
+    fireEvent.click(within(card).getByRole('button', { name: 'Watch credits' }))
+    expect(screen.queryByRole('region', { name: 'Next episode' })).toBeNull()
+    // Ending after the countdown was cancelled stays on this episode.
+    fireEvent(video, new Event('ended'))
+    expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/3`)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next episode' }))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/4`))
+  })
+
+  it('plays the next episode when the countdown runs out [spec: playback/next-episode]', async () => {
+    serveSeason({})
+    media.duration = 3000
+    const view = renderApp(`/watch/tv/${SEVERANCE}/1/3`, { role: 'user' })
+    const video = (await screen.findByLabelText(/^Severance/, { selector: 'video' })) as HTMLVideoElement
+    fireEvent(video, new Event('loadedmetadata'))
+
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Without credits markers the card comes half a minute before the end.
+    video.currentTime = 2975
+    fireEvent(video, new Event('timeupdate'))
+    expect(screen.getByRole('region', { name: 'Next episode' })).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_500)
+    })
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/4`))
+  })
+
+  it('goes on to the next season after its last episode, and plays it when this one ends', async () => {
+    serveSeason({ lastEpisode: true })
+    const view = renderApp(`/watch/tv/${SEVERANCE}/1/5`, { role: 'user' })
+    const video = (await screen.findByLabelText(/^Severance/, { selector: 'video' })) as HTMLVideoElement
+    fireEvent(video, new Event('loadedmetadata'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next episode' })).toBeInTheDocument())
+    fireEvent(video, new Event('ended'))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/2/1`))
+  })
+
+  it('says when an episode is not in the library', async () => {
+    serveSeason({})
+    renderApp(`/watch/tv/${SEVERANCE}/1/9`, { role: 'user' })
+    expect(await screen.findByText('This cannot play on the web yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute(
+      'href',
+      `/series/${SEVERANCE}/seasons/1`,
+    )
+  })
+})
+
+// ─── Fixtures ────────────────────────────────────────────────────────────────
+
+const mp4: MediaFileTech = {
+  container: 'mp4',
+  videoCodec: 'h264',
+  audioCodec: 'aac',
+  audioChannels: '5.1',
+  hdr: null,
+  bitDepth: null,
+}
+
+function browserPlaysMp4() {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+    type === 'video/mp4; codecs="avc1.640028, mp4a.40.2"' ? 'probably' : '',
+  )
+}
+
+function playbackState(overrides: Partial<PlaybackState> = {}): PlaybackState {
+  return {
+    positionSeconds: 0,
+    durationSeconds: null,
+    played: false,
+    tracked: false,
+    intro: null,
+    credits: null,
+    ...overrides,
+  }
+}
+
+function subtitle(id: string, language: string, label: string, isDefault = false): ExternalSubtitle {
+  return { id, language, label, format: 'srt', isDefault, isForced: false, links: { vtt: `/api/subtitles/${id}/vtt` } }
+}
+
+function version(id: string, tech: MediaFileTech, episodeNumber: number | null = null): MediaVersion {
+  const stream = `/api/media-files/${id}/stream`
+  return {
+    id,
+    fileName: `${id}.${tech.container}`,
+    sizeBytes: 1_000,
+    quality: { resolution: '1080p', source: 'webdl' },
+    tech,
+    seasonNumber: episodeNumber === null ? null : 1,
+    episodeNumber,
+    locations: [{ fileId: id, storageId: 's-1', storageName: 'Google Drive', links: { stream } }],
+    links: { stream },
+  }
+}
+
+/** A film in the library (or downloading), with its play state; returns what the player reports. */
+function serveFilm(options: {
+  subtitles?: ExternalSubtitle[]
+  playback?: Partial<PlaybackState>
+  downloading?: boolean
+  tech?: MediaFileTech
+}): PlaybackReport[] {
+  browserPlaysMp4()
+  const reports: PlaybackReport[] = []
+  const film: MediaDetails = {
+    id: DUNE,
+    kind: 'movie',
+    title: 'Dune: Part Two',
+    originalTitle: 'Dune: Part Two',
+    overview: '',
+    posterUrl: null,
+    backdropUrl: null,
+    releaseYear: '2024',
+    rating: 8.2,
+    genres: [],
+    aliases: [],
+    englishTitle: 'Dune: Part Two',
+    tagline: null,
+    status: null,
+    homepage: null,
+    runtime: null,
+    language: 'en',
+    country: null,
+    director: null,
+    directorId: null,
+    writers: [],
+    cast: [],
+    watch: null,
+    videos: [],
+    images: [],
+    logoUrl: null,
+    collection: null,
+    directorFilms: [],
+    recommendations: [],
+    similar: [],
+    seasons: [],
+    releaseInfo: null,
+    ids: { tmdb: String(DUNE), imdb: null, tvdb: null },
+  }
+  server.use(
+    http.get(`/api/catalog/movies/${DUNE}`, () => HttpResponse.json(film)),
+    http.get('/api/availability', () =>
+      HttpResponse.json({
+        items: [
+          options.downloading
+            ? {
+                ...noAvailability(`tmdb:movie:${DUNE}`),
+                state: 'downloading',
+                downloads: [
+                  {
+                    id: 'dl-1',
+                    status: 'running',
+                    stage: 'downloading',
+                    downloadedBytes: 1,
+                    totalBytes: 2,
+                    progress: 0.62,
+                    playable: true,
+                    links: { files: '/api/downloads/dl-1/files' },
+                  },
+                ],
+              }
+            : {
+                ...noAvailability(`tmdb:movie:${DUNE}`),
+                state: 'available',
+                versions: [version('f-1080', options.tech ?? mp4)],
+              },
+        ],
+      }),
+    ),
+    http.get('/api/downloads/dl-1/files', () =>
+      HttpResponse.json({
+        items: [
+          { fileIdx: 0, path: 'Dune.mkv', sizeBytes: 9_000, links: { stream: '/api/downloads/dl-1/files/0/stream' } },
+        ],
+      }),
+    ),
+    http.get('/api/playback/movies/:tmdbId', () => HttpResponse.json(playbackState(options.playback))),
+    http.put('/api/playback/movies/:tmdbId', async ({ request }) => {
+      reports.push((await request.json()) as PlaybackReport)
+      return HttpResponse.json({ tracked: true, played: false })
+    }),
+    http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: options.subtitles ?? [] })),
+    http.get('/api/subtitles/:id/vtt', () => new HttpResponse('WEBVTT\n', { headers: { 'Content-Type': 'text/vtt' } })),
+    http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+    http.post('/api/media-files/:fileId/play-addresses', () =>
+      HttpResponse.json(
+        { url: 'https://airkino.test/api/play/t/Dune.mkv', expiresAt: '2026-12-02T12:00:00Z' },
+        { status: 201 },
+      ),
+    ),
+  )
+  return reports
+}
+
+/** Severance season 1 with episodes 1-4 in the library and 5 missing (or present, as the last). */
+function serveSeason(options: { playback?: Partial<PlaybackState>; lastEpisode?: boolean }) {
+  browserPlaysMp4()
+  const inLibrary = options.lastEpisode ? [5] : [3, 4]
+  const season = (seasonNumber: number, numbers: number[]): SeasonAvailability => ({
+    mediaKey: `tmdb:tv:${SEVERANCE}`,
+    seasonNumber,
+    state: 'available',
+    episodes: numbers.map((episodeNumber) => ({
+      episodeNumber,
+      state: 'available',
+      versions: [version(`s${seasonNumber}e${episodeNumber}`, mp4, episodeNumber)],
+      download: null,
+    })),
+    otherEpisodes: 'none',
+    unplacedFiles: [],
+    downloads: [],
+    request: null,
+  })
+  const details = (seasonNumber: number): MediaSeasonDetails =>
+    ({
+      seriesId: SEVERANCE,
+      seasonNumber,
+      title: `Season ${seasonNumber}`,
+      episodes: [
+        [3, 'In Perpetuity'],
+        [4, 'The You You Are'],
+        [5, 'The Grim Barbarity of Optics and Design'],
+      ].map(([episodeNumber, title]) => ({
+        id: Number(episodeNumber),
+        episodeNumber: Number(episodeNumber),
+        title: String(title),
+        overview: '',
+        stillUrl: `https://image.tmdb.org/t/p/w300/e${episodeNumber}.jpg`,
+        airDate: null,
+        runtime: null,
+        rating: null,
+      })),
+    }) as unknown as MediaSeasonDetails
+  server.use(
+    http.get(`/api/catalog/series/${SEVERANCE}`, () =>
+      HttpResponse.json({ id: SEVERANCE, kind: 'tv', title: 'Severance', backdropUrl: null }),
+    ),
+    http.get(`/api/catalog/series/${SEVERANCE}/seasons/:seasonNumber`, ({ params }) =>
+      HttpResponse.json(details(Number(params.seasonNumber))),
+    ),
+    http.get(`/api/availability/series/${SEVERANCE}/seasons/:seasonNumber`, ({ params }) =>
+      HttpResponse.json(Number(params.seasonNumber) === 1 ? season(1, inLibrary) : season(2, [1])),
+    ),
+    http.get('/api/playback/series/:tmdbId/seasons/:season/episodes/:episode', () =>
+      HttpResponse.json(playbackState(options.playback)),
+    ),
+    http.put('/api/playback/series/:tmdbId/seasons/:season/episodes/:episode', () =>
+      HttpResponse.json({ tracked: true, played: false }),
+    ),
+    http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
+  )
+}

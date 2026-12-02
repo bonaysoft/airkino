@@ -60,6 +60,7 @@ import type {
   MusicReleaseSummary,
   MusicSearchItem,
   NodePublicKey,
+  PlayerPreferences,
   RequestDownload,
   RequestFulfilmentState,
   RequestListGroup,
@@ -1794,4 +1795,86 @@ export interface StorageScansRepo {
 
 export interface StorageScanQueue {
   enqueue(input: { scanId: string }): Promise<void>
+}
+
+// ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───
+
+/** A film, or one episode of a series, by its TMDB ids. */
+export type PlayTitle =
+  | { kind: 'movie'; tmdbId: number }
+  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
+
+/** A catalogue item of the media server. */
+export interface PlayCatalogItem {
+  id: string
+  /** The length the catalogue knows, in ticks. */
+  runtimeTicks: number | null
+}
+
+export interface PlayStateRecord {
+  itemId: string
+  positionTicks: number
+  isPlayed: boolean
+  playCount: number
+  lastPlayedAt: string | null
+  updatedAt: string
+}
+
+/** A catalogued film's or series' played marks, for one person. */
+export interface TitlePlayMarks {
+  kind: 'movie' | 'tv'
+  tmdbId: number
+  /** The film's or series' own row; null when none was written. */
+  mark: { played: boolean; updatedAt: string } | null
+  /** Each episode's row the person has, for a series. */
+  episodes: Array<{ played: boolean; updatedAt: string }>
+  /** How many episodes the catalogue holds, for a series. */
+  episodeCount: number
+}
+
+export interface PlayStateRepo {
+  /** The catalogue item of a film or episode; null when the media server does not hold it. */
+  findItem(title: PlayTitle): Promise<PlayCatalogItem | null>
+  /** The items a watched mark of a film or series covers: the film, or the series and its episodes. */
+  listTitleItemIds(kind: 'movie' | 'tv', tmdbId: number): Promise<string[]>
+  listStates(userId: string, itemIds: readonly string[]): Promise<PlayStateRecord[]>
+  saveStates(userId: string, states: readonly PlayStateRecord[]): Promise<void>
+  /** Every catalogued film and series the person has a play state for. */
+  listTitleMarks(userId: string): Promise<TitlePlayMarks[]>
+}
+
+export interface MediaSegment {
+  type: 'intro' | 'credits' | 'recap' | 'other'
+  startTicks: number
+  endTicks: number
+}
+
+/** Opening and credits markers of a catalogue item, from the media server's plugins. */
+export interface MediaSegmentsGateway {
+  forItem(itemId: string): Promise<MediaSegment[]>
+}
+
+/** A subtitle file the media server found next to a video. */
+export interface SubtitleRecord {
+  id: string
+  storageId: string
+  /** Its key in the storage. */
+  remoteId: string
+  fileName: string
+  language: string
+  displayTitle: string
+  codec: string
+  isDefault: boolean
+  isForced: boolean
+}
+
+export interface SubtitlesRepo {
+  /** Subtitles stored next to a video, by the video's place in its storage. */
+  listForVideo(storageId: string, objectKey: string): Promise<SubtitleRecord[]>
+  get(id: string): Promise<SubtitleRecord | null>
+}
+
+export interface PlayerPreferencesRepo {
+  get(userId: string): Promise<PlayerPreferences | null>
+  set(userId: string, preferences: PlayerPreferences, updatedAt: string): Promise<void>
 }

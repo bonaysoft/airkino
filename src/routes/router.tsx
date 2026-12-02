@@ -25,7 +25,7 @@ import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
 import { MovieTitlePage } from '@/routes/title-page'
-import { WatchMoviePage } from '@/routes/watch'
+import { WatchEpisodePage, WatchMoviePage } from '@/routes/watch'
 
 export const appRoutes: RouteObject[] = [
   {
@@ -39,6 +39,10 @@ export const appRoutes: RouteObject[] = [
       {
         path: 'watch/movie/:id',
         element: <WatchMoviePage />,
+      },
+      {
+        path: 'watch/tv/:id/:season/:episode',
+        element: <WatchEpisodePage />,
       },
       {
         element: <AuthenticatedShell />,

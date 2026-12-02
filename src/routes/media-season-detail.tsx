@@ -1,16 +1,18 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSeasonSummary } from '@shared/types'
-import { CalendarDays, Star, Tv } from 'lucide-react'
+import { CalendarDays, Play, Star, Tv } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useOutletContext, useParams } from 'react-router'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router'
 import type { AppOutletContext } from '@/components/app-shell/types'
 import { RequestButton } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSeasonDetails } from '@/hooks/use-media-queries'
+import { useSeasonAvailability } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { episodePlay, episodeWatchPath, playsOnWeb } from '@/lib/episode-play'
 
 interface SeasonRouteState {
   seriesTitle?: string
@@ -29,6 +31,7 @@ export function MediaSeasonDetailPage() {
   const routeSeasonNumber = Number(seasonNumber)
   const tmdbLanguage = getTmdbLanguage(i18n.language)
   const seasonDetails = useSeasonDetails(seriesId, routeSeasonNumber, tmdbLanguage)
+  const availability = useSeasonAvailability(seriesId, Number.isInteger(routeSeasonNumber) ? routeSeasonNumber : null)
   const season = seasonDetails.data ?? null
   const heading =
     season?.seasonNumber === 0
@@ -167,6 +170,16 @@ export function MediaSeasonDetailPage() {
                           <Star className="size-3.5 fill-[#f6c177] text-[#f6c177]" />
                           {episode.rating.toFixed(1)}
                         </span>
+                      ) : null}
+                      {playsOnWeb(episodePlay(availability.data, episode.episodeNumber)) ? (
+                        <Link
+                          to={episodeWatchPath(seriesId, routeSeasonNumber, episode.episodeNumber)}
+                          aria-label={t('playEpisode', { episode: episode.episodeNumber })}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 font-bold text-[13px] text-brand-ink"
+                        >
+                          <Play className="size-3.5 fill-current" aria-hidden="true" />
+                          {t('titlePlay')}
+                        </Link>
                       ) : null}
                     </div>
                   </div>

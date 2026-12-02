@@ -1,0 +1,126 @@
+// Playing on the web: where a person is in a film or episode, and what they finished. The
+// position and watched mark are the built-in Jellyfin server's play state, so the web player,
+// Infuse and every Jellyfin client share them (IA G4, G20). Subtitles stored next to a video come
+// from the same server's catalogue, as WebVTT for the browser.
+
+import { planProgress, TICKS_PER_SECOND } from '@server/domain/play-state'
+import { canConvertToWebVtt, toWebVtt } from '@server/domain/subtitles'
+import type { ExternalSubtitle, PlaybackReport, PlaybackSegment, PlaybackState, PlayerPreferences } from '@shared/types'
+import type { Deps } from './deps'
+import { syncWatchedFromPlayback } from './library'
+import { storedFilePlayback } from './media-server'
+import type { MediaSegment, PlayTitle } from './ports'
+import { ResourceNotFoundError } from './resource-errors'
+
+const NOT_TRACKED: PlaybackState = {
+  positionSeconds: 0,
+  durationSeconds: null,
+  played: false,
+  tracked: false,
+  intro: null,
+  credits: null,
+}
+
+/** A person's place in a film or episode, with its opening and credits markers. */
+export async function getPlayback(deps: Deps, userId: string, title: PlayTitle): Promise<PlaybackState> {
+  const item = await deps.playStateRepo.findItem(title)
+  if (!item) return NOT_TRACKED
+  const [[state], segments] = await Promise.all([
+    deps.playStateRepo.listStates(userId, [item.id]),
+    deps.mediaSegments.forItem(item.id).catch(() => [] as MediaSegment[]),
+  ])
+  return {
+    positionSeconds: state ? state.positionTicks / TICKS_PER_SECOND : 0,
+    durationSeconds: item.runtimeTicks ? item.runtimeTicks / TICKS_PER_SECOND : null,
+    played: state?.isPlayed ?? false,
+    tracked: true,
+    intro: segmentOf(segments, 'intro'),
+    credits: segmentOf(segments, 'credits'),
+  }
+}
+
+/**
+ * Records where the web player is. Past nine tenths a title counts as watched, as in Jellyfin;
+ * the library's watched mark follows then. A title the media server does not catalogue yet (one
+ * still downloading) keeps no progress.
+ */
+export async function reportPlayback(
+  deps: Deps,
+  userId: string,
+  title: PlayTitle,
+  report: PlaybackReport,
+): Promise<{ tracked: boolean; played: boolean }> {
+  const item = await deps.playStateRepo.findItem(title)
+  if (!item) return { tracked: false, played: false }
+  const [existing] = await deps.playStateRepo.listStates(userId, [item.id])
+  const measured = report.durationSeconds && report.durationSeconds > 0 ? report.durationSeconds : 0
+  const next = planProgress(existing ?? null, {
+    positionTicks: Math.round(report.positionSeconds * TICKS_PER_SECOND),
+    runtimeTicks: item.runtimeTicks || Math.round(measured * TICKS_PER_SECOND),
+    stopped: report.stopped,
+  })
+  const now = new Date().toISOString()
+  await deps.playStateRepo.saveStates(userId, [{ itemId: item.id, ...next, lastPlayedAt: now, updatedAt: now }])
+  if (next.isPlayed && !existing?.isPlayed) await syncWatchedFromPlayback(deps, userId)
+  return { tracked: true, played: next.isPlayed }
+}
+
+function segmentOf(segments: readonly MediaSegment[], type: MediaSegment['type']): PlaybackSegment | null {
+  const segment = segments.find((candidate) => candidate.type === type)
+  if (!segment) return null
+  return { start: segment.startTicks / TICKS_PER_SECOND, end: segment.endTicks / TICKS_PER_SECOND }
+}
+
+// ─── Subtitles ──────────────────────────────────────────────────────────────
+
+/** Subtitles stored next to an indexed file, the ones the browser can show. */
+export async function listFileSubtitles(
+  deps: Deps,
+  fileId: string,
+  vttLink: (subtitleId: string) => string,
+): Promise<ExternalSubtitle[]> {
+  const file = await deps.mediaFilesRepo.get(fileId)
+  if (!file) throw new ResourceNotFoundError('File not found.')
+  const subtitles = await deps.subtitlesRepo.listForVideo(file.storageId, file.objectKey)
+  return subtitles
+    .filter((subtitle) => canConvertToWebVtt(subtitle.codec))
+    .map((subtitle) => ({
+      id: subtitle.id,
+      language: subtitle.language,
+      label: subtitle.displayTitle,
+      format: subtitle.codec.toLowerCase(),
+      isDefault: subtitle.isDefault,
+      isForced: subtitle.isForced,
+      links: { vtt: vttLink(subtitle.id) },
+    }))
+}
+
+/** A stored subtitle read from its storage and turned into WebVTT. */
+export async function readSubtitleAsWebVtt(deps: Deps, credentialsSecret: string, subtitleId: string): Promise<string> {
+  const subtitle = await deps.subtitlesRepo.get(subtitleId)
+  if (!subtitle || !canConvertToWebVtt(subtitle.codec)) throw new ResourceNotFoundError('Subtitle not found.')
+  const access = await storedFilePlayback(deps, credentialsSecret, subtitle.storageId, subtitle.remoteId)
+  const response = await deps.storedFileProxy.fetch(
+    access.kind === 'redirect' ? { url: access.location, headers: {} } : access.request,
+    { method: 'GET' },
+  )
+  if (!response.ok) throw new ResourceNotFoundError('The subtitle is no longer in its storage.')
+  return toWebVtt(await response.text(), subtitle.codec)
+}
+
+// ─── Player preference ──────────────────────────────────────────────────────
+
+const DEFAULT_PREFERENCES: PlayerPreferences = { defaultPlayer: 'web' }
+
+export async function getPlayerPreferences(deps: Deps, userId: string): Promise<PlayerPreferences> {
+  return (await deps.playerPreferencesRepo.get(userId)) ?? DEFAULT_PREFERENCES
+}
+
+export async function setPlayerPreferences(
+  deps: Deps,
+  userId: string,
+  preferences: PlayerPreferences,
+): Promise<PlayerPreferences> {
+  await deps.playerPreferencesRepo.set(userId, preferences, new Date().toISOString())
+  return preferences
+}

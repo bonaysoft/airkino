@@ -36,14 +36,18 @@ import {
   createMediaSubscriptionsRepo,
 } from './adapters/repos/media-downloads'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
+import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
+import { createPlayStateRepo } from './adapters/repos/play-state'
+import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
+import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
@@ -129,6 +133,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),
     mediaServerCatalog: createMediaServerCatalog(db),
+    playStateRepo: createPlayStateRepo(db),
+    mediaSegments: createMediaSegmentsGateway(db),
+    subtitlesRepo: createSubtitlesRepo(db),
+    playerPreferencesRepo: createPlayerPreferencesRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
     storageScansRepo: createStorageScansRepo(db),
     storageScanQueue: {
