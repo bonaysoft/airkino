@@ -238,7 +238,9 @@ jobs:
         run: pnpm e2e:ci
 
   # Time from the first job's start to the last job's end, so runner queueing
-  # before the run does not count, but a job waiting on another does.
+  # before the run does not count, but a job waiting on another does. A rerun
+  # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
+  # listed with that attempt's times.
   budget:
     needs: [static, test, coverage, downloader, e2e]
     runs-on: ubuntu-latest
@@ -249,8 +251,8 @@ jobs:
       - name: CI finished within its time budget
         run: |
           jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-            --jq '[.jobs[] | select(.name != "budget" and .started_at != null and .completed_at != null)]')
-          span=$(jq -s 'add | (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min)' <<< "$jobs")
+            --jq '[.jobs[] | select(.name != "budget" and .run_attempt == ${{ github.run_attempt }} and .started_at != null and .completed_at != null)]')
+          span=$(jq -s 'add | if length == 0 then 0 else (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min) end' <<< "$jobs")
           jq -rs 'add | .[] | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"' <<< "$jobs"
           echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
           if [ "$span" -gt "$BUDGET_SECONDS" ]; then
