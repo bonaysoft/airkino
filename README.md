@@ -120,7 +120,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 
 Architecture decisions and cross-repository contracts live in `docs/adr/`:
 
-- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md)
+- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md), browser sign-in superseded by [ADR 0009: Airkino owns its accounts, on Better Auth](docs/adr/0009-own-accounts-on-better-auth.md)
 - [ADR 0002: Self-hosted direct-upload architecture and airkino-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
 
 OAuth clients discover Resource Server metadata at `/.well-known/oauth-protected-resource/api` and operations at `/api/openapi.json`; see the [Resource Server guide](docs/resource-server.md).
