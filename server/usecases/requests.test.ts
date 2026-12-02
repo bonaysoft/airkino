@@ -8,11 +8,13 @@ import {
   attachRequestDownload,
   cancelRequest,
   createRequest,
+  getOwnRequestPolicy,
   getRequest,
   listRequests,
   RequestAlreadyOpenError,
   RequestForbiddenError,
   RequestItemInvalidError,
+  RequestQuotaExceededError,
   RequestSeasonMismatchError,
   RequestStateConflictError,
   rejectRequest,
@@ -131,6 +133,26 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         }
       }
     },
+    async listMadeSince(requestedByUserId, since) {
+      return [...rows.values()]
+        .filter(
+          (row) =>
+            !row.deleted &&
+            row.requestedByUserId === requestedByUserId &&
+            row.createdAt >= since &&
+            row.status !== 'rejected',
+        )
+        .map((row) => ({ mediaKey: row.mediaKey, createdAt: row.createdAt }))
+    },
+    async countMadeSinceByUser(since) {
+      const counts = new Map<string, number>()
+      for (const row of rows.values()) {
+        if (!row.deleted && row.createdAt >= since) {
+          counts.set(row.requestedByUserId, (counts.get(row.requestedByUserId) ?? 0) + 1)
+        }
+      }
+      return counts
+    },
     async listForRequester(requestedByUserId, mediaKeys) {
       return [...rows.values()]
         .filter(
@@ -196,6 +218,72 @@ function createDeps() {
 }
 
 describe('requests', () => {
+  it("refuses a member's request beyond their weekly quota for its kind [spec: users/weekly-quota]", async () => {
+    const { deps } = createDeps()
+    const quotas = { movie: 1, tv: null, music: null, book: 0 }
+    deps.requestPoliciesRepo = {
+      get: vi.fn(async (userId: string) => ({
+        autoApprove: userId === 'bob',
+        weeklyQuotas: userId === 'alice' ? quotas : { movie: null, tv: null, music: null, book: null },
+      })),
+    } as never
+    const first = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const refused = createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    await expect(refused).rejects.toBeInstanceOf(RequestQuotaExceededError)
+    await expect(refused).rejects.toMatchObject({
+      kind: 'movie',
+      limit: 1,
+      retryAt: first.createdAt + 7 * 24 * 60 * 60 * 1000,
+      message: expect.stringContaining('1 movie request for this week'),
+    })
+    await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:work:OL1W' })).rejects.toMatchObject({
+      kind: 'book',
+      limit: 0,
+      retryAt: null,
+    })
+    // A season is another kind, and a withdrawn request no longer counts.
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })).resolves.toBeTruthy()
+    await withdrawRequest(deps, alice, first.id)
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })).resolves.toMatchObject({ status: 'pending' })
+    // Others' quotas are their own; administrators have none.
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:3' })).resolves.toMatchObject({ status: 'approved' })
+    await expect(createRequest(deps, admin, { mediaKey: 'tmdb:movie:4' })).resolves.toMatchObject({
+      status: 'approved',
+    })
+  })
+
+  it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
+    const { deps } = createDeps()
+    deps.requestPoliciesRepo = {
+      get: vi.fn(async () => ({ autoApprove: true, weeklyQuotas: { movie: 2, tv: 1, music: null, book: 0 } })),
+    } as never
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: true,
+      weeklyQuotas: {
+        movie: { limit: 2, remaining: 2, retryAt: null },
+        tv: { limit: 1, remaining: 1, retryAt: null },
+        book: { limit: 0, remaining: 0, retryAt: null },
+      },
+    })
+    const film = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })
+    const own = await getOwnRequestPolicy(deps, alice, Date.now())
+    expect(own.weeklyQuotas.movie).toEqual({ limit: 2, remaining: 1, retryAt: null })
+    expect(own.weeklyQuotas.tv).toEqual({
+      limit: 1,
+      remaining: 0,
+      retryAt: new Date(season.createdAt + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    expect(film.status).toBe('approved')
+    // Administrators have no quota; without a policy store nothing is approved automatically.
+    await expect(getOwnRequestPolicy(deps, admin, Date.now())).resolves.toEqual({ autoApprove: true, weeklyQuotas: {} })
+    deps.requestPoliciesRepo = undefined
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: false,
+      weeklyQuotas: {},
+    })
+  })
+
   it('a user requests a film and sees it as pending; a second open request is refused [spec: requests/create]', async () => {
     const { deps } = createDeps()
     const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' }, 'en-US')

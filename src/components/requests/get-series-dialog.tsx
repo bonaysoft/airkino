@@ -1,6 +1,6 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { MediaSeasonSummary } from '@shared/types'
-import { Check, CircleCheck, Clock3, Download } from 'lucide-react'
+import type { MediaSeasonSummary, OwnWeeklyQuota } from '@shared/types'
+import { Check, CircleAlert, CircleCheck, Clock3, Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import { getTmdbLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { hasAired, isAiring, localToday, openSeasonRequest } from '@/lib/series'
 import { cn } from '@/lib/utils'
+import { quotaRefusal, quotaUsedUp } from './request-status'
 
 export interface GetSeriesTarget {
   mediaKey: string
@@ -62,6 +63,9 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 
   const [selected, setSelected] = useState<Set<number> | null>(null)
   const [follow, setFollow] = useState(true)
+  const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
+  const quota = policy.data?.weeklyQuotas?.tv
+  const quotaUsed = quota !== undefined && quota.remaining === 0
   // Every season still to get starts selected, once the seasons are known.
   useEffect(() => {
     if (selected === null && media && !availability.isLoading) {
@@ -83,6 +87,7 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 
   const submit = () => {
     const newest = Math.max(...chosen.map((season) => season.seasonNumber))
+    setFailure(null)
     create.mutate(
       {
         mediaKey: target.mediaKey,
@@ -97,20 +102,28 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
           const failed = results.filter((result) => result.status === 'rejected')
           const made = results.length - failed.length
           if (made > 0) toast.success(t('getSeriesDone', { title: target.title, count: made }))
-          for (const failure of failed) {
-            const error = failure.reason
-            toast.error(
-              error instanceof ApiError && error.status === 409
-                ? t('requestAlreadyOpen')
-                : error instanceof Error
-                  ? error.message
-                  : t('requestSubmitFailed'),
-            )
-          }
-          onDone()
+          if (!failed.length) return onDone()
+          // Every season refused for the same quota says so once; the dialog stays open beside the button.
+          const reasons = new Set(failed.map((result) => failureReason(result.reason)))
+          setFailure({
+            message: [...reasons].join(' '),
+            quota: failed.every((result) => quotaRefusal(result.reason, t, i18n.language) !== null),
+          })
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
+        onError: (error) =>
+          setFailure({ message: failureReason(error), quota: quotaRefusal(error, t, i18n.language) !== null }),
       },
+    )
+  }
+
+  function failureReason(error: unknown): string {
+    return (
+      quotaRefusal(error, t, i18n.language) ??
+      (error instanceof ApiError && error.status === 409
+        ? t('requestAlreadyOpen')
+        : error instanceof Error
+          ? error.message
+          : t('requestSubmitFailed'))
     )
   }
 
@@ -192,19 +205,10 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
       </div>
 
       <footer className="mt-3 flex flex-wrap items-center gap-3 border-line border-t px-6 pt-[18px] pb-[22px]">
-        {policy.data ? (
-          <small className="flex items-center gap-1.5 text-[13px] text-ink-3">
-            {policy.data.autoApprove ? (
-              <CircleCheck className="size-[15px] text-ready" aria-hidden="true" />
-            ) : (
-              <Clock3 className="size-[15px] text-ink-3" aria-hidden="true" />
-            )}
-            {policy.data.autoApprove ? t('getSeriesAutoApproved') : t('getSeriesNeedsApproval')}
-          </small>
-        ) : null}
+        {policy.data ? <PolicyLine autoApprove={policy.data.autoApprove} quota={quota} chosen={chosen.length} /> : null}
         <button
           type="button"
-          disabled={chosen.length === 0 || create.isPending}
+          disabled={chosen.length === 0 || create.isPending || quotaUsed}
           onClick={submit}
           className="ml-auto inline-flex h-[46px] items-center gap-2 rounded-xl bg-brand px-5 font-bold text-[16px] text-brand-ink tabular-nums transition hover:brightness-105 disabled:opacity-40"
         >
@@ -216,8 +220,54 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
               })
             : t('titleGet')}
         </button>
+        {/* Once the quota is used up the line beside the button already says so. */}
+        {failure && !(failure.quota && quotaUsed) ? (
+          <p role="alert" className="w-full text-right text-[13px] text-danger leading-snug">
+            {failure.message}
+          </p>
+        ) : null}
       </footer>
     </>
+  )
+}
+
+/**
+ * Whether the request starts at once or waits for approval, and with a weekly season quota how
+ * many seasons are left; once it is used up, that and when the next one fits instead.
+ */
+function PolicyLine({
+  autoApprove,
+  quota,
+  chosen,
+}: {
+  autoApprove: boolean
+  quota: OwnWeeklyQuota | undefined
+  chosen: number
+}) {
+  const { t, i18n } = useTranslation()
+  if (quota && quota.remaining === 0) {
+    return (
+      <small className="flex min-w-0 flex-1 items-start gap-1.5 text-[13px] text-in-flight leading-snug">
+        <CircleAlert className="mt-px size-[15px] shrink-0" aria-hidden="true" />
+        {quotaUsedUp('tv', quota.limit, quota.retryAt, t, i18n.language)}
+      </small>
+    )
+  }
+  return (
+    <small className="flex items-center gap-1.5 text-[13px] text-ink-3">
+      {autoApprove ? (
+        <CircleCheck className="size-[15px] text-ready" aria-hidden="true" />
+      ) : (
+        <Clock3 className="size-[15px] text-ink-3" aria-hidden="true" />
+      )}
+      {autoApprove ? t('getSeriesAutoApproved') : t('getSeriesNeedsApproval')}
+      {quota ? (
+        <span className={cn(chosen > quota.remaining && 'text-in-flight')}>
+          {' · '}
+          {t('getSeriesQuotaLeft', { count: quota.remaining })}
+        </span>
+      ) : null}
+    </small>
   )
 }
 

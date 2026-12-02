@@ -1862,3 +1862,77 @@ export interface SignInBackdrop {
   backdropUrl: string
   logoUrl: string | null
 }
+
+/** The kinds a request can be for, in the order they are shown. */
+export const REQUEST_KINDS: readonly RequestKind[] = ['movie', 'tv', 'music', 'book']
+
+/** How many requests of each kind a member may make in seven days; null means no limit. */
+export type WeeklyQuotas = Record<RequestKind, number | null>
+
+export const NO_WEEKLY_QUOTAS: WeeklyQuotas = { movie: null, tv: null, music: null, book: null }
+
+/** The largest weekly quota an administrator can set for one kind. */
+export const MAX_WEEKLY_QUOTA = 100
+
+/** What a member is watching now: the last film or episode they left part way through. */
+export interface MemberWatching {
+  kind: 'movie' | 'episode'
+  tmdbId: number
+  title: string
+  seasonNumber: number | null
+  episodeNumber: number | null
+  imageUrl: string | null
+}
+
+/** A device a member signed in from: a browser session or a Jellyfin client. */
+export type MemberDevice =
+  | { kind: 'browser'; userAgent: string | null; lastSeenAt: string }
+  | { kind: 'app'; client: string; device: string; lastSeenAt: string }
+
+/** A row of Admin › Users. */
+export interface MemberSummary {
+  id: string
+  name: string
+  email: string
+  role: 'admin' | 'user'
+  /** Added by the administrator and not signed in with their own password yet. */
+  mustChangePassword: boolean
+  /** Their requests are approved without an administrator (administrators always are). */
+  autoApprove: boolean
+  weeklyQuotas: WeeklyQuotas
+  lastActiveAt: string | null
+  watching: MemberWatching | null
+  /** Requests made since the start of this month (UTC). */
+  monthRequests: number
+}
+
+/** The detail panel of Admin › Users. */
+export interface MemberDetail extends MemberSummary {
+  /** Films and episodes played since the start of this month (UTC). */
+  monthWatched: number
+  recentRequests: Array<{ id: string; mediaKey: string; title: string; imageUrl: string | null }>
+  devices: MemberDevice[]
+}
+
+/** The problem details of a request refused because the member's weekly quota is used up. */
+export interface RequestQuotaProblem {
+  kind: RequestKind
+  limit: number
+  /** When a request frees up as the oldest counted one leaves the seven-day window; null for a quota of 0. */
+  retryAt: string | null
+}
+
+/** What a member's own request policy allows them: whether requests start at once, and their weekly quotas. */
+export interface OwnRequestPolicy {
+  autoApprove: boolean
+  /** Each kind the member has a weekly quota for (none for an administrator). */
+  weeklyQuotas: Partial<Record<RequestKind, OwnWeeklyQuota>>
+}
+
+export interface OwnWeeklyQuota {
+  limit: number
+  /** Requests of this kind still possible in the current seven days. */
+  remaining: number
+  /** When the next request frees up while none remain; null otherwise or for a quota of 0. */
+  retryAt: string | null
+}

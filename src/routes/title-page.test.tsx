@@ -264,6 +264,30 @@ describe('title page', () => {
     await waitFor(() => expect(posted).toEqual([{ mediaKey: `tmdb:movie:${DUNE}` }]))
   })
 
+  it('says beside Get it why the weekly quota refused the film [spec: users/quota-at-control]', async () => {
+    serveTitle(details(), noAvailability(`tmdb:movie:${DUNE}`))
+    const toastError = vi.spyOn(await import('sonner').then((module) => module.toast), 'error')
+    server.use(
+      http.post('/api/requests', () =>
+        HttpResponse.json(
+          {
+            type: 'https://airkino.test/problems/request-quota-exceeded',
+            status: 429,
+            detail: 'You have used your 0 movie requests for this week.',
+            kind: 'movie',
+            limit: 0,
+            retryAt: null,
+          },
+          { status: 429 },
+        ),
+      ),
+    )
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your administrator allows you no film requests.')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
   it('switches the save mark through want to watch, watched and unsaved [spec: title/save-mark]', async () => {
     serveTitle(details(), noAvailability(`tmdb:movie:${DUNE}`))
     let state: LibraryStateItem | null = null

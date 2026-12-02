@@ -324,7 +324,79 @@ describe('series page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get 1 season · 10 episodes' }))
     await waitFor(() => expect(posted).toEqual([{ mediaKey: KEY, seasonNumber: 2, follow: true }]))
   })
+
+  it('says once, beside the button, that the weekly quota refused the seasons, and stays open [spec: users/quota-at-control]', async () => {
+    serveSeries(series({ status: 'Ended' }), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    let posts = 0
+    server.use(
+      http.get('/api/request-policy', () =>
+        HttpResponse.json({ autoApprove: true, weeklyQuotas: { tv: { limit: 1, remaining: 1, retryAt: null } } }),
+      ),
+      http.post('/api/requests', () => {
+        posts += 1
+        return HttpResponse.json(quotaProblem(), { status: 429 })
+      }),
+    )
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
+    expect(await within(dialog).findByText(/1 season left this week/)).toBeInTheDocument()
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Get 2 seasons · 19 episodes' }))
+
+    const alert = await within(dialog).findByRole('alert')
+    await waitFor(() => expect(posts).toBe(2))
+    // Two seasons refused for the same reason say it once, in the reader's language.
+    expect(alert.textContent).toMatch(/^You have used this week’s 1 season requests\. You can request another after/)
+    expect(alert.textContent?.match(/You have used/g)).toHaveLength(1)
+    expect(screen.getByRole('dialog', { name: 'Get Severance' })).toBeInTheDocument()
+  })
+
+  it('explains a used-up season quota in Get it instead of promising an instant start [spec: users/quota-at-control]', async () => {
+    serveSeries(series({ status: 'Ended' }), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    server.use(
+      http.get('/api/request-policy', () =>
+        HttpResponse.json({
+          autoApprove: true,
+          weeklyQuotas: { tv: { limit: 2, remaining: 0, retryAt: '2026-12-05T08:30:00Z' } },
+        }),
+      ),
+    )
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
+    expect(await within(dialog).findByText(/You have used this week’s 2 season requests/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/approved automatically/)).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Get 2 seasons · 19 episodes' })).toBeDisabled()
+  })
+
+  it('says beside Follow when the weekly quota refuses it [spec: users/quota-at-control]', async () => {
+    serveSeries(series({ status: 'Returning Series' }), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    const toastError = vi.spyOn(await import('sonner').then((module) => module.toast), 'error')
+    server.use(http.post('/api/requests', () => HttpResponse.json(quotaProblem(), { status: 429 })))
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Follow' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/You have used this week’s 1 season requests/)
+    expect(toastError).not.toHaveBeenCalled()
+  })
 })
+
+function quotaProblem() {
+  return {
+    type: 'https://airkino.test/problems/request-quota-exceeded',
+    title: 'Weekly quota used',
+    status: 429,
+    detail: 'You have used your 1 tv request for this week.',
+    kind: 'tv',
+    limit: 1,
+    retryAt: '2026-12-05T08:30:00Z',
+  }
+}
 
 function serveSeries(
   media: MediaDetails,

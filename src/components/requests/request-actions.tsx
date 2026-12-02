@@ -21,7 +21,7 @@ import {
   useWithdrawRequest,
 } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
-import { requestPlayHref } from './request-status'
+import { quotaRefusal, requestPlayHref } from './request-status'
 
 /** The small round-cornered buttons of request rows (requests.html `.ebtn`). */
 export const requestButtonClass =
@@ -154,21 +154,38 @@ export function UnfollowButton({ request }: { request: RequestSummary }) {
 }
 
 export function RequestAgainButton({ request }: { request: RequestSummary }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const create = useCreateRequest()
+  const [refusal, setRefusal] = useState<string | null>(null)
   return (
-    <button
-      type="button"
-      className={cn(requestButtonClass, requestButtonQuiet)}
-      disabled={create.isPending}
-      onClick={() =>
-        create.mutate(
-          { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
-          { onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })), onError: failed(t) },
-        )
-      }
-    >
-      {t('requestAgain')}
-    </button>
+    <span className="flex flex-col items-end gap-1.5">
+      <button
+        type="button"
+        className={cn(requestButtonClass, requestButtonQuiet)}
+        disabled={create.isPending}
+        onClick={() => {
+          setRefusal(null)
+          create.mutate(
+            { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
+            {
+              onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })),
+              // A used-up weekly quota is said beside the button; other failures as before.
+              onError: (error) => {
+                const quota = quotaRefusal(error, t, i18n.language)
+                if (quota) setRefusal(quota)
+                else failed(t)(error)
+              },
+            },
+          )
+        }}
+      >
+        {t('requestAgain')}
+      </button>
+      {refusal ? (
+        <span role="alert" className="max-w-[280px] text-right text-[12px] text-danger leading-snug">
+          {refusal}
+        </span>
+      ) : null}
+    </span>
   )
 }

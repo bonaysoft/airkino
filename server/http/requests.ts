@@ -19,14 +19,15 @@ import {
   approveRequest,
   cancelRequest,
   createRequest,
+  getOwnRequestPolicy,
   getRequest,
-  isAutoApproved,
   listRequests,
   type RequestActor,
   RequestAlreadyOpenError,
   RequestForbiddenError,
   RequestItemInvalidError,
   RequestNeverGetError,
+  RequestQuotaExceededError,
   RequestStateConflictError,
   rejectRequest,
   requestKind,
@@ -36,7 +37,7 @@ import {
 } from '@server/usecases/requests'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
-import { REQUEST_STATUSES } from '@shared/types'
+import { REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -79,10 +80,10 @@ const rejectionSchema = z.object({ reason: z.string().trim().max(500).optional()
 const includeSchema = z.object({ include: z.literal('download').optional() }).strict()
 
 export function registerRequestRoutes(routes: Hono<AppEnv>) {
-  // The caller's own approval policy, so Get it can say whether a request starts at once.
+  // The caller's own policy, so Get it can say whether a request starts at once or what quota is left.
   routes.get('/request-policy', async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ autoApprove: await isAutoApproved(c.get('deps'), actor(c)) })
+    return c.json(await getOwnRequestPolicy(c.get('deps'), actor(c), Date.now()))
   })
 
   routes.get('/requests', zValidator('query', listQuerySchema), async (c) => {
@@ -311,6 +312,15 @@ function requestError(c: Context<AppEnv>, error: unknown): Response {
   }
   if (error instanceof RequestNeverGetError) {
     return problem(c, 422, 'request-never-get', 'The item is never fetched', error.message)
+  }
+  if (error instanceof RequestQuotaExceededError) {
+    if (error.retryAt) c.header('Retry-After', String(Math.max(1, Math.ceil((error.retryAt - Date.now()) / 1000))))
+    const extensions: RequestQuotaProblem = {
+      kind: error.kind,
+      limit: error.limit,
+      retryAt: error.retryAt ? new Date(error.retryAt).toISOString() : null,
+    }
+    return problem(c, 429, 'request-quota-exceeded', 'The weekly request quota is used up', error.message, extensions)
   }
   if (error instanceof RequestForbiddenError) return problem(c, 403, 'forbidden', 'Authorization denied', error.message)
   if (error instanceof IndexerNotConfiguredError) {

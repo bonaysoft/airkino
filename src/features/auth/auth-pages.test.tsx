@@ -55,6 +55,21 @@ describe('sign-in', () => {
     expect(screen.getByText('No account? Ask the administrator of this library.')).toBeInTheDocument()
   })
 
+  it('tells a removed member why they cannot sign in [spec: users/remove]', async () => {
+    server.use(
+      http.post('/auth/sign-in/email', () =>
+        HttpResponse.json({ code: 'BANNED_USER', message: 'You have been banned' }, { status: 403 }),
+      ),
+    )
+    renderApp('/login', { session: signedOut })
+    await fill('Email', 'mama@example.com')
+    await fill('Password', 'mama-own-pass-1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+    expect(
+      await screen.findByText('This account was removed from the library. Ask the administrator if you need it back.'),
+    ).toBeInTheDocument()
+  })
+
   it('says only that the email or password is wrong, and shows the lock after too many attempts', async () => {
     let attempts = 0
     server.use(

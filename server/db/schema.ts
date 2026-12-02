@@ -31,6 +31,8 @@ export const user = sqliteTable(
     banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
     /** Set when an administrator chose the password; cleared when the member picks their own. */
     mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
+    /** Set when an administrator removed the member: they cannot sign in, and their data is deleted 30 days later. */
+    removedAt: integer('removed_at', { mode: 'timestamp_ms' }),
     /** The external identity whose DPoP Agent tokens act for this user (ADR 0001 era accounts). */
     issuer: text('issuer'),
     subject: text('subject'),
@@ -385,12 +387,19 @@ export const neverGet = sqliteTable('never_get', {
   createdAt: integer('created_at').notNull(),
 })
 
-/** A member's approval policy (G13): whether their requests are approved without an administrator. */
+/**
+ * A member's request policy (G13): whether their requests are approved without an administrator,
+ * and how many of each kind they may make in seven days (null: no limit).
+ */
 export const requestPolicies = sqliteTable('request_policies', {
   userId: text('user_id')
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
   autoApprove: integer('auto_approve', { mode: 'boolean' }).notNull().default(false),
+  weeklyMovies: integer('weekly_movies'),
+  weeklySeasons: integer('weekly_seasons'),
+  weeklyAlbums: integer('weekly_albums'),
+  weeklyBooks: integer('weekly_books'),
   updatedAt: integer('updated_at').notNull(),
 })
 

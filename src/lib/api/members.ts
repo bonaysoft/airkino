@@ -1,0 +1,26 @@
+import type { MemberDetail, MemberSummary, WeeklyQuotas } from '@shared/types'
+import { apiRequest, mergePatch } from './client'
+
+export interface MemberPatch {
+  autoApprove?: boolean
+  weeklyQuotas?: Partial<WeeklyQuotas>
+  role?: 'admin' | 'user'
+}
+
+export async function listMembers(): Promise<MemberSummary[]> {
+  return (await apiRequest<{ items: MemberSummary[] }>('/api/members', 'Failed to load the members.')).items
+}
+
+export function getMember(userId: string): Promise<MemberDetail> {
+  return apiRequest(`/api/members/${encodeURIComponent(userId)}`, 'Failed to load the member.')
+}
+
+export function updateMember(userId: string, patch: MemberPatch): Promise<MemberDetail> {
+  return apiRequest(`/api/members/${encodeURIComponent(userId)}`, 'Failed to change the member.', mergePatch(patch))
+}
+
+export function removeMember(userId: string): Promise<void> {
+  return apiRequest(`/api/members/${encodeURIComponent(userId)}`, 'Failed to remove the member.', {
+    method: 'DELETE',
+  })
+}

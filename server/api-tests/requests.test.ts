@@ -201,16 +201,16 @@ describe('requests API', () => {
       expect(response.headers.get('Cache-Control')).toBe('private, no-store')
       return response.json()
     }
-    expect(await policy(alice)).toEqual({ autoApprove: false })
-    expect(await policy(admin)).toEqual({ autoApprove: true })
+    expect(await policy(alice)).toEqual({ autoApprove: false, weeklyQuotas: {} })
+    expect(await policy(admin)).toEqual({ autoApprove: true, weeklyQuotas: {} })
 
     const set = await api(`/api/request-policies/${alice.userId}`, admin, {
       method: 'PUT',
       body: JSON.stringify({ autoApprove: true }),
     })
     expect(set.status).toBe(200)
-    expect(await policy(alice)).toEqual({ autoApprove: true })
-    expect(await policy(bob)).toEqual({ autoApprove: false })
+    expect(await policy(alice)).toEqual({ autoApprove: true, weeklyQuotas: {} })
+    expect(await policy(bob)).toEqual({ autoApprove: false, weeklyQuotas: {} })
   })
 
   it('a followed season says so where the series stands [spec: requests/get-series]', async () => {

@@ -1,4 +1,4 @@
-import type { RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
+import type { OwnRequestPolicy, RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
 import { apiRequest, jsonBody, query } from './client'
 
 export interface RequestPage {
@@ -31,8 +31,8 @@ export function createRequest(input: { mediaKey: string; seasonNumber?: number; 
 }
 
 /** Whether the signed-in user's requests are approved as they are made. */
-export function getOwnRequestPolicy(): Promise<{ autoApprove: boolean }> {
-  return apiRequest<{ autoApprove: boolean }>('/api/request-policy', 'Failed to load your approval policy.')
+export function getOwnRequestPolicy(): Promise<OwnRequestPolicy> {
+  return apiRequest<OwnRequestPolicy>('/api/request-policy', 'Failed to load your request policy.')
 }
 
 export function withdrawRequest(id: string): Promise<void> {

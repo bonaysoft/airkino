@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
-import { type StremioTokenRow, stremioTokens } from '@server/db/schema'
+import { type StremioTokenRow, stremioTokens, user } from '@server/db/schema'
 import type { StremioTokenRecord, StremioTokensRepo } from '@server/usecases/ports'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -13,8 +13,14 @@ export function createStremioTokensRepo(db: Db): StremioTokensRepo {
     },
 
     async getByHash(tokenHash) {
-      const rows = await db.select().from(stremioTokens).where(eq(stremioTokens.tokenHash, tokenHash)).limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
+      // A disabled or removed user's addon stops working.
+      const rows = await db
+        .select({ token: stremioTokens })
+        .from(stremioTokens)
+        .innerJoin(user, eq(user.id, stremioTokens.userId))
+        .where(and(eq(stremioTokens.tokenHash, tokenHash), eq(user.disabled, false)))
+        .limit(1)
+      return rows[0] ? toRecord(rows[0].token) : null
     },
 
     async put(record) {

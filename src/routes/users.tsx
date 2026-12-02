@@ -1,355 +1,568 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, Plus, RefreshCw } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { PageHeader, PageHeaderCount, ToolbarSpacer } from '@/components/app-shell/page-header'
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { authClient } from '@/lib/auth-client'
+  type MemberDetail,
+  type MemberDevice,
+  type MemberSummary,
+  type MemberWatching,
+  REQUEST_KINDS,
+} from '@shared/types'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import { Plus } from 'lucide-react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
+import { AdminBar, AdminMain } from '@/components/admin/admin-ui'
+import { dateLocale } from '@/components/requests/request-status'
+import { Skeleton } from '@/components/ui/skeleton'
+import { deviceName } from '@/features/account/account-settings'
+import {
+  AddMemberDialog,
+  RemoveMemberDialog,
+  ResetPasswordDialog,
+  WeeklyQuotaDialog,
+} from '@/features/members/member-dialogs'
+import { getMember, listMembers, type MemberPatch, updateMember } from '@/lib/api'
+import { useSession } from '@/lib/identity'
+import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
 
-const usersQueryKey = ['admin-users'] as const
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export { generateInitialPassword } from '@/features/members/member-dialogs'
 
-interface Member {
-  id: string
-  name: string
-  email: string
-  role: 'admin' | 'user'
-  mustChangePassword: boolean
-}
+type Translate = (key: string, options?: Record<string, unknown>) => string
 
-async function listMembers(): Promise<Member[]> {
-  const { data, error } = await authClient.admin.listUsers({ query: { limit: 200, sortBy: 'createdAt' } })
-  if (error) throw new Error(error.message ?? 'Failed to list users.')
-  return data.users.map((user) => {
-    const extra = user as typeof user & { mustChangePassword?: boolean }
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role === 'admin' ? 'admin' : 'user',
-      mustChangePassword: Boolean(extra.mustChangePassword),
-    }
-  })
-}
+/** Avatar colours, handed out in list order so neighbours never share one (admin-users.html). */
+const AVATAR_COLORS = [
+  'bg-avatar-1',
+  'bg-avatar-2',
+  'bg-avatar-3',
+  'bg-avatar-4',
+  'bg-avatar-5',
+  'bg-avatar-6',
+  'bg-avatar-7',
+  'bg-avatar-8',
+]
+/**
+ * The list's columns follow its own width (it shares the row with the 400px details): all five
+ * from 600px, without "watching" from 440px, and only the name and how they request below that.
+ */
+const ROW_GRID =
+  'grid grid-cols-[40px_minmax(0,1fr)_auto] gap-4 @min-[440px]:grid-cols-[40px_minmax(0,1fr)_120px_110px] @min-[600px]:grid-cols-[40px_minmax(0,1fr)_120px_150px_110px]'
+const WIDE_ONLY = 'hidden @min-[600px]:block'
+const MEDIUM_UP = 'hidden @min-[440px]:block'
 
-/** An initial password an administrator reads out: four groups of four easy letters. */
-export function generateInitialPassword(): string {
-  const letters = 'abcdefghijkmnpqrstuvwxyz'
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  const chars = [...bytes].map((byte) => letters[byte % letters.length])
-  return [0, 4, 8, 12].map((start) => chars.slice(start, start + 4).join('')).join('-')
-}
+/** admin-users.html `.btn`: 34px high, 13px semibold. */
+const buttonClass =
+  'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] px-3.5 font-semibold text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5'
+const buttonQuiet = 'bg-glass-hover text-ink hover:bg-ink/20'
+const buttonLight = 'bg-brand text-brand-ink hover:brightness-105'
 
+/**
+ * Admin › Users (admin-users.html): the members on the left with how they request, what they
+ * are watching and their requests this month; the chosen member's details and policy on the right.
+ */
 export function UsersPage() {
   const { t } = useTranslation()
-  const users = useQuery({ queryKey: usersQueryKey, queryFn: listMembers })
+  const [searchParams, setSearchParams] = useSearchParams()
+  const members = useQuery({ queryKey: queryKeys.members.root, queryFn: listMembers })
   const [adding, setAdding] = useState(false)
-  const [resetting, setResetting] = useState<Member | null>(null)
+  const detailRef = useRef<HTMLDivElement>(null)
+  const items = members.data ?? []
+  const colors = useMemo(
+    () => new Map(items.map((item, index) => [item.id, AVATAR_COLORS[index % AVATAR_COLORS.length] as string])),
+    [items],
+  )
+  const selectedId = items.some((item) => item.id === searchParams.get('member'))
+    ? (searchParams.get('member') as string)
+    : items[0]?.id
+
+  function select(id: string | null) {
+    const params = new URLSearchParams(searchParams)
+    if (id) params.set('member', id)
+    else params.delete('member')
+    setSearchParams(params, { replace: true, state: { keepScroll: true } })
+    // On a phone the details sit below the list, so bring them into view.
+    if (id && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+  }
 
   return (
     <>
-      <PageHeader
-        title={t('navAdminUsers')}
-        meta={users.data ? <PageHeaderCount>{users.data.length}</PageHeaderCount> : null}
-        toolbar={
-          <>
-            <ToolbarSpacer />
-            <Button type="button" onClick={() => setAdding(true)}>
-              <Plus data-icon="inline-start" />
-              {t('usersAddMember')}
-            </Button>
-          </>
-        }
-      />
-      <main className="mx-auto flex w-full min-w-0 max-w-[1680px] flex-col gap-5 p-4 sm:p-6 lg:p-8">
-        <ul className="overflow-hidden rounded-[14px] bg-glass" aria-label={t('navAdminUsers')}>
-          {(users.data ?? []).map((member) => (
-            <li
-              key={member.id}
-              className="flex items-center gap-4 border-line border-t px-[18px] py-4 first:border-t-0"
-            >
-              <span className="grid size-10 flex-none place-items-center rounded-full bg-glass-hover font-bold text-[15px]">
-                {member.name.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <b className="block truncate font-semibold text-[15px]">
-                  {member.name}
-                  {member.role === 'admin' ? (
-                    <span className="ml-2 rounded-md bg-glass-hover px-2 py-0.5 font-semibold text-[12px] text-ink-2">
-                      {t('administrator')}
-                    </span>
-                  ) : null}
-                </b>
-                <small className="mt-0.5 block truncate text-[13px] text-ink-3">
-                  {member.email}
-                  {member.mustChangePassword ? ` · ${t('usersWaitingFirstSignIn')}` : ''}
-                </small>
+      <AdminBar title={t('navAdminUsers')} />
+      <AdminMain>
+        <div className="mb-3.5 flex items-center gap-2.5">
+          <h2 className="flex items-baseline gap-2.5 font-bold text-[15px] text-ink">
+            {t('usersMembersHeading')}
+            {members.data ? (
+              <small className="font-medium text-[13px] text-ink-3 tabular-nums">{items.length}</small>
+            ) : null}
+          </h2>
+          <button type="button" onClick={() => setAdding(true)} className={cn(buttonClass, buttonLight, 'ml-auto')}>
+            <Plus aria-hidden="true" />
+            {t('usersAddMember')}
+          </button>
+        </div>
+        <div className="grid grid-cols-1 items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_400px]">
+          <section
+            aria-label={t('navAdminUsers')}
+            className="@container min-w-0 overflow-hidden rounded-2xl border border-line bg-ground-raise"
+          >
+            <div className={cn(ROW_GRID, 'border-line border-b px-[18px] py-2.5 font-semibold text-[12px] text-ink-3')}>
+              <span />
+              <span>{t('usersColumnMember')}</span>
+              <span className="text-right @min-[440px]:text-left">{t('usersColumnRequests')}</span>
+              <span className={WIDE_ONLY}>{t('usersColumnWatching')}</span>
+              <span className={cn(MEDIUM_UP, 'text-right')}>{t('usersColumnMonth')}</span>
+            </div>
+            {members.isPending ? (
+              <div className="flex flex-col gap-3 p-[18px]">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
               </div>
-              {member.role === 'admin' ? null : (
-                <Button type="button" variant="secondary" size="sm" onClick={() => setResetting(member)}>
-                  <KeyRound data-icon="inline-start" />
-                  {t('usersResetPassword')}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </main>
+            ) : (
+              <ul>
+                {items.map((member) => (
+                  <MemberRow
+                    key={member.id}
+                    member={member}
+                    color={colors.get(member.id)}
+                    selected={member.id === selectedId}
+                    onSelect={() => select(member.id)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+          {/* Below the list on a phone: scrolled to clear the 64px sticky top bar. */}
+          <div ref={detailRef} className="min-w-0 scroll-mt-[80px] lg:sticky lg:top-[80px]">
+            {selectedId ? (
+              <MemberPanel userId={selectedId} color={colors.get(selectedId)} onRemoved={() => select(null)} />
+            ) : null}
+          </div>
+        </div>
+      </AdminMain>
       <AddMemberDialog open={adding} onOpenChange={setAdding} />
-      <ResetPasswordDialog member={resetting} onClose={() => setResetting(null)} />
     </>
   )
 }
 
-function InitialPasswordField({
-  value,
-  onChange,
-  error,
+function MemberRow({
+  member,
+  color,
+  selected,
+  onSelect,
 }: {
-  value: string
-  onChange: (value: string) => void
-  error?: string
+  member: MemberSummary
+  color: string | undefined
+  selected: boolean
+  onSelect: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor="initial-password">{t('usersInitialPassword')}</FieldLabel>
-      <div className="flex gap-2">
-        <Input
-          id="initial-password"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          className="font-mono"
-          autoComplete="off"
-        />
-        <Button type="button" variant="secondary" onClick={() => onChange(generateInitialPassword())}>
-          <RefreshCw data-icon="inline-start" />
-          {t('usersAnotherPassword')}
-        </Button>
-      </div>
-      {error ? <FieldError>{error}</FieldError> : <FieldDescription>{t('usersInitialPasswordHint')}</FieldDescription>}
-    </Field>
+    <li className="border-line border-t first:border-t-0">
+      <button
+        type="button"
+        aria-current={selected ? 'true' : undefined}
+        onClick={onSelect}
+        className={cn(
+          ROW_GRID,
+          'group w-full items-center px-[18px] py-3.5 text-left transition-colors hover:bg-glass',
+          selected && 'bg-glass-hover hover:bg-glass-hover',
+        )}
+      >
+        <MemberAvatar member={member} color={color} />
+        <span className="min-w-0">
+          <b className="flex items-center font-semibold text-[15px]">
+            <span className="truncate">{member.name}</span>
+            {member.role === 'admin' ? <RoleChip>{t('administrator')}</RoleChip> : null}
+          </b>
+          <small
+            className={cn(
+              'mt-[3px] block truncate text-[12px] text-ink-3 group-hover:text-ink-2',
+              selected && 'text-ink-2',
+            )}
+          >
+            {member.mustChangePassword ? t('usersWaitingFirstSignIn') : lastActive(member, t, i18n.language)}
+          </small>
+        </span>
+        <span className="text-right @min-[440px]:text-left">
+          <ApprovalDot autoApprove={member.autoApprove} />
+        </span>
+        <span className={cn(WIDE_ONLY, 'min-w-0')}>
+          <WatchingLine watching={member.watching} />
+        </span>
+        <span className={cn(MEDIUM_UP, 'text-right text-[13px] text-ink-2 tabular-nums')}>
+          {t('usersMonthRequests', { count: member.monthRequests })}
+        </span>
+      </button>
+    </li>
   )
 }
 
-function CredentialsSummary({ email, password }: { email: string; password: string }) {
-  const { t } = useTranslation()
-  async function copy() {
-    await navigator.clipboard.writeText(`${email}\n${password}`)
-    toast.success(t('copied'))
+function MemberPanel({
+  userId,
+  color,
+  onRemoved,
+}: {
+  userId: string
+  color: string | undefined
+  onRemoved: () => void
+}) {
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const session = useSession()
+  const detail = useQuery({ queryKey: queryKeys.members.detail(userId), queryFn: () => getMember(userId) })
+  const [quota, setQuota] = useState<MemberDetail | null>(null)
+  const [removing, setRemoving] = useState<MemberDetail | null>(null)
+  const [resetting, setResetting] = useState<MemberDetail | null>(null)
+  const [changeFailed, setChangeFailed] = useState<'autoApprove' | 'role' | null>(null)
+
+  const change = useMutation({
+    mutationFn: (patch: MemberPatch) => updateMember(userId, patch),
+    onMutate: () => setChangeFailed(null),
+    onSuccess: (updated) => queryClient.setQueryData(queryKeys.members.detail(userId), updated),
+    onError: (_, patch) => setChangeFailed(patch.role ? 'role' : 'autoApprove'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.members.root }),
+  })
+
+  const member = detail.data
+  if (!member) {
+    return (
+      <aside className="rounded-2xl border border-line bg-ground-raise p-5">
+        <Skeleton className="h-14" />
+      </aside>
+    )
   }
+  const admin = member.role === 'admin'
+  const self = session.data?.user?.id === member.id
+  const role = admin ? t('administrator') : t('usersRoleMember')
+  const devices = deviceLabels(member.devices, t('usersUnknownBrowser'))
+
   return (
-    <div className="flex items-center gap-3 rounded-[10px] bg-glass px-4 py-3">
-      <dl className="min-w-0 flex-1 text-[14px]">
-        <dt className="sr-only">{t('authEmail')}</dt>
-        <dd className="truncate">{email}</dd>
-        <dt className="sr-only">{t('usersInitialPassword')}</dt>
-        <dd className="font-mono text-ink-2">{password}</dd>
+    <aside
+      aria-label={member.name}
+      className="overflow-hidden rounded-2xl border border-line bg-ground-raise lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto"
+    >
+      <div className="flex items-center gap-3.5 p-5">
+        <MemberAvatar member={member} color={color} large />
+        <div className="min-w-0">
+          <b className="block truncate font-semibold text-[19px]">{member.name}</b>
+          <small className="mt-1 block truncate text-[13px] text-ink-3">
+            {role} · {self ? member.email : lastActive(member, t, i18n.language)}
+          </small>
+        </div>
+      </div>
+      <dl className="grid grid-cols-3 border-line border-t">
+        <Stat value={member.monthRequests} label={t('usersStatRequests')} />
+        <Stat value={member.monthWatched} label={t('usersStatWatched')} />
+        <Stat value={devices.length} label={t('usersStatDevices')} />
       </dl>
-      <Button type="button" variant="secondary" size="sm" onClick={() => void copy()}>
-        <Copy data-icon="inline-start" />
-        {t('copy')}
-      </Button>
+
+      <h3 className="border-line border-t px-5 pt-4 pb-2.5 font-semibold text-[12px] text-ink-3">
+        {t('usersRecentRequests')}
+      </h3>
+      {member.recentRequests.length ? (
+        <ul className="flex gap-2 overflow-hidden px-5 pb-[18px]">
+          {member.recentRequests.map((request) => (
+            <li key={request.id} className="w-[52px] flex-none" title={request.title}>
+              {request.imageUrl ? (
+                <img
+                  src={request.imageUrl}
+                  alt={request.title}
+                  className="aspect-[2/3] w-full rounded-[5px] object-cover"
+                />
+              ) : (
+                <span className="grid aspect-[2/3] w-full place-items-center rounded-[5px] bg-glass p-1 text-center text-[10px] text-ink-2 leading-tight">
+                  {request.title}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-5 pb-[18px] text-[13px] text-ink-3">{t('usersNoRequests')}</p>
+      )}
+
+      <PanelRow
+        label={t('usersAutoApprove')}
+        hint={admin ? t('usersAdminAlwaysApproved') : t('usersAutoApproveHint')}
+        error={changeFailed === 'autoApprove' ? t('usersChangeFailed') : undefined}
+        labelId="member-auto-approve"
+      >
+        <PolicySwitch
+          labelledBy="member-auto-approve"
+          checked={member.autoApprove}
+          disabled={admin || change.isPending}
+          onChange={(checked) => change.mutate({ autoApprove: checked })}
+        />
+      </PanelRow>
+      <PanelRow label={t('usersWeeklyQuota')} hint={admin ? t('usersQuotaAdmin') : quotaSummary(member, t)}>
+        {admin ? null : (
+          <button type="button" className={cn(buttonClass, buttonQuiet)} onClick={() => setQuota(member)}>
+            {t('usersQuotaSet')}
+          </button>
+        )}
+      </PanelRow>
+      <PanelRow label={t('usersDevices')} hint={devices.length ? devices.join(' · ') : t('usersNoDevices')} />
+      <PanelRow
+        label={t('usersRole')}
+        hint={self ? t('usersRoleSelfHint') : undefined}
+        error={changeFailed === 'role' ? t('usersChangeFailed') : undefined}
+      >
+        {self ? null : (
+          <RoleSegment
+            value={member.role}
+            disabled={change.isPending}
+            onChange={(next) => change.mutate({ role: next })}
+          />
+        )}
+      </PanelRow>
+      {admin ? null : (
+        <PanelRow label={t('usersResetPassword')} hint={t('usersResetPasswordHint')}>
+          <button type="button" className={cn(buttonClass, buttonQuiet)} onClick={() => setResetting(member)}>
+            {t('usersResetPassword')}
+          </button>
+        </PanelRow>
+      )}
+      {self ? null : (
+        <PanelRow
+          label={<span className="text-danger">{t('usersRemoveTitle')}</span>}
+          hint={admin ? t('usersRemoveAdminHint') : t('usersRemoveHint')}
+        >
+          <button
+            type="button"
+            className={cn(buttonClass, buttonQuiet, 'text-danger')}
+            disabled={admin}
+            onClick={() => setRemoving(member)}
+          >
+            {t('usersRemove')}
+          </button>
+        </PanelRow>
+      )}
+
+      <WeeklyQuotaDialog member={quota} onClose={() => setQuota(null)} />
+      <ResetPasswordDialog member={resetting} onClose={() => setResetting(null)} />
+      <RemoveMemberDialog
+        member={removing}
+        onClose={() => setRemoving(null)}
+        onRemoved={() => {
+          setRemoving(null)
+          onRemoved()
+        }}
+      />
+    </aside>
+  )
+}
+
+function PanelRow({
+  label,
+  hint,
+  error,
+  labelId,
+  children,
+}: {
+  label: ReactNode
+  hint?: string
+  error?: string
+  labelId?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-3 border-line border-t px-5 py-3.5 text-[14px]">
+      <div className="min-w-0 flex-1">
+        <span id={labelId}>{label}</span>
+        {hint ? <small className="mt-[3px] block text-[12px] text-ink-3">{hint}</small> : null}
+        {error ? (
+          <small role="alert" className="mt-[3px] block text-[12px] text-danger">
+            {error}
+          </small>
+        ) : null}
+      </div>
+      {children}
     </div>
   )
 }
 
-export function AddMemberDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const [form, setForm] = useState(() => ({ name: '', email: '', password: generateInitialPassword() }))
-  const [errors, setErrors] = useState<Partial<Record<'name' | 'email' | 'password' | 'form', string>>>({})
-  const [added, setAdded] = useState<{ name: string; email: string; password: string } | null>(null)
-
-  const create = useMutation({
-    mutationFn: async (account: typeof form) => {
-      const { error } = await authClient.admin.createUser({
-        name: account.name.trim(),
-        email: account.email.trim().toLowerCase(),
-        password: account.password,
-        role: 'user',
-      })
-      if (error) throw Object.assign(new Error(error.message ?? 'Failed to add the member.'), { code: error.code })
-    },
-    onSuccess: async (_, account) => {
-      setAdded({ name: account.name.trim(), email: account.email.trim().toLowerCase(), password: account.password })
-      await queryClient.invalidateQueries({ queryKey: usersQueryKey })
-    },
-    onError: (error: Error & { code?: string }) => {
-      if (error.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') setErrors({ email: t('usersEmailTaken') })
-      else setErrors({ form: t('authSomethingWrong') })
-    },
-  })
-
-  function close(next: boolean) {
-    onOpenChange(next)
-    if (!next) {
-      setForm({ name: '', email: '', password: generateInitialPassword() })
-      setErrors({})
-      setAdded(null)
-    }
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const found = {
-      ...(form.name.trim() ? {} : { name: t('authNameRequired') }),
-      ...(EMAIL_PATTERN.test(form.email.trim()) ? {} : { email: t('authEmailInvalid') }),
-      ...(form.password.length >= 8 ? {} : { password: t('authPasswordTooShort') }),
-    }
-    setErrors(found)
-    if (!Object.keys(found).length) create.mutate(form)
-  }
-
+/** admin-users.html `.sw2`: a 40×24 switch. */
+function PolicySwitch({
+  labelledBy,
+  checked,
+  disabled,
+  onChange,
+}: {
+  labelledBy: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}) {
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
-        {added ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('usersAddedTitle', { name: added.name })}</DialogTitle>
-              <DialogDescription>{t('usersAddedLead')}</DialogDescription>
-            </DialogHeader>
-            <CredentialsSummary email={added.email} password={added.password} />
-            <DialogFooter>
-              <Button type="button" onClick={() => close(false)}>
-                {t('done')}
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>{t('usersAddMember')}</DialogTitle>
-              <DialogDescription>{t('usersAddMemberLead')}</DialogDescription>
-            </DialogHeader>
-            <Field data-invalid={errors.name ? true : undefined}>
-              <FieldLabel htmlFor="member-name">{t('authName')}</FieldLabel>
-              <Input
-                id="member-name"
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-                aria-invalid={errors.name ? true : undefined}
-                autoComplete="off"
-              />
-              {errors.name ? <FieldError>{errors.name}</FieldError> : null}
-            </Field>
-            <Field data-invalid={errors.email ? true : undefined}>
-              <FieldLabel htmlFor="member-email">{t('authEmail')}</FieldLabel>
-              <Input
-                id="member-email"
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
-                aria-invalid={errors.email ? true : undefined}
-                autoComplete="off"
-              />
-              {errors.email ? <FieldError>{errors.email}</FieldError> : null}
-            </Field>
-            <InitialPasswordField
-              value={form.password}
-              onChange={(password) => setForm({ ...form, password })}
-              error={errors.password}
-            />
-            {errors.form ? (
-              <p role="alert" className="text-danger text-sm">
-                {errors.form}
-              </p>
-            ) : null}
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => close(false)}>
-                {t('cancel')}
-              </Button>
-              <Button type="submit" disabled={create.isPending}>
-                {t('usersAdd')}
-              </Button>
-            </DialogFooter>
-          </form>
+    <button
+      type="button"
+      role="switch"
+      aria-labelledby={labelledBy}
+      aria-checked={checked}
+      aria-disabled={disabled ? true : undefined}
+      onClick={() => (disabled ? undefined : onChange(!checked))}
+      className={cn(
+        'relative h-6 w-10 flex-none rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2',
+        checked ? 'bg-brand' : 'bg-ink/20',
+        disabled && 'cursor-not-allowed opacity-60',
+      )}
+    >
+      <i
+        aria-hidden="true"
+        className={cn(
+          'absolute top-[3px] size-[18px] rounded-full transition-all',
+          checked ? 'left-[19px] bg-brand-ink' : 'left-[3px] bg-ink-2',
         )}
-      </DialogContent>
-    </Dialog>
+      />
+    </button>
   )
 }
 
-function ResetPasswordDialog({ member, onClose }: { member: Member | null; onClose: () => void }) {
+/** admin-users.html `.seg`: member or administrator. */
+function RoleSegment({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: MemberSummary['role']
+  disabled?: boolean
+  onChange: (role: MemberSummary['role']) => void
+}) {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const [password, setPassword] = useState(generateInitialPassword)
-  const [error, setError] = useState<string | undefined>()
-  const [done, setDone] = useState(false)
-
-  const reset = useMutation({
-    mutationFn: async () => {
-      const { error: failure } = await authClient.admin.setUserPassword({
-        userId: (member as Member).id,
-        newPassword: password,
-      })
-      if (failure) throw new Error(failure.message ?? 'Failed to reset the password.')
-    },
-    onSuccess: async () => {
-      setDone(true)
-      await queryClient.invalidateQueries({ queryKey: usersQueryKey })
-    },
-    onError: () => setError(t('authSomethingWrong')),
-  })
-
-  function close() {
-    onClose()
-    setPassword(generateInitialPassword())
-    setError(undefined)
-    setDone(false)
-  }
-
+  const options: Array<[MemberSummary['role'], string]> = [
+    ['user', t('usersRoleMember')],
+    ['admin', t('administrator')],
+  ]
   return (
-    <Dialog open={member !== null} onOpenChange={(open) => (open ? undefined : close())}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t('usersResetPasswordTitle', { name: member?.name ?? '' })}</DialogTitle>
-          <DialogDescription>{done ? t('usersAddedLead') : t('usersResetPasswordLead')}</DialogDescription>
-        </DialogHeader>
-        {done && member ? (
-          <>
-            <CredentialsSummary email={member.email} password={password} />
-            <DialogFooter>
-              <Button type="button" onClick={close}>
-                {t('done')}
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <form
-            noValidate
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (password.length < 8) return setError(t('authPasswordTooShort'))
-              reset.mutate()
-            }}
-          >
-            <InitialPasswordField value={password} onChange={setPassword} error={error} />
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={close}>
-                {t('cancel')}
-              </Button>
-              <Button type="submit" disabled={reset.isPending}>
-                {t('usersResetPassword')}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+    <fieldset aria-label={t('usersRole')} className="inline-flex flex-none rounded-[10px] bg-glass p-[3px]">
+      {options.map(([option, label]) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={value === option}
+          disabled={disabled}
+          onClick={() => (value === option ? undefined : onChange(option))}
+          className={cn(
+            'h-8 rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors',
+            value === option && 'bg-glass-hover text-ink',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
   )
+}
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="flex flex-col-reverse px-5 py-3.5 [&+&]:border-line [&+&]:border-l">
+      <dt className="text-[12px] text-ink-3">{label}</dt>
+      <dd className="font-semibold text-[20px] tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+function RoleChip({ children }: { children: ReactNode }) {
+  return (
+    <span className="ml-1.5 inline-flex h-[22px] flex-none items-center rounded-[5px] bg-glass-hover px-[7px] font-semibold text-[12px] text-ink-2">
+      {children}
+    </span>
+  )
+}
+
+function ApprovalDot({ autoApprove }: { autoApprove: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] text-ink-2">
+      <i className={cn('size-2 rounded-full', autoApprove ? 'bg-ready' : 'bg-in-flight')} />
+      {autoApprove ? t('usersAutoApprove') : t('usersNeedsApproval')}
+    </span>
+  )
+}
+
+function WatchingLine({ watching }: { watching: MemberWatching | null }) {
+  const { t } = useTranslation()
+  if (!watching) return <span className="text-[12px] text-ink-3 group-hover:text-ink-2">—</span>
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-[12px] text-ink-2">
+      {watching.imageUrl ? (
+        <img src={watching.imageUrl} alt="" className="h-[39px] w-[26px] flex-none rounded-[4px] object-cover" />
+      ) : (
+        <span className="h-[39px] w-[26px] flex-none rounded-[4px] bg-glass" />
+      )}
+      <span className="truncate">{t('usersWatchingNow', { title: watchingTitle(watching) })}</span>
+    </span>
+  )
+}
+
+function MemberAvatar({
+  member,
+  color,
+  large,
+}: {
+  member: Pick<MemberSummary, 'name'>
+  color: string | undefined
+  large?: boolean
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'grid flex-none place-items-center rounded-full font-bold text-avatar-ink',
+        color ?? AVATAR_COLORS[0],
+        large ? 'size-14 text-[20px]' : 'size-10 text-[15px]',
+      )}
+    >
+      {member.name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+function watchingTitle(watching: MemberWatching): string {
+  if (watching.kind === 'movie' || watching.seasonNumber === null || watching.episodeNumber === null) {
+    return watching.title
+  }
+  return `${watching.title} S${watching.seasonNumber}E${watching.episodeNumber}`
+}
+
+function lastActive(member: Pick<MemberSummary, 'lastActiveAt'>, t: Translate, language: string): string {
+  if (!member.lastActiveAt) return t('usersNeverActive')
+  return t('usersLastActive', { when: relativeDay(member.lastActiveAt, Date.now(), t, language) })
+}
+
+/** "just now", "5 minutes ago", "2 hours ago", "yesterday", then the date (admin-users.html). */
+export function relativeDay(at: string, now: number, t: Translate, language: string): string {
+  const then = dayjs(at)
+  const current = dayjs(now)
+  const minutes = current.diff(then, 'minute')
+  if (minutes < 1) return t('usersJustNow')
+  if (minutes < 60) return t('usersMinutesAgo', { count: minutes })
+  if (then.isSame(current, 'day')) return t('usersHoursAgo', { count: current.diff(then, 'hour') })
+  if (then.isSame(current.subtract(1, 'day'), 'day')) return t('usersYesterday')
+  const format = then.isSame(current, 'year') ? 'usersDayFormat' : 'usersYearDayFormat'
+  return then.locale(dateLocale(language)).format(t(format))
+}
+
+function quotaSummary(member: Pick<MemberSummary, 'weeklyQuotas'>, t: Translate): string {
+  const parts = REQUEST_KINDS.flatMap((kind) => {
+    const limit = member.weeklyQuotas[kind]
+    if (limit === null) return []
+    return [limit === 0 ? t(`usersQuotaZero_${kind}`) : t(`usersQuotaLimit_${kind}`, { count: limit })]
+  })
+  return parts.length ? parts.join(t('usersQuotaSeparator')) : t('usersQuotaNone')
+}
+
+/** One entry per device and browser (or app), however many sessions it holds. */
+function deviceLabels(devices: MemberDevice[], unknownBrowser: string): string[] {
+  const labels = devices.map((device) =>
+    device.kind === 'browser'
+      ? device.userAgent
+        ? deviceName(device.userAgent)
+        : unknownBrowser
+      : [device.device, device.client].filter(Boolean).join(' · '),
+  )
+  return [...new Set(labels)]
 }

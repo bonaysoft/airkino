@@ -31,6 +31,7 @@ import type {
   MediaServerCatalog,
   MediaSourcesRepo,
   MediaSubscriptionsRepo,
+  MembersRepo,
   MetadataCloud,
   MusicCollectionsRepo,
   MusicConnectorModule,
@@ -108,6 +109,8 @@ export interface Deps {
   fulfilmentRulesRepo?: FulfilmentRulesRepo
   neverGetRepo?: NeverGetRepo
   requestPoliciesRepo?: RequestPoliciesRepo
+  /** Admin › Users: the library's members. */
+  membersRepo?: MembersRepo
   /** Starts automatic fulfilment of a request in the background. */
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   mediaProvider: MediaProvider

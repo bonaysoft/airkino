@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { useCreateRequest } from '@/hooks/use-request-queries'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { quotaRefusal } from './request-status'
 
 /** Something a user can ask for. A series without a season opens Get it's season picker first. */
 export interface RequestTarget {
@@ -20,7 +21,13 @@ export interface RequestTarget {
 }
 
 interface RequestComposerValue {
-  requestItem: (target: RequestTarget) => void
+  /**
+   * Requests a target. With `inline`, a refusal for the member's weekly quota is kept for the
+   * control that made it to show (see `refusalFor`) instead of a toast.
+   */
+  requestItem: (target: RequestTarget, options?: { inline?: boolean }) => void
+  /** Why the last inline request for this target was refused for the weekly quota, if it was. */
+  refusalFor: (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>) => string | null
   /** Opens the search palette to pick what to request. */
   openRequestPicker: () => void
   pending: boolean
@@ -29,47 +36,65 @@ interface RequestComposerValue {
 const RequestComposerContext = createContext<RequestComposerValue | null>(null)
 
 export function RequestComposerProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { openPicker } = useGlobalSearchPalette()
   const create = useCreateRequest()
   const [seriesTarget, setSeriesTarget] = useState<RequestTarget | null>(null)
+  const [refusal, setRefusal] = useState<{ key: string; message: string } | null>(null)
 
   const submit = useCallback(
-    (target: RequestTarget) => {
+    (target: RequestTarget, inline: boolean) => {
+      setRefusal(null)
       create.mutate(
         { mediaKey: target.mediaKey, seasonNumber: target.seasonNumber },
         {
           onSuccess: () => toast.success(t('requestSubmitted', { title: target.title })),
-          onError: (error) =>
+          onError: (error) => {
+            const quota = quotaRefusal(error, t, i18n.language)
+            if (quota && inline) {
+              setRefusal({ key: targetKey(target), message: quota })
+              return
+            }
             toast.error(
-              error instanceof ApiError && error.status === 409
-                ? t('requestAlreadyOpen')
-                : error instanceof Error
-                  ? error.message
-                  : t('requestSubmitFailed'),
-            ),
+              quota ??
+                (error instanceof ApiError && error.status === 409
+                  ? t('requestAlreadyOpen')
+                  : error instanceof Error
+                    ? error.message
+                    : t('requestSubmitFailed')),
+            )
+          },
         },
       )
     },
-    [create, t],
+    [create, t, i18n.language],
   )
 
   const requestItem = useCallback(
-    (target: RequestTarget) => {
+    (target: RequestTarget, options?: { inline?: boolean }) => {
       if (target.kind === 'tv' && target.seasonNumber === undefined) {
         setSeriesTarget(target)
         return
       }
-      submit(target)
+      submit(target, Boolean(options?.inline))
     },
     [submit],
   )
 
-  const openRequestPicker = useCallback(() => openPicker({ onPick: requestItem }), [openPicker, requestItem])
+  const refusalFor = useCallback(
+    (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>) =>
+      refusal && refusal.key === targetKey(target) ? refusal.message : null,
+    [refusal],
+  )
+
+  const openRequestPicker = useCallback(
+    () => openPicker({ onPick: (target: RequestTarget) => requestItem(target) }),
+    [openPicker, requestItem],
+  )
 
   const value = useMemo(
-    () => ({ requestItem, openRequestPicker, pending: create.isPending }),
-    [requestItem, openRequestPicker, create.isPending],
+    () => ({ requestItem, refusalFor, openRequestPicker, pending: create.isPending }),
+    [requestItem, refusalFor, openRequestPicker, create.isPending],
   )
 
   return (
@@ -77,6 +102,20 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
       {children}
       <GetSeriesDialog target={seriesTarget} onClose={() => setSeriesTarget(null)} />
     </RequestComposerContext.Provider>
+  )
+}
+
+function targetKey(target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>): string {
+  return `${target.mediaKey}#${target.seasonNumber ?? ''}`
+}
+
+/** A refusal shown beside the control that made the request (UX.md: errors appear where the user acted). */
+export function RequestRefusal({ message, className }: { message: string | null; className?: string }) {
+  if (!message) return null
+  return (
+    <p role="alert" className={cn('text-[13px] text-danger leading-snug', className)}>
+      {message}
+    </p>
   )
 }
 

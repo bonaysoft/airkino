@@ -34,6 +34,10 @@ export const queryKeys = {
     candidates: (fileId: string) => ['storage-scan-files', 'candidates', fileId] as const,
   },
   appPasswords: ['app-passwords'] as const,
+  members: {
+    root: ['members'] as const,
+    detail: (userId: string) => ['members', userId] as const,
+  },
   storageChoices: ['storages', 'choices'] as const,
   downloadTasksRoot: ['downloads'] as const,
   downloadTasks: (status: string) => ['downloads', status] as const,

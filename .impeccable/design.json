@@ -103,7 +103,7 @@
       "refersTo": "search",
       "description": "Pill search in the floating top bar.",
       "html": "<div class=\"ds-search\">搜索电影、剧集、影人<kbd>⌘K</kbd></div>",
-      "css": ".ds-search{display:flex;align-items:center;gap:10px;width:320px;height:38px;padding:0 14px;border-radius:999px;background:rgba(12,11,10,.45);border:1px solid rgba(243,239,233,.1);color:#857e75;font:500 14px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-search kbd{margin-left:auto;font:500 12px 'Hanken Grotesk','PingFang SC',sans-serif}"
+      "css": ".ds-search{display:flex;align-items:center;gap:10px;width:320px;height:38px;padding:0 14px;border-radius:999px;background:rgba(12,11,10,.45);border:1px solid rgba(243,239,233,.1);color:#8b847b;font:500 14px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-search kbd{margin-left:auto;font:500 12px 'Hanken Grotesk','PingFang SC',sans-serif}"
     },
     {
       "name": "Navigation rail",
@@ -111,7 +111,7 @@
       "refersTo": "nav-item",
       "description": "Cinema items, then the admin Projection Room group.",
       "html": "<nav class=\"ds-nav\"><a>首页</a><a class=\"on\">浏览</a><a>我的片单</a><p>放映机房</p><a>总览</a></nav>",
-      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:232px;padding:14px;background:#0c0b0a;font:500 15px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-nav a{padding:9px 10px;border-radius:10px;color:#b9b2a8}.ds-nav a:hover{background:rgba(243,239,233,.08);color:#f3efe9}.ds-nav a.on{background:rgba(243,239,233,.14);color:#f3efe9}.ds-nav p{margin:16px 10px 4px;font-size:12px;font-weight:600;color:#857e75}"
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:2px;width:232px;padding:14px;background:#0c0b0a;font:500 15px 'Hanken Grotesk','PingFang SC',sans-serif}.ds-nav a{padding:9px 10px;border-radius:10px;color:#b9b2a8}.ds-nav a:hover{background:rgba(243,239,233,.08);color:#f3efe9}.ds-nav a.on{background:rgba(243,239,233,.14);color:#f3efe9}.ds-nav p{margin:16px 10px 4px;font-size:12px;font-weight:600;color:#8b847b}"
     },
     {
       "name": "Poster",
