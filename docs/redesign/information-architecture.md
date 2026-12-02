@@ -31,7 +31,7 @@ Organized by media kind. Every kind page has the same three tabs.
 | Group | Item | Content |
 |---|---|---|
 | (no label) | **Home** | Continue watching (from the Jellyfin play state), recently added, new episodes of followed series, my requests in progress, recommendations. Across all kinds. |
-| | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (want to watch / watched) |
+| | **Films & Series** | **Library** (what is in the drive; films / series / anime filter) · **Discover** (TMDB catalogue, charts, filters) · **Saved** (the titles I saved to watch). Watched is a play state, not a collection: it comes from the Jellyfin play state, is set by finishing a title or by "Mark as watched", and filters the Library. |
 | | **Music** | **Library** · **Discover** · **Saved** (playlists, albums, favourite songs, subscriptions) |
 | | **Books** | **Library** · **Discover** · **Saved** |
 | Mine | **Calendar** | Release and air dates of saved and followed titles |

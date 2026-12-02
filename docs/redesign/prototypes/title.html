@@ -95,28 +95,27 @@ const S={
  wait:{n:'等资源',pip:'var(--amber)',label:'还没有可用的资源 · 一有就自动获取',btn:`<span class="primary quiet">${ico('clock')}等待资源</span>`,caret:false,why:'',v:false,q:false},
  none:{n:'不在库里',pip:'var(--ink-3)',label:'还不在你的库里',btn:`<a class="primary" href="#">${ico('down')}获取</a>`,caret:false,why:'',v:false,q:false},
 }
-let st='web',menu=false,open='',mark='none'
+let st='web',menu=false,open='',want=false,seen=false
 function render(){
  const s=S[st]
- document.getElementById('state').innerHTML=`<span class="pip" style="background:${s.pip}"></span>${s.label}`
+ document.getElementById('state').innerHTML=`<span class="pip" style="background:${s.pip}"></span>${s.label}${seen?' · <span style="color:var(--ink-2)">已看过</span>':''}`
  const head=s.caret?`<div class="split">${s.btn}<button class="caret" aria-label="选择播放器" id="caret">${ico('chevd')}</button></div>`:s.btn
- const save={none:['bookmark','收藏',''],want:['bookmarkf','想看','on'],seen:['checkc','已看','on']}[mark]
- const saveMenu=`<div class="menu" style="left:0;top:60px;width:200px">${[['want','想看'],['seen','已看']].map(([k,v])=>`<a href="#" data-mark="${k}" aria-checked="${mark===k}">${ico(k==='want'?'bookmark':'checkc')}${v}${ico('check','ck')}</a>`).join('')}${mark!=='none'?`<hr><a href="#" data-mark="none" class="dim">${ico('trash')}取消收藏</a>`:''}</div>`
+ const save=want?['bookmarkf','已收藏','on']:['bookmark','收藏','']
  const moreMenu=`<div class="menu r" style="top:60px;width:260px">
-   <a href="#">${ico(mark==='seen'?'eye':'checkc')}${mark==='seen'?'标记为未看':'标记为已看'}</a>
+   <a href="#" id="seenb">${ico(seen?'eye':'checkc')}${seen?'标记为未看':'标记为已看'}</a>
    ${s.v?`<a href="#">${ico('info')}文件信息<small>${st==="extern"?"MKV · HEVC · DTS":"MP4 · H.264 · AAC"}</small></a>`:''}
    <a href="#">${ico('globe')}在 TMDB 打开</a><a href="#">${ico('globe')}在 IMDb 打开</a>
    <hr><h5>管理员</h5>
    <a href="#">${ico('search')}手动搜索 release</a>
    ${s.v?`<a href="#" class="danger">${ico('trash')}从库中移除</a>`:''}</div>`
  document.getElementById('actions').innerHTML=head+
-  `<div class="act${open==='save'?' open':''}" data-tip="${save[1]}"><button class="icon-btn ${save[2]}" id="saveb" aria-label="${save[1]}" aria-haspopup="menu">${ico(save[0])}</button><span class="lbl">${save[1]}</span>${open==='save'?saveMenu:''}</div>`+
+  `<div class="act" data-tip="${want?'已收藏，点击取消':'收藏'}"><button class="icon-btn ${save[2]}" id="saveb" aria-pressed="${want}" aria-label="${save[1]}">${ico(save[0])}</button><span class="lbl">${save[1]}</span></div>`+
   `<div class="act tr" data-tip="预告片"><button class="icon-btn" aria-label="预告片">${ico('trailer')}</button><span class="lbl">预告片</span></div>`+
   `<div class="act${open==='more'?' open':''}" data-tip="更多"><button class="icon-btn${open==='more'?' on':''}" id="moreb" aria-label="更多" aria-haspopup="menu">${ico('more')}</button><span class="lbl">更多</span>${open==='more'?moreMenu:''}</div>`+
   (menu&&s.caret?`<div class="menu">${st==='extern'?'':`<a href="player.html">${ico('play')}在浏览器播放</a><hr>`}${ext}</div>`:'')
- document.getElementById('saveb').onclick=()=>{open=open==='save'?'':'save';menu=false;render()}
+ document.getElementById('saveb').onclick=()=>{want=!want;open='';render()}
+ const sb=document.getElementById('seenb');if(sb)sb.onclick=e=>{e.preventDefault();seen=!seen;open='';render()}
  document.getElementById('moreb').onclick=()=>{open=open==='more'?'':'more';menu=false;render()}
- document.querySelectorAll('[data-mark]').forEach(a=>a.onclick=e=>{e.preventDefault();mark=a.dataset.mark;open='';render()})
  const c=document.getElementById('caret');if(c)c.onclick=()=>{menu=!menu;open='';render()}
  document.getElementById('why').textContent=s.why;document.getElementById('why').hidden=!s.why
  document.getElementById('versions').innerHTML=s.v?`<button class="chip">${ico('cloud')}Google Drive · 4K HDR · 18.2 GB</button><button class="chip">${ico('audio')}日语 5.1</button><button class="chip">${ico('cc')}简体中文</button>`:''
@@ -124,6 +123,6 @@ function render(){
  document.getElementById('sw').innerHTML=Object.entries(S).map(([k,v])=>`<button aria-pressed="${k===st}" data-k="${k}">${v.n}</button>`).join('')
  document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{st=b.dataset.k;menu=false;render()})
 }
-const q=new URLSearchParams(location.search);if(q.get('state'))st=q.get('state');if(q.get('menu'))menu=true;if(q.get('open'))open=q.get('open');if(q.get('mark'))mark=q.get('mark')
+const q=new URLSearchParams(location.search);if(q.get('state'))st=q.get('state');if(q.get('menu'))menu=true;if(q.get('open'))open=q.get('open');if(q.get('want'))want=true;if(q.get('seen'))seen=true
 render();if(innerWidth>860)document.getElementById('proto').open=true
 </script></body></html>
