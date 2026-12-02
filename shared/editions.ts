@@ -1,7 +1,9 @@
+import type { HostedRefusal } from './types'
+
 /**
- * Airkino's two editions (docs/redesign/information-architecture.md, Editions; ADR 0010).
- * Community is free with scale limits; Pro, synced from Charter, lifts them and adds a few
- * features. Existing items always keep working: a limit only refuses adding one more.
+ * Airkino's two editions (docs/redesign/information-architecture.md, Editions; ADR 0010, ADR 0011).
+ * Community is free with scale limits; Pro, bought on Charter and synced from it, lifts them and
+ * adds a few features. Existing items always keep working: a limit only refuses adding one more.
  */
 
 /** The entitlement a Charter license carries for Airkino Pro. */
@@ -53,7 +55,7 @@ export interface EditionUsageItem {
   names: string[]
 }
 
-/** Hosted download as this instance meters it and as its license grants it (ADR 0010). */
+/** Hosted download as this instance meters it and as its account may use it (ADR 0010, ADR 0011). */
 export interface HostedDownloadUsage {
   /** The metered month, `YYYY-MM` (UTC). */
   period: string
@@ -63,31 +65,34 @@ export interface HostedDownloadUsage {
   uploadedBytes: number
   /** Downloaded plus uploaded: every GB is downloaded and then uploaded, so it counts twice. */
   usedBytes: number
-  /** The license's monthly allowance; null without one. */
+  /** Whether the instance's account may use hosted download. */
+  available: boolean
+  /** The account's monthly allowance, shared by its instances; null when unlimited or unavailable. */
   allowanceBytes: number | null
-  /** Prepaid traffic packs left, when Charter reports them. */
-  packBytes: number | null
-  /** When the hosted download included with the license ends, when Charter reports it. */
-  includedUntil: string | null
+  /** How many hosted tasks the account's instances may run at once; null when unlimited or unavailable. */
+  concurrentTasks: number | null
+  /** Why Charter last refused to attach the hosted node; null once it attaches. */
+  refusal: HostedRefusal | null
 }
 
 /** The edition this instance runs, with its usage against Community's limits (any administrator). */
 export interface EditionSummary {
   edition: 'community' | 'pro'
   usage: EditionUsageItem[]
-  /** Whether Charter is configured, so a licence code can be entered at all. */
+  /** Whether Charter is configured, so the instance can be connected to an account at all. */
   licensing: boolean
+  /** The Charter account the instance belongs to; null while it is not connected. */
+  account: { id: string; name: string } | null
+  /** Where the account holder manages their instances on Charter; null without Charter. */
+  manageUrl: string | null
   /** Where to buy Pro, when configured. */
   proPurchaseUrl: string | null
-  /** Where to buy hosted-download traffic, when configured. */
+  /** Where to buy hosted download, when configured. */
   hostedPurchaseUrl: string | null
   /** The license's details, on Pro. */
   license: {
     id: string
-    holder: string | null
-    grantedAt: string | null
-    /** The licence code this instance activated, masked but for its last characters. */
-    codeHint: string | null
+    edition: string
     syncedAt: string | null
   } | null
   hostedDownload: HostedDownloadUsage
@@ -96,14 +101,6 @@ export interface EditionSummary {
 /** Whether a license with these entitlements and status is Pro. */
 export function isProLicense(license: { status: string; entitlements: string[] } | null | undefined): boolean {
   return Boolean(license && license.status === 'active' && license.entitlements.includes(PRO_ENTITLEMENT))
-}
-
-/** Masks a licence code but for its last four characters, keeping its first group: `AK-PRO-••••-7Q2M`. */
-export function maskLicenseCode(code: string): string {
-  const trimmed = code.trim()
-  const tail = trimmed.slice(-4)
-  const head = trimmed.match(/^([A-Za-z]+-[A-Za-z]+-)/u)?.[1] ?? ''
-  return `${head}••••-${tail}`
 }
 
 /** The UTC month a timestamp falls in, `YYYY-MM`. */

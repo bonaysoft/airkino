@@ -12,8 +12,9 @@ PUBLIC_APP_ORIGIN=
 # derived from it, so changing it signs everyone out and makes stored credentials unreadable.
 AIRKINO_SECRET=
 
-# Charter's origin (ADR 0008): the instance registers its key there, syncs its license, and gets the
-# hosted downloader while the license grants hosted download. Leave it empty to register nowhere;
+# Charter's origin (ADR 0008, ADR 0011): the instance registers its key there, is connected to a cloud
+# account from Admin -> License, syncs its license, and gets the hosted downloader while its account
+# may use hosted download. Leave it empty to register nowhere;
 # `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.
 CHARTER_URL=
 
@@ -21,7 +22,7 @@ CHARTER_URL=
 # the resource API accepts no Agent tokens.
 OIDC_ISSUER=
 
-# Where Admin -> License links to buy Pro, and where the hosted-download card links to buy traffic
-# (ADR 0010). Empty, the License page takes only a license code and the card offers no purchase.
+# Where Admin -> License links to buy Pro, and where the hosted-download card links to buy more
+# (ADR 0011), both on Charter. Empty, neither page links to a purchase.
 PRO_PURCHASE_URL=
 HOSTED_DOWNLOAD_PURCHASE_URL=

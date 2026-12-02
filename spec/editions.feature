@@ -1,6 +1,6 @@
 Feature: Editions and hosted-download usage
-  Community is free with scale limits; Pro, a one-time license synced from Charter, lifts them.
-  Hosted download is metered per instance and reported to Charter.
+  Community is free with scale limits; Pro, a license bought on Charter and synced from it, lifts them.
+  Hosted download is metered per instance to show what it used; Charter counts it per account.
 
   @editions/community-limit @usecase
   Scenario: Community refuses one more item past a limit, and what exists keeps working
@@ -23,23 +23,18 @@ Feature: Editions and hosted-download usage
     Then each is refused as needing Pro
     And upgrades and machine translations turned on before the license ended do not run
 
-  @editions/activate-code @api
-  Scenario: Entering a license code unlocks Pro at once
-    Given a Community instance connected to Charter and a license code for Pro
-    When an administrator enters the code on the license page
-    Then the instance is Pro without a redeploy, and the limits no longer apply
-
-  @editions/invalid-code @api
-  Scenario: An unknown or used license code is refused
+  @editions/pro-from-sync @api
+  Scenario: Pro bought on Charter unlocks at the next sync
     Given a Community instance connected to Charter
-    When an administrator enters a code Charter does not know, or one bound to another instance
-    Then the code is refused with the reason, and the instance stays on Community
+    When Pro is bought for the instance on Charter and the instance syncs
+    Then the instance is Pro without a redeploy, and the limits no longer apply
 
   @editions/license-page @web
   Scenario: The license page shows usage against each limit and what Pro unlocks
     Given a Community instance
     When an administrator opens Admin › License
     Then each limit shows its usage, the full ones highlighted, next to what Pro unlocks and the features both editions share
+    And Pro is bought on Charter, with no licence code to enter
     And on Pro the page shows the license details and the usage without limits
 
   @editions/members-count @web
@@ -49,14 +44,14 @@ Feature: Editions and hosted-download usage
     Then the count reads "3 / 5", and on Pro it reads only the number
 
   @editions/hosted-usage-card @web
-  Scenario: The hosted-download card shows this month's usage
-    Given an instance whose license grants hosted download with a monthly allowance and a traffic pack
+  Scenario: The hosted-download card shows this month's usage against the account's allowance
+    Given an instance whose account may use hosted download with a monthly allowance and a limit on concurrent tasks
     When an administrator opens Admin › Downloads
-    Then the hosted-download card shows the traffic used this month, the allowance left and the pack balance
+    Then the hosted-download card shows the traffic used this month, the allowance left and the concurrent tasks allowed
 
   @editions/hosted-metering @usecase
-  Scenario: Hosted traffic is metered per instance and reported to Charter
+  Scenario: Hosted traffic is metered per instance
     Given a download running on the hosted downloader
     When its node reports progress
     Then the bytes it downloaded and uploaded since its last report are added to this month's usage
-    And the next license sync reports this month's usage to Charter
+    And the license sync no longer reports usage to Charter

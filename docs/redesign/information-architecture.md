@@ -176,14 +176,14 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 
 Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open. One "Add member" dialog takes an email; "add directly" is available in both editions, "send an invite link by email" only in Pro (choosing it in Community explains that it needs Pro). Members never see upgrade prompts; only admin pages do.
 
-Admin → Licence shows, on Community, usage against each limit next to what Pro unlocks (buy, or enter a licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
+Admin → Licence shows, first, the cloud account the instance is connected to, or a button to connect one ([ADR 0011](../adr/0011-instances-belong-to-cloud-accounts.md)); then, on Community, usage against each limit next to what Pro unlocks (bought on Charter for this instance, with no licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
 
-## Hosted download (decided, 2026-12-02)
+## Hosted download (decided, 2026-12-02; revised by ADR 0011)
 
-- Hosted download is a separate, **usage-based** service, available to both editions. It is what makes "no NAS" true for people who do not run a node.
-- **Pro includes one year** of hosted download with a monthly allowance (the prototype shows 300 GB; the figure is set from measured usage). Whether it becomes two years is open.
-- Beyond the allowance: prepaid traffic packs that do not expire; when both run out, new tasks go to the user's own node. Subscriptions can come later.
-- Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users, so traffic is metered per instance from the first day, reported with the Charter licence sync.
+- Hosted download is a separate service, available to both editions. It is what makes "no NAS" true for people who do not run a node.
+- It follows the **cloud account**, not the licence: the administrator connects the instance to a Charter account, which holds a free monthly allowance; a hosted-download plan bought on Charter, or Pro, adds to it. The account's instances share one allowance. Figures are Charter configuration, set from measured usage.
+- When the allowance runs out, new tasks go to the user's own node until it resets or more is bought.
+- Cost is driven by traffic (every GB is downloaded and then uploaded to the user's storage, so it counts twice) and by a few heavy users. Charter counts it per account from its nodes; the instance meters its own share to show it.
 - Risk to manage before launch: copyright complaints against the hosting provider's IPs. Choose complaint-tolerant hosting or seedbox providers, keep seeding minimal, state responsibility in the terms, and run several nodes with failover.
 
 ## Sign-in and first run (2026-12-02)

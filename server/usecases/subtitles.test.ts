@@ -452,11 +452,11 @@ describe('subtitle settings', () => {
       enabled: true,
       apiKey: 'k',
       username: 'me',
-      password: 'pw',
+      password: 'plain-text-password',
     })
     expect(on).toMatchObject({ id: 'opensubtitles', enabled: true, configured: true, username: 'me', status: null })
     const record = sources.find((item) => item.id === 'opensubtitles')
-    expect(record?.credentialsEncrypted).not.toContain('pw')
+    expect(record?.credentialsEncrypted).not.toContain('plain-text-password')
     // Turning it off keeps the credentials.
     await expect(updateSubtitleSource(deps, SECRET, 'opensubtitles', { enabled: false })).resolves.toMatchObject({
       enabled: false,

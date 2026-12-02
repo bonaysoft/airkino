@@ -3,12 +3,13 @@ import { app } from '@server/app'
 import worker from '@server/worker'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFakeCharter, type FakeCharter } from '../../scripts/fake-charter/charter'
+import { createFakeCharter, type FakeCharter, FREE_HOSTED_LIMITS } from '../../scripts/fake-charter/charter'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
 const SECRET = env.connectorCredentialsSecret
+const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 interface CharterCall {
   method: string
@@ -68,7 +69,10 @@ async function syncLicense(h: Harness, cookie: string) {
   return (await response.json()) as {
     configured: boolean
     instanceId?: string
+    account?: { id: string; name: string }
+    services: Array<{ key: string; limits: Record<string, number> }>
     license?: { edition: string; entitlements: string[] }
+    hostedRefusal?: string
   }
 }
 
@@ -116,13 +120,14 @@ function closed(ws: WebSocket): Promise<number> {
   })
 }
 
-/** Registers the instance, has Charter grant it hosted download, and syncs again. */
+/** Registers the instance, connects it to an account on Charter, and syncs again: the free allowance gives it hosted download. */
 async function provision(h: Harness, cookie: string) {
   const anonymous = await syncLicense(h, cookie)
   expect(anonymous.instanceId).toMatch(/^ins_/u)
-  expect(anonymous.license).toBeUndefined()
+  expect(anonymous).toMatchObject({ services: [] })
+  expect(anonymous.account).toBeUndefined()
   expect(await hostedDownloader(h.env, cookie)).toBeNull()
-  h.charter.grant(anonymous.instanceId as string)
+  h.charter.connect(anonymous.instanceId as string, ACCOUNT)
   return syncLicense(h, cookie)
 }
 
@@ -149,18 +154,20 @@ describe('hosted download', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM instance_registrations').first('n')).toBe(0)
     expect(await hostedDownloader(testEnv, cookie)).toBeNull()
     const license = await apiFetch(testEnv, '/api/license', { cookie })
-    expect(await license.json()).toEqual({ configured: false })
+    expect(await license.json()).toEqual({ configured: false, services: [] })
   })
 
-  it('provisions the hosted downloader and asks Charter to attach a node with a join code [spec: hosted/provision-from-license]', async () => {
+  it('provisions the hosted downloader on the free allowance and asks Charter to attach a node with a join code [spec: hosted/provision-from-services]', async () => {
     const h = withCharter()
     const { cookie } = await createAdmin()
 
     const synced = await provision(h, cookie)
     expect(synced).toMatchObject({
       configured: true,
-      license: { edition: 'plus', entitlements: ['hosted_download'] },
+      account: ACCOUNT,
+      services: [{ key: 'hosted_download', limits: FREE_HOSTED_LIMITS }],
     })
+    expect(synced.license).toBeUndefined()
 
     // Registered anonymously, with its own key, and every call proved that key alone.
     const [registration] = [...h.charter.instances.values()]
@@ -236,7 +243,7 @@ describe('hosted download', () => {
     expect((await listDownloaders(h.env, cookie)).filter((item) => item.kind === 'airkino_cloud')).toHaveLength(1)
   })
 
-  it('disables the hosted downloader, refuses its node and fails its downloads when the entitlement ends [spec: hosted/entitlement-removed]', async () => {
+  it('disables the hosted downloader, refuses its node and fails its downloads when the instance leaves its account [spec: hosted/service-removed]', async () => {
     const h = withCharter()
     const { cookie, userId } = await createAdmin()
     await provision(h, cookie)
@@ -271,12 +278,13 @@ describe('hosted download', () => {
       ).bind(id, userId, `key-${id}`, hosted.id, status, now, now)
     await env.DB.batch([insert(running, 'running'), insert(finished, 'completed')])
 
-    // Charter stops granting hosted_download; the instance syncs without calling the service.
+    // The instance is released on Charter; it syncs without calling the service.
     const registration = [...h.charter.instances.values()][0]
-    h.charter.revoke(registration?.instanceId as string)
+    h.charter.release(registration?.instanceId as string)
     const attachmentsBefore = h.charter.attachmentRequests.length
     const synced = await syncLicense(h, cookie)
-    expect(synced.license).toBeUndefined()
+    expect(synced.account).toBeUndefined()
+    expect(synced.services).toEqual([])
     expect(h.charter.attachmentRequests).toHaveLength(attachmentsBefore)
 
     // The downloader is disabled and forgets its node; the node's session is closed and refused.
@@ -324,5 +332,25 @@ describe('hosted download', () => {
     })
     expect(retried.status).toBe(201)
     expect(await retried.json()).toMatchObject({ downloaderId: otherId })
+  })
+  it('shows a refused attachment and keeps the sync, then clears it once the node attaches [spec: hosted/refused]', async () => {
+    const h = withCharter()
+    const { cookie } = await createAdmin()
+    await provision(h, cookie)
+    const attached = h.charter.attachmentRequests.length
+
+    // The account's allowance is used up for the month: Charter refuses the attachment.
+    h.charter.exhaust(ACCOUNT.id)
+    const refused = await syncLicense(h, cookie)
+    expect(refused).toMatchObject({ account: ACCOUNT, hostedRefusal: 'quota-exhausted' })
+    expect(h.charter.attachmentRequests).toHaveLength(attached)
+    expect(await hostedDownloader(h.env, cookie)).toMatchObject({ enabled: true })
+    const edition = await apiFetch(h.env, '/api/edition', { cookie })
+    expect(await edition.json()).toMatchObject({ hostedDownload: { available: true, refusal: 'quota-exhausted' } })
+
+    h.charter.exhaust(ACCOUNT.id, false)
+    const cleared = await syncLicense(h, cookie)
+    expect(cleared.hostedRefusal).toBeUndefined()
+    expect(h.charter.attachmentRequests).toHaveLength(attached + 1)
   })
 })

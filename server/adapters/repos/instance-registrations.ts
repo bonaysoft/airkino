@@ -1,6 +1,12 @@
 import type { createDb } from '@server/db/client'
 import { type InstanceRegistrationRow, instanceRegistrations } from '@server/db/schema'
-import type { CharterLicense, InstanceRegistrationRecord, InstanceRegistrationsRepo } from '@server/usecases/ports'
+import type {
+  CharterAccount,
+  CharterLicense,
+  CharterService,
+  InstanceRegistrationRecord,
+  InstanceRegistrationsRepo,
+} from '@server/usecases/ports'
 import { asc, eq, isNull } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -26,6 +32,9 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
         privateKeyEncrypted,
         instanceId: null,
         licenseJson: null,
+        accountJson: null,
+        servicesJson: null,
+        hostedRefusal: null,
         syncedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -40,17 +49,24 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
       await db.update(instanceRegistrations).set({ instanceId, updatedAt: now }).where(eq(instanceRegistrations.id, id))
     },
 
-    async saveSync(id, { instanceId, license, now }) {
+    async saveSync(id, { instanceId, account, services, license, now }) {
       await db
         .update(instanceRegistrations)
-        .set({ instanceId, licenseJson: license ? JSON.stringify(license) : null, syncedAt: now, updatedAt: now })
+        .set({
+          instanceId,
+          licenseJson: license ? JSON.stringify(license) : null,
+          accountJson: account ? JSON.stringify(account) : null,
+          servicesJson: JSON.stringify(services),
+          syncedAt: now,
+          updatedAt: now,
+        })
         .where(eq(instanceRegistrations.id, id))
     },
 
-    async saveActivation(id, { licenseCodeHint, now }) {
+    async saveHostedRefusal(id, hostedRefusal, now) {
       await db
         .update(instanceRegistrations)
-        .set({ licenseCodeHint, activatedAt: now, updatedAt: now })
+        .set({ hostedRefusal, updatedAt: now })
         .where(eq(instanceRegistrations.id, id))
     },
   }
@@ -63,8 +79,9 @@ function toRecord(row: InstanceRegistrationRow): InstanceRegistrationRecord {
     privateKeyEncrypted: row.privateKeyEncrypted,
     instanceId: row.instanceId,
     license: row.licenseJson ? (JSON.parse(row.licenseJson) as CharterLicense) : null,
+    account: row.accountJson ? (JSON.parse(row.accountJson) as CharterAccount) : null,
+    services: row.servicesJson ? (JSON.parse(row.servicesJson) as CharterService[]) : [],
+    hostedRefusal: row.hostedRefusal,
     syncedAt: row.syncedAt,
-    licenseCodeHint: row.licenseCodeHint,
-    activatedAt: row.activatedAt,
   }
 }

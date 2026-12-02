@@ -20554,11 +20554,11 @@
         }
       }
     },
-    "/license/activations": {
+    "/license/claims": {
       "post": {
-        "operationId": "createLicenseActivation",
-        "summary": "Activate a licence code",
-        "description": "Binds the license a licence code stands for to this instance at Charter and applies it at once, as a sync does: Pro and any hosted download it includes need no redeploy (ADR 0010). Returns the license, which is also at `/license`.",
+        "operationId": "createLicenseClaim",
+        "summary": "Start connecting this instance to a Charter account",
+        "description": "Registers the instance key when needed and starts a claim at Charter (ADR 0011). The administrator approves the returned code on Charter; the next sync shows the account. An instance that already belongs to an account is synced and refused with `instance-claimed`.",
         "tags": [
           "configuration"
         ],
@@ -20576,29 +20576,8 @@
             "$ref": "#/components/parameters/Tracestate"
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "licenseCode"
-                ],
-                "properties": {
-                  "licenseCode": {
-                    "type": "string",
-                    "minLength": 4,
-                    "maxLength": 200
-                  }
-                }
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -20606,18 +20585,12 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              },
-              "Content-Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri"
-                }
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/License"
+                  "$ref": "#/components/schemas/LicenseClaim"
                 }
               }
             }
@@ -20635,7 +20608,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "license-code-used: the code is bound to another instance",
+            "description": "instance-claimed: the instance already belongs to an account",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -20656,22 +20629,7 @@
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
-            "description": "invalid-license-code: Charter knows no license with this code, or the body is invalid",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -20722,7 +20680,7 @@
       "get": {
         "operationId": "getEdition",
         "summary": "Read this instance’s edition and its usage",
-        "description": "Community or Pro (ADR 0010), the usage against each Community limit, the license details on Pro, and this month’s metered hosted-download traffic. An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.",
+        "description": "Community or Pro (ADR 0010), the usage against each Community limit, the Charter account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.",
         "tags": [
           "configuration"
         ],
@@ -30868,9 +30826,10 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "configured"
+          "configured",
+          "services"
         ],
-        "description": "This instance’s registration and license at Charter, as of the last sync.",
+        "description": "This instance’s registration, account, services and license at Charter, as of the last sync (ADR 0011).",
         "properties": {
           "configured": {
             "type": "boolean",
@@ -30879,6 +30838,46 @@
           "instanceId": {
             "type": "string",
             "description": "Charter’s id for this instance, once registered."
+          },
+          "account": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "description": "The Charter account the instance belongs to; absent while it is not connected.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "services": {
+            "type": "array",
+            "description": "The cloud services the account may use, with their effective limits. A missing limit is unlimited.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "limits"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "limits": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
           },
           "license": {
             "type": "object",
@@ -30890,7 +30889,7 @@
               "entitlements",
               "limits"
             ],
-            "description": "Absent for an anonymous instance, which has no license.",
+            "description": "Absent for an instance without a license.",
             "properties": {
               "id": {
                 "type": "string"
@@ -30915,7 +30914,48 @@
               }
             }
           },
+          "hostedRefusal": {
+            "type": "string",
+            "enum": [
+              "account-required",
+              "quota-exhausted"
+            ],
+            "description": "Why Charter last refused to attach the hosted node; absent once it attaches."
+          },
+          "manageUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where the account holder manages instances on Charter."
+          },
           "syncedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LicenseClaim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userCode",
+          "verificationUri",
+          "verificationUriComplete",
+          "expiresAt"
+        ],
+        "description": "A claim of this instance: the code an account holder approves on Charter, and where.",
+        "properties": {
+          "userCode": {
+            "type": "string"
+          },
+          "verificationUri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "verificationUriComplete": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -30928,6 +30968,8 @@
           "edition",
           "usage",
           "licensing",
+          "account",
+          "manageUrl",
           "proPurchaseUrl",
           "hostedPurchaseUrl",
           "license",
@@ -30986,7 +31028,34 @@
           },
           "licensing": {
             "type": "boolean",
-            "description": "Whether Charter is configured, so a licence code can be entered."
+            "description": "Whether Charter is configured, so the instance can be connected to an account."
+          },
+          "account": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "description": "The Charter account the instance belongs to; null while it is not connected.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "manageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
           },
           "proPurchaseUrl": {
             "type": [
@@ -31010,9 +31079,7 @@
             "additionalProperties": false,
             "required": [
               "id",
-              "holder",
-              "grantedAt",
-              "codeHint",
+              "edition",
               "syncedAt"
             ],
             "description": "The license’s details, on Pro.",
@@ -31020,25 +31087,8 @@
               "id": {
                 "type": "string"
               },
-              "holder": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "grantedAt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date-time"
-              },
-              "codeHint": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The activated licence code, masked."
+              "edition": {
+                "type": "string"
               },
               "syncedAt": {
                 "type": [
@@ -31058,11 +31108,12 @@
               "downloadedBytes",
               "uploadedBytes",
               "usedBytes",
+              "available",
               "allowanceBytes",
-              "packBytes",
-              "includedUntil"
+              "concurrentTasks",
+              "refusal"
             ],
-            "description": "This month’s hosted-download traffic, metered by the instance, against what the license grants.",
+            "description": "This month’s hosted-download traffic, metered by the instance, against the allowance its account may use.",
             "properties": {
               "period": {
                 "type": "string",
@@ -31084,23 +31135,35 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "available": {
+                "type": "boolean",
+                "description": "Whether the account may use hosted download."
+              },
               "allowanceBytes": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The account’s monthly allowance; null when unlimited or unavailable."
               },
-              "packBytes": {
+              "concurrentTasks": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "Hosted tasks the account may run at once; null when unlimited or unavailable."
               },
-              "includedUntil": {
+              "refusal": {
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "enum": [
+                  "account-required",
+                  "quota-exhausted",
+                  null
+                ],
+                "description": "Why Charter last refused to attach the hosted node; absent once it attaches."
               }
             }
           }

@@ -1,6 +1,6 @@
 # ADR 0010: Editions, licence codes and hosted-download usage
 
-- Status: accepted
+- Status: accepted; decisions 3 and 4 and the contract additions superseded in part by [ADR 0011](0011-instances-belong-to-cloud-accounts.md)
 - Date: 2026-12-02
 - Extends: [ADR 0008](0008-hosted-download-is-a-charter-service.md) Contract 5, with additive fields and one call
 

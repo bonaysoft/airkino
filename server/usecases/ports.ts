@@ -28,6 +28,7 @@ import type {
   DownloadUploadStatus,
   HealthStatus,
   HostedAttachment,
+  HostedRefusal,
   ImportListFrequency,
   ImportListProvider,
   ImportListSyncResult,
@@ -612,12 +613,15 @@ export interface InstanceRegistrationRecord {
   privateKeyEncrypted: string
   /** Charter's id for the instance; null until it has registered. */
   instanceId: string | null
-  /** The license the last sync returned; null for an anonymous instance. */
+  /** The license the last sync returned; null for an instance without one. */
   license: CharterLicense | null
+  /** The account the last sync said the instance belongs to; null while unclaimed (ADR 0011). */
+  account: CharterAccount | null
+  /** The cloud services the account may use, as the last sync returned them. */
+  services: CharterService[]
+  /** Why Charter last refused the hosted-download attachment; null once it attaches. */
+  hostedRefusal: HostedRefusal | null
   syncedAt: number | null
-  /** The licence code an administrator activated, masked; null when none was. */
-  licenseCodeHint: string | null
-  activatedAt: number | null
 }
 
 export interface InstanceRegistrationsRepo {
@@ -631,8 +635,8 @@ export interface InstanceRegistrationsRepo {
     now: number
   }): Promise<InstanceRegistrationRecord>
   saveRegistration(id: string, instanceId: string, now: number): Promise<void>
-  saveSync(id: string, input: { instanceId: string; license: CharterLicense | null; now: number }): Promise<void>
-  saveActivation(id: string, input: { licenseCodeHint: string; now: number }): Promise<void>
+  saveSync(id: string, input: CharterSync & { now: number }): Promise<void>
+  saveHostedRefusal(id: string, refusal: HostedRefusal | null, now: number): Promise<void>
 }
 
 /** The instance-wide settings: the generated instance secret and what Admin › Instance sets. */
@@ -668,35 +672,45 @@ export interface HostedUsageRepo {
   add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
 }
 
-/** What the instance reports of its usage with each license sync (ADR 0010). */
-export interface CharterUsageReport {
-  hostedDownload: HostedUsageRecord
-}
-
-/** The instance and its license, as Charter's license sync and activation return them. */
+/** The instance, its account, the services the account may use and its license, as Charter's sync returns them (ADR 0011). */
 export interface CharterSync {
   instanceId: string
+  account: CharterAccount | null
+  services: CharterService[]
   license: CharterLicense | null
 }
 
-/** A license as Charter's license sync returns it. */
+/** The Charter account an instance belongs to. */
+export interface CharterAccount {
+  id: string
+  name: string
+}
+
+/** A cloud service the instance's account may use, with its effective limits; a missing limit is unlimited. */
+export interface CharterService {
+  key: string
+  endpoint: string
+  limits: Record<string, number>
+}
+
+/** A license as Charter's license sync returns it. It names the edition and unlocks features; it no longer grants cloud services. */
 export interface CharterLicense {
   id: string
   edition: string
   status: string
   entitlements: string[]
   limits: Record<string, number>
-  /** `validUntil` ends a service included for a time, such as Pro's year of hosted download (ADR 0010). */
-  services: { key: string; endpoint: string; validUntil?: string }[]
-  /** Prepaid balances, such as `hosted_download.pack_bytes` (ADR 0010). */
-  balances?: Record<string, number>
-  /** Whom the license was sold or granted to, for display (ADR 0010). */
-  holder?: string
-  /** When the license was bought or granted (ADR 0010). */
-  grantedAt?: string
   refreshAfter?: string
   /** Charter's signed statement of the license, for offline feature checks; it authenticates nothing. */
   certificate?: string
+}
+
+/** What Charter answers a claim with: the code an account holder approves on Charter, and where (RFC 8628 style). */
+export interface CharterClaim {
+  userCode: string
+  verificationUri: string
+  verificationUriComplete: string
+  expiresIn: number
 }
 
 /** The instance's Ed25519 key as a private JWK, and its RFC 7638 thumbprint. */
@@ -706,26 +720,20 @@ export interface InstanceKey {
 }
 
 /**
- * Charter as Airkino consumes it (ADR 0008): registration, license sync and
+ * Charter as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
  * hosted-download attachments, each authenticated by a DPoP proof of the instance key alone.
  */
 export interface Charter {
   generateKey(): Promise<InstanceKey>
   register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
-  /** Throws CharterUnauthorizedError when Charter does not know the key. */
-  sync(
-    key: InstanceKey,
-    input: { instanceUrl: string; version: string; usage?: CharterUsageReport },
-  ): Promise<CharterSync>
   /**
-   * Binds the license a licence code stands for to this instance (ADR 0010). Throws
-   * CharterUnauthorizedError when Charter does not know the key, and
-   * CharterLicenseCodeError when the code is unknown or bound to another instance.
+   * Starts a claim an account holder approves on Charter. Throws CharterUnauthorizedError when
+   * Charter does not know the key, and CharterRefusedError `instance-claimed` when it belongs to an account.
    */
-  activate(
-    key: InstanceKey,
-    input: { licenseCode: string; instanceUrl: string; version: string; usage?: CharterUsageReport },
-  ): Promise<CharterSync>
+  claim(key: InstanceKey): Promise<CharterClaim>
+  /** Throws CharterUnauthorizedError when Charter does not know the key. */
+  sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CharterSync>
+  /** Throws CharterRefusedError `account-required` or `quota-exhausted` when Charter refuses it. */
   attach(
     key: InstanceKey,
     serviceEndpoint: string,
@@ -733,26 +741,31 @@ export interface Charter {
   ): Promise<HostedAttachment>
 }
 
-/** Charter does not know the instance key, so the instance registers again. */
 /** Where this instance licenses itself; absent when no Charter is configured. */
 export interface Licensing {
   charter: Charter
   /** This instance's public origin, the `instanceUrl` Charter registers it with. */
   instanceUrl: string
   version: string
+  /** Charter's page where an account holder manages their instances. */
+  manageUrl: string
 }
 
-/** Charter refused a licence code: it is unknown, or already bound to another instance. */
-export class CharterLicenseCodeError extends Error {
+/** Why Charter refuses a claim or an attachment (ADR 0011). */
+export type CharterRefusal = HostedRefusal | 'instance-claimed'
+
+/** Charter refused the call for a reason the administrator can act on. */
+export class CharterRefusedError extends Error {
   constructor(
-    readonly reason: 'invalid' | 'used',
+    readonly reason: CharterRefusal,
     message: string,
   ) {
     super(message)
-    this.name = 'CharterLicenseCodeError'
+    this.name = 'CharterRefusedError'
   }
 }
 
+/** Charter does not know the instance key, so the instance registers again. */
 export class CharterUnauthorizedError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)

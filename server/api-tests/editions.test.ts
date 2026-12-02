@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:test'
-import { createCharter } from '@server/adapters/gateways/charter'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCharter, type FakeCharter } from '../../scripts/fake-charter/charter'
@@ -9,6 +8,7 @@ import { sessionCookie, sessionInsert } from './sessions'
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
 const SECRET = 'editions-api-test-secret-0123456789abcdef'
+const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 interface Harness {
   charter: FakeCharter
@@ -78,8 +78,23 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 5_000): Pro
   }
 }
 
-describe('editions (ADR 0010)', () => {
-  it('refuses a second own node on Community, then unlocks Pro at once with a licence code [spec: editions/activate-code]', async () => {
+async function sync(testEnv: Cloudflare.Env, cookie: string) {
+  const response = await apiFetch(testEnv, '/api/license/syncs', { method: 'POST', cookie })
+  expect(response.status).toBe(200)
+  return (await response.json()) as { instanceId: string; account?: { id: string; name: string } }
+}
+
+/** Connects the instance to an account as an administrator does: starts a claim here, approves it on Charter, syncs. */
+async function connect(h: Harness, cookie: string) {
+  const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
+  expect(started.status).toBe(201)
+  const claim = (await started.json()) as { userCode: string }
+  h.charter.approveClaim(claim.userCode, ACCOUNT)
+  return sync(h.env, cookie)
+}
+
+describe('editions (ADR 0010, ADR 0011)', () => {
+  it('refuses a second own node on Community, then Pro bought on Charter unlocks at the next sync [spec: editions/pro-from-sync]', async () => {
     const h = withCharter()
     const { cookie } = await createUser('admin')
 
@@ -92,40 +107,53 @@ describe('editions (ADR 0010)', () => {
       limit: 'downloadNodes',
       max: 1,
     })
+    const { instanceId } = await sync(h.env, cookie)
     expect((await edition(h.env, cookie)).edition).toBe('community')
 
-    const code = h.charter.issueLicenseCode({
-      edition: 'pro',
-      entitlements: ['pro', 'hosted_download'],
-      limits: { 'hosted_download.bytes_per_month': 300 * 1024 ** 3 },
-    })
-    const activated = await apiFetch(h.env, '/api/license/activations', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({ licenseCode: code }),
-    })
-    expect(activated.status).toBe(200)
-    expect(await activated.json()).toMatchObject({
-      license: { edition: 'pro', entitlements: ['pro', 'hosted_download'] },
-    })
-
-    // Pro at once, with no redeploy: the limits are gone and the included hosted download is there.
+    // Pro is bought for the instance on Charter; the next sync brings it, with no redeploy.
+    h.charter.grant(instanceId, ['pro'])
+    await sync(h.env, cookie)
     const pro = await edition(h.env, cookie)
     expect(pro.edition).toBe('pro')
     expect(pro.usage.every((item) => item.max === null)).toBe(true)
     expect((await addNode(h.env, cookie)).status).toBe(201)
-    expect(h.charter.attachmentRequests).toHaveLength(1)
+    // A license alone grants no cloud service: hosted download needs an account.
+    expect(h.charter.attachmentRequests).toHaveLength(0)
   })
 
-  it('meters hosted traffic per instance and reports it with the next sync [spec: editions/hosted-metering]', async () => {
+  it('connects the instance to an account with a claim the administrator approves on Charter [spec: hosted/claim]', async () => {
+    const h = withCharter()
+    const { cookie } = await createUser('admin')
+    const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
+    expect(started.status).toBe(201)
+    expect(started.headers.get('cache-control')).toContain('no-store')
+    const claim = (await started.json()) as Record<string, string>
+    expect(claim).toEqual({
+      userCode: expect.stringMatching(/^[A-Z]{4}-[A-Z]{4}$/u),
+      verificationUri: `${CHARTER}/claim`,
+      verificationUriComplete: `${CHARTER}/claim?code=${encodeURIComponent(claim.userCode as string)}`,
+      expiresAt: expect.any(String),
+    })
+    expect(Date.parse(claim.expiresAt as string) - Date.now()).toBeGreaterThan(14 * 60_000)
+    // The instance registered to start it, and belongs to no account until the code is approved.
+    expect(h.charter.instances.size).toBe(1)
+    const before = (await (await apiFetch(h.env, '/api/license', { cookie })).json()) as Record<string, unknown>
+    expect(before.account).toBeUndefined()
+    expect(before.manageUrl).toBe(`${CHARTER}/instances`)
+
+    h.charter.approveClaim(claim.userCode as string, ACCOUNT)
+    expect((await sync(h.env, cookie)).account).toEqual(ACCOUNT)
+    expect(await (await apiFetch(h.env, '/api/edition', { cookie })).json()).toMatchObject({ account: ACCOUNT })
+
+    const again = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
+    expect(again.status).toBe(409)
+    expect(await again.json()).toMatchObject({ type: `${ORIGIN}/problems/instance-claimed` })
+  })
+
+  it('meters hosted traffic per instance and no longer reports it with the sync [spec: editions/hosted-metering]', async () => {
     const h = withCharter()
     const { cookie, userId } = await createUser('admin')
-    const code = h.charter.issueLicenseCode({ edition: 'pro', entitlements: ['pro', 'hosted_download'] })
-    await apiFetch(h.env, '/api/license/activations', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({ licenseCode: code }),
-    })
+    await connect(h, cookie)
     const listed = (await (await apiFetch(h.env, '/api/downloaders', { cookie })).json()) as {
       items: Array<{ id: string; kind: string }>
     }
@@ -176,39 +204,9 @@ describe('editions (ADR 0010)', () => {
     })
     expect(usage).toMatchObject({ downloadedBytes: 10_000, uploadedBytes: 3_000 })
 
-    const synced = await apiFetch(h.env, '/api/license/syncs', { method: 'POST', cookie })
-    expect(synced.status).toBe(200)
-    expect(h.charter.usageReports.at(-1)?.usage).toEqual({
-      hostedDownload: { period: now.slice(0, 7), downloadedBytes: 10_000, uploadedBytes: 3_000 },
-    })
+    // The double refuses a sync that carries usage, so a passing sync proves none is sent.
+    await sync(h.env, cookie)
     ws.close()
-  })
-
-  it('refuses an unknown code, and a code bound to another instance [spec: editions/invalid-code]', async () => {
-    const h = withCharter()
-    const { cookie } = await createUser('admin')
-    const unknown = await apiFetch(h.env, '/api/license/activations', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({ licenseCode: 'AK-PRO-NONE-0000' }),
-    })
-    expect(unknown.status).toBe(422)
-    expect(await unknown.json()).toMatchObject({ type: `${ORIGIN}/problems/invalid-license-code` })
-
-    // Another instance activated the code first.
-    const code = h.charter.issueLicenseCode({ edition: 'pro', entitlements: ['pro'] })
-    const other = createCharter(CHARTER)
-    const otherKey = await other.generateKey()
-    await other.register(otherKey, { instanceUrl: 'https://other.test', version: '1' })
-    await other.activate(otherKey, { licenseCode: code, instanceUrl: 'https://other.test', version: '1' })
-    const used = await apiFetch(h.env, '/api/license/activations', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({ licenseCode: code }),
-    })
-    expect(used.status).toBe(409)
-    expect(await used.json()).toMatchObject({ type: `${ORIGIN}/problems/license-code-used` })
-    expect((await edition(h.env, cookie)).edition).toBe('community')
   })
 
   it('refuses a sixth member on Community before the account is created [spec: editions/community-limit]', async () => {
@@ -228,16 +226,13 @@ describe('editions (ADR 0010)', () => {
     )
   })
 
-  it('needs an administrator, and Charter to activate a code', async () => {
+  it('needs an administrator, and Charter to start a claim', async () => {
     const { cookie } = await createUser('user')
     const testEnv = { ...env, CHARTER_URL: '', connectorCredentialsSecret: SECRET }
     expect((await apiFetch(testEnv, '/api/edition', { cookie })).status).toBe(403)
+    expect((await apiFetch(testEnv, '/api/license/claims', { method: 'POST', cookie })).status).toBe(403)
     const admin = await createUser('admin')
-    const response = await apiFetch(testEnv, '/api/license/activations', {
-      method: 'POST',
-      cookie: admin.cookie,
-      body: JSON.stringify({ licenseCode: 'AK-PRO-ABCD-0000' }),
-    })
+    const response = await apiFetch(testEnv, '/api/license/claims', { method: 'POST', cookie: admin.cookie })
     expect(response.status).toBe(503)
     expect((await edition(testEnv, admin.cookie)).edition).toBe('community')
   })

@@ -1,6 +1,7 @@
 import {
   type Charter,
-  CharterLicenseCodeError,
+  type CharterRefusal,
+  CharterRefusedError,
   CharterUnauthorizedError,
   CharterUnavailableError,
   type InstanceKey,
@@ -17,19 +18,38 @@ const licenseSchema = z.object({
   status: z.string().min(1),
   entitlements: z.array(z.string()),
   limits: z.record(z.string(), z.number()).default({}),
-  services: z
-    .array(z.object({ key: z.string().min(1), endpoint: z.string().url(), validUntil: z.string().optional() }))
-    .default([]),
-  balances: z.record(z.string(), z.number()).optional(),
-  holder: z.string().optional(),
-  grantedAt: z.string().optional(),
   refreshAfter: z.string().optional(),
   certificate: z.string().optional(),
 })
 
 const registrationSchema = z.object({ instanceId: z.string().min(1) })
 
-const syncSchema = z.object({ instanceId: z.string().min(1), license: licenseSchema.nullable() })
+const serviceSchema = z.object({
+  key: z.string().min(1),
+  endpoint: z.string().url(),
+  limits: z.record(z.string(), z.number()).default({}),
+})
+
+const syncSchema = z.object({
+  instanceId: z.string().min(1),
+  account: z
+    .object({ id: z.string().min(1), name: z.string() })
+    .nullable()
+    .default(null),
+  // A service this instance cannot read is left out, so a new kind of service never fails the sync.
+  services: z
+    .array(z.unknown())
+    .default([])
+    .transform((items) => items.flatMap((item) => serviceSchema.safeParse(item).data ?? [])),
+  license: licenseSchema.nullable(),
+})
+
+const claimSchema = z.object({
+  userCode: z.string().min(1),
+  verificationUri: z.string().url(),
+  verificationUriComplete: z.string().url(),
+  expiresIn: z.number().int().positive(),
+})
 
 const attachmentSchema = z.object({
   attachmentId: z.string().min(1),
@@ -37,10 +57,17 @@ const attachmentSchema = z.object({
   error: z.string().optional(),
 })
 
+/** The refusals Charter answers with, each with the status it carries. */
+const REFUSALS: Readonly<Record<CharterRefusal, number>> = {
+  'account-required': 403,
+  'quota-exhausted': 403,
+  'instance-claimed': 409,
+}
+
 /**
- * Charter as ADR 0008 Contract 5 defines it. Every call carries a DPoP proof
+ * Charter as ADR 0008 Contract 5 and ADR 0011 define it. Every call carries a DPoP proof
  * (RFC 9449) by the instance key and no Authorization header: Charter finds
- * the instance, and its license, by the proof key.
+ * the instance, its account and its license, by the proof key.
  */
 export function createCharter(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Charter {
   async function post(key: InstanceKey, url: string, body: unknown): Promise<unknown> {
@@ -59,13 +86,10 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
     if (response.status === 401) {
       throw new CharterUnauthorizedError(problemDetail(json) ?? 'Charter does not know the instance key.')
     }
-    const code = problemCode(json)
-    if (code === 'invalid-license-code' || code === 'license-code-used') {
-      throw new CharterLicenseCodeError(
-        code === 'invalid-license-code' ? 'invalid' : 'used',
-        problemDetail(json) ?? 'Charter refused the licence code.',
-      )
-    }
+    const refusal = (Object.keys(REFUSALS) as CharterRefusal[]).find(
+      (reason) => reason === problemCode(json) && REFUSALS[reason] === response.status,
+    )
+    if (refusal) throw new CharterRefusedError(refusal, problemDetail(json) ?? 'Charter refused the request.')
     if (!response.ok) {
       throw new CharterUnavailableError(
         `Charter answered ${response.status} at ${url}: ${problemDetail(json) ?? response.statusText}`,
@@ -86,12 +110,12 @@ export function createCharter(origin: string, fetchImpl: typeof fetch = (input, 
       return parse(registrationSchema, json, 'registration')
     },
 
-    async sync(key, input) {
-      return parse(syncSchema, await post(key, `${origin}/v1/license/sync`, input), 'license sync')
+    async claim(key) {
+      return parse(claimSchema, await post(key, `${origin}/v1/instances/claims`, {}), 'claim')
     },
 
-    async activate(key, input) {
-      return parse(syncSchema, await post(key, `${origin}/v1/license/activations`, input), 'license activation')
+    async sync(key, input) {
+      return parse(syncSchema, await post(key, `${origin}/v1/license/sync`, input), 'license sync')
     },
 
     async attach(key, serviceEndpoint, input) {

@@ -88,7 +88,7 @@ export function renderApp(
       </TooltipProvider>
     </QueryClientProvider>,
   )
-  return { ...view, router }
+  return { ...view, router, queryClient }
 }
 
 /** A title nobody has asked for and the library does not hold. */
