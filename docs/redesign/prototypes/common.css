@@ -137,7 +137,8 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .poster .mk svg{width:20px;height:20px}
 .poster:hover .mk,.poster .mk.set,.poster .mk:focus-visible{opacity:1}
 .poster .mk:hover{color:var(--brand)}
-.poster .rate{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);font-size:12px;font-weight:700}
+.poster .rate{position:absolute;right:0;bottom:0;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px 0 10px;border-radius:9px 0 0 0;background:rgba(12,11,10,.5);backdrop-filter:blur(6px);font-size:12px;font-weight:700}
+.poster .prog{z-index:1}
 .poster .rate svg{width:12px;height:12px;color:var(--amber)}.poster .vt svg{width:12px;height:12px;color:var(--amber)}
 .pmenu small svg{width:14px;height:14px}
 /* search palette */
