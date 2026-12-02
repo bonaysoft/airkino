@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>影视 · Airkino</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
+<style>
+.head{padding:96px 56px 0}
+.head h1{font-size:34px;font-weight:700;letter-spacing:-.02em}
+.tabs{display:flex;gap:28px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tabs a{padding:12px 0;font-size:16px;font-weight:600;color:var(--ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a[aria-current]{color:var(--ink);border-color:var(--ink)}
+.tabs a:hover{color:var(--ink)}
+.bar{display:flex;align-items:center;gap:10px;padding:20px 56px 8px;flex-wrap:wrap}
+.seg{display:flex;padding:3px;border-radius:10px;background:var(--glass)}
+.seg button{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--ink-2)}
+.seg button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
+.sel{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 14px;border-radius:10px;background:var(--glass);font-size:14px;font-weight:500;color:var(--ink-2)}
+.sel svg{width:14px;height:14px}
+.bar .count{margin-left:auto;font-size:14px;color:var(--ink-3)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px;padding:16px 56px 56px}
+.grid .poster{width:auto}
+@media (max-width:860px){.head{padding:80px 16px 0}.bar{padding:16px 16px 4px}.grid{padding:12px 16px 40px;grid-template-columns:repeat(3,1fr);gap:18px 10px}.sel:not(.keep){display:none}}
+</style></head><body>
+<main>
+  <div class="head"><h1>影视</h1>
+    <nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>
+  <div class="bar">
+    <div class="seg" id="kind"></div>
+    <button class="sel">类型：全部 ${''}</button>
+    <button class="sel">未看完</button>
+    <button class="sel keep" id="sort">最近入库</button>
+    <span class="count num" id="count"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('video',{solid:true})
+document.querySelectorAll('.sel').forEach(b=>b.insertAdjacentHTML('beforeend',ico('chevd')))
+document.querySelector('.sel').firstChild.textContent='类型：全部 '
+// every item here is in the library; posters show only what differs: progress, watched, new, quality
+const meta={976893:{p:37,q:'4K'},693134:{p:71,q:'4K'},792307:{n:1},915935:{n:1},758866:{q:'4K'},496243:{w:1},843:{w:1},655:{},144:{w:1},
+ 95396:{p:58,s:'3 / 9 集'},136315:{p:62},126308:{n:1,s:'新增 3 集'},76331:{w:1},87108:{},94605:{},
+ 209867:{p:63},1429:{w:1},129:{w:1},372058:{q:'4K'},85937:{}}
+const kinds={all:'全部',movie:'电影',tv:'剧集',anime:'动画'}
+let kind='all'
+function render(){
+  const list=DATA.titles.filter(t=>meta[t.id]).filter(t=>kind==='all'||(kind==='anime'?t.kind.startsWith('anime'):t.kind===kind))
+  document.getElementById('kind').innerHTML=Object.entries(kinds).map(([k,v])=>`<button aria-pressed="${k===kind}" data-k="${k}">${v}</button>`).join('')
+  document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()})
+  document.getElementById('count').textContent=`共 ${list.length} 部`
+  document.getElementById('grid').innerHTML=list.map(t=>{const m=meta[t.id];return `<a class="poster" href="title.html"><div class="art"><img src="${img(t.poster)}" alt="" loading="lazy">
+   ${m.n?'<span class="tag"><i style="background:var(--ready)"></i>新入库</span>':''}
+   ${m.w?`<span class="watched" aria-label="已看">${ico('check')}</span>`:m.q?`<span class="corner">${m.q}</span>`:''}
+   ${m.p?`<div class="prog"><i style="width:${m.p}%"></i></div>`:''}</div>
+   <b>${t.title}</b><span class="sub num">${m.s||t.year}</span></a>`}).join('')
+}
+render()
+</script></body></html>

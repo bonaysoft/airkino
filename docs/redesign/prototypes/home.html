@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>首页 · Airkino</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
+<style>
+.hero{position:relative;height:72vh;min-height:520px;display:flex;align-items:flex-end;padding:0 56px 48px;isolation:isolate}
+.hero .bg{position:absolute;inset:0;z-index:-2;background:center 30%/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,11,10,.9),rgba(12,11,10,.45) 40%,rgba(12,11,10,0) 70%),linear-gradient(0deg,var(--ground),rgba(12,11,10,0) 45%)}
+.hero .logo{display:block;max-width:420px;max-height:130px;object-fit:contain;object-position:left bottom;margin-bottom:18px;filter:drop-shadow(0 4px 24px rgba(0,0,0,.5))}
+.hero .ep{font-size:16px;font-weight:600}
+.hero .ep span{color:var(--ink-2);font-weight:500}
+.hero .bar{width:360px;height:4px;border-radius:2px;background:rgba(243,239,233,.2);margin:14px 0 20px}
+.hero .bar i{display:block;height:100%;width:58%;border-radius:2px;background:var(--brand)}
+.hero .actions{display:flex;gap:12px}
+.land{flex:none;width:300px;scroll-snap-align:start;display:block}
+.land .art{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--ground-raise);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s var(--ease)}
+.land:hover .art{transform:translateY(-3px)}
+.land img{width:100%;height:100%;object-fit:cover;display:block}
+.land .art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(12,11,10,.75),rgba(12,11,10,0) 55%)}
+.land .lg{position:absolute;left:14px;bottom:14px;z-index:1;max-width:60%;max-height:44px;object-fit:contain;object-position:left bottom}
+.land .prog{z-index:1}
+.land b{display:block;margin-top:10px;font-size:14px;font-weight:600}
+.land span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
+.reqs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.req{display:flex;gap:14px;align-items:center;padding:12px;border-radius:12px;background:var(--glass)}
+.req img{width:56px;height:84px;border-radius:7px;object-fit:cover;flex:none}
+.req b{display:block;font-size:15px;font-weight:600}
+.req .st{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:13px;color:var(--ink-2)}
+.req .st i{width:7px;height:7px;border-radius:50%}
+.req .pb{height:3px;border-radius:2px;background:rgba(243,239,233,.15);margin-top:9px;width:160px}
+.req .pb i{display:block;height:100%;border-radius:2px;background:var(--amber)}
+.req .go{margin-left:auto;height:36px;padding:0 14px;border-radius:9px;background:var(--brand);color:var(--brand-ink);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.req .go svg{width:14px;height:14px}
+@media (max-width:860px){.hero{padding:0 16px 28px;height:64vh}.hero .bar{width:100%}.land{width:240px}.reqs{grid-template-columns:1fr}}
+</style></head><body>
+<main>
+  <div class="hero" id="hero"></div>
+  <section><div class="sec-h"><h2>继续观看</h2></div><div class="row" id="cont"></div></section>
+  <section><div class="sec-h"><h2>我的请求</h2><small>3 个在路上</small><a href="#">全部请求</a></div><div class="reqs" id="reqs"></div></section>
+  <section><div class="sec-h"><h2>最近入库</h2><a href="library.html">影视库</a></div><div class="row" id="new"></div></section>
+  <section><div class="sec-h"><h2>正在流行</h2><small>来自 TMDB</small><a href="#">去发现</a></div><div class="row" id="trend"></div></section>
+</main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('home')
+const sev=T(95396), ep=DATA.severance_s1[2]
+document.getElementById('hero').innerHTML=`<div class="bg" style="background-image:url(${img(sev.backdrop,'original')})"></div>
+<div><img class="logo" src="${img(sev.logo,'w500')}" alt="${sev.title}">
+<div class="ep">第 1 季 · 第 3 集 <span>${ep.name}</span></div>
+<div class="bar"><i></i></div>
+<div class="actions"><a class="primary" href="player.html">${ico('play')}继续播放 · 剩 23 分钟</a><a class="icon-btn" href="title.html" aria-label="详情">${ico('more')}</a></div></div>`
+const cont=[[95396,'S1 · E3 · 剩 23 分钟',58],[136315,'S2 · E4 · 剩 12 分钟',62],[693134,'剩 48 分钟',71],[209867,'E12 · 剩 9 分钟',63],[976893,'剩 1 小时 18 分',37]]
+document.getElementById('cont').innerHTML=cont.map(([id,s,p])=>{const t=T(id);return `<a class="land" href="${id===95396?'player.html':'title.html'}"><div class="art"><img src="${img(t.backdrop,'w780')}" alt=""><img class="lg" src="${img(t.logo,'w300')}" alt=""><div class="prog"><i style="width:${p}%"></i></div></div><b>${t.title}</b><span class="num">${s}</span></a>`}).join('')
+const reqs=[[872585,'正在入库 · 62% · 约 9 分钟','var(--amber)',62,true],[467244,'等待管理员批准','var(--ink-2)',0,false],[508883,'还没有可用的资源 · 一有就自动获取','var(--amber)',0,false]]
+document.getElementById('reqs').innerHTML=reqs.map(([id,s,c,p,go])=>{const t=T(id);return `<a class="req" href="title.html"><img src="${img(t.poster,'w185')}" alt=""><div><b>${t.title}</b><div class="st"><i style="background:${c}"></i>${s}</div>${p?`<div class="pb"><i style="width:${p}%"></i></div>`:''}</div>${go?`<span class="go">${ico('play')}立即播放</span>`:''}</a>`}).join('')
+const newIds=[[792307,'今天','4K'],[915935,'今天',''],[758866,'昨天','4K'],[126308,'第 2 季 · 新增 3 集',''],[129,'3 天前',''],[372058,'3 天前','4K'],[843,'上周',''],[87108,'上周','']]
+document.getElementById('new').innerHTML=newIds.map(([id,s,q])=>{const t=T(id);return `<a class="poster" href="title.html"><div class="art"><img src="${img(t.poster)}" alt="">${q?`<span class="corner">${q}</span>`:''}</div><b>${t.title}</b><span class="sub">${s}</span></a>`}).join('')
+const tr=[[693134,'in'],[496243,'in'],[666277,''],[94605,'req'],[1429,''],[85937,'in'],[76331,''],[655,'']]
+const tagOf=s=>s==='in'?'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>':s==='req'?'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>':''
+document.getElementById('trend').innerHTML=tr.map(([id,s])=>{const t=T(id);return `<a class="poster" href="title.html"><div class="art"><img src="${img(t.poster)}" alt="">${tagOf(s)}</div><b>${t.title}</b><span class="sub">${t.year}</span></a>`}).join('')
+</script></body></html>

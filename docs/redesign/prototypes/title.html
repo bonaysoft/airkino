@@ -1,323 +1,100 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Perfect Days · Airkino</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的完美日常 · Airkino</title>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
 <style>
-:root{
-  --ground:#0c0b0a;
-  --ground-raise:#171514;
-  --ink:#f3efe9;
-  --ink-2:#b9b2a8;
-  --ink-3:#857e75;
-  --line:rgba(243,239,233,.10);
-  --glass:rgba(243,239,233,.08);
-  --glass-hover:rgba(243,239,233,.14);
-  --brand:#f2ede4;          /* projector white; provisional, see DESIGN.md */
-  --brand-ink:#14110d;
-  --light:var(--brand);
-  --light-ink:var(--brand-ink);
-  --amber:#d9b46a;          /* in-flight: downloading, waiting */
-  --ready:#8fd19e;          /* in your cinema */
-  --rail:232px;
-  --ease:cubic-bezier(.16,1,.3,1);
-}
-*{box-sizing:border-box;margin:0}
-[hidden]{display:none!important}
-html{background:var(--ground);color:var(--ink);font-family:'Hanken Grotesk','PingFang SC','Noto Sans SC',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body{min-height:100vh}
-::selection{background:var(--brand);color:var(--brand-ink)}
-:focus-visible{outline:2px solid var(--brand);outline-offset:3px;border-radius:6px}
-*{scrollbar-width:thin;scrollbar-color:rgba(243,239,233,.18) transparent}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-a{color:inherit;text-decoration:none}
-svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-
-/* ---------- shell ---------- */
-.rail{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:22px 14px;display:flex;flex-direction:column;gap:2px;z-index:20;
-  background:linear-gradient(180deg,rgba(12,11,10,.72),rgba(12,11,10,.92));backdrop-filter:blur(24px) saturate(1.2);border-right:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 22px;font-weight:700;font-size:19px;letter-spacing:-.01em}
-.brand .mk{width:26px;height:26px}
-.brand i{width:26px;height:26px;border-radius:7px;background:radial-gradient(circle at 30% 30%,#fff,var(--brand) 55%,color-mix(in oklch,var(--brand),#000 55%));box-shadow:0 0 22px color-mix(in oklch,var(--brand),transparent 60%)}
-.nav a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:9px;color:var(--ink-2);font-weight:500;font-size:15px;transition:background .2s,color .2s}
-.nav a:hover{background:var(--glass);color:var(--ink)}
-.nav a[aria-current]{background:var(--glass-hover);color:var(--ink)}
-.nav .count{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--ink);color:var(--ground);display:grid;place-items:center;font-variant-numeric:tabular-nums}
-.nav a.admin{padding-top:7px;padding-bottom:7px;font-size:14px}
-.group{margin-top:20px;padding:0 10px 6px;font-size:12px;font-weight:600;color:var(--ink-3)}
-.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;font-size:14px;color:var(--ink-2)}
-.me b{width:30px;height:30px;border-radius:50%;background:#3a2f26;display:grid;place-items:center;color:var(--ink);font-size:13px}
-
-.top{position:fixed;top:0;right:0;left:var(--rail);height:64px;display:flex;align-items:center;gap:12px;padding:0 32px;z-index:15;pointer-events:none}
-.top > *{pointer-events:auto}
-.back{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(12,11,10,.45);backdrop-filter:blur(12px)}
-.search{margin-left:auto;display:flex;align-items:center;gap:10px;width:320px;height:38px;padding:0 14px;border-radius:999px;background:rgba(12,11,10,.45);backdrop-filter:blur(12px);color:var(--ink-3);font-size:14px;border:1px solid var(--line)}
-.search kbd{margin-left:auto;font:500 12px 'Hanken Grotesk';color:var(--ink-3)}
-.activity{display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 12px;border-radius:999px;background:rgba(12,11,10,.45);backdrop-filter:blur(12px);border:1px solid var(--line);font-size:14px;font-weight:500}
-.activity .dot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px rgba(233,179,95,.2);animation:pulse 2.4s var(--ease) infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(233,179,95,.05)}}
-
-/* ---------- stage ---------- */
-main{margin-left:var(--rail)}
 .stage{position:relative;min-height:88vh;display:flex;align-items:flex-end;padding:0 56px 56px;isolation:isolate}
-.backdrop{position:absolute;inset:0;z-index:-2;background:var(--ground) center/cover no-repeat;animation:reveal 1.6s var(--ease) both}
+.backdrop{position:absolute;inset:0;z-index:-2;background:center/cover no-repeat;animation:reveal 1.6s var(--ease) both}
 @keyframes reveal{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
-.stage::before{content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(90deg,rgba(12,11,10,.92) 0%,rgba(12,11,10,.6) 38%,rgba(12,11,10,0) 70%),
-             linear-gradient(0deg,var(--ground) 0%,rgba(12,11,10,.55) 26%,rgba(12,11,10,0) 55%)}
-.info{max-width:600px}
+.stage::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,11,10,.92),rgba(12,11,10,.6) 38%,rgba(12,11,10,0) 70%),linear-gradient(0deg,var(--ground),rgba(12,11,10,.55) 26%,rgba(12,11,10,0) 55%)}
+.info{max-width:620px;width:100%}
 .logo{display:block;width:min(440px,80%);max-height:170px;object-fit:contain;object-position:left bottom;margin-bottom:26px;filter:drop-shadow(0 4px 24px rgba(0,0,0,.5))}
-.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--ink-2);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
-.meta .star{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}
-.meta .star svg{width:15px;height:15px;fill:var(--amber);stroke:none}
-.badge{border:1px solid rgba(243,239,233,.28);border-radius:5px;padding:1px 6px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--ink-2);font-size:15px;font-weight:500}
+.meta .star{display:inline-flex;align-items:center;gap:5px;color:var(--ink)}.meta .star svg{width:15px;height:15px;color:var(--amber)}
 .state{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;font-weight:600}
 .state .pip{width:8px;height:8px;border-radius:50%}
-.actions{display:flex;align-items:center;gap:12px;margin-top:14px}
-.primary{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 30px 0 24px;border-radius:12px;background:var(--light);color:var(--light-ink);font-weight:700;font-size:17px;
-  box-shadow:0 10px 30px color-mix(in oklch,var(--brand),transparent 82%);transition:transform .3s var(--ease),box-shadow .3s var(--ease),background .3s}
-.primary svg{width:20px;height:20px;fill:currentColor;stroke:none}
-.primary:hover{transform:translateY(-1px);box-shadow:0 14px 40px color-mix(in oklch,var(--brand),transparent 72%)}
-.primary.quiet{background:var(--glass-hover);color:var(--ink);box-shadow:none}
-.primary.quiet svg{fill:none;stroke:currentColor;stroke-width:2}
-.primary .bar{position:relative;width:96px;height:4px;border-radius:2px;background:color-mix(in oklch,var(--brand-ink),transparent 80%);overflow:hidden}
-.primary .bar i{position:absolute;inset:0 auto 0 0;background:var(--light-ink);border-radius:2px}
-.icon-btn{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;background:var(--glass);transition:background .2s}
-.icon-btn:hover{background:var(--glass-hover)}
-.icon-btn svg{width:21px;height:21px}
+.actions{position:relative;display:flex;align-items:center;gap:12px;margin-top:14px}
+.split{display:flex}.split .primary{border-radius:12px 0 0 12px}
+.split .caret{height:52px;width:44px;border-radius:0 12px 12px 0;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;border-left:1px solid rgba(20,17,13,.2)}
+.menu{position:absolute;left:0;top:60px;z-index:5;width:300px;padding:6px;border-radius:12px;background:rgba(23,21,20,.96);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.menu a{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;font-size:14px;color:var(--ink-2)}
+.menu a:hover{background:var(--glass);color:var(--ink)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px}
+.menu small{margin-left:auto;color:var(--ink-3);font-size:12px}
+.bar{position:relative;width:96px;height:4px;border-radius:2px;background:rgba(20,17,13,.18);overflow:hidden}.bar i{position:absolute;inset:0 auto 0 0;background:var(--brand-ink)}
+.why{margin-top:10px;font-size:13px;color:var(--ink-3)}
 .versions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.versions button{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:8px;background:var(--glass);font-size:13px;font-weight:500;color:var(--ink-2)}
-.versions button:hover{background:var(--glass-hover);color:var(--ink)}
-.versions svg{width:14px;height:14px}
-.overview{margin-top:24px;font-size:17px;line-height:1.65;color:var(--ink-2);max-width:60ch;text-wrap:pretty;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.overview{margin-top:24px;font-size:17px;line-height:1.65;color:var(--ink-2);max-width:60ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .overview.open{-webkit-line-clamp:unset}
-.more-btn{margin-top:6px;font-size:14px;font-weight:600;color:var(--ink)}
-.more-btn:hover{color:var(--brand)}
+.more-btn{margin-top:6px;font-size:14px;font-weight:600}
 .credits{margin-top:14px;font-size:14px;color:var(--ink-3)}.credits b{color:var(--ink-2);font-weight:600}
-
-/* ---------- sections ---------- */
-section{padding:12px 56px 40px}
-h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin-bottom:16px;text-wrap:balance}
-.row{display:flex;gap:16px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}
-.person{flex:none;width:132px;scroll-snap-align:start}
-.person img{width:132px;height:176px;object-fit:cover;border-radius:10px;background:var(--ground-raise);display:block}
-.person b{display:block;margin-top:10px;font-size:14px;font-weight:600}
-.person span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
-.poster{flex:none;width:168px;scroll-snap-align:start}
-.poster .art{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--ground-raise);box-shadow:0 12px 28px rgba(0,0,0,.45);transition:transform .4s var(--ease),box-shadow .4s var(--ease)}
-.poster:hover .art{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,.55)}
-.poster img{width:100%;height:100%;object-fit:cover;display:block}
-.poster b{display:block;margin-top:10px;font-size:14px;font-weight:600}
-.poster span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
-.tag{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;background:rgba(12,11,10,.72);backdrop-filter:blur(8px);font-size:12px;font-weight:600}
-.tag i{width:6px;height:6px;border-radius:50%}
-.tag .p{position:absolute;left:0;bottom:0;height:2px;background:var(--brand)}
-
-/* ---------- prototype-only state switcher ---------- */
-.proto{position:fixed;right:20px;bottom:20px;z-index:30;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:rgba(23,21,20,.92);border:1px solid var(--line);backdrop-filter:blur(16px);font-size:13px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
-.proto summary{cursor:pointer;font-weight:700;color:var(--ink-2);padding:0 4px;list-style:none}
-.proto summary::after{content:' ▾'}
-.proto[open] summary::after{content:' ▴'}
-.proto-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-.proto p{color:var(--ink-3);font-weight:600;padding:0 4px}
-.proto-body > div{display:flex;gap:4px;flex-wrap:wrap;max-width:340px}
-.proto-body button{padding:6px 10px;border-radius:8px;color:var(--ink-2)}
-.proto-body button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
-
-@media (max-width:860px){
-  :root{--rail:0px}
-  .rail{inset:auto 0 0 0;width:auto;height:64px;flex-direction:row;justify-content:space-around;padding:8px;border-right:0;border-top:1px solid var(--line)}
-  .brand,.group,.me,.nav .admin,.nav .label{display:none}
-  .nav{display:contents}.nav a{flex-direction:column;gap:3px;font-size:11px;padding:6px}
-  .top{padding:0 16px}.search{width:auto;flex:1}.search span,.search kbd{display:none}
-  .stage{padding:0 16px 32px;min-height:80vh}
-  .stage::before{background:linear-gradient(0deg,var(--ground) 0%,var(--ground) 30%,rgba(12,11,10,.82) 55%,rgba(12,11,10,.15) 85%)}
-  .backdrop{background-position:62% center}
-  section{padding:8px 16px 32px}
-  .primary{flex:1;justify-content:center}
-  .info{width:100%;min-width:0}
-  .primary{white-space:nowrap;padding:0 18px}
-  .primary .bar{width:48px}
-  .actions{gap:8px}
-  .icon-btn{width:52px;flex:none}
-  .icon-btn[aria-label=Trailer]{display:none}
-  .overview{-webkit-line-clamp:2;font-size:15px;margin-top:18px}
-  .credits{display:none}
-  .versions{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}
-  .versions button{flex:none}
-  .logo{width:72%;max-height:120px;margin-bottom:18px}
-  .proto{left:16px;right:16px;bottom:76px}
-  body{padding-bottom:64px}
-}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
-  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M17 8h4M3 16h4M17 16h4M3 12h18"/></symbol>
-  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
-  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
-  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
-  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
-  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol>
-  <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></symbol>
-  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><path d="M7.5 7.5h.01"/></symbol>
-  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
-  <symbol id="i-room" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
-  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-  <symbol id="i-trailer" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></symbol>
-  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
-  <symbol id="i-cc" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></symbol>
-  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
-  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 9a4.5 4.5 0 0 1-.5 9z"/></symbol>
-</svg>
-
-<nav class="rail" aria-label="Main">
-  <div class="brand"><svg class="mk" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)" stroke="none"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)" stroke="none"/></svg>Airkino</div>
-  <div class="nav">
-    <a href="#"><svg><use href="#i-home"/></svg><span class="label" data-t="home">Home</span></a>
-    <a href="#" aria-current="page"><svg><use href="#i-grid"/></svg><span class="label" data-t="browse">Browse</span></a>
-    <a href="#"><svg><use href="#i-music"/></svg><span class="label" data-t="music">Music</span></a>
-    <a href="#"><svg><use href="#i-book"/></svg><span class="label" data-t="books">Books</span></a>
-    <a href="#"><svg><use href="#i-list"/></svg><span class="label" data-t="mylist">My List</span></a>
-    <div class="group" data-t="room">Projection Room</div>
-    <a href="#" class="admin"><svg><use href="#i-room"/></svg><span class="label" data-t="overview_nav">Overview</span></a>
-    <a href="#" class="admin"><svg><use href="#i-inbox"/></svg><span class="label" data-t="approvals">Requests</span><em class="count">3</em></a>
-    <a href="#" class="admin"><svg><use href="#i-db"/></svg><span class="label" data-t="storages">Storages</span></a>
-    <a href="#" class="admin"><svg><use href="#i-server"/></svg><span class="label" data-t="nodes">Download nodes</span></a>
-    <a href="#" class="admin"><svg><use href="#i-search"/></svg><span class="label" data-t="indexers">Indexers</span></a>
-    <a href="#" class="admin"><svg><use href="#i-tag"/></svg><span class="label" data-t="sources">Metadata sources</span></a>
-    <a href="#" class="admin"><svg><use href="#i-users"/></svg><span class="label" data-t="users">Users</span></a>
-  </div>
-  <div class="me"><b>S</b>saltbo</div>
-</nav>
-
-<header class="top">
-  <a class="back" href="#" aria-label="Back"><svg><use href="#i-back"/></svg></a>
-  <div class="search"><svg><use href="#i-search"/></svg><span data-t="search">Search films, series, people</span><kbd>⌘K</kbd></div>
-  <button class="activity" aria-label="Activity: 1 downloading"><span class="dot"></span><span data-t="act">1 downloading</span></button>
-</header>
-
+.devices{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:14px;background:var(--glass);max-width:760px}
+.devices svg{width:26px;height:26px;color:var(--ink-2)}
+.devices b{display:block;font-size:15px}.devices span{display:block;font-size:13px;color:var(--ink-3);margin-top:3px}
+.devices a{margin-left:auto;height:36px;padding:0 14px;border-radius:9px;background:var(--glass-hover);display:inline-flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap}
+.person{flex:none;width:132px}.person img{width:132px;height:176px;object-fit:cover;border-radius:10px;display:block;background:var(--ground-raise)}
+.person b{display:block;margin-top:10px;font-size:14px}.person span{display:block;font-size:13px;color:var(--ink-3);margin-top:2px}
+.proto{position:fixed;right:20px;bottom:20px;z-index:30;padding:12px;border-radius:14px;background:rgba(23,21,20,.92);border:1px solid var(--line);backdrop-filter:blur(16px);font-size:13px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.proto summary{cursor:pointer;font-weight:700;color:var(--ink-2);list-style:none}
+.proto .b{display:flex;gap:4px;flex-wrap:wrap;max-width:360px;margin-top:8px}.proto button{padding:6px 10px;border-radius:8px;color:var(--ink-2)}.proto button[aria-pressed=true]{background:var(--glass-hover);color:var(--ink)}
+@media (max-width:860px){.stage{padding:0 16px 32px;min-height:80vh}.stage::before{background:linear-gradient(0deg,var(--ground),var(--ground) 30%,rgba(12,11,10,.82) 55%,rgba(12,11,10,.15) 85%)}
+ .backdrop{background-position:62% center}.logo{width:72%;max-height:120px;margin-bottom:18px}.actions{gap:8px}.split{flex:1}.split .primary{flex:1;justify-content:center;padding:0 14px}
+ .icon-btn.tr{display:none}.overview{-webkit-line-clamp:2;font-size:15px}.credits{display:none}.versions{flex-wrap:nowrap;overflow-x:auto}.devices{flex-wrap:wrap}.devices a{margin-left:0}.proto{left:16px;right:16px;bottom:76px}}
+</style></head><body>
 <main>
-  <div class="stage">
-    <div class="backdrop" style="background-image:url(https://image.tmdb.org/t/p/original/7WBIaphEm09Z8WFBo85kWGxYYkk.jpg)"></div>
+  <div class="stage"><div class="backdrop" id="bd"></div>
     <div class="info">
-      <h1><img class="logo" src="https://image.tmdb.org/t/p/w500/7vHg0dnHuyM1dNu9TQ0hz719ngx.png" alt="Perfect Days"></h1>
-      <div class="meta">
-        <span>2023</span><span data-t="genre">Drama</span><span>2h 4m</span>
-        <span class="star"><svg><use href="#i-star"/></svg>7.8</span>
-        <span class="badge" data-q>4K</span><span class="badge" data-q>HDR</span>
-      </div>
-
+      <h1 id="h1"></h1>
+      <div class="meta num"><span>2023</span><span>剧情</span><span>2 小时 4 分</span><span class="star" id="star"></span><span class="badge q">4K</span><span class="badge q">HDR</span></div>
       <div class="state" id="state"></div>
-      <div class="actions">
-        <button class="primary" id="primary"></button>
-        <button class="icon-btn" aria-label="Add to My List"><svg><use href="#i-plus"/></svg></button>
-        <button class="icon-btn" aria-label="Trailer"><svg><use href="#i-trailer"/></svg></button>
-        <button class="icon-btn" aria-label="More"><svg><use href="#i-more"/></svg></button>
-      </div>
-      <div class="versions" id="versions">
-        <button><svg><use href="#i-drive"/></svg>Google Drive · 4K HDR · 18.2 GB</button>
-        <button><svg><use href="#i-audio"/></svg><span data-t="ver2">Japanese 5.1</span></button>
-        <button><svg><use href="#i-cc"/></svg><span data-t="ver3">English</span></button>
-      </div>
-
-      <p class="overview" id="ov" data-t="ov">Hirayama is content with his life as a toilet cleaner in Tokyo. Outside of his structured routine, he cherishes music on cassette tapes, books, and taking photos of trees. Through unexpected encounters, he reflects on finding beauty in the world.</p>
-      <button class="more-btn" data-t="more" onclick="document.getElementById('ov').classList.toggle('open')">More</button>
-      <p class="credits" data-t="credits"><b>Directed by</b> Wim Wenders · <b>Starring</b> Koji Yakusho, Tokio Emoto, Arisa Nakano</p>
-    </div>
-  </div>
-
-  <section>
-    <h2 data-t="cast">Cast</h2>
-    <div class="row">
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/r2WyVRyl6EJgyPKUJCB7D9cKYPE.jpg" alt=""><b>Koji Yakusho</b><span>Hirayama</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/3rJvkwGgA4IQWh5kxKEWjungq8m.jpg" alt=""><b>Tokio Emoto</b><span>Takashi</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/q5mHmgPUGF3HBWsccog3z3B9y6p.jpg" alt=""><b>Arisa Nakano</b><span>Niko</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/4VJzAyq9gZxUxdzk0u8bNwGkhDS.jpg" alt=""><b>Aoi Yamada</b><span>Aya</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/d6vyAvyu3RJ0lmZjMTi2fFTnkhD.jpg" alt=""><b>Yumi Aso</b><span>Keiko</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/biwFKSLsFezvuk1MBoDXt6fY7bp.jpg" alt=""><b>Sayuri Ishikawa</b><span>Mama</span></a>
-      <a class="person" href="#"><img src="https://image.tmdb.org/t/p/w185/2tKusMF6dzGOfH7MM73FCsJzRoJ.jpg" alt=""><b>Tomokazu Miura</b><span>Tomoyama</span></a>
-    </div>
-  </section>
-
-  <section>
-    <h2 data-t="morefrom">More from Wim Wenders</h2>
-    <div class="row">
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/sP27Qm4THyRZyHjHYMfIDtJP6YE.jpg" alt=""><span class="tag"><i style="background:var(--amber)"></i>62%<span class="p" style="width:62%"></span></span></div><b data-t="p1">Paris, Texas</b><span>1984</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/iZQs2vUeCzvS1KfZJ6uYNCGJBBV.jpg" alt=""><span class="tag"><i style="background:var(--ready)"></i><span data-t="incinema">In cinema</span></span></div><b data-t="p2">Wings of Desire</b><span>1987</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/lw22wORmENkTZHGXI6bKmAIHxjO.jpg" alt=""></div><b data-t="p3">Alice in the Cities</b><span>1974</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/jRmQNj8NacAHJnzwfvFvglKSGB6.jpg" alt=""><span class="tag"><i style="background:var(--ink-2)"></i><span data-t="req">Requested</span></span></div><b data-t="p4">The Salt of the Earth</b><span>2014</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/pBi7QjQJbyEKK7Y5B1vHaEaO3BS.jpg" alt=""></div><b data-t="p5">The American Friend</b><span>1977</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/b8psTDXSelHiab1I7L8rFdYs0IC.jpg" alt=""><span class="tag"><i style="background:var(--ready)"></i><span data-t="incinema">In cinema</span></span></div><b data-t="p6">Buena Vista Social Club</b><span>1999</span></a>
-      <a class="poster" href="#"><div class="art"><img src="https://image.tmdb.org/t/p/w342/iGRyPsZF0lfIL3IadmBdoAsYzyn.jpg" alt=""></div><b data-t="p7">The Million Dollar Hotel</b><span>2000</span></a>
-    </div>
-  </section>
+      <div class="actions" id="actions"></div>
+      <div class="why" id="why"></div>
+      <div class="versions" id="versions"></div>
+      <p class="overview" id="ov">平山（役所广司 饰）是东京的一名公厕清洁工，对平凡而规律的工作生活感到满足。除此之外，他热爱磁带里的音乐、书籍，喜欢给树木拍照。一系列意外的相遇，渐渐揭开了他的过去……</p>
+      <button class="more-btn" onclick="document.getElementById('ov').classList.toggle('open')">展开</button>
+      <p class="credits"><b>导演</b> 维姆·文德斯 · <b>主演</b> 役所广司、柄本时生、中野有纱</p>
+    </div></div>
+  <section><div class="devices" id="devices"></div></section>
+  <section><div class="sec-h"><h2>演员</h2></div><div class="row" id="cast"></div></section>
+  <section><div class="sec-h"><h2>维姆·文德斯的其他作品</h2></div><div class="row" id="more"></div></section>
 </main>
-
-<details class="proto" id="proto"><summary>原型控制</summary><div class="proto-body">
-  <p>原型 · 片子状态</p>
-  <div id="switch"></div>
-  <div id="brands" hidden></div>
-  <p id="brandnote" hidden></p>
-  <p>原型 · 语言</p>
-  <div id="langs"></div>
-</div></details>
-
-<script>const T={"home": ["Home", "首页"], "films": ["Films", "电影"], "series": ["Series", "剧集"], "anime": ["Anime", "动画"], "music": ["Music", "音乐"], "books": ["Books", "书"], "mylist": ["My List", "我的片单"], "overview_nav": ["Overview", "总览"], "room": ["Projection Room", "放映机房"], "search": ["Search films, series, people", "搜索电影、剧集、影人"], "act": ["1 downloading", "1 个下载中"], "genre": ["Drama", "剧情"], "ov": ["Hirayama is content with his life as a toilet cleaner in Tokyo. Outside of his structured routine, he cherishes music on cassette tapes, books, and taking photos of trees. Through unexpected encounters, he reflects on finding beauty in the world.", "平山（役所广司 饰）是东京的一名公厕清洁工，对平凡而规律的工作生活感到满足。除此之外，他热爱磁带里的音乐、书籍，喜欢给树木拍照。一系列意外的相遇，渐渐揭开了他的过去……"], "more": ["More", "展开"], "credits": ["<b>Directed by</b> Wim Wenders · <b>Starring</b> Koji Yakusho, Tokio Emoto, Arisa Nakano", "<b>导演</b> 维姆·文德斯 · <b>主演</b> 役所广司、柄本时生、中野有纱"], "cast": ["Cast", "演员"], "morefrom": ["More from Wim Wenders", "维姆·文德斯的其他作品"], "p1": ["Paris, Texas", "德州巴黎"], "p2": ["Wings of Desire", "柏林苍穹下"], "p3": ["Alice in the Cities", "爱丽丝城市漫游记"], "p4": ["The Salt of the Earth", "地球之盐"], "p5": ["The American Friend", "美国朋友"], "p6": ["Buena Vista Social Club", "乐士浮生录"], "p7": ["The Million Dollar Hotel", "百万美元酒店"], "incinema": ["In cinema", "在影院"], "req": ["Requested", "已请求"], "ver2": ["Japanese 5.1", "日语 5.1"], "ver3": ["English", "英文字幕"], "browse": ["Browse", "浏览"], "approvals": ["Requests", "请求审批"], "storages": ["Storages", "存储"], "nodes": ["Download nodes", "下载节点"], "indexers": ["Indexers", "索引器"], "sources": ["Metadata sources", "元数据源"], "users": ["Users", "用户"]}
-const logos={en:'https://image.tmdb.org/t/p/w500/7vHg0dnHuyM1dNu9TQ0hz719ngx.png',zh:'https://image.tmdb.org/t/p/w500/yE0oVsLWI7g7lfybNgUiiYigJxD.png'}
-let lang='zh'
+<details class="proto" id="proto"><summary>原型 · 片子状态</summary><div class="b" id="sw"></div></details>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('video',{back:true})
+const t=T(976893)
+document.getElementById('bd').style.backgroundImage=`url(${img(t.backdrop,'original')})`
+document.getElementById('h1').innerHTML=`<img class="logo" src="${img(t.logo,'w500')}" alt="${t.title}">`
+document.getElementById('star').innerHTML=ico('star')+'7.8'
+document.getElementById('devices').innerHTML=`${ico('tvs')}<div><b>在其他设备上看</b><span>用 Infuse、Jellyfin 客户端或 Stremio 连接你的媒体库，在电视、手机、平板上看。</span></div><a href="#">连接播放器</a>`
+const cast=[['/r2WyVRyl6EJgyPKUJCB7D9cKYPE.jpg','役所广司','平山'],['/3rJvkwGgA4IQWh5kxKEWjungq8m.jpg','柄本时生','孝志'],['/q5mHmgPUGF3HBWsccog3z3B9y6p.jpg','中野有纱','妮可'],['/4VJzAyq9gZxUxdzk0u8bNwGkhDS.jpg','山田葵','阿彩'],['/d6vyAvyu3RJ0lmZjMTi2fFTnkhD.jpg','麻生祐未','惠子'],['/biwFKSLsFezvuk1MBoDXt6fY7bp.jpg','石川小百合','妈妈'],['/2tKusMF6dzGOfH7MM73FCsJzRoJ.jpg','三浦友和','友山']]
+document.getElementById('cast').innerHTML=cast.map(([p,n,r])=>`<a class="person" href="#"><img src="${img(p,'w185')}" alt=""><b>${n}</b><span>${r}</span></a>`).join('')
+const more=[[655,'/sP27Qm4THyRZyHjHYMfIDtJP6YE.jpg','德州巴黎','1984','dl'],[144,'/iZQs2vUeCzvS1KfZJ6uYNCGJBBV.jpg','柏林苍穹下','1987','in'],[2204,'/lw22wORmENkTZHGXI6bKmAIHxjO.jpg','爱丽丝城市漫游记','1974',''],[265297,'/jRmQNj8NacAHJnzwfvFvglKSGB6.jpg','地球之盐','2014','req'],[11222,'/pBi7QjQJbyEKK7Y5B1vHaEaO3BS.jpg','美国朋友','1977',''],[11779,'/b8psTDXSelHiab1I7L8rFdYs0IC.jpg','乐士浮生录','1999','in']]
+const tag={in:'<span class="tag"><i style="background:var(--ready)"></i>在库里</span>',req:'<span class="tag"><i style="background:var(--ink-2)"></i>已请求</span>',dl:'<span class="tag"><i style="background:var(--amber)"></i>62%</span><div class="prog"><i style="width:62%;background:var(--amber)"></i></div>'}
+document.getElementById('more').innerHTML=more.map(([i,p,n,y,s])=>`<a class="poster" href="#"><div class="art"><img src="${img(p)}" alt="">${tag[s]||''}</div><b>${n}</b><span class="sub">${y}</span></a>`).join('')
+const ext=`<a href="#">${ico('ext')}用 IINA 打开<small>默认</small></a><a href="#">${ico('ext')}用 VLC 打开</a><a href="#">${ico('ext')}用 Infuse 打开</a><hr><a href="#">${ico('copy')}复制播放地址</a>`
 const S={
- available:{en:['In your cinema','Play'],zh:['在你的影院里','播放']},
- resume:{en:['Watched 46 of 124 minutes','Resume · 1h 18m left'],zh:['已看 46 / 124 分钟','继续播放 · 剩 1 小时 18 分']},
- downloading:{en:['Arriving in your cinema · 62% · about 9 min left','Play now'],zh:['正在送进你的影院 · 62% · 约 9 分钟','立即播放']},
- requested:{en:['Requested · waiting for approval','Requested'],zh:['已请求 · 等待批准','已请求']},
- waiting:{en:['No release available yet · fetched automatically when there is','Waiting for release'],zh:['还没有可用的资源 · 一有就自动获取','等待资源']},
- none:{en:['Not in your cinema yet','Get it'],zh:['还不在你的影院里','获取']}}
-const NAMES={en:{available:'In cinema',resume:'Resume',downloading:'Downloading',requested:'Requested',waiting:'Waiting',none:'Not here'},zh:{available:'在影院',resume:'看了一半',downloading:'下载中',requested:'已请求',waiting:'等资源',none:'没有'}}
-const BRANDS=[
- {k:'white',n:'放映白',c:'#f2ede4',ink:'#14110d',zh:'',en:''},
- {k:'teal',n:'暮光青',c:'#3fc1c9',ink:'#04191b',zh:'暮光青：日落后天空的颜色，对应 air。媒体类产品里几乎没人用这个色相（Infuse 橙、Plex 黄、Netflix 红、Jellyfin/Stremio 紫）。',en:'Dusk teal: the sky after sunset. Almost unused among media apps.'},
- {k:'rose',n:'银幕玫瑰',c:'#ff5c7c',ink:'#2a0710',zh:'银幕玫瑰：影院丝绒座椅和夜色的暖粉红，比 Netflix 红更软更粉。风险：容易被归到红色系。',en:'Screen rose: velvet seats at night. Softer than Netflix red.'},
- {k:'lime',n:'信号青柠',c:'#c9f04b',ink:'#172000',zh:'信号青柠：最醒目、最不像同类。风险：偏科技、运动感。',en:'Signal lime: the most distinctive; can read techy.'},
- {k:'violet',n:'延续紫',c:'#9b7bff',ink:'#120a2b',zh:'延续紫：沿用现在的 Airkino 紫，调亮适配暗色。风险：和 Jellyfin、Stremio 撞色。',en:"Continuity violet: today's Airkino purple, lifted for dark."}]
-let state='available',brand=BRANDS[0]
-const ico=id=>`<svg><use href="#i-${id}"/></svg>`
-const P={available:['play',false,true,true],resume:['play',false,true,true],downloading:['play',false,false,true],requested:['clock',true,false,false],waiting:['clock',true,false,false],none:['down',false,false,false]}
-const PIP={available:'var(--ready)',resume:'var(--ready)',downloading:'var(--amber)',requested:'var(--ink-2)',waiting:'var(--amber)',none:'var(--ink-3)'}
-function btns(el,items,cur,on){el.innerHTML='';items.forEach(([k,html])=>{const b=document.createElement('button');b.innerHTML=html;b.setAttribute('aria-pressed',k===cur);b.onclick=()=>{on(k);render()};el.append(b)})}
-function render(){
- document.documentElement.lang=lang==='zh'?'zh-CN':'en'
- document.querySelectorAll('[data-t]').forEach(e=>{const v=T[e.dataset.t];if(v)e.innerHTML=lang==='zh'?v[1]:v[0]})
- document.querySelector('.logo').src=logos[lang]
- const [ic,quiet,vers,q]=P[state],[label,btn]=S[state][lang]
- document.getElementById('state').innerHTML=`<span class="pip" style="background:${PIP[state]}"></span>${label}`
- const p=document.getElementById('primary');p.innerHTML=ico(ic)+btn+(state==='downloading'?' <span class="bar"><i style="width:62%"></i></span>':'');p.classList.toggle('quiet',quiet)
- document.getElementById('versions').style.display=vers?'':'none'
- document.querySelectorAll('[data-q]').forEach(b=>b.style.display=q?'':'none')
- const rs=document.documentElement.style;rs.setProperty('--brand',brand.c);rs.setProperty('--brand-ink',brand.ink)
- document.getElementById('brandnote').textContent=lang==='zh'?brand.zh:brand.en
- btns(document.getElementById('switch'),Object.keys(S).map(k=>[k,NAMES[lang][k]]),state,k=>state=k)
- btns(document.getElementById('brands'),BRANDS.map(x=>[x.k,`<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${x.c};margin-right:6px"></span>${x.n}`]),brand.k,k=>brand=BRANDS.find(b=>b.k===k))
- btns(document.getElementById('langs'),[['zh','中文'],['en','English']],lang,k=>lang=k)
+ web:{n:'浏览器可播',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="player.html">${ico('play')}播放</a>`,caret:true,why:'',v:true,q:true},
+ extern:{n:'需外部播放器',pip:'var(--ready)',label:'在你的库里',btn:`<a class="primary" href="#">${ico('ext')}用 IINA 播放</a>`,caret:true,why:'这个文件是 MKV · HEVC · DTS，浏览器播不了，会交给 IINA 打开。',v:true,q:true},
+ resume:{n:'看了一半',pip:'var(--ready)',label:'已看 46 / 124 分钟',btn:`<a class="primary" href="player.html">${ico('play')}继续播放 · 剩 1 小时 18 分</a>`,caret:true,why:'',v:true,q:true},
+ dl:{n:'下载中',pip:'var(--amber)',label:'正在入库 · 62% · 约 9 分钟',btn:`<a class="primary" href="player.html?mode=live">${ico('play')}立即播放 <span class="bar"><i style="width:62%"></i></span></a>`,caret:false,why:'',v:false,q:true},
+ req:{n:'已请求',pip:'var(--ink-2)',label:'已请求 · 等待管理员批准',btn:`<span class="primary quiet">${ico('clock')}已请求</span>`,caret:false,why:'',v:false,q:false},
+ wait:{n:'等资源',pip:'var(--amber)',label:'还没有可用的资源 · 一有就自动获取',btn:`<span class="primary quiet">${ico('clock')}等待资源</span>`,caret:false,why:'',v:false,q:false},
+ none:{n:'不在库里',pip:'var(--ink-3)',label:'还不在你的库里',btn:`<a class="primary" href="#">${ico('down')}获取</a>`,caret:false,why:'',v:false,q:false},
 }
-const qp=new URLSearchParams(location.search);if(qp.get('brand'))brand=BRANDS.find(b=>b.k===qp.get('brand'))||brand;if(qp.get('state'))state=qp.get('state');if(qp.get('lang'))lang=qp.get('lang')
-render()
-if(innerWidth>860)document.getElementById('proto').open=true
-</script>
-</body>
-</html>
+let st='web',menu=false
+function render(){
+ const s=S[st]
+ document.getElementById('state').innerHTML=`<span class="pip" style="background:${s.pip}"></span>${s.label}`
+ const head=s.caret?`<div class="split">${s.btn}<button class="caret" aria-label="选择播放器" id="caret">${ico('chevd')}</button></div>`:s.btn
+ document.getElementById('actions').innerHTML=head+`<button class="icon-btn" aria-label="收藏">${ico('plus')}</button><button class="icon-btn tr" aria-label="预告片">${ico('trailer')}</button><button class="icon-btn" aria-label="更多">${ico('more')}</button>`+(menu&&s.caret?`<div class="menu">${st==='extern'?'':`<a href="player.html">${ico('play')}在浏览器播放</a><hr>`}${ext}</div>`:'')
+ const c=document.getElementById('caret');if(c)c.onclick=()=>{menu=!menu;render()}
+ document.getElementById('why').textContent=s.why;document.getElementById('why').hidden=!s.why
+ document.getElementById('versions').innerHTML=s.v?`<button class="chip">${ico('cloud')}Google Drive · 4K HDR · 18.2 GB</button><button class="chip">${ico('audio')}日语 5.1</button><button class="chip">${ico('cc')}简体中文</button>`:''
+ document.querySelectorAll('.q').forEach(b=>b.hidden=!s.q)
+ document.getElementById('sw').innerHTML=Object.entries(S).map(([k,v])=>`<button aria-pressed="${k===st}" data-k="${k}">${v.n}</button>`).join('')
+ document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{st=b.dataset.k;menu=false;render()})
+}
+const q=new URLSearchParams(location.search);if(q.get('state'))st=q.get('state');if(q.get('menu'))menu=true
+render();if(innerWidth>860)document.getElementById('proto').open=true
+</script></body></html>
