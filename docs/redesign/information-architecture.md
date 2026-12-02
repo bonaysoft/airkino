@@ -192,4 +192,4 @@ Admin → Licence shows, on Community, usage against each limit next to what Pro
 - Wrong credentials never say which field was wrong. Repeated failures lock sign-in for 5 minutes.
 - **Forgot password** sends a reset link valid for 30 minutes, and never confirms whether an account exists. Without an email sender configured, it tells the person to ask the administrator.
 - A member created with an initial password must set their own on first sign-in.
-- The sign-in screen shows a slowly drifting wall of public TMDB trending posters (never this library's own content) behind the form, with "你的私人媒体库" as its line. Motion stops under reduced motion.
+- The sign-in screen is a full-bleed backdrop of a public TMDB trending title (never this library's own content), crossfading every 8 seconds with a slow zoom, its logo bottom-left under "正在流行"; the form sits centred on a dark glass card. Motion stops under reduced motion.
