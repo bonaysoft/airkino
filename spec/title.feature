@@ -42,3 +42,38 @@ Feature: Title page
     When the film's details are read
     Then they carry the collection's films in release order, the director's other films and the logo in the reader's language
     And a collection or credits lookup that fails leaves those rows empty instead of failing the page
+
+  @title/versions-and-locations @usecase
+  Scenario: Identical copies in several storages are one version
+    Given a film with two versions, one of them stored in two storages
+    When a member reads its availability
+    Then it has two versions, best quality first
+    And the copied version lists both storages by name, the healthier one first, and plays from it
+    And files in a disabled storage are left out
+
+  @title/file-tech @domain
+  Scenario: A file's container and codecs are read from its name
+    Given release file names such as "Dune 2160p BluRay REMUX HEVC DV TrueHD 7.1.mkv"
+    When the index describes the file
+    Then it names the container, video codec, HDR format, bit depth, audio codec and channels the name states, and nothing it does not
+
+  @title/default-version @web
+  Scenario: The default version is the best one the browser can play
+    Given a film with a 4K REMUX the browser cannot play and a 1080p WEB-DL it can
+    When a member opens its page
+    Then Play uses the 1080p WEB-DL
+    And the version picker lists each version with its codecs, size, storages and whether the browser plays it
+
+  @title/external-player @web
+  Scenario: A version the browser cannot play opens in an external player
+    Given a film whose chosen version the browser cannot play
+    When a member opens its page
+    Then the primary action is Play in IINA, which opens IINA on a play address of that version
+    And no web player page opens for it
+
+  @title/play-address @api
+  Scenario: An external player plays a version without signing in
+    Given a member who asks for a play address of a version
+    When an external player opens the address without the member's session
+    Then it plays the file from its storage
+    And an address that was tampered with or has expired plays nothing

@@ -6,6 +6,9 @@ import type {
   LibraryResourceInput,
   LibraryResourceStateInput,
   LibraryStateItem,
+  LibraryTitleKind,
+  LibraryTitleSort,
+  LibraryTitles,
   MusicCollectionDetails,
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
@@ -121,5 +124,17 @@ export async function setFavoriteSong(track: MusicFavoriteTrackInput, selected: 
     `/api/library/music/favorites/tracks/${encodeURIComponent(track.mediaKey)}`,
     'Failed to update favorite song.',
     selected ? { method: 'PUT', body: JSON.stringify({ track }) } : { method: 'DELETE' },
+  )
+}
+
+/** Every film and series the drive holds, filtered and ordered (the Films & Series Library tab). */
+export function getLibraryTitles(input: {
+  kind: LibraryTitleKind
+  genre?: string
+  sort: LibraryTitleSort
+}): Promise<LibraryTitles> {
+  return apiRequest<LibraryTitles>(
+    `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort })}`,
+    'Failed to load the library.',
   )
 }

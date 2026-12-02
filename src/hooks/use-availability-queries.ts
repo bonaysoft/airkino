@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getTitleAvailability } from '@/lib/api'
+import { createPlayAddress, getTitleAvailability } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 const downloadingPollMs = 5_000
@@ -12,5 +12,31 @@ export function useTitleAvailability(mediaKey: string | null) {
     enabled: Boolean(mediaKey),
     refetchInterval: (query) => (query.state.data?.state === 'downloading' ? downloadingPollMs : false),
     refetchOnWindowFocus: true,
+  })
+}
+
+/** Where many films and series stand at once (batched by the API client), keyed by media key. */
+export function useTitlesAvailability(mediaKeys: readonly string[], options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.availability.titles(mediaKeys),
+    queryFn: async () => new Map((await getTitleAvailability(mediaKeys)).map((item) => [item.mediaKey, item])),
+    enabled: mediaKeys.length > 0 && options?.enabled !== false,
+  })
+}
+
+const playAddressStaleMs = 60 * 60 * 1000
+
+/**
+ * A play address for an external player, fetched ahead so the button can be a plain link: a
+ * browser opens an app's URL scheme only from the click itself. Addresses live for hours, so
+ * one is reused for an hour.
+ */
+export function usePlayAddress(fileId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.availability.playAddress(fileId ?? ''),
+    queryFn: () => createPlayAddress(fileId as string),
+    enabled: Boolean(fileId),
+    staleTime: playAddressStaleMs,
+    refetchInterval: playAddressStaleMs,
   })
 }

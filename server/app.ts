@@ -17,7 +17,7 @@ import { registerLibraryRoutes } from './http/library'
 import { registerLicenseRoutes } from './http/license'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
-import { registerMediaFileRoutes } from './http/media-files'
+import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
@@ -62,6 +62,7 @@ registerPublicLocalDownloadRoutes(routes)
 registerPublicDownloaderSessionRoutes(routes)
 registerDownloadUploadRoutes(routes)
 registerStreamPieceRoutes(routes)
+registerPublicPlayRoutes(routes)
 routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
 routes.use('/indexers', requireAdminMiddleware)

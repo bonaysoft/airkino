@@ -16,13 +16,6 @@ Feature: Navigation
     Then the top bar shows no activity indicator
     And once a download runs, the indicator says how many are downloading and opens the downloads
 
-  @navigation/discover-header @web
-  Scenario: Browsing filters live in the page header
-    Given a user on the Movies page
-    When they change a filter in the header toolbar
-    Then the grid and the result count in the header update
-    And resetting the filters restores the defaults
-
   @navigation/library-tabs @web
   Scenario: The library switches collections from its header
     Given a user on the Library page

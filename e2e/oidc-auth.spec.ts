@@ -20,7 +20,7 @@ test.describe
       const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Host-airkino_session')
       expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
       await page.reload()
-      await expect(page).toHaveURL((url) => url.pathname === '/library/media')
+      await expect(page).toHaveURL((url) => url.pathname === '/films/saved')
       await page.getByText('E2E OIDC Admin', { exact: true }).click()
       await page.getByRole('menuitem', { name: 'Sign out' }).click()
       await expect(page).toHaveURL((url) => url.pathname === '/login')

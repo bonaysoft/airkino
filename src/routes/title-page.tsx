@@ -1,5 +1,5 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaDetails, PlayableFile, TitleAvailability } from '@shared/types'
+import type { MediaDetails, MediaVersion, TitleAvailability } from '@shared/types'
 import {
   ArrowLeft,
   ChevronDown,
@@ -7,6 +7,7 @@ import {
   Cloud,
   Download,
   Ellipsis,
+  ExternalLink,
   Globe,
   Play,
   Search,
@@ -36,17 +37,27 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
-import { useTitleAvailability } from '@/hooks/use-availability-queries'
+import { usePlayAddress, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { techLabel } from '@/lib/playability'
 import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
-import { percent, qualityLabel, type TitleAction, titleAction } from '@/lib/title-action'
+import {
+  canPlayInBrowser,
+  iinaUrl,
+  percent,
+  qualityLabel,
+  resolutionLabel,
+  sourceLabel,
+  type TitleAction,
+  titleAction,
+} from '@/lib/title-action'
 import { cn, formatBytes } from '@/lib/utils'
 import { getPrimaryTrailer, VideoPlayerDialog } from '@/routes/media-detail'
 
-/** The web player's address for a film, optionally for one version (an indexed file). */
-export function watchPath(tmdbId: number, fileId?: string): string {
-  return `/watch/movie/${tmdbId}${fileId ? `?file=${encodeURIComponent(fileId)}` : ''}`
+/** The web player's address for a film, optionally for one version (its first location's file id). */
+export function watchPath(tmdbId: number, versionId?: string): string {
+  return `/watch/movie/${tmdbId}${versionId ? `?file=${encodeURIComponent(versionId)}` : ''}`
 }
 
 /** "2h 46m" from the catalogue, read aloud in the reader's language ("2 小时 46 分"). */
@@ -131,15 +142,14 @@ function TitleStage({
   availabilityLoading: boolean
 }) {
   const { t } = useTranslation()
-  const [fileId, setFileId] = useState<string | null>(null)
+  const [versionId, setVersionId] = useState<string | null>(null)
   const [overviewOpen, setOverviewOpen] = useState(false)
   const overviewRef = useRef<HTMLParagraphElement>(null)
   const overviewClamped = useClamped(overviewRef, media.overview)
   const [trailerOpen, setTrailerOpen] = useState(false)
-  const action = titleAction(availability, fileId)
+  const action = titleAction(availability, versionId)
   const trailer = getPrimaryTrailer(media)
-  const best = availability?.files[0]
-  const playable = action.kind === 'play'
+  const best = availability?.versions[0]
 
   return (
     <section className="relative isolate flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
@@ -202,8 +212,8 @@ function TitleStage({
           <MoreMenu media={media} />
         </div>
 
-        {playable && availability ? (
-          <VersionChips files={availability.files} selected={action.file} onSelect={setFileId} />
+        {(action.kind === 'play' || action.kind === 'playExternal') && availability ? (
+          <VersionChips versions={availability.versions} selected={action.version} onSelect={setVersionId} />
         ) : null}
 
         {media.overview ? (
@@ -279,11 +289,13 @@ function PrimaryAction({ media, action, loading }: { media: MediaDetails; action
   switch (action.kind) {
     case 'play':
       return (
-        <Link to={watchPath(media.id, action.file.id)} className={cn(primaryClassName, brandClassName)}>
+        <Link to={watchPath(media.id, action.version.id)} className={cn(primaryClassName, brandClassName)}>
           <Play className="size-5 fill-current" aria-hidden="true" />
           {t('titlePlay')}
         </Link>
       )
+    case 'playExternal':
+      return <PlayExternal version={action.version} />
     case 'playNow': {
       const share = percent(action.progress)
       return (
@@ -344,6 +356,38 @@ function PrimaryAction({ media, action, loading }: { media: MediaDetails; action
         </button>
       )
   }
+}
+
+/**
+ * Play in IINA, for a version the browser cannot play (IA: no web player page opens). The play
+ * address is fetched ahead so the click itself opens the app's URL scheme.
+ */
+function PlayExternal({ version }: { version: MediaVersion }) {
+  const { t } = useTranslation()
+  const address = usePlayAddress(version.id)
+  const label = t('titlePlayIn', { player: 'IINA' })
+  if (!address.data) {
+    return (
+      <span
+        aria-disabled="true"
+        title={address.error ? t('titlePlayExternalFailed') : undefined}
+        className={cn(primaryClassName, brandClassName, 'cursor-default opacity-70')}
+      >
+        <ExternalLink className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        {label}
+      </span>
+    )
+  }
+  return (
+    <a
+      href={iinaUrl(address.data.url)}
+      title={t('titlePlayExternalHint')}
+      className={cn(primaryClassName, brandClassName)}
+    >
+      <ExternalLink className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+      {label}
+    </a>
+  )
 }
 
 /** A 52px glass icon button beside the primary action; on phones its label sits below it. */
@@ -440,72 +484,112 @@ function MoreMenu({ media }: { media: MediaDetails }) {
   )
 }
 
-/** The version chip (DESIGN.md, Play row): quality · source · size, and the picker when there are several. */
+/**
+ * The version chip and picker (title.html): the chosen version's quality, source and size, and a
+ * picker listing every version with its codecs, size, locations and whether the browser plays it.
+ */
 function VersionChips({
-  files,
+  versions,
   selected,
   onSelect,
 }: {
-  files: PlayableFile[]
-  selected: PlayableFile
-  onSelect: (fileId: string) => void
+  versions: MediaVersion[]
+  selected: MediaVersion
+  onSelect: (versionId: string) => void
 }) {
   const { t } = useTranslation()
   const chipClassName =
     'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-glass px-3 font-semibold text-[13px] text-ink tabular-nums backdrop-blur-xl'
-  const label = [qualityLabel(selected.quality), formatBytes(selected.sizeBytes)].filter(Boolean).join(' · ')
+  const label = [qualityLabel(selected.quality, selected.tech), formatBytes(selected.sizeBytes)]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="mt-4 flex gap-2 overflow-x-auto sm:flex-wrap">
-      {files.length > 1 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button type="button" className={cn(chipClassName, 'hover:bg-glass-hover')}>
-                <Cloud className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-                {label}
-                <em className="ml-0.5 text-ink-3 not-italic">· {t('titleVersionCount', { count: files.length })}</em>
-                <ChevronDown className="size-3.5 text-ink-3" aria-hidden="true" />
-              </button>
-            }
-          />
-          <DropdownMenuContent
-            align="start"
-            sideOffset={8}
-            className="w-[min(480px,calc(100vw-2rem))] rounded-xl p-1.5"
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="px-3 pt-2 pb-1.5 text-[12px] text-ink-3">
-                {t('titleVersionsHeading', { count: files.length })}
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={selected.id} onValueChange={(value) => onSelect(String(value))}>
-                {files.map((file) => (
-                  <DropdownMenuRadioItem
-                    closeOnClick
-                    key={file.id}
-                    value={file.id}
-                    className="gap-3 rounded-lg py-2.5 pr-9 pl-3"
-                  >
-                    <span className="grid min-w-0 gap-0.5">
-                      <b className="font-bold text-[15px]">{qualityLabel(file.quality) || t('titleUnknownQuality')}</b>
-                      <span className="truncate text-[13px] text-ink-2">{file.fileName}</span>
-                    </span>
-                    <span className="ml-auto shrink-0 text-[13px] text-ink-3 tabular-nums">
-                      {formatBytes(file.sizeBytes)}
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <span className={chipClassName}>
-          <Cloud className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
-          {label}
-        </span>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={t('titleVersionsLabel')}
+              className={cn(chipClassName, 'hover:bg-glass-hover')}
+            >
+              <Cloud className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+              {label || t('titleUnknownQuality')}
+              {versions.length > 1 ? (
+                <em className="ml-0.5 text-ink-3 not-italic">· {t('titleVersionCount', { count: versions.length })}</em>
+              ) : null}
+              <ChevronDown className="size-3.5 text-ink-3" aria-hidden="true" />
+            </button>
+          }
+        />
+        <DropdownMenuContent
+          align="start"
+          sideOffset={8}
+          className="w-[min(560px,calc(100vw-2rem))] rounded-[14px] p-1.5"
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="px-3 pt-2.5 pb-1.5 font-semibold text-[12px] text-ink-3">
+              {t('titleVersionsHeading', { count: versions.length })}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={selected.id} onValueChange={(value) => onSelect(String(value))}>
+              {versions.map((version) => (
+                <VersionRow key={version.id} version={version} />
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <p className="px-3 pt-2 pb-2.5 text-[12px] text-ink-3 leading-normal">
+            {t('titleVersionsNote', { count: versions.length })}
+          </p>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
+  )
+}
+
+function VersionRow({ version }: { version: MediaVersion }) {
+  const { t } = useTranslation()
+  const web = canPlayInBrowser(version)
+  const tech = techLabel(version.tech)
+  return (
+    <DropdownMenuRadioItem
+      closeOnClick
+      value={version.id}
+      className="grid grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 rounded-[10px] py-3 pr-9 pl-3"
+    >
+      <b className="font-bold text-[15px]">
+        {resolutionLabel(version.quality, version.tech) ?? t('titleUnknownQuality')}
+        {sourceLabel(version.quality) ? (
+          <span className="ml-1.5 font-medium text-ink-2">{sourceLabel(version.quality)}</span>
+        ) : null}
+      </b>
+      <span
+        className={cn(
+          'rounded-md px-2 py-0.5 font-semibold text-[12px]',
+          web ? 'bg-ready/12 text-ready' : 'bg-glass text-ink-2',
+        )}
+      >
+        {web ? t('titleVersionBrowser') : t('titleVersionExternal')}
+      </span>
+      <span className="truncate text-[13px] text-ink-2">{tech || version.fileName}</span>
+      <span className="text-right text-[13px] text-ink-3 tabular-nums">{formatBytes(version.sizeBytes)}</span>
+      <span className="col-span-2 mt-1 flex flex-wrap gap-1.5">
+        {version.locations.map((location) => (
+          <span
+            key={location.fileId}
+            className="inline-flex h-[22px] items-center gap-1.5 rounded-md bg-glass px-2 text-[12px] text-ink-2"
+          >
+            <Cloud className="size-3" strokeWidth={1.8} aria-hidden="true" />
+            {location.storageName}
+          </span>
+        ))}
+        {version.locations.length > 1 ? (
+          <span className="inline-flex h-[22px] items-center rounded-md bg-glass px-2 text-[12px] text-ink-2">
+            {t('titleVersionCopies', { count: version.locations.length })}
+          </span>
+        ) : null}
+      </span>
+    </DropdownMenuRadioItem>
   )
 }
 

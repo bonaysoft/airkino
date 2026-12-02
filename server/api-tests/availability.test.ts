@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { hashSecret } from '@server/usecases/identity'
-import type { SeasonAvailability, TitleAvailability } from '@shared/types'
+import type { LibraryTitles, PlayAddress, SeasonAvailability, TitleAvailability } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 
@@ -213,14 +213,21 @@ async function fulfilRequest(instance: Awaited<ReturnType<typeof configureInstan
 
 async function indexFile(
   storageId: string,
-  input: { tmdbId: number; mediaType: 'movie' | 'series'; season?: number; episode?: number; fileName: string },
+  input: {
+    tmdbId: number
+    mediaType: 'movie' | 'series'
+    season?: number
+    episode?: number
+    fileName: string
+    createdAt?: number
+  },
 ) {
   const id = crypto.randomUUID()
   await env.DB.prepare(
     `INSERT INTO media_files
       (id, tmdb_id, imdb_id, media_type, season_number, episode_number, storage_id, object_key, file_name,
        size_bytes, quality_json, created_at, updated_at)
-     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, 100, ?, 1, 1)`,
+     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, 100, ?, ?, 1)`,
   )
     .bind(
       id,
@@ -232,9 +239,45 @@ async function indexFile(
       `library/${id}/${input.fileName}`,
       input.fileName,
       JSON.stringify({ resolution: '1080p', source: 'webdl' }),
+      input.createdAt ?? 1,
     )
     .run()
   return { id, objectKey: `library/${id}/${input.fileName}` }
+}
+
+/** What the built-in Jellyfin catalog knows about a film or series. */
+async function catalogItem(input: {
+  type: 'Movie' | 'Series'
+  tmdbId: number
+  title: string
+  genres: string[]
+  rating: number
+  posterPath: string
+}) {
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO jf_libraries (id, name, collection_type, storage_id, created_at, updated_at)
+       VALUES ('test-library', 'Test', 'movies', 'airkino', ?, ?)`,
+    ).bind(now, now),
+    env.DB.prepare(
+      `INSERT INTO jf_media_items
+        (id, library_id, type, title, sort_title, year, tmdb_id, community_rating, genres_json, poster_path,
+         date_added, updated_at)
+       VALUES (?, 'test-library', ?, ?, ?, 2024, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      crypto.randomUUID(),
+      input.type,
+      input.title,
+      input.title,
+      input.tmdbId,
+      input.rating,
+      JSON.stringify(input.genres),
+      input.posterPath,
+      now,
+      now,
+    ),
+  ])
 }
 
 async function availability(cookie: string, mediaKeys: string) {
@@ -266,19 +309,25 @@ describe('availability', () => {
       ['tmdb:movie:550', 'available'],
       ['tmdb:movie:13', 'none'],
     ])
-    expect(items[0]?.files).toEqual([
+    const stream = `https://airkino.test/api/media-files/${film.id}/stream`
+    expect(items[0]?.versions).toEqual([
       {
         id: film.id,
         fileName: 'Fight Club.mkv',
         sizeBytes: 100,
         quality: { resolution: '1080p', source: 'webdl' },
+        tech: { container: 'mkv', videoCodec: null, audioCodec: null, audioChannels: null, hdr: null, bitDepth: null },
         seasonNumber: null,
         episodeNumber: null,
-        links: { stream: `https://airkino.test/api/media-files/${film.id}/stream` },
+        locations: [{ fileId: film.id, storageId: instance.storage.id, storageName: 'Media S3', links: { stream } }],
+        links: { stream },
       },
     ])
 
-    const played = await apiFetch(items[0]?.files[0]?.links.stream ?? '', { cookie: member.cookie, redirect: 'manual' })
+    const played = await apiFetch(items[0]?.versions[0]?.links.stream ?? '', {
+      cookie: member.cookie,
+      redirect: 'manual',
+    })
     expect(played.status).toBe(302)
     expect(played.headers.get('Cache-Control')).toBe('private, no-store')
     const location = new URL(played.headers.get('Location') ?? '')
@@ -353,7 +402,7 @@ describe('availability', () => {
     expect(series).toMatchObject({
       kind: 'tv',
       state: 'available',
-      files: [],
+      versions: [],
       seasons: [
         { seasonNumber: 1, episodeCount: 2 },
         { seasonNumber: 2, episodeCount: 1 },
@@ -369,10 +418,155 @@ describe('availability', () => {
       state: 'available',
       otherEpisodes: 'none',
     })
-    expect(season.episodes.map((episode) => [episode.episodeNumber, episode.state, episode.files.length])).toEqual([
+    expect(season.episodes.map((episode) => [episode.episodeNumber, episode.state, episode.versions.length])).toEqual([
       [1, 'available', 1],
       [2, 'available', 1],
     ])
+  })
+
+  it('lists every film and series the drive holds for any member [spec: films/library-lists-drive]', async () => {
+    stubS3()
+    const instance = await configureInstance()
+    const member = await signIn('library-member', 'user')
+    const disabledRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({
+        name: 'Old Drive',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'old',
+        credentials: { accessKeyId: 'AKIA_OLD', secretAccessKey: 'SECRET_OLD' },
+      }),
+    })
+    expect(disabledRes.status).toBe(201)
+    const disabled = (await disabledRes.json()) as { id: string }
+    await env.DB.prepare('UPDATE storages SET is_enabled = 0 WHERE id = ?').bind(disabled.id).run()
+
+    const storageId = instance.storage.id
+    await indexFile(storageId, { tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club 1080p.mkv', createdAt: 10 })
+    await indexFile(storageId, { tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club 2160p.mkv', createdAt: 20 })
+    await indexFile(storageId, {
+      tmdbId: 1429,
+      mediaType: 'series',
+      season: 1,
+      episode: 1,
+      fileName: 'AoT S01E01.mkv',
+      createdAt: 30,
+    })
+    await indexFile(storageId, {
+      tmdbId: 1429,
+      mediaType: 'series',
+      season: 1,
+      episode: 2,
+      fileName: 'AoT S01E02.mkv',
+      createdAt: 40,
+    })
+    await indexFile(storageId, { tmdbId: 603, mediaType: 'movie', fileName: 'The Matrix.mkv', createdAt: 5 })
+    await indexFile(disabled.id, { tmdbId: 13, mediaType: 'movie', fileName: 'Forrest Gump.mkv', createdAt: 50 })
+    await catalogItem({
+      type: 'Movie',
+      tmdbId: 550,
+      title: 'Fight Club',
+      genres: ['Drama'],
+      rating: 8.44,
+      posterPath: '/fc.jpg',
+    })
+    await catalogItem({
+      type: 'Series',
+      tmdbId: 1429,
+      title: 'Attack on Titan',
+      genres: ['Animation', 'Action'],
+      rating: 8.7,
+      posterPath: '/aot.jpg',
+    })
+    // A series item with a film's TMDB id must not describe the film.
+    await catalogItem({
+      type: 'Series',
+      tmdbId: 603,
+      title: 'Not The Matrix',
+      genres: ['Drama'],
+      rating: 1,
+      posterPath: '/x.jpg',
+    })
+
+    const res = await apiFetch('/api/library/titles', { cookie: member.cookie })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    const all = (await res.json()) as LibraryTitles
+    expect(all.items.map((item) => [item.mediaKey, item.anime, item.media?.title ?? null])).toEqual([
+      ['tmdb:tv:1429', true, 'Attack on Titan'],
+      ['tmdb:movie:550', false, 'Fight Club'],
+      ['tmdb:movie:603', false, null],
+    ])
+    expect(all.items[1]).toMatchObject({
+      kind: 'movie',
+      id: 550,
+      addedAt: new Date(20).toISOString(),
+      media: {
+        posterUrl: 'https://image.tmdb.org/t/p/w342/fc.jpg',
+        rating: 8.4,
+        releaseYear: '2024',
+        genres: ['Drama'],
+      },
+    })
+    expect(all.genres).toEqual(['Action', 'Animation', 'Drama'])
+
+    const anime = (await (
+      await apiFetch('/api/library/titles?kind=anime', { cookie: member.cookie })
+    ).json()) as LibraryTitles
+    expect(anime.items.map((item) => item.mediaKey)).toEqual(['tmdb:tv:1429'])
+    const films = (await (
+      await apiFetch('/api/library/titles?kind=movie&sort=title', { cookie: member.cookie })
+    ).json()) as LibraryTitles
+    expect(films.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550', 'tmdb:movie:603'])
+    expect(films.genres).toEqual(['Drama'])
+    const drama = (await (
+      await apiFetch('/api/library/titles?genre=Drama', { cookie: member.cookie })
+    ).json()) as LibraryTitles
+    expect(drama.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550'])
+
+    expect((await apiFetch('/api/library/titles?kind=music', { cookie: member.cookie })).status).toBe(422)
+    expect((await apiFetch('/api/library/titles')).status).toBe(401)
+  })
+
+  it('hands an external player a play address that works without the session [spec: title/play-address]', async () => {
+    stubS3()
+    const instance = await configureInstance()
+    const member = await signIn('external-member', 'user')
+    const film = await indexFile(instance.storage.id, { tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club.mkv' })
+
+    const created = await apiFetch(`/api/media-files/${film.id}/play-addresses`, {
+      method: 'POST',
+      cookie: member.cookie,
+    })
+    expect(created.status).toBe(201)
+    expect(created.headers.get('Cache-Control')).toBe('private, no-store')
+    const address = (await created.json()) as PlayAddress
+    expect(address.url).toMatch(/^https:\/\/airkino\.test\/api\/play\/[^/]+\/Fight%20Club\.mkv$/)
+    expect(Date.parse(address.expiresAt)).toBeGreaterThan(Date.now())
+
+    // No cookie: the address is the credential.
+    const played = await apiFetch(address.url, { redirect: 'manual' })
+    expect(played.status).toBe(302)
+    const location = new URL(played.headers.get('Location') ?? '')
+    expect(`${location.origin}${decodeURIComponent(location.pathname)}`).toBe(
+      `${MOCK_S3_ORIGIN}/media/${film.objectKey}`,
+    )
+    const head = await apiFetch(address.url, { method: 'HEAD', redirect: 'manual' })
+    expect(head.status).toBe(302)
+
+    const ticket = new URL(address.url).pathname.split('/')[3] ?? ''
+    const tampered = `https://airkino.test/api/play/${ticket.slice(0, -2)}xx/Fight%20Club.mkv`
+    expect((await apiFetch(tampered, { redirect: 'manual' })).status).toBe(404)
+    expect((await apiFetch('/api/play/not-a-ticket', { redirect: 'manual' })).status).toBe(404)
+
+    const unknown = await apiFetch(`/api/media-files/${crypto.randomUUID()}/play-addresses`, {
+      method: 'POST',
+      cookie: member.cookie,
+    })
+    expect(unknown.status).toBe(404)
+    expect((await apiFetch(`/api/media-files/${film.id}/play-addresses`, { method: 'POST' })).status).toBe(401)
   })
 
   it('validates what it is asked', async () => {

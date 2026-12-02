@@ -1,0 +1,268 @@
+import type { MediaKind, MediaSearchItem } from '@shared/types'
+import { Check, ChevronDown, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
+import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { Poster } from '@/components/title/poster'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useMediaDetails } from '@/hooks/use-media-queries'
+import { getTmdbLanguage } from '@/i18n'
+import { cn } from '@/lib/utils'
+
+export type FilmsTab = 'library' | 'discover' | 'saved'
+
+export const filmsTabPaths: Record<FilmsTab, string> = {
+  library: '/films',
+  discover: '/films/discover',
+  saved: '/films/saved',
+}
+
+/**
+ * The Films & Series top bar (library.html): the kind's name and its three tabs, Library,
+ * Discover and Saved, with search and activity on the right. Pages have no headline below it.
+ */
+export function FilmsHeader({ tab }: { tab: FilmsTab }) {
+  const { t } = useTranslation()
+  const tabs: Array<[FilmsTab, string]> = [
+    ['library', t('filmsTabLibrary')],
+    ['discover', t('filmsTabDiscover')],
+    ['saved', t('filmsTabSaved')],
+  ]
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,rgba(12,11,10,.95),rgba(12,11,10,.75))] px-4 backdrop-blur-[16px] sm:px-8">
+      <div className="flex h-full min-w-0 items-center gap-7">
+        <h1 className="font-bold text-[22px] text-ink tracking-[-0.01em] max-md:hidden">{t('navFilmsSeries')}</h1>
+        <nav aria-label={t('navFilmsSeries')} className="flex h-full items-stretch gap-1">
+          {tabs.map(([key, label]) => (
+            <Link
+              key={key}
+              to={filmsTabPaths[key]}
+              aria-current={key === tab ? 'page' : undefined}
+              className={cn(
+                '-mb-px flex items-center border-transparent border-b-2 px-3 font-semibold text-[15px] text-ink-3 transition-colors hover:text-ink',
+                key === tab && 'border-ink text-ink',
+              )}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <span className="flex-1" />
+      <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
+      <ActivityIndicator />
+    </header>
+  )
+}
+
+/** The bar above a list: segments and filters on the left, a count on the right. */
+export function FilterBar({ children, count }: { children: ReactNode; count?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2.5 px-4 pt-5 pb-1 sm:px-[56px] sm:pt-7">
+      {children}
+      {count ? <span className="ml-auto text-[14px] text-ink-3 tabular-nums">{count}</span> : null}
+    </div>
+  )
+}
+
+/** A single choice among a few kinds (the seg control in the prototypes). */
+export function Segments<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: Array<{ value: T; label: string; count?: number }>
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset aria-label={label} className="inline-flex rounded-[10px] border-0 bg-glass p-[3px]">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            'h-8 rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors hover:text-ink',
+            option.value === value && 'bg-glass-hover text-ink',
+          )}
+        >
+          {option.label}
+          {option.count === undefined ? null : (
+            <>
+              {' '}
+              <em className="ml-1 font-medium text-ink-3 not-italic tabular-nums">{option.count}</em>
+            </>
+          )}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
+const pillClassName =
+  'inline-flex h-[38px] shrink-0 items-center gap-2 rounded-[10px] bg-glass pr-3 pl-3.5 font-medium text-[14px] text-ink-2 transition-colors hover:text-ink'
+
+/**
+ * A filter as a pill that opens its choices: "Genre" until one is chosen, then "Genre: Drama".
+ * The empty value is "any".
+ */
+export function FilterMenu({
+  label,
+  value,
+  options,
+  onChange,
+  anyLabel,
+  className,
+}: {
+  label: string
+  value: string
+  options: Array<{ value: string; label: string }>
+  onChange: (value: string) => void
+  /** Shown as the first choice and selected when value is empty; omit for a filter with no "any". */
+  anyLabel?: string
+  className?: string
+}) {
+  const { t } = useTranslation()
+  const chosen = options.find((option) => option.value === value)
+  const set = Boolean(anyLabel) && Boolean(chosen)
+  const text = !anyLabel ? (chosen?.label ?? label) : set ? t('filterValue', { label, value: chosen?.label }) : label
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className={cn(pillClassName, set && 'bg-glass-hover text-ink', className)}
+          >
+            {text}
+            <ChevronDown className="size-3.5" aria-hidden="true" />
+          </button>
+        }
+      />
+      <DropdownMenuContent align="start" sideOffset={6} className="max-h-[min(420px,60vh)] w-52 rounded-xl p-1.5">
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
+          {anyLabel ? (
+            <DropdownMenuRadioItem closeOnClick value="" className="rounded-lg px-2.5 py-2 text-[14px]">
+              {anyLabel}
+            </DropdownMenuRadioItem>
+          ) : null}
+          {options.map((option) => (
+            <DropdownMenuRadioItem
+              closeOnClick
+              key={option.value}
+              value={option.value}
+              className="rounded-lg px-2.5 py-2 text-[14px]"
+            >
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** An on/off filter pill, such as "Only in my library". */
+export function FilterToggle({
+  label,
+  pressed,
+  onChange,
+}: {
+  label: string
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+      className={cn(pillClassName, pressed && 'bg-glass-hover text-ink')}
+    >
+      {pressed ? <Check className="size-3.5" aria-hidden="true" /> : null}
+      {label}
+    </button>
+  )
+}
+
+/** A link pill that clears the filters. */
+export function ClearFilters({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} className={pillClassName}>
+      {label}
+      <X className="size-3.5" aria-hidden="true" />
+    </Link>
+  )
+}
+
+/** Posters in a grid that fills the width (pgrid): three columns on a phone. */
+export function PosterGrid({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <section
+      aria-label={label}
+      className="grid grid-cols-3 gap-x-2.5 gap-y-[18px] px-4 pt-3 pb-10 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] sm:gap-x-[18px] sm:gap-y-7 sm:px-[56px] sm:pt-4 sm:pb-14"
+    >
+      {children}
+    </section>
+  )
+}
+
+export function PosterGridSkeleton({ count = 12 }: { count?: number }) {
+  return (
+    <PosterGrid>
+      {Array.from({ length: count }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+        <div key={index}>
+          <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
+          <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
+        </div>
+      ))}
+    </PosterGrid>
+  )
+}
+
+/** A poster in a grid. */
+export function GridPoster({ item, sub }: { item: MediaSearchItem; sub?: string }) {
+  return <Poster item={item} sub={sub} className="w-auto min-w-0" />
+}
+
+/** A poster for a title known only by its TMDB id: its details are read first. */
+export function TitlePosterById({ kind, id, sub }: { kind: MediaKind; id: number; sub?: string }) {
+  const { i18n } = useTranslation()
+  const details = useMediaDetails(kind, id, getTmdbLanguage(i18n.language))
+  if (!details.data) {
+    return (
+      <div aria-busy="true">
+        <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
+        <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
+      </div>
+    )
+  }
+  return <GridPoster item={details.data} sub={sub} />
+}
+
+/** A short message where a list is empty, with an optional way forward. */
+export function EmptyList({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="grid min-h-[40vh] place-items-center px-4 text-center">
+      <div>
+        <p className="text-[15px] text-ink-2">{children}</p>
+        {action ? <div className="mt-4">{action}</div> : null}
+      </div>
+    </div>
+  )
+}

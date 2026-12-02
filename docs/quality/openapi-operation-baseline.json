@@ -9454,6 +9454,431 @@
         }
       }
     },
+    "/media-files/{fileId}/play-addresses": {
+      "post": {
+        "operationId": "createPlayAddress",
+        "summary": "Get a short-lived address of a file for an external player",
+        "description": "The address plays the file without the session (for IINA, VLC, Infuse and the like) until it expires; anyone holding it can play that file until then.",
+        "tags": [
+          "availability"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayAddress"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/play/{ticket}": {
+      "get": {
+        "operationId": "playAddress",
+        "summary": "Play a play address",
+        "description": "The signed ticket in the path is the credential: no cookie or token is needed. Redirects to a short-lived link from the storage, or carries the bytes with HTTP Range support.",
+        "tags": [
+          "availability"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=\\d*-\\d*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "The file is read from its storage",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/PublicBadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PublicInternalError"
+          }
+        }
+      }
+    },
+    "/play/{ticket}/{fileName}": {
+      "get": {
+        "operationId": "playNamedAddress",
+        "summary": "Play a play address (the file name ends the path for players)",
+        "description": "The signed ticket in the path is the credential: no cookie or token is needed. Redirects to a short-lived link from the storage, or carries the bytes with HTTP Range support.",
+        "tags": [
+          "availability"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=\\d*-\\d*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "video/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "The file is read from its storage",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/PublicBadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/PublicInternalError"
+          }
+        }
+      }
+    },
+    "/library/titles": {
+      "get": {
+        "operationId": "listLibraryTitles",
+        "summary": "List every film and series the drive holds",
+        "description": "Any member may browse what the instance's drive holds. Each title appears once, with the built-in catalog's details when it has them. Anime is animation, apart from films and series.",
+        "tags": [
+          "library"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "movie",
+                "tv",
+                "anime"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "added",
+                "rating",
+                "title"
+              ],
+              "default": "added"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryTitles"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/availability": {
       "get": {
         "operationId": "listTitleAvailability",
@@ -19484,6 +19909,7 @@
           "fileName",
           "sizeBytes",
           "quality",
+          "tech",
           "seasonNumber",
           "episodeNumber",
           "links"
@@ -19500,20 +19926,10 @@
             "type": "integer"
           },
           "quality": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "resolution",
-              "source"
-            ],
-            "properties": {
-              "resolution": {
-                "type": "string"
-              },
-              "source": {
-                "type": "string"
-              }
-            }
+            "$ref": "#/components/schemas/MediaFileQuality"
+          },
+          "tech": {
+            "$ref": "#/components/schemas/MediaFileTech"
           },
           "seasonNumber": {
             "type": [
@@ -19539,6 +19955,270 @@
                 "format": "uri"
               }
             }
+          }
+        }
+      },
+      "MediaFileQuality": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resolution",
+          "source"
+        ],
+        "properties": {
+          "resolution": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaFileTech": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A file's container and codecs as its name states them; null where the name says nothing. Clients decide from these whether they can play it.",
+        "required": [
+          "container",
+          "videoCodec",
+          "audioCodec",
+          "audioChannels",
+          "hdr",
+          "bitDepth"
+        ],
+        "properties": {
+          "container": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`mkv`, `mp4`, `webm`, `avi`, ..."
+          },
+          "videoCodec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hevc`, `h264`, `av1`, `vp9`, `vc1`, `mpeg2`."
+          },
+          "audioCodec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`truehd`, `dts-hd`, `dts`, `eac3`, `ac3`, `flac`, `opus`, `aac`, `mp3`."
+          },
+          "audioChannels": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`5.1`, `7.1`, `2.0`."
+          },
+          "hdr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dv` (Dolby Vision), `hdr10+`, `hdr10`, `hlg`."
+          },
+          "bitDepth": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "MediaVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One version of a film or episode. Files with the same content are one version whatever storages hold them; it plays from its first location.",
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "quality",
+          "tech",
+          "seasonNumber",
+          "episodeNumber",
+          "locations",
+          "links"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The first location's file id."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/MediaFileQuality"
+          },
+          "tech": {
+            "$ref": "#/components/schemas/MediaFileTech"
+          },
+          "seasonNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "episodeNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "description": "Enabled storages holding a copy, the one to play first first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fileId",
+                "storageId",
+                "storageName",
+                "links"
+              ],
+              "properties": {
+                "fileId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "storageId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "storageName": {
+                  "type": "string"
+                },
+                "links": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "stream"
+                  ],
+                  "properties": {
+                    "stream": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stream"
+            ],
+            "properties": {
+              "stream": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          }
+        }
+      },
+      "PlayAddress": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A short-lived address of a version that an external player opens without signing in.",
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LibraryTitle": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A film or series the drive holds.",
+        "required": [
+          "mediaKey",
+          "kind",
+          "id",
+          "addedAt",
+          "anime",
+          "media"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string",
+            "pattern": "^tmdb:(movie|tv):[1-9][0-9]*$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "tv"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its newest file entered the library."
+          },
+          "anime": {
+            "type": "boolean",
+            "description": "Animation by its genres."
+          },
+          "media": {
+            "description": "The built-in catalog's details; null until it has ingested the title.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScreenTitleSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LibraryTitles": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "genres"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTitle"
+            }
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The genres of the titles of the chosen kind, for a genre filter."
           }
         }
       },
@@ -19660,7 +20340,7 @@
           "mediaKey",
           "kind",
           "state",
-          "files",
+          "versions",
           "seasons",
           "downloads",
           "requests"
@@ -19679,11 +20359,11 @@
           "state": {
             "$ref": "#/components/schemas/AvailabilityState"
           },
-          "files": {
+          "versions": {
             "type": "array",
-            "description": "A film's indexed files, best quality first; empty for a series.",
+            "description": "A film's versions, best quality first; empty for a series.",
             "items": {
-              "$ref": "#/components/schemas/PlayableFile"
+              "$ref": "#/components/schemas/MediaVersion"
             }
           },
           "seasons": {
@@ -19766,7 +20446,7 @@
               "required": [
                 "episodeNumber",
                 "state",
-                "files",
+                "versions",
                 "download"
               ],
               "properties": {
@@ -19776,10 +20456,10 @@
                 "state": {
                   "$ref": "#/components/schemas/AvailabilityState"
                 },
-                "files": {
+                "versions": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PlayableFile"
+                    "$ref": "#/components/schemas/MediaVersion"
                   }
                 },
                 "download": {

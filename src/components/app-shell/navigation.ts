@@ -52,8 +52,8 @@ export const navigationGroups: NavigationGroup[] = [
       {
         labelKey: 'navFilmsSeries',
         icon: Film,
-        to: '/movies',
-        matchPrefixes: ['/movies', '/series', '/animations', '/library/media', '/people'],
+        to: '/films',
+        matchPrefixes: ['/films', '/movies', '/series', '/animations', '/library/media', '/people'],
       },
       { labelKey: 'navMusic', icon: Music, to: '/music' },
       { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books', '/library/books'] },

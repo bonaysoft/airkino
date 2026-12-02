@@ -388,6 +388,12 @@ export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscov
   if (input.genreId) url.searchParams.set('with_genres', String(input.genreId))
   if (input.originCountry) url.searchParams.set('with_origin_country', input.originCountry)
   if (input.ratingGte) url.searchParams.set('vote_average.gte', String(input.ratingGte))
+  // A rating chart needs enough votes to mean anything; a newest chart shows what is out.
+  if (input.sortBy === 'vote_average.desc') url.searchParams.set('vote_count.gte', '200')
+  if (input.sortBy === 'primary_release_date.desc' || input.sortBy === 'first_air_date.desc') {
+    const today = new Date().toISOString().slice(0, 10)
+    url.searchParams.set(input.kind === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte', today)
+  }
   if (input.year) {
     url.searchParams.set(input.kind === 'movie' ? 'primary_release_year' : 'first_air_date_year', String(input.year))
   }

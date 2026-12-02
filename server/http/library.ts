@@ -8,9 +8,10 @@ import {
   saveLibraryState,
   setWatchedState,
 } from '@server/usecases/library'
+import { listLibraryTitles } from '@server/usecases/library-titles'
 import type { LibraryRecord } from '@server/usecases/ports'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
-import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types'
+import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
@@ -24,6 +25,14 @@ const libraryQuerySchema = z.object({
   kind: z.enum(['all', 'movie', 'tv', 'music', 'book']).default('all'),
   status: z.enum(['all', 'unwatched', 'watched']).default('all'),
 })
+
+const libraryTitlesQuerySchema = z
+  .object({
+    kind: z.enum(LIBRARY_TITLE_KINDS).default('all'),
+    genre: z.string().trim().min(1).max(100).optional(),
+    sort: z.enum(LIBRARY_TITLE_SORTS).default('added'),
+  })
+  .strict()
 
 const calendarDate = z.iso.date()
 const calendarQuerySchema = z
@@ -42,6 +51,13 @@ const libraryResourceStateSchema = z.object({
   status: z.enum(['saved', 'watched']).default('saved'),
 })
 export function registerLibraryRoutes(routes: Hono<AppEnv>) {
+  // What the drive holds: every member browses the household's films and series.
+  routes.get('/library/titles', zValidator('query', libraryTitlesQuerySchema), async (c) => {
+    const titles = await listLibraryTitles(c.get('deps'), c.req.valid('query'))
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(titles)
+  })
+
   routes.get('/library/items', zValidator('query', libraryQuerySchema), async (c) => {
     const page = await listLibrary(c.get('deps'), c.get('user').id, c.req.valid('query'))
     setPageLinks(c, c.req.valid('query'), page.totalResults)
