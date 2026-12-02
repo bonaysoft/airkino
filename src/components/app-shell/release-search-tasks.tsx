@@ -8,6 +8,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { type ReleaseSearchTask, useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import { cn } from '@/lib/utils'
 
+/** The search-task bell for the redesigned top bars: shown only while there are search tasks. */
+export function ReleaseSearchTasksIndicator() {
+  const { tasks } = useReleaseSearchTasks()
+  return tasks.length > 0 ? <ReleaseSearchTasksButton /> : null
+}
+
 export function ReleaseSearchTasksButton() {
   const { t } = useTranslation()
   const navigate = useNavigate()

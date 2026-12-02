@@ -11,6 +11,8 @@ const path = `/books/${encodeURIComponent(KEY)}`
 /** epub.js, as far as the reader drives it: it opens at the place it is given and reports page turns. */
 const epub = vi.hoisted(() => ({
   displayed: [] as Array<string | undefined>,
+  /** A saved place epub.js cannot find in the file. */
+  missing: null as string | null,
   relocate: null as null | ((location: { start: { cfi: string; href: string; percentage: number } }) => void),
   next: vi.fn(async () => undefined),
 }))
@@ -26,6 +28,7 @@ vi.mock('epubjs', () => ({
       },
       display: async (target?: string) => {
         epub.displayed.push(target)
+        if (target && target === epub.missing) throw new Error('No Section Found')
       },
       next: epub.next,
       prev: vi.fn(async () => undefined),
@@ -158,6 +161,7 @@ const played: string[] = []
 beforeEach(() => {
   played.length = 0
   epub.displayed.length = 0
+  epub.missing = null
   epub.relocate = null
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     played.push(this.src)
@@ -215,6 +219,14 @@ describe('books', () => {
     })
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(epub.next).toHaveBeenCalled()
+  })
+
+  it('opens the ebook at its start when the saved place is no longer in the file [spec: books/read-in-browser]', async () => {
+    serveBook()
+    epub.missing = 'epubcfi(/6/14!/4/2:0)'
+    renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(epub.displayed).toEqual(['epubcfi(/6/14!/4/2:0)', undefined]))
+    expect(screen.queryByText('This book could not open. You can download it instead.')).not.toBeInTheDocument()
   })
 
   it('offers the ebook as a download and the browser reader as the default', async () => {

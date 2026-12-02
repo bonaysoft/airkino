@@ -126,7 +126,12 @@ interface ReaderProps {
 /** The colours of the app's theme, for the book's own pages inside the reader's frame. */
 function themeColors() {
   const style = getComputedStyle(document.documentElement)
-  return { ink: style.getPropertyValue('--ink').trim(), link: style.getPropertyValue('--brand').trim() }
+  return {
+    ink: style.getPropertyValue('--ink').trim(),
+    link: style.getPropertyValue('--brand').trim(),
+    // The book's frame must share the page's color scheme, or the browser paints it opaque white.
+    scheme: style.colorScheme || 'normal',
+  }
 }
 
 function EpubReader({ file, start, onPlace }: ReaderProps) {
@@ -161,6 +166,7 @@ function EpubReader({ file, start, onPlace }: ReaderProps) {
       destroy = () => book.destroy()
       const colors = themeColors()
       shown.themes.default({
+        html: { 'color-scheme': colors.scheme },
         body: { color: `${colors.ink} !important`, background: 'transparent !important' },
         a: { color: `${colors.link} !important` },
       })
@@ -181,7 +187,8 @@ function EpubReader({ file, start, onPlace }: ReaderProps) {
         if (book.locations.length() > 0) emit()
         else void located.then(emit)
       })
-      await shown.display(startCfi.current ?? undefined)
+      // A saved place that no longer resolves (another edition of the file, say) opens the book at its start.
+      await shown.display(startCfi.current || undefined).catch(() => shown.display())
       if (!cancelled) setState('ready')
     }
     open().catch(() => {

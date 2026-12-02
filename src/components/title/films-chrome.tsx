@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { ReleaseSearchTasksIndicator } from '@/components/app-shell/release-search-tasks'
 import { Poster } from '@/components/title/poster'
 import {
   DropdownMenu,
@@ -77,6 +78,7 @@ export function KindHeader({
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
       <GlobalSearchTrigger compact className="md:hidden" />
       <ActivityIndicator />
+      <ReleaseSearchTasksIndicator />
     </header>
   )
 }

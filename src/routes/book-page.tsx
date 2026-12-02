@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { bookPath, formatSize, readerPath } from '@/components/books/book-format'
 import { BookCover, BookMarkIcon, BookPoster } from '@/components/books/books-chrome'
@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
+import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import {
   audiobookChapters,
   audiobookParts,
@@ -33,6 +34,7 @@ import {
 } from '@/hooks/use-book-queries'
 import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
 import { useBookDetails, useBookSearch } from '@/hooks/use-resource-queries'
+import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
@@ -85,7 +87,8 @@ export function BookPage() {
   }
 
   const progress = held?.book.progress.find((item) => item.format === format) ?? null
-  const subject = held?.book.subjects[0] ?? book.subjects[0] ?? null
+  // Details cached by an older API may lack subjects.
+  const subject = held?.book.subjects[0] ?? book.subjects?.[0] ?? null
   const meta = [book.firstPublishYear, subject, ...fileFacts(files, format, t)].filter(Boolean).join(' · ')
   const author = book.authors[0] ?? null
 
@@ -208,7 +211,8 @@ function BookActions({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { isAdmin } = useAuth()
+  const location = useLocation()
+  const { startTask } = useReleaseSearchTasks()
   const library = useLibrary()
   const player = useMusicPlayer()
   const { requestItem, pending, refusalFor } = useRequestComposer()
@@ -235,7 +239,7 @@ function BookActions({
         className={cn(primaryClassName, brandClassName, 'rounded-r-none')}
       >
         <BookOpen className="size-5 shrink-0" aria-hidden="true" />
-        {started ? t('bookContinueReading') : t('bookStartReading')}
+        <span className="min-w-0 truncate">{started ? t('bookContinueReading') : t('bookStartReading')}</span>
       </button>
     )
     menu = (
@@ -275,11 +279,13 @@ function BookActions({
         ) : (
           <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
         )}
-        {listening && player.playing
-          ? t('bookListening')
-          : started
-            ? t('bookContinueListening')
-            : t('bookStartListening')}
+        <span className="min-w-0 truncate">
+          {listening && player.playing
+            ? t('bookListening')
+            : started
+              ? t('bookContinueListening')
+              : t('bookStartListening')}
+        </span>
       </button>
     )
     menu = (
@@ -325,8 +331,9 @@ function BookActions({
 
   return (
     <>
-      <div className="relative mt-6 flex items-start gap-3">
-        <div className="flex min-w-0 max-sm:flex-1">
+      {/* On a phone the primary action takes its own row, with the quiet actions under it. */}
+      <div className="relative mt-6 flex flex-wrap items-start gap-3 sm:flex-nowrap">
+        <div className="flex min-w-0 max-sm:basis-full">
           {primary}
           {menu ? (
             <DropdownMenu>
@@ -356,6 +363,34 @@ function BookActions({
         >
           <BookMarkIcon status={status} className="size-[22px]" />
         </ActionSibling>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <ActionSibling label={t('searchDownloads')}>
+                <Search className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
+              </ActionSibling>
+            }
+          />
+          <DropdownMenuContent align="end" sideOffset={8} className="w-48 rounded-xl p-1.5">
+            {(['ebook', 'audiobook'] as const).map((target) => (
+              <DropdownMenuItem
+                key={target}
+                className={menuItemClassName}
+                onClick={() =>
+                  // Searches in the background; the results open from the notification when it ends.
+                  startTask({
+                    ...getBookReleaseSearchContext(book, target),
+                    resultPath: `/books/${encodeURIComponent(book.mediaKey)}/releases/${target}`,
+                    originPath: `${location.pathname}${location.search}`,
+                  })
+                }
+              >
+                <Search strokeWidth={1.8} />
+                {t(target)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -390,15 +425,6 @@ function BookActions({
               >
                 <Download strokeWidth={1.8} />
                 {t('bookGetAnotherCopy')}
-              </DropdownMenuItem>
-            ) : null}
-            {isAdmin ? (
-              <DropdownMenuItem
-                className={menuItemClassName}
-                onClick={() => navigate(`/books/${encodeURIComponent(book.mediaKey)}/releases/${format}`)}
-              >
-                <Search strokeWidth={1.8} />
-                {t('bookSearchReleases')}
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
