@@ -37,6 +37,11 @@ sparkle:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
 grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
 shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
 listplus:'<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
+copy2:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+key:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+import:'<path d="M12 3v12M6 9l6 6 6-6M5 21h14"/>',
+link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 chev:'<path d="m9 18 6-6-6-6"/>',
 bookmark:'<path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 bookmarkf:'<path class="fill" d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -95,8 +100,8 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="#"${a('books')}>${ico('book')}<span>书</span></a>
     <div class="group mine">我的</div>
     <a href="playlists.html" class="mine sm"${a('playlists')}>${ico('list')}<span>播放列表</span></a>
-    <a href="#" class="mine sm">${ico('cal')}<span>日历</span></a>
-    <a href="#" class="mine sm">${ico('req')}<span>我的请求</span></a>
+    <a href="calendar.html" class="mine sm"${a('calendar')}>${ico('cal')}<span>日历</span></a>
+    <a href="requests.html" class="mine sm"${a('requests')}>${ico('req')}<span>我的请求</span></a>
     <div class="group admin">管理</div>
     <a href="#" class="admin sm">${ico('room')}<span>总览</span></a>
     <a href="#" class="admin sm">${ico('inbox')}<span>请求审批</span><em class="count num">3</em></a>
@@ -106,7 +111,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
     <a href="#" class="admin sm">${ico('tag')}<span>元数据源</span></a>
     <a href="#" class="admin sm">${ico('users')}<span>用户</span></a>
   </div>
-  <div class="me"><b>S</b>saltbo</div>
+  <a class="me" href="settings.html"><b>S</b>saltbo<span style="margin-left:auto">${ico('gear')}</span></a>
 </nav>
 <header class="top${solid?' solid':''}">
   ${back?`<a class="round" href="javascript:history.back()" aria-label="返回">${ico('back')}</a>`:''}${lead}

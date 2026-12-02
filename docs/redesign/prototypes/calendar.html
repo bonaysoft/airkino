@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>日历 · Airkino</title>
+<style>
+.cal{padding:84px 56px 56px}
+.chd{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.chd h2{font-size:22px;font-weight:700;margin-right:8px}
+.nav2{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--glass)}
+.nav2 svg{width:16px;height:16px}
+.chd .today{height:36px;padding:0 14px;border-radius:9px;background:var(--glass);font-size:14px;font-weight:600}
+.chd .sp{flex:1}
+.grid7{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.grid7 .dh{padding:10px 12px;font-size:12px;font-weight:600;color:var(--ink-3);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.day{min-height:132px;padding:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.day .d{font-size:13px;font-weight:600;color:var(--ink-3)}
+.day.out .d{opacity:.4}
+.day.td .d{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--brand);color:var(--brand-ink)}
+.ev{display:flex;gap:8px;align-items:center;padding:5px;border-radius:8px;background:var(--glass)}
+.ev:hover{background:var(--glass-hover)}
+.ev img{width:28px;height:42px;border-radius:4px;object-fit:cover;flex:none}
+.ev b{display:block;font-size:12px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}
+.ev small{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-3)}
+.ev small i{width:6px;height:6px;border-radius:50%}
+</style></head><body>
+<main><div class="cal">
+ <div class="chd"><h2>2026 年 12 月</h2><button class="nav2" aria-label="上个月">${''}</button><button class="nav2" aria-label="下个月"></button><button class="today">今天</button><span class="sp"></span>
+  <div class="seg" id="v"></div><div class="seg" id="k"></div></div>
+ <div class="grid7" id="g"></div></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('calendar',{solid:true,lead:'<div class="lead"><h1>日历</h1></div>'})
+const nb=document.querySelectorAll('.nav2');nb[0].innerHTML=ico('back');nb[1].innerHTML=ico('chev')
+document.getElementById('v').innerHTML=['月','周','列表'].map((x,i)=>`<button aria-pressed="${i===0}">${x}</button>`).join('')
+document.getElementById('k').innerHTML=['全部','影视','音乐'].map((x,i)=>`<button aria-pressed="${i===0}">${x}</button>`).join('')
+// sample events (dates are illustrative)
+const EV={4:[[126308,'第 2 季 第 4 集','in']],8:[[94605,'第 3 季 第 1 集','auto']],11:[[126308,'第 2 季 第 5 集','auto']],18:[[0,'','soon']],25:[[126308,'第 2 季 第 6 集','auto'],[85937,'特别篇','auto']],29:[[209867,'第 2 季 第 1 集','auto']]}
+const dune3=DATA.collections[0].parts[2]
+const lbl={in:['var(--ready)','已在库里'],auto:['var(--amber)','播出后自动获取'],soon:['var(--ink-3)','上映 · 想看']}
+let h=['一','二','三','四','五','六','日'].map(x=>`<div class="dh">周${x}</div>`).join('')
+for(let i=0;i<35;i++){const d=i-0;const day=d+1;const out=day>31
+ const evs=(EV[day]||[]).map(([id,ep,k])=>{const t=id?T(id):{title:dune3.title,poster:dune3.poster,type:'movie'};return `<a class="ev" href="${id?href(t):'collection.html?id=726871'}"><img src="${img(t.poster,'w92')}" alt=""><div style="min-width:0"><b>${t.title}${ep?' · '+ep:''}</b><small><i style="background:${lbl[k][0]}"></i>${lbl[k][1]}</small></div></a>`}).join('')
+ h+=`<div class="day${out?' out':''}${day===1?' td':''}"><span class="d num">${out?day-31:day}</span>${out?'':evs}</div>`}
+document.getElementById('g').innerHTML=h
+</script></body></html>

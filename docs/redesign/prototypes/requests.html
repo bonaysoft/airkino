@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>我的请求 · Airkino</title>
+<style>
+.wrap{padding:84px 56px 56px;max-width:1120px}
+.rq{display:grid;grid-template-columns:56px 1fr 260px auto;gap:18px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
+.rq img{width:56px;height:84px;border-radius:7px;object-fit:cover}
+.rq b{display:block;font-size:15px;font-weight:600}.rq b span{color:var(--ink-2);font-weight:500;margin-left:6px}
+.rq small{display:block;font-size:13px;color:var(--ink-3);margin-top:4px}
+.rq .st{display:flex;flex-direction:column;gap:7px;font-size:13px;color:var(--ink-2)}
+.rq .st .l{display:flex;align-items:center;gap:7px}.rq .st .l i{width:7px;height:7px;border-radius:50%}
+.rq .st .b{height:3px;border-radius:2px;background:rgba(243,239,233,.14);width:200px}.rq .st .b i{display:block;height:100%;border-radius:2px;background:var(--amber)}
+.rq .why{color:#f08a7e}
+.rq .ac{display:flex;gap:8px;justify-content:flex-end}
+h2.g{font-size:15px;font-weight:700;color:var(--ink-2);margin:28px 0 6px}
+</style></head><body>
+<main><div class="wrap"><div class="fbar" style="padding:0 0 4px" id="fbar"></div><div id="list"></div></div></main>
+<script src="data.js"></script><script src="shell.js"></script>
+<script>
+shell('requests',{solid:true,lead:'<div class="lead"><h1>我的请求</h1></div>'})
+const R={
+ now:[[872585,'','11 月 30 日','dl','正在入库 · 62% · 约 9 分钟',62],[95396,'第 2 季','11 月 28 日','dl','6 / 10 集已在库里 · 第 7 集正在入库',60],[467244,'','11 月 29 日','wait','等待管理员批准'],[508883,'','11 月 20 日','src','还没有可用的资源 · 一有就自动获取']],
+ follow:[[95396,'第 3 季','追更中','soon','还没有播出 · 播出后自动获取'],[126308,'第 2 季','追更中','in','新的 3 集已在库里']],
+ done:[[792307,'','11 月 27 日','ok','已在库里'],[126308,'第 1 季','11 月 12 日','ok','已在库里'],[94605,'第 1–2 季','11 月 3 日','no','已拒绝：这部太大了，先下第 1 季吧']]}
+const N={now:'进行中',follow:'追更',done:'已结束'}
+const col={dl:'var(--amber)',wait:'var(--ink-2)',src:'var(--amber)',soon:'var(--ink-3)',in:'var(--ready)',ok:'var(--ready)',no:'#f08a7e'}
+let f='all'
+function row([id,scope,date,k,txt,p]){const t=T(id)
+ const ac={dl:`<a class="ebtn light" href="player.html?mode=live">${ico('play')}立即播放</a>`,wait:`<button class="ebtn">撤回</button>`,src:`<button class="ebtn">撤回</button>`,soon:`<button class="ebtn">取消追更</button>`,in:`<a class="ebtn light" href="series.html">${ico('play')}播放</a>`,ok:`<a class="ebtn light" href="${href(t)}">${ico('play')}播放</a>`,no:`<button class="ebtn">${ico('retry')}重新请求</button>`}[k]
+ return `<div class="rq"><a href="${href(t)}"><img src="${img(t.poster,'w185')}" alt=""></a><div><b>${t.title}${scope?`<span>${scope}</span>`:''}</b><small>${date==='追更中'?'追更中':date+' 请求'}</small></div><div class="st"><span class="l${k==='no'?' why':''}"><i style="background:${col[k]}"></i>${txt}</span>${p?`<span class="b"><i style="width:${p}%"></i></span>`:''}</div><div class="ac">${ac}</div></div>`}
+function render(){
+ document.getElementById('fbar').innerHTML=`<div class="seg">${[['all','全部',9],['now','进行中',4],['follow','追更',2],['done','已结束',3]].map(([k,v,c])=>`<button aria-pressed="${k===f}" data-k="${k}">${v}<em>${c}</em></button>`).join('')}</div>`
+ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{f=b.dataset.k;render()})
+ document.getElementById('list').innerHTML=Object.keys(R).filter(k=>f==='all'||f===k).map(k=>`<h2 class="g">${N[k]}</h2>`+R[k].map(row).join('')).join('')
+}
+render()
+</script></body></html>
