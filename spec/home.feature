@@ -1,7 +1,7 @@
 Feature: Home
   Home is where a member picks up what they were watching and sees what the drive gained:
-  the stage, Continue watching, My requests on the way, Recently added, Top rated from the
-  library and Trending from TMDB. Rows with nothing in them are left out.
+  the stage, Continue watching, My requests on the way, Recently added, Top rated (the smart
+  collection) and Trending from TMDB. Rows with nothing in them are left out.
 
   @home/continue-stage @web
   Scenario: With a place saved, the stage is the title played last and the time left in it
@@ -36,3 +36,9 @@ Feature: Home
     When its newest file arrived more than a week after some of its others
     Then it gained the episodes of the newest file's season indexed within a week of that file
     And a series whose files all arrived within a week counts as added whole
+
+  @home/top-rated-collection @web
+  Scenario: Top rated is the smart collection of the library's best rated titles
+    Given the system keeps the Top rated smart collection
+    When a member opens Home
+    Then Top rated lists that collection's titles in its order, with a link to every collection

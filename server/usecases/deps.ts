@@ -3,6 +3,7 @@ import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
 import type {
   AppPasswordsRepo,
   BookProvider,
+  CollectionsRepo,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
   ConnectorSyncQueue,
@@ -42,6 +43,7 @@ import type {
   NeverGetRepo,
   NodeProofVerifier,
   PlayerPreferencesRepo,
+  PlaylistsRepo,
   PlayStateRepo,
   RequestPoliciesRepo,
   RequestsRepo,
@@ -88,6 +90,8 @@ export interface Deps {
   mediaServerCatalog: MediaServerCatalog
   /** The built-in Jellyfin server's play state, shared with Jellyfin clients. */
   playStateRepo: PlayStateRepo
+  collectionsRepo: CollectionsRepo
+  playlistsRepo: PlaylistsRepo
   mediaSegments: MediaSegmentsGateway
   subtitlesRepo: SubtitlesRepo
   playerPreferencesRepo: PlayerPreferencesRepo

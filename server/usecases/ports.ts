@@ -65,6 +65,7 @@ import type {
   MusicSearchItem,
   NodePublicKey,
   PlayerPreferences,
+  PlaylistTitle,
   RequestDownload,
   RequestFulfilmentState,
   RequestListGroup,
@@ -1228,6 +1229,8 @@ export interface MediaProvider {
   details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
   season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
   personCredits(source: SourceTarget, id: number): Promise<MediaPersonCredits>
+  /** A TMDB film series with every part, oldest first; null when TMDB knows no such collection. */
+  collection(source: SourceTarget, id: number): Promise<TmdbCollection | null>
   watchClickouts(kind: MediaKind, id: number, watchRegion: string): Promise<Record<string, string>>
   /**
    * A title's dated releases (films) or episodes (series). For a series only the
@@ -1240,6 +1243,17 @@ export interface MediaProvider {
   findByImdbId(source: SourceTarget, imdbId: string): Promise<ImdbTitle | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: SourceTarget): Promise<void>
+}
+
+/** A TMDB film series (Dune), as TMDB describes it. */
+export interface TmdbCollection {
+  id: number
+  name: string
+  overview: string | null
+  posterUrl: string | null
+  backdropUrl: string | null
+  /** Oldest first. */
+  parts: Array<{ media: MediaSearchItem; releaseDate: string | null }>
 }
 
 export class BookProviderError extends Error {
@@ -1938,6 +1952,79 @@ export interface MediaServerCatalog {
   listStaleCataloguedFiles(stale: { before: string; airingBefore: string }, limit: number): Promise<MediaFileRecord[]>
   /** Records whether a library series still airs, as TMDB said at `checkedAt`. */
   recordSeriesAiring(tmdbId: number, airing: boolean, checkedAt: string): Promise<void>
+  /**
+   * Rebuilds the system's collections from the libraries: TMDB film series and the smart
+   * collections, unless an administrator turned them off. `onlyWhenChanged` skips the work when
+   * no title changed since the last rebuild. The source is null when TMDB is not configured.
+   */
+  reconcileCollections(source: SourceTarget | null, options: { onlyWhenChanged: boolean }): Promise<boolean>
+}
+
+/** A film, series or episode of the built-in catalog, as a collection or playlist lists it. */
+export interface CatalogEntry {
+  itemId: string
+  type: string
+  /** The film's or series' TMDB id; an episode carries its series'. */
+  tmdbId: number | null
+  /** The film's or series' title. */
+  title: string
+  episodeTitle: string | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  year: number | null
+  overview: string | null
+  rating: number | null
+  /** TMDB image paths or absolute URLs; an episode has its series' poster. */
+  posterPath: string | null
+  backdropPath: string | null
+  runtimeTicks: number | null
+}
+
+export interface CollectionRecord {
+  id: string
+  name: string
+  overview: string | null
+  source: string
+  tmdbCollectionId: number | null
+  posterPath: string | null
+  backdropPath: string | null
+}
+
+/** The collections (Jellyfin BoxSets) the built-in server keeps. */
+export interface CollectionsRepo {
+  /** Every collection, with how many titles it holds and its first four, by name. */
+  list(): Promise<Array<CollectionRecord & { itemCount: number; firstEntries: CatalogEntry[] }>>
+  get(id: string): Promise<(CollectionRecord & { entries: CatalogEntry[] }) | null>
+  findByTmdbCollection(tmdbCollectionId: number): Promise<CollectionRecord | null>
+}
+
+export interface PlaylistRecord {
+  id: string
+  name: string
+  ownerUserId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PlaylistEntryRecord {
+  entryId: string
+  item: CatalogEntry
+}
+
+/** Personal playlists of the built-in Jellyfin server, which every Jellyfin client shares. */
+export interface PlaylistsRepo {
+  /** The playlists a person sees: their own and those without an owner, with every entry in order. */
+  listVisible(userId: string): Promise<Array<PlaylistRecord & { entries: PlaylistEntryRecord[] }>>
+  get(id: string): Promise<(PlaylistRecord & { entries: PlaylistEntryRecord[] }) | null>
+  create(input: { ownerUserId: string; name: string; itemIds: string[] }): Promise<PlaylistRecord>
+  delete(id: string): Promise<void>
+  /** Appends items at the end, in the order given. */
+  append(id: string, itemIds: string[]): Promise<void>
+  removeEntry(id: string, entryId: string): Promise<boolean>
+  /** Stores the entries' order; entries not named keep their place after those named. */
+  reorder(id: string, entryIds: string[]): Promise<void>
+  /** The catalog items a title adds: the film, a series' episodes in order, or one episode. */
+  findTitleItems(title: PlaylistTitle): Promise<string[]>
 }
 
 export interface StorageScanRecord {

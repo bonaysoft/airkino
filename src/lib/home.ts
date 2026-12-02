@@ -77,5 +77,8 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
-/** Library titles rated at least this highly make Home's Top rated row. */
+/** Home's Top rated row is this smart collection, which airfin-core keeps for the library. */
+export const TOP_RATED_COLLECTION = 'smart-top-rated'
+
+/** The smart collection's rating threshold (airfin-core's default), for the row's note. */
 export const TOP_RATED_MIN = 8

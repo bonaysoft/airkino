@@ -7,6 +7,7 @@ import { AdminOverviewPage } from '@/routes/admin-overview'
 import { AdminRequestsPage } from '@/routes/admin-requests'
 import { AuthGate } from '@/routes/auth-gate'
 import { CalendarPage } from '@/routes/calendar'
+import { CollectionPage, TmdbCollectionPage } from '@/routes/collection-page'
 import { DownloadersPage } from '@/routes/downloaders'
 import { DownloadsPage } from '@/routes/downloads'
 import { FilmsDiscoverPage } from '@/routes/films-discover'
@@ -18,6 +19,8 @@ import { LibraryBooksPage } from '@/routes/library'
 import { MusicCollectionDetailPage, MusicLibraryCollectionsPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { PersonCreditsPage } from '@/routes/person-credits'
+import { PlaylistPage } from '@/routes/playlist-page'
+import { PlaylistsPage } from '@/routes/playlists'
 import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
 import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
@@ -166,6 +169,26 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'library/music/albums/:collectionId',
             element: <MusicCollectionDetailPage />,
+          },
+          {
+            path: 'collections/tmdb/:tmdbId',
+            handle: pageHeaderRoute,
+            element: <TmdbCollectionPage />,
+          },
+          {
+            path: 'collections/:id',
+            handle: pageHeaderRoute,
+            element: <CollectionPage />,
+          },
+          {
+            path: 'playlists',
+            handle: pageHeaderRoute,
+            element: <PlaylistsPage />,
+          },
+          {
+            path: 'playlists/:id',
+            handle: pageHeaderRoute,
+            element: <PlaylistPage />,
           },
           {
             path: 'calendar',

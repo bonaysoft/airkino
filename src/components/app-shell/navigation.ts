@@ -59,9 +59,10 @@ export const navigationGroups: NavigationGroup[] = [
         labelKey: 'navFilmsSeries',
         icon: Film,
         to: '/films',
-        matchPrefixes: ['/films', '/movies', '/series', '/animations', '/library/media', '/people'],
+        matchPrefixes: ['/films', '/movies', '/series', '/animations', '/library/media', '/people', '/collections'],
       },
-      { labelKey: 'navMusic', icon: Music, to: '/music' },
+      // Imported music playlists and albums are Music's saved collections, not Mine → Playlists.
+      { labelKey: 'navMusic', icon: Music, to: '/music', matchPrefixes: ['/music', '/library/music'] },
       { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books', '/library/books'] },
     ],
   },
@@ -70,7 +71,7 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupMine',
     adminOnly: false,
     items: [
-      { labelKey: 'navPlaylists', icon: ListMusic, to: '/library/music/playlists', matchPrefixes: ['/library/music'] },
+      { labelKey: 'navPlaylists', icon: ListMusic, to: '/playlists' },
       { labelKey: 'navCalendar', icon: CalendarDays, to: '/calendar' },
       { labelKey: 'navMyRequests', icon: Clock3, to: '/requests' },
     ],

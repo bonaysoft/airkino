@@ -330,7 +330,7 @@ describe('title page', () => {
     expect(writes).toEqual(['saved', 'watched', 'removed'])
   })
 
-  it('shows the logo art, the collection, the cast and the director’s other films [spec: title/rows]', async () => {
+  it('shows the logo art, the collection, the cast and the director’s other films [spec: title/rows, collections/title-series-row]', async () => {
     serveTitle(
       details({
         logoUrl: 'https://image.tmdb.org/t/p/w500/logo.png',
@@ -358,7 +358,11 @@ describe('title page', () => {
       within(collection)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual(['/movies/438631', `/movies/${DUNE}`])
+    ).toEqual(['/collections/tmdb/726871', '/movies/438631', `/movies/${DUNE}`])
+    expect(within(collection).getByRole('link', { name: 'View collection' })).toHaveAttribute(
+      'href',
+      '/collections/tmdb/726871',
+    )
     expect(within(collection).getByText('Part 1 · 2021')).toBeInTheDocument()
     expect(within(collection).getByText('Part 2 · 2024 · This film')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Cast' })).getByText('Timothée Chalamet')).toBeInTheDocument()
@@ -366,7 +370,81 @@ describe('title page', () => {
       within(screen.getByRole('region', { name: 'More from Denis Villeneuve' })).getByText('Arrival'),
     ).toBeInTheDocument()
   })
+
+  it('adds a film in the library to a playlist from More [spec: playlists/add-from-title]', async () => {
+    browserPlaysMp4()
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4)],
+    })
+    const added: unknown[] = []
+    const created: unknown[] = []
+    server.use(
+      http.get('/api/playlists', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 'pl-1',
+              name: 'Weekend',
+              videoCount: 2,
+              audioCount: 0,
+              covers: [],
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        }),
+      ),
+      http.post('/api/playlists/:id/entries', async ({ request, params }) => {
+        added.push({ id: params.id, ...((await request.json()) as object) })
+        return HttpResponse.json(playlistDetails(String(params.id), 'Weekend'), { status: 201 })
+      }),
+      http.post('/api/playlists', async ({ request }) => {
+        created.push(await request.json())
+        return HttpResponse.json(playlistDetails('pl-2', 'Dune night'), { status: 201 })
+      }),
+    )
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to playlist…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add to playlist' })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Weekend/ }))
+    await waitFor(() => expect(added).toEqual([{ id: 'pl-1', titles: [{ kind: 'movie', tmdbId: DUNE }] }]))
+    expect(await screen.findByText('Added to “Weekend”')).toBeInTheDocument()
+
+    // A new playlist starts with the film.
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to playlist…' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New playlist' }))
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Dune night' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(created).toEqual([{ name: 'Dune night', titles: [{ kind: 'movie', tmdbId: DUNE }] }]))
+  })
+
+  it('offers no playlist for a film the library does not hold', async () => {
+    serveTitle(details(), noAvailability(`tmdb:movie:${DUNE}`))
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('menuitem', { name: 'Open on TMDB' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add to playlist…' })).toBeNull()
+  })
 })
+
+function playlistDetails(id: string, name: string) {
+  return {
+    id,
+    name,
+    videoCount: 1,
+    audioCount: 0,
+    covers: [],
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    entries: [],
+    runtimeSeconds: null,
+  }
+}
 
 function serveTitle(
   media: MediaDetails,

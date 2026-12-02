@@ -5,6 +5,7 @@ import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
 import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
+import { registerCollectionRoutes } from './http/collections'
 import { registerConnectorRoutes } from './http/connectors'
 import type { AppEnv } from './http/context'
 import { registerDownloadStreamRoutes, registerStreamPieceRoutes } from './http/download-streams'
@@ -28,6 +29,7 @@ import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerPlaybackRoutes } from './http/playback'
+import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
@@ -94,6 +96,8 @@ registerConnectorRoutes(routes)
 registerIndexerRoutes(routes)
 registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
+registerCollectionRoutes(routes)
+registerPlaylistRoutes(routes)
 registerConfigRoutes(routes)
 registerMediaSourceRoutes(routes)
 registerMetadataRoutes(routes)
