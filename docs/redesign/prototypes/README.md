@@ -26,7 +26,7 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `book.html` | A book with both formats: an E-book / Audiobook switch. E-book: continue reading in the browser, download EPUB or PDF. Audiobook (`?f=audio`): narrator and length, continue listening in a mini player with speed, sleep timer and chapters, the chapter list, download M4B |
 | `admin-overview.html` | Admin → Overview: system health and what needs attention; `?fresh=1` shows the setup checklist of a new instance |
 | `admin-requests.html` | Admin → Request approvals: approve or reject; `?tab=failed&rel=1` shows failed fulfilments and the manual release picker |
-| `admin-storages.html` | Admin → Storages: storages, scan history; `?scan=1` lists a scan's unidentified files with skip and match |
+| `admin-storages.html` | Admin → Storages: storages, scan history; `?match=1` opens the match workspace for a scan's unidentified files (file list, system guesses with posters, match and move on) |
 | `admin-nodes.html` | Admin → Download nodes: hosted download, own nodes; `?join=1` shows adding a node with its join command |
 | `admin-indexers.html` | Admin → Indexers, plus the automatic fulfilment rules |
 | `admin-sources.html` | Admin → Metadata sources: official or custom per provider |

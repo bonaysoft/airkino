@@ -1,11 +1,26 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据源 · 管理 · Airkino</title></head><body>
-<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('a-sources',{solid:true,lead:'<div class="lead"><h1>元数据源</h1></div>'})
-const row=(ic,n,d,mode,st)=>`<div class="prow"><span class="ic">${ic}</span><div class="tx"><b>${n}</b><small>${d}</small></div><span class="dotl ${st[0]}"><i></i>${st[1]}</span><div class="seg"><button aria-pressed="${mode==='o'}">官方</button><button aria-pressed="${mode==='c'}">自定义</button></div></div>`
-document.getElementById('pg').innerHTML=`<h2 class="s">元数据源<small>片名、海报、简介和演职员从这里来。官方源由 Airkino 云端提供，开箱即用</small></h2><div class="panel">
- ${row('T','TMDB','电影、剧集、动画','o',['ok','正常'])}
- <div class="prow" style="padding-left:70px"><div class="tx"><b>自己的 TMDB API Key</b><small>切到“自定义”时使用，请求直接发给 TMDB</small></div><input class="inp" placeholder="粘贴 API Key" style="min-width:320px"></div>
- ${row('M','MusicBrainz','音乐（不需要 Key）','o',['ok','正常'])}
- ${row('O','Open Library','书（不需要 Key）','o',['ok','正常'])}</div>`
+const d=T(693134),a=DATA.albums[0],b=DATA.books[0]
+document.getElementById('pg').innerHTML=`
+<div class="hl">片名、海报、简介和演职员从这里来</div><div class="sub2">默认使用 Airkino 官方源，不需要任何 Key。想直连上游或用自己的配额时，切到“自定义”</div>
+<h3>来源</h3>
+<div class="srcs">
+ <div class="src"><div class="h"><span class="pg">${ico('film')}</span><div><b>TMDB</b><small>电影 · 剧集 · 动画 · 影人</small></div></div>
+  <div class="seg"><button aria-pressed="false">官方</button><button aria-pressed="true">自定义</button></div>
+  <div><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">TMDB API Key</div><input class="inp" style="min-width:0;width:100%" value="••••••••••••••••3f9a"></div>
+  <div class="sample"><img src="${img(d.poster,'w92')}" alt=""><div><b>${d.title}</b><small>刚刚从你的 Key 取到 · 中文 · 312 ms</small></div></div>
+  <span class="dotl ok"><i></i>正常</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('music')}</span><div><b>MusicBrainz</b><small>专辑 · 艺术家 · 曲目 · 封面</small></div></div>
+  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
+  <div class="sample"><img class="sq" src="${cover(a.id,250)}" alt=""><div><b>${a.title}</b><small>${a.artist} · 官方源 · 540 ms</small></div></div>
+  <span class="dotl ok"><i></i>正常</span></div>
+ <div class="src"><div class="h"><span class="pg">${ico('book')}</span><div><b>Open Library</b><small>书 · 作者 · 封面</small></div></div>
+  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
+  <div class="sample"><img src="${bcover(b.cover,'S')}" alt=""><div><b>${b.title}</b><small>${b.author} · 官方源 · 820 ms</small></div></div>
+  <span class="dotl warn"><i></i>偶尔超时 · 今天 2 次</span></div>
+</div>
+<h3>显示语言</h3>
+<div class="card2" style="display:flex;align-items:center;gap:16px"><div style="flex:1"><b style="font-size:15px">优先用中文的片名、简介和海报</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">没有中文时退回原语言。每个成员也可以在自己的设置里改</div></div><div class="seg"><button aria-pressed="true">中文</button><button>English</button><button>原语言</button></div></div>`
 </script></body></html>

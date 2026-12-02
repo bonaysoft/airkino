@@ -1,23 +1,38 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>总览 · 管理 · Airkino</title></head><body>
-<main><div class="apage" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
+<main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
 shell('a-overview',{solid:true,lead:'<div class="lead"><h1>总览</h1></div>'})
-const fresh=new URLSearchParams(location.search).get('fresh')==='1'
-const steps=[['存储','把文件存到哪里','连接 Google Drive、OneDrive、S3 或 ZPan。片子、音乐和书都放在这里。','admin-storages.html'],['下载节点','谁来下载','用托管下载，或在任意一台机器上运行节点，不需要开放端口。','admin-nodes.html'],['索引器','去哪里找资源','启用内置的 Knaben，或接入你自己的 Prowlarr。','admin-indexers.html'],['元数据源','片名、海报和简介','默认用官方源，开箱即用；也可以填自己的 TMDB Key。','admin-sources.html']]
-const done=new Set([3]),cur=0
-let h=!fresh?'':`<h2 class="s">开始配置你的媒体库<small>按顺序完成，每一步配置好会自动打勾。元数据源默认使用官方源，已经就绪</small></h2><div class="steps2">`+steps.map(([n,t,p,href],i)=>{const c=done.has(i)?'done':i===cur?'cur':'';const doneI=done.has(i);return `<div class="st2 ${c}"><div class="h"><i>${doneI?'✓':i+1}</i>${n}</div><b>${t}</b><p>${p}</p>${doneI?'<span class="dotl ok"><i></i>已就绪</span>':`<a class="btn${c==='cur'?' light':''}" href="${href}">去配置</a>`}</div>`}).join('')+'</div>'
-if(fresh)h+=`<p style="margin-top:18px;font-size:14px;color:var(--ink-3)">配置完成前，成员仍然可以浏览和收藏，但请求不会被自动获取。</p>`
-if(!fresh) h+=`<h2 class="s">系统状态</h2><div class="panel">
- <div class="prow"><span class="ic">${ico('db')}</span><div class="tx"><b>存储</b><small>Google Drive · OneDrive，共用 3.2 TB</small></div><span class="dotl ok"><i></i>2 个正常</span><a class="btn" href="admin-storages.html">管理</a></div>
- <div class="prow"><span class="ic">${ico('server')}</span><div class="tx"><b>下载节点</b><small>家里的 NAS 正在下载 2 个任务</small></div><span class="dotl warn"><i></i>1 个在线 · 1 个离线</span><a class="btn" href="admin-nodes.html">管理</a></div>
- <div class="prow"><span class="ic">${ico('search')}</span><div class="tx"><b>索引器</b><small>Knaben（内置）· Prowlarr</small></div><span class="dotl warn"><i></i>Knaben 正常 · Prowlarr 连接失败</span><a class="btn" href="admin-indexers.html">管理</a></div>
- <div class="prow"><span class="ic">${ico('tag')}</span><div class="tx"><b>元数据源</b><small>TMDB、MusicBrainz、Open Library 均使用官方源</small></div><span class="dotl ok"><i></i>正常</span><a class="btn" href="admin-sources.html">管理</a></div>
- <div class="prow"><span class="ic">${ico('cloud')}</span><div class="tx"><b>托管下载</b><small>许可证未开通，订阅后不用自己运行下载节点</small></div><span class="dotl off"><i></i>未开通</span><a class="btn" href="admin-nodes.html">了解</a></div>
+const P=id=>img(T(id).poster,'w185')
+document.getElementById('pg').innerHTML=`
+<div class="hl">媒体库运转正常，有 <em>3 件事</em>等你处理</div>
+<div class="sub2">本周新入库 23 部影视、4 张专辑、2 本书 · 下载节点 1 个在线</div>
+
+<h3>需要你处理</h3>
+<div class="att">
+ <a href="admin-requests.html"><div class="stack"><img src="${P(467244)}"><img src="${P(94605)}"><img src="${P(76331)}"></div><div><b>3 个请求等你批准</b><p>小林 2 个、妈妈 1 个 · 预计共 274 GB</p></div><span class="go">去审批 ${ico('chev')}</span></a>
+ <a href="admin-requests.html?tab=failed&rel=1"><div class="stack"><img src="${P(467244)}"></div><div><b>《利益区域》没能自动获取</b><p>找到 5 个资源，但都不符合规则（做种太少或画质不在偏好里）</p></div><span class="go">手动挑一个 ${ico('chev')}</span></a>
+ <a href="admin-storages.html?match=1"><div class="stack" style="height:66px;align-items:center"><span class="pg">${ico('file')}</span></div><div><b>7 个导入的文件没能识别</b><p>来自 OneDrive 昨天的扫描，其中 2 个系统已有猜测</p></div><span class="go">去匹配 ${ico('chev')}</span></a>
 </div>
-<h2 class="s">需要你处理<small>3 个</small></h2><div class="panel">
- <div class="prow"><span class="ic">${ico('inbox')}</span><div class="tx"><b>3 个请求等待批准</b><small>来自 小林、妈妈</small></div><a class="btn light" href="admin-requests.html">去审批</a></div>
- <div class="prow"><span class="ic">${ico('alert')}</span><div class="tx"><b>《利益区域》自动获取失败</b><small>没有找到符合规则的资源 · 2 小时前</small></div><a class="btn" href="admin-requests.html?tab=failed">手动搜索</a></div>
- <div class="prow"><span class="ic">${ico('file')}</span><div class="tx"><b>上次扫描有 7 个文件没能识别</b><small>OneDrive · /Movies · 昨天</small></div><a class="btn" href="admin-storages.html?scan=1">去匹配</a></div>
-</div>`
-document.getElementById('pg').innerHTML=h
+
+<h3>库<small>3.2 TB · 分布在 2 个存储</small><span class="r"><a class="btn" href="admin-storages.html">管理存储</a></span></h3>
+<div class="card2">
+ <div class="kv"><div><b>1,248</b><span>部电影</span></div><div><b>86</b><span>部剧集 · 3,412 集</span></div><div><b>2,310</b><span>首歌 · 184 张专辑</span></div><div><b>142</b><span>本书 · 38 本有声</span></div></div>
+ <div style="margin-top:22px;display:flex;flex-direction:column;gap:16px">
+  <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><span>Google Drive</span><span class="num" style="color:var(--ink-3)">2.1 / 5 TB</span></div><div class="cap"><i class="k-film" style="width:26%"></i><i class="k-tv" style="width:12%"></i><i class="k-music" style="width:3%"></i><i class="k-book" style="width:1%"></i></div></div>
+  <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><span>OneDrive</span><span class="num warnline">0.92 / 1 TB · 快满了</span></div><div class="cap"><i class="k-film" style="width:61%"></i><i class="k-tv" style="width:25%"></i><i class="k-music" style="width:4%"></i><i class="k-other" style="width:2%"></i></div></div>
+ </div>
+ <div class="legend"><span><i class="k-film"></i>电影</span><span><i class="k-tv"></i>剧集</span><span><i class="k-music"></i>音乐</span><span><i class="k-book"></i>书</span><span><i class="k-other"></i>未识别</span></div>
+</div>
+
+<h3>正在下载<small>2 个任务 · 18.4 MB/s</small><span class="r"><a class="btn" href="admin-nodes.html">管理节点</a></span></h3>
+<div class="nodes">
+ <div class="node"><div class="h"><span class="pg">${ico('server')}</span><div><b>家里的 NAS</b><small>Synology · Docker · v0.9.2</small></div><span class="st dotl ok"><i></i>在线</span></div>
+  <div class="task" style="margin-top:14px"><img src="${P(872585)}"><div><b>奥本海默 · 1080p WEB-DL</b><div class="bar3"><i style="width:62%"></i></div></div><span class="r">12.1 MB/s<br>约 9 分钟</span></div>
+  <div class="task"><img src="${P(95396)}"><div><b>人生切割术 S02E07 · 4K</b><div class="bar3"><i style="width:40%"></i></div></div><span class="r">6.3 MB/s<br>约 21 分钟</span></div></div>
+ <div class="node off"><div class="h"><span class="pg">${ico('server')}</span><div><b>办公室的旧电脑</b><small>Ubuntu · Docker · v0.8.7</small></div><span class="st dotl off"><i></i>3 天前离线</span></div>
+  <div class="empty">离线时它的任务会交给其他节点。版本较旧，重新上线后会提示更新。</div></div>
+</div>
+
+<h3>最近入库<span class="r"><a class="btn" href="library.html">去影视库</a></span></h3>
+<div class="strip">${[792307,915935,758866,126308,129,372058,843,87108,496243,144,85937,693134].map(i=>`<img src="${P(i)}" alt="">`).join('')}</div>`
 </script></body></html>

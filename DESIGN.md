@@ -204,6 +204,16 @@ Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 M
 ### Top bar
 Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 个下载中 / 1 downloading". It appears only while something is in flight.
 
+### Admin surfaces
+Admin pages are held to the same bar as member pages; they are operate surfaces, not settings dumps.
+
+- **Lead with a status sentence**, not a page title: "媒体库运转正常，有 3 件事等你处理", "1 个节点在线，正在下载 2 个任务".
+- **Show the real thing**: posters of the requests waiting, the titles a node is downloading, storage usage split by media kind, an indexer's last 24 hours of health checks, a live sample fetched from each metadata source, each member's recent requests.
+- **Cards per object** (a storage, a node, an indexer, a member) with the object's own numbers; no repeated icon + title + "管理" rows.
+- **Configuration reads as a sentence** where it can, with a live preview of its effect (the fulfilment rule shows what it would pick for a real request).
+- **Hand work gets a workspace**, not a modal: matching unidentified files is a two-pane list + candidates page.
+- **No letter tiles as icons**; generic stroked glyphs only. Media-kind colours (film, series, music, book) are used only in capacity breakdowns.
+
 ## Do's and Don'ts
 
 ### Do:
