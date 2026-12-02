@@ -41,7 +41,7 @@ describe('first run', () => {
     await fill('Password', 'orbit-lamp-77')
     fireEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/downloads'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
     expect(posted).toEqual({ name: 'Saltbo', email: 'saltbo@example.com', password: 'orbit-lamp-77' })
   })
 })

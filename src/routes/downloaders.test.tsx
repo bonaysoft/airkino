@@ -40,6 +40,8 @@ const hostedSummary: DownloaderSummary = {
     nodeName: 'official-1',
     joinedAt: '2026-12-01T00:00:00.000Z',
     agentVersion: '0.4.0',
+    platform: null,
+    lastSeenAt: null,
   },
 }
 
@@ -155,6 +157,8 @@ describe('DownloadersPage', () => {
         nodeName: 'nas',
         joinedAt: '2026-11-30T00:00:00.000Z',
         agentVersion: '0.3.0',
+        platform: null,
+        lastSeenAt: null,
       },
     }
     let issued = 0

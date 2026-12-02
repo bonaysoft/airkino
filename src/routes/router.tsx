@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, type RouteObject, useParams } from 'reac
 import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
 import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
+import { AdminOverviewPage } from '@/routes/admin-overview'
 import { AdminRequestsPage } from '@/routes/admin-requests'
 import { AuthGate } from '@/routes/auth-gate'
 import { CalendarPage } from '@/routes/calendar'
@@ -188,6 +189,15 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'storages',
             element: <Navigate to="/admin/storages" replace />,
+          },
+          {
+            path: 'admin',
+            handle: pageHeaderRoute,
+            element: (
+              <AdminRoute>
+                <AdminOverviewPage />
+              </AdminRoute>
+            ),
           },
           {
             path: 'admin/downloaders',

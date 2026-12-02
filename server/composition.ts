@@ -46,6 +46,7 @@ import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-key
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createRequestsRepo } from './adapters/repos/requests'
+import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
@@ -141,6 +142,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     playerPreferencesRepo: createPlayerPreferencesRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
     storageScansRepo: createStorageScansRepo(db),
+    storageScanFilesRepo: createStorageScanFilesRepo(db),
     storageScanQueue: {
       async enqueue(input) {
         const message: StorageScanMessage = { type: 'storage_scan', ...input, ...traceCarrier(trace) }

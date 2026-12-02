@@ -41,13 +41,13 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await page.getByLabel('Email').fill(E2E_ADMIN.email)
   await page.getByLabel('Password', { exact: true }).fill(E2E_ADMIN.password)
   await page.getByRole('button', { name: 'Create and continue' }).click()
-  await expect(page).toHaveURL((url) => url.pathname === '/downloads')
+  await expect(page).toHaveURL((url) => url.pathname === '/admin')
   await expect(page.getByRole('link', { name: 'Users' })).toBeVisible()
   const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Secure-airkino.session_token')
   expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
   await page.reload()
-  await expect(page).toHaveURL((url) => url.pathname === '/downloads')
+  await expect(page).toHaveURL((url) => url.pathname === '/admin')
   await expect(page.getByRole('link', { name: 'Users' })).toBeVisible()
 
   // Settings › Account: add a passkey.

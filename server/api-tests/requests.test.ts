@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
+import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types'
@@ -375,9 +376,39 @@ describe('requests API', () => {
       stage: string
       fulfilmentMessage: string | null
     }
-    expect(seen).toMatchObject({ status: 'approved', stage: 'failed', fulfilmentMessage: 'no-indexer' })
+    expect(seen).toMatchObject({
+      status: 'approved',
+      stage: 'failed',
+      fulfilmentMessage: 'no-indexer',
+      fulfilmentDetail: null,
+    })
     const attention = (await (await api('/api/requests?group=attention', admin)).json()) as { items: RequestBody[] }
     expect(attention.items.map((item) => item.id)).toEqual([asked.id])
+
+    // A search that found releases the rules turned down keeps how many and why.
+    const repo = createDeps(testEnv).requestsRepo
+    await repo.setFulfilment(
+      asked.id,
+      {
+        fulfilment: 'waiting',
+        fulfilmentMessage: 'no-release',
+        fulfilmentDetail: { found: 5, rejections: ['too-few-seeders', 'tier-not-wanted'] },
+        lastSearchedAt: Date.now(),
+        nextSearchAt: Date.now() + 60_000,
+      },
+      Date.now(),
+    )
+    expect(await (await api(`/api/requests/${asked.id}`, admin)).json()).toMatchObject({
+      fulfilmentMessage: 'no-release',
+      fulfilmentDetail: { found: 5, rejections: ['too-few-seeders', 'tier-not-wanted'] },
+    })
+    // The next search that records nothing clears it.
+    await repo.setFulfilment(
+      asked.id,
+      { fulfilment: 'waiting', fulfilmentMessage: 'not-released', lastSearchedAt: null, nextSearchAt: null },
+      Date.now(),
+    )
+    expect(await (await api(`/api/requests/${asked.id}`, admin)).json()).toMatchObject({ fulfilmentDetail: null })
   })
 
   it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick-api, requests/cancel]', async () => {

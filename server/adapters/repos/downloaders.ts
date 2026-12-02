@@ -7,7 +7,7 @@ import type {
   DownloadersRepo,
 } from '@server/usecases/ports'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types'
-import { and, eq, exists, gt, isNull, lt, or } from 'drizzle-orm'
+import { and, eq, exists, gt, isNotNull, isNull, lt, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -59,6 +59,8 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         nodeName: null,
         nodeAgentVersion: null,
         nodeJoinedAt: null,
+        nodePlatform: null,
+        nodeLastSeenAt: null,
         attachmentId: null,
         attachmentStatus: null,
         attachmentError: null,
@@ -95,6 +97,20 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         .where(and(eq(downloaders.id, id), eq(downloaders.updatedAt, expectedUpdatedAt)))
         .returning({ id: downloaders.id })
       return rows.length > 0
+    },
+
+    async recordNodePresence(id, presence) {
+      await db
+        .update(downloaders)
+        .set({
+          nodeLastSeenAt: presence.at,
+          ...(presence.agentVersion ? { nodeAgentVersion: presence.agentVersion } : {}),
+          ...(presence.platform ? { nodePlatform: presence.platform } : {}),
+          healthStatus: presence.online ? 'online' : 'offline',
+          healthMessage: presence.online ? 'Agent connected.' : 'No agent connected.',
+          healthCheckedAt: presence.at,
+        })
+        .where(and(eq(downloaders.id, id), isNotNull(downloaders.nodeKeyThumbprint)))
     },
 
     async setHealth(id, health: ConnectorHealthPatch) {
@@ -261,7 +277,9 @@ function nodeColumns(node: DownloaderNodeRecord) {
     nodeKeyThumbprint: node.keyThumbprint,
     nodeName: node.nodeName,
     nodeAgentVersion: node.agentVersion,
+    nodePlatform: node.platform,
     nodeJoinedAt: node.joinedAt,
+    nodeLastSeenAt: node.lastSeenAt,
   }
 }
 
@@ -302,7 +320,9 @@ function toRecord(row: Downloader): DownloaderRecord {
             keyThumbprint: row.nodeKeyThumbprint,
             nodeName: row.nodeName,
             agentVersion: row.nodeAgentVersion,
+            platform: row.nodePlatform,
             joinedAt: row.nodeJoinedAt,
+            lastSeenAt: row.nodeLastSeenAt,
           }
         : null,
     attachment:

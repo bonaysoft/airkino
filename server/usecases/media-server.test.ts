@@ -61,7 +61,7 @@ async function depsWith(input: { gateway?: Partial<StorageGateway>; uncatalogued
   const storage = await storageRecord()
   const catalog = {
     addKnownFile: vi.fn<MediaServerCatalog['addKnownFile']>(async () => {}),
-    addScannedFile: vi.fn<MediaServerCatalog['addScannedFile']>(async () => 'added' as const),
+    addScannedFile: vi.fn<MediaServerCatalog['addScannedFile']>(async () => ({ outcome: 'added', identified: true })),
     listUncataloguedFiles: vi.fn(async () => input.uncatalogued ?? []),
   }
   const gateway = {

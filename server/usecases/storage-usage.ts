@@ -1,0 +1,54 @@
+import type { StorageUsageReport } from '@shared/types'
+import type { Deps } from './deps'
+import { ResourceUnavailableError } from './resource-errors'
+import { resolveStorageConfig } from './storages'
+
+/**
+ * How full each enabled storage is: the bytes films, series and unidentified files take in the
+ * libraries, and the drive's own quota where it reports one. A drive that cannot be reached
+ * reports no quota rather than failing the page.
+ */
+export async function storageUsage(deps: Deps, credentialsSecret: string): Promise<StorageUsageReport> {
+  if (!deps.storagesRepo) throw new ResourceUnavailableError('Storages repository is not configured.')
+  const [storages, usage] = await Promise.all([deps.storagesRepo.listEnabled(), deps.mediaServerCatalog.usage()])
+  const reports = await Promise.all(
+    storages.map(async (storage) => {
+      const bytes = usage.storages.find((entry) => entry.storageId === storage.id)
+      const quota = await readQuota(deps, credentialsSecret, storage.id, storage.kind)
+      return {
+        storageId: storage.id,
+        totalBytes: quota?.totalBytes ?? null,
+        usedBytes: quota?.usedBytes ?? null,
+        byKind: {
+          movie: bytes?.movie ?? 0,
+          series: bytes?.series ?? 0,
+          unidentified: bytes?.unidentified ?? 0,
+        },
+      }
+    }),
+  )
+  return { storages: reports, library: usage.library }
+}
+
+async function readQuota(
+  deps: Deps,
+  credentialsSecret: string,
+  storageId: string,
+  kind: keyof NonNullable<Deps['storageGateways']>,
+) {
+  const gateway = deps.storageGateways?.[kind]
+  if (!gateway?.readQuota) return null
+  try {
+    const { config } = await resolveStorageConfig(deps, credentialsSecret, storageId)
+    return await gateway.readQuota(config)
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: 'storage.quota.failed',
+        storageId,
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+      }),
+    )
+    return null
+  }
+}

@@ -43,6 +43,7 @@ import type {
   RequestPoliciesRepo,
   RequestsRepo,
   StorageGateway,
+  StorageScanFilesRepo,
   StorageScanQueue,
   StorageScansRepo,
   StoragesRepo,
@@ -89,6 +90,7 @@ export interface Deps {
   playerPreferencesRepo: PlayerPreferencesRepo
   appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
+  storageScanFilesRepo: StorageScanFilesRepo
   storageScanQueue: StorageScanQueue
   stremioTokensRepo: StremioTokensRepo
   storageGateways?: Record<StorageKind, StorageGateway>

@@ -1,6 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
+import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -101,6 +102,8 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           status: 'approved',
           fulfilment: null,
           fulfilmentMessage: null,
+          fulfilmentFound: null,
+          fulfilmentRejectionsJson: null,
           ...(release
             ? {
                 releaseTitle: release.title,
@@ -119,10 +122,15 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       return rows.length === 1
     },
 
-    async setFulfilment(id, patch, now) {
+    async setFulfilment(id, { fulfilmentDetail, ...patch }, now) {
       await db
         .update(requests)
-        .set({ ...patch, updatedAt: now })
+        .set({
+          ...patch,
+          fulfilmentFound: fulfilmentDetail?.found ?? null,
+          fulfilmentRejectionsJson: fulfilmentDetail ? JSON.stringify(fulfilmentDetail.rejections) : null,
+          updatedAt: now,
+        })
         .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
     },
 
@@ -250,6 +258,13 @@ function toRecord(row: {
     follow: request.follow,
     fulfilment: request.fulfilment,
     fulfilmentMessage: request.fulfilmentMessage,
+    fulfilmentDetail:
+      request.fulfilmentFound !== null
+        ? {
+            found: request.fulfilmentFound,
+            rejections: JSON.parse(request.fulfilmentRejectionsJson ?? '[]') as RejectionReason[],
+          }
+        : null,
     lastSearchedAt: request.lastSearchedAt,
     nextSearchAt: request.nextSearchAt,
     nextAirDate: request.nextAirDate,

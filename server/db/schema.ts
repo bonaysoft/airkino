@@ -10,6 +10,7 @@ import {
   REQUEST_STATUSES,
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
+  STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_STATUSES,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
@@ -219,7 +220,11 @@ export const downloaders = sqliteTable(
     nodeKeyThumbprint: text('node_key_thumbprint'),
     nodeName: text('node_name'),
     nodeAgentVersion: text('node_agent_version'),
+    /** The node's `GOOS/GOARCH`, as it reported when it joined or last said hello. */
+    nodePlatform: text('node_platform'),
     nodeJoinedAt: text('node_joined_at'),
+    /** When the node's last session was last heard from; set as it connects and as it closes. */
+    nodeLastSeenAt: text('node_last_seen_at'),
     /** The hosted downloader's attachment at Charter's hosted-download service. */
     attachmentId: text('attachment_id'),
     attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
@@ -861,6 +866,10 @@ export const requests = sqliteTable(
     // `failed` when one was chosen but its download could not start. Both are searched again.
     fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),
     fulfilmentMessage: text('fulfilment_message'),
+    // With `no-release`: how many releases the search found, and why the rules turned them down
+    // (JSON array of RejectionReason, most common first).
+    fulfilmentFound: integer('fulfilment_found'),
+    fulfilmentRejectionsJson: text('fulfilment_rejections_json'),
     lastSearchedAt: integer('last_searched_at'),
     nextSearchAt: integer('next_search_at'),
     // A followed season: the air date (YYYY-MM-DD) of its next episode, when TMDB knows it.
@@ -1017,6 +1026,7 @@ export const storageScans = sqliteTable(
     addedCount: integer('added_count').notNull().default(0),
     updatedCount: integer('updated_count').notNull().default(0),
     failedCount: integer('failed_count').notNull().default(0),
+    unidentifiedCount: integer('unidentified_count').notNull().default(0),
     lastError: text('last_error'),
     finishedAt: integer('finished_at'),
     createdAt: integer('created_at').notNull(),
@@ -1036,6 +1046,59 @@ export const storageScans = sqliteTable(
     index('storage_scans_storage_idx').on(table.storageId),
     // Serves the requested_by_user_id foreign key.
     index('storage_scans_requester_idx').on(table.requestedByUserId),
+  ],
+)
+
+// Video files a storage scan could not identify, one row per stored file (G19). A later scan
+// refreshes an unidentified row but never offers a skipped or matched file again.
+export const storageScanFiles = sqliteTable(
+  'storage_scan_files',
+  {
+    id: text('id').primaryKey(),
+    scanId: text('scan_id')
+      .notNull()
+      .references(() => storageScans.id, { onDelete: 'cascade' }),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'cascade' }),
+    // The storage's key for the file, and its path from the storage root.
+    objectKey: text('object_key').notNull(),
+    path: text('path').notNull(),
+    name: text('name').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    collectionType: text('collection_type', { enum: STORAGE_SCAN_COLLECTION_TYPES }).notNull(),
+    status: text('status', { enum: STORAGE_SCAN_FILE_STATUSES }).notNull(),
+    reason: text('reason', { enum: ['no_match', 'failed'] }).notNull(),
+    error: text('error'),
+    guessTitle: text('guess_title').notNull(),
+    guessYear: integer('guess_year'),
+    guessSeason: integer('guess_season'),
+    guessEpisode: integer('guess_episode'),
+    // Whether a TMDB search for the guessed title found a likely match when the scan recorded it.
+    guessed: integer('guessed', { mode: 'boolean' }).notNull().default(false),
+    // What the storage reports about the video (StoredFileMedia as JSON), when it reports anything.
+    mediaJson: text('media_json'),
+    matchKind: text('match_kind', { enum: ['movie', 'tv'] }),
+    matchTmdbId: integer('match_tmdb_id'),
+    matchSeason: integer('match_season'),
+    matchEpisode: integer('match_episode'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    check('storage_scan_files_status_check', sql`${table.status} IN ('unidentified', 'matched', 'skipped')`),
+    check('storage_scan_files_reason_check', sql`${table.reason} IN ('no_match', 'failed')`),
+    check('storage_scan_files_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
+    check(
+      'storage_scan_files_match_kind_check',
+      sql`${table.matchKind} IS NULL OR ${table.matchKind} IN ('movie', 'tv')`,
+    ),
+    // One row per stored file; serves the upsert a scan makes.
+    uniqueIndex('storage_scan_files_object_idx').on(table.storageId, table.objectKey),
+    // Serves storageScanFilesRepo.list, by status, oldest found first.
+    index('storage_scan_files_status_idx').on(table.status, table.createdAt),
+    // Serves the scan_id foreign key.
+    index('storage_scan_files_scan_idx').on(table.scanId),
   ],
 )
 

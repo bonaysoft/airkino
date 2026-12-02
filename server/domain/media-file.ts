@@ -1,7 +1,7 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
 import { releaseSeasons } from '@shared/release-season'
-import type { MediaFileMediaType, MediaFileQuality } from '@shared/types'
+import type { MediaFileMediaType, MediaFileQuality, StorageScanFileMatch } from '@shared/types'
 
 const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'ts', 'm2ts', 'wmv', 'flv', 'webm', 'iso'])
 
@@ -48,6 +48,21 @@ export function placeArchivedFile(file: ArchivedFile): MediaFilePlacement | null
     mediaType: 'series',
     seasonNumber: episode?.seasonNumber ?? onlySeason(file.fileName) ?? onlySeason(file.releaseTitle ?? ''),
     episodeNumber: episode?.episodeNumber ?? null,
+    quality,
+  }
+}
+
+/** Places a stored file an administrator matched to a TMDB title by hand (G19). */
+export function placeMatchedFile(fileName: string, match: StorageScanFileMatch): MediaFilePlacement {
+  const quality = readQuality(null, fileName)
+  if (match.kind === 'movie') {
+    return { tmdbId: match.tmdbId, mediaType: 'movie', seasonNumber: null, episodeNumber: null, quality }
+  }
+  return {
+    tmdbId: match.tmdbId,
+    mediaType: 'series',
+    seasonNumber: match.seasonNumber,
+    episodeNumber: match.episodeNumber,
     quality,
   }
 }

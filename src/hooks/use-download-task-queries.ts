@@ -59,6 +59,14 @@ export function useRunningDownloadCount(intervalMs: number) {
   return running.data?.total ?? 0
 }
 
+/** The running downloads with their speed, for Admin › Overview; polls only while one needs it. */
+export function useRunningDownloads() {
+  return useQuery({
+    ...overviewQuery('running'),
+    refetchInterval: (query) => (needsPolling(query.state.data) ? pollIntervalMs : false),
+  })
+}
+
 export interface DownloadOverview {
   /** Loaded counts; a status is absent until its count arrives. */
   counts: Partial<Record<DownloadStatusFilterOption, number>>

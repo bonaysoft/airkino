@@ -17,9 +17,12 @@ import {
   LIBRARY_TITLE_KINDS,
   LIBRARY_TITLE_SORTS,
   MEDIA_FILE_MEDIA_TYPES,
+  REJECTION_REASONS,
   REQUEST_STAGES,
   REQUEST_STATUSES,
+  STORAGE_SCAN_CANDIDATE_REASONS,
   STORAGE_SCAN_COLLECTION_TYPES,
+  STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_STATUSES,
 } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
@@ -293,6 +296,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
       '/storage-scans/{scanId}': storageScanItemPath(),
+      ...storageScanFilePaths(),
       '/requests': requestCollectionPath(),
       '/requests/{requestId}': requestItemPath(),
       '/requests/{requestId}/approval': requestDecisionPath('approval'),
@@ -2533,12 +2537,14 @@ function schemas() {
     DownloaderNode: {
       type: 'object',
       additionalProperties: false,
-      required: ['keyThumbprint', 'nodeName', 'joinedAt', 'agentVersion'],
+      required: ['keyThumbprint', 'nodeName', 'joinedAt', 'agentVersion', 'platform', 'lastSeenAt'],
       properties: {
         keyThumbprint: { type: 'string', description: 'The RFC 7638 thumbprint of the node key.' },
         nodeName: nullableString,
         joinedAt: dateTime,
         agentVersion: nullableString,
+        platform: { ...nullableString, description: "The node's GOOS/GOARCH, such as linux/amd64." },
+        lastSeenAt: { ...nullableDateTime, description: 'When the node was last heard from.' },
       },
     },
     NodePublicKey: {
@@ -3427,6 +3433,7 @@ function schemas() {
         'addedCount',
         'updatedCount',
         'failedCount',
+        'unidentifiedCount',
         'lastError',
         'createdAt',
         'finishedAt',
@@ -3444,6 +3451,11 @@ function schemas() {
         addedCount: { type: 'integer', minimum: 0 },
         updatedCount: { type: 'integer', minimum: 0 },
         failedCount: { type: 'integer', minimum: 0 },
+        unidentifiedCount: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Video files the scan could not identify; they wait in the match workspace.',
+        },
         lastError: { ...nullableString, description: 'Why the scan failed, or the last file that could not be added.' },
         createdAt: dateTime,
         finishedAt: nullableDateTime,
@@ -3460,6 +3472,164 @@ function schemas() {
       },
     },
     StorageScanCollection: collection('#/components/schemas/StorageScan'),
+    StorageScanFileMatch: {
+      description: 'The TMDB film, or the episode of a TMDB series, a file is.',
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'tmdbId'],
+          properties: { kind: { const: 'movie' }, tmdbId: { type: 'integer', minimum: 1 } },
+        },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'tmdbId', 'seasonNumber', 'episodeNumber'],
+          properties: {
+            kind: { const: 'tv' },
+            tmdbId: { type: 'integer', minimum: 1 },
+            seasonNumber: { type: 'integer', minimum: 0 },
+            episodeNumber: { type: 'integer', minimum: 1 },
+          },
+        },
+      ],
+    },
+    StorageScanFile: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A video file a storage scan could not identify as a TMDB title.',
+      required: [
+        'id',
+        'scanId',
+        'storageId',
+        'path',
+        'name',
+        'sizeBytes',
+        'collectionType',
+        'status',
+        'reason',
+        'error',
+        'guess',
+        'guessed',
+        'media',
+        'match',
+        'scannedAt',
+      ],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        scanId: { type: 'string', format: 'uuid' },
+        storageId: { type: 'string' },
+        path: { type: 'string', description: 'The file from the storage root.' },
+        name: { type: 'string' },
+        sizeBytes: { type: 'integer', minimum: 0 },
+        collectionType: { type: 'string', enum: [...STORAGE_SCAN_COLLECTION_TYPES] },
+        status: {
+          type: 'string',
+          enum: [...STORAGE_SCAN_FILE_STATUSES],
+          description: 'Skipped and matched files are not offered again by later scans.',
+        },
+        reason: {
+          type: 'string',
+          enum: ['no_match', 'failed'],
+          description: 'TMDB had no title for the file name, or adding the file failed.',
+        },
+        error: nullableString,
+        guess: {
+          type: 'object',
+          additionalProperties: false,
+          description: 'What the file path says: the title the scan searched TMDB for.',
+          required: ['title', 'year', 'seasonNumber', 'episodeNumber'],
+          properties: {
+            title: { type: 'string' },
+            year: { type: ['integer', 'null'] },
+            seasonNumber: { type: ['integer', 'null'] },
+            episodeNumber: { type: ['integer', 'null'] },
+          },
+        },
+        guessed: {
+          type: 'boolean',
+          description: 'A TMDB search for the guessed title found a likely match when the scan recorded the file.',
+        },
+        media: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          description: 'What the storage reports about the video (Google Drive, OneDrive); null when nothing.',
+          required: ['width', 'height', 'durationSeconds', 'videoCodec', 'audioCodec', 'audioChannels'],
+          properties: {
+            width: { type: ['integer', 'null'] },
+            height: { type: ['integer', 'null'] },
+            durationSeconds: { type: ['integer', 'null'] },
+            videoCodec: nullableString,
+            audioCodec: nullableString,
+            audioChannels: { type: ['integer', 'null'] },
+          },
+        },
+        match: { oneOf: [{ $ref: '#/components/schemas/StorageScanFileMatch' }, { type: 'null' }] },
+        scannedAt: { ...dateTime, description: 'When the latest scan found the file.' },
+      },
+    },
+    StorageScanFiles: items('#/components/schemas/StorageScanFile'),
+    StorageScanFileCandidate: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A TMDB title the system guesses a file is, best first.',
+      required: ['media', 'reason', 'best'],
+      properties: {
+        media: { $ref: '#/components/schemas/ScreenTitleSummary' },
+        reason: {
+          type: 'string',
+          enum: [...STORAGE_SCAN_CANDIDATE_REASONS],
+          description: 'Its title and year match the file name, one of them does, or TMDB only returned it.',
+        },
+        best: { type: 'boolean', description: 'The most likely candidate.' },
+      },
+    },
+    StorageScanFileCandidates: items('#/components/schemas/StorageScanFileCandidate'),
+    StorageUsageReport: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'How full each enabled storage is, by kind of content, and how many titles the library holds.',
+      required: ['storages', 'library'],
+      properties: {
+        storages: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['storageId', 'totalBytes', 'usedBytes', 'byKind'],
+            properties: {
+              storageId: { type: 'string' },
+              totalBytes: {
+                type: ['integer', 'null'],
+                description:
+                  'The drive quota; null for a storage that reports none (S3, ZPan) or could not be reached.',
+              },
+              usedBytes: { type: ['integer', 'null'] },
+              byKind: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['movie', 'series', 'unidentified'],
+                properties: {
+                  movie: { type: 'integer', minimum: 0 },
+                  series: { type: 'integer', minimum: 0 },
+                  unidentified: { type: 'integer', minimum: 0 },
+                },
+              },
+            },
+          },
+        },
+        library: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['movies', 'series', 'episodes'],
+          properties: {
+            movies: { type: 'integer', minimum: 0 },
+            series: { type: 'integer', minimum: 0 },
+            episodes: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
     Request: {
       type: 'object',
       additionalProperties: false,
@@ -3479,6 +3649,7 @@ function schemas() {
         'requester',
         'follow',
         'fulfilmentMessage',
+        'fulfilmentDetail',
         'nextSearchAt',
         'nextAirDate',
         'createdAt',
@@ -3504,6 +3675,17 @@ function schemas() {
         },
         follow: { type: 'boolean' },
         fulfilmentMessage: { type: ['string', 'null'], enum: [...FULFILMENT_MESSAGES, null] },
+        fulfilmentDetail: {
+          description:
+            'With no-release: how many releases the last search found, and why the rules turned them down, most common first.',
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['found', 'rejections'],
+          properties: {
+            found: { type: 'integer', minimum: 1 },
+            rejections: { type: 'array', items: { type: 'string', enum: [...REJECTION_REASONS] } },
+          },
+        },
         nextSearchAt: nullableDateTime,
         nextAirDate: { type: ['string', 'null'], format: 'date' },
         release: {
@@ -4427,6 +4609,71 @@ function storageScanItemPath() {
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageScan'), ...sessionErrors },
+    },
+  }
+}
+
+function storageScanFilePaths() {
+  const admin = { tags: ['storage-scans'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
+  const fileId = pathParameter('fileId', { type: 'string', format: 'uuid' })
+  return {
+    '/storage-scan-files': {
+      get: {
+        ...admin,
+        operationId: 'listUnidentifiedFiles',
+        summary: 'List the video files scans could not identify, oldest found first (administrators)',
+        parameters: [
+          ...parameters,
+          {
+            name: 'storageId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'One storage only.',
+          },
+        ],
+        responses: { '200': success('#/components/schemas/StorageScanFiles'), ...sessionErrors },
+      },
+    },
+    '/storage-scan-files/{fileId}/candidates': {
+      get: {
+        ...admin,
+        operationId: 'listScanFileCandidates',
+        summary: "The system's guesses for an unidentified file, from a TMDB search for its name (administrators)",
+        parameters: [...parameters, fileId],
+        responses: { '200': success('#/components/schemas/StorageScanFileCandidates'), ...sessionErrors },
+      },
+    },
+    '/storage-scan-files/{fileId}/match': {
+      post: {
+        ...admin,
+        operationId: 'matchScanFile',
+        summary: 'Match an unidentified file to a TMDB title, adding it to the library (administrators)',
+        parameters: [...parameters, fileId],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/StorageScanFileMatch' } } },
+        },
+        responses: { '200': success('#/components/schemas/StorageScanFile'), ...sessionErrors },
+      },
+    },
+    '/storage-scan-files/{fileId}/skip': {
+      post: {
+        ...admin,
+        operationId: 'skipScanFile',
+        summary: 'Skip an unidentified file; later scans do not offer it again (administrators)',
+        parameters: [...parameters, fileId],
+        responses: { '200': success('#/components/schemas/StorageScanFile'), ...sessionErrors },
+      },
+    },
+    '/storage-usage': {
+      get: {
+        ...admin,
+        operationId: 'getStorageUsage',
+        summary: 'How full each storage is by kind of content, and the library totals (administrators)',
+        parameters,
+        responses: { '200': success('#/components/schemas/StorageUsageReport'), ...sessionErrors },
+      },
     },
   }
 }

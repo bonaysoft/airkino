@@ -11,6 +11,7 @@ import {
   rankReleases,
   releaseFacts,
   releaseMagnet,
+  summarizeRejections,
   videoTier,
   videoTierRank,
 } from './fulfilment-rules'
@@ -175,5 +176,19 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
       indexer: 'Knaben',
     })
     expect(releaseFacts(release('Something'))).toMatchObject({ quality: null, source: null, hdr: null })
+  })
+})
+
+describe('rejection summary', () => {
+  it('counts what a search found and lists why the rules turned it down, most common first', () => {
+    const wanted = rules({ minSeeders: 10 })
+    expect(
+      summarizeRejections(wanted, film, [
+        release('Film.2023.1080p.WEB-DL', { seeders: 1 }),
+        release('Film.2023.1080p.WEB-DL', { seeders: 2, infoHash: 'b'.repeat(40) }),
+        release('Film.2023.CAM', { seeders: 50 }),
+      ]),
+    ).toEqual({ found: 3, rejections: ['too-few-seeders', 'excluded-word'] })
+    expect(summarizeRejections(wanted, film, [])).toBeNull()
   })
 })

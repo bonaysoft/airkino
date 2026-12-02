@@ -18,6 +18,24 @@ const baseConfig: StorageConfig = {
 }
 
 describe('Google Drive storage gateway', () => {
+  it('reads the account quota, none for an unlimited account, and fails on an HTTP error', async () => {
+    let about: Response = Response.json({ storageQuota: { limit: '5000', usage: '2100' } })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'token' })
+      if (url === 'https://www.googleapis.com/drive/v3/about?fields=storageQuota') return about
+      return new Response('Not Found', { status: 404 })
+    })
+    const gateway = createGoogleDriveStorageGateway(fetchMock as typeof fetch)
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 5_000, usedBytes: 2_100 })
+    about = Response.json({ storageQuota: { limit: '10' } })
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 10, usedBytes: 0 })
+    about = Response.json({ storageQuota: { usage: '2100' } })
+    expect(await gateway.readQuota?.(baseConfig)).toBeNull()
+    about = new Response('denied', { status: 403 })
+    await expect(gateway.readQuota?.(baseConfig)).rejects.toThrow('Google Drive quota failed with HTTP 403.')
+  })
+
   it('exchanges refresh token and probes account + target folder', async () => {
     const calls: string[] = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

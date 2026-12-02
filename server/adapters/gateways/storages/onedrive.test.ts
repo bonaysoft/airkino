@@ -18,6 +18,22 @@ const baseConfig: StorageConfig = {
 }
 
 describe('OneDrive storage gateway', () => {
+  it('reads the drive quota, and none for a drive that reports no total', async () => {
+    let quota: Record<string, number> | undefined = { total: 1_000, used: 920 }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/oauth2/v2.0/token')) return Response.json({ access_token: 'token' })
+      if (url === 'https://graph.microsoft.com/v1.0/me/drive?$select=quota') return Response.json({ quota })
+      return new Response('Not Found', { status: 404 })
+    })
+    const gateway = createOneDriveStorageGateway(fetchMock as typeof fetch)
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 1_000, usedBytes: 920 })
+    quota = { total: 50 }
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 50, usedBytes: 0 })
+    quota = undefined
+    expect(await gateway.readQuota?.(baseConfig)).toBeNull()
+  })
+
   it('exchanges refresh token against tenant endpoint and probes drive', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url

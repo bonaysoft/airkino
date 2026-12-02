@@ -59,3 +59,17 @@ Feature: Admin connectors
     Given a deployment with AIRKINO_CLOUD_TMDB_BASE_URL set and AIRKINO_CLOUD_METADATA_URL unset
     When anyone reads TMDB metadata
     Then it is read from that mirror and a deprecation warning is logged
+
+  @admin/overview-attention @web
+  Scenario: The overview lists what needs the administrator, each with a way in
+    Given requests waiting for approval, a request automatic fulfilment could not satisfy, and unidentified files
+    When an administrator opens Admin › Overview
+    Then each appears under "Needs you" with a link to the page that handles it
+    And the overview also shows the library and its storages, running downloads, and titles added recently
+
+  @admin/overview-setup-checklist @web
+  Scenario: A new instance's overview shows the setup steps in order
+    Given an instance with no storage, download node, indexer or metadata source
+    When the administrator opens Admin › Overview
+    Then it shows the setup steps in order: storage, download node or hosted download, indexer, metadata sources
+    And each step links to its page until it is marked done, and sections with nothing in them are left out

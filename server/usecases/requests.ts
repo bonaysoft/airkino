@@ -164,6 +164,7 @@ export async function setRequestFollow(
       {
         fulfilment: updated.fulfilment,
         fulfilmentMessage: updated.fulfilmentMessage,
+        fulfilmentDetail: updated.fulfilmentDetail,
         lastSearchedAt: updated.lastSearchedAt,
         nextSearchAt: now,
       },

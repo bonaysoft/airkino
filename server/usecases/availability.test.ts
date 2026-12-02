@@ -85,6 +85,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     follow: false,
     fulfilment: null,
     fulfilmentMessage: null,
+    fulfilmentDetail: null,
     lastSearchedAt: null,
     nextSearchAt: null,
     nextAirDate: null,
