@@ -37,9 +37,7 @@ export default defineConfig(() => {
                 config: {
                   vars: {
                     PUBLIC_APP_ORIGIN: e2eAppOrigin,
-                    BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
-                    CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
-                    MUSIC_AUTO_TAGGING_ENABLED: 'true',
+                    AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
                   },
                 },
               }

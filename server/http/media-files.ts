@@ -103,7 +103,7 @@ export function registerPublicPlayRoutes(routes: Hono<AppEnv>) {
 
 /** The Stremio addon's signing secret, which play tickets share. */
 export function playTicketSecret(c: Context<AppEnv>): string {
-  return c.env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || credentialsSecret(c)
+  return c.env.downloadResourceRefSecret
 }
 
 function representation(record: MediaFileRecord): MediaFile {

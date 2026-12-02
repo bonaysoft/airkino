@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const cloudEnv = {
   AIRMETA_ORIGIN: 'https://metadata.airkino.test',
-  CONNECTOR_CREDENTIALS_SECRET: 'api-test-connector-credentials-secret-0123456789',
+  connectorCredentialsSecret: 'api-test-connector-credentials-secret-0123456789',
 }
 
 function request(path: string, init?: RequestInit & { cookie?: string }) {
@@ -22,7 +22,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   if (init?.cookie) headers.set('cookie', init.cookie)
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
     ...env,
-    DOWNLOAD_RESOURCE_REF_SECRET: env.DOWNLOAD_RESOURCE_REF_SECRET || 'api-test-download-resource-ref-secret',
+    downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
     ...cloudEnv,
   })
 }

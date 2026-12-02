@@ -18,8 +18,8 @@ const ALBUM_KEY = `musicbrainz:release-group:${RELEASE_GROUP}`
 
 const testEnv = {
   ...env,
-  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
-  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+  connectorCredentialsSecret: CREDENTIALS_SECRET,
+  downloadResourceRefSecret: RESOURCE_REF_SECRET,
 }
 
 afterEach(() => vi.unstubAllGlobals())

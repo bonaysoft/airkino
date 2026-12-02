@@ -235,17 +235,13 @@ export function mapUploadError(c: Context<AppEnv>, error: unknown) {
 }
 
 function uploadTokenSecret(c: Context<AppEnv>): string {
-  const secret = c.env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
-  if (!secret || secret.length < 16) {
-    throw new Error('DOWNLOAD_RESOURCE_REF_SECRET or CONNECTOR_CREDENTIALS_SECRET is required.')
-  }
-  return secret
+  return c.env.downloadResourceRefSecret
 }
 
 function credentialsSecret(c: Context<AppEnv>): string {
-  const secret = c.env.CONNECTOR_CREDENTIALS_SECRET?.trim()
+  const secret = c.env.connectorCredentialsSecret?.trim()
   if (!secret || secret.length < 32) {
-    throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')
+    throw new Error('The connector credentials secret must be at least 32 characters.')
   }
   return secret
 }

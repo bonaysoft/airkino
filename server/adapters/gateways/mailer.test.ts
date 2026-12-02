@@ -1,41 +1,33 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createResendMailer } from './mailer'
+import { describe, expect, it, vi } from 'vitest'
+import { createCloudflareMailer } from './mailer'
 
-afterEach(() => vi.unstubAllGlobals())
-
-describe('Resend mailer', () => {
-  it('posts the message to Resend with the API key and sender', async () => {
-    const fetch = vi.fn(async () => Response.json({ id: 'email-1' }))
-    vi.stubGlobal('fetch', fetch)
-
-    await createResendMailer({ resendApiKey: 're_key', from: 'Airkino <a@b.test>' }).send({
+describe('Cloudflare mailer', () => {
+  it('sends the message through the Email Service binding from the configured address', async () => {
+    const send = vi.fn(async () => ({ messageId: 'message-1' }))
+    await createCloudflareMailer({ send } as unknown as SendEmail, 'no-reply@airkino.test').send({
       to: 'mama@example.test',
       subject: 'Reset',
       text: 'Open the link',
     })
 
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('https://api.resend.com/emails')
-    expect(new Headers(init.headers).get('authorization')).toBe('Bearer re_key')
-    expect(JSON.parse(init.body as string)).toEqual({
-      from: 'Airkino <a@b.test>',
-      to: ['mama@example.test'],
+    expect(send).toHaveBeenCalledWith({
+      from: { email: 'no-reply@airkino.test', name: 'Airkino' },
+      to: 'mama@example.test',
       subject: 'Reset',
       text: 'Open the link',
     })
   })
 
-  it('fails loudly when Resend refuses the message', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(null, { status: 422 })),
-    )
+  it('fails loudly when Email Service refuses the message', async () => {
+    const send = vi.fn(async () => {
+      throw new Error('sender domain not verified')
+    })
     await expect(
-      createResendMailer({ resendApiKey: 're_key', from: 'a@b.test' }).send({
+      createCloudflareMailer({ send } as unknown as SendEmail, 'a@b.test').send({
         to: 'x@y.test',
         subject: 's',
         text: 't',
       }),
-    ).rejects.toThrow('HTTP 422')
+    ).rejects.toThrow('sender domain not verified')
   })
 })

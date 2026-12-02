@@ -6,6 +6,12 @@ import type { Env } from '@server/env'
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
+// Routing only: the environment is used as given, without the D1-backed resolution.
+vi.mock('@server/composition', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@server/composition')>()),
+  resolveRuntimeEnv: async (env: Env) => env,
+}))
+
 const executionContext = {
   passThroughOnException: vi.fn(),
   waitUntil: vi.fn(),
@@ -17,7 +23,10 @@ function createEnv() {
     ASSETS: { fetch: assetsFetch },
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     OIDC_ISSUER: 'https://issuer.airkino.test',
-    BETTER_AUTH_SECRET: 'unit-test-better-auth-secret-0123456789abcdef',
+    authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
+    connectorCredentialsSecret: 'unit-test-connector-credentials-secret-0123456789',
+    downloadResourceRefSecret: 'unit-test-download-resource-ref-secret-0123456789',
+    settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
   } as unknown as Env
 
   return { assetsFetch, env }

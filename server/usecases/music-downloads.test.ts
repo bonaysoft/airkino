@@ -19,7 +19,7 @@ import {
 
 const secret = 'music-download-test-secret-at-least-32-characters'
 const env = {
-  CONNECTOR_CREDENTIALS_SECRET: secret,
+  connectorCredentialsSecret: secret,
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
 } as never as Env
 

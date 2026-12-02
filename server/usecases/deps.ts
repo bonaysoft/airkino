@@ -34,6 +34,7 @@ import type {
   IndexerGateway,
   IndexersRepo,
   InstanceRegistrationsRepo,
+  InstanceSettingsRepo,
   LibraryEntryImporter,
   LibraryRepo,
   Licensing,
@@ -103,6 +104,7 @@ export interface Deps {
   downloadDispatchQueue: DownloadDispatchQueue
   downloadersRepo: DownloadersRepo
   instanceRegistrationsRepo: InstanceRegistrationsRepo
+  instanceSettingsRepo: InstanceSettingsRepo
   /** Hosted-download traffic per month; absent in tests that do not meter it. */
   hostedUsageRepo?: HostedUsageRepo
   /** Charter licensing; absent when CHARTER_URL is unset, so the instance registers nowhere. */
@@ -168,7 +170,7 @@ export interface Deps {
   importListFetcher: ImportListFetcher
   /** Syncs a followed list in the background. */
   importListSyncQueue: { enqueue(input: { userId: string; listId: string }, delaySeconds?: number): Promise<void> }
-  /** Trakt with this instance's Trakt app; absent when TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET are unset. */
+  /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway
   musicConnectors: ReadonlyMap<string, MusicConnectorModule>
   /** Admin › Notifications and members' own channels; absent, nothing is notified. */

@@ -1,7 +1,7 @@
 import { app } from '@server/app'
-import { createDeps, storageCredentialsSecret } from '@server/composition'
+import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server/composition'
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
-import type { Env } from '@server/env'
+import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
 import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
@@ -58,7 +58,7 @@ type QueueMessage =
 export const FREQUENT_CRON = '*/30 * * * *'
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: RawEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
     if (
       url.pathname === '/api' ||
@@ -67,16 +67,26 @@ export default {
       url.pathname.startsWith('/stremio/') ||
       url.pathname === PROTECTED_RESOURCE_METADATA_PATH
     ) {
-      return app.fetch(request, env, ctx)
+      return app.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
     }
-    if (isJellyfinPath(url.pathname)) return jellyfinApp.fetch(request, env, ctx)
+    if (isJellyfinPath(url.pathname)) return jellyfinApp.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
 
     return env.ASSETS.fetch(request)
   },
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(controller.cron === FREQUENT_CRON ? runFrequent(env) : runScheduled(env))
+  async scheduled(controller: ScheduledController, rawEnv: RawEnv, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      resolveBackgroundEnv(rawEnv).then((env) => {
+        if (!env) return
+        return controller.cron === FREQUENT_CRON ? runFrequent(env) : runScheduled(env)
+      }),
+    )
   },
-  async queue(batch: MessageBatch<QueueMessage>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<QueueMessage>, rawEnv: RawEnv): Promise<void> {
+    const env = await resolveBackgroundEnv(rawEnv)
+    if (!env) {
+      batch.retryAll({ delaySeconds: 300 })
+      return
+    }
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
       const tracedDeps = createDeps(env, trace)
@@ -233,6 +243,17 @@ export default {
       }
     }
   },
+}
+
+/**
+ * The environment for work no request started. Until the site origin is known (no variable, no
+ * Admin › Site setting and no request yet) there is nothing to do, so the work waits.
+ */
+async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
+  const env = await resolveRuntimeEnv(rawEnv)
+  if (env.PUBLIC_APP_ORIGIN) return env
+  console.warn(JSON.stringify({ event: 'instance.origin.unknown' }))
+  return undefined
 }
 
 async function runScheduled(env: Env): Promise<void> {

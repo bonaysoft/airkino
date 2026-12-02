@@ -16,6 +16,7 @@ const adminItems = [
   'Metadata',
   'Users',
   'Notifications',
+  'Instance',
   'License',
 ]
 

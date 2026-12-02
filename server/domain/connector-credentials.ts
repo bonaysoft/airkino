@@ -2,7 +2,7 @@ const VERSION = 'v1'
 
 export function validateConnectorCredentialsSecret(secret: string): void {
   if (!secret || secret.length < 32) {
-    throw new Error('CONNECTOR_CREDENTIALS_SECRET must be at least 32 characters.')
+    throw new Error('The connector credentials secret must be at least 32 characters.')
   }
 }
 

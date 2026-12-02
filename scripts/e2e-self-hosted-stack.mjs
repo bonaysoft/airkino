@@ -158,10 +158,7 @@ async function main() {
   // 4. Start the isolated Airkino Worker (wrangler dev + local D1 + DownloaderHub DO).
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
-    BETTER_AUTH_SECRET: 'e2e-better-auth-secret-at-least-32-characters',
-    CONNECTOR_CREDENTIALS_SECRET: 'e2e-independent-connector-secret-32-chars',
-    MUSIC_AUTO_TAGGING_ENABLED: 'false',
-    DOWNLOAD_RESOURCE_REF_SECRET: 'e2e-download-resource-ref-secret',
+    AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   }
   log('Applying local D1 migrations to isolated persist dir...')
   runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'airkino', '--local', '--persist-to', persistPath], {

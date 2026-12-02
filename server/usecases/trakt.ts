@@ -1,6 +1,6 @@
 // Trakt sync: the watchlist, the member's own lists and series in progress become saved titles,
 // and what they watched (films, and series with every aired episode) becomes watched. Tokens are
-// stored encrypted with CONNECTOR_CREDENTIALS_SECRET and refreshed shortly before they expire.
+// stored encrypted with the connector credentials secret and refreshed shortly before they expire.
 
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
@@ -13,7 +13,7 @@ const REFRESH_MARGIN_MS = 10 * 60_000
 
 export class TraktNotConfiguredError extends Error {
   constructor() {
-    super('This instance has no Trakt app. Set TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET.')
+    super('This instance has no Trakt app. An administrator sets it in Admin › Instance.')
   }
 }
 
@@ -60,14 +60,14 @@ async function freshTokens(
   connector: ConnectorRecord,
 ): Promise<TraktTokens> {
   const tokens = (await decryptConnectorPayload(
-    env.CONNECTOR_CREDENTIALS_SECRET,
+    env.connectorCredentialsSecret,
     connector.credentialsEncrypted as string,
   )) as TraktTokens
   if (Date.parse(tokens.expiresAt) - Date.now() > REFRESH_MARGIN_MS) return tokens
   const refreshed = await trakt.refresh(tokens.refreshToken)
   await deps.connectorsRepo.updateCredentials(
     connector.id,
-    await encryptConnectorPayload(env.CONNECTOR_CREDENTIALS_SECRET, refreshed),
+    await encryptConnectorPayload(env.connectorCredentialsSecret, refreshed),
   )
   return refreshed
 }

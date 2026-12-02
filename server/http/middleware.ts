@@ -1,5 +1,6 @@
 import { readConfig } from '@server/config'
 import { DpopCredentialError, type DpopTokenPrincipal } from '@server/usecases/identity'
+import { adoptSiteOrigin } from '@server/usecases/instance-settings'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { AppEnv, Principal } from './context'
 import { problem } from './protocol'
@@ -22,7 +23,18 @@ export const requireAuthMiddleware: MiddlewareHandler<AppEnv> = async (c, next) 
   }
   c.set('principal', { kind: 'human', userId: session.user.id, role: session.user.role, scopes: ['*'] })
   c.set('user', session.user)
+  if (session.user.role === 'admin') await adoptRequestOrigin(c)
   await next()
+}
+
+/**
+ * With no site origin saved, the first signed-in administrator's origin becomes the site origin.
+ * An anonymous request never saves one, so a stray hostname cannot claim the instance.
+ */
+async function adoptRequestOrigin(c: Context<AppEnv>) {
+  if (c.env.siteOriginSource !== 'request' || !c.env.PUBLIC_APP_ORIGIN) return
+  c.env.PUBLIC_APP_ORIGIN = await adoptSiteOrigin(c.get('deps'), c.env.PUBLIC_APP_ORIGIN, Date.now())
+  c.env.siteOriginSource = 'setting'
 }
 
 /** Administrators are signed-in humans with the admin role; agents never act as one. */

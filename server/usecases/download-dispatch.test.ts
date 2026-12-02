@@ -160,7 +160,7 @@ describe('download dispatch lanes', () => {
       downloadDispatchQueue: { wake },
     } as never as Deps
     const env = {
-      CONNECTOR_CREDENTIALS_SECRET: 'music-download-test-secret-at-least-32-characters',
+      connectorCredentialsSecret: 'music-download-test-secret-at-least-32-characters',
       PUBLIC_APP_ORIGIN: 'https://airkino.test',
     } as never as Env
 

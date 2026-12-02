@@ -26,16 +26,16 @@ import { sessionCookie, sessionInsert } from './sessions'
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
-const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
-const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
+const CREDENTIALS_SECRET = env.connectorCredentialsSecret
+const RESOURCE_REF_SECRET = env.downloadResourceRefSecret
 const MOCK_S3_ORIGIN = 'https://s3.jellyfin.test'
 const SERVER = 'https://airkino.test/jellyfin'
 const TICKS_PER_MINUTE = 60 * 10_000_000
 
 const testEnv = {
   ...env,
-  CONNECTOR_CREDENTIALS_SECRET: CREDENTIALS_SECRET,
-  DOWNLOAD_RESOURCE_REF_SECRET: RESOURCE_REF_SECRET,
+  connectorCredentialsSecret: CREDENTIALS_SECRET,
+  downloadResourceRefSecret: RESOURCE_REF_SECRET,
 }
 
 afterEach(() => vi.unstubAllGlobals())

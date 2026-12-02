@@ -608,7 +608,7 @@ export interface DownloadersRepo {
 export interface InstanceRegistrationRecord {
   id: string
   keyThumbprint: string
-  /** The private JWK, encrypted with CONNECTOR_CREDENTIALS_SECRET. */
+  /** The private JWK, encrypted with the connector credentials secret. */
   privateKeyEncrypted: string
   /** Charter's id for the instance; null until it has registered. */
   instanceId: string | null
@@ -633,6 +633,26 @@ export interface InstanceRegistrationsRepo {
   saveRegistration(id: string, instanceId: string, now: number): Promise<void>
   saveSync(id: string, input: { instanceId: string; license: CharterLicense | null; now: number }): Promise<void>
   saveActivation(id: string, input: { licenseCodeHint: string; now: number }): Promise<void>
+}
+
+/** The instance-wide settings: the generated instance secret and what Admin › Instance sets. */
+export type InstanceSettingKey =
+  | 'secret'
+  | 'site_origin'
+  | 'mail_from'
+  | 'trakt_client_id'
+  /** Sealed with the connector credentials secret. */
+  | 'trakt_client_secret'
+  | 'music_auto_tagging'
+  | 'stremio_live_stream_limit'
+
+export interface InstanceSettingsRepo {
+  /** The stored values of these keys; a key without a value is left out. */
+  getMany(keys: InstanceSettingKey[]): Promise<Partial<Record<InstanceSettingKey, string>>>
+  /** Stores the value unless the key has one already, and returns the value the key holds. */
+  getOrInsert(key: InstanceSettingKey, value: string, now: number): Promise<string>
+  set(key: InstanceSettingKey, value: string, now: number): Promise<void>
+  delete(keys: InstanceSettingKey[]): Promise<void>
 }
 
 /** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
@@ -2777,7 +2797,7 @@ export interface NotifierGateway {
   ): Promise<void>
 }
 
-/** Encrypts credentials at rest (with CONNECTOR_CREDENTIALS_SECRET) and decrypts them to use. */
+/** Encrypts credentials at rest (with the connector credentials secret) and decrypts them to use. */
 export interface SecretSealer {
   seal(value: unknown): Promise<string>
   open(envelope: string): Promise<unknown>
@@ -2909,7 +2929,7 @@ export interface TraktLibrary {
   lists: Array<{ name: string; items: TraktItem[] }>
 }
 
-/** Trakt's API with this instance's Trakt app (TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET). */
+/** Trakt's API with this instance's Trakt app (set in Admin › Instance). */
 export interface TraktGateway {
   startDeviceLogin(): Promise<TraktDeviceCode>
   pollDeviceLogin(deviceCode: string): Promise<TraktDevicePoll>

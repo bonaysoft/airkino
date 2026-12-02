@@ -19,22 +19,30 @@ export interface ResourceConfig {
 }
 
 export interface AppConfig extends ResourceConfig {
-  downloadResourceRefSecret?: string
   /** AIRMETA_ORIGIN: tests only, to stand AirMeta in; deployments always read the built-in origin. */
   metadataOrigin?: string
   /** CHARTER_URL: Charter's origin; unset, the instance registers nowhere and has no hosted download. */
   charterUrl?: string
-  /** BETTER_AUTH_SECRET: signs account session cookies. */
+  /** authSecret: signs account session cookies. */
   authSecret: string
-  /** RESEND_API_KEY and MAIL_FROM; unset, password reset goes through the administrator. */
-  mail?: { resendApiKey: string; from: string }
   /** OIDC_ISSUER: the authorization server whose DPoP access tokens Agents present (ADR 0001). */
   agentTokens?: { issuer: string; allowedAlgorithms: string[] }
 }
 
 export function readResourceConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN'>): ResourceConfig {
-  const appOrigin = parseOrigin(required(env.PUBLIC_APP_ORIGIN, 'PUBLIC_APP_ORIGIN'), 'PUBLIC_APP_ORIGIN')
+  const value = env.PUBLIC_APP_ORIGIN?.trim()
+  if (!value) {
+    throw new Error(
+      'The site origin is not known yet: set it in Admin › Instance, set PUBLIC_APP_ORIGIN, or open the site once.',
+    )
+  }
+  const appOrigin = parseOrigin(value, 'PUBLIC_APP_ORIGIN')
   return { appOrigin, resourceUrl: `${appOrigin}/api` }
+}
+
+/** A site origin as an administrator or a request gives it; throws when it is not a usable origin. */
+export function parseSiteOrigin(value: string): string {
+  return parseOrigin(value.trim(), 'The site origin')
 }
 
 export function readOpenApiConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN' | 'OIDC_ISSUER'>) {
@@ -45,29 +53,19 @@ export function readOpenApiConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN' | 'OIDC_ISS
 
 export function readConfig(env: Env): AppConfig {
   const { appOrigin, resourceUrl } = readResourceConfig(env)
-  const authSecret = required(env.BETTER_AUTH_SECRET, 'BETTER_AUTH_SECRET')
-  if (authSecret.length < 32) throw new Error('BETTER_AUTH_SECRET must be at least 32 characters.')
+  const authSecret = required(env.authSecret, 'authSecret')
+  if (authSecret.length < 32) throw new Error('The session secret must be at least 32 characters.')
   const issuer = env.OIDC_ISSUER?.trim()
   return {
     appOrigin,
     resourceUrl,
     authSecret,
-    mail: readMailConfig(env),
     ...(issuer
       ? { agentTokens: { issuer: parseIssuer(issuer), allowedAlgorithms: [...ASYMMETRIC_JWT_ALGORITHMS] } }
       : {}),
-    downloadResourceRefSecret: env.DOWNLOAD_RESOURCE_REF_SECRET?.trim() || undefined,
     ...(env.AIRMETA_ORIGIN?.trim() ? { metadataOrigin: parseOrigin(env.AIRMETA_ORIGIN.trim(), 'AIRMETA_ORIGIN') } : {}),
     ...(env.CHARTER_URL?.trim() ? { charterUrl: parseOrigin(env.CHARTER_URL.trim(), 'CHARTER_URL') } : {}),
   }
-}
-
-function readMailConfig(env: Pick<Env, 'RESEND_API_KEY' | 'MAIL_FROM'>): AppConfig['mail'] {
-  const resendApiKey = env.RESEND_API_KEY?.trim()
-  const from = env.MAIL_FROM?.trim()
-  if (!resendApiKey && !from) return undefined
-  if (!resendApiKey || !from) throw new Error('RESEND_API_KEY and MAIL_FROM must be set together.')
-  return { resendApiKey, from }
 }
 
 function required(value: string | undefined, name: string): string {
@@ -97,13 +95,4 @@ function requireSecureUrl(url: URL, name: string) {
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
     throw new Error(`${name} must use HTTPS except in an explicit local environment.`)
   }
-}
-
-/** How many streams one user can have downloading for Stremio at once: STREMIO_LIVE_STREAM_LIMIT, or 2. */
-export function readStremioLiveStreamLimit(env: Pick<Env, 'STREMIO_LIVE_STREAM_LIMIT'>, fallback = 2): number {
-  const value = env.STREMIO_LIVE_STREAM_LIMIT?.trim()
-  if (!value) return fallback
-  const limit = Number(value)
-  if (!Number.isInteger(limit) || limit < 1) throw new Error('STREMIO_LIVE_STREAM_LIMIT must be a positive integer.')
-  return limit
 }

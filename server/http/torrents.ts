@@ -1,5 +1,4 @@
 import { zValidator } from '@hono/zod-validator'
-import { readConfig } from '@server/config'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { searchIndexers } from '@server/usecases/indexers'
 import { IndexerNotConfiguredError, IndexerSearchError } from '@server/usecases/ports'
@@ -76,7 +75,7 @@ export function registerTorrentRoutes(routes: Hono<AppEnv>) {
       c.header('Cache-Control', 'private, no-store')
       return c.json(
         await serializeTorrent(
-          requiredResourceRefSecret(readConfig(c.env).downloadResourceRefSecret),
+          c.env.downloadResourceRefSecret,
           c.get('principal').userId,
           association.mediaKey ?? '',
           snapshot.item,
@@ -113,8 +112,7 @@ async function torrents(c: Context<AppEnv>, input: z.infer<typeof torrentQuerySc
   if (!snapshot && input.target && results.length === 0) {
     results = await searchIndexers(c.get('deps'), { query: input.q, searchType: search.searchType })
   }
-  const configured = readConfig(c.env)
-  const secret = requiredResourceRefSecret(configured.downloadResourceRefSecret)
+  const secret = c.env.downloadResourceRefSecret
   const principal = c.get('principal')
   const expiresAt = snapshot?.expiresAt ?? new Date(now.getTime() + torrentSnapshotLifetimeMs).toISOString()
   const downloadable = results.filter(
@@ -216,11 +214,6 @@ export async function serializeTorrent(
     tmdbId: item.tmdbId,
     tvdbId: item.tvdbId,
   }
-}
-
-function requiredResourceRefSecret(value: string | undefined): string {
-  if (!value) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET is required.')
-  return value
 }
 
 function validAssociation(mediaKey: string | undefined, target: DownloadSearchTarget | undefined) {

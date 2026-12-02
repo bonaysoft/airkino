@@ -2,6 +2,11 @@ import path from 'node:path'
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers'
 import react from '@vitejs/plugin-react-swc'
 import { defineConfig } from 'vitest/config'
+import { deriveSecret } from './server/domain/instance-secret'
+
+// The API suite's instance secret. The secrets bound below are the ones the Worker entry derives
+// from it, so requests through app.fetch and through the Worker entry agree.
+const TEST_INSTANCE_SECRET = 'api-test-instance-secret-0123456789abcdef'
 
 const alias = {
   '@': path.resolve(__dirname, './src'),
@@ -59,7 +64,14 @@ export default defineConfig({
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
                 PUBLIC_APP_ORIGIN: 'https://airkino.test',
-                BETTER_AUTH_SECRET: 'api-test-better-auth-secret-0123456789abcdef',
+                // The API suite calls app.fetch directly, past resolveRuntimeEnv, so the resolved
+                // secrets and Admin › Instance settings are bound as they would be filled in
+                // (server/api-tests/test-env.ts types them).
+                AIRKINO_SECRET: TEST_INSTANCE_SECRET,
+                authSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'better-auth'),
+                connectorCredentialsSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'connector-credentials'),
+                downloadResourceRefSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'download-resource-ref'),
+                settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
                 OIDC_ISSUER: 'https://issuer.airkino.test',
                 // Never read the real AirMeta: a test that needs it stubs fetch for this origin.
                 AIRMETA_ORIGIN: 'https://airmeta.airkino.test',

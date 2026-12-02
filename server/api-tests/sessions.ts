@@ -1,7 +1,8 @@
+import { env } from 'cloudflare:test'
 import { makeSignature } from 'better-auth/crypto'
 
-/** BETTER_AUTH_SECRET in the api test environment (vitest.config.ts). */
-export const TEST_AUTH_SECRET = 'api-test-better-auth-secret-0123456789abcdef'
+/** The session secret bound in the api test environment (vitest.config.ts). */
+export const TEST_AUTH_SECRET = env.authSecret
 export const SESSION_COOKIE = '__Secure-airkino.session_token'
 
 /** A Better Auth session row for `userId`, valid for an hour, keyed by `token`. */
@@ -16,7 +17,7 @@ export function sessionInsert(db: D1Database, userId: string, token: string): D1
 }
 
 /** The signed session cookie a browser sends for the session keyed by `token`. */
-export async function sessionCookie(token: string): Promise<string> {
-  const signature = await makeSignature(token, TEST_AUTH_SECRET)
+export async function sessionCookie(token: string, authSecret = TEST_AUTH_SECRET): Promise<string> {
+  const signature = await makeSignature(token, authSecret)
   return `${SESSION_COOKIE}=${encodeURIComponent(`${token}.${signature}`)}`
 }

@@ -1,6 +1,6 @@
-import { createDeps } from '@server/composition'
+import { createDeps, resolveRuntimeEnv } from '@server/composition'
 import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
-import type { Env } from '@server/env'
+import type { RawEnv } from '@server/env'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
 import { recordNodePresence } from '@server/usecases/downloaders'
 import { meterHostedTraffic } from '@server/usecases/editions'
@@ -78,7 +78,7 @@ export class DownloaderHub {
 
   constructor(
     private readonly ctx: DurableObjectState,
-    private readonly env: Env,
+    private readonly env: RawEnv,
   ) {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
     this.ctx.storage.sql.exec(`
@@ -279,10 +279,15 @@ export class DownloaderHub {
     presence: { online: boolean; at: string; agentVersion?: string | null; platform?: string | null },
   ): Promise<void> {
     try {
-      await recordNodePresence(createDeps(this.env), downloaderId, presence)
+      await recordNodePresence(await this.deps(), downloaderId, presence)
     } catch (error) {
       console.warn('Could not record node presence', error)
     }
+  }
+
+  /** The app's dependencies, with the secrets and site origin the variables leave unset filled in. */
+  private async deps() {
+    return createDeps(await resolveRuntimeEnv(this.env))
   }
 
   private readStatus(): DownloaderHubStatus {
@@ -323,7 +328,7 @@ export class DownloaderHub {
   /** Applies an agent event to a download of any user, as long as it runs on this agent's downloader. */
   private async applyTaskEvent(downloaderId: string, event: AgentInboundMessage): Promise<void> {
     if (event.type === 'worker.hello') return
-    const deps = createDeps(this.env)
+    const deps = await this.deps()
     const current = await deps.downloadsRepo.getAssigned(downloaderId, event.downloadId)
     if (!current) return
     const { userId } = current

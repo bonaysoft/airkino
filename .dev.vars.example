@@ -1,48 +1,27 @@
-# Copy to .dev.vars for local development. Also the source of binding/var names
-# for `wrangler types` (pnpm cf-typegen), so keep the keys here in sync.
+# Copy to .dev.vars for local development. Also the source of variable names for
+# `wrangler types` (pnpm cf-typegen). Every variable is optional: Airkino runs with all of them empty.
+# Mail sender, Trakt app, music tagging and the Stremio stream limit are set in Admin -> Instance.
 
-# Airkino's public origin. Accounts, passkeys and the resource-server URL derive from it.
-PUBLIC_APP_ORIGIN=http://localhost:7171
+# The site origin. Empty here so local development does not use the production value from
+# wrangler.toml: the first request's origin (http://localhost:7171) is saved and used, and an
+# administrator can change it in Admin -> Instance.
+PUBLIC_APP_ORIGIN=
 
-# Required: signs account session cookies (Better Auth). At least 32 random characters.
-BETTER_AUTH_SECRET=replace-with-a-third-independent-32-character-secret
-
-# Required for encrypting third-party connector sessions at rest.
-CONNECTOR_CREDENTIALS_SECRET=replace-with-an-independent-32-character-secret
-
-# Required for one-hour, user-bound encrypted release candidate references.
-DOWNLOAD_RESOURCE_REF_SECRET=replace-with-another-independent-32-character-secret
-
-# Streams MP3/FLAC files through Airkino only when standard music tags need to be added or corrected.
-MUSIC_AUTO_TAGGING_ENABLED=false
+# The instance secret, at least 32 random characters. Empty, one is generated on first use and
+# kept in D1. Session cookies, encrypted credentials and download references each use a secret
+# derived from it, so changing it signs everyone out and makes stored credentials unreadable.
+AIRKINO_SECRET=
 
 # Charter's origin (ADR 0008): the instance registers its key there, syncs its license, and gets the
 # hosted downloader while the license grants hosted download. Leave it empty to register nowhere;
 # `pnpm exec tsx scripts/fake-charter/serve.ts` serves a local test double.
 CHARTER_URL=
 
-# Optional: a Trakt app (https://trakt.tv/oauth/applications, redirect URI urn:ietf:wg:oauth:2.0:oob)
-# so members can import their Trakt watchlist, history and lists. Unset, Trakt cannot be connected.
-# TRAKT_CLIENT_ID=
-# TRAKT_CLIENT_SECRET=
-#
-# Optional: where Admin -> License links to buy Pro, and where the hosted-download card links to
-# buy traffic (ADR 0010). Unset, the License page takes only a license code and the card offers no
-# purchase.
-# PRO_PURCHASE_URL=
-# HOSTED_DOWNLOAD_PURCHASE_URL=
+# The OAuth authorization server whose DPoP access tokens Agents use on /api (Realmroot). Empty,
+# the resource API accepts no Agent tokens.
+OIDC_ISSUER=
 
-# Optional: how many streams one user can have downloading for Stremio at once (default 2).
-# STREMIO_LIVE_STREAM_LIMIT=2
-#
-# Optional: the OAuth authorization server whose DPoP access tokens Agents use on /api
-# (Realmroot). Unset, the resource API accepts no Agent tokens.
-# OIDC_ISSUER=https://id.realmroot.dev
-#
-# Optional: send password-reset mail through Resend. Unset, members are told to ask the
-# administrator to reset their password.
-# RESEND_API_KEY=
-# MAIL_FROM=Airkino <no-reply@example.com>
-#
-# Each metadata provider's mode, and the TMDB key for your own configuration, are set inside
-# the app (Admin -> Media sources), not via environment variables.
+# Where Admin -> License links to buy Pro, and where the hosted-download card links to buy traffic
+# (ADR 0010). Empty, the License page takes only a license code and the card offers no purchase.
+PRO_PURCHASE_URL=
+HOSTED_DOWNLOAD_PURCHASE_URL=

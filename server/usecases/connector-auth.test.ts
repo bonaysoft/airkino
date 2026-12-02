@@ -14,7 +14,7 @@ import type { Deps } from './deps'
 import type { ConnectorLoginAttemptRecord, ConnectorRecord, MusicConnectorModule } from './ports'
 
 const secret = 'test-connector-secret-with-32-chars!'
-const env = { CONNECTOR_CREDENTIALS_SECRET: secret } as Env
+const env = { connectorCredentialsSecret: secret } as Env
 
 function fakeModule(auth: MusicConnectorModule['auth']): MusicConnectorModule {
   return {
@@ -117,7 +117,7 @@ describe('connector authentication state machine', () => {
     expect(await getConnectorChallengeResponse(f.deps, 'user-1', created.attempt.id)).toEqual(first.response)
     expect(f.record()?.responseHash).not.toContain('123456')
     await expect(
-      submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '654321' }),
+      submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '654321', remember: 'yes' }),
     ).rejects.toThrow('different accepted response')
     expect(continued).toHaveBeenCalledOnce()
   })

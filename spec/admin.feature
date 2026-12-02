@@ -137,6 +137,54 @@ Feature: Admin connectors
     Then it shows the share of films and episodes with Chinese subtitles and the ones still missing
     And the rule sentence, the subtitle sources, automatic timing and machine translation can be changed there
 
+  @admin/site-origin @usecase
+  Scenario: The site origin is the first signed-in administrator's until one changes it
+    Given an instance without PUBLIC_APP_ORIGIN and no saved site origin
+    When anonymous requests reach it, and then a signed-in administrator's request does
+    Then each anonymous request uses its own origin without saving it, the administrator's origin is saved, and later requests on other hosts keep it
+
+  @admin/site-origin-api @api
+  Scenario: An administrator changes the site origin in Admin › Instance
+    Given an instance whose site origin the first administrator's visit set
+    When an administrator saves another HTTPS origin in Admin › Instance
+    Then the instance uses it from the next request, and anything but an HTTPS origin is refused
+
+  @admin/site-origin-from-environment @api
+  Scenario: PUBLIC_APP_ORIGIN fixes the site origin
+    Given an instance with PUBLIC_APP_ORIGIN set
+    When an administrator opens Admin › Instance
+    Then the origin is shown as set by the environment and cannot be changed there
+
+  @admin/instance-settings @usecase
+  Scenario: Admin › Instance keeps the instance-wide settings
+    Given an administrator
+    When they save the mail sender, the Trakt app, music tags and the Stremio stream limit
+    Then each is kept, the Trakt client secret sealed, and an invalid value saves nothing
+
+  @admin/instance-settings-api @api
+  Scenario: Instance settings apply to the next request
+    Given an administrator who saves the mail sender, the Trakt app, music tags and the Stremio stream limit
+    When the next request comes in
+    Then it uses them, and the Trakt client secret is never returned
+
+  @admin/instance-settings-page @web
+  Scenario: Admin › Instance edits each setting on its own
+    Given an administrator on Admin › Instance
+    When they change the site address, the mail sender, the Trakt app, music tags or the Stremio stream limit
+    Then that setting is saved, with a warning that passkeys are bound to the site's domain
+
+  @admin/instance-secret @usecase
+  Scenario: An instance runs without any secret configured
+    Given an instance with no AIRKINO_SECRET
+    When it first needs a secret
+    Then it generates an instance secret once and derives an independent secret for each purpose from it
+
+  @admin/instance-secret-stored @api
+  Scenario: The generated instance secret is kept in D1
+    Given an instance with no AIRKINO_SECRET
+    When it serves requests
+    Then the generated instance secret is stored in D1 and every request derives the same secrets from it
+
   @admin/overview-attention @web
   Scenario: The overview lists what needs the administrator, each with a way in
     Given requests waiting for approval, a request automatic fulfilment could not satisfy, and unidentified files

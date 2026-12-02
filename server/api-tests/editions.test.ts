@@ -23,7 +23,7 @@ function withCharter(): Harness {
     if (new URL(request.url).origin !== CHARTER) return originalFetch(input, init)
     return charter.handle(request)
   })
-  return { charter, env: { ...env, CHARTER_URL: CHARTER, CONNECTOR_CREDENTIALS_SECRET: SECRET } }
+  return { charter, env: { ...env, CHARTER_URL: CHARTER, connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -230,7 +230,7 @@ describe('editions (ADR 0010)', () => {
 
   it('needs an administrator, and Charter to activate a code', async () => {
     const { cookie } = await createUser('user')
-    const testEnv = { ...env, CHARTER_URL: '', CONNECTOR_CREDENTIALS_SECRET: SECRET }
+    const testEnv = { ...env, CHARTER_URL: '', connectorCredentialsSecret: SECRET }
     expect((await apiFetch(testEnv, '/api/edition', { cookie })).status).toBe(403)
     const admin = await createUser('admin')
     const response = await apiFetch(testEnv, '/api/license/activations', {

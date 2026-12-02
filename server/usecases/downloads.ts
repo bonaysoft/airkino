@@ -1,4 +1,3 @@
-import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
@@ -64,11 +63,7 @@ export async function createDownload(
   const targetStorageId = storage.id
   const now = new Date().toISOString()
   const release = input.resourceRef.startsWith('torrent-ref:')
-    ? await resolveTorrentResourceRef(
-        requiredResourceRefSecret(readConfig(env).downloadResourceRefSecret),
-        userId,
-        input.resourceRef,
-      )
+    ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, userId, input.resourceRef)
     : null
   const musicKey = parseMusicTrackResourceRef(input.resourceRef)
   if (!release && !musicKey) throw new ResourceConflictError('The resourceRef type is unsupported.')
@@ -393,11 +388,6 @@ async function ownedDownload(deps: Deps, userId: string, id: string): Promise<Do
 
 function isTerminal(status: DownloadRecord['status']): boolean {
   return status === 'completed' || status === 'failed' || status === 'canceled'
-}
-
-function requiredResourceRefSecret(value: string | undefined): string {
-  if (!value) throw new Error('DOWNLOAD_RESOURCE_REF_SECRET is required.')
-  return value
 }
 
 function downloadTags(tags: readonly string[]): string[] {

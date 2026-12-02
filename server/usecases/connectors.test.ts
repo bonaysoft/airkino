@@ -387,7 +387,7 @@ describe('syncConnector', () => {
 
     const result = await syncConnector(
       deps,
-      { CONNECTOR_CREDENTIALS_SECRET: secret } as Env,
+      { connectorCredentialsSecret: secret } as Env,
       'user-1',
       'connector-1',
       'manual',

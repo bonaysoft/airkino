@@ -74,8 +74,6 @@ it('keeps an external-OIDC era account, its records and its credentials working 
   const migratedEnv = {
     ...env,
     DB: db,
-    CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef',
-    DOWNLOAD_RESOURCE_REF_SECRET: 'fedcba9876543210fedcba9876543210',
   }
   const call = (path: string, init: RequestInit = {}) =>
     worker.fetch(new Request(`${ORIGIN}${path}`, init), migratedEnv, createExecutionContext())

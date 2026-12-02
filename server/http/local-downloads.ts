@@ -18,13 +18,7 @@ export function registerPublicLocalDownloadRoutes(routes: Hono<AppEnv>) {
         if (!source.music) throw new InvalidLocalDownloadTicketError()
         const { resource, tags } = source.music
         const filename = source.filename
-        const delivered = await deliverMusicResource(
-          'GET',
-          resource,
-          filename,
-          tags,
-          c.env.MUSIC_AUTO_TAGGING_ENABLED === 'true',
-        )
+        const delivered = await deliverMusicResource('GET', resource, filename, tags, c.env.settings.musicAutoTagging)
         if (delivered.status === 200) return delivered
         // The browser must receive the attachment itself, including when no tag rewrite was needed.
         const upstream = await fetch(resource.url, { headers: resource.headers, redirect: 'follow' })

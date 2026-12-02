@@ -8,7 +8,7 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CHARTER = 'https://charter.test'
-const SECRET = 'hosted-download-test-secret-0123456789'
+const SECRET = env.connectorCredentialsSecret
 
 interface CharterCall {
   method: string
@@ -33,7 +33,7 @@ function withCharter(): Harness {
     calls.push({ method: request.method, url: request.url, headers: request.headers })
     return charter.handle(request)
   })
-  return { charter, calls, env: { ...env, CHARTER_URL: CHARTER, CONNECTOR_CREDENTIALS_SECRET: SECRET } }
+  return { charter, calls, env: { ...env, CHARTER_URL: CHARTER, connectorCredentialsSecret: SECRET } }
 }
 
 afterEach(() => {
@@ -136,7 +136,7 @@ describe('hosted download', () => {
       calls.push(new Request(input, init).url)
       return originalFetch(input, init)
     })
-    const testEnv = { ...env, CHARTER_URL: '', CONNECTOR_CREDENTIALS_SECRET: SECRET }
+    const testEnv = { ...env, CHARTER_URL: '', connectorCredentialsSecret: SECRET }
 
     const pending: Promise<unknown>[] = []
     await worker.scheduled({} as ScheduledController, testEnv, {
