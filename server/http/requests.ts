@@ -20,6 +20,7 @@ import {
   cancelRequest,
   createRequest,
   getRequest,
+  isAutoApproved,
   listRequests,
   type RequestActor,
   RequestAlreadyOpenError,
@@ -78,6 +79,12 @@ const rejectionSchema = z.object({ reason: z.string().trim().max(500).optional()
 const includeSchema = z.object({ include: z.literal('download').optional() }).strict()
 
 export function registerRequestRoutes(routes: Hono<AppEnv>) {
+  // The caller's own approval policy, so Get it can say whether a request starts at once.
+  routes.get('/request-policy', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ autoApprove: await isAutoApproved(c.get('deps'), actor(c)) })
+  })
+
   routes.get('/requests', zValidator('query', listQuerySchema), async (c) => {
     const { include, ...input } = c.req.valid('query')
     try {

@@ -100,3 +100,21 @@ Feature: Requests
     Given a title the administrator never wants fetched
     When a member requests it
     Then the request is refused
+
+  @requests/get-series @web
+  Scenario: Getting a series asks which seasons, and follows an airing one
+    Given a member on a series page
+    When they choose Get it
+    Then a dialog lists the aired seasons, all chosen except those already in the library or asked for
+    And its button names how many seasons and episodes it gets
+    And an airing series offers Follow, on by default, which the newest chosen season carries; an ended series does not
+    And the dialog says whether the request starts at once or waits for an administrator's approval
+    And once confirmed, one request per season is made, and the series page and My requests show it at once
+
+  @requests/own-policy @api
+  Scenario: A member reads whether their requests are approved automatically
+    Given a member without automatic approval and an administrator
+    When each reads their own approval policy
+    Then the member's requests need approval and the administrator's do not
+    And once an administrator turns on automatic approval for the member, the member's policy says so
+

@@ -14,7 +14,7 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
   if (request.kind === 'movie' || request.kind === 'tv') {
     const tmdbId = parseTmdbMediaKey(request.mediaKey)?.tmdbId
     if (request.kind === 'movie') return `/movies/${tmdbId}`
-    return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}/seasons/${request.seasonNumber}`
+    return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}?s=${request.seasonNumber}`
   }
   const key = encodeURIComponent(request.mediaKey)
   return request.kind === 'book' ? `/books/${key}` : `/music/${key}`

@@ -1496,6 +1496,8 @@ export interface AvailabilityRequest {
   status: RequestStatus
   seasonNumber: number | null
   rejectionReason: string | null
+  /** A series season: whether it fetches new episodes as they air. */
+  follow: boolean
 }
 
 /** A film's or series' availability, as a poster or title page shows it. */
@@ -1699,6 +1701,31 @@ export interface PlaybackState {
   intro: PlaybackSegment | null
   /** The end credits, when the media server has markers for them. */
   credits: PlaybackSegment | null
+}
+
+/** A person's place in one catalogued episode, by its numbers in the series. */
+export interface EpisodePlayback {
+  seasonNumber: number
+  episodeNumber: number
+  /** Where to resume, in seconds; 0 when not started or finished. */
+  positionSeconds: number
+  /** The episode's length from the catalogue, when it is known. */
+  durationSeconds: number | null
+  played: boolean
+}
+
+/**
+ * A person's play state across a series (shared with Jellyfin clients): every catalogued episode
+ * they have a place in or finished, and the one the series goes on with.
+ */
+export interface SeriesPlayback {
+  /** Episodes started or watched; the others have no play state. */
+  episodes: EpisodePlayback[]
+  /**
+   * The episode to go on with: the last one played when it is unfinished, else the first unwatched
+   * catalogued episode after it. Null before anything was played, or when nothing is left.
+   */
+  upNext: { seasonNumber: number; episodeNumber: number } | null
 }
 
 /** What the web player reports as it plays. */

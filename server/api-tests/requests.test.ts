@@ -193,6 +193,43 @@ describe('requests API', () => {
     expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
   })
 
+  it('each user reads whether their own requests are approved automatically [spec: requests/own-policy]', async () => {
+    const policy = async (session: Session) => {
+      const response = await api('/api/request-policy', session)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      return response.json()
+    }
+    expect(await policy(alice)).toEqual({ autoApprove: false })
+    expect(await policy(admin)).toEqual({ autoApprove: true })
+
+    const set = await api(`/api/request-policies/${alice.userId}`, admin, {
+      method: 'PUT',
+      body: JSON.stringify({ autoApprove: true }),
+    })
+    expect(set.status).toBe(200)
+    expect(await policy(alice)).toEqual({ autoApprove: true })
+    expect(await policy(bob)).toEqual({ autoApprove: false })
+  })
+
+  it('a followed season says so where the series stands [spec: requests/get-series]', async () => {
+    expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 1 })).status).toBe(201)
+    expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 2, follow: true })).status).toBe(201)
+    const response = await api('/api/availability?mediaKeys=tmdb:tv:9002', alice)
+    const { items } = (await response.json()) as {
+      items: Array<{ state: string; requests: Array<{ seasonNumber: number; status: string; follow: boolean }> }>
+    }
+    expect(items[0]?.state).toBe('requested')
+    expect(
+      items[0]?.requests
+        .map(({ seasonNumber, status, follow }) => ({ seasonNumber, status, follow }))
+        .sort((a, b) => a.seasonNumber - b.seasonNumber),
+    ).toEqual([
+      { seasonNumber: 1, status: 'pending', follow: false },
+      { seasonNumber: 2, status: 'pending', follow: true },
+    ])
+  })
+
   it('users see only their own requests and administrators see all [spec: requests/visibility]', async () => {
     await request(alice, { mediaKey: 'tmdb:movie:9002' })
     await request(bob, { mediaKey: 'tmdb:movie:9003' })

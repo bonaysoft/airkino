@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject, useParams } from 'react-router'
 import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
 import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
@@ -15,13 +15,12 @@ import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
 import { LibraryBooksPage } from '@/routes/library'
 import { MusicCollectionDetailPage, MusicLibraryCollectionsPage } from '@/routes/library-music'
-import { MediaDetailPage } from '@/routes/media-detail'
-import { MediaSeasonDetailPage } from '@/routes/media-season-detail'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
 import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
+import { SeriesTitlePage } from '@/routes/series-page'
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
 import { MovieTitlePage } from '@/routes/title-page'
@@ -117,7 +116,8 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'series/:id',
-            element: <MediaDetailPage kind="tv" />,
+            handle: pageHeaderRoute,
+            element: <SeriesTitlePage />,
           },
           {
             path: 'series/:id/releases',
@@ -125,7 +125,7 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'series/:id/seasons/:seasonNumber',
-            element: <MediaSeasonDetailPage />,
+            element: <SeasonRedirect />,
           },
           {
             path: 'people/:id',
@@ -254,6 +254,12 @@ export const appRoutes: RouteObject[] = [
 ]
 
 export const router = createBrowserRouter(appRoutes)
+
+/** The old season page now lives in the series page's season tabs. */
+function SeasonRedirect() {
+  const { id, seasonNumber } = useParams()
+  return <Navigate to={`/series/${id}?s=${seasonNumber}`} replace />
+}
 
 function AdminRoute({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth()

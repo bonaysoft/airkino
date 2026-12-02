@@ -58,7 +58,7 @@ export async function createRequest(
     throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
   }
   const display = await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language)
-  const approved = actor.isAdmin || Boolean(await deps.requestPoliciesRepo?.autoApproves(actor.userId))
+  const approved = await isAutoApproved(deps, actor)
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),
     requestedByUserId: actor.userId,
@@ -71,6 +71,11 @@ export async function createRequest(
   })
   if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
   return created
+}
+
+/** Whether the actor's requests are approved as they are made: always for an administrator. */
+export async function isAutoApproved(deps: Deps, actor: RequestActor): Promise<boolean> {
+  return actor.isAdmin || Boolean(await deps.requestPoliciesRepo?.autoApproves(actor.userId))
 }
 
 export async function listRequests(

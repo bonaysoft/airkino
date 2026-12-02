@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type EpisodePlayRow,
   isResumable,
   planMarkPlayed,
   planProgress,
   reconcileWatched,
   seriesPlayedMark,
+  seriesUpNext,
   TICKS_PER_SECOND,
 } from './play-state'
 
@@ -90,5 +92,50 @@ describe('resumable places', () => {
     expect(isResumable({ positionTicks: minutes(46), isPlayed: true }, RUNTIME)).toBe(false)
     expect(isResumable({ positionTicks: 29 * TICKS_PER_SECOND, isPlayed: false }, RUNTIME)).toBe(false)
     expect(isResumable({ positionTicks: minutes(90), isPlayed: false }, RUNTIME)).toBe(false)
+  })
+})
+
+describe('the episode a series goes on with', () => {
+  const row = (
+    seasonNumber: number,
+    episodeNumber: number,
+    state: { positionTicks?: number; isPlayed?: boolean; updatedAt: string } | null = null,
+  ): EpisodePlayRow => ({
+    seasonNumber,
+    episodeNumber,
+    state: state ? { positionTicks: 0, isPlayed: false, ...state } : null,
+  })
+
+  it('goes on with the unfinished episode, else the first unwatched one after the last played [spec: series/up-next]', () => {
+    // Stopped part way through the last one played.
+    expect(
+      seriesUpNext([
+        row(1, 1, { isPlayed: true, updatedAt: '2026-12-01' }),
+        row(1, 2, { positionTicks: minutes(20), updatedAt: '2026-12-02' }),
+        row(1, 3),
+      ]),
+    ).toEqual({ seasonNumber: 1, episodeNumber: 2 })
+    // Finished the last one played: the next unwatched one, across seasons and in order.
+    expect(
+      seriesUpNext([
+        row(2, 2),
+        row(1, 9, { isPlayed: true, updatedAt: '2026-12-03' }),
+        row(2, 1, { isPlayed: true, updatedAt: '2026-11-01' }),
+        row(1, 2, { positionTicks: minutes(20), updatedAt: '2026-12-02' }),
+        row(0, 1),
+      ]),
+    ).toEqual({ seasonNumber: 2, episodeNumber: 2 })
+    // Nothing played, a started-at-zero row, or nothing after the finale.
+    expect(seriesUpNext([row(1, 1), row(1, 2)])).toBeNull()
+    expect(seriesUpNext([row(1, 1, { updatedAt: '2026-12-01' }), row(1, 2)])).toEqual({
+      seasonNumber: 1,
+      episodeNumber: 2,
+    })
+    expect(seriesUpNext([row(1, 1), row(1, 2, { isPlayed: true, updatedAt: '2026-12-01' })])).toBeNull()
+    // Specials follow specials only.
+    expect(seriesUpNext([row(0, 1, { isPlayed: true, updatedAt: '2026-12-01' }), row(0, 2), row(1, 1)])).toEqual({
+      seasonNumber: 0,
+      episodeNumber: 2,
+    })
   })
 })

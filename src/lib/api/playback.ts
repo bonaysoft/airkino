@@ -4,6 +4,7 @@ import type {
   PlaybackReport,
   PlaybackState,
   PlayerPreferences,
+  SeriesPlayback,
 } from '@shared/types'
 import { apiRequest } from './client'
 
@@ -22,6 +23,14 @@ function playbackPath(title: PlaybackTitle): string {
 /** Where the signed-in member is in a film or episode; Jellyfin clients share it. */
 export function getPlayback(title: PlaybackTitle): Promise<PlaybackState> {
   return apiRequest<PlaybackState>(playbackPath(title), 'Failed to load where you were.')
+}
+
+/** What the signed-in member watched of a series, and the episode it goes on with. */
+export function getSeriesPlayback(tmdbId: number): Promise<SeriesPlayback> {
+  return apiRequest<SeriesPlayback>(
+    `/api/playback/series/${encodeURIComponent(tmdbId)}`,
+    'Failed to load what you watched.',
+  )
 }
 
 export function reportPlayback(

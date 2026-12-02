@@ -23,6 +23,7 @@ import { useRequestComposer } from '@/components/requests/request-composer'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
+import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,7 +54,6 @@ import {
   titleAction,
 } from '@/lib/title-action'
 import { cn, formatBytes } from '@/lib/utils'
-import { getPrimaryTrailer, VideoPlayerDialog } from '@/routes/media-detail'
 
 /** The web player's address for a film, optionally for one version (its first location's file id). */
 export function watchPath(tmdbId: number, versionId?: string): string {
@@ -71,7 +71,7 @@ export function formatRuntime(runtime: string, t: (key: string, options?: Record
 }
 
 /** A larger cut of a TMDB backdrop for the full-bleed stage; other addresses pass through. */
-function stageImage(url: string): string {
+export function stageImage(url: string): string {
   return url.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/')
 }
 
@@ -112,7 +112,7 @@ export function MovieTitlePage() {
   )
 }
 
-function TopBar() {
+export function TopBar() {
   const navigate = useNavigate()
   const { t } = useTranslation()
   return (
@@ -249,7 +249,7 @@ function TitleStage({
 }
 
 /** Whether a line-clamped block hides part of its text, rechecked when it resizes. */
-function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
+export function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
   const [clamped, setClamped] = useState(false)
   useEffect(() => {
     const element = ref.current
@@ -267,7 +267,7 @@ function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
   return clamped
 }
 
-function QualityBadge({ children }: { children: ReactNode }) {
+export function QualityBadge({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex h-[22px] items-center rounded-[5px] border border-ink-3/60 px-1.5 font-bold text-[11px] text-ink-2 tracking-wide">
       {children}
@@ -275,11 +275,11 @@ function QualityBadge({ children }: { children: ReactNode }) {
   )
 }
 
-const primaryClassName =
+export const primaryClassName =
   'inline-flex h-[52px] min-w-0 items-center justify-center gap-2.5 rounded-xl px-6 font-bold text-[17px] leading-none whitespace-nowrap transition max-sm:flex-1 max-sm:px-3.5 sm:pr-[30px]'
-const brandClassName =
+export const brandClassName =
   'bg-brand text-brand-ink shadow-[0_0_32px_rgba(242,237,228,.18)] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
-const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
+export const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
 
 /** The one projector-white action (DESIGN.md, One Light Rule); quiet while it cannot play yet. */
 function PrimaryAction({
@@ -372,7 +372,7 @@ function PrimaryAction({
 }
 
 /** A 52px glass icon button beside the primary action; on phones its label sits below it. */
-function ActionSibling({
+export function ActionSibling({
   label,
   pressed,
   className,
@@ -405,12 +405,12 @@ function ActionSibling({
   )
 }
 
-function MoreMenu({ media }: { media: MediaDetails }) {
+export function MoreMenu({ media, children }: { media: MediaDetails; children?: ReactNode }) {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()
   const location = useLocation()
   const { startTask } = useReleaseSearchTasks()
-  const tmdbUrl = `https://www.themoviedb.org/movie/${media.id}`
+  const tmdbUrl = `https://www.themoviedb.org/${media.kind}/${media.id}`
   const imdbUrl = media.ids.imdb ? `https://www.imdb.com/title/${media.ids.imdb}/` : null
 
   return (
@@ -423,6 +423,7 @@ function MoreMenu({ media }: { media: MediaDetails }) {
         }
       />
       <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl p-1.5">
+        {children}
         <DropdownMenuItem
           className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
           onClick={() => window.open(tmdbUrl, '_blank', 'noopener,noreferrer')}
@@ -574,7 +575,7 @@ function VersionRow({ version }: { version: MediaVersion }) {
   )
 }
 
-function Credits({ media }: { media: MediaDetails }) {
+export function Credits({ media }: { media: MediaDetails }) {
   const { t } = useTranslation()
   const cast = media.cast.slice(0, 3).map((person) => person.name)
   if (!media.director && cast.length === 0) return null
@@ -647,7 +648,7 @@ function TitleRows({ media }: { media: MediaDetails }) {
   )
 }
 
-function StageSkeleton() {
+export function StageSkeleton() {
   return (
     <section className="relative flex min-h-[80vh] items-end px-4 pb-8 sm:min-h-[88vh] sm:px-[56px] sm:pb-[56px]">
       <TopBar />

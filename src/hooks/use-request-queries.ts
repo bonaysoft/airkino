@@ -7,6 +7,7 @@ import {
   cancelRequest,
   createRequest,
   fulfilRequest,
+  getOwnRequestPolicy,
   listRequestReleases,
   listRequests,
   rejectRequest,
@@ -134,7 +135,7 @@ export function useRequestReleases(requestId: string | null) {
   })
 }
 
-function useRequestMutation<T>(mutationFn: (input: T) => Promise<unknown>) {
+function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
@@ -153,6 +154,41 @@ export function useCreateRequest() {
   return useRequestMutation((input: { mediaKey: string; seasonNumber?: number; follow?: boolean }) =>
     createRequest(input, getTmdbLanguage(i18n.language)),
   )
+}
+
+/** One request per season, made in order; each season's outcome is reported. */
+export function useCreateSeasonRequests() {
+  const { i18n } = useTranslation()
+  return useRequestMutation((input: { mediaKey: string; seasons: Array<{ seasonNumber: number; follow: boolean }> }) =>
+    settleInOrder(input.seasons, (season) =>
+      createRequest(
+        { mediaKey: input.mediaKey, seasonNumber: season.seasonNumber, follow: season.follow || undefined },
+        getTmdbLanguage(i18n.language),
+      ),
+    ),
+  )
+}
+
+async function settleInOrder<T, R>(items: readonly T[], run: (item: T) => Promise<R>) {
+  const results: PromiseSettledResult<R>[] = []
+  for (const item of items) {
+    try {
+      results.push({ status: 'fulfilled', value: await run(item) })
+    } catch (reason) {
+      results.push({ status: 'rejected', reason })
+    }
+  }
+  return results
+}
+
+/** Whether the signed-in user's requests are approved as they are made. */
+export function useRequestPolicy(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.requests.policy,
+    queryFn: getOwnRequestPolicy,
+    enabled,
+    staleTime: 60_000,
+  })
 }
 
 export function useWithdrawRequest() {

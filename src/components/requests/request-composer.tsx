@@ -1,4 +1,3 @@
-import { parseTmdbMediaKey } from '@shared/media-key'
 import type { RequestKind } from '@shared/types'
 import { Inbox, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -6,16 +5,13 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useGlobalSearchPalette } from '@/components/app-shell/global-search'
+import { GetSeriesDialog } from '@/components/requests/get-series-dialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useCreateRequest } from '@/hooks/use-request-queries'
-import { getTmdbLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-/** Something a user can ask for. A series without a season asks which season first. */
+/** Something a user can ask for. A series without a season opens Get it's season picker first. */
 export interface RequestTarget {
   mediaKey: string
   kind: RequestKind
@@ -79,15 +75,7 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
   return (
     <RequestComposerContext.Provider value={value}>
       {children}
-      <SeasonPickerDialog
-        target={seriesTarget}
-        onClose={() => setSeriesTarget(null)}
-        onPick={(seasonNumber) => {
-          if (!seriesTarget) return
-          setSeriesTarget(null)
-          submit({ ...seriesTarget, seasonNumber })
-        }}
-      />
+      <GetSeriesDialog target={seriesTarget} onClose={() => setSeriesTarget(null)} />
     </RequestComposerContext.Provider>
   )
 }
@@ -126,69 +114,5 @@ export function RequestButton({
       )}
       {target.kind === 'tv' && target.seasonNumber !== undefined ? t('requestSeason') : t('request')}
     </Button>
-  )
-}
-
-function SeasonPickerDialog({
-  target,
-  onClose,
-  onPick,
-}: {
-  target: RequestTarget | null
-  onClose: () => void
-  onPick: (seasonNumber: number) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <Dialog open={Boolean(target)} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t('requestPickSeason')}</DialogTitle>
-          <DialogDescription>{target?.title}</DialogDescription>
-        </DialogHeader>
-        {target ? <SeasonList target={target} onPick={onPick} /> : null}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function SeasonList({ target, onPick }: { target: RequestTarget; onPick: (seasonNumber: number) => void }) {
-  const { t, i18n } = useTranslation()
-  const tmdbId = parseTmdbMediaKey(target.mediaKey)?.tmdbId ?? 0
-  const details = useMediaDetails('tv', tmdbId, getTmdbLanguage(i18n.language))
-  const seasons = details.data?.id === tmdbId ? details.data.seasons : null
-
-  if (details.isError) return <p className="text-destructive text-sm">{t('requestSeasonsFailed')}</p>
-  if (!seasons) {
-    return (
-      <div className="grid gap-2">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    )
-  }
-  return (
-    <ul className="grid max-h-[50vh] gap-1.5 overflow-y-auto">
-      {seasons.map((season) => (
-        <li key={season.seasonNumber}>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto w-full justify-between gap-3 rounded-xl px-3 py-2.5 text-left"
-            onClick={() => onPick(season.seasonNumber)}
-          >
-            <span className="min-w-0 truncate font-medium">{season.title}</span>
-            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-              {[
-                season.airDate?.slice(0, 4),
-                season.episodeCount ? t('episodesCount', { count: season.episodeCount }) : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </Button>
-        </li>
-      ))}
-    </ul>
   )
 }

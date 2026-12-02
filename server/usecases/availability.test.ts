@@ -210,7 +210,9 @@ describe('title availability', () => {
         links: null,
       },
     ])
-    expect(items[3]?.requests).toEqual([{ id: 'mine', status: 'pending', seasonNumber: null, rejectionReason: null }])
+    expect(items[3]?.requests).toEqual([
+      { id: 'mine', status: 'pending', seasonNumber: null, rejectionReason: null, follow: false },
+    ])
   })
 
   it("lets the member play someone else's download only when it fulfils their request [spec: availability/play-requested-download]", async () => {

@@ -43,12 +43,15 @@ export function PlaySplit({
   webPlayable,
   watchHref,
   playback,
+  label: subject,
 }: {
   version: MediaVersion
   webPlayable: boolean
   /** The web player's address for this version. */
   watchHref: string
   playback: PlaybackState | undefined
+  /** What Play says in place of Play or Resume, such as the episode a series goes on with. */
+  label?: string
 }) {
   const { t } = useTranslation()
   const preferences = usePlayerPreferences()
@@ -61,7 +64,7 @@ export function PlaySplit({
 
   const resume =
     playback && canResume(playback.positionSeconds, playback.durationSeconds) ? playback.positionSeconds : null
-  const label = primaryLabel(t, player, resume, playback?.durationSeconds ?? null)
+  const label = primaryLabel(t, player, resume, playback?.durationSeconds ?? null, subject)
   const icon = external ? (
     <ExternalLink className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
   ) : (
@@ -200,8 +203,10 @@ function primaryLabel(
   player: PlayerKind,
   resumeAt: number | null,
   durationSeconds: number | null,
+  subject?: string,
 ): string {
   const name = player === 'web' ? null : PLAYER_NAMES[player]
+  if (subject) return name ? `${subject} · ${name}` : subject
   if (resumeAt !== null) {
     const left = durationSeconds ? timeLeft(resumeAt, durationSeconds) : null
     const resume = left

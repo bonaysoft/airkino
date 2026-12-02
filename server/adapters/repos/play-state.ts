@@ -66,6 +66,25 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
       return [series.id, ...episodes.map((row) => row.id)]
     },
 
+    async listSeriesEpisodes(tmdbId) {
+      const series = await findSeries(tmdbId)
+      if (!series) return []
+      const rows = await db
+        .select({
+          id: jfMediaItems.id,
+          runtimeTicks: jfMediaItems.runtimeTicks,
+          seasonNumber: jfMediaItems.seasonNumber,
+          episodeNumber: jfMediaItems.episodeNumber,
+        })
+        .from(jfMediaItems)
+        .where(and(eq(jfMediaItems.type, 'Episode'), eq(jfMediaItems.seriesId, series.id)))
+      return rows.flatMap((row) =>
+        row.seasonNumber === null || row.episodeNumber === null
+          ? []
+          : [{ ...row, seasonNumber: row.seasonNumber, episodeNumber: row.episodeNumber }],
+      )
+    },
+
     async listStates(userId, itemIds) {
       const states: PlayStateRecord[] = []
       for (let start = 0; start < itemIds.length; start += CHUNK) {

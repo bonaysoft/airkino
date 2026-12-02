@@ -11082,6 +11082,91 @@
         }
       }
     },
+    "/playback/series/{tmdbId}": {
+      "get": {
+        "operationId": "getSeriesPlayback",
+        "summary": "What you watched of a series, and where you go on",
+        "description": "The caller's place in every catalogued episode they started or watched, from the built-in Jellyfin server's play state that Jellyfin clients share, and the episode the series goes on with: the last one played when unfinished, else the first unwatched one after it.",
+        "tags": [
+          "playback"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "tmdbId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPlayback"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/playback/series/{tmdbId}/seasons/{seasonNumber}/episodes/{episodeNumber}": {
       "get": {
         "operationId": "getEpisodePlayback",
@@ -12790,6 +12875,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/request-policy": {
+      "get": {
+        "operationId": "getOwnRequestPolicy",
+        "summary": "Read your own approval policy: whether your requests start at once",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnRequestPolicy"
                 }
               }
             }
@@ -22672,6 +22832,84 @@
           }
         }
       },
+      "EpisodePlayback": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The caller's place in one catalogued episode.",
+        "required": [
+          "seasonNumber",
+          "episodeNumber",
+          "positionSeconds",
+          "durationSeconds",
+          "played"
+        ],
+        "properties": {
+          "seasonNumber": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "episodeNumber": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "positionSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "durationSeconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "played": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SeriesPlayback": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The caller's play state across a series, shared with Jellyfin clients.",
+        "required": [
+          "episodes",
+          "upNext"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpisodePlayback"
+            }
+          },
+          "upNext": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "seasonNumber",
+                  "episodeNumber"
+                ],
+                "properties": {
+                  "seasonNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "episodeNumber": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PlaybackReport": {
         "type": "object",
         "additionalProperties": false,
@@ -23157,7 +23395,8 @@
           "id",
           "status",
           "seasonNumber",
-          "rejectionReason"
+          "rejectionReason",
+          "follow"
         ],
         "properties": {
           "id": {
@@ -23184,6 +23423,10 @@
               "string",
               "null"
             ]
+          },
+          "follow": {
+            "type": "boolean",
+            "description": "A series season: whether it fetches new episodes as they air."
           }
         }
       },
@@ -23972,6 +24215,19 @@
           "follow": {
             "type": "boolean",
             "description": "A series season only: fetch its episodes as they air."
+          }
+        }
+      },
+      "OwnRequestPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "autoApprove"
+        ],
+        "properties": {
+          "autoApprove": {
+            "type": "boolean",
+            "description": "Whether the caller's requests are approved as they are made; always true for an administrator."
           }
         }
       },
