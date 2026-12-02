@@ -15,6 +15,7 @@ export const queryKeys = {
     infinite: (input: Omit<LibraryPageInput, 'page'>) => ['library', 'infinite', input] as const,
     calendar: (range: CalendarRange, language: string) => ['library', 'calendar', range, language] as const,
     titles: (input: { kind: string; genre?: string; sort: string }) => ['library', 'titles', input] as const,
+    recentTitles: (limit: number) => ['library', 'recent-titles', limit] as const,
   },
   stremioAddon: ['stremio-addon'] as const,
   connectors: {
@@ -53,6 +54,7 @@ export const queryKeys = {
     title: (title: unknown) => ['playback', title] as const,
     subtitles: (fileId: string) => ['playback', 'subtitles', fileId] as const,
     preferences: ['playback', 'preferences'] as const,
+    continueWatching: (limit: number) => ['playback', 'continue-watching', limit] as const,
   },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,

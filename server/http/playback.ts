@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { listContinueWatching } from '@server/usecases/home'
 import {
   getPlayback,
   getPlayerPreferences,
@@ -31,6 +32,7 @@ const reportSchema = z
   .strict()
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
 const subtitleParamsSchema = z.object({ subtitleId: z.string().min(1).max(200) })
+const continueWatchingQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(40).default(12) }).strict()
 const preferencesSchema = z.object({ defaultPlayer: z.enum(PLAYER_KINDS) }).strict()
 
 /** The web player's play state (shared with Jellyfin clients), subtitles and player preference. */
@@ -45,6 +47,11 @@ export function registerPlaybackRoutes(routes: Hono<AppEnv>) {
     return c.json(result)
   }
 
+  routes.get('/playback/continue-watching', zValidator('query', continueWatchingQuerySchema), async (c) => {
+    const items = await listContinueWatching(c.get('deps'), viewer(c).userId, c.req.valid('query').limit)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(items)
+  })
   routes.get('/playback/movies/:tmdbId', zValidator('param', movieParamsSchema), (c) =>
     read(c, { kind: 'movie', ...c.req.valid('param') }),
   )

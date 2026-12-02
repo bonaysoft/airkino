@@ -1832,6 +1832,25 @@ export interface TitlePlayMarks {
   episodeCount: number
 }
 
+/** A film or episode a person stopped in, with what the catalogue says about it. */
+export interface InProgressRecord {
+  kind: 'movie' | 'episode'
+  /** The film's TMDB id, or the series' for an episode. */
+  tmdbId: number
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** The film's or the series' title. */
+  title: string
+  episodeTitle: string | null
+  /** TMDB image paths (`/abc.jpg`) or absolute URLs. */
+  backdropPath: string | null
+  stillPath: string | null
+  positionTicks: number
+  isPlayed: boolean
+  runtimeTicks: number | null
+  lastPlayedAt: string
+}
+
 export interface PlayStateRepo {
   /** The catalogue item of a film or episode; null when the media server does not hold it. */
   findItem(title: PlayTitle): Promise<PlayCatalogItem | null>
@@ -1841,6 +1860,11 @@ export interface PlayStateRepo {
   saveStates(userId: string, states: readonly PlayStateRecord[]): Promise<void>
   /** Every catalogued film and series the person has a play state for. */
   listTitleMarks(userId: string): Promise<TitlePlayMarks[]>
+  /**
+   * Films and episodes with a saved place that are not marked played, most recently played
+   * first; at most `limit` of them.
+   */
+  listInProgress(userId: string, limit: number): Promise<InProgressRecord[]>
 }
 
 export interface MediaSegment {

@@ -1,4 +1,10 @@
-import type { ExternalSubtitle, PlaybackReport, PlaybackState, PlayerPreferences } from '@shared/types'
+import type {
+  ContinueWatching,
+  ExternalSubtitle,
+  PlaybackReport,
+  PlaybackState,
+  PlayerPreferences,
+} from '@shared/types'
 import { apiRequest } from './client'
 
 /** A film, or one episode of a series, by its TMDB ids. */
@@ -28,6 +34,14 @@ export function reportPlayback(
     body: JSON.stringify(report),
     ...init,
   })
+}
+
+/** Films and episodes the member stopped partway through, most recently played first. */
+export function getContinueWatching(limit: number): Promise<ContinueWatching> {
+  return apiRequest<ContinueWatching>(
+    `/api/playback/continue-watching?limit=${encodeURIComponent(limit)}`,
+    'Failed to load where you left off.',
+  )
 }
 
 /** Subtitles stored next to a file, as WebVTT tracks. */

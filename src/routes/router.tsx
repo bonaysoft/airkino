@@ -11,13 +11,13 @@ import { DownloadsPage } from '@/routes/downloads'
 import { FilmsDiscoverPage } from '@/routes/films-discover'
 import { FilmsLibraryPage } from '@/routes/films-library'
 import { FilmsSavedPage } from '@/routes/films-saved'
+import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
 import { LibraryBooksPage } from '@/routes/library'
 import { MusicCollectionDetailPage, MusicLibraryCollectionsPage } from '@/routes/library-music'
 import { MediaDetailPage } from '@/routes/media-detail'
 import { MediaSeasonDetailPage } from '@/routes/media-season-detail'
 import { MediaSourcesPage } from '@/routes/media-sources'
-import { MediaWorkspace } from '@/routes/media-workspace'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
@@ -50,7 +50,7 @@ export const appRoutes: RouteObject[] = [
           {
             index: true,
             handle: pageHeaderRoute,
-            element: <MediaWorkspace mode="discover" />,
+            element: <HomePage />,
           },
           {
             path: 'films',

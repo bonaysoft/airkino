@@ -45,3 +45,41 @@ export function compareLibraryTitles(sort: LibraryTitleSort) {
     return newest
   }
 }
+
+/** How far back from a series' newest file its latest batch of episodes reaches. */
+export const NEW_EPISODES_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
+export interface IndexedEpisodeFile {
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** When the file was indexed (epoch ms). */
+  createdAt: number
+}
+
+/**
+ * The episodes a series in the library gained lately, as Home reads them ("Season 2 · 3 new
+ * episodes"): the season of its newest file, and how many of that season's episodes arrived
+ * within a week of it. Null when the whole series arrived at once, which Home shows by when it
+ * was added instead.
+ */
+export function latestEpisodeAddition(
+  files: readonly IndexedEpisodeFile[],
+): { seasonNumber: number; episodeCount: number } | null {
+  const episodes = files.filter(
+    (file): file is IndexedEpisodeFile & { seasonNumber: number; episodeNumber: number } =>
+      file.seasonNumber !== null && file.episodeNumber !== null,
+  )
+  const newest = episodes.reduce<(typeof episodes)[number] | null>(
+    (latest, file) => (latest === null || file.createdAt > latest.createdAt ? file : latest),
+    null,
+  )
+  if (!newest) return null
+  const since = newest.createdAt - NEW_EPISODES_WINDOW_MS
+  if (!episodes.some((file) => file.createdAt < since)) return null
+  const added = new Set(
+    episodes
+      .filter((file) => file.createdAt >= since && file.seasonNumber === newest.seasonNumber)
+      .map((file) => file.episodeNumber),
+  )
+  return { seasonNumber: newest.seasonNumber, episodeCount: added.size }
+}

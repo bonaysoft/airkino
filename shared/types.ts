@@ -1624,6 +1624,43 @@ export interface LibraryTitles {
   genres: string[]
 }
 
+/** A title in the drive's newest additions, for Home's Recently added row. */
+export interface RecentLibraryTitle extends LibraryTitle {
+  /**
+   * The episodes a series gained in its latest batch ("Season 2 · 3 new episodes"); null for a
+   * film, or for a series that arrived whole.
+   */
+  newEpisodes: { seasonNumber: number; episodeCount: number } | null
+}
+
+export interface RecentLibraryTitles {
+  items: RecentLibraryTitle[]
+}
+
+/** A film or episode the member stopped partway through, for Home's Continue watching. */
+export interface ContinueWatchingItem {
+  kind: 'movie' | 'episode'
+  /** The film's TMDB id, or the series' for an episode. */
+  tmdbId: number
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** The film's or the series' title. */
+  title: string
+  episodeTitle: string | null
+  /** The film's or the series' backdrop. */
+  backdropUrl: string | null
+  /** The episode's own still, when the catalogue has one. */
+  stillUrl: string | null
+  positionSeconds: number
+  durationSeconds: number | null
+  lastPlayedAt: string
+}
+
+/** Most recently played first; a series appears once, at its latest episode. */
+export interface ContinueWatching {
+  items: ContinueWatchingItem[]
+}
+
 /** A short-lived address of a version that an external player can open without signing in. */
 export interface PlayAddress {
   url: string

@@ -275,8 +275,10 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
       '/play/{ticket}': playPath('playAddress'),
       '/play/{ticket}/{fileName}': playPath('playNamedAddress'),
       '/library/titles': libraryTitlesPath(),
+      '/library/recent-titles': recentLibraryTitlesPath(),
       '/availability': titleAvailabilityPath(),
       '/availability/series/{tmdbId}/seasons/{seasonNumber}': seasonAvailabilityPath(),
+      '/playback/continue-watching': continueWatchingPath(),
       '/playback/movies/{tmdbId}': playbackPath('Movie', [pathParameter('tmdbId', { type: 'integer', minimum: 1 })]),
       '/playback/series/{tmdbId}/seasons/{seasonNumber}/episodes/{episodeNumber}': playbackPath('Episode', [
         pathParameter('tmdbId', { type: 'integer', minimum: 1 }),
@@ -3100,6 +3102,82 @@ function schemas() {
         },
       },
     },
+    RecentLibraryTitle: {
+      type: 'object',
+      additionalProperties: false,
+      description: "A film or series among the drive's newest additions.",
+      required: ['mediaKey', 'kind', 'id', 'addedAt', 'anime', 'media', 'newEpisodes'],
+      properties: {
+        mediaKey: { type: 'string', pattern: '^tmdb:(movie|tv):[1-9][0-9]*$' },
+        kind: { type: 'string', enum: ['movie', 'tv'] },
+        id: { type: 'integer', minimum: 1 },
+        addedAt: { type: 'string', format: 'date-time', description: 'When its newest file entered the library.' },
+        anime: { type: 'boolean', description: 'Animation by its genres.' },
+        media: {
+          description: "The built-in catalog's details; null until it has ingested the title.",
+          oneOf: [{ $ref: '#/components/schemas/ScreenTitleSummary' }, { type: 'null' }],
+        },
+        newEpisodes: {
+          description:
+            'The season and number of episodes a series gained in its latest batch (files within a week of its newest); null for a film or a series that arrived whole.',
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['seasonNumber', 'episodeCount'],
+              properties: {
+                seasonNumber: { type: 'integer', minimum: 0 },
+                episodeCount: { type: 'integer', minimum: 1 },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
+      },
+    },
+    RecentLibraryTitles: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: { items: { type: 'array', items: { $ref: '#/components/schemas/RecentLibraryTitle' } } },
+    },
+    ContinueWatchingItem: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A film or episode the caller stopped partway through.',
+      required: [
+        'kind',
+        'tmdbId',
+        'seasonNumber',
+        'episodeNumber',
+        'title',
+        'episodeTitle',
+        'backdropUrl',
+        'stillUrl',
+        'positionSeconds',
+        'durationSeconds',
+        'lastPlayedAt',
+      ],
+      properties: {
+        kind: { type: 'string', enum: ['movie', 'episode'] },
+        tmdbId: { type: 'integer', minimum: 1, description: "The film's TMDB id, or the series' for an episode." },
+        seasonNumber: { type: ['integer', 'null'], minimum: 0 },
+        episodeNumber: { type: ['integer', 'null'], minimum: 0 },
+        title: { type: 'string', description: "The film's or the series' title." },
+        episodeTitle: { type: ['string', 'null'] },
+        backdropUrl: { type: ['string', 'null'], format: 'uri' },
+        stillUrl: { type: ['string', 'null'], format: 'uri' },
+        positionSeconds: { type: 'number', minimum: 0 },
+        durationSeconds: { type: ['number', 'null'], minimum: 0 },
+        lastPlayedAt: { type: 'string', format: 'date-time' },
+      },
+    },
+    ContinueWatching: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ContinueWatchingItem' } } },
+    },
     LibraryTitles: {
       type: 'object',
       additionalProperties: false,
@@ -4010,6 +4088,52 @@ function libraryTitlesPath() {
         },
       ],
       responses: { '200': success('#/components/schemas/LibraryTitles'), ...sessionErrors },
+    },
+  }
+}
+
+function recentLibraryTitlesPath() {
+  return {
+    get: {
+      operationId: 'listRecentLibraryTitles',
+      summary: "The drive's newest additions",
+      description:
+        'Newest first. A series that gained episodes says which season and how many; one that arrived whole reads like a film, by when it was added.',
+      tags: ['library'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        {
+          name: 'limit',
+          in: 'query',
+          required: false,
+          schema: { type: 'integer', minimum: 1, maximum: 40, default: 20 },
+        },
+      ],
+      responses: { '200': success('#/components/schemas/RecentLibraryTitles'), ...sessionErrors },
+    },
+  }
+}
+
+function continueWatchingPath() {
+  return {
+    get: {
+      operationId: 'listContinueWatching',
+      summary: 'Films and episodes you stopped partway through',
+      description:
+        "From the built-in Jellyfin server's play state, which Jellyfin clients share; most recently played first. A series appears once, at the episode played last. Places under half a minute or past nine tenths are left out.",
+      tags: ['playback'],
+      security: [{ oidcSession: [] }],
+      parameters: [
+        ...parameters,
+        {
+          name: 'limit',
+          in: 'query',
+          required: false,
+          schema: { type: 'integer', minimum: 1, maximum: 40, default: 12 },
+        },
+      ],
+      responses: { '200': success('#/components/schemas/ContinueWatching'), ...sessionErrors },
     },
   }
 }

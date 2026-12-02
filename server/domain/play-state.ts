@@ -89,3 +89,15 @@ export function reconcileWatched(
   if (playback.played === watched) return null
   return playback.played ? 'watch' : 'unwatch'
 }
+
+/** A place shorter than this is not worth resuming (the web player's rule as well). */
+export const RESUME_MIN_TICKS = 30 * TICKS_PER_SECOND
+
+/**
+ * Whether a play state is somewhere to continue from: started past the first half minute, not
+ * finished, and short of the share that counts as watched.
+ */
+export function isResumable(state: { positionTicks: number; isPlayed: boolean }, runtimeTicks: number | null): boolean {
+  if (state.isPlayed || state.positionTicks < RESUME_MIN_TICKS) return false
+  return !runtimeTicks || state.positionTicks < runtimeTicks * PLAYED_SHARE
+}
