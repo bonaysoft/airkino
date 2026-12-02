@@ -70,6 +70,49 @@ describe('TMDB request boundaries', () => {
     )
   })
 
+  it('reads every page of a public TMDB list, and null for a list TMDB does not know', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (url.pathname.endsWith('/list/404')) return new Response(null, { status: 404 })
+      if (url.pathname.endsWith('/list/500')) return new Response(null, { status: 500 })
+      const page = Number(url.searchParams.get('page'))
+      return Response.json({
+        name: 'Best of 2020',
+        total_pages: 2,
+        items:
+          page === 1
+            ? [
+                { id: 550, media_type: 'movie' },
+                { id: 3, media_type: 'person' },
+              ]
+            : [{ id: 1399, media_type: 'tv' }],
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' }
+
+    await expect(tmdbMediaProvider.list(source, '42')).resolves.toEqual({
+      name: 'Best of 2020',
+      items: [
+        { kind: 'movie', tmdbId: 550 },
+        { kind: 'tv', tmdbId: 1399 },
+      ],
+    })
+    expect(fetch.mock.calls.map(([url]) => url.toString())).toEqual([
+      'https://api.themoviedb.org/3/list/42?page=1',
+      'https://api.themoviedb.org/3/list/42?page=2',
+    ])
+    await expect(tmdbMediaProvider.list(source, '404')).resolves.toBeNull()
+    await expect(tmdbMediaProvider.list(source, '500')).rejects.toThrow('TMDB request failed: 500')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline')
+      }),
+    )
+    await expect(tmdbMediaProvider.list(source, '42')).rejects.toThrow('TMDB request failed.')
+  })
+
   it('applies a timeout signal to metadata and genre requests', async () => {
     const fetch = vi.fn(async (input: string | URL, _init?: RequestInit) => {
       const url = input.toString()

@@ -4,6 +4,7 @@ import type {
   ConnectorSummary,
   ConnectorSyncJobSummary,
   DoubanConnectorInput,
+  ImportPolicy,
   MusicCollectionSummary,
 } from '@shared/types'
 import { apiRequest, mergePatch } from './client'
@@ -26,7 +27,7 @@ export async function saveDoubanConnector(input: DoubanConnectorInput) {
   })
 }
 
-export async function updateConnector(id: string, input: { enabled: boolean }) {
+export async function updateConnector(id: string, input: { enabled?: boolean; requestPolicy?: ImportPolicy }) {
   return apiRequest<ConnectorSummary>(`/api/connectors/${id}`, 'Failed to update connector.', {
     ...mergePatch(input),
   })

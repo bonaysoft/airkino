@@ -30,8 +30,10 @@ export const queryKeys = {
   stremioAddon: ['stremio-addon'] as const,
   connectors: {
     root: ['connectors'] as const,
+    providers: ['connectors', 'providers'] as const,
     playlists: (id: string) => ['connectors', id, 'playlists'] as const,
   },
+  importLists: ['import-lists'] as const,
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   license: ['license'] as const,

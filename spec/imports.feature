@@ -1,0 +1,31 @@
+Feature: Imports
+  Members bring what they want to watch from other services into Airkino (Settings › Imports).
+  Each source either only saves new titles or also requests them.
+
+  @imports/trakt-sync @api
+  Scenario: Connecting Trakt brings its watchlist, lists and history into the library
+    Given an instance with a Trakt app
+    When a member connects Trakt by entering the code it shows on trakt.tv
+    Then their Trakt tokens are stored encrypted and never returned by the API
+    And the sync saves their watchlist and list titles, and marks what they watched as watched
+    And under "request new titles" the new wanted titles are requested
+
+  @imports/list-link-sync @api
+  Scenario: A followed list link syncs on its schedule and requests new titles
+    Given a member who pastes a public Letterboxd, IMDb, TMDB or MDBList list link
+    When the list syncs, at once and then daily or weekly
+    Then its titles are saved to their library, with its name, size and how many the library holds
+    And when its policy is to request, titles new to the list are requested once
+
+  @imports/never-get @usecase
+  Scenario: An import never requests a title on the never-get list
+    Given a title an administrator put on Never get
+    When an import with the request policy brings that title in
+    Then the title is saved but not requested, now or on any later sync
+
+  @imports/settings @web
+  Scenario: Settings › Imports lists the sources with their policy
+    Given a signed-in member on Settings › Imports
+    Then Douban, NetEase Cloud Music, Trakt and list links are listed with whether they are connected and when they last synced
+    And they can choose whether Douban's and Trakt's new titles are only saved or also requested
+    And they can connect Trakt with a code, add a list link with its frequency and policy, and sync or remove each source

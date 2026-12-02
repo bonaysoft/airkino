@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { parseImportListUrl, planImportItem } from './imports'
+
+describe('parseImportListUrl', () => {
+  it.each([
+    [
+      'https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/',
+      {
+        provider: 'letterboxd',
+        externalId: 'dave/official-top-250-narrative-feature-films',
+        url: 'https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/',
+      },
+    ],
+    [
+      'https://letterboxd.com/dave/list/best/page/3/?sort=x',
+      { provider: 'letterboxd', externalId: 'dave/best', url: 'https://letterboxd.com/dave/list/best/' },
+    ],
+    [
+      'letterboxd.com/dave/watchlist',
+      { provider: 'letterboxd', externalId: 'dave/watchlist', url: 'https://letterboxd.com/dave/watchlist/' },
+    ],
+    [
+      'https://letterboxd.com/dave/watchlist/',
+      { provider: 'letterboxd', externalId: 'dave/watchlist', url: 'https://letterboxd.com/dave/watchlist/' },
+    ],
+    [
+      'https://m.imdb.com/list/ls055592025/?ref_=x',
+      { provider: 'imdb', externalId: 'ls055592025', url: 'https://www.imdb.com/list/ls055592025/' },
+    ],
+    [
+      'https://www.themoviedb.org/list/8203912-best-of-2020?language=zh-CN',
+      { provider: 'tmdb', externalId: '8203912', url: 'https://www.themoviedb.org/list/8203912' },
+    ],
+    [
+      'https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week',
+      {
+        provider: 'mdblist',
+        externalId: 'linaspurinis/top-watched-movies-of-the-week',
+        url: 'https://mdblist.com/lists/linaspurinis/top-watched-movies-of-the-week',
+      },
+    ],
+  ])('reads %s', (input, expected) => {
+    expect(parseImportListUrl(input)).toEqual(expected)
+  })
+
+  it.each([
+    'https://letterboxd.com/film/harakiri/',
+    'https://www.imdb.com/title/tt0111161/',
+    'https://www.themoviedb.org/movie/550',
+    'https://mdblist.com/lists/someone',
+    'https://example.com/list/1',
+    'ftp://letterboxd.com/dave/list/best/',
+    'not a link',
+  ])('refuses %s', (input) => {
+    expect(parseImportListUrl(input)).toBeNull()
+  })
+})
+
+describe('planImportItem', () => {
+  it('saves a new wanted title and requests it under the request policy', () => {
+    expect(planImportItem(null, 'saved', 'request')).toEqual({
+      save: true,
+      watch: false,
+      request: true,
+      requestState: null,
+    })
+  })
+
+  it('only saves a new wanted title under the save policy', () => {
+    expect(planImportItem(null, 'saved', 'save')).toEqual({
+      save: true,
+      watch: false,
+      request: false,
+      requestState: 'none',
+    })
+  })
+
+  it('marks a new watched title watched and never requests it', () => {
+    expect(planImportItem(null, 'watched', 'request')).toEqual({
+      save: false,
+      watch: true,
+      request: false,
+      requestState: 'none',
+    })
+  })
+
+  it('leaves a known title alone, and does not request it after the policy changes', () => {
+    expect(planImportItem({ status: 'saved', requestState: 'none' }, 'saved', 'request')).toEqual({
+      save: false,
+      watch: false,
+      request: false,
+      requestState: 'none',
+    })
+    expect(planImportItem({ status: 'saved', requestState: 'requested' }, 'saved', 'request').request).toBe(false)
+  })
+
+  it('tries again for a title a quota held back, unless the source now only saves', () => {
+    expect(planImportItem({ status: 'saved', requestState: null }, 'saved', 'request')).toMatchObject({
+      save: false,
+      request: true,
+    })
+    expect(planImportItem({ status: 'saved', requestState: null }, 'saved', 'save')).toMatchObject({
+      request: false,
+      requestState: 'none',
+    })
+  })
+
+  it('marks a title watched when it moves from the watchlist to the history', () => {
+    expect(planImportItem({ status: 'saved', requestState: 'requested' }, 'watched', 'request')).toEqual({
+      save: false,
+      watch: true,
+      request: false,
+      requestState: 'requested',
+    })
+  })
+})

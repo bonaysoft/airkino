@@ -1,0 +1,276 @@
+import { env } from 'cloudflare:test'
+import { app } from '@server/app'
+import type { Env } from '@server/env'
+import worker from '@server/worker'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sessionCookie, sessionInsert } from './sessions'
+
+type Session = { userId: string; cookie: string }
+
+const sent: Array<Record<string, unknown>> = []
+const testEnv = {
+  ...env,
+  CONNECTOR_CREDENTIALS_SECRET: '0123456789abcdef0123456789abcdef',
+  TRAKT_CLIENT_ID: 'trakt-client',
+  TRAKT_CLIENT_SECRET: 'trakt-secret',
+  MEDIA_DOWNLOAD_DISPATCH: {
+    send: async (message: Record<string, unknown>) => {
+      sent.push(message)
+    },
+  },
+} as unknown as Env
+
+function api(path: string, session: Session, init: RequestInit = {}, runEnv: Env = testEnv) {
+  const headers = new Headers(init.headers)
+  headers.set('cookie', session.cookie)
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), runEnv)
+}
+
+async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
+  const userId = crypto.randomUUID()
+  const token = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
+    ).bind(userId, name, role, `subject-${userId}`, now, Date.now(), Date.now()),
+    sessionInsert(env.DB, userId, token),
+  ])
+  return { userId, cookie: await sessionCookie(token) }
+}
+
+/** Runs the queued messages of one type through the Worker's queue handler. */
+async function drain(type: string) {
+  const messages = sent.filter((message) => message.type === type)
+  sent.splice(0, sent.length, ...sent.filter((message) => message.type !== type))
+  for (const body of messages) {
+    await worker.queue(
+      { messages: [{ body, ack: vi.fn(), retry: vi.fn() }] } as unknown as MessageBatch<never>,
+      testEnv as never,
+    )
+  }
+  return messages.length
+}
+
+function json(body: unknown) {
+  return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+}
+
+/** Trakt, MDBList and TMDB as the sync reads them. */
+function upstream() {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const url = new URL(request.url)
+    if (url.hostname === 'api.trakt.tv') {
+      if (url.pathname === '/oauth/device/code')
+        return json({
+          device_code: 'device-code-secret',
+          user_code: 'AIRKINO1',
+          verification_url: 'https://trakt.tv/activate',
+          expires_in: 600,
+          interval: 5,
+        })
+      if (url.pathname === '/oauth/device/token')
+        return json({ access_token: 'trakt-access-token', refresh_token: 'trakt-refresh-token', expires_in: 86400 })
+      if (request.headers.get('authorization') !== 'Bearer trakt-access-token')
+        return new Response(null, { status: 401 })
+      if (url.pathname === '/users/settings') return json({ user: { username: 'saltbo', name: 'Saltbo' } })
+      if (url.pathname === '/sync/watchlist/movies')
+        return json([{ listed_at: '2026-11-01T00:00:00.000Z', movie: { ids: { tmdb: 9101 } } }])
+      if (url.pathname === '/sync/watchlist/shows')
+        return json([{ listed_at: '2026-11-02T00:00:00.000Z', show: { ids: { tmdb: 9102 } } }])
+      if (url.pathname === '/sync/watched/movies')
+        return json([{ last_watched_at: '2026-10-01T00:00:00.000Z', movie: { ids: { tmdb: 9103 } } }])
+      if (url.pathname === '/sync/watched/shows') return json([])
+      if (url.pathname === '/users/me/lists') return json([])
+    }
+    if (url.hostname === 'mdblist.com') {
+      if (url.pathname.endsWith('/json'))
+        return json([
+          { id: 9201, mediatype: 'movie' },
+          { id: 9202, mediatype: 'movie' },
+        ])
+      return new Response('<meta property="og:title" content="Best of the 2020s, a list by Someone">')
+    }
+    if (url.hostname === 'api.themoviedb.org') {
+      if (url.pathname.includes('/genre/')) return json({ genres: [] })
+      const movie = url.pathname.match(/^\/3\/movie\/(\d+)$/)
+      if (movie) return json({ id: Number(movie[1]), title: `Film ${movie[1]}`, release_date: '2026-03-01' })
+      const season = url.pathname.match(/^\/3\/tv\/(\d+)\/season\/(\d+)$/)
+      if (season) return json({ id: 1, season_number: Number(season[2]), name: 'Season', episodes: [] })
+      const series = url.pathname.match(/^\/3\/tv\/(\d+)$/)
+      if (series) return json({ id: Number(series[1]), name: `Series ${series[1]}`, first_air_date: '2026-03-01' })
+    }
+    return new Response(null, { status: 404 })
+  }
+}
+
+async function libraryStates(session: Session) {
+  const response = await api('/api/library/states', session)
+  const body = (await response.json()) as {
+    items: Array<{ mediaKey: string; savedAt: string | null; watchedAt: string | null }>
+  }
+  return new Map(body.items.map((item) => [item.mediaKey, item]))
+}
+
+async function requestedKeys(session: Session) {
+  const response = await api('/api/requests?pageSize=50', session)
+  return ((await response.json()) as { items: Array<{ mediaKey: string }> }).items.map((item) => item.mediaKey).sort()
+}
+
+describe('imports', () => {
+  let admin: Session
+  let member: Session
+
+  beforeEach(async () => {
+    sent.length = 0
+    vi.stubGlobal('fetch', upstream())
+    const now = new Date().toISOString()
+    await env.DB.prepare(
+      `INSERT INTO media_sources
+        (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
+       VALUES (?, 'TMDB', 'tmdb', '{"apiKey":"tmdb-test"}', '{"language":"en-US"}', 1, 'online', ?, ?)`,
+    )
+      .bind(crypto.randomUUID(), now, now)
+      .run()
+    admin = await signIn('Admin', 'admin')
+    member = await signIn('Member', 'user')
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in [spec: imports/trakt-sync]', async () => {
+    const unconfigured = await api('/api/trakt-logins', member, { method: 'POST' }, { ...testEnv, TRAKT_CLIENT_ID: '' })
+    expect(unconfigured.status).toBe(503)
+
+    const providers = (await (await api('/api/connectors/providers', member)).json()) as {
+      items: Array<{ kind: string }>
+    }
+    expect(providers.items.map((item) => item.kind)).toContain('trakt')
+
+    const started = await api('/api/trakt-logins', member, { method: 'POST' })
+    expect(started.status).toBe(201)
+    const login = (await started.json()) as { id: string; userCode: string; verificationUrl: string; status: string }
+    expect(login).toMatchObject({
+      status: 'pending',
+      userCode: 'AIRKINO1',
+      verificationUrl: 'https://trakt.tv/activate',
+    })
+
+    const checked = await api(`/api/trakt-logins/${login.id}`, member)
+    const connected = (await checked.json()) as { status: string; connector: { id: string } }
+    expect(connected).toMatchObject({
+      status: 'connected',
+      connector: { kind: 'trakt', displayName: 'Saltbo', requestPolicy: 'save' },
+    })
+    // Another member cannot read the sign-in.
+    expect((await api(`/api/trakt-logins/${login.id}`, admin)).status).toBe(404)
+
+    // Secrets never leave the server and are encrypted at rest.
+    const listed = await (await api('/api/connectors', member)).text()
+    expect(listed).not.toContain('trakt-access-token')
+    expect(JSON.stringify(connected)).not.toContain('device-code-secret')
+    const row = await env.DB.prepare('SELECT credentials_encrypted FROM connectors WHERE id = ?')
+      .bind(connected.connector.id)
+      .first<{ credentials_encrypted: string }>()
+    expect(row?.credentials_encrypted).toMatch(/^v1\./)
+    expect(row?.credentials_encrypted).not.toContain('trakt-access-token')
+    const attempt = await env.DB.prepare('SELECT state_encrypted FROM connector_login_attempts WHERE id = ?')
+      .bind(login.id)
+      .first<{ state_encrypted: string | null }>()
+    expect(attempt?.state_encrypted ?? '').not.toContain('device-code-secret')
+
+    // Auto-request, then the first sync runs from the queue.
+    const patched = await api(`/api/connectors/${connected.connector.id}`, member, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify({ requestPolicy: 'request' }),
+    })
+    expect(patched.status).toBe(200)
+    await env.DB.prepare(
+      "INSERT INTO never_get (media_key, title, note, created_at) VALUES ('tmdb:tv:9102', 'Series 9102', null, ?)",
+    )
+      .bind(Date.now())
+      .run()
+    expect(await drain('connector_sync')).toBe(1)
+
+    const states = await libraryStates(member)
+    expect(states.get('tmdb:movie:9101')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
+    expect(states.get('tmdb:tv:9102')?.savedAt).toBeTruthy()
+    expect(states.get('tmdb:movie:9103')?.watchedAt).toBe('2026-10-01T00:00:00.000Z')
+    // The watchlist film is requested; the never-get series and the watched film are not.
+    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9101'])
+
+    const after = (await (await api('/api/connectors', member)).json()) as {
+      items: Array<{ kind: string; lastResult: Record<string, number> }>
+    }
+    expect(after.items.find((item) => item.kind === 'trakt')?.lastResult).toMatchObject({
+      saved: 2,
+      watched: 1,
+      requested: 1,
+      excluded: 1,
+    })
+  })
+
+  it('follows a list link, syncs it and requests its new titles [spec: imports/list-link-sync]', async () => {
+    const refused = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/list/1' }),
+    })
+    expect(refused.status).toBe(422)
+
+    const created = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({
+        url: 'https://mdblist.com/lists/someone/best-2020s',
+        policy: 'request',
+        frequency: 'daily',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const list = (await created.json()) as { id: string; title: string }
+    expect(list.title).toBe('MDBList someone/best-2020s')
+    const again = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s' }),
+    })
+    expect(again.status).toBe(409)
+
+    expect(await drain('import_list_sync')).toBe(1)
+    const lists = (await (await api('/api/import-lists', member)).json()) as {
+      items: Array<Record<string, unknown>>
+    }
+    expect(lists.items).toEqual([
+      expect.objectContaining({
+        id: list.id,
+        title: 'Best of the 2020s',
+        provider: 'mdblist',
+        frequency: 'daily',
+        policy: 'request',
+        itemCount: 2,
+        inLibraryCount: 0,
+        lastError: null,
+        lastResult: { scanned: 2, added: 2, requested: 2, excluded: 0, unmatched: 0 },
+      }),
+    ])
+    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
+    // Other members do not see it.
+    expect(((await (await api('/api/import-lists', admin)).json()) as { items: unknown[] }).items).toEqual([])
+
+    const patched = await api(`/api/import-lists/${list.id}`, member, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify({ frequency: 'weekly', policy: 'save' }),
+    })
+    expect(await patched.json()).toMatchObject({ frequency: 'weekly', policy: 'save' })
+    const synced = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
+    expect(synced.status).toBe(202)
+    expect(await drain('import_list_sync')).toBe(1)
+    expect(await requestedKeys(member)).toHaveLength(2)
+
+    expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)
+    expect((await api(`/api/import-lists/${list.id}`, member, { method: 'DELETE' })).status).toBe(204)
+  })
+})

@@ -129,6 +129,7 @@ function createSyncDeps(
     libraryImporters: {
       douban: { fetchEntries: fetchEntries ?? (async () => entries) },
     },
+    importItemsRepo: memoryImportItems(),
     mediaSourcesRepo: {
       findEnabled: async () => ({
         id: 'media-source-1',
@@ -158,6 +159,29 @@ function createSyncDeps(
 
 const env = {} as Env
 
+/** Import items kept in memory, as the D1 repo keeps them per source. */
+function memoryImportItems() {
+  const items = new Map<string, Map<string, { status: 'saved' | 'watched'; requestState: string | null }>>()
+  const of = (source: object) => {
+    const key = JSON.stringify(source)
+    if (!items.has(key)) items.set(key, new Map())
+    return items.get(key) as Map<string, { status: 'saved' | 'watched'; requestState: string | null }>
+  }
+  return {
+    list: async (source: object) => new Map(of(source)),
+    upsert: async (
+      source: object,
+      writes: Array<{ mediaKey: string; status: 'saved' | 'watched'; requestState: string | null }>,
+    ) => {
+      for (const write of writes)
+        of(source).set(write.mediaKey, { status: write.status, requestState: write.requestState })
+    },
+    removeMissing: async (source: object, keep: readonly string[]) => {
+      for (const key of of(source).keys()) if (!keep.includes(key)) of(source).delete(key)
+    },
+  }
+}
+
 describe('syncConnector', () => {
   it('imports Douban wish and collect entries through the connector abstraction', async () => {
     const entries: ImportedLibraryEntry[] = [
@@ -186,6 +210,8 @@ describe('syncConnector', () => {
       saved: 1,
       watched: 1,
       unmatched: 1,
+      requested: 0,
+      excluded: 0,
     })
     expect(synced).toEqual([{ id: 'connector-1', result, error: null }])
     expect(inserted.find((record) => record.tmdbId === 11)).toMatchObject({
@@ -691,6 +717,8 @@ describe('connector sync job lifecycle', () => {
       saved: 0,
       watched: 0,
       unmatched: 0,
+      requested: 0,
+      excluded: 0,
     }
     let job = {
       id: 'job-1',
@@ -725,6 +753,7 @@ describe('connector sync job lifecycle', () => {
         markSynced: vi.fn(),
       },
       libraryImporters: { douban: { fetchEntries: async () => [] } },
+      importItemsRepo: memoryImportItems(),
       mediaSourcesRepo: {
         findEnabled: async () => ({ credentials: { apiKey: 'key' }, options: {} }),
       },

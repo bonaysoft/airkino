@@ -1,0 +1,733 @@
+import type {
+  ConnectorSummary,
+  ImportListFrequency,
+  ImportListProvider,
+  ImportListSummary,
+  ImportPolicy,
+  TraktDeviceLogin,
+} from '@shared/types'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronDown, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { fromNow } from '@/components/admin/admin-ui'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Row, SettingsCard, settingsButtonClassName } from '@/features/account/account-settings'
+import { musicConnectorUiModules } from '@/features/music-connectors/registry'
+import {
+  addImportList,
+  deleteConnector,
+  deleteImportList,
+  getTraktLogin,
+  listConnectorProviders,
+  listConnectors,
+  listImportLists,
+  saveDoubanConnector,
+  startTraktLogin,
+  syncConnector,
+  syncImportList,
+  updateConnector,
+  updateImportList,
+} from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
+
+const POLICIES: ImportPolicy[] = ['save', 'request']
+const FREQUENCIES: ImportListFrequency[] = ['daily', 'weekly']
+const PROVIDER_NAMES: Record<ImportListProvider, string> = {
+  letterboxd: 'Letterboxd',
+  imdb: 'IMDb',
+  tmdb: 'TMDB',
+  mdblist: 'MDBList',
+}
+
+const primaryButtonClassName = cn(
+  settingsButtonClassName,
+  'bg-brand text-brand-ink hover:bg-brand hover:brightness-105',
+)
+
+/**
+ * Settings › Imports (settings.html): Douban, NetEase Cloud Music, Trakt and list links. Film
+ * sources choose whether new titles are only saved or requested too.
+ */
+export function ImportSettings() {
+  const queryClient = useQueryClient()
+  const connectors = useQuery({
+    queryKey: queryKeys.connectors.root,
+    queryFn: async () => (await listConnectors()).items,
+  })
+  const providers = useQuery({
+    queryKey: queryKeys.connectors.providers,
+    queryFn: async () => (await listConnectorProviders()).items,
+  })
+  const lists = useQuery({ queryKey: queryKeys.importLists, queryFn: async () => (await listImportLists()).items })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.connectors.root })
+  const find = (kind: string) => connectors.data?.find((item) => item.kind === kind) ?? null
+
+  return (
+    <SettingsCard>
+      <DoubanRow connector={find('douban')} onChanged={refresh} />
+      {musicConnectorUiModules.map((module) => (
+        <MusicRow key={module.kind} module={module} connector={find(module.kind)} onChanged={refresh} />
+      ))}
+      <TraktRow
+        connector={find('trakt')}
+        available={Boolean(providers.data?.some((item) => item.kind === 'trakt'))}
+        onChanged={refresh}
+      />
+      <ListLinksRow />
+      {(lists.data ?? []).map((list) => (
+        <ImportListRow key={list.id} list={list} />
+      ))}
+    </SettingsCard>
+  )
+}
+
+/** A source's square badge: its glyph, as in the prototype (豆, 网, Trakt). */
+function Glyph({ children, small }: { children: ReactNode; small?: boolean }) {
+  return <b className={cn('font-bold', small ? 'text-[13px]' : 'text-[15px]')}>{children}</b>
+}
+
+/** The green dot before a connected source's status. */
+function ConnectedDot() {
+  return <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-ready" />
+}
+
+/** Sync now and Disconnect for a connected source. */
+function useConnectorActions(connector: ConnectorSummary | null, onChanged: () => Promise<unknown>) {
+  const { t } = useTranslation()
+  const sync = useMutation({
+    mutationFn: () => syncConnector(connector?.id as string),
+    onSuccess: () => toast.success(t('connectorSyncQueued')),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('connectorSyncFailed')),
+  })
+  const remove = useMutation({
+    mutationFn: () => deleteConnector(connector?.id as string),
+    onSuccess: async () => {
+      await onChanged()
+      toast.success(t('connectorDeleted'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('connectorDeleteFailed')),
+  })
+  const policy = useMutation({
+    mutationFn: (requestPolicy: ImportPolicy) => updateConnector(connector?.id as string, { requestPolicy }),
+    onSuccess: onChanged,
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('connectorUpdateFailed')),
+  })
+  const busy = sync.isPending || remove.isPending
+  const buttons = (
+    <>
+      <button type="button" className={settingsButtonClassName} onClick={() => sync.mutate()} disabled={busy}>
+        {sync.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+        {t('importSyncNow')}
+      </button>
+      <button type="button" className={settingsButtonClassName} onClick={() => remove.mutate()} disabled={busy}>
+        {remove.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+        {t('importDisconnect')}
+      </button>
+    </>
+  )
+  return { buttons, setPolicy: (value: ImportPolicy) => policy.mutate(value), policyPending: policy.isPending }
+}
+
+/** "Connected · 128 wanted · 412 watched · synced 2 hours ago". */
+function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary; name?: string }) {
+  const { t, i18n } = useTranslation()
+  if (connector.status === 'reauth_required') return <span className="text-danger">{t('importReconnectNeeded')}</span>
+  const parts = [
+    name ? t('importConnectedAs', { name }) : t('importConnected'),
+    t('importWantedCount', { count: connector.imported?.saved ?? 0 }),
+    t('importWatchedCount', { count: connector.imported?.watched ?? 0 }),
+    connector.lastSyncedAt
+      ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
+      : t('importNeverSynced'),
+  ]
+  return (
+    <>
+      <ConnectedDot />
+      {parts.join(' · ')}
+      {connector.lastError ? <span className="text-danger"> · {connector.lastError}</span> : null}
+    </>
+  )
+}
+
+/** The `.field` look of the prototype ("Wanted: Save only"), a native menu to change it. */
+function PolicySelect({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string
+  value: ImportPolicy
+  onChange: (value: ImportPolicy) => void
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <span className="relative inline-flex">
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value as ImportPolicy)}
+        className="h-[38px] cursor-pointer appearance-none rounded-[10px] border border-line bg-ground/50 pr-9 pl-3.5 font-medium text-[14px] text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+      >
+        {POLICIES.map((policy) => (
+          <option key={policy} value={policy}>
+            {t('importPolicyField', { policy: t(policyKey(policy)) })}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-ink-3"
+      />
+    </span>
+  )
+}
+
+function DoubanRow({
+  connector,
+  onChanged,
+}: {
+  connector: ConnectorSummary | null
+  onChanged: () => Promise<unknown>
+}) {
+  const { t } = useTranslation()
+  const actions = useConnectorActions(connector, onChanged)
+  return (
+    <Row
+      icon={<Glyph>{t('importDoubanGlyph')}</Glyph>}
+      title={t('douban')}
+      actions={
+        connector ? (
+          <>
+            <PolicySelect
+              label={t('importPolicyLabel', { source: t('douban') })}
+              value={connector.requestPolicy ?? 'save'}
+              onChange={actions.setPolicy}
+              disabled={actions.policyPending}
+            />
+            {actions.buttons}
+          </>
+        ) : (
+          <DoubanDialog connector={null} onSaved={onChanged} />
+        )
+      }
+    >
+      {connector ? <FilmConnectorStatus connector={connector} /> : t('doubanConnectorDescription')}
+    </Row>
+  )
+}
+
+function DoubanDialog({ connector, onSaved }: { connector: ConnectorSummary | null; onSaved: () => Promise<unknown> }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [profileId, setProfileId] = useState('')
+  const [policy, setPolicy] = useState<ImportPolicy>('save')
+
+  useEffect(() => {
+    if (!open) return
+    setProfileId(connector?.externalAccountId ?? '')
+    setPolicy(connector?.requestPolicy ?? 'save')
+  }, [connector, open])
+
+  const save = useMutation({
+    mutationFn: () => saveDoubanConnector({ profileId, enabled: connector?.enabled ?? true, requestPolicy: policy }),
+    onSuccess: async () => {
+      await onSaved()
+      setOpen(false)
+      toast.success(t('connectorSaved'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('connectorSaveFailed')),
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={<button type="button" className={connector ? settingsButtonClassName : primaryButtonClassName} />}
+      >
+        {connector ? t('configure') : t('connect')}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('doubanConnector')}</DialogTitle>
+          <DialogDescription>{t('doubanConnectorDialogDescription')}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save.mutate()
+          }}
+        >
+          <label htmlFor="settings-douban-profile" className="grid gap-2 text-sm">
+            {t('doubanProfile')}
+            <Input
+              id="settings-douban-profile"
+              value={profileId}
+              onChange={(event) => setProfileId(event.target.value)}
+              placeholder={t('doubanProfilePlaceholder')}
+              required
+            />
+          </label>
+          <ChoiceGroup
+            legend={t('importNewWanted')}
+            name="douban-policy"
+            value={policy}
+            options={POLICIES.map((value) => ({ value, label: t(policyKey(value)) }))}
+            onChange={setPolicy}
+          />
+          <DialogFooter>
+            <Button type="submit" disabled={!profileId.trim() || save.isPending}>
+              {save.isPending ? <LoaderCircle className="animate-spin" /> : null}
+              {t('save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MusicRow({
+  module,
+  connector,
+  onChanged,
+}: {
+  module: (typeof musicConnectorUiModules)[number]
+  connector: ConnectorSummary | null
+  onChanged: () => Promise<unknown>
+}) {
+  const { t, i18n } = useTranslation()
+  const actions = useConnectorActions(connector, onChanged)
+  const { Configure } = module
+  const playlists = connector?.lastResult?.capability === 'music.playlists.read' ? connector.lastResult.playlists : 0
+  return (
+    <Row
+      icon={<Glyph>{t(module.glyphKey)}</Glyph>}
+      title={t(module.titleKey)}
+      actions={
+        <>
+          {connector ? (
+            <span className="flex h-[38px] items-center rounded-[10px] border border-line bg-ground/50 px-3.5 font-medium text-[14px] text-ink-2">
+              {t('importPlaylistsField')}
+            </span>
+          ) : null}
+          <Configure
+            connector={connector}
+            onChanged={onChanged}
+            triggerClassName={connector ? settingsButtonClassName : primaryButtonClassName}
+          />
+          {connector ? actions.buttons : null}
+        </>
+      }
+    >
+      {connector ? (
+        connector.status === 'reauth_required' ? (
+          <span className="text-danger">{t('importReconnectNeeded')}</span>
+        ) : (
+          <>
+            <ConnectedDot />
+            {[
+              t('importConnected'),
+              t('importPlaylistsCount', { count: playlists }),
+              connector.lastSyncedAt
+                ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
+                : t('importNeverSynced'),
+            ].join(' · ')}
+          </>
+        )
+      ) : (
+        t(module.descriptionKey)
+      )}
+    </Row>
+  )
+}
+
+function TraktRow({
+  connector,
+  available,
+  onChanged,
+}: {
+  connector: ConnectorSummary | null
+  available: boolean
+  onChanged: () => Promise<unknown>
+}) {
+  const { t } = useTranslation()
+  const actions = useConnectorActions(connector, onChanged)
+  const connected = connector && connector.status !== 'reauth_required'
+  return (
+    <Row
+      icon={<Glyph small>Trakt</Glyph>}
+      title="Trakt"
+      actions={
+        <>
+          {connector ? (
+            <PolicySelect
+              label={t('importPolicyLabel', { source: 'Trakt' })}
+              value={connector.requestPolicy ?? 'save'}
+              onChange={actions.setPolicy}
+              disabled={actions.policyPending}
+            />
+          ) : null}
+          {connected ? null : <TraktConnectDialog available={available} onConnected={onChanged} />}
+          {connector ? actions.buttons : null}
+        </>
+      }
+    >
+      {connector ? (
+        <FilmConnectorStatus connector={connector} name={`@${connector.externalAccountId}`} />
+      ) : available ? (
+        t('traktDescription')
+      ) : (
+        `${t('traktDescription')} · ${t('traktNotConfigured')}`
+      )}
+    </Row>
+  )
+}
+
+/** Trakt's device sign-in: show the code, open trakt.tv/activate, and check back until it says yes. */
+function TraktConnectDialog({ available, onConnected }: { available: boolean; onConnected: () => Promise<unknown> }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [login, setLogin] = useState<TraktDeviceLogin | null>(null)
+  const start = useMutation({
+    mutationFn: startTraktLogin,
+    onSuccess: setLogin,
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('traktLoginFailed')),
+  })
+  const status = useQuery({
+    queryKey: ['trakt-login', login?.id],
+    queryFn: () => getTraktLogin(login?.id as string),
+    enabled: Boolean(open && login && login.status === 'pending'),
+    refetchInterval: (query) =>
+      (query.state.data?.status ?? 'pending') === 'pending'
+        ? (query.state.data?.interval ?? login?.interval ?? 5) * 1000
+        : false,
+  })
+  const current = status.data ?? login
+
+  useEffect(() => {
+    if (current?.status !== 'connected') return
+    void onConnected()
+    setOpen(false)
+    setLogin(null)
+    toast.success(t('traktConnected'))
+  }, [current?.status, onConnected, t])
+
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    if (next && !login && !start.isPending) start.mutate()
+    if (!next) setLogin(null)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger render={<button type="button" className={primaryButtonClassName} disabled={!available} />}>
+        {t('connect')}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('traktLoginTitle')}</DialogTitle>
+          <DialogDescription>
+            {t('traktLoginSteps', { url: current?.verificationUrl ?? 'trakt.tv/activate' })}
+          </DialogDescription>
+        </DialogHeader>
+        {!current ? (
+          <div className="grid place-items-center py-6">
+            <LoaderCircle className="size-5 animate-spin text-ink-3" aria-label={t('traktWaiting')} />
+          </div>
+        ) : current.status === 'pending' ? (
+          <div className="grid justify-items-center gap-4 py-2">
+            <output
+              aria-label={t('traktCode')}
+              className="rounded-xl bg-glass px-5 py-3 font-bold font-mono text-[28px] text-ink tracking-[0.2em]"
+            >
+              {current.userCode}
+            </output>
+            <a
+              href={current.verificationUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(primaryButtonClassName, 'h-9 px-4 text-[14px]')}
+            >
+              <ExternalLink aria-hidden="true" />
+              {t('traktOpenActivate')}
+            </a>
+            <p className="flex items-center gap-2 text-[13px] text-ink-3">
+              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+              {t('traktWaiting')}
+            </p>
+          </div>
+        ) : current.status === 'connected' ? null : (
+          <div className="grid justify-items-center gap-3 py-2">
+            <p className="text-[14px] text-danger">{t('traktExpired')}</p>
+            <button type="button" className={settingsButtonClassName} onClick={() => start.mutate()}>
+              <RefreshCw aria-hidden="true" />
+              {t('traktRetry')}
+            </button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ListLinksRow() {
+  const { t } = useTranslation()
+  return (
+    <Row icon={<Link2 />} title={t('listLinks')} actions={<AddListDialog />}>
+      {t('listLinksDescription')}
+    </Row>
+  )
+}
+
+function policyKey(policy: ImportPolicy) {
+  return policy === 'save' ? 'importPolicySave' : 'importPolicyRequest'
+}
+
+/** Radio choices in the segmented look the settings page uses. */
+function ChoiceGroup<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: string
+  name: string
+  value: T
+  options: Array<{ value: T; label: string }>
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset className="grid gap-2 text-sm">
+      <legend className="mb-2">{legend}</legend>
+      <div className="inline-flex w-fit rounded-[10px] bg-glass p-[3px]">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={cn(
+              'grid h-8 cursor-pointer place-items-center rounded-lg px-3.5 font-semibold text-[13px] text-ink-2 transition-colors hover:text-ink has-focus-visible:outline-2 has-focus-visible:outline-brand',
+              value === option.value && 'bg-glass-hover text-ink',
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function ListChoices({
+  frequency,
+  policy,
+  onFrequency,
+  onPolicy,
+}: {
+  frequency: ImportListFrequency
+  policy: ImportPolicy
+  onFrequency: (value: ImportListFrequency) => void
+  onPolicy: (value: ImportPolicy) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <ChoiceGroup
+        legend={t('listFrequency')}
+        name="list-frequency"
+        value={frequency}
+        options={FREQUENCIES.map((value) => ({ value, label: t(`listFrequencyOption_${value}`) }))}
+        onChange={onFrequency}
+      />
+      <ChoiceGroup
+        legend={t('listPolicy')}
+        name="list-policy"
+        value={policy}
+        options={POLICIES.map((value) => ({ value, label: t(policyKey(value)) }))}
+        onChange={onPolicy}
+      />
+    </>
+  )
+}
+
+function AddListDialog() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [url, setUrl] = useState('')
+  const [frequency, setFrequency] = useState<ImportListFrequency>('daily')
+  const [policy, setPolicy] = useState<ImportPolicy>('save')
+  const add = useMutation({
+    mutationFn: () => addImportList({ url: url.trim(), frequency, policy }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.importLists })
+      setOpen(false)
+      setUrl('')
+      toast.success(t('listAdded'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('listAddFailed')),
+  })
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<button type="button" className={settingsButtonClassName} />}>
+        <Plus aria-hidden="true" />
+        {t('listAdd')}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('listAddTitle')}</DialogTitle>
+          <DialogDescription>{t('listLinksDescription')}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            add.mutate()
+          }}
+        >
+          <label htmlFor="settings-list-url" className="grid gap-2 text-sm">
+            {t('listUrl')}
+            <Input
+              id="settings-list-url"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="https://letterboxd.com/…/list/…"
+              inputMode="url"
+              required
+            />
+          </label>
+          <ListChoices frequency={frequency} policy={policy} onFrequency={setFrequency} onPolicy={setPolicy} />
+          <DialogFooter>
+            <Button type="submit" disabled={!url.trim() || add.isPending}>
+              {add.isPending ? <LoaderCircle className="animate-spin" /> : null}
+              {t('listAdd')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** One followed list: "Letterboxd · Best of the 2020s", how it syncs and what it holds. */
+function ImportListRow({ list }: { list: ImportListSummary }) {
+  const { t } = useTranslation()
+  const status = list.lastError
+    ? null
+    : list.lastSyncedAt
+      ? [t(`listFrequency_${list.frequency}`), t('listInLibrary', { count: list.inLibraryCount })].join(' · ')
+      : t('listSyncing')
+  return (
+    <Row title={`${PROVIDER_NAMES[list.provider]} · ${list.title}`} actions={<ListSettingsDialog list={list} />}>
+      {status ?? <span className="text-danger">{list.lastError}</span>}
+      {' · '}
+      <span className="text-ink-2">{t('listPolicyStatus', { policy: t(policyKey(list.policy)) })}</span>
+    </Row>
+  )
+}
+
+function ListSettingsDialog({ list }: { list: ImportListSummary }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [frequency, setFrequency] = useState(list.frequency)
+  const [policy, setPolicy] = useState(list.policy)
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.importLists })
+
+  useEffect(() => {
+    if (!open) return
+    setFrequency(list.frequency)
+    setPolicy(list.policy)
+  }, [list, open])
+
+  const save = useMutation({
+    mutationFn: () => updateImportList(list.id, { frequency, policy }),
+    onSuccess: async () => {
+      await refresh()
+      setOpen(false)
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('listUpdateFailed')),
+  })
+  const sync = useMutation({
+    mutationFn: () => syncImportList(list.id),
+    onSuccess: () => toast.success(t('connectorSyncQueued')),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('listUpdateFailed')),
+  })
+  const remove = useMutation({
+    mutationFn: () => deleteImportList(list.id),
+    onSuccess: async () => {
+      await refresh()
+      setOpen(false)
+      toast.success(t('listRemoved'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('listUpdateFailed')),
+  })
+  const busy = save.isPending || remove.isPending
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<button type="button" className={settingsButtonClassName} />}>
+        {t('listSettings')}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{list.title}</DialogTitle>
+          <DialogDescription>
+            <a href={list.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">
+              {t('listOpen', { site: PROVIDER_NAMES[list.provider] })}
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save.mutate()
+          }}
+        >
+          <ListChoices frequency={frequency} policy={policy} onFrequency={setFrequency} onPolicy={setPolicy} />
+          <DialogFooter className="gap-2 sm:justify-between">
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => remove.mutate()} disabled={busy}>
+                {remove.isPending ? <LoaderCircle className="animate-spin" /> : null}
+                {t('listRemove')}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => sync.mutate()} disabled={busy || sync.isPending}>
+                {sync.isPending ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+                {t('importSyncNow')}
+              </Button>
+            </div>
+            <Button type="submit" disabled={busy}>
+              {save.isPending ? <LoaderCircle className="animate-spin" /> : null}
+              {t('save')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

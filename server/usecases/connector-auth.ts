@@ -24,11 +24,15 @@ import type {
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 export function listConnectorProviders(deps: Deps): ConnectorProviderSummary[] {
-  return [...deps.musicConnectors.values()].map((module) => ({
-    kind: module.definition.kind,
-    authModes: [...module.definition.authModes],
-    capabilities: [...module.definition.capabilities],
-  }))
+  return [
+    ...[...deps.musicConnectors.values()].map((module) => ({
+      kind: module.definition.kind,
+      authModes: [...module.definition.authModes],
+      capabilities: [...module.definition.capabilities],
+    })),
+    // Trakt is offered only when the instance has a Trakt app.
+    ...(deps.trakt ? [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import' as const] }] : []),
+  ]
 }
 
 export async function startConnectorLogin(

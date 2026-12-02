@@ -23,6 +23,7 @@ import {
   processDownloadReconciliation,
   recoverDownloadReconciliations,
 } from '@server/usecases/downloads'
+import { type ImportListSyncMessage, syncDueImportLists, syncImportList } from '@server/usecases/import-lists'
 import { probeEnabledIndexers } from '@server/usecases/indexers'
 import { syncLicense } from '@server/usecases/license'
 import { backfillMediaFiles } from '@server/usecases/media-files'
@@ -50,6 +51,7 @@ type QueueMessage =
   | StorageScanMessage
   | RequestFulfilmentMessage
   | NotificationDeliveryMessage
+  | ImportListSyncMessage
 
 /** The frequent cron: indexer health probes and due request searches (wrangler.toml). */
 export const FREQUENT_CRON = '*/30 * * * *'
@@ -116,6 +118,30 @@ export default {
               requestId: message.body.requestId,
               errorClass: error instanceof Error ? error.name : 'UnknownError',
               message: error instanceof Error ? error.message : String(error),
+              traceId: trace.traceId,
+              spanId: trace.spanId,
+            }),
+          )
+          message.retry({ delaySeconds: 300 })
+        }
+        continue
+      }
+      if ('type' in message.body && message.body.type === 'import_list_sync') {
+        try {
+          // A long Letterboxd or IMDb list is looked up over several runs.
+          const more = await syncImportList(tracedDeps, env, message.body.userId, message.body.listId)
+          if (more)
+            await tracedDeps.importListSyncQueue.enqueue(
+              { userId: message.body.userId, listId: message.body.listId },
+              5,
+            )
+          message.ack()
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: 'import_list.sync.failed',
+              listId: message.body.listId,
+              errorClass: error instanceof Error ? error.name : 'UnknownError',
               traceId: trace.traceId,
               spanId: trace.spanId,
             }),
@@ -213,6 +239,15 @@ async function runScheduled(env: Env): Promise<void> {
   await purgeRemovedMembers(deps, Date.now())
   await recoverQueuedConnectorSyncJobs(deps)
   await syncEnabledConnectors(deps, env)
+  await syncDueImportLists(deps).catch((error: unknown) => {
+    console.error(
+      JSON.stringify({
+        event: 'import_list.schedule.failed',
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    )
+  })
   await recoverDownloadDispatches(deps)
   await recoverDownloadReconciliations(deps)
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)

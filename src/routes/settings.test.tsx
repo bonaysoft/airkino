@@ -301,3 +301,149 @@ describe('system pages for regular users', () => {
     }
   })
 })
+
+describe('Settings › Imports', () => {
+  const now = new Date().toISOString()
+  const douban = {
+    id: 'douban-1',
+    kind: 'douban',
+    displayName: 'saltbo',
+    avatarUrl: null,
+    externalAccountId: 'saltbo',
+    authModes: ['profile'],
+    capabilities: ['library.import'],
+    status: 'connected',
+    enabled: true,
+    lastSyncedAt: now,
+    lastError: null,
+    lastResult: null,
+    requestPolicy: 'save',
+    imported: { saved: 128, watched: 412 },
+    createdAt: now,
+    updatedAt: now,
+  }
+  const list = {
+    id: 'list-1',
+    provider: 'letterboxd',
+    url: 'https://letterboxd.com/dave/list/best/',
+    title: 'Best of the 2020s',
+    frequency: 'daily',
+    policy: 'request',
+    itemCount: 100,
+    inLibraryCount: 61,
+    lastSyncedAt: now,
+    lastError: null,
+    lastResult: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  it('lists the sources with their policy, connects Trakt with a code and adds a list [spec: imports/settings]', async () => {
+    const patches: unknown[] = []
+    const added: unknown[] = []
+    let traktChecks = 0
+    serveAccount()
+    server.use(
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/connectors', () => HttpResponse.json({ items: [douban] })),
+      http.get('/api/connectors/providers', () =>
+        HttpResponse.json({ items: [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import'] }] }),
+      ),
+      http.get('/api/import-lists', () => HttpResponse.json({ items: [list] })),
+      http.patch('/api/connectors/douban-1', async ({ request }) => {
+        patches.push(await request.json())
+        return HttpResponse.json({ ...douban, requestPolicy: 'request' })
+      }),
+      http.post('/api/trakt-logins', () =>
+        HttpResponse.json(
+          {
+            id: 'login-1',
+            status: 'pending',
+            userCode: 'AIRKINO1',
+            verificationUrl: 'https://trakt.tv/activate',
+            interval: 1,
+            expiresAt: now,
+            connector: null,
+          },
+          { status: 201 },
+        ),
+      ),
+      http.get('/api/trakt-logins/login-1', () => {
+        traktChecks += 1
+        return HttpResponse.json({
+          id: 'login-1',
+          status: traktChecks > 1 ? 'connected' : 'pending',
+          userCode: 'AIRKINO1',
+          verificationUrl: 'https://trakt.tv/activate',
+          interval: 1,
+          expiresAt: now,
+          connector: null,
+        })
+      }),
+      http.post('/api/import-lists', async ({ request }) => {
+        added.push(await request.json())
+        return HttpResponse.json({ ...list, id: 'list-2' }, { status: 201 })
+      }),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+
+    const imports = (await screen.findByRole('heading', { level: 2, name: 'Imports' })).closest(
+      'section',
+    ) as HTMLElement
+    expect(await within(imports).findByText(/128 wanted · 412 watched/)).toBeInTheDocument()
+    expect(within(imports).getByText('Letterboxd · Best of the 2020s')).toBeInTheDocument()
+    expect(within(imports).getByText(/Synced daily · 61 in the library/)).toBeInTheDocument()
+    expect(within(imports).getByText('New titles: Request')).toBeInTheDocument()
+    expect(within(imports).getByText('Trakt', { selector: 'b.block' })).toBeInTheDocument()
+    expect(within(imports).getByText('List links')).toBeInTheDocument()
+
+    // Douban's new wanted titles are requested from now on.
+    const doubanPolicy = within(imports).getByRole('combobox', { name: 'New wanted titles from Douban' })
+    expect(doubanPolicy).toHaveDisplayValue('Wanted: Save only')
+    fireEvent.change(doubanPolicy, { target: { value: 'request' } })
+    await waitFor(() => expect(patches).toEqual([{ requestPolicy: 'request' }]))
+
+    // Trakt shows a code and finishes once the member confirms on trakt.tv.
+    const traktRow = within(imports).getByText('Trakt', { selector: 'b.block' }).closest('div')
+      ?.parentElement as HTMLElement
+    fireEvent.click(within(traktRow).getByRole('button', { name: 'Connect' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Connect Trakt' })
+    expect(await within(dialog).findByText('AIRKINO1')).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Open Trakt' })).toHaveAttribute(
+      'href',
+      'https://trakt.tv/activate',
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Connect Trakt' })).toBeNull(), { timeout: 5000 })
+
+    // A list link with its frequency and policy.
+    fireEvent.click(within(imports).getByRole('button', { name: 'Add list' }))
+    const add = await screen.findByRole('dialog', { name: 'Add a list' })
+    fireEvent.change(within(add).getByLabelText('List link'), {
+      target: { value: 'https://mdblist.com/lists/someone/best' },
+    })
+    fireEvent.click(within(add).getByRole('radio', { name: 'Weekly' }))
+    fireEvent.click(within(add).getByRole('radio', { name: 'Request' }))
+    fireEvent.click(within(add).getByRole('button', { name: 'Add list' }))
+    await waitFor(() =>
+      expect(added).toEqual([
+        { url: 'https://mdblist.com/lists/someone/best', frequency: 'weekly', policy: 'request' },
+      ]),
+    )
+  })
+
+  it('says when the instance has no Trakt app', async () => {
+    serveAccount()
+    server.use(
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+    expect(await screen.findByText(/The administrator has not set up a Trakt app/)).toBeInTheDocument()
+  })
+})

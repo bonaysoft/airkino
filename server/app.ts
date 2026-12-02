@@ -14,6 +14,7 @@ import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from 
 import { registerDownloadRoutes } from './http/downloads'
 import { registerFulfilmentRoutes } from './http/fulfilment-rules'
 import { registerIdentityRoutes } from './http/identity'
+import { registerImportListRoutes } from './http/import-lists'
 import { registerIndexerRoutes } from './http/indexers'
 import { registerLibraryRoutes } from './http/library'
 import { registerLicenseRoutes } from './http/license'
@@ -96,6 +97,7 @@ routes.route('/catalog', catalog)
 registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
 registerConnectorRoutes(routes)
+registerImportListRoutes(routes)
 registerIndexerRoutes(routes)
 registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
