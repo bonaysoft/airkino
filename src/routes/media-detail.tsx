@@ -163,12 +163,12 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="overflow-hidden rounded-[28px] bg-[#130d1f] text-white shadow-[0_30px_90px_rgba(33,22,47,0.28)] sm:rounded-[34px]">
+      <section className="overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
         <div className="relative lg:hidden">
           {media.backdropUrl ? (
             <img src={media.backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-42" />
           ) : null}
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(19,13,31,.64)_0%,#130d1f_72%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(23,21,20,.64)_0%,#171514_72%)]" />
           <div className="relative p-4 sm:p-5">
             <div className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[128px_minmax(0,1fr)] sm:gap-4">
               <div className="relative overflow-hidden rounded-[18px] shadow-[0_24px_60px_rgba(0,0,0,0.44)] ring-1 ring-white/14">
@@ -245,8 +245,8 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
           {media.backdropUrl ? (
             <img src={media.backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-54" />
           ) : null}
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,#130d1f_0%,rgba(19,13,31,.92)_28%,rgba(19,13,31,.62)_62%,rgba(19,13,31,.88)_100%)]" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#130d1f] via-transparent to-[#130d1f]/20" />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#171514_0%,rgba(23,21,20,.92)_28%,rgba(23,21,20,.62)_62%,rgba(23,21,20,.88)_100%)]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171514] via-transparent to-[#171514]/20" />
 
           <div className="relative grid min-h-[560px] grid-cols-[320px_minmax(0,1fr)] items-start gap-8 p-8">
             <div>
@@ -342,7 +342,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
                   state={{ from: location.pathname }}
                   className="group/person w-[172px] shrink-0"
                 >
-                  <Card className="aspect-[2/3] gap-0 overflow-hidden bg-[#130d1f] p-0 shadow-[0_18px_42px_rgba(33,22,47,0.14)] transition group-hover/person:-translate-y-1 group-hover/person:shadow-[0_24px_54px_rgba(124,58,237,0.18)]">
+                  <Card className="aspect-[2/3] gap-0 overflow-hidden bg-[#171514] p-0 shadow-[0_18px_42px_rgba(0,0,0,0.14)] transition group-hover/person:-translate-y-1 group-hover/person:shadow-[0_24px_54px_rgba(124,58,237,0.18)]">
                     {person.portraitUrl ? (
                       <img
                         src={person.portraitUrl}
@@ -351,7 +351,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="flex h-full flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_50%_25%,rgba(139,92,246,.42),transparent_42%),#130d1f] px-4 text-center text-white/62 text-sm">
+                      <div className="flex h-full flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_50%_25%,rgba(243,239,233,.12),transparent_42%),#171514] px-4 text-center text-white/62 text-sm">
                         <div className="flex size-16 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/16">
                           <UserRound className="size-8 text-white/70" />
                         </div>
@@ -468,7 +468,7 @@ export function MediaDetailPage({ kind }: { kind: MediaKind }) {
   )
 }
 
-function getPrimaryTrailer(media: MediaDetails) {
+export function getPrimaryTrailer(media: MediaDetails) {
   return (
     media.videos.find(
       (video) => video.site.toLowerCase() === 'youtube' && video.type === 'Trailer' && video.official,
@@ -488,7 +488,7 @@ function MediaStatusMenu({ status, onChange }: { status: MediaStatus; onChange: 
           <button
             type="button"
             className={cn(
-              'flex size-11 items-center justify-center text-white/86 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#130d1f]',
+              'flex size-11 items-center justify-center text-white/86 drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#171514]',
               status === 'none' && 'hover:text-[#f06595]',
               status === 'saved' && 'text-[#f06595]',
               status === 'watched' && 'text-[#77d6a8]',
@@ -526,9 +526,9 @@ function MediaStatusIcon({ status }: { status: MediaStatus }) {
 function MediaDetailSkeleton() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="overflow-hidden rounded-[28px] bg-[#130d1f] shadow-[0_30px_90px_rgba(33,22,47,0.28)] sm:rounded-[34px]">
+      <section className="overflow-hidden rounded-[28px] bg-[#171514] shadow-[0_30px_90px_rgba(0,0,0,0.28)] sm:rounded-[34px]">
         <div className="relative lg:hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(255,255,255,.14),transparent_32%),linear-gradient(180deg,rgba(255,255,255,.08)_0%,#130d1f_72%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(255,255,255,.14),transparent_32%),linear-gradient(180deg,rgba(255,255,255,.08)_0%,#171514_72%)]" />
           <div className="relative p-4 sm:p-5">
             <div className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[128px_minmax(0,1fr)] sm:gap-4">
               <Skeleton className="aspect-[2/3] rounded-[18px] bg-white/14 shadow-[0_24px_60px_rgba(0,0,0,0.34)]" />
@@ -559,7 +559,7 @@ function MediaDetailSkeleton() {
         </div>
 
         <div className="relative hidden min-h-[560px] lg:block">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_12%,rgba(255,255,255,.18),transparent_28%),linear-gradient(90deg,#130d1f_0%,rgba(19,13,31,.92)_34%,rgba(19,13,31,.72)_68%,rgba(19,13,31,.88)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_12%,rgba(255,255,255,.18),transparent_28%),linear-gradient(90deg,#171514_0%,rgba(23,21,20,.92)_34%,rgba(23,21,20,.72)_68%,rgba(23,21,20,.88)_100%)]" />
           <div className="relative grid min-h-[560px] grid-cols-[320px_minmax(0,1fr)] items-start gap-8 p-8">
             <Skeleton className="aspect-[2/3] rounded-[30px] bg-white/14 shadow-[0_28px_70px_rgba(0,0,0,0.36)]" />
             <div className="pt-4">
@@ -676,11 +676,11 @@ function SeasonCard({ media, season }: { media: MediaDetails; season: MediaSeaso
       state={{ seriesTitle: media.title, season }}
       className="group/season w-[188px] shrink-0"
     >
-      <Card className="aspect-[2/3] gap-0 overflow-hidden bg-[#130d1f] p-0 shadow-[0_18px_42px_rgba(33,22,47,0.14)] transition group-hover/season:-translate-y-1 group-hover/season:shadow-[0_24px_54px_rgba(124,58,237,0.18)]">
+      <Card className="aspect-[2/3] gap-0 overflow-hidden bg-[#171514] p-0 shadow-[0_18px_42px_rgba(0,0,0,0.14)] transition group-hover/season:-translate-y-1 group-hover/season:shadow-[0_24px_54px_rgba(124,58,237,0.18)]">
         {season.posterUrl ? (
           <img src={season.posterUrl} alt={title} className="h-full w-full object-cover" loading="lazy" />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#130d1f] px-4 text-center text-white/62 text-sm">
+          <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#171514] px-4 text-center text-white/62 text-sm">
             <div className="flex size-16 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/16">
               <Tv className="size-8 text-white/70" />
             </div>
@@ -869,7 +869,7 @@ function MediaImagesLightbox({
   )
 }
 
-function VideoPlayerDialog({ video, onClose }: { video: MediaVideo | null; onClose: () => void }) {
+export function VideoPlayerDialog({ video, onClose }: { video: MediaVideo | null; onClose: () => void }) {
   const embedUrl = video ? getVideoEmbedUrl(video) : null
 
   return (

@@ -4,26 +4,24 @@ import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
-const discoverGroup = ['Home', 'Movies', 'Series', 'Animations', 'Music', 'Books']
-const mineGroup = ['Library', 'Calendar', 'Requests', 'Downloads']
-const systemGroup = ['Media sources', 'Indexers', 'Downloaders', 'Storages']
+const contentItems = ['Home', 'Films & Series', 'Music', 'Books']
+const mineItems = ['Playlists', 'Calendar', 'My requests']
+const adminItems = ['Overview', 'Request approvals', 'Storages', 'Downloads', 'Indexing', 'Metadata']
 
 describe('app navigation', () => {
-  it('groups the sidebar and shows the system group only to administrators, on desktop and phone [spec: navigation/grouped-sidebar]', async () => {
+  it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: navigation/rail]', async () => {
     for (const role of ['admin', 'user'] as const) {
       const view = renderApp('/library/books', { role })
       await screen.findByRole('heading', { level: 1, name: 'Library' })
       const expected =
         role === 'admin'
-          ? { groups: ['Discover', 'Mine', 'System'], items: [...discoverGroup, ...mineGroup, ...systemGroup] }
-          : { groups: ['Discover', 'Mine'], items: [...discoverGroup, ...mineGroup] }
+          ? { groups: ['Mine', 'Admin'], items: [...contentItems, ...mineItems, ...adminItems] }
+          : { groups: ['Mine'], items: [...contentItems, ...mineItems] }
 
       const desktopMenu = screen.getByRole('list', { name: 'Main navigation' })
       expect(menuGroups(desktopMenu)).toEqual(expected.groups)
       expect(menuItems(desktopMenu)).toEqual(expected.items)
-      expect(within(desktopMenu).queryByText('Admin')).toBe(
-        role === 'admin' ? within(desktopMenu).getByText('Admin') : null,
-      )
+      expect(activeItems(desktopMenu)).toEqual(['Books'])
 
       fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
       const drawer = await screen.findByRole('dialog')
@@ -32,16 +30,47 @@ describe('app navigation', () => {
       expect(menuItems(phoneMenu)).toEqual(expected.items)
       view.unmount()
     }
+
+    // One path, two items: an administrator's own requests and the approvals queue.
+    const { router } = renderApp('/requests?scope=mine', { role: 'admin' })
+    const menu = await screen.findByRole('list', { name: 'Main navigation' })
+    await waitFor(() => expect(activeItems(menu)).toEqual(['My requests']))
+    fireEvent.click(within(menu).getByRole('link', { name: /^Request approvals/ }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(activeItems(menu)).toEqual(['Request approvals'])
   })
 
-  it('switches library collections from the header and keeps one highlighted Library entry [spec: navigation/library-tabs]', async () => {
+  it('shows the activity pill only while a download runs, and it opens the downloads [spec: navigation/activity]', async () => {
+    let running = 0
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({
+          items: [],
+          pagination: { page: 1, pageSize: 1, totalItems: running, totalPages: running ? running : 0 },
+        }),
+      ),
+    )
+    const first = renderApp('/library/books', { role: 'user' })
+    await screen.findByRole('heading', { level: 1, name: 'Library' })
+    expect(screen.queryByRole('link', { name: /^Activity/ })).toBeNull()
+    first.unmount()
+
+    running = 2
+    const { router } = renderApp('/library/books', { role: 'user' })
+    const pill = await screen.findByRole('link', { name: 'Activity: 2 downloading' })
+    expect(pill).toHaveTextContent('2 downloading')
+    fireEvent.click(pill)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/downloads'))
+  })
+
+  it('switches library collections from the header and keeps one highlighted rail entry [spec: navigation/library-tabs]', async () => {
     const { router } = renderApp('/library/media')
     await screen.findByRole('heading', { level: 1, name: 'Library' })
 
-    for (const [label, pathname] of [
-      ['Music', '/library/music/playlists'],
-      ['Books', '/library/books'],
-      ['Film & TV', '/library/media'],
+    for (const [label, pathname, railItem] of [
+      ['Music', '/library/music/playlists', 'Playlists'],
+      ['Books', '/library/books', 'Books'],
+      ['Film & TV', '/library/media', 'Films & Series'],
     ] as const) {
       const sections = screen.getByRole('navigation', { name: 'Library sections' })
       fireEvent.click(within(sections).getByRole('link', { name: new RegExp(`^${label}`) }))
@@ -49,10 +78,7 @@ describe('app navigation', () => {
       const currentSections = screen.getByRole('navigation', { name: 'Library sections' })
       expect(within(currentSections).getByRole('link', { current: 'page' })).toHaveTextContent(label)
       const menu = screen.getByRole('list', { name: 'Main navigation' })
-      const active = within(menu)
-        .getAllByRole('link')
-        .filter((link) => link.hasAttribute('data-active'))
-      expect(active.map((link) => link.textContent)).toEqual(['Library'])
+      expect(activeItems(menu)).toEqual([railItem])
     }
   })
 
@@ -173,6 +199,13 @@ function menuGroups(menu: HTMLElement) {
 function menuItems(menu: HTMLElement) {
   return within(menu)
     .getAllByRole('link')
+    .map((link) => link.textContent)
+}
+
+function activeItems(menu: HTMLElement) {
+  return within(menu)
+    .getAllByRole('link')
+    .filter((link) => link.getAttribute('aria-current') === 'page')
     .map((link) => link.textContent)
 }
 

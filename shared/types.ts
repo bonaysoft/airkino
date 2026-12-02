@@ -643,6 +643,13 @@ export interface MediaSeasonDetails extends MediaSeasonSummary {
   episodes: MediaEpisode[]
 }
 
+/** A TMDB collection: films released as one series, such as Dune. */
+export interface MediaCollection {
+  id: number
+  name: string
+  parts: MediaSearchItem[]
+}
+
 export interface MediaDetails extends MediaSearchItem {
   aliases: string[]
   englishTitle: string | null
@@ -654,11 +661,19 @@ export interface MediaDetails extends MediaSearchItem {
   language: string | null
   country: string | null
   director: string | null
+  /** The director's TMDB person id, for a film; null for a series. */
+  directorId: number | null
   writers: string[]
   cast: MediaCredit[]
   watch: MediaWatchInfo | null
   videos: MediaVideo[]
   images: MediaImage[]
+  /** The title's logo art, in the reader's language when there is one. */
+  logoUrl: string | null
+  /** The film's collection (a TMDB series such as Dune), with its films in release order. */
+  collection: MediaCollection | null
+  /** Other films by the same director, most popular first. Empty for a series. */
+  directorFilms: MediaSearchItem[]
   recommendations: MediaSearchItem[]
   similar: MediaSearchItem[]
   seasons: MediaSeasonSummary[]

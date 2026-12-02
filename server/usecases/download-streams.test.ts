@@ -8,6 +8,7 @@ import {
   DownloadStreamError,
   listStreamableFiles,
   openDownloadStream,
+  openIndexedFile,
   startStreamingDownload,
   storeStreamPiece,
 } from './download-streams'
@@ -217,6 +218,39 @@ describe('opening a stream', () => {
     await expect(
       openDownloadStream(gone, secret, { viewer: user1, downloadId: 'download-1', fileIdx: 1 }),
     ).rejects.toMatchObject({ reason: 'file-not-found' })
+  })
+
+  it('plays a file of the media index from its storage, and says when the index has no such file', async () => {
+    const storage = {
+      id: 'storage-1',
+      kind: 'zpan',
+      endpoint: 'https://zpan.example.test',
+      bucket: 'default',
+      region: 'auto',
+      prefix: 'library',
+      credentialsEncrypted: await encryptConnectorPayload(secret, { apiKey: 'zpan-key' }),
+      options: {},
+    }
+    const createDownloadLink = vi.fn(async () => 'https://cdn.zpan.test/indexed')
+    const files = new Map([
+      ['file-1', { id: 'file-1', storageId: 'storage-1', objectKey: 'library/Sintel (2010).mp4' }],
+    ])
+    const deps = {
+      mediaFilesRepo: { get: async (id: string) => files.get(id) ?? null },
+      storagesRepo: { getEnabled: async () => storage },
+      storageGateways: { zpan: { locateUpload: async () => 'library/Sintel (2010).mp4', createDownloadLink } },
+    } as unknown as Deps
+    expect(await openIndexedFile(deps, secret, { fileId: 'file-1', method: 'GET' })).toEqual({
+      kind: 'redirect',
+      location: 'https://cdn.zpan.test/indexed',
+    })
+    expect(createDownloadLink).toHaveBeenCalledWith(expect.anything(), {
+      objectKey: 'library/Sintel (2010).mp4',
+      expiresInSeconds: 3600,
+    })
+    await expect(openIndexedFile(deps, secret, { fileId: 'missing', method: 'GET' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
   })
 
   it('reads an archived file through the Worker on a storage without links, passing the range on', async () => {

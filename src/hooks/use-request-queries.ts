@@ -71,7 +71,12 @@ function useRequestMutation<T>(mutationFn: (input: T) => Promise<unknown>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.requests.root }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.requests.root }),
+        // A request changes where its title stands.
+        queryClient.invalidateQueries({ queryKey: queryKeys.availability.root }),
+      ]),
   })
 }
 

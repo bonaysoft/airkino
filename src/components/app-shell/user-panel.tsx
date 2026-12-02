@@ -1,7 +1,7 @@
 import { LogOut, Settings, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { Avatar, AvatarBadge, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +15,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SidebarMenuButton } from '@/components/ui/sidebar'
 import { isAdminUser, useAuth } from '@/contexts/auth'
 import { getTmdbLanguage, supportedLanguages } from '@/i18n'
 import { signOut } from '@/lib/identity'
@@ -54,38 +53,32 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <SidebarMenuButton
-            size="lg"
-            className="h-auto min-h-14 rounded-xl px-3 py-2 text-sidebar-foreground hover:bg-sidebar-accent"
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-ink transition-colors hover:bg-glass focus-visible:outline-2 focus-visible:outline-brand"
           />
         }
       >
-        <Avatar size="lg" className="rounded-lg">
-          <AvatarFallback className="rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-semibold">
+        <Avatar className="size-[30px] rounded-full">
+          <AvatarFallback className="rounded-full bg-glass-hover font-bold text-[13px] text-ink">
             {initials}
           </AvatarFallback>
-          <AvatarBadge className="bg-emerald-400" />
         </Avatar>
-        <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate font-medium text-sm">{user.name}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 truncate text-muted-foreground text-xs">
-            <ShieldCheck className="size-3.5 shrink-0 text-emerald-300" />
-            {t('signedIn')}
-          </span>
-        </span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-[14px]">{user.name}</span>
+        <Settings className="size-[17px] shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={isMobileMenu ? 'top' : 'right'}
         align={isMobileMenu ? 'start' : 'end'}
         sideOffset={8}
-        className="dark w-56 max-w-[calc(100vw-2rem)] border border-sidebar-border bg-sidebar text-sidebar-foreground"
+        className="w-56 max-w-[calc(100vw-2rem)]"
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel>{user.email ?? `${user.issuer} · ${user.subject}`}</DropdownMenuLabel>
           <DropdownMenuItem>
             <ShieldCheck />
             <span>{isAdminUser(user) ? t('administrator') : t('standardUser')}</span>
-            <span className="ml-auto size-2 rounded-full bg-emerald-500" aria-hidden />
+            <span className="ml-auto size-2 rounded-full bg-ready" aria-hidden />
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate('/settings')}>
             <SlidersHorizontal />
@@ -97,11 +90,7 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
               <span>{t('language')}</span>
               <span className="ml-auto text-muted-foreground text-xs">{currentLanguageLabel}</span>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent
-              side={isMobileMenu ? 'top' : 'right'}
-              align={isMobileMenu ? 'start' : 'start'}
-              className="dark border border-sidebar-border bg-sidebar text-sidebar-foreground"
-            >
+            <DropdownMenuSubContent side={isMobileMenu ? 'top' : 'right'} align={isMobileMenu ? 'start' : 'start'}>
               <DropdownMenuRadioGroup
                 value={currentLanguage}
                 onValueChange={(value) => void handleLanguageChange(value)}

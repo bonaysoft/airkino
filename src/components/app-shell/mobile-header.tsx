@@ -1,7 +1,7 @@
-import { Clapperboard, Menu } from 'lucide-react'
+import { Menu } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AppBrand, AppNavigationMenu } from '@/components/app-shell/app-sidebar'
+import { AppBrand, AppNavigationMenu, BrandMark } from '@/components/app-shell/app-sidebar'
 import { UserPanel } from '@/components/app-shell/user-panel'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -12,7 +12,7 @@ export function MobileHeader() {
   const close = () => setOpen(false)
 
   return (
-    <header className="relative z-40 border-b bg-background/90 px-4 py-3 backdrop-blur lg:hidden">
+    <header className="relative z-40 border-line border-b bg-ground/80 px-4 py-2.5 backdrop-blur-xl lg:hidden">
       <div className="flex items-center justify-between">
         <Button
           type="button"
@@ -21,16 +21,14 @@ export function MobileHeader() {
           onClick={() => setOpen(true)}
           aria-label={t('openNavigation')}
         >
-          <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Clapperboard className="size-4" />
-          </span>
+          <BrandMark />
           Airkino
           <Menu className="size-4 text-muted-foreground" />
         </Button>
       </div>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="dark w-[18rem] max-w-[82vw] gap-0 bg-sidebar p-0 text-sidebar-foreground">
+        <SheetContent side="left" className="w-[16rem] max-w-[82vw] gap-0 bg-ground-raise p-0 text-ink">
           <SheetHeader className="p-5">
             <SheetTitle>
               <AppBrand onNavigate={close} />

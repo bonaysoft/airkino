@@ -1286,8 +1286,7 @@ function getQualityBadgeClassName(tier: ReleaseSourceTier) {
 function getSourceBadgeClassName(tier: ReleaseSourceTier) {
   if (tier === 'poor') return 'border-destructive/25 bg-destructive/5 text-destructive'
   if (tier === 'watchable') return 'border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-300'
-  if (tier === 'excellent' || tier === 'good')
-    return 'border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-300'
+  if (tier === 'excellent' || tier === 'good') return 'border-white/15 bg-white/8 text-foreground'
   return 'border-border bg-muted/50 text-muted-foreground'
 }
 

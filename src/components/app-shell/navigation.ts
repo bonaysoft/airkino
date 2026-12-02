@@ -1,50 +1,62 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  Bookmark,
   BookOpen,
   CalendarDays,
+  Clock3,
   Database,
-  Disc3,
-  DownloadCloud,
   Film,
-  HardDrive,
   Home,
   Inbox,
+  ListMusic,
+  Monitor,
+  Music,
   Search,
   Server,
-  Sparkles,
-  Tv,
+  Tag,
 } from 'lucide-react'
 
 export interface NavigationItem {
   labelKey: string
   icon: LucideIcon
   to: string
-  /** Paths under this prefix highlight the item; defaults to `to`. */
-  matchPrefix?: string
+  /** Paths under any of these prefixes highlight the item; defaults to the path of `to`. */
+  matchPrefixes?: string[]
+  /**
+   * A query parameter that tells two items on one path apart, for administrators only:
+   * the item is active when the parameter has this value (null: when it is absent).
+   */
+  matchSearch?: { key: string; value: string | null }
   /** A live count shown beside the label: pending requests, for administrators only. */
   badge?: 'pendingRequests'
 }
 
 export interface NavigationGroup {
-  id: 'discover' | 'mine' | 'system'
-  labelKey: string
+  id: 'content' | 'mine' | 'admin'
+  /** Content comes first and carries no label (DESIGN.md, navigation rail). */
+  labelKey: string | null
   adminOnly: boolean
   items: NavigationItem[]
 }
 
+/**
+ * The rail from the redesign's information architecture. Pages the redesign has not built yet
+ * point at the existing page that does that job today.
+ */
 export const navigationGroups: NavigationGroup[] = [
   {
-    id: 'discover',
-    labelKey: 'navGroupDiscover',
+    id: 'content',
+    labelKey: null,
     adminOnly: false,
     items: [
-      { labelKey: 'home', icon: Home, to: '/' },
-      { labelKey: 'movies', icon: Film, to: '/movies' },
-      { labelKey: 'series', icon: Tv, to: '/series' },
-      { labelKey: 'animations', icon: Sparkles, to: '/animations' },
-      { labelKey: 'music', icon: Disc3, to: '/music' },
-      { labelKey: 'books', icon: BookOpen, to: '/books' },
+      { labelKey: 'navHome', icon: Home, to: '/' },
+      {
+        labelKey: 'navFilmsSeries',
+        icon: Film,
+        to: '/movies',
+        matchPrefixes: ['/movies', '/series', '/animations', '/library/media', '/people'],
+      },
+      { labelKey: 'navMusic', icon: Music, to: '/music' },
+      { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books', '/library/books'] },
     ],
   },
   {
@@ -52,21 +64,33 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupMine',
     adminOnly: false,
     items: [
-      { labelKey: 'library', icon: Bookmark, to: '/library/media', matchPrefix: '/library' },
-      { labelKey: 'calendar', icon: CalendarDays, to: '/calendar' },
-      { labelKey: 'requests', icon: Inbox, to: '/requests', badge: 'pendingRequests' },
-      { labelKey: 'downloads', icon: DownloadCloud, to: '/downloads' },
+      { labelKey: 'navPlaylists', icon: ListMusic, to: '/library/music/playlists', matchPrefixes: ['/library/music'] },
+      { labelKey: 'navCalendar', icon: CalendarDays, to: '/calendar' },
+      {
+        labelKey: 'navMyRequests',
+        icon: Clock3,
+        to: '/requests?scope=mine',
+        matchSearch: { key: 'scope', value: 'mine' },
+      },
     ],
   },
   {
-    id: 'system',
-    labelKey: 'navGroupSystem',
+    id: 'admin',
+    labelKey: 'navGroupAdmin',
     adminOnly: true,
     items: [
-      { labelKey: 'mediaSources', icon: Database, to: '/admin/media-sources' },
-      { labelKey: 'indexers', icon: Search, to: '/admin/indexers' },
-      { labelKey: 'downloaders', icon: Server, to: '/admin/downloaders' },
-      { labelKey: 'storages', icon: HardDrive, to: '/admin/storages' },
+      { labelKey: 'navAdminOverview', icon: Monitor, to: '/downloads' },
+      {
+        labelKey: 'navAdminRequests',
+        icon: Inbox,
+        to: '/requests',
+        matchSearch: { key: 'scope', value: null },
+        badge: 'pendingRequests',
+      },
+      { labelKey: 'navAdminStorages', icon: Database, to: '/admin/storages' },
+      { labelKey: 'navAdminDownloads', icon: Server, to: '/admin/downloaders' },
+      { labelKey: 'navAdminIndexers', icon: Search, to: '/admin/indexers' },
+      { labelKey: 'navAdminMetadata', icon: Tag, to: '/admin/media-sources' },
     ],
   },
 ]
@@ -75,8 +99,19 @@ export function visibleNavigationGroups(isAdmin: boolean): NavigationGroup[] {
   return navigationGroups.filter((group) => isAdmin || !group.adminOnly)
 }
 
-export function isNavigationItemActive(item: NavigationItem, pathname: string): boolean {
-  const prefix = item.matchPrefix ?? item.to
-  if (prefix === '/') return pathname === '/'
-  return pathname === prefix || pathname.startsWith(`${prefix}/`)
+export function isNavigationItemActive(
+  item: NavigationItem,
+  location: { pathname: string; search?: string },
+  isAdmin = false,
+): boolean {
+  const [path] = item.to.split('?')
+  const prefixes = item.matchPrefixes ?? [path]
+  const { pathname } = location
+  const onPath = prefixes.some((prefix) =>
+    prefix === '/' ? pathname === '/' : pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
+  if (!onPath) return false
+  if (!item.matchSearch || !isAdmin) return true
+  const params = new URLSearchParams(location.search ?? '')
+  return params.get(item.matchSearch.key) === item.matchSearch.value
 }

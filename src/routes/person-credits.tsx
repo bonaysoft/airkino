@@ -80,7 +80,7 @@ export function PersonCreditsPage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-      <section className="mb-6 overflow-hidden rounded-[24px] bg-[#130d1f] text-white shadow-[0_22px_60px_rgba(33,22,47,0.24)] ring-1 ring-white/10 lg:hidden">
+      <section className="mb-6 overflow-hidden rounded-[24px] bg-[#171514] text-white shadow-[0_22px_60px_rgba(0,0,0,0.24)] ring-1 ring-white/10 lg:hidden">
         <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[164px_minmax(0,1fr)] sm:gap-5 sm:p-5">
           <div className="overflow-hidden rounded-[18px] bg-white/8 shadow-[0_18px_40px_rgba(0,0,0,0.34)] ring-1 ring-white/12">
             {person.portraitUrl ? (
@@ -97,7 +97,7 @@ export function PersonCreditsPage() {
                 {t('personCreditsSubtitle', { count: results.length })}
               </span>
               {person.knownForDepartment ? (
-                <span className="rounded-full bg-[#8b5cf6]/30 px-2.5 py-1 font-medium text-white text-xs">
+                <span className="rounded-full bg-white/14 px-2.5 py-1 font-medium text-white text-xs">
                   {person.knownForDepartment}
                 </span>
               ) : null}
@@ -135,7 +135,7 @@ export function PersonCreditsPage() {
         </div>
       </section>
 
-      <section className="relative mb-6 hidden overflow-hidden rounded-[28px] bg-[#130d1f] text-white shadow-[0_28px_80px_rgba(33,22,47,0.28)] ring-1 ring-white/10 lg:block">
+      <section className="relative mb-6 hidden overflow-hidden rounded-[28px] bg-[#171514] text-white shadow-[0_28px_80px_rgba(0,0,0,0.28)] ring-1 ring-white/10 lg:block">
         {person.portraitUrl ? (
           <img
             src={person.portraitUrl}
@@ -143,7 +143,7 @@ export function PersonCreditsPage() {
             className="absolute inset-0 h-full w-full object-cover opacity-18 blur-2xl"
           />
         ) : null}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(139,92,246,.34),transparent_34%),linear-gradient(120deg,#130d1f_0%,rgba(19,13,31,.94)_48%,rgba(19,13,31,.72)_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(243,239,233,.1),transparent_34%),linear-gradient(120deg,#171514_0%,rgba(23,21,20,.94)_48%,rgba(23,21,20,.72)_100%)]" />
 
         <div className="relative grid gap-0 lg:grid-cols-[minmax(220px,320px)_minmax(0,1fr)]">
           <div className="relative min-h-[520px] overflow-hidden">
@@ -154,7 +154,7 @@ export function PersonCreditsPage() {
                 {t('noPortrait')}
               </div>
             )}
-            <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(19,13,31,.08)_62%,#130d1f_100%)]" />
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(23,21,20,.08)_62%,#171514_100%)]" />
           </div>
 
           <div className="relative flex min-w-0 flex-col justify-end p-10">
@@ -164,7 +164,7 @@ export function PersonCreditsPage() {
                   {t('personCreditsSubtitle', { count: results.length })}
                 </span>
                 {person.knownForDepartment ? (
-                  <span className="rounded-full bg-[#8b5cf6]/28 px-3 py-1 font-medium text-white text-xs">
+                  <span className="rounded-full bg-white/14 px-3 py-1 font-medium text-white text-xs">
                     {person.knownForDepartment}
                   </span>
                 ) : null}

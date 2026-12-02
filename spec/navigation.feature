@@ -1,12 +1,20 @@
 Feature: Navigation
-  The app shell groups first-level pages and gives each one a consistent header.
+  The app shell's rail lists first-level pages by media kind, and each page has a consistent header.
 
-  @navigation/grouped-sidebar @web
-  Scenario: The sidebar groups pages and shows the system group only to administrators
+  @navigation/rail @web
+  Scenario: The rail lists content first and shows the Admin group only to administrators
     Given an authenticated administrator and an authenticated regular user
     When each of them opens the app on desktop and on a phone
-    Then both see the Discover group (Home, Movies, Series, Animations, Music, Books) and the Mine group (Library, Calendar, Requests, Downloads)
-    And only the administrator sees the System group (Media sources, Indexers, Downloaders, Storages)
+    Then both see the content items without a group label (Home, Films & Series, Music, Books) and the Mine group (Playlists, Calendar, My requests)
+    And only the administrator sees the Admin group (Overview, Request approvals, Storages, Downloads, Indexing, Metadata)
+    And the item for the open page is highlighted, telling My requests and Request approvals apart
+
+  @navigation/activity @web
+  Scenario: The top bar shows activity only while something downloads
+    Given a member with no running download
+    When they open a page
+    Then the top bar shows no activity indicator
+    And once a download runs, the indicator says how many are downloading and opens the downloads
 
   @navigation/discover-header @web
   Scenario: Browsing filters live in the page header
@@ -20,7 +28,7 @@ Feature: Navigation
     Given a user on the Library page
     When they switch between Film & TV, Music and Books in the header
     Then the address and the shown collection change together
-    And the sidebar keeps a single highlighted Library entry
+    And the rail keeps a single highlighted entry
 
   @navigation/downloads-header @web
   Scenario: The downloads header summarises and filters tasks

@@ -31,6 +31,7 @@ export const queryKeys = {
   downloadTasks: (status: string) => ['downloads', status] as const,
   downloadOverviewRoot: ['downloads', 'overview'] as const,
   downloadFiles: (id: string) => ['downloads', 'files', id] as const,
+  downloadActivity: ['downloads', 'activity'] as const,
   downloadOverview: (status: string) => ['downloads', 'overview', status] as const,
   appConfig: ['app-config'] as const,
   requests: {
@@ -39,6 +40,10 @@ export const queryKeys = {
       ['requests', 'list', status, requestedByUserId ?? 'all'] as const,
     count: (status: string, requestedByUserId: string | undefined) =>
       ['requests', 'count', status, requestedByUserId ?? 'all'] as const,
+  },
+  availability: {
+    root: ['availability'] as const,
+    title: (mediaKey: string) => ['availability', 'title', mediaKey] as const,
   },
   indexers: ['indexers'] as const,
   mediaSources: ['media-sources'] as const,

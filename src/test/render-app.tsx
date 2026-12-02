@@ -1,3 +1,4 @@
+import type { TitleAvailability } from '@shared/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { HttpHandler, HttpResponse, http } from 'msw'
@@ -14,6 +15,12 @@ import { server } from '@/test/msw'
  * served by MSW. Register page-specific handlers with `server.use` first.
  */
 export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser['role'] } = {}) {
+  const serves = (path: string) =>
+    server.listHandlers().some((handler) => handler instanceof HttpHandler && handler.info.path === path)
+  // A test may serve its own library state first.
+  if (!serves('/api/library/states')) {
+    server.use(http.get('/api/library/states', () => HttpResponse.json({ items: [] })))
+  }
   server.use(
     http.get('/auth/session', () =>
       HttpResponse.json({
@@ -28,18 +35,31 @@ export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser
         },
       }),
     ),
-    http.get('/api/library/states', () => HttpResponse.json({ items: [] })),
     http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
   )
   // The sidebar counts pending requests for administrators; a test may serve its own requests first.
-  const servesRequests = server
-    .listHandlers()
-    .some((handler) => handler instanceof HttpHandler && handler.info.path === '/api/requests')
-  if (!servesRequests) {
+  if (!serves('/api/requests')) {
     server.use(
       http.get('/api/requests', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 1, totalItems: 0, totalPages: 0 } }),
       ),
+    )
+  }
+  // The top bar's activity pill counts running downloads.
+  if (!serves('/api/downloads')) {
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 1, totalItems: 0, totalPages: 0 } }),
+      ),
+    )
+  }
+  // Title pages ask where a title stands; by default nothing is in the library.
+  if (!serves('/api/availability')) {
+    server.use(
+      http.get('/api/availability', ({ request }) => {
+        const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
+        return HttpResponse.json({ items: keys.map(noAvailability) })
+      }),
     )
   }
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] })
@@ -53,4 +73,17 @@ export function renderApp(path: string, { role = 'admin' }: { role?: SessionUser
     </QueryClientProvider>,
   )
   return { ...view, router }
+}
+
+/** A title nobody has asked for and the library does not hold. */
+export function noAvailability(mediaKey: string): TitleAvailability {
+  return {
+    mediaKey,
+    kind: mediaKey.includes(':tv:') ? 'tv' : 'movie',
+    state: 'none',
+    files: [],
+    seasons: [],
+    downloads: [],
+    requests: [],
+  }
 }

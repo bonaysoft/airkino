@@ -20,6 +20,8 @@ import { RequestsPage } from '@/routes/requests'
 import { BookDetailPage, BooksPage, MusicDetailPage, MusicPage } from '@/routes/resource-pages'
 import { SettingsPage } from '@/routes/settings'
 import { StoragesPage } from '@/routes/storages'
+import { MovieTitlePage } from '@/routes/title-page'
+import { WatchMoviePage } from '@/routes/watch'
 
 export const appRoutes: RouteObject[] = [
   {
@@ -29,6 +31,10 @@ export const appRoutes: RouteObject[] = [
       {
         path: 'login',
         element: null,
+      },
+      {
+        path: 'watch/movie/:id',
+        element: <WatchMoviePage />,
       },
       {
         element: <AuthenticatedShell />,
@@ -45,7 +51,8 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'movies/:id',
-            element: <MediaDetailPage kind="movie" />,
+            handle: pageHeaderRoute,
+            element: <MovieTitlePage />,
           },
           {
             path: 'movies/:id/releases',
