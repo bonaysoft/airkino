@@ -1,7 +1,28 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据 · 管理 · Airkino</title></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>元数据 · 管理 · Airkino</title>
+<style>
+.rows{display:flex;flex-direction:column;gap:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px) minmax(0,320px);align-items:center;gap:16px 24px;padding:20px;border-radius:16px;background:var(--ground-raise);border:1px solid var(--line)}
+.row .who{display:flex;align-items:center;gap:14px;min-width:0}.row .who b{display:block;font-size:17px}.row .who small{display:block;font-size:13px;color:var(--ink-3);margin-top:3px}
+.row .smp{display:flex;align-items:center;gap:12px;min-height:48px;padding-left:24px;border-left:1px solid var(--line);min-width:0}
+.row .smp .art{flex:none;display:grid;place-items:center;border-radius:5px;background:var(--glass);color:var(--ink-3);overflow:hidden}.row .smp .art svg{width:16px;height:16px}
+.row .smp img{width:32px;height:48px;object-fit:cover;display:block}.row .smp img.sq{height:32px}.row .smp img.logo{width:72px;height:36px;object-fit:contain}
+.row .smp b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .smp small,.row .smp .idle{display:block;font-size:12px;color:var(--ink-3)}.row .smp .idle{font-size:13px}
+.row .st{display:flex;align-items:center;gap:12px;min-width:0}.row .st .ctl{margin-left:auto;display:flex;align-items:center;gap:12px}
+.row .st .sw{width:36px;display:flex;justify-content:flex-end}.sw2.lock{opacity:.5}
+.btn[disabled]{opacity:.4}
+.dlg3{width:460px;border-radius:18px;background:#1a1816;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+.dlg3 header{padding:20px 22px 0}.dlg3 header h3{font-size:17px}.dlg3 header p{font-size:13px;color:var(--ink-3);margin-top:6px;line-height:1.5}.dlg3 header a{color:var(--ink-2);font-weight:600}
+.dlg3 .bd{display:grid;gap:12px;padding:16px 22px 20px}
+.dlg3 footer{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line)}.dlg3 footer .sp{flex:1}
+.dlg3 .opt{display:flex;gap:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line)}.dlg3 .opt.on{border-color:var(--ink-3);background:var(--glass)}.dlg3 .opt.off{opacity:.45}
+.dlg3 .opt .dot{flex:none;width:16px;height:16px;margin-top:2px;border-radius:50%;border:1.5px solid var(--ink-3)}.dlg3 .opt.on .dot{border:5px solid var(--brand)}
+.dlg3 .opt b{display:block;font-size:14px}.dlg3 .opt small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
+.dlg3 label{display:block;font-size:12px;color:var(--ink-3);margin-bottom:6px}
+.dlg3 .inp{min-width:0;width:100%}
+</style></head><body>
 <main><div class="adm" id="pg"></div></main><script src="data.js"></script><script src="shell.js"></script>
 <script>
-const tab=new URLSearchParams(location.search).get('tab')||'src'
+const q=new URLSearchParams(location.search),tab=q.get('tab')||'src',dlg=q.get('dlg')
 shell('a-sources',{solid:true,lead:adminLead('元数据',[['src','来源'],['subs','字幕'],['pref','偏好']],tab)})
 const d=T(693134),a=DATA.albums[0],b=DATA.books[0]
 const prefHtml=`<h3>显示语言</h3>
@@ -14,12 +35,6 @@ const subsHtml=`
  <div style="margin-top:18px;display:flex;align-items:center;gap:14px"><span style="font-size:13px;color:var(--ink-3);flex:none">还缺的</span><div class="strip" style="flex:1">${[467244,508883,666277,94605,1429,85937,87108,843].map(i=>`<img src="${img(T(i).poster,'w92')}" alt="" style="width:48px">`).join('')}</div><a class="btn" href="#">查看全部 96 部</a></div></div>
 <h3>要什么字幕</h3>
 <div class="card2"><p class="rule">每部影视都找 <span class="tk">简体中文 ${ico('chevd')}</span>，没有就要 <span class="tk">繁体中文 ${ico('chevd')}</span>；顺便要 <span class="tk">英文 ${ico('chevd')}</span>。有 <span class="tk">中英双语 ${ico('chevd')}</span> 时优先用它。片子自带的内嵌中文字幕 <span class="tk">也算 ${ico('chevd')}</span>。入库时自动找，找不到 <span class="tk">每天 ${ico('chevd')}</span> 再找一次，最多找 <span class="tk">30 天 ${ico('chevd')}</span>。</p></div>
-<h3>字幕来源<span class="r"><button class="btn">${ico('plus')}添加来源</button></span></h3>
-<div style="display:flex;flex-direction:column;gap:14px">
- <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>伪射手（assrt.net）</b><small>中文字幕为主 · 需要 API Token</small></div><div class="r"><span class="dotl ok"><i></i>正常 · 本周找到 38 个</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
- <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>OpenSubtitles</b><small>多语言 · 需要账号和 API Key · 免费账号每天 20 次下载</small></div><div class="r"><span class="dotl warn"><i></i>今天额度已用完 · 明天 08:00 恢复</span><span class="sw2 on"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
- <div class="ix"><div class="h"><span class="pg">${ico('cc')}</span><div><b>字幕库（zimuku）</b><small>中文字幕 · 不需要 Key</small></div><div class="r"><span class="dotl off"><i></i>未开启</span><span class="sw2"><i></i></span><button class="btn">${ico('more')}</button></div></div></div>
-</div>
 <h3>找到之后</h3>
 <div class="card2" style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">自动对齐时间轴</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">字幕和库里的版本对不上时，按音轨自动调整时间</div></div><span class="sw2 on"><i></i></span></div>
 <h3>找不到时</h3>
@@ -27,31 +42,52 @@ const subsHtml=`
  <div style="display:flex;align-items:center;gap:16px;padding:18px 20px"><div style="flex:1"><b style="font-size:15px">用英文字幕机器翻译成中文</b><div style="font-size:13px;color:var(--ink-3);margin-top:4px">需要一个兼容 OpenAI 的接口。翻译出的字幕会标注“机翻”，找到人工字幕后自动替换</div></div><input class="inp" placeholder="接口地址和 Key" style="min-width:280px"><span class="sw2"><i></i></span></div>
 </div>`
 
-if(tab==='subs')document.getElementById('pg').innerHTML=subsHtml
-else if(tab==='pref')document.getElementById('pg').innerHTML=prefHtml
-else document.getElementById('pg').innerHTML=`
+// One row per source, metadata and subtitle sources alike: who it is, what it just answered with,
+// its state, the button naming how it is read (opens its settings), and its switch.
+const WAY={airmeta:[ico('cloud'),'经 AirMeta'],key:[ico('key'),'自己的 Key'],direct:[ico('link'),'直连'],unset:[ico('key'),'未设置']}
+const row=(icon,name,desc,sample,status,way,sw)=>`<div class="row"><div class="who"><span class="pg">${ico(icon)}</span><div style="min-width:0"><b>${name}</b><small>${desc}</small></div></div>
+ <div class="smp">${sample}</div>
+ <div class="st">${status}<span class="ctl"><button class="btn"${way==='direct'&&name==='Bangumi'?' disabled':''}>${WAY[way][0]}${WAY[way][1]}</button><span class="sw">${sw}</span></span></div></div>`
+const on='<span class="sw2 on"><i></i></span>',off='<span class="sw2"><i></i></span>',lock='<span class="sw2 on lock" title="必需的来源，不能关闭"><i></i></span>'
+const ok=ms=>`<span class="dotl ok"><i></i>正常 · ${ms} ms</span>`,offS='<span class="dotl off"><i></i>未开启</span>'
+const line=(art,title,meta)=>`${art}<div style="min-width:0"><b>${title}</b><small>${meta}</small></div>`
+const idle=(icon,words)=>`<span class="art" style="width:32px;height:48px">${ico(icon)}</span><span class="idle">${words}</span>`
+const srcHtml=`
 <h3>来源</h3>
-<div class="srcs">
- <div class="src"><div class="h"><span class="pg">${ico('film')}</span><div><b>TMDB</b><small>电影 · 剧集 · 动画 · 影人</small></div></div>
-  <div class="seg"><button aria-pressed="false">官方</button><button aria-pressed="true">自定义</button></div>
-  <div><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">TMDB API Key</div><input class="inp" style="min-width:0;width:100%" value="••••••••••••••••3f9a"></div>
-  <div class="sample"><img src="${img(d.poster,'w92')}" alt=""><div><b>${d.title}</b><small>刚刚从你的 Key 取到 · 中文 · 312 ms</small></div></div>
-  <span class="dotl ok"><i></i>正常</span></div>
- <div class="src"><div class="h"><span class="pg">${ico('music')}</span><div><b>MusicBrainz</b><small>专辑 · 艺术家 · 曲目 · 封面</small></div></div>
-  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
-  <div class="sample"><img class="sq" src="${cover(a.id,250)}" alt=""><div><b>${a.title}</b><small>${a.artist} · 官方源 · 540 ms</small></div></div>
-  <span class="dotl ok"><i></i>正常</span></div>
- <div class="src"><div class="h"><span class="pg">${ico('book')}</span><div><b>Open Library</b><small>书 · 作者 · 封面</small></div></div>
-  <div class="seg"><button aria-pressed="true">官方</button><button>自定义</button></div>
-  <div class="sample"><img src="${bcover(b.cover,'S')}" alt=""><div><b>${b.title}</b><small>${b.author} · 官方源 · 820 ms</small></div></div>
-  <span class="dotl warn"><i></i>偶尔超时 · 今天 2 次</span></div>
-</div>
-<h3>补充来源<small>可选，开启后补充评分、图片和动画信息</small></h3>
-<div class="srcs">
- <div class="src"><div class="h"><span class="pg">${ico('star')}</span><div><b>OMDb</b><small>IMDb、烂番茄、Metacritic 评分</small></div></div><div><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">API Key（免费，每天 1000 次）</div><input class="inp" style="min-width:0;width:100%" placeholder="粘贴 API Key"></div><span class="dotl off"><i></i>未开启</span></div>
- <div class="src"><div class="h"><span class="pg">${ico('pip')}</span><div><b>fanart.tv</b><small>透明片名 Logo、背景图、光盘图</small></div></div><div class="sample"><img src="${img(d.logo,'w185')}" alt="" style="width:88px;height:44px;object-fit:contain"><div><b>片名 Logo</b><small>没有 TMDB Logo 时用它补</small></div></div><span class="dotl ok"><i></i>已开启</span></div>
- <div class="src"><div class="h"><span class="pg">${ico('sparkle')}</span><div><b>Bangumi</b><small>动画的中文名、集数对应、评分</small></div></div><div class="sample"><img src="${img(T(209867).poster,'w92')}" alt=""><div><b>葬送的芙莉莲</b><small>Bangumi 评分 9.0</small></div></div><span class="dotl ok"><i></i>已开启</span></div>
-</div>
+<div class="rows">
+${row('film','TMDB','电影 · 剧集 · 动画 · 影人',line(`<span class="art"><img src="${img(d.poster,'w92')}" alt=""></span>`,d.title,'刚刚经 AirMeta 取到 · 中文'),ok(312),'airmeta',lock)}
+${row('music','MusicBrainz','专辑 · 艺术家 · 曲目 · 封面',line(`<span class="art"><img class="sq" src="${cover(a.id,250)}" alt=""></span>`,a.title,`${a.artist} · 刚刚经 AirMeta 取到`),ok(540),'airmeta',lock)}
+${row('book','Open Library','书 · 作者 · 封面',line(`<span class="art"><img src="${bcover(b.cover,'S')}" alt=""></span>`,b.title,`${b.author} · 刚刚直连取到`),'<span class="dotl warn"><i></i>读取失败</span>','direct',lock)}
+${row('sparkle','Bangumi','动画的中文名、集数对应、评分',line(`<span class="art"><img src="${img(T(209867).poster,'w92')}" alt=""></span>`,'葬送的芙莉莲','Bangumi 评分 9.0'),ok(410),'direct',on)}
+${row('pip','fanart.tv','透明片名 Logo、背景图、光盘图',line(`<span class="art"><img class="logo" src="${img(d.logo,'w185')}" alt=""></span>`,'片名 Logo','没有 TMDB Logo 时用它补'),ok(260),'airmeta',on)}
+${row('cc','伪射手（assrt.net）','中文字幕为主',line(`<span class="art" style="width:32px;height:48px">${ico('cc')}</span>`,'本周找到 38 个字幕','字幕服务由 assrt.net 提供'),'<span class="dotl ok"><i></i>正常</span>','key',on)}
+${row('cc','OpenSubtitles','多语言字幕',idle('cc','开启后，这里显示它本周找到了多少字幕'),offS,'unset',off)}
+${row('star','OMDb','IMDb、烂番茄、Metacritic 评分',idle('star','开启后，这里显示它取到的样例'),offS,'unset',off)}
+${row('star','MDBList','Letterboxd、Trakt 等站点的汇总评分',line(`<span class="art"><img src="${img(d.poster,'w92')}" alt=""></span>`,d.title,'Letterboxd 4.4 · Trakt 87'),ok(380),'airmeta',on)}
+</div>`
 
-`
+// Settings open in a dialog: ?dlg=way (how a source is read), ?dlg=key (a source that only takes
+// a key, opened by its switch), ?dlg=subs (a subtitle source's credentials).
+const dialogs={
+way:`<header><h3>TMDB 从哪里读取</h3></header><div class="bd">
+ <div class="opt"><span class="dot"></span><div><b>经 AirMeta</b><small>由 AirMeta 代为读取，不用自己申请 Key</small></div></div>
+ <div class="opt on"><span class="dot"></span><div style="flex:1;min-width:0"><b>自己的 Key</b><small>用你在 TMDB 申请的 API Key 直接读取 · <a href="#">去申请 ↗</a></small><input class="inp" style="margin-top:10px" placeholder="粘贴 API Key"></div></div>
+</div><footer><span class="sp"></span><button class="btn">取消</button><button class="btn light">保存</button></footer>`,
+key:`<header><h3>OMDb API Key</h3><p>开启后补充 IMDb、烂番茄、Metacritic 评分。Key 免费申请，每天可读 1000 次。 <a href="#">去申请 ↗</a></p></header><div class="bd">
+ <input class="inp" placeholder="粘贴 API Key">
+</div><footer><span class="sp"></span><button class="btn">取消</button><button class="btn light" disabled>保存</button></footer>`,
+subs:`<header><h3>OpenSubtitles 的凭据</h3><p>多语言 · 需要 API Key 和账号 · 免费账号每天 20 次下载 <a href="#">去申请 ↗</a></p></header><div class="bd">
+ <div><label>API Key</label><input class="inp" placeholder="粘贴 API Key"></div>
+ <div><label>用户名</label><input class="inp"></div>
+ <div><label>密码</label><input class="inp" type="password"></div>
+</div><footer><span class="sp"></span><button class="btn">取消</button><button class="btn light" disabled>保存</button></footer>`,
+}
+
+const pg=document.getElementById('pg')
+if(tab==='subs')pg.innerHTML=subsHtml
+else if(tab==='pref')pg.innerHTML=prefHtml
+else{
+ pg.innerHTML=srcHtml
+ if(dialogs[dlg])document.body.insertAdjacentHTML('beforeend',`<div class="dlg2-scrim"><div class="dlg3">${dialogs[dlg]}</div></div>`)
+}
 </script></body></html>

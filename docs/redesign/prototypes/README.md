@@ -30,7 +30,7 @@ Static HTML prototypes of the redesign, in the system described in [DESIGN.md](.
 | `admin-storages.html` | Admin → Storages: storages, scan history; `?match=1` opens the match workspace for a scan's unidentified files (file list, system guesses with posters, match and move on) |
 | `admin-nodes.html` | Admin → Downloads, tabs **Nodes** (hosted download, own nodes, add a node) and **Tasks** (`?tab=tasks`: every download with release name, progress, speed, peers, node; a detail panel with info hash, pieces, files, destination) |
 | `admin-indexers.html` | Admin → Indexers, tabs **Indexers** (health history) and **Rules** (`?tab=rules`: fulfilment rules per kind, written as sentences, with a live preview) |
-| `admin-sources.html` | Admin → Metadata, tabs **Sources** (official or custom per provider, live sample) and **Preferences** (`?tab=pref`: language, localized artwork, refresh frequency) |
+| `admin-sources.html` | Admin → Metadata, tabs **Sources** (every metadata and subtitle source in one list: how it is read, via AirMeta, own key or direct, its live sample and state; `?dlg=way`, `?dlg=key` and `?dlg=subs` open the settings dialogs), **Subtitles** (`?tab=subs`: coverage, rules, timing, machine translation) and **Preferences** (`?tab=pref`: language, localized artwork, refresh frequency) |
 | `admin-users.html` | Admin → Users: role, approval policy and quota per user |
 | `player.html` | The web player. The panel at the top right switches between playing, tracks and subtitles, next episode, and play while downloading |
 

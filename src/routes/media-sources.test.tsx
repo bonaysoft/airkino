@@ -63,9 +63,33 @@ function sampleFor(provider: string): MetadataSample {
   }
 }
 
+const sources: SubtitleSource[] = [
+  {
+    id: 'assrt',
+    enabled: true,
+    configured: true,
+    username: null,
+    status: 'ok',
+    message: null,
+    resetAt: null,
+    foundThisWeek: 38,
+  },
+  {
+    id: 'opensubtitles',
+    enabled: false,
+    configured: false,
+    username: null,
+    status: null,
+    message: null,
+    resetAt: null,
+    foundThisWeek: 0,
+  },
+]
+
 function useSourcesApi(overrides: { config?: AppRuntimeConfig; samples?: (provider: string) => MetadataSample } = {}) {
   let config = overrides.config ?? runtimeConfig
   const patches: unknown[] = []
+  const sourcePatches: unknown[] = []
   server.use(
     http.get('/api/config', () => HttpResponse.json(config)),
     http.get('/api/media-sources', () => HttpResponse.json({ items: [tmdbSource] })),
@@ -81,8 +105,13 @@ function useSourcesApi(overrides: { config?: AppRuntimeConfig; samples?: (provid
       HttpResponse.json((overrides.samples ?? sampleFor)(String(params.provider))),
     ),
     http.get('/api/metadata/preferences', () => HttpResponse.json(preferences)),
+    http.get('/api/metadata/subtitles/sources', () => HttpResponse.json({ items: sources })),
+    http.patch('/api/metadata/subtitles/sources/:id', async ({ request, params }) => {
+      sourcePatches.push({ id: params.id, ...((await request.json()) as object) })
+      return HttpResponse.json(sources[1])
+    }),
   )
-  return { patches }
+  return { patches, sourcePatches }
 }
 
 describe('MediaSourcesPage', () => {
@@ -91,13 +120,19 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     const tmdb = await screen.findByRole('article', { name: 'TMDB' })
-    await waitFor(() => expect(within(tmdb).getByRole('button', { name: 'Official' })).toBeEnabled())
+    fireEvent.click(await within(tmdb).findByRole('button', { name: 'How TMDB is read: Via AirMeta' }))
+    let dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
+    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /^Your own key/ })).toBeEnabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
     const musicbrainz = screen.getByRole('article', { name: 'MusicBrainz' })
-    expect(within(musicbrainz).getByRole('button', { name: 'Official' })).toBeDisabled()
-    expect(within(musicbrainz).getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true')
-    expect(
-      within(screen.getByRole('article', { name: 'Open Library' })).getByRole('button', { name: 'Official' }),
-    ).toBeDisabled()
+    fireEvent.click(within(musicbrainz).getByRole('button', { name: 'How MusicBrainz is read: Direct' }))
+    dialog = await screen.findByRole('dialog', { name: 'Where MusicBrainz is read from' })
+    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeDisabled()
+    expect(within(dialog).getByText("AirMeta doesn't offer this source yet")).toBeInTheDocument()
+    expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeChecked()
   })
 
   it('reads a sample through each source and reads it again after the mode changes, showing why a read failed [spec: admin/metadata-source-sample]', async () => {
@@ -108,23 +143,41 @@ describe('MediaSourcesPage', () => {
         reads += 1
         return reads === 1
           ? sampleFor('tmdb')
-          : { ok: false, provider: 'tmdb', message: 'TMDB API key is missing.', latencyMs: 3 }
+          : { ok: false, provider: 'tmdb', message: 'TMDB API key is not valid.', latencyMs: 3 }
       },
     })
     renderApp('/admin/media-sources')
 
     const tmdb = await screen.findByRole('article', { name: 'TMDB' })
     expect(await within(tmdb).findByText('tmdb sample')).toBeInTheDocument()
-    expect(within(tmdb).getByText(/Just read from the official source · English · 120 ms/)).toBeInTheDocument()
+    expect(within(tmdb).getByText(/Just read via AirMeta · English/)).toBeInTheDocument()
+    expect(within(tmdb).getByText(/· 120 ms/)).toBeInTheDocument()
 
-    fireEvent.click(within(tmdb).getByRole('button', { name: 'Custom' }))
-    expect(await within(tmdb).findByText('TMDB API key is missing.')).toBeInTheDocument()
+    // Reading TMDB directly needs a key, so Save waits for one.
+    fireEvent.click(within(tmdb).getByRole('button', { name: 'How TMDB is read: Via AirMeta' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Your own key/ }))
+    expect(within(dialog).getByRole('link', { name: 'Get a key' })).toHaveAttribute(
+      'href',
+      'https://www.themoviedb.org/settings/api',
+    )
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('TMDB API key'), { target: { value: 'tmdb-key' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await within(tmdb).findByText('TMDB API key is not valid.')).toBeInTheDocument()
     expect(within(tmdb).getByText('Failing')).toBeInTheDocument()
-    expect(patches).toEqual([expect.objectContaining({ kind: 'tmdb', mode: 'custom', options: { mode: 'custom' } })])
-    expect(within(tmdb).getByText('TMDB API key')).toBeInTheDocument()
+    expect(patches).toEqual([
+      expect.objectContaining({
+        kind: 'tmdb',
+        mode: 'custom',
+        credentials: { apiKey: 'tmdb-key' },
+        options: { mode: 'custom' },
+      }),
+    ])
   })
 
-  it('stores an extra source key and turns it on', async () => {
+  it('asks for the key when a source that needs one is turned on, and turns it on with the key [spec: admin/metadata-source-key-on-enable]', async () => {
     useSourcesApi()
     const saved: unknown[] = []
     server.use(
@@ -136,12 +189,22 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     const omdb = await screen.findByRole('article', { name: 'OMDb' })
-    const input = await within(omdb).findByPlaceholderText('Paste an API key')
+    expect(await within(omdb).findByRole('button', { name: 'How OMDb is read: Not set up' })).toBeInTheDocument()
     expect(within(omdb).getByText('Off')).toBeInTheDocument()
-    expect(within(omdb).getByRole('switch', { name: 'Turn on OMDb' })).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.change(input, { target: { value: 'abcdef' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    // Turning it on without a key asks for the key; nothing is saved yet.
+    fireEvent.click(within(omdb).getByRole('switch', { name: 'Turn on OMDb' }))
+    const dialog = await screen.findByRole('dialog', { name: 'OMDb API key' })
+    expect(saved).toEqual([])
+    expect(within(dialog).getByRole('link', { name: 'Get a key' })).toHaveAttribute(
+      'href',
+      'https://www.omdbapi.com/apikey.aspx',
+    )
+    expect(within(dialog).queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('OMDb API key'), { target: { value: 'abcdef' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(saved).toEqual([{ id: 'omdb', apiKey: 'abcdef', enabled: true }]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it("offers an add-on AirMeta serves without a key, and takes the administrator's own key as optional", async () => {
@@ -149,12 +212,61 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     const mdblist = await screen.findByRole('article', { name: 'MDBList' })
-    expect(await within(mdblist).findByText('Your own API key (optional)')).toBeInTheDocument()
-    expect(within(mdblist).getByText('Reads AirMeta, no key needed')).toBeInTheDocument()
-    expect(within(mdblist).getByRole('switch', { name: 'Turn on MDBList' })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
+    await waitFor(() =>
+      expect(within(mdblist).getByRole('switch', { name: 'Turn on MDBList' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
     )
+    fireEvent.click(within(mdblist).getByRole('button', { name: 'How MDBList is read: Via AirMeta' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Where MDBList is read from' })
+    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /^Your own key/ })).toBeEnabled()
+  })
+
+  it('keeps every source in one list, primary sources first [spec: admin/metadata-sources-one-list]', async () => {
+    useSourcesApi()
+    renderApp('/admin/media-sources')
+
+    await screen.findByRole('article', { name: 'Bangumi' })
+    expect(screen.getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual([
+      'TMDB',
+      'MusicBrainz',
+      'Open Library',
+      'Bangumi',
+      'fanart.tv',
+      '伪射手（assrt.net）',
+      'OpenSubtitles',
+      'OMDb',
+      'MDBList',
+    ])
+    expect(screen.queryByRole('heading', { name: 'Extra sources' })).not.toBeInTheDocument()
+  })
+
+  it('lists the subtitle sources with the others, and asks for credentials when one is turned on [spec: admin/metadata-source-key-on-enable]', async () => {
+    const { sourcePatches } = useSourcesApi()
+    renderApp('/admin/media-sources')
+
+    const assrt = await screen.findByRole('article', { name: '伪射手（assrt.net）' })
+    expect(await within(assrt).findByText('38 subtitles found this week')).toBeInTheDocument()
+    expect(within(assrt).getByText('Working')).toBeInTheDocument()
+    const opensubtitles = screen.getByRole('article', { name: 'OpenSubtitles' })
+    expect(within(opensubtitles).getByText('Off')).toBeInTheDocument()
+    // Turning it on without credentials asks for them; nothing is saved yet.
+    fireEvent.click(within(opensubtitles).getByRole('switch', { name: 'Turn on OpenSubtitles' }))
+    const credentials = await screen.findByRole('dialog', { name: 'OpenSubtitles credentials' })
+    expect(sourcePatches).toEqual([])
+    expect(within(credentials).getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(within(credentials).getByLabelText(/API key/), { target: { value: 'os-key' } })
+    fireEvent.change(within(credentials).getByLabelText('Username'), { target: { value: 'me' } })
+    fireEvent.change(within(credentials).getByLabelText('Password'), { target: { value: 'pw' } })
+    fireEvent.click(within(credentials).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(sourcePatches).toEqual([
+        { id: 'opensubtitles', apiKey: 'os-key', username: 'me', password: 'pw', enabled: true },
+      ]),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('saves the display language and refresh interval on the Preferences tab', async () => {
@@ -212,33 +324,10 @@ describe('Admin › Metadata › Subtitles', () => {
     machineTranslated: true,
     nextSearchAt: '2099-12-03T08:00:00.000Z',
   }
-  const sources: SubtitleSource[] = [
-    {
-      id: 'assrt',
-      enabled: true,
-      configured: true,
-      username: null,
-      status: 'ok',
-      message: null,
-      resetAt: null,
-      foundThisWeek: 38,
-    },
-    {
-      id: 'opensubtitles',
-      enabled: false,
-      configured: false,
-      username: null,
-      status: null,
-      message: null,
-      resetAt: null,
-      foundThisWeek: 0,
-    },
-  ]
 
   function useSubtitlesApi() {
     let prefs = structuredClone(subtitlePreferences)
     const patches: unknown[] = []
-    const sourcePatches: unknown[] = []
     let searches = 0
     server.use(
       http.get('/api/metadata/subtitles/preferences', () => HttpResponse.json(prefs)),
@@ -257,11 +346,6 @@ describe('Admin › Metadata › Subtitles', () => {
           },
         } as SubtitlePreferences
         return HttpResponse.json(prefs)
-      }),
-      http.get('/api/metadata/subtitles/sources', () => HttpResponse.json({ items: sources })),
-      http.patch('/api/metadata/subtitles/sources/:id', async ({ request, params }) => {
-        sourcePatches.push({ id: params.id, ...((await request.json()) as object) })
-        return HttpResponse.json(sources[1])
       }),
       http.get('/api/metadata/subtitles/coverage', () =>
         HttpResponse.json({
@@ -284,10 +368,10 @@ describe('Admin › Metadata › Subtitles', () => {
         return HttpResponse.json({ queued: 96 }, { status: 202 })
       }),
     )
-    return { patches, sourcePatches, searches: () => searches }
+    return { patches, searches: () => searches }
   }
 
-  it('shows the coverage and the missing titles, and changes the rules, sources, timing and translation [spec: admin/subtitles-settings]', async () => {
+  it('shows the coverage and the missing titles, and changes the rules, timing and translation [spec: admin/subtitles-settings]', async () => {
     const api = useSubtitlesApi()
     renderApp('/admin/media-sources?tab=subs')
 
@@ -311,21 +395,6 @@ describe('Admin › Metadata › Subtitles', () => {
     })
     fireEvent.change(screen.getByRole('combobox', { name: 'Fallback language' }), { target: { value: '' } })
     await waitFor(() => expect(api.patches).toEqual([{ retryDays: 0 }, { fallbackLanguage: null }]))
-
-    const assrt = screen.getByRole('article', { name: '伪射手（assrt.net）' })
-    expect(within(assrt).getByText('Working · 38 found this week')).toBeInTheDocument()
-    const opensubtitles = screen.getByRole('article', { name: 'OpenSubtitles' })
-    expect(within(opensubtitles).getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(within(opensubtitles).getByRole('button', { name: 'OpenSubtitles credentials' }))
-    fireEvent.change(within(opensubtitles).getByLabelText(/API key/), { target: { value: 'os-key' } })
-    fireEvent.change(within(opensubtitles).getByLabelText('Username'), { target: { value: 'me' } })
-    fireEvent.change(within(opensubtitles).getByLabelText('Password'), { target: { value: 'pw' } })
-    fireEvent.click(within(opensubtitles).getByRole('button', { name: 'Save' }))
-    await waitFor(() =>
-      expect(api.sourcePatches).toEqual([
-        { id: 'opensubtitles', apiKey: 'os-key', username: 'me', password: 'pw', enabled: true },
-      ]),
-    )
 
     fireEvent.click(screen.getByRole('switch', { name: 'Sync timings automatically' }))
     await waitFor(() => expect(api.patches).toContainEqual({ autoSync: false }))
