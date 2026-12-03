@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, requests, user } from '@server/db/schema'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, DownloadsRepo } from '@server/usecases/ports'
-import { and, count, desc, eq, inArray, isNotNull, lt, notInArray, or, type SQL, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, type SQL, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -64,6 +64,31 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .select()
         .from(downloads)
         .where(and(eq(downloads.downloaderNodeId, downloaderNodeId), inArray(downloads.status, [...statuses])))
+      return rows.map(mapDownload)
+    },
+    async listAutoRoutedInQueue(downloaderId, limit) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(
+          and(
+            eq(downloads.downloaderId, downloaderId),
+            eq(downloads.status, 'queued'),
+            eq(downloads.autoRouted, true),
+            isNull(downloads.downloaderNodeId),
+          ),
+        )
+        .orderBy(downloads.createdAt, downloads.id)
+        .limit(limit)
+      return rows.map(mapDownload)
+    },
+    async listPausedBefore(before, limit) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(and(inArray(downloads.status, ['pausing', 'paused']), lt(downloads.suspensionCreatedAt, before)))
+        .orderBy(downloads.suspensionCreatedAt)
+        .limit(limit)
       return rows.map(mapDownload)
     },
     async listReconciliationCandidates(limit) {

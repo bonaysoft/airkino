@@ -106,6 +106,7 @@ function task(overrides: Partial<AdminDownloadTask>): AdminDownloadTask {
     storageUploadedBytes: 0,
     downloadBps: 12.1 * MB,
     storageUploadBps: 1.2 * MB,
+    pausable: false,
     error: null,
     createdAt: hoursAgo(2),
     updatedAt: hoursAgo(0),
@@ -514,6 +515,34 @@ describe('Admin › Downloads › Tasks', () => {
     expect(within(detail).queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
     fireEvent.click(within(detail).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(actions).toContain('cancel task-run'))
+  })
+
+  it('pauses a download running on its node and resumes it [spec: downloads/pause-resume]', async () => {
+    serveTasks()
+    let current: AdminDownloadTask = { ...running, pausable: true }
+    const calls: string[] = []
+    server.use(
+      http.get('/api/node-tasks/:id', () =>
+        HttpResponse.json({ ...current, storage: null, destination: null, pieces: null, files: [], watch: null }),
+      ),
+      http.put('/api/downloads/:id/suspension', ({ params }) => {
+        calls.push(`pause ${params.id}`)
+        current = { ...current, status: 'paused', pausable: false }
+        return HttpResponse.json({}, { status: 201 })
+      }),
+      http.delete('/api/downloads/:id/suspension', ({ params }) => {
+        calls.push(`resume ${params.id}`)
+        current = { ...current, status: 'resuming', pausable: true }
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/admin/downloaders?tab=tasks')
+
+    const detail = await screen.findByRole('complementary', { name: 'Task details' })
+    fireEvent.click(await within(detail).findByRole('button', { name: 'Pause' }))
+    await waitFor(() => expect(calls).toEqual(['pause task-run']))
+    fireEvent.click(await within(detail).findByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(calls).toEqual(['pause task-run', 'resume task-run']))
   })
 
   it('filters by state, node and requester, and offers a failed download another release or a retry [spec: admin/download-task-details]', async () => {

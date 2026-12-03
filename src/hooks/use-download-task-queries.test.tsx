@@ -63,6 +63,7 @@ function task(status: DownloadSummary['status']): DownloadSummary {
     id: 'download-1',
     resourceKey: 'tmdb:movie:550',
     resourceKind: 'search_result',
+    managementSupported: false,
     monitoringSupported: true,
     submissionRecoverySupported: true,
     pollingRequired: !['completed', 'failed', 'canceled'].includes(status),

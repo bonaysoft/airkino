@@ -1157,6 +1157,12 @@ function managedSingletonPath(schema: 'DownloadSuspension' | 'DownloadCancellati
     },
     put: {
       ...managedDownloadOperation(`create${schema}`, '200'),
+      ...(schema === 'DownloadSuspension'
+        ? {
+            description:
+              'Pauses a download its node runs: the node stops it and keeps what it downloaded. A download paused longer than the instance pause limit is canceled.',
+          }
+        : {}),
       responses: {
         '200': success(`#/components/schemas/${schema}`),
         '201': {
@@ -1168,7 +1174,13 @@ function managedSingletonPath(schema: 'DownloadSuspension' | 'DownloadCancellati
       },
     },
   } as Record<string, object>
-  if (removable) path.delete = managedDownloadOperation('deleteDownloadSuspension', '204')
+  if (removable) {
+    path.delete = {
+      ...managedDownloadOperation('deleteDownloadSuspension', '204'),
+      description:
+        'Resumes a paused download where it stopped. A hosted download waits in the cloud queue again, pinned to the node that holds its data.',
+    }
+  }
   return path
 }
 function musicContentPath() {
@@ -1334,6 +1346,10 @@ function schemas() {
     storageUploadedBytes: { type: 'integer', minimum: 0 },
     downloadBps: { type: 'integer', minimum: 0 },
     storageUploadBps: { type: 'integer', minimum: 0 },
+    pausable: {
+      type: 'boolean',
+      description: 'Whether a pause can stop it now: it runs on its node. A paused one is resumed instead.',
+    },
     error: nullableString,
     createdAt: dateTime,
     updatedAt: dateTime,
@@ -4084,7 +4100,10 @@ function schemas() {
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,
-        managementSupported: { type: 'boolean' },
+        managementSupported: {
+          type: 'boolean',
+          description: 'Whether the download can be paused now (it runs on its node) or resumed (it is paused).',
+        },
         monitoringSupported: {
           type: 'boolean',
           description: 'Whether Airkino can read progress and completion from this remote client.',
@@ -4569,7 +4588,15 @@ function schemas() {
     InstanceSettings: {
       type: 'object',
       additionalProperties: false,
-      required: ['site', 'mail', 'trakt', 'musicAutoTagging', 'stremioLiveStreamLimit'],
+      required: [
+        'site',
+        'mail',
+        'trakt',
+        'musicAutoTagging',
+        'stremioLiveStreamLimit',
+        'downloaderOrder',
+        'pauseLimitMinutes',
+      ],
       properties: {
         site: {
           type: 'object',
@@ -4597,6 +4624,20 @@ function schemas() {
         },
         musicAutoTagging: { type: 'boolean' },
         stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
+        downloaderOrder: {
+          type: 'array',
+          maxItems: 100,
+          uniqueItems: true,
+          items: { type: 'string', format: 'uuid' },
+          description:
+            'Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one.',
+        },
+        pauseLimitMinutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 1440,
+          description: 'Minutes a download may stay paused before it is canceled; 30 by default.',
+        },
       },
     },
     InstanceSettingsPatch: {
@@ -4613,6 +4654,20 @@ function schemas() {
         },
         musicAutoTagging: { type: 'boolean' },
         stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
+        downloaderOrder: {
+          type: 'array',
+          maxItems: 100,
+          uniqueItems: true,
+          items: { type: 'string', format: 'uuid' },
+          description:
+            'Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one.',
+        },
+        pauseLimitMinutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 1440,
+          description: 'Minutes a download may stay paused before it is canceled; 30 by default.',
+        },
       },
     },
     InterfaceLanguagePreference: {

@@ -102,6 +102,8 @@ describe('The cloud gateway', () => {
       reason: 'account-limit',
     })
     node.receive({ type: 'task.released', attachmentId, downloadId: 'd2', reason: 'refused' })
+    expect(fake.tasks.has(`${attachmentId}:d2`)).toBe(false)
+    fake.schedule()
     expect(frames).toContainEqual({ type: 'task.start', attachmentId, downloadId: 'd1', resume: true })
 
     // A queued task is withdrawn; a running one is not.

@@ -1,7 +1,8 @@
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
-import { startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
@@ -9,13 +10,13 @@ import { hashSecret } from './identity'
 import { notifyDownloadFailed } from './notifications'
 import {
   type DownloadRecord,
+  type DownloadStatus,
   DownloadSubmissionRejectedError,
   DownloadSubmissionUnknownError,
   StaleWriteError,
 } from './ports'
 import { assertRequestFulfillable, attachRequestDownload, type RequestActor } from './requests'
 import {
-  DownloadManagementUnsupportedError,
   DownloadNotTerminalError,
   IdempotencyConflictError,
   ResourceConflictError,
@@ -131,6 +132,7 @@ export async function createDownload(
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -201,6 +203,8 @@ export async function retryDownload(
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    // Named by the retry, it stays there; otherwise it is routed as the first attempt was.
+    autoRouted: input.downloaderId ? false : current.autoRouted,
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -324,28 +328,96 @@ export async function recoverDownloadReconciliations(deps: Deps): Promise<void> 
   }
 }
 
+/** Statuses of a download its node runs, which a pause stops. */
+const PAUSABLE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running', 'resuming']
+
+/** Whether the download runs on its node, so a pause can stop it. */
+export function pausable(download: DownloadRecord, downloaderKind: string | undefined): boolean {
+  if (!PAUSABLE_STATUSES.includes(download.status) || download.suspensionCreatedAt) return false
+  return downloaderKind !== HOSTED_DOWNLOADER_KIND || download.downloaderNodeId !== null
+}
+
+/**
+ * Pauses a download its node runs (ADR 0014 decision 8): the node stops it and keeps what it
+ * downloaded, and confirms with task.paused. A hosted download frees its place in the cloud.
+ */
 export async function suspendDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.suspensionCreatedAt) return current
-  throw new DownloadManagementUnsupportedError('Download management is unsupported.')
+  const downloader = await deps.downloadersRepo.get(current.downloaderId)
+  if (!deps.downloaderHub || !downloader || !pausable(current, downloader.kind)) {
+    throw new ResourceConflictError('Only a running download can be paused.')
+  }
+  const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+    status: 'pausing',
+    suspensionCreatedAt: new Date().toISOString(),
+    downloadBps: 0,
+    storageUploadBps: 0,
+  })
+  if (!updated) throw new StaleWriteError()
+  await deps.downloaderHub.pauseTask(updated.downloaderId, updated.id)
+  return updated
 }
 
-export async function resumeDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
+/**
+ * Resumes a paused download where it stopped. A self-hosted node is sent the task again and
+ * continues from the data it kept; a hosted one goes back through the cloud's queue, pinned to
+ * the node that holds its data. Either way the node gets a fresh task.assign, so the upload
+ * token it continues with is a new one, however long the pause was.
+ */
+export async function resumeDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (!current.suspensionCreatedAt) throw new ResourceNotFoundError('Download suspension not found.')
-  throw new DownloadManagementUnsupportedError('Download management is unsupported.')
+  if (current.status !== 'paused') throw new ResourceConflictError('The download is still pausing.')
+  const downloader = await deps.downloadersRepo.getEnabled(current.downloaderId)
+  if (!downloader) throw new ResourceConflictError('The download’s downloader is no longer available.')
+  if (downloader.kind === HOSTED_DOWNLOADER_KIND) return resumeHostedDownload(deps, env, downloader, current)
+  const resuming = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+    status: 'resuming',
+    suspensionCreatedAt: null,
+    error: null,
+  })
+  if (!resuming) throw new StaleWriteError()
+  await dispatchToHub(deps, env, resuming)
+  return resuming
 }
 
-export async function cancelDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
+/** Cancels the downloads paused longer than the instance's pause limit, deleting what they kept. */
+export async function cancelLongPausedDownloads(deps: Deps, env: Env, now = Date.now()): Promise<number> {
+  const before = new Date(now - env.settings.pauseLimitMinutes * 60_000).toISOString()
+  let canceled = 0
+  for (const download of await deps.downloadsRepo.listPausedBefore(before, 100)) {
+    try {
+      await cancelDownload(deps, env, download.userId, download.id, PAUSE_LIMIT_REASON)
+      canceled += 1
+    } catch (error) {
+      console.warn(
+        JSON.stringify({ event: 'download.pause_limit.cancel_failed', downloadId: download.id, error: String(error) }),
+      )
+    }
+  }
+  return canceled
+}
+
+const PAUSE_LIMIT_REASON = 'Paused longer than the pause limit.'
+
+export async function cancelDownload(
+  deps: Deps,
+  env: Env,
+  userId: string,
+  id: string,
+  reason?: string,
+): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
   await withdrawHostedDownload(deps, env, current)
-  await deps.downloaderHub?.cancelTask(current.downloaderId, current.id, 'Canceled by user.')
+  await deps.downloaderHub?.cancelTask(current.downloaderId, current.id, reason ?? 'Canceled by user.')
   const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
     status: 'canceled',
     cancellationCreatedAt: new Date().toISOString(),
     downloadBps: 0,
     storageUploadBps: 0,
+    ...(reason ? { error: reason } : {}),
   })
   if (!updated) throw new StaleWriteError()
   await releaseDownloadStream(deps, updated)

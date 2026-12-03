@@ -68,8 +68,8 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 	released := service.frames.wait(t, "task.released for the refused claim", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskReleased && f.str("downloadId") == "dl-rerouted"
 	})
-	if released.str("attachmentId") != "att-1" || released.str("reason") != "rerouted" {
-		t.Fatalf("task.released = %v, want att-1 with the instance's reason", released)
+	if released.str("attachmentId") != "att-1" || released.str("reason") != protocol.ReleasedRefused {
+		t.Fatalf("task.released = %v, want att-1 with reason refused, whatever the instance said", released)
 	}
 
 	// A task for an attachment the node does not have, and one started while

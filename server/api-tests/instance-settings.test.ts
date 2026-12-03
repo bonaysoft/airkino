@@ -130,6 +130,50 @@ describe('Admin › Instance', () => {
     expect(plain.status).toBe(415)
   })
 
+  it('lets an administrator order the downloaders and set the pause limit [spec: downloads/routing-order, downloads/pause-limit]', async () => {
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
+    const api = (path: string, init: RequestInit = {}) => call(testEnv, 'https://airkino.test', path, cookie, init)
+    const create = async (description: string) => {
+      const response = await api('/api/downloaders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ description, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+      })
+      expect(response.status).toBe(201)
+      return ((await response.json()) as { id: string }).id
+    }
+    const read = async () =>
+      (await (await api('/api/instance-settings')).json()) as { downloaderOrder: string[]; pauseLimitMinutes: number }
+    // Community allows one node of its own; the order lists it, and saving it keeps it first.
+    const own = await create('Own node')
+    const before = await read()
+    expect(before.pauseLimitMinutes).toBe(30)
+    expect(before.downloaderOrder).toContain(own)
+
+    const saved = await api('/api/instance-settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ downloaderOrder: [own], pauseLimitMinutes: 60 }),
+    })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toMatchObject({ pauseLimitMinutes: 60 })
+    const after = await read()
+    expect(after.pauseLimitMinutes).toBe(60)
+    expect(after.downloaderOrder[0]).toBe(own)
+
+    // A downloader listed twice, or a limit out of range, is refused.
+    const twice = await api('/api/instance-settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ downloaderOrder: [own, own] }),
+    })
+    expect(twice.status).toBe(422)
+    const tooLong = await api('/api/instance-settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ pauseLimitMinutes: 0 }),
+    })
+    expect(tooLong.status).toBe(422)
+  })
+
   it('keeps the generated instance secret in D1 when AIRKINO_SECRET is unset [spec: admin/instance-secret-stored]', async () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test', AIRKINO_SECRET: '' })
     const authSecret = await derivedAuthSecret(testEnv, 'https://airkino.test')

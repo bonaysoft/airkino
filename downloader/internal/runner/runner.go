@@ -337,12 +337,10 @@ func (r *Runner) OnTaskRefused(_ context.Context, msg protocol.TaskControl) {
 	if !r.dropClaim(msg.DownloadID) {
 		return
 	}
-	reason := msg.Reason
-	if reason == "" {
-		reason = protocol.ReleasedRefused
-	}
-	r.logger.Info("the instance refused a claim", "downloadId", msg.DownloadID, "reason", reason)
-	r.released(msg.DownloadID, reason)
+	// The cloud drops a task the instance refused only when told "refused";
+	// the instance's own reason is for the log.
+	r.logger.Info("the instance refused a claim", "downloadId", msg.DownloadID, "reason", msg.Reason)
+	r.released(msg.DownloadID, protocol.ReleasedRefused)
 }
 
 func (r *Runner) released(downloadID, reason string) {

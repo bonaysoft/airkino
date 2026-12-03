@@ -246,13 +246,13 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		mu.Lock()
-		done := released["task-3"] == "rerouted" && released["task-4"] == protocol.ReleasedClaimTimeout
+		done := released["task-3"] == protocol.ReleasedRefused && released["task-4"] == protocol.ReleasedClaimTimeout
 		mu.Unlock()
 		if done {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("released = %v, want task-3 rerouted and task-4 claim_timeout", released)
+			t.Fatalf("released = %v, want task-3 refused and task-4 claim_timeout", released)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

@@ -112,6 +112,30 @@ export async function submitHostedDownload(
   return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
 }
 
+/**
+ * Queues a paused hosted download again through the cloud, pinned to the node that holds its
+ * data (ADR 0014 decision 8). It waits there like any other task; the node's claim is answered
+ * with a fresh task.assign, which it continues from the data it kept.
+ */
+export async function resumeHostedDownload(
+  deps: Deps,
+  env: Env,
+  downloader: DownloaderRecord,
+  record: DownloadRecord,
+): Promise<DownloadRecord> {
+  const { key, task } = await hostedTask(deps, env, downloader, record.id)
+  const state = await deps.licensing.cloud.resumeTask(key, task)
+  // A claim that landed meanwhile has already resumed it.
+  const updated = await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
+    status: state.status === 'queued' ? 'queued' : 'submitted',
+    stage: null,
+    queueReason: state.status === 'queued' ? (state.reason ?? null) : null,
+    suspensionCreatedAt: null,
+    error: null,
+  })
+  return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
+}
+
 /** Withdraws a hosted download still waiting in the cloud's queue; best effort, as the download ends anyway. */
 export async function withdrawHostedDownload(deps: Deps, env: Env, record: DownloadRecord): Promise<void> {
   const downloader = await deps.downloadersRepo.get(record.downloaderId)
@@ -132,13 +156,14 @@ export type HostedClaimRefusal = 'not-hosted-node' | 'not-waiting'
 
 export type HostedClaimAnswer =
   | AgentTaskAssignment
-  | { type: 'task.resume'; downloadId: string }
   | { type: 'task.refused'; downloadId: string; reason: HostedClaimRefusal }
 
 /**
- * Answers a node's claim of a download the cloud started (ADR 0014): a task.assign for a new
- * task, or task.resume for one it paused, when the download is still routed to this hosted
- * downloader and waiting, and task.refused otherwise. The claiming node becomes the download's node.
+ * Answers a node's claim of a download the cloud started (ADR 0014): a task.assign when the
+ * download is still routed to this hosted downloader and waiting, and task.refused otherwise. The
+ * claiming node becomes the download's node. A paused download is claimed only by the node that
+ * holds its data, which continues from it; the assign carries a fresh upload token, since the one
+ * the node started with may have expired during the pause.
  */
 export async function claimHostedTask(
   deps: Deps,
@@ -167,8 +192,10 @@ export async function claimHostedTask(
       const resumed = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
         status: 'resuming',
         queueReason: null,
+        suspensionCreatedAt: null,
+        error: null,
       })
-      if (resumed) return { type: 'task.resume', downloadId: current.id }
+      if (resumed) return taskAssignment(env, resumed, resumed.spec.stream)
       continue
     }
     if (!CLAIMABLE_STATUSES.includes(current.status)) return refused('not-waiting')

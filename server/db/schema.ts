@@ -218,6 +218,8 @@ export const downloads = sqliteTable(
     downloaderNodeId: text('downloader_node_id').references(() => downloaderNodes.id, { onDelete: 'set null' }),
     /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
     queueReason: text('queue_reason', { enum: HOSTED_QUEUE_REASONS }),
+    /** Started without naming a downloader, so the routing order chose it and may move it (ADR 0014). */
+    autoRouted: integer('auto_routed', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     completedAt: text('completed_at'),

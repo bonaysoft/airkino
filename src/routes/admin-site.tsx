@@ -2,11 +2,12 @@ import type { EditionSummary, EditionUsageItem } from '@shared/editions'
 import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { ArrowUpRight, Minus, Plus, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Star } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminGlyph } from '@/components/admin/admin-glyphs'
+import { nodeName } from '@/components/admin/admin-nodes'
 import { AdminBar, AdminMain, adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
 import { BrandMark } from '@/components/app-shell/app-sidebar'
 import { dateLocale } from '@/components/requests/request-status'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { PendingClaim, useCloudClaim, useLicenseSync } from '@/features/license/cloud-account'
 import { useEdition } from '@/features/license/pro-gate'
+import { useDownloaders } from '@/hooks/use-downloader-queries'
 import { ApiError, getInstanceSettings, updateInstanceSettings } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -275,6 +277,10 @@ function SiteSettings({ settings }: { settings: InstanceSettings }) {
         <TraktRow key={`${settings.trakt.clientId}:${settings.trakt.configured}`} settings={settings} />
         <MusicTaggingRow settings={settings} />
         <StremioLimitRow settings={settings} />
+      </SettingsGroup>
+      <SettingsGroup id="site-downloads-heading" title={t('siteDownloadsTitle')}>
+        <DownloaderOrderRow settings={settings} />
+        <PauseLimitRow settings={settings} />
       </SettingsGroup>
     </>
   )
@@ -710,45 +716,175 @@ function StremioLimitRow({ settings }: { settings: InstanceSettings }) {
   const save = useSaveSetting()
   const current = settings.stremioLiveStreamLimit
 
-  function change(delta: number) {
-    const next = Math.max(1, Math.min(20, current + delta))
-    if (next !== current) save.mutate({ stremioLiveStreamLimit: next })
-  }
-
-  const stepClass =
-    'inline-flex size-[34px] items-center justify-center text-ink-2 transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-3.5'
-
   return (
     <SettingRow
       title={t('stremioLimitTitle')}
       description={`${t('stremioLimitLabel')} · ${t('stremioLimitHint')}`}
       action={
-        <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[9px] border border-line bg-glass">
-          <button
-            type="button"
-            aria-label={t('siteStremioDecrease')}
-            disabled={current <= 1 || save.isPending}
-            onClick={() => change(-1)}
-            className={stepClass}
-          >
-            <Minus aria-hidden="true" />
-          </button>
-          <output
-            aria-label={t('stremioLimitLabel')}
-            className="min-w-9 border-line border-x text-center font-bold text-[14px] text-ink leading-[34px] tabular-nums"
-          >
-            {current}
-          </output>
-          <button
-            type="button"
-            aria-label={t('siteStremioIncrease')}
-            disabled={current >= 20 || save.isPending}
-            onClick={() => change(1)}
-            className={stepClass}
-          >
-            <Plus aria-hidden="true" />
-          </button>
-        </div>
+        <Stepper
+          value={current}
+          label={t('stremioLimitLabel')}
+          decreaseLabel={t('siteStremioDecrease')}
+          increaseLabel={t('siteStremioIncrease')}
+          disabled={save.isPending}
+          canDecrease={current > 1}
+          canIncrease={current < 20}
+          onChange={(delta) => save.mutate({ stremioLiveStreamLimit: Math.max(1, Math.min(20, current + delta)) })}
+        />
+      }
+    />
+  )
+}
+
+/** Steps of the pause limit, in minutes. */
+const PAUSE_LIMIT_STEPS = [5, 10, 15, 30, 60, 120, 240, 480, 720, 1440]
+
+function PauseLimitRow({ settings }: { settings: InstanceSettings }) {
+  const { t } = useTranslation()
+  const save = useSaveSetting()
+  const current = settings.pauseLimitMinutes
+  const lower = PAUSE_LIMIT_STEPS.filter((step) => step < current).at(-1)
+  const higher = PAUSE_LIMIT_STEPS.find((step) => step > current)
+  return (
+    <SettingRow
+      title={t('pauseLimitTitle')}
+      description={t('pauseLimitHint')}
+      action={
+        <Stepper
+          value={
+            current % 60 === 0
+              ? t('pauseLimitHours', { count: current / 60 })
+              : t('pauseLimitMinutes', { count: current })
+          }
+          label={t('pauseLimitTitle')}
+          decreaseLabel={t('pauseLimitDecrease')}
+          increaseLabel={t('pauseLimitIncrease')}
+          disabled={save.isPending}
+          canDecrease={lower !== undefined}
+          canIncrease={higher !== undefined}
+          onChange={(delta) => {
+            const next = delta < 0 ? lower : higher
+            if (next !== undefined) save.mutate({ pauseLimitMinutes: next })
+          }}
+        />
+      }
+    />
+  )
+}
+
+function Stepper({
+  value,
+  label,
+  decreaseLabel,
+  increaseLabel,
+  disabled,
+  canDecrease,
+  canIncrease,
+  onChange,
+}: {
+  value: ReactNode
+  label: string
+  decreaseLabel: string
+  increaseLabel: string
+  disabled: boolean
+  canDecrease: boolean
+  canIncrease: boolean
+  onChange: (delta: -1 | 1) => void
+}) {
+  const stepClass =
+    'inline-flex size-[34px] items-center justify-center text-ink-2 transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-3.5'
+  return (
+    <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[9px] border border-line bg-glass">
+      <button
+        type="button"
+        aria-label={decreaseLabel}
+        disabled={!canDecrease || disabled}
+        onClick={() => onChange(-1)}
+        className={stepClass}
+      >
+        <Minus aria-hidden="true" />
+      </button>
+      <output
+        aria-label={label}
+        className="min-w-9 border-line border-x px-2 text-center font-bold text-[14px] text-ink leading-[34px] tabular-nums"
+      >
+        {value}
+      </output>
+      <button
+        type="button"
+        aria-label={increaseLabel}
+        disabled={!canIncrease || disabled}
+        onClick={() => onChange(1)}
+        className={stepClass}
+      >
+        <Plus aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/** The downloaders automatic downloads try, first choice first; each move is saved at once. */
+function DownloaderOrderRow({ settings }: { settings: InstanceSettings }) {
+  const { t } = useTranslation()
+  const save = useSaveSetting()
+  const downloaders = useDownloaders()
+  const byId = new Map((downloaders.data ?? []).map((item) => [item.id, item]))
+  const order = settings.downloaderOrder.filter((id) => byId.has(id))
+
+  function move(index: number, delta: -1 | 1) {
+    const next = [...order]
+    const [moved] = next.splice(index, 1)
+    if (moved === undefined) return
+    next.splice(index + delta, 0, moved)
+    save.mutate({ downloaderOrder: next })
+  }
+
+  const moveClass =
+    'inline-flex size-[30px] items-center justify-center rounded-md text-ink-2 transition-colors hover:bg-glass-hover hover:text-ink disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-3.5'
+
+  return (
+    <SettingRow
+      title={t('downloaderOrderTitle')}
+      description={t('downloaderOrderHint')}
+      form={
+        order.length === 0 ? (
+          <p className="text-[13px] text-ink-3">{t('downloaderOrderEmpty')}</p>
+        ) : (
+          <ol aria-label={t('downloaderOrderTitle')} className="flex flex-col gap-1.5">
+            {order.map((id, index) => {
+              const downloader = byId.get(id)
+              if (!downloader) return null
+              const name = nodeName(downloader, t)
+              return (
+                <li
+                  key={id}
+                  className="flex items-center gap-3 rounded-[10px] border border-line bg-glass py-1.5 pr-1.5 pl-3"
+                >
+                  <span className="w-4 text-center font-bold text-[12.5px] text-ink-3 tabular-nums">{index + 1}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-[13.5px] text-ink">{name}</span>
+                  <button
+                    type="button"
+                    aria-label={t('downloaderOrderUp', { name })}
+                    disabled={index === 0 || save.isPending}
+                    onClick={() => move(index, -1)}
+                    className={moveClass}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('downloaderOrderDown', { name })}
+                    disabled={index === order.length - 1 || save.isPending}
+                    onClick={() => move(index, 1)}
+                    className={moveClass}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        )
       }
     />
   )

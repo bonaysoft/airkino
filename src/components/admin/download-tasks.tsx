@@ -33,7 +33,9 @@ import {
   useCancelNodeTask,
   useNodeTask,
   useNodeTasks,
+  usePauseNodeTask,
   useRemoveNodeTask,
+  useResumeNodeTask,
   useRetryNodeTask,
 } from '@/hooks/use-node-task-queries'
 import { listMembers } from '@/lib/api'
@@ -411,6 +413,8 @@ function TaskActions({ task }: { task: AdminDownloadTaskDetails }) {
   const cancel = useCancelNodeTask()
   const retry = useRetryNodeTask()
   const remove = useRemoveNodeTask()
+  const pause = usePauseNodeTask()
+  const resume = useResumeNodeTask()
   const group = downloadTaskGroup(task.status)
   const run = (mutation: { mutateAsync: (id: string) => Promise<unknown> }, done: string) => () => {
     mutation.mutateAsync(task.id).then(
@@ -418,7 +422,7 @@ function TaskActions({ task }: { task: AdminDownloadTaskDetails }) {
       (error: unknown) => toast.error(error instanceof Error ? error.message : t('nodeTaskActionFailed')),
     )
   }
-  const pending = cancel.isPending || retry.isPending || remove.isPending
+  const pending = cancel.isPending || retry.isPending || remove.isPending || pause.isPending || resume.isPending
   const buttons: ReactNode[] = []
   if (task.watch) {
     buttons.push(
@@ -426,6 +430,32 @@ function TaskActions({ task }: { task: AdminDownloadTaskDetails }) {
         <AdminGlyph name="play" />
         {t('nodeTaskWatch')}
       </Link>,
+    )
+  }
+  if (task.pausable) {
+    buttons.push(
+      <button
+        key="pause"
+        type="button"
+        className={adminButtonClass}
+        disabled={pending}
+        onClick={run(pause, 'nodeTaskPaused')}
+      >
+        {t('nodeTaskPause')}
+      </button>,
+    )
+  }
+  if (task.status === 'paused') {
+    buttons.push(
+      <button
+        key="resume"
+        type="button"
+        className={adminButtonClass}
+        disabled={pending}
+        onClick={run(resume, 'nodeTaskResumed')}
+      >
+        {t('nodeTaskResume')}
+      </button>,
     )
   }
   if (group === 'active' || group === 'queued') {

@@ -65,6 +65,20 @@ export function deleteDownloadTask(id: string): Promise<void> {
 }
 
 /** Runs a failed or canceled download again; the API replaces it with a new download. */
+/** Pauses a download its node runs; the node keeps what it downloaded. */
+export function pauseDownloadTask(id: string): Promise<unknown> {
+  return apiRequest(`/api/downloads/${encodeURIComponent(id)}/suspension`, 'Failed to pause the download.', {
+    method: 'PUT',
+  })
+}
+
+/** Resumes a paused download where it stopped. */
+export function resumeDownloadTask(id: string): Promise<unknown> {
+  return apiRequest(`/api/downloads/${encodeURIComponent(id)}/suspension`, 'Failed to resume the download.', {
+    method: 'DELETE',
+  })
+}
+
 export function retryDownloadTask(id: string): Promise<unknown> {
   return apiRequest(`/api/downloads/${encodeURIComponent(id)}/retries`, 'Failed to retry the download.', {
     method: 'POST',

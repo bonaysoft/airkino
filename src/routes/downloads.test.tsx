@@ -167,3 +167,39 @@ describe('a hosted download waiting in the cloud queue', () => {
     expect(screen.getAllByText('Queued').length).toBeGreaterThan(0)
   })
 })
+
+describe('pausing a download', () => {
+  it('pauses a running download and resumes a paused one [spec: downloads/pause-resume]', async () => {
+    let item = download('Sintel', { managementSupported: true })
+    const calls: string[] = []
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({ items: [item], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.put('/api/downloads/:id/suspension', ({ params }) => {
+        calls.push(`pause ${params.id}`)
+        item = download('Sintel', {
+          managementSupported: true,
+          status: 'paused',
+          progress: { ...item.progress, downloadBps: 0 },
+        })
+        return HttpResponse.json(
+          { downloadId: params.id, createdAt: '2026-12-03T00:00:00.000Z', links: {} },
+          { status: 201 },
+        )
+      }),
+      http.delete('/api/downloads/:id/suspension', ({ params }) => {
+        calls.push(`resume ${params.id}`)
+        item = download('Sintel', { managementSupported: true, status: 'resuming' })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/downloads')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause downloading Sintel' }))
+    await waitFor(() => expect(calls).toEqual(['pause Sintel']))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume downloading Sintel' }))
+    await waitFor(() => expect(calls).toEqual(['pause Sintel', 'resume Sintel']))
+    expect(await screen.findByRole('button', { name: 'Pause downloading Sintel' })).toBeInTheDocument()
+  })
+})

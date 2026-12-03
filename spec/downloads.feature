@@ -80,3 +80,25 @@ Feature: Download monitoring
     When the user opens the Downloads page
     Then its card shows the reason it failed, with Retry and Remove
     And Retry runs it again as a new download with the same release, downloader and storage, which takes over the request it fulfils, and the failed one is removed
+
+  @downloads/routing-order @api
+  Scenario: Automatic downloads follow the administrator's downloader order
+    Given an administrator has ordered the hosted downloader before a self-hosted node
+    When a download is started without naming a downloader
+    Then it goes to the hosted downloader
+    And while it waits in the cloud's queue and the self-hosted node is online, it moves to the self-hosted node
+    And a download that has already started stays where it is
+
+  @downloads/pause-resume @api @e2e
+  Scenario: A user pauses a download and resumes it later
+    Given a download running on an Airkino node
+    When the user pauses it
+    Then it shows as paused and keeps what it downloaded
+    When the user resumes it
+    Then it continues where it stopped, and a hosted download first waits for its turn on the same node
+
+  @downloads/pause-limit @api
+  Scenario: A download paused too long is canceled
+    Given the instance's pause limit is 30 minutes
+    When a download has been paused for longer than that
+    Then it is canceled

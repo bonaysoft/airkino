@@ -82,3 +82,9 @@ Feature: Hosted download
     Given a hosted download running on a node
     When that node's session closes
     Then the instance submits the download to the cloud again
+
+  @hosted/release-requeues @api
+  Scenario: A started download the node could not claim waits again
+    Given a hosted download the cloud started on a node that cannot reach the instance yet
+    When the node releases it
+    Then it waits in the queue again and starts once a node can claim it

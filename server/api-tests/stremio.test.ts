@@ -337,6 +337,7 @@ async function insertRunningStream(userId: string, downloaderId: string, infoHas
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: now,
     updatedAt: now,
     completedAt: null,

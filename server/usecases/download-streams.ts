@@ -21,9 +21,9 @@ import {
 } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import { NODE_DOWNLOADER_KINDS } from '@shared/types'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
+import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import { hashSecret } from './identity'
 import type { DownloaderRecord, DownloadRecord } from './ports'
 import type { RequestActor } from './requests'
@@ -403,7 +403,7 @@ export async function startStreamingDownload(
     if (existing.requestHash !== requestHash) throw new ResourceConflictError('Idempotency-Key was reused.')
     return existing
   }
-  const downloader = await pickDownloader(deps)
+  const downloader = await pickDownloader(deps, env)
   const storage = input.storageId
     ? await deps.storagesRepo?.getEnabled(input.storageId)
     : await deps.storagesRepo?.getDefault()
@@ -447,6 +447,7 @@ export async function startStreamingDownload(
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: true,
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -456,24 +457,29 @@ export async function startStreamingDownload(
     if (!raced || raced.requestHash !== requestHash) throw new ResourceConflictError('Idempotency-Key was reused.')
     return raced
   }
-  return startDownloadTask(deps, env, record, {
+  const started = await startDownloadTask(deps, env, record, {
     downloader,
     ...(input.fileIdx === undefined ? {} : { stream: { fileIdx: input.fileIdx } }),
   })
+  // Waiting in the cloud's queue, it moves to the next downloader in the order that is online.
+  if (started.status !== 'queued') return started
+  const [moved] = await rerouteQueuedDownloads(deps, env, started.id)
+  return moved ?? started
 }
 
 /**
- * The first enabled Airkino downloader whose node is connected. Hosted capacity is the cloud's
- * to count (ADR 0014): a hosted download waits in its queue rather than being refused here.
+ * The first enabled Airkino downloader in the administrator's order whose node is connected.
+ * Hosted capacity is the cloud's to count (ADR 0014): a hosted download waits in its queue
+ * rather than being refused here.
  */
-async function pickDownloader(deps: Deps): Promise<DownloaderRecord> {
-  const hub = requireHub(deps)
-  for (const downloader of await deps.downloadersRepo.listEnabled()) {
-    if (!NODE_DOWNLOADER_KINDS.includes(downloader.kind)) continue
-    if (!(await hub.getStatus(downloader.id)).online) continue
-    return downloader
+async function pickDownloader(deps: Deps, env: Env): Promise<DownloaderRecord> {
+  requireHub(deps)
+  try {
+    return await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
+  } catch (error) {
+    if (error instanceof NoDownloaderOnlineError) throw new DownloadStreamError('agent-offline', error.message)
+    throw error
   }
-  throw new DownloadStreamError('agent-offline', 'No Airkino downloader is online.')
 }
 
 const INFO_HASH = /^[0-9a-f]{40}$/i

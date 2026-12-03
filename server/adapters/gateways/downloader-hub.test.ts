@@ -29,7 +29,9 @@ describe('createDownloaderHubGateway', () => {
         })
       }
       if (pathname === '/dispatch') return Response.json({ delivered: true, queued: false })
-      if (pathname === '/cancel' || pathname === '/abort') return Response.json({ delivered: true })
+      if (pathname === '/cancel' || pathname === '/abort' || pathname === '/pause') {
+        return Response.json({ delivered: true })
+      }
       return new Response('not found', { status: 404 })
     })
 
@@ -49,6 +51,7 @@ describe('createDownloaderHubGateway', () => {
     ).toEqual({ delivered: true, queued: false })
     expect(await hub.cancelTask('dl-1', 'd-1', 'stop')).toEqual({ delivered: true })
     expect(await hub.abortTask('dl-1', 'd-1', 'abort')).toEqual({ delivered: true })
+    expect(await hub.pauseTask('dl-1', 'd-1')).toEqual({ delivered: true })
   })
 
   it('handles non-ok DO responses', async () => {

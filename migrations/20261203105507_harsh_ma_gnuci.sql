@@ -1,0 +1,1 @@
+ALTER TABLE `downloads` ADD `auto_routed` integer DEFAULT false NOT NULL;

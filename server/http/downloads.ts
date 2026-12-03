@@ -7,6 +7,7 @@ import {
   getDownload,
   listDownloads,
   managingUserId,
+  pausable,
   resumeDownload,
   retryDownload,
   suspendDownload,
@@ -150,7 +151,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.get('/downloads/:id/suspension', async (c) => {
-    const item = await getDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
+    const item = await getDownload(c.get('deps'), await managedAs(c), c.req.param('id'))
     if (!item) return problem(c, 404, 'not-found', 'Download not found')
     if (!item.suspensionCreatedAt) return problem(c, 404, 'not-found', 'Download suspension not found')
     return c.json(suspensionRepresentation(c, item))
@@ -158,8 +159,9 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
   routes.put('/downloads/:id/suspension', async (c) => {
     try {
-      const existing = await getDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
-      const item = await suspendDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
+      const userId = await managedAs(c)
+      const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
+      const item = await suspendDownload(c.get('deps'), userId, c.req.param('id'))
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/suspension`)
       return existing?.suspensionCreatedAt
         ? c.json(suspensionRepresentation(c, item), 200)
@@ -171,7 +173,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
 
   routes.delete('/downloads/:id/suspension', async (c) => {
     try {
-      await resumeDownload(c.get('deps'), c.get('principal').userId, c.req.param('id'))
+      await resumeDownload(c.get('deps'), c.env, await managedAs(c), c.req.param('id'))
       return c.body(null, 204)
     } catch (error) {
       return resourceError(c, error)
@@ -244,11 +246,11 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     downloaderKind: downloader?.kind ?? null,
     storageId: item.storageId,
     infoHash: item.infoHash,
-    managementSupported: false,
+    managementSupported: pausable(item, downloader?.kind) || item.status === 'paused',
     monitoringSupported: false,
     submissionRecoverySupported,
     pollingRequired:
-      ['queued', 'resolving', 'waitingSource', 'submitting'].includes(item.status) ||
+      ['queued', 'resolving', 'waitingSource', 'submitting', 'pausing', 'resuming'].includes(item.status) ||
       (item.status === 'submissionUnknown' && submissionRecoverySupported),
     sourceType: item.spec.sourceType,
     name: item.spec.title ?? item.resourceKey,

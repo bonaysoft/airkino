@@ -56,6 +56,11 @@ export function createDownloaderHubGateway(namespace: DurableObjectNamespace): D
       return (await response.json()) as { delivered: boolean }
     },
 
+    async pauseTask(downloaderId, downloadId) {
+      const response = await post(hub(namespace, downloaderId), '/pause', { downloadId })
+      return (await response.json()) as { delivered: boolean }
+    },
+
     async getStreamLayout(downloaderId, downloadId) {
       const response = await hub(namespace, downloaderId).fetch(
         `https://downloader-hub.internal/stream/layout?downloadId=${encodeURIComponent(downloadId)}`,

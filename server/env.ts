@@ -32,6 +32,13 @@ export interface RuntimeSettings {
   musicAutoTagging: boolean
   /** How many streams one user can have downloading for Stremio at once. */
   stremioLiveStreamLimit: number
+  /**
+   * The administrator's order of downloaders for automatic downloads, by id (ADR 0014); empty
+   * until one is saved, when the hosted downloader comes first.
+   */
+  downloaderOrder: string[]
+  /** How long a download may stay paused before it is canceled. */
+  pauseLimitMinutes: number
 }
 
 /** The environment the app runs with, after `resolveRuntimeEnv` filled in what D1 holds. */

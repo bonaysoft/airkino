@@ -45,4 +45,32 @@ describe('safe download representations', () => {
     })
     expect(body.links).not.toHaveProperty('suspension')
   })
+
+  it('keeps a download that is pausing or resuming polled until the node confirms it', async () => {
+    for (const status of ['pausing', 'resuming'] as const) {
+      const record = {
+        id: 'download-1',
+        userId: 'owner',
+        resourceKind: 'release',
+        resourceKey: 'tmdb:movie:550',
+        downloaderId: 'downloader-1',
+        status,
+        spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:0', title: 'Movie' },
+      }
+      const deps = {
+        downloadsRepo: { get: async () => record },
+        downloadersRepo: { get: async () => ({ kind: 'airkino_agent' }) },
+        downloaderGateways: { airkino_agent: { supportsIdempotentSubmission: true } },
+      } as unknown as Deps
+      const app = new Hono<AppEnv>()
+      app.use('*', async (c, next) => {
+        c.set('deps', deps)
+        c.set('principal', { userId: 'owner', role: 'user' })
+        await next()
+      })
+      registerDownloadRoutes(app)
+      const body = (await (await app.request('/downloads/download-1')).json()) as { pollingRequired: boolean }
+      expect(body.pollingRequired, status).toBe(true)
+    }
+  })
 })

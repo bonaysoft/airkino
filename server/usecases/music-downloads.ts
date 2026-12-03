@@ -314,6 +314,7 @@ async function ensureCanonicalDownload(
     legacyDownloadRecordId: record.id,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     completedAt: null,
