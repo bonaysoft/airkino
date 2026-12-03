@@ -61,6 +61,19 @@ Feature: Admin connectors
     Then its card reads a sample item again through the new settings
     And when the read fails, the card says why
 
+  @admin/metadata-sources-one-list @web
+  Scenario: Admin › Metadata › Sources lists every metadata and subtitle source alike
+    Given an authenticated administrator on Admin › Metadata › Sources
+    When the page loads
+    Then every metadata source and every subtitle source is listed together, the required sources first
+    And each says how it is read (through AirMeta, with the administrator's own key, or directly), what it last found, and whether it works
+
+  @admin/metadata-source-key-on-enable @web
+  Scenario: Turning on a source that needs a key asks for the key first
+    Given an authenticated administrator on Admin › Metadata › Sources
+    When they turn on a metadata or subtitle source that needs a key or an account and has none
+    Then they are asked for it, nothing is saved until they give it, and the source is turned on with it
+
   @admin/metadata-addons @api
   Scenario: Optional metadata providers add scores and logos to a title
     Given OMDb, fanart.tv and MDBList are turned on
@@ -135,7 +148,7 @@ Feature: Admin connectors
     Given a library where some films have Chinese subtitles and some do not
     When an administrator opens Admin › Metadata › Subtitles
     Then it shows the share of films and episodes with Chinese subtitles and the ones still missing
-    And the rule sentence, the subtitle sources, automatic timing and machine translation can be changed there
+    And the rule sentence, automatic timing and machine translation can be changed there
 
   @admin/site-origin @usecase
   Scenario: The site origin is the first signed-in administrator's until one changes it

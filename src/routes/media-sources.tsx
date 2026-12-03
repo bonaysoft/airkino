@@ -12,7 +12,18 @@ import type {
   MetadataSampleProvider,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Award, BookOpen, Film, Image as ImageIcon, LoaderCircle, Music, RefreshCw, Sparkles, Star } from 'lucide-react'
+import {
+  Award,
+  BookOpen,
+  Film,
+  Image as ImageIcon,
+  LoaderCircle,
+  Music,
+  RefreshCw,
+  Sparkles,
+  Star,
+  TriangleAlert,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +37,16 @@ import {
   adminCardClass,
   DotLabel,
 } from '@/components/admin/admin-ui'
+import {
+  KeySiteLink,
+  keyInputClass,
+  Line,
+  type ReadWay,
+  SourceCardShell,
+  SourceControls,
+  SourceDialog,
+  sampleArtClass,
+} from '@/components/admin/source-row'
 import { dateLocale } from '@/components/requests/request-status'
 import { Segments } from '@/components/title/films-chrome'
 import { Switch } from '@/components/ui/switch'
@@ -44,7 +65,7 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-import { SubtitlesTab } from './media-sources-subtitles'
+import { SubtitleSourceRows, SubtitlesTab } from './media-sources-subtitles'
 
 type Tab = 'sources' | 'subtitles' | 'preferences'
 
@@ -55,14 +76,15 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
 ]
 
 const ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
-  { id: 'omdb', name: 'OMDb', icon: <Star /> },
-  { id: 'fanart', name: 'fanart.tv', icon: <ImageIcon /> },
-  { id: 'mdblist', name: 'MDBList', icon: <Award /> },
   { id: 'bangumi', name: 'Bangumi', icon: <Sparkles /> },
+  { id: 'fanart', name: 'fanart.tv', icon: <ImageIcon /> },
 ]
 
-const inputClass =
-  'h-9 w-full min-w-0 rounded-[9px] border border-line bg-ground px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink-3'
+/** Extra sources that need the administrator's own key; they come last in the list. */
+const KEYED_ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
+  { id: 'omdb', name: 'OMDb', icon: <Star /> },
+  { id: 'mdblist', name: 'MDBList', icon: <Award /> },
+]
 
 /** Admin › Metadata (admin-sources.html): the Sources, Subtitles and Preferences tabs. */
 export function MediaSourcesPage() {
@@ -94,50 +116,23 @@ function SourcesTab() {
     queryKey: queryKeys.metadata.addons,
     queryFn: async () => (await listMetadataAddons()).items,
   })
+  // One list: the sources every library needs first, then the ones that add to them, then the
+  // subtitle sources, and last the extra sources that need the administrator's own key.
   return (
-    <>
-      <AdminSection title={t('metadataSources')}>
-        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-          {PRIMARY_SOURCES.map((source) => (
-            <PrimarySourceCard key={source.kind} {...source} config={runtime.data} />
-          ))}
-        </div>
-      </AdminSection>
-      <AdminSection title={t('metadataAddons')} summary={t('metadataAddonsSummary')}>
-        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-          {ADDONS.map((addon) => (
-            <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
-          ))}
-        </div>
-      </AdminSection>
-    </>
-  )
-}
-
-function SourceCardShell({
-  icon,
-  name,
-  description,
-  children,
-}: {
-  icon: ReactNode
-  name: string
-  description: string
-  children: ReactNode
-}) {
-  return (
-    <article className={cn(adminCardClass, 'flex min-w-0 flex-col gap-3.5')} aria-label={name}>
-      <div className="flex items-center gap-3">
-        <span className="grid size-11 flex-none place-items-center rounded-xl bg-glass-hover [&_svg]:size-[22px]">
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <b className="block font-bold text-[17px] text-ink">{name}</b>
-          <small className="mt-0.5 block text-[12px] text-ink-3">{description}</small>
-        </div>
+    <AdminSection title={t('metadataSources')}>
+      <div className="grid gap-3.5">
+        {PRIMARY_SOURCES.map((source) => (
+          <PrimarySourceCard key={source.kind} {...source} config={runtime.data} />
+        ))}
+        {ADDONS.map((addon) => (
+          <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
+        ))}
+        <SubtitleSourceRows />
+        {KEYED_ADDONS.map((addon) => (
+          <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
+        ))}
       </div>
-      {children}
-    </article>
+    </AdminSection>
   )
 }
 
@@ -151,6 +146,177 @@ function useSample(provider: MetadataSampleProvider, enabled = true) {
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   })
+}
+
+/** Where each provider hands out its API key. */
+const KEY_SITES: Partial<Record<MediaSourceKind | MetadataAddonId, string>> = {
+  tmdb: 'https://www.themoviedb.org/settings/api',
+  omdb: 'https://www.omdbapi.com/apikey.aspx',
+  fanart: 'https://fanart.tv/get-an-api-key/',
+  mdblist: 'https://mdblist.com/preferences/',
+}
+
+/** The key field: the stored key's ending stands in the placeholder, so typing replaces it. */
+function KeyInput({
+  label,
+  keyHint,
+  value,
+  onChange,
+}: {
+  label: string
+  keyHint: string | null
+  value: string
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <input
+      type="password"
+      autoComplete="off"
+      aria-label={label}
+      className={keyInputClass}
+      placeholder={keyHint ? t('metadataKeyReplace', { hint: keyHint }) : t('metadataPasteKey')}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
+}
+
+/** A choice in a source's settings dialog. */
+interface ReadWayOption {
+  way: ReadWay
+  /** Why the way cannot be picked, in place of its description. */
+  unavailable?: string
+}
+
+/**
+ * A source's settings: how it is read. With more than one way it is a choice; with only the
+ * administrator's key it is the key field. Picking the key way shows the field under it.
+ */
+function SourceSettingsDialog({
+  open,
+  name,
+  options,
+  current,
+  keyHint,
+  site,
+  about,
+  pending,
+  onOpenChange,
+  onSave,
+  onRemoveKey,
+}: {
+  open: boolean
+  name: string
+  options: ReadWayOption[]
+  /** The way it is read now; null when it is not set up yet. */
+  current: ReadWay | null
+  /** The stored key's last four characters; null while no key is stored. */
+  keyHint: string | null
+  site?: string
+  /** What the key is for, when the key is the only way. */
+  about?: string
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (way: ReadWay, key?: string) => void
+  onRemoveKey?: () => void
+}) {
+  const { t } = useTranslation()
+  const [choice, setChoice] = useState<ReadWay>(current ?? options[0]?.way ?? 'airmeta')
+  const [draft, setDraft] = useState('')
+  const key = draft.trim()
+  const onlyKey = options.length === 1 && options[0]?.way === 'key'
+  const canSubmit = choice === 'key' ? Boolean(key) || (Boolean(keyHint) && current !== 'key') : choice !== current
+  const keyField = (
+    <div className="grid gap-1.5">
+      <KeyInput label={t('metadataKeyTitle', { provider: name })} keyHint={keyHint} value={draft} onChange={setDraft} />
+      {site && !onlyKey ? (
+        <span className="text-[12px] text-ink-3">
+          <KeySiteLink site={site} />
+        </span>
+      ) : null}
+    </div>
+  )
+  return (
+    <SourceDialog
+      open={open}
+      title={onlyKey ? t('metadataKeyTitle', { provider: name }) : t('metadataModeTitle', { provider: name })}
+      description={
+        onlyKey && about ? (
+          <>
+            {about}
+            {site ? (
+              <>
+                {' '}
+                <KeySiteLink site={site} />
+              </>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      footerStart={
+        keyHint && onRemoveKey ? (
+          <button type="button" className={adminButtonClass} disabled={pending} onClick={onRemoveKey}>
+            {t('metadataKeyRemove')}
+          </button>
+        ) : null
+      }
+      submitLabel={t('save')}
+      canSubmit={canSubmit}
+      pending={pending}
+      onOpenChange={onOpenChange}
+      onSubmit={() => onSave(choice, choice === 'key' && key ? key : undefined)}
+    >
+      {onlyKey ? (
+        keyField
+      ) : (
+        <fieldset aria-label={t('metadataModeTitle', { provider: name })} className="grid gap-2.5 border-0 p-0">
+          {options.map((option) => {
+            const checked = choice === option.way
+            const disabled = Boolean(option.unavailable) && current !== option.way
+            return (
+              <div
+                key={option.way}
+                className={cn(
+                  'rounded-xl border border-line p-3.5 transition-colors has-focus-visible:border-ink-3',
+                  checked && 'border-ink-3 bg-glass',
+                  disabled && 'opacity-50',
+                )}
+              >
+                <label className={cn('flex items-start gap-3', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
+                  <input
+                    type="radio"
+                    name={`${name}-read-way`}
+                    value={option.way}
+                    checked={checked}
+                    disabled={disabled}
+                    className="sr-only"
+                    onChange={() => setChoice(option.way)}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'mt-0.5 grid size-4 flex-none place-items-center rounded-full border border-ink-3',
+                      checked && 'border-ink',
+                    )}
+                  >
+                    {checked ? <i className="size-2 rounded-full bg-ink" /> : null}
+                  </span>
+                  <span className="min-w-0">
+                    <b className="block font-semibold text-[14px] text-ink">{t(`metadataWay_${option.way}`)}</b>
+                    <span className="mt-0.5 block text-[12px] text-ink-3 leading-normal">
+                      {option.unavailable ?? t(`metadataWayBody_${option.way}`, { provider: name })}
+                    </span>
+                  </span>
+                </label>
+                {option.way === 'key' && checked ? <div className="mt-3 pl-7">{keyField}</div> : null}
+              </div>
+            )
+          })}
+        </fieldset>
+      )}
+    </SourceDialog>
+  )
 }
 
 function PrimarySourceCard({
@@ -167,6 +333,7 @@ function PrimarySourceCard({
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const sources = useMediaSources()
+  const [open, setOpen] = useState(false)
   const record = sources.data?.find((item) => item.kind === kind && item.enabled)
   const details = useQuery({
     queryKey: [...queryKeys.mediaSources, record?.id],
@@ -176,7 +343,9 @@ function PrimarySourceCard({
   const sample = useSample(kind)
   const mode = config?.[kind].mode
   const storedKey = details.data?.credentials.apiKey ?? ''
-  const [draftKey, setDraftKey] = useState<string | null>(null)
+  // TMDB read straight from the provider needs a key; the others read its public API.
+  const customWay: ReadWay = kind === 'tmdb' ? 'key' : 'direct'
+  const way: ReadWay | null = mode === 'managed' ? 'airmeta' : mode === 'custom' ? customWay : null
 
   const save = useMutation({
     mutationFn: async (input: { mode: MediaSourceMode; apiKey?: string }) => {
@@ -200,7 +369,8 @@ function PrimarySourceCard({
       })
     },
     onSuccess: async () => {
-      setDraftKey(null)
+      setOpen(false)
+      toast.success(t('metadataModeSaved'))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.mediaSources }),
         queryClient.invalidateQueries({ queryKey: queryKeys.appConfig }),
@@ -209,50 +379,52 @@ function PrimarySourceCard({
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })
-
-  const commitKey = () => {
-    if (draftKey === null || draftKey.trim() === storedKey || !mode) return
-    save.mutate({ mode, apiKey: draftKey.trim() })
-  }
+  const loading = sample.isFetching || save.isPending
 
   return (
-    <SourceCardShell icon={icon} name={name} description={t(`metadataSourceProvides_${kind}`)}>
-      <Segments
-        label={t('metadataSourceMode', { provider: name })}
-        value={mode ?? 'managed'}
-        options={[
-          {
-            value: 'managed' as const,
-            label: t('metadataModeOfficial'),
-            // The official mode exists only for providers AirMeta lists.
-            disabled: !config?.[kind].managedAvailable && mode !== 'managed',
-          },
-          { value: 'custom' as const, label: t('metadataModeCustomShort') },
-        ]}
-        onChange={(next) => {
-          if (next !== mode && !save.isPending) save.mutate({ mode: next })
-        }}
-      />
-      {kind === 'tmdb' && mode === 'custom' ? (
-        <label className="block">
-          <span className="mb-1.5 block text-[12px] text-ink-3">{t('metadataTmdbKey')}</span>
-          <input
-            type="password"
-            autoComplete="off"
-            className={cn(inputClass, 'tracking-[.06em]')}
-            placeholder={t('metadataPasteKey')}
-            value={draftKey ?? storedKey}
-            onChange={(event) => setDraftKey(event.target.value)}
-            onBlur={commitKey}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') commitKey()
-            }}
+    <SourceCardShell
+      icon={icon}
+      name={name}
+      description={t(`metadataSourceProvides_${kind}`)}
+      sample={<SampleLine sample={sample.data} loading={loading} icon={icon} />}
+      status={<SampleStatus sample={sample.data} loading={loading} latency />}
+      actions={
+        <>
+          <SourceControls
+            name={name}
+            way={way}
+            configurable={Boolean(mode)}
+            onOpen={() => setOpen(true)}
+            toggle={
+              // A primary source is always on; its switch says so and cannot be turned off.
+              <span className="flex" title={t('metadataSourceRequired')}>
+                <Switch aria-label={t('metadataSourceRequiredLabel', { provider: name })} checked disabled />
+              </span>
+            }
           />
-        </label>
-      ) : null}
-      <SampleBlock sample={sample.data} loading={sample.isFetching || save.isPending} />
-      <SampleStatus sample={sample.data} loading={sample.isFetching || save.isPending} />
-    </SourceCardShell>
+          <SourceSettingsDialog
+            key={String(open)}
+            open={open}
+            name={name}
+            options={[
+              {
+                way: 'airmeta',
+                unavailable: config?.[kind].managedAvailable ? undefined : t('metadataWayUnavailable_airmeta'),
+              },
+              { way: customWay },
+            ]}
+            current={way}
+            keyHint={storedKey ? storedKey.slice(-4) : null}
+            site={KEY_SITES[kind]}
+            pending={save.isPending}
+            onOpenChange={setOpen}
+            onSave={(next, apiKey) =>
+              save.mutate({ mode: next === 'airmeta' ? 'managed' : 'custom', ...(apiKey ? { apiKey } : {}) })
+            }
+          />
+        </>
+      }
+    />
   )
 }
 
@@ -269,101 +441,152 @@ function AddonCard({
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [draftKey, setDraftKey] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const hasKey = Boolean(addon?.keyHint)
   const sample = useSample(id, Boolean(addon) && (!addon?.requiresKey || hasKey))
   const save = useMutation({
     mutationFn: (patch: { enabled?: boolean; apiKey?: string }) => updateMetadataAddon(id, patch),
-    onSuccess: async () => {
-      setDraftKey(null)
+    onSuccess: async (_, patch) => {
+      if (patch.apiKey !== undefined) {
+        setOpen(false)
+        toast.success(t(patch.apiKey ? 'metadataKeySaved' : 'metadataModeSaved'))
+      }
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.addons })
       await queryClient.resetQueries({ queryKey: queryKeys.metadata.sample(id) })
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })
-  const commitKey = () => {
-    if (draftKey === null || !draftKey.trim()) return
-    save.mutate({ apiKey: draftKey.trim(), ...(addon?.enabled ? {} : { enabled: true }) })
-  }
   const enabled = addon?.enabled ?? false
+  const loading = sample.isFetching || save.isPending
+  const needsKey = Boolean(addon?.requiresKey && !hasKey)
+  // Its own key wins; without one AirMeta reads it when it can; a source that takes no key reads
+  // its public API.
+  const way: ReadWay | null = hasKey ? 'key' : addon?.servedByAirMeta ? 'airmeta' : addon?.requiresKey ? null : 'direct'
+  const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
 
   return (
-    <SourceCardShell icon={icon} name={name} description={t(`metadataAddonProvides_${id}`)}>
-      {addon?.requiresKey || addon?.servedByAirMeta ? (
-        <label className="block">
-          <span className="mb-1.5 block text-[12px] text-ink-3">
-            {addon.requiresKey ? t(`metadataAddonKey_${id}`) : t('metadataAddonOwnKey')}
-          </span>
-          <input
-            type="password"
-            autoComplete="off"
-            className={cn(inputClass, 'tracking-[.06em]')}
-            placeholder={addon.keyHint ? `••••••••${addon.keyHint}` : t('metadataPasteKey')}
-            value={draftKey ?? ''}
-            onChange={(event) => setDraftKey(event.target.value)}
-            onBlur={commitKey}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') commitKey()
-            }}
-          />
-          {addon.servedByAirMeta ? (
-            <span className="mt-1.5 block text-[12px] text-ink-3">
-              {t(hasKey ? 'metadataAddonViaOwnKey' : 'metadataAddonViaAirMeta')}
-            </span>
-          ) : null}
-        </label>
-      ) : null}
-      {sample.isEnabled ? (
-        <SampleBlock sample={sample.data} loading={sample.isFetching || save.isPending} addon={id} />
-      ) : null}
-      <div className="flex items-center gap-3">
-        {enabled ? (
-          <SampleStatus
-            sample={sample.data}
-            loading={sample.isFetching || save.isPending}
-            onLabel={t('metadataAddonOn')}
-          />
+    <SourceCardShell
+      icon={icon}
+      name={name}
+      description={t(`metadataAddonProvides_${id}`)}
+      sample={
+        enabled && sample.isEnabled ? (
+          <SampleLine sample={sample.data} loading={loading} addon={id} icon={icon} />
+        ) : (
+          <SampleLine idle icon={icon} />
+        )
+      }
+      status={
+        enabled ? (
+          <SampleStatus sample={sample.data} loading={loading} latency />
         ) : (
           <DotLabel tone="off">{t('metadataAddonOff')}</DotLabel>
-        )}
-        <Switch
-          className="ml-auto"
-          aria-label={t('metadataAddonToggle', { provider: name })}
-          checked={enabled}
-          disabled={!addon || save.isPending || (addon.requiresKey && !hasKey)}
-          onCheckedChange={(checked) => save.mutate({ enabled: checked })}
-        />
-      </div>
-    </SourceCardShell>
+        )
+      }
+      actions={
+        <>
+          <SourceControls
+            name={name}
+            way={way}
+            configurable={Boolean(addon) && way !== 'direct'}
+            onOpen={() => setOpen(true)}
+            toggle={
+              // Turning on a source that needs a key asks for the key instead.
+              <Switch
+                aria-label={t('metadataAddonToggle', { provider: name })}
+                checked={enabled}
+                disabled={!addon || save.isPending}
+                onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
+              />
+            }
+          />
+          {addon && way !== 'direct' ? (
+            <SourceSettingsDialog
+              key={String(open)}
+              open={open}
+              name={name}
+              options={options}
+              current={way}
+              keyHint={addon.keyHint}
+              site={KEY_SITES[id]}
+              about={t(`metadataKeyAbout_${id}`)}
+              pending={save.isPending}
+              onOpenChange={setOpen}
+              onSave={(next, apiKey) =>
+                // Back to AirMeta drops the key; a key saved for a source that is off turns it on.
+                save.mutate(
+                  next === 'airmeta' ? { apiKey: '' } : { apiKey: apiKey ?? '', ...(enabled ? {} : { enabled: true }) },
+                )
+              }
+              // Without its key, a source that needs one cannot stay on.
+              onRemoveKey={addon.requiresKey ? () => save.mutate({ apiKey: '', enabled: false }) : undefined}
+            />
+          ) : null}
+        </>
+      }
+    />
   )
 }
 
-/** The item a provider just answered with, or why it could not answer. */
-function SampleBlock({
-  sample,
-  loading,
-  addon,
-}: {
-  sample: MetadataSample | undefined
-  loading: boolean
-  /** An extra source's sample reads as what it adds, without the timing. */
-  addon?: MetadataAddonId
-}) {
+/** The art's frame, sized for its shape. */
+function sampleArtSize(shape: 'poster' | 'square' | 'logo') {
+  return shape === 'poster' ? 'h-12 w-8' : shape === 'square' ? 'size-11' : 'h-9 w-[72px]'
+}
+
+/**
+ * The item a provider just answered with, as one line beside the source; or why it could not
+ * answer; or, for a source that is off, where its sample will show.
+ */
+function SampleLine(
+  props:
+    | {
+        sample: MetadataSample | undefined
+        loading: boolean
+        /** An extra source's sample reads as what it adds, without the timing. */
+        addon?: MetadataAddonId
+        icon: ReactNode
+        idle?: false
+      }
+    | { idle: true; icon: ReactNode },
+) {
   const { t } = useTranslation()
+  if (props.idle) {
+    return (
+      <Line art={<span className={cn(sampleArtClass, 'h-12 w-8 opacity-60')}>{props.icon}</span>}>
+        <span className="block truncate text-[13px] text-ink-3">{t('metadataSampleWhenOn')}</span>
+      </Line>
+    )
+  }
+  const { sample, loading, addon, icon } = props
   if (loading || !sample) {
     return (
-      <div className="flex items-center gap-3 rounded-xl bg-ground p-3 text-[13px] text-ink-3" aria-live="polite">
-        <LoaderCircle className="size-4 animate-spin" />
-        {t('metadataSampleReading')}
-      </div>
+      <Line
+        art={
+          <span className={cn(sampleArtClass, 'h-12 w-8')}>
+            <LoaderCircle className="animate-spin" />
+          </span>
+        }
+        live
+      >
+        <span className="block truncate text-[13px] text-ink-3">{t('metadataSampleReading')}</span>
+      </Line>
     )
   }
   if (!sample.ok) {
     return (
-      <div className="rounded-xl bg-ground p-3" aria-live="polite">
-        <b className="block font-semibold text-[14px] text-ink">{t('metadataSampleFailed')}</b>
-        <small className="mt-0.5 block break-words text-[12px] text-ink-3">{sample.message}</small>
-      </div>
+      <Line
+        art={
+          <span className={cn(sampleArtClass, 'h-12 w-8 text-in-flight')}>
+            <TriangleAlert />
+          </span>
+        }
+        live
+      >
+        <b className="block truncate font-semibold text-[14px] text-ink">{t('metadataSampleFailed')}</b>
+        <small className="mt-0.5 block truncate text-[12px] text-ink-3" title={sample.message}>
+          {sample.message}
+        </small>
+      </Line>
     )
   }
   const title = addon === 'fanart' ? t('metadataFanartLogo') : sample.title
@@ -379,43 +602,53 @@ function SampleBlock({
         sample.subtitle,
         sample.mode ? t(sample.mode === 'managed' ? 'metadataSampleViaOfficial' : 'metadataSampleViaCustom') : null,
         sample.language ? languageLabel(sample.language, t) : null,
-        `${sample.latencyMs} ms`,
       ].filter(Boolean)
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-ground p-3" aria-live="polite">
-      {sample.imageUrl ? (
-        <img
-          src={sample.imageUrl}
-          alt=""
-          className={cn(
-            'flex-none rounded-[5px]',
-            sample.imageShape === 'poster' && 'h-[66px] w-11 object-cover',
-            sample.imageShape === 'square' && 'size-11 object-cover',
-            sample.imageShape === 'logo' && 'h-11 w-[88px] object-contain',
-          )}
-        />
-      ) : null}
-      <div className="min-w-0">
-        <b className="block truncate font-semibold text-[14px] text-ink">{title}</b>
-        <small className="block text-[12px] text-ink-3">{meta.join(' · ')}</small>
-      </div>
-    </div>
+    <Line
+      art={
+        sample.imageUrl ? (
+          <img
+            src={sample.imageUrl}
+            alt=""
+            className={cn(
+              'flex-none rounded-[5px]',
+              sampleArtSize(sample.imageShape),
+              sample.imageShape === 'logo' ? 'object-contain' : 'object-cover',
+            )}
+          />
+        ) : (
+          <span className={cn(sampleArtClass, sampleArtSize(sample.imageShape))}>{icon}</span>
+        )
+      }
+      live
+    >
+      <b className="block truncate font-semibold text-[14px] text-ink">{title}</b>
+      <small className="mt-0.5 block truncate text-[12px] text-ink-3" title={meta.join(' · ')}>
+        {meta.join(' · ')}
+      </small>
+    </Line>
   )
 }
 
 function SampleStatus({
   sample,
   loading,
-  onLabel,
+  latency = false,
 }: {
   sample: MetadataSample | undefined
   loading: boolean
-  onLabel?: string
+  /** Say how long the read took: `正常 · 312 ms`. */
+  latency?: boolean
 }) {
   const { t } = useTranslation()
   if (loading || !sample) return <DotLabel tone="off">{t('metadataSampleChecking')}</DotLabel>
   return sample.ok ? (
-    <DotLabel tone="ok">{onLabel ?? t('metadataSourceOk')}</DotLabel>
+    <DotLabel tone="ok">
+      <span>
+        {t('metadataSourceOk')}
+        {latency ? <span className="text-ink-3 tabular-nums"> · {sample.latencyMs} ms</span> : null}
+      </span>
+    </DotLabel>
   ) : (
     <DotLabel tone="warn">{t('metadataSourceFailing')}</DotLabel>
   )

@@ -9,12 +9,21 @@ import type {
   SubtitleSourcePatch,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Captions, Ellipsis, LoaderCircle, RefreshCw } from 'lucide-react'
+import { Captions, LoaderCircle, RefreshCw } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminSection, adminButtonClass, adminCardClass, DotLabel } from '@/components/admin/admin-ui'
 import { Sentence, Token } from '@/components/admin/rule-sentence'
+import {
+  KeySiteLink,
+  keyInputClass,
+  Line,
+  SourceCardShell,
+  SourceControls,
+  SourceDialog,
+  sampleArtClass,
+} from '@/components/admin/source-row'
 import { dateLocale } from '@/components/requests/request-status'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
@@ -67,7 +76,6 @@ export function SubtitlesTab() {
           {value ? <RuleSentence value={value} onChange={(patch) => save.mutate(patch)} /> : <Loading />}
         </div>
       </AdminSection>
-      <SourcesSection />
       <AdminSection title={t('subtitlesAfterFound')}>
         <SettingRow title={t('subtitlesSyncTitle')} description={t('subtitlesSyncBody')}>
           <Switch
@@ -400,76 +408,90 @@ function RuleSentence({
 
 // ─── Sources ────────────────────────────────────────────────────────────────
 
-function SourcesSection() {
-  const { t } = useTranslation()
+/** The subtitle sources, as rows in the Sources tab's list beside the metadata sources. */
+export function SubtitleSourceRows() {
   const sources = useQuery({
     queryKey: queryKeys.metadata.subtitleSources,
     queryFn: async () => (await listSubtitleSources()).items,
   })
   return (
-    <AdminSection title={t('subtitlesSources')}>
-      <div className="flex flex-col gap-3.5">
-        {(['assrt', 'opensubtitles'] as const).map((id) => (
-          <SourceRow key={id} id={id} source={sources.data?.find((item) => item.id === id)} />
-        ))}
-      </div>
-    </AdminSection>
+    <>
+      {(['assrt', 'opensubtitles'] as const).map((id) => (
+        <SourceRow key={id} id={id} source={sources.data?.find((item) => item.id === id)} />
+      ))}
+    </>
   )
 }
 
+/** A subtitle source, the same row as a metadata source. */
 function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSource | undefined }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
-  const [editing, setEditing] = useState(false)
+  const [open, setOpen] = useState(false)
   const name = SOURCE_NAMES[id]
   const save = useMutation({
     mutationFn: (patch: SubtitleSourcePatch) => updateSubtitleSource(id, patch),
-    onSuccess: async () => {
-      setEditing(false)
+    onSuccess: async (_, patch) => {
+      if (patch.apiKey !== undefined || patch.username !== undefined || patch.password !== undefined) {
+        setOpen(false)
+        toast.success(t('subtitlesCredentialsSaved'))
+      }
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.subtitleSources })
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('subtitlesSaveFailed')),
   })
-  const status = (() => {
-    if (!source?.enabled) {
-      return (
-        <DotLabel tone="off">{source?.configured ? t('subtitlesSourceOff') : t('subtitlesSourceNeedsKey')}</DotLabel>
-      )
-    }
-    if (source.status === 'quota') {
-      const time = source.resetAt
-        ? new Date(source.resetAt).toLocaleString(dateLocale(i18n.language), {
-            month: 'numeric',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : '—'
-      return <DotLabel tone="warn">{t('subtitlesSourceQuota', { time })}</DotLabel>
-    }
-    if (source.status === 'error') {
-      return <DotLabel tone="warn">{t('subtitlesSourceError', { message: source.message ?? '' })}</DotLabel>
-    }
-    return (
-      <DotLabel tone="ok">
-        {t(source.status === 'ok' ? 'subtitlesSourceOk' : 'subtitlesSourceReady', { count: source.foundThisWeek })}
-      </DotLabel>
-    )
-  })()
+  const enabled = source?.enabled ?? false
+  const configured = source?.configured ?? false
+  const resetAt = source?.resetAt
+    ? new Date(source.resetAt).toLocaleString(dateLocale(i18n.language), {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—'
+  const status = !enabled ? (
+    <DotLabel tone="off">{t('subtitlesSourceOff')}</DotLabel>
+  ) : source?.status === 'quota' ? (
+    <DotLabel tone="warn">{t('subtitlesStatusQuota')}</DotLabel>
+  ) : source?.status === 'error' ? (
+    <DotLabel tone="warn">{t('metadataSourceFailing')}</DotLabel>
+  ) : (
+    <DotLabel tone="ok">{source?.status === 'ok' ? t('metadataSourceOk') : t('subtitlesStatusOn')}</DotLabel>
+  )
+  // What it found lately, in the place a metadata source shows the item it just read.
+  const meta =
+    source?.status === 'quota'
+      ? t('subtitlesQuotaBack', { time: resetAt })
+      : source?.status === 'error'
+        ? (source.message ?? '')
+        : source?.username
+          ? t('subtitlesAccount', { username: source.username })
+          : null
+  const art = (
+    <span className={cn(sampleArtClass, 'h-12 w-8', !enabled && 'opacity-60')}>
+      <Captions />
+    </span>
+  )
 
   return (
-    <article className={adminCardClass} aria-label={name}>
-      <div className="flex flex-wrap items-center gap-3.5">
-        <span className="grid size-11 flex-none place-items-center rounded-xl bg-glass-hover [&_svg]:size-[22px]">
-          <Captions />
-        </span>
-        <div className="min-w-0 flex-1">
-          <b className="block font-bold text-[17px] text-ink">{name}</b>
-          <small className="mt-0.5 block text-[13px] text-ink-3">
-            {t(`subtitlesSourceDesc_${id}`)}
-            {id === 'assrt' ? (
-              <>
-                {' · '}
+    <SourceCardShell
+      icon={<Captions />}
+      name={name}
+      description={t(`subtitlesSourceShort_${id}`)}
+      sample={
+        enabled ? (
+          <Line art={art} live>
+            <b className="block truncate font-semibold text-[14px] text-ink">
+              {t('subtitlesFoundThisWeek', { count: source?.foundThisWeek ?? 0 })}
+            </b>
+            {meta ? (
+              <small className="mt-0.5 block truncate text-[12px] text-ink-3" title={meta}>
+                {meta}
+              </small>
+            ) : id === 'assrt' ? (
+              // The credit to assrt.net stays on its row, under what it found.
+              <small className="mt-0.5 block truncate text-[12px] text-ink-3">
                 <a
                   href={SOURCE_SITES.assrt}
                   target="_blank"
@@ -478,106 +500,129 @@ function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSourc
                 >
                   {t('subtitlesSourceCredit_assrt')}
                 </a>
-              </>
+              </small>
             ) : null}
-          </small>
-        </div>
-        <div className="flex w-full min-w-0 items-center gap-3 sm:ml-auto sm:w-auto">
-          <span className="min-w-0 truncate">{status}</span>
-          <Switch
-            className="ml-auto"
-            aria-label={t('subtitlesSourceToggle', { source: name })}
-            checked={source?.enabled ?? false}
-            disabled={!source || save.isPending || !source.configured}
-            onCheckedChange={(enabled) => save.mutate({ enabled })}
+          </Line>
+        ) : (
+          <Line art={art}>
+            <span className="block truncate text-[13px] text-ink-3">{t('subtitlesSampleWhenOn')}</span>
+          </Line>
+        )
+      }
+      status={status}
+      actions={
+        <>
+          <SourceControls
+            name={name}
+            way={configured ? 'key' : null}
+            configurable={Boolean(source)}
+            onOpen={() => setOpen(true)}
+            toggle={
+              // Turning on a source without its credentials asks for them instead.
+              <Switch
+                aria-label={t('subtitlesSourceToggle', { source: name })}
+                checked={enabled}
+                disabled={!source || save.isPending}
+                onCheckedChange={(next) => (configured ? save.mutate({ enabled: next }) : setOpen(true))}
+              />
+            }
           />
-          <button
-            type="button"
-            className={cn(adminButtonClass, 'px-2.5')}
-            aria-label={t('subtitlesSourceEdit', { source: name })}
-            aria-expanded={editing}
-            onClick={() => setEditing(!editing)}
-          >
-            <Ellipsis />
-          </button>
-        </div>
-      </div>
-      {editing && source ? (
-        <CredentialsForm id={id} source={source} pending={save.isPending} onSave={(patch) => save.mutate(patch)} />
-      ) : null}
-    </article>
+          {source ? (
+            <CredentialsDialog
+              key={String(open)}
+              open={open}
+              id={id}
+              name={name}
+              source={source}
+              pending={save.isPending}
+              onOpenChange={setOpen}
+              onSave={(patch) => save.mutate(patch)}
+            />
+          ) : null}
+        </>
+      }
+    />
   )
 }
 
-function CredentialsForm({
+/** A subtitle source's credentials, in the same dialog the metadata sources' keys use. */
+function CredentialsDialog({
+  open,
   id,
+  name,
   source,
   pending,
+  onOpenChange,
   onSave,
 }: {
+  open: boolean
   id: SubtitleSourceId
+  name: string
   source: SubtitleSource
   pending: boolean
+  onOpenChange: (open: boolean) => void
   onSave: (patch: SubtitleSourcePatch) => void
 }) {
   const { t } = useTranslation()
   const [apiKey, setApiKey] = useState('')
   const [username, setUsername] = useState(source.username ?? '')
   const [password, setPassword] = useState('')
-  const stored = source.configured ? t('subtitlesStoredSecret') : undefined
+  const stored = source.configured ? t('subtitlesStoredSecret') : t('metadataPasteKey')
+  const patch: SubtitleSourcePatch = {}
+  if (apiKey.trim()) patch.apiKey = apiKey.trim()
+  if (id === 'opensubtitles' && username.trim() !== (source.username ?? '')) patch.username = username.trim()
+  if (id === 'opensubtitles' && password) patch.password = password
+  const changed = Object.keys(patch).length > 0
+  // Credentials saved for the first time turn the source on.
+  if (!source.configured) patch.enabled = true
   return (
-    <form
-      className="mt-4 grid gap-3 border-line border-t pt-4 sm:grid-cols-[1fr_auto] sm:items-end"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const patch: SubtitleSourcePatch = {}
-        if (apiKey.trim()) patch.apiKey = apiKey.trim()
-        if (id === 'opensubtitles' && username.trim() !== (source.username ?? '')) patch.username = username.trim()
-        if (id === 'opensubtitles' && password) patch.password = password
-        // Credentials saved for the first time turn the source on.
-        if (!source.configured) patch.enabled = true
-        if (Object.keys(patch).length) onSave(patch)
-      }}
+    <SourceDialog
+      open={open}
+      title={t('subtitlesSourceEdit', { source: name })}
+      description={
+        <>
+          {t(`subtitlesSourceDesc_${id}`)} <KeySiteLink site={SOURCE_SITES[id]} />
+        </>
+      }
+      submitLabel={t('save')}
+      canSubmit={changed}
+      pending={pending}
+      onOpenChange={onOpenChange}
+      onSubmit={() => onSave(patch)}
     >
-      <div className={cn('grid gap-3', id === 'opensubtitles' && 'sm:grid-cols-3')}>
-        <Field label={id === 'assrt' ? t('subtitlesAssrtToken') : t('subtitlesOsApiKey')}>
-          <input
-            type="password"
-            autoComplete="off"
-            className={inputClass}
-            placeholder={stored}
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
-        </Field>
-        {id === 'opensubtitles' ? (
-          <>
-            <Field label={t('subtitlesOsUsername')}>
-              <input
-                autoComplete="off"
-                className={inputClass}
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-              />
-            </Field>
-            <Field label={t('subtitlesOsPassword')}>
-              <input
-                type="password"
-                autoComplete="new-password"
-                className={inputClass}
-                placeholder={stored}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </Field>
-          </>
-        ) : null}
-      </div>
-      <button type="submit" className={adminButtonClass} disabled={pending}>
-        {pending ? <LoaderCircle className="animate-spin" /> : null}
-        {t('subtitlesSaveCredentials')}
-      </button>
-    </form>
+      <Field label={id === 'assrt' ? t('subtitlesAssrtToken') : t('subtitlesOsApiKey')}>
+        <input
+          type="password"
+          autoComplete="off"
+          className={keyInputClass}
+          placeholder={stored}
+          value={apiKey}
+          onChange={(event) => setApiKey(event.target.value)}
+        />
+      </Field>
+      {id === 'opensubtitles' ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t('subtitlesOsUsername')}>
+            <input
+              autoComplete="off"
+              className={inputClass}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </Field>
+          <Field label={t('subtitlesOsPassword')}>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className={keyInputClass}
+              placeholder={source.configured ? t('subtitlesStoredSecret') : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </Field>
+        </div>
+      ) : null}
+    </SourceDialog>
   )
 }
 
