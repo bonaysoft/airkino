@@ -15,7 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
@@ -98,8 +98,13 @@ export function AddStorageWizard({
   const [createdHealth, setCreatedHealth] = useState<StorageHealth | null>(null)
   const [checkingCreated, setCheckingCreated] = useState(false)
 
+  // Reset only as the drawer opens. Saving a storage changes `existingCount`, and that
+  // must not send the drawer back to its first step past the completion step.
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (open) {
+    const opening = open && !wasOpen.current
+    wasOpen.current = open
+    if (opening) {
       setStep('choose')
       setForm(createWizardForm('s3_r2', existingCount === 0))
       setRcloneOpen(false)

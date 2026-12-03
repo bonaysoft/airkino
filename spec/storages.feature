@@ -64,6 +64,7 @@ Feature: Storage management
     When they open Add storage, pick a cloud drive or S3 provider preset, follow its setup guide to enter credentials, choose a destination folder, and finish
     Then the storage is created with provider-appropriate defaults and its connection is probed automatically
     And the completion step offers a direct action to scan existing media
+    And the drawer stays on the completion step until they close it, rather than starting another storage
 
   @storages/rclone-import @web
   Scenario: Importing storage credentials from an rclone configuration

@@ -207,6 +207,52 @@ describe('StoragesPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Finish & connect' })).not.toBeInTheDocument())
   })
 
+  it('keeps the completion step after saving instead of starting the next storage [spec: storages/add-storage-wizard]', async () => {
+    const created: StorageSummary = {
+      ...sampleStorages[0]!,
+      id: '01950000-0000-7000-8000-0000000000aa',
+      name: 'Home R2',
+    }
+    let saved = false
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      http.get('/api/storages', () => {
+        const items = saved ? [created] : []
+        return HttpResponse.json({
+          items,
+          pagination: { page: 1, pageSize: 50, totalItems: items.length, totalPages: 1 },
+        })
+      }),
+      http.post('/api/storages', () => {
+        saved = true
+        return HttpResponse.json({ item: created }, { status: 201 })
+      }),
+      http.get(`/api/storages/${created.id}/health`, () =>
+        HttpResponse.json({ status: 'online', message: 'ok', checkedAt: new Date(now).toISOString() }),
+      ),
+    )
+    renderApp('/admin/storages')
+    const [add] = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(add!)
+    fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/u }))
+    fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
+    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish & connect' }))
+
+    const done = await screen.findByRole('button', { name: 'Done' })
+    // The list refetch that follows the save must not send the drawer back to its first step.
+    await waitFor(() => expect(saved).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Done' })).toBe(done)
+    fireEvent.click(done)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument())
+  })
+
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(
