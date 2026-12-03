@@ -8,6 +8,7 @@ import {
   openCachedFile,
   openLiveStream,
   resetStremioToken,
+  StreamQueuedError,
   StremioFileNotFoundError,
 } from '@server/usecases/stremio'
 import type { StremioAddonInstall } from '@shared/types'
@@ -93,6 +94,12 @@ export function registerStremioAddonRoutes(routes: Hono<AppEnv>) {
     } catch (error) {
       if (error instanceof LiveStreamLimitError) {
         return problem(c, 429, 'stream-limit-reached', 'Too many streams are downloading', error.message)
+      }
+      if (error instanceof StreamQueuedError) {
+        c.header('Retry-After', String(error.retryAfterSeconds))
+        return problem(c, 503, 'stream-queued', 'The stream waits for a downloader', error.message, {
+          retryAfterSeconds: error.retryAfterSeconds,
+        })
       }
       if (error instanceof StremioFileNotFoundError) return problem(c, 404, 'not-found', error.message)
       return streamError(c, error)

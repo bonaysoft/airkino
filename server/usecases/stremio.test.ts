@@ -16,6 +16,7 @@ import {
   openCachedFile,
   openLiveStream,
   resetStremioToken,
+  StreamQueuedError,
   StremioFileNotFoundError,
 } from './stremio'
 
@@ -29,6 +30,7 @@ const env = {
 } as Env
 const HASH_A = 'a'.repeat(40)
 const HASH_B = 'b'.repeat(40)
+const PAUSED_AT = '2026-12-01T00:00:00.000Z'
 const layout: StreamLayout = {
   pieceLength: 16,
   pieceCount: 5,
@@ -83,6 +85,8 @@ function fixture(
     return (row?.releases ?? []).map(release)
   })
   const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+  const pauseTask = vi.fn(async () => ({ delivered: true }))
+  const selfHosted = { id: 'downloader-1', kind: 'airkino_agent', enabled: true, nodes: [] }
   const deps = {
     stremioTokensRepo: tokensRepo(),
     fulfilmentRulesRepo: {
@@ -131,17 +135,22 @@ function fixture(
     requestsRepo: { listByDownloads: async () => [] },
     membersRepo: { get: async () => null },
     downloadUploadsRepo: { listByDownload: async () => [] },
-    downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
+    downloadersRepo: {
+      listEnabled: async () => [selfHosted],
+      get: async () => selfHosted,
+      getEnabled: async () => selfHosted,
+    },
     storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
     downloaderHub: {
       getStatus: async () => ({ online: true }),
       assignTask,
+      pauseTask,
       getStreamLayout: vi.fn(async () => (input.layout === undefined ? layout : input.layout)),
       waitForPiece: vi.fn(async () => 'timeout'),
     },
     streamBuffer: { hasPiece: async () => false, readPiece: async () => null },
   } as unknown as Deps
-  return { deps, downloads, search, assignTask }
+  return { deps, downloads, search, assignTask, pauseTask }
 }
 
 describe('the Stremio addon token', () => {
@@ -555,9 +564,9 @@ describe('streaming while downloading', () => {
       listAutoRoutedInQueue: async () => f.downloads.filter((d) => d.status === 'queued' && d.autoRouted),
     })
 
-    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
-      reason: 'piece-timeout',
-    })
+    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
+      StreamQueuedError,
+    )
     expect(f.assignTask).not.toHaveBeenCalled()
     expect(submitTask).toHaveBeenCalledOnce()
     expect(submitTask.mock.calls[0]?.[1]).toMatchObject({
@@ -568,11 +577,187 @@ describe('streaming while downloading', () => {
     expect(queued).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
 
     // The player retries: the queued download is reused, and nothing else starts.
-    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
+      StreamQueuedError,
+    )
+    expect(f.downloads.filter((d) => d.idempotencyKey.startsWith(`stremio:${HASH_A}:`))).toHaveLength(1)
+    expect(submitTask).toHaveBeenCalledOnce()
+  })
+
+  it("pauses the user's other running streams, never another user's, and resumes a paused release picked again [spec: stremio/switch-release]", async () => {
+    const earlier = download({ id: 'd-a', idempotencyKey: `stremio:${HASH_A}:1`, infoHash: HASH_A })
+    const othersStream = download({ id: 'd-other', userId: 'user-2', idempotencyKey: `stremio:${HASH_B}:1` })
+    const f = fixture({ downloads: [earlier, othersStream], layout: null })
+    const second = { ...ticket, magnet: `magnet:?xt=urn:btih:${HASH_B}`, infoHash: HASH_B }
+
+    // Another release: it starts, and the earlier stream is paused, not canceled.
+    await expect(openLiveStream(f.deps, env, secret, { ticket: second, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    const started = f.downloads.find((d) => d.idempotencyKey === `stremio:${HASH_B}:1` && d.userId === 'user-1')
+    expect(started).toBeDefined()
+    expect(f.downloads.find((d) => d.id === 'd-a')).toMatchObject({ status: 'pausing' })
+    expect(f.pauseTask).toHaveBeenCalledExactlyOnceWith('downloader-1', 'd-a')
+    expect(f.downloads.find((d) => d.id === 'd-other')).toMatchObject({ status: 'running' })
+
+    // The node confirms; picking the first release again resumes its download and pauses the other.
+    Object.assign(f.downloads.find((d) => d.id === 'd-a') as DownloadRecord, { status: 'paused' })
+    f.assignTask.mockClear()
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
     })
     expect(f.downloads.filter((d) => d.idempotencyKey.startsWith(`stremio:${HASH_A}:`))).toHaveLength(1)
-    expect(submitTask).toHaveBeenCalledOnce()
+    expect(f.downloads.find((d) => d.id === 'd-a')).toMatchObject({ status: 'resuming', suspensionCreatedAt: null })
+    expect(f.assignTask).toHaveBeenCalledExactlyOnceWith(
+      'downloader-1',
+      expect.objectContaining({ type: 'task.assign', downloadId: 'd-a' }),
+    )
+    expect(f.pauseTask).toHaveBeenLastCalledWith('downloader-1', started?.id)
+    expect(f.downloads.find((d) => d.id === 'd-other')).toMatchObject({ status: 'running' })
+  })
+
+  it('resumes a paused release once its pause is confirmed, and leaves a concurrent resume to the request that won', async () => {
+    // Picked again while its pause is still in flight: it is resumed once the node confirms.
+    const pausing = download({
+      id: 'd-a',
+      idempotencyKey: `stremio:${HASH_A}:1`,
+      status: 'pausing',
+      suspensionCreatedAt: PAUSED_AT,
+    })
+    const f = fixture({ downloads: [pausing], layout: null })
+    const repo = f.deps.downloadsRepo as unknown as { get: (u: string, id: string) => Promise<DownloadRecord | null> }
+    const read = repo.get
+    let reads = 0
+    repo.get = async (userId, id) => {
+      reads += 1
+      if (reads === 2) Object.assign(f.downloads[0] as DownloadRecord, { status: 'paused' })
+      return read(userId, id)
+    }
+    await expect(
+      openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, { ...timing, filesWaitMs: 1_000 }),
+    ).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(f.downloads[0]).toMatchObject({ status: 'resuming' })
+    expect(f.assignTask).toHaveBeenCalledOnce()
+
+    // Another request of the player resumed it first.
+    const raced = fixture({
+      downloads: [
+        download({
+          id: 'd-a',
+          idempotencyKey: `stremio:${HASH_A}:1`,
+          status: 'paused',
+          suspensionCreatedAt: PAUSED_AT,
+        }),
+      ],
+      layout: null,
+    })
+    const racedRepo = raced.deps.downloadsRepo as unknown as { update: (...args: unknown[]) => Promise<unknown> }
+    racedRepo.update = async () => {
+      Object.assign(raced.downloads[0] as DownloadRecord, { status: 'resuming' })
+      return null
+    }
+    await expect(openLiveStream(raced.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(raced.assignTask).not.toHaveBeenCalled()
+
+    // A paused download whose downloader is gone cannot resume.
+    const gone = fixture({
+      downloads: [
+        download({
+          id: 'd-a',
+          idempotencyKey: `stremio:${HASH_A}:1`,
+          status: 'paused',
+          suspensionCreatedAt: PAUSED_AT,
+        }),
+      ],
+      layout: null,
+    })
+    Object.assign(gone.deps.downloadersRepo, { getEnabled: async () => null })
+    await expect(openLiveStream(gone.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toThrow(
+      'no longer available',
+    )
+  })
+
+  it("reuses the user's own paused download from its stream link, but not another user's", async () => {
+    const own = download({
+      id: 'd-a',
+      idempotencyKey: `stremio:${HASH_A}:1`,
+      status: 'paused',
+      suspensionCreatedAt: PAUSED_AT,
+    })
+    const f = fixture({ downloads: [own], layout: null })
+    await expect(
+      openLiveStream(f.deps, env, secret, { ticket: { ...ticket, downloadId: 'd-a' }, limit: 2 }, timing),
+    ).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(f.downloads).toHaveLength(1)
+    expect(f.downloads[0]).toMatchObject({ status: 'resuming' })
+
+    const others = download({
+      id: 'd-b',
+      userId: 'user-2',
+      idempotencyKey: `stremio:${HASH_A}:1`,
+      status: 'paused',
+      suspensionCreatedAt: PAUSED_AT,
+    })
+    const g = fixture({ downloads: [others], layout: null })
+    await expect(
+      openLiveStream(g.deps, env, secret, { ticket: { ...ticket, downloadId: 'd-b' }, limit: 2 }, timing),
+    ).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(g.downloads.find((d) => d.id === 'd-b')).toMatchObject({ status: 'paused' })
+    expect(g.downloads.filter((d) => d.userId === 'user-1')).toHaveLength(1)
+  })
+
+  it('does not count paused streams toward the limit', async () => {
+    const paused = [
+      download({ id: 'd1', idempotencyKey: `stremio:${HASH_B}:1`, status: 'paused', suspensionCreatedAt: PAUSED_AT }),
+      download({
+        id: 'd2',
+        idempotencyKey: `stremio:${'c'.repeat(40)}:1`,
+        status: 'pausing',
+        suspensionCreatedAt: PAUSED_AT,
+      }),
+    ]
+    const f = fixture({ downloads: paused })
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 1 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(f.downloads.filter((d) => d.idempotencyKey.startsWith(`stremio:${HASH_A}:`))).toHaveLength(1)
+  })
+
+  it('tells the player to retry while no node has taken the download, and the retry reuses it [spec: stremio/queued-stream]', async () => {
+    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', enabled: true, nodes: [] }
+    for (const waiting of [
+      download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'queued', downloaderId: 'hosted-1' }),
+      download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'submitted', downloaderId: 'hosted-1' }),
+      download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'pausing', suspensionCreatedAt: PAUSED_AT }),
+    ]) {
+      const f = fixture({ downloads: [waiting], layout: null })
+      Object.assign(f.deps.downloadersRepo, { get: async () => hosted })
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const queued = openLiveStream(f.deps, env, secret, { ticket, limit: 1 }, timing)
+        await expect(queued, waiting.status).rejects.toBeInstanceOf(StreamQueuedError)
+        await expect(queued).rejects.toMatchObject({ retryAfterSeconds: 10 })
+      }
+      expect(f.downloads).toHaveLength(1)
+    }
+
+    // Once a hosted node has taken it, a download that has not found the torrent yet is a timeout.
+    const claimed = fixture({
+      layout: null,
+      downloads: [
+        download({
+          id: 'd1',
+          idempotencyKey: `stremio:${HASH_A}:1`,
+          status: 'submitted',
+          downloaderId: 'hosted-1',
+          downloaderNodeId: 'node-a',
+        }),
+      ],
+    })
+    await expect(openLiveStream(claimed.deps, env, secret, { ticket, limit: 1 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
   })
 
   it('says when the release has no file for the title, or stopped, or has no metadata yet', async () => {

@@ -4,7 +4,7 @@ import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { startStreamingDownload } from '@server/usecases/download-streams'
 import { cancelLongPausedDownloads } from '@server/usecases/downloads'
-import { openLiveStream } from '@server/usecases/stremio'
+import { openLiveStream, StreamQueuedError } from '@server/usecases/stremio'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCloud, type FakeCloud, type FakeNodeFrame } from '../../scripts/fake-cloud/cloud'
 import { type NodeKey, nodeKey, nodeProof } from './node-session'
@@ -479,14 +479,14 @@ describe('hosted tasks in the cloud queue', () => {
       )
 
     // Not refused: the stream's download is accepted and waits in the cloud's queue.
-    await expect(play()).rejects.toMatchObject({ reason: 'piece-timeout' })
+    await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
     const attempts = await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${infoHash}:`)
     expect(attempts).toHaveLength(1)
     expect(attempts[0]).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
     expect(instance.cloud.tasks.get(`${instance.attachmentId}:${attempts[0]?.id}`)).toMatchObject({ status: 'queued' })
 
     // The player retries: the waiting download is reused, and no other attempt starts.
-    await expect(play()).rejects.toMatchObject({ reason: 'piece-timeout' })
+    await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
     expect(
       await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${infoHash}:`),
     ).toHaveLength(1)
@@ -713,5 +713,119 @@ describe('routing, pause and resume', () => {
     await expect.poll(() => frames.filter(startFrame).length, { timeout: 5_000 }).toBe(2)
     expect(await session.claim(download.id)).toMatchObject({ type: 'task.assign', downloadId: download.id })
     session.ws.close(1000, 'done')
+  })
+})
+
+describe('Stremio streams on the downloaders', () => {
+  const liveTicket = (userId: string, infoHash: string) => ({
+    kind: 'live' as const,
+    userId,
+    magnet: `magnet:?xt=urn:btih:${infoHash}`,
+    infoHash,
+    mediaKey: 'tmdb:movie:45745',
+    title: `Sintel 2010 ${infoHash.slice(0, 4)}`,
+    season: null,
+    episode: null,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  })
+
+  it("pauses the user's earlier stream when they pick another release, and resumes it when they pick it again [spec: stremio/switch-release]", async () => {
+    const instance = await hostedInstance()
+    const own = await ownNode(instance)
+    const session = await own.open()
+    const ordered = { ...env, settings: { ...env.settings, downloaderOrder: [own.id] } }
+    const deps = createDeps(ordered)
+    const play = (ticket: ReturnType<typeof liveTicket>) =>
+      openLiveStream(
+        deps,
+        ordered,
+        env.connectorCredentialsSecret,
+        { ticket, limit: 2 },
+        { filesWaitMs: 50, filesPollMs: 10 },
+      )
+    const running = async (downloadId: string) => {
+      session.ws.send(JSON.stringify({ type: 'task.progress', downloadId, downloadedBytes: 8, totalBytes: 16 }))
+      await expect.poll(async () => (await deps.downloadsRepo.findById(downloadId))?.status).toBe('running')
+    }
+    const attempts = (userId: string, hash: string) =>
+      deps.downloadsRepo.listByIdempotencyPrefix(userId, `stremio:${hash}:`)
+
+    // Another user streams a film too.
+    const other = await signIn('user')
+    const othersHash = '7'.repeat(40)
+    await expect(play(liveTicket(other.userId, othersHash))).rejects.toMatchObject({ reason: 'piece-timeout' })
+    const [othersDownload] = await attempts(other.userId, othersHash)
+    await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === othersDownload?.id)
+    await running(othersDownload?.id as string)
+
+    // The user streams one release while it downloads.
+    const first = '8'.repeat(40)
+    await expect(play(liveTicket(instance.admin.userId, first))).rejects.toMatchObject({ reason: 'piece-timeout' })
+    const [firstDownload] = await attempts(instance.admin.userId, first)
+    const firstAssign = await session.hub.next(
+      (message) => message.type === 'task.assign' && message.downloadId === firstDownload?.id,
+    )
+    await running(firstDownload?.id as string)
+
+    // They pick another release: the earlier download is paused, not canceled.
+    const second = '9'.repeat(40)
+    await expect(play(liveTicket(instance.admin.userId, second))).rejects.toMatchObject({ reason: 'piece-timeout' })
+    const [secondDownload] = await attempts(instance.admin.userId, second)
+    await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === secondDownload?.id)
+    await running(secondDownload?.id as string)
+    await session.hub.next((message) => message.type === 'task.pause' && message.downloadId === firstDownload?.id)
+    expect(await readDownload(instance, firstDownload?.id as string)).toMatchObject({ status: 'pausing' })
+    session.ws.send(JSON.stringify({ type: 'task.paused', downloadId: firstDownload?.id }))
+    await expect.poll(async () => (await readDownload(instance, firstDownload?.id as string)).status).toBe('paused')
+    expect(session.hub.messages.filter((message) => message.type === 'task.cancel')).toEqual([])
+
+    // Another user's downloads are untouched.
+    expect(session.hub.messages.some((m) => m.type === 'task.pause' && m.downloadId === othersDownload?.id)).toBe(false)
+    expect((await deps.downloadsRepo.get(other.userId, othersDownload?.id as string))?.status).toBe('running')
+
+    // They pick the first release again: its download resumes, with a fresh assignment, instead of starting over.
+    await expect(play(liveTicket(instance.admin.userId, first))).rejects.toMatchObject({ reason: 'piece-timeout' })
+    const again = await session.hub.next(
+      (message) =>
+        message.type === 'task.assign' && message.downloadId === firstDownload?.id && message !== firstAssign,
+    )
+    expect(again.uploadToken).not.toBe(firstAssign.uploadToken)
+    expect(await attempts(instance.admin.userId, first)).toHaveLength(1)
+    await running(firstDownload?.id as string)
+    // And the release they left is the one paused now.
+    await session.hub.next((message) => message.type === 'task.pause' && message.downloadId === secondDownload?.id)
+    expect((await deps.downloadsRepo.get(other.userId, othersDownload?.id as string))?.status).toBe('running')
+    session.ws.close(1000, 'done')
+  })
+
+  it('answers a stream waiting in the cloud queue as queued, and the retry reuses its download [spec: stremio/queued-stream]', async () => {
+    const instance = await hostedInstance()
+    const node = await joinHostedNode(instance, 'node-a')
+    // The hosted downloader's queue holds the stream's download: the account's one place is taken.
+    const busy = await createDownload(instance)
+    expect(await node.claim(busy.id)).toMatchObject({ type: 'task.assign' })
+    const deps = createDeps(env)
+    const hash = '6'.repeat(40)
+    const play = () =>
+      openLiveStream(
+        deps,
+        env,
+        env.connectorCredentialsSecret,
+        { ticket: liveTicket(instance.admin.userId, hash), limit: 2 },
+        { filesWaitMs: 50, filesPollMs: 10 },
+      )
+
+    const queued = play()
+    await expect(queued).rejects.toBeInstanceOf(StreamQueuedError)
+    await expect(queued).rejects.toMatchObject({ retryAfterSeconds: 10 })
+    const [download] = await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${hash}:`)
+    expect(download).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
+
+    // The retry reuses the same download.
+    await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
+    expect(await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${hash}:`)).toEqual([
+      expect.objectContaining({ id: download?.id }),
+    ])
+    node.ws.close(1000, 'done')
   })
 })

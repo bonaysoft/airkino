@@ -56,3 +56,17 @@ Feature: Stremio addon
     Given the hosted downloader already runs as many downloads as the account's concurrent task limit
     When Stremio picks a live stream that is not downloading yet
     Then the download is submitted to the cloud's queue rather than refused, and a player retry reuses it instead of starting another
+
+  @stremio/switch-release @api
+  Scenario: Picking another release pauses the user's earlier stream
+    Given a user is streaming one release of a film while it downloads
+    When they pick another release in Stremio
+    Then the earlier download is paused, not canceled, and another user's downloads are untouched
+    When they pick the first release again
+    Then its download resumes instead of starting over
+
+  @stremio/queued-stream @api
+  Scenario: A stream waiting for its turn tells the player to retry
+    Given the hosted downloader's queue holds the stream's download
+    When Stremio asks for the stream before a node has started it
+    Then it is answered as queued with a time to retry, and the retry reuses the same download
