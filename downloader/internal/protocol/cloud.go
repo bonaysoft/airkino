@@ -1,6 +1,7 @@
 package protocol
 
-// Frames of the node ↔ hosted-download channel (ADR 0008, Contract 3).
+// Frames of the node ↔ hosted-download channel (ADR 0008, Contract 3, as
+// ADR 0014 amends it).
 const (
 	TypeNodeHello         = "node.hello"
 	TypeCloudWelcome      = "cloud.welcome"
@@ -9,6 +10,23 @@ const (
 	TypeDetachRequest     = "detach.request"
 	TypeAttachmentRevoked = "attachment.revoked"
 	TypeUsageReport       = "usage.report"
+	TypeTaskStart         = "task.start"
+	TypeTaskReleased      = "task.released"
+)
+
+// States of a task in a usage.report. A paused task frees its place.
+const (
+	TaskStateRunning = "running"
+	TaskStatePaused  = "paused"
+)
+
+// Reasons of a task.released the node itself gives; a refused claim passes on
+// the instance's reason.
+const (
+	ReleasedUnknownAttachment   = "unknown_attachment"
+	ReleasedInstanceUnreachable = "instance_unreachable"
+	ReleasedClaimTimeout        = "claim_timeout"
+	ReleasedRefused             = "refused"
 )
 
 // CloudAttachment is an attachment the hosted-download service made, as
@@ -76,7 +94,26 @@ type UsageReport struct {
 	DownloadedBytes int64  `json:"downloadedBytes"`
 	UploadedBytes   int64  `json:"uploadedBytes"`
 	TotalBytes      int64  `json:"totalBytes,omitempty"`
-	Final           bool   `json:"final"`
+	// State is running or paused.
+	State string `json:"state"`
+	Final bool   `json:"final"`
+}
+
+// TaskStart has the node claim a hosted task from the attachment's instance,
+// continuing it from its kept data when Resume is set.
+type TaskStart struct {
+	Type         string `json:"type"`
+	AttachmentID string `json:"attachmentId"`
+	DownloadID   string `json:"downloadId"`
+	Resume       bool   `json:"resume"`
+}
+
+// TaskReleased tells the service that a task it started did not run.
+type TaskReleased struct {
+	Type         string `json:"type"`
+	AttachmentID string `json:"attachmentId"`
+	DownloadID   string `json:"downloadId"`
+	Reason       string `json:"reason"`
 }
 
 // CloudTaskAbort (type task.abort) has the node stop one task of an attachment.

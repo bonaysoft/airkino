@@ -30,6 +30,9 @@ type Handler interface {
 	OnTaskAssign(ctx context.Context, msg protocol.TaskAssign)
 	OnTaskCancel(ctx context.Context, msg protocol.TaskControl)
 	OnTaskAbort(ctx context.Context, msg protocol.TaskControl)
+	OnTaskPause(ctx context.Context, msg protocol.TaskControl)
+	OnTaskResume(ctx context.Context, msg protocol.TaskControl)
+	OnTaskRefused(ctx context.Context, msg protocol.TaskControl)
 	OnStreamWant(ctx context.Context, msg protocol.StreamWant)
 }
 
@@ -320,13 +323,22 @@ func (c *Client) runOnce(ctx context.Context) (bool, error) {
 			}
 			c.handler.OnTaskAssign(ctx, msg)
 
-		case protocol.TypeTaskCancel:
+		case protocol.TypeTaskCancel, protocol.TypeTaskPause, protocol.TypeTaskResume, protocol.TypeTaskRefused:
 			var msg protocol.TaskControl
 			if err := json.Unmarshal(data, &msg); err != nil {
-				c.logger.Warn("failed to decode task.cancel", "error", err)
+				c.logger.Warn("failed to decode "+frameType, "error", err)
 				continue
 			}
-			c.handler.OnTaskCancel(ctx, msg)
+			switch frameType {
+			case protocol.TypeTaskCancel:
+				c.handler.OnTaskCancel(ctx, msg)
+			case protocol.TypeTaskPause:
+				c.handler.OnTaskPause(ctx, msg)
+			case protocol.TypeTaskResume:
+				c.handler.OnTaskResume(ctx, msg)
+			default:
+				c.handler.OnTaskRefused(ctx, msg)
+			}
 
 		case protocol.TypeStreamWant:
 			var msg protocol.StreamWant

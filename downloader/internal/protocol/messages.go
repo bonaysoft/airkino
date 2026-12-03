@@ -19,7 +19,20 @@ const (
 	TypeTaskCancel   = "task.cancel"
 	TypeTaskAbort    = "task.abort"
 	TypeStreamWant   = "stream.want"
+	// A hosted node claims the task the cloud started; the instance answers
+	// task.assign, task.resume or task.refused (ADR 0014).
+	TypeTaskClaim   = "task.claim"
+	TypeTaskRefused = "task.refused"
+	// task.pause stops a task and keeps its data; the node confirms with
+	// task.paused. task.resume continues it from that data.
+	TypeTaskPause  = "task.pause"
+	TypeTaskPaused = "task.paused"
+	TypeTaskResume = "task.resume"
 )
+
+// FailedNotClaimed is the task.failed reason of a task.assign or task.resume
+// a hosted node did not claim.
+const FailedNotClaimed = "not_claimed"
 
 const (
 	StageDownloading = "downloading"
@@ -144,14 +157,18 @@ type TaskProgress struct {
 	StorageUploadBps     int64  `json:"storageUploadBps,omitempty"`
 }
 
-// TaskFailed reports a terminal task failure to DownloaderHub.
+// TaskFailed reports a terminal task failure to DownloaderHub. Reason is set
+// when the failure has a code, such as not_claimed.
 type TaskFailed struct {
 	Type       string `json:"type"`
 	DownloadID string `json:"downloadId"`
 	Error      string `json:"error"`
+	Reason     string `json:"reason,omitempty"`
 }
 
-// TaskControl is used for task.cancel and task.abort messages in both directions.
+// TaskControl is a frame about one task: task.cancel and task.abort in both
+// directions, task.claim, task.refused, task.pause, task.paused and
+// task.resume.
 type TaskControl struct {
 	Type       string `json:"type"`
 	DownloadID string `json:"downloadId"`

@@ -30,6 +30,7 @@ type release struct {
 	sourceType string
 	downloadID string
 	archived   bool
+	paused     bool
 }
 
 type fakeEngine struct {
@@ -47,6 +48,13 @@ func (f fakeEngine) Release(sourceType, downloadID, dir string, archived bool) {
 	*f.releases = append(*f.releases, release{sourceType: sourceType, downloadID: downloadID, archived: archived})
 	f.mu.Unlock()
 	_ = os.RemoveAll(dir)
+}
+
+// Pause keeps the task's directory, as the real engines do.
+func (f fakeEngine) Pause(sourceType, downloadID, _ string) {
+	f.mu.Lock()
+	*f.releases = append(*f.releases, release{sourceType: sourceType, downloadID: downloadID, paused: true})
+	f.mu.Unlock()
 }
 
 func (f fakeEngine) released() map[string]release {

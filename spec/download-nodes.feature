@@ -51,8 +51,25 @@ Feature: Download nodes
   Scenario: The hosted-download service meters a node's tasks and can abort one
     Given a node attached to an instance through the service, running a download
     Then it reports the task's downloaded and uploaded bytes to the service while it runs and once more when it ends
-    When the service aborts the task with reason quota_exceeded
+    When the account runs out of monthly bytes or loses the service, and the service aborts the task with reason quota_exceeded
     Then the node stops the task and the instance shows the download canceled with reason quota_exceeded
+
+  @nodes/cloud-start-claim @e2e
+  Scenario: A hosted node runs only the tasks the hosted-download service starts
+    Given a node connected to the hosted-download service and joined to an instance's hosted downloader
+    When the instance assigns it a download directly
+    Then the node refuses it and downloads nothing
+    When the service tells the node to start that download
+    Then the node claims it from the instance and downloads it
+    And when the instance refuses a claim, the node tells the service that the task did not run
+
+  @nodes/pause-keeps-data @e2e
+  Scenario: A paused task keeps its data and resumes where it stopped
+    Given a node downloading a torrent for an instance
+    When the instance pauses the download
+    Then the transfer stops, the downloaded data stays on the node, and a hosted node tells the service the task is paused
+    When the download is resumed
+    Then it continues without downloading again what it already has
 
   @nodes/no-cloud-without-config @e2e
   Scenario: A node without cloud configuration never contacts a cloud
