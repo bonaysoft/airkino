@@ -39,7 +39,7 @@ test('an administrator connects a cloud account, hosted download arrives on the 
     await expect(hosted.getByText(/Rather not run a machine/u)).toBeVisible()
     expect(await cloudStatus()).toBeNull()
     await hosted.getByRole('link', { name: 'Connect cloud account' }).click()
-    await expect(page).toHaveURL(/\/admin\/license$/u)
+    await expect(page).toHaveURL(/\/admin\/site$/u)
 
     // Connecting registers the instance and shows the code to approve in the cloud.
     await main.getByRole('button', { name: 'Connect cloud account' }).click()
@@ -51,7 +51,7 @@ test('an administrator connects a cloud account, hosted download arrives on the 
 
     // Approved in the cloud: the page syncs until it names the account, and that sync provisions hosted download.
     fake.cloud.approveClaim((await code.textContent()) as string, { id: 'acc_e2e', name: 'E2E household' })
-    await expect(main.getByRole('heading', { name: 'E2E household' })).toBeVisible({ timeout: 20_000 })
+    await expect(main.getByText('E2E household')).toBeVisible({ timeout: 20_000 })
     await expect(main.getByRole('link', { name: 'Manage account' })).toBeVisible()
     await page.screenshot({ path: test.info().outputPath('connected.png') })
     await expect.poll(() => fake.cloud.attachmentRequests.length).toBeGreaterThan(0)
@@ -81,8 +81,8 @@ test('an administrator connects a cloud account, hosted download arrives on the 
     await expect.poll(() => nodeLog.join(''), { timeout: 60_000 }).toContain('Session revoked')
     await page.screenshot({ path: test.info().outputPath('hosted-downloader-disabled.png') })
 
-    await page.goto('/admin/license')
-    await expect(main.getByRole('heading', { name: 'No cloud account connected' })).toBeVisible()
+    await page.goto('/admin/site')
+    await expect(main.getByText(/No cloud account connected/u)).toBeVisible()
   } catch (error) {
     if (nodeLog.length) console.error(`--- node log ---\n${nodeLog.join('')}`)
     throw error

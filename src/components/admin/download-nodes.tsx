@@ -320,7 +320,7 @@ function HostedPlan() {
             {t('hostedPlanSync')}
           </button>
         ) : (
-          <Link to="/admin/license" className={adminButtonClass}>
+          <Link to="/admin/site" className={adminButtonClass}>
             {t('cloudAccountConnect')}
           </Link>
         )}
@@ -361,7 +361,7 @@ function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => vo
         </ul>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {isPro ? null : (
-            <Link to="/admin/license" className={adminButtonClass} onClick={onClose}>
+            <Link to="/admin/site" className={adminButtonClass} onClick={onClose}>
               {t('proLearnMore')}
             </Link>
           )}

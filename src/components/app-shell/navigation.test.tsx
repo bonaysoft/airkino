@@ -16,8 +16,7 @@ const adminItems = [
   'Metadata',
   'Users',
   'Notifications',
-  'Instance',
-  'License',
+  'Site',
 ]
 
 describe('app navigation', () => {

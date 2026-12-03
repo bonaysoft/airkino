@@ -171,7 +171,7 @@ describe('StoragesPage', () => {
     })
     const dialog = screen.getByRole('dialog', { name: 'Storage limit reached' })
     expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
+    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/site')
     // The guided drawer never opens: the click is stopped before its first step.
     expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
   })

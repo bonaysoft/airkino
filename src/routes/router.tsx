@@ -3,11 +3,10 @@ import { createBrowserRouter, Navigate, type RouteObject, useParams } from 'reac
 import { AuthenticatedShell } from '@/components/app-shell/authenticated-shell'
 import { pageHeaderRoute } from '@/components/app-shell/types'
 import { useAuth } from '@/contexts/auth'
-import { AdminInstancePage } from '@/routes/admin-instance'
-import { AdminLicensePage } from '@/routes/admin-license'
 import { AdminNotificationsPage } from '@/routes/admin-notifications'
 import { AdminOverviewPage } from '@/routes/admin-overview'
 import { AdminRequestsPage } from '@/routes/admin-requests'
+import { AdminSitePage } from '@/routes/admin-site'
 import { AuthGate } from '@/routes/auth-gate'
 import { BookPage } from '@/routes/book-page'
 import { BookReaderPage } from '@/routes/book-reader'
@@ -316,22 +315,21 @@ export const appRoutes: RouteObject[] = [
             ),
           },
           {
-            path: 'admin/instance',
+            path: 'admin/site',
             handle: pageHeaderRoute,
             element: (
               <AdminRoute>
-                <AdminInstancePage />
+                <AdminSitePage />
               </AdminRoute>
             ),
           },
           {
+            path: 'admin/instance',
+            element: <Navigate to="/admin/site" replace />,
+          },
+          {
             path: 'admin/license',
-            handle: pageHeaderRoute,
-            element: (
-              <AdminRoute>
-                <AdminLicensePage />
-              </AdminRoute>
-            ),
+            element: <Navigate to="/admin/site" replace />,
           },
           {
             path: 'admin/users',

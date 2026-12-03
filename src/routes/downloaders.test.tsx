@@ -226,7 +226,7 @@ describe('Admin › Downloads › Nodes', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Start hosted download' })
     expect(within(dialog).getByText('Connect a cloud account for a free monthly allowance')).toBeInTheDocument()
     expect(within(dialog).getByText('Pro adds more hosted download every month')).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/license')
+    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/site')
   })
 
   it('explains that a second own node needs Pro instead of opening Add node', async () => {
@@ -289,7 +289,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(card).getByText(/old agent token/)).toBeInTheDocument()
     expect(screen.getByText(/Rather not run a machine/)).toBeInTheDocument()
     // Without a cloud account there is nothing to refresh: connecting it comes first.
-    expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/license')
+    expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/site')
   })
 
   it('refreshes the license from the hosted download card [spec: hosted/provision-from-services]', async () => {

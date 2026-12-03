@@ -145,6 +145,7 @@ Every colour is a semantic token with a dark and a light value, and components u
 | `brand-ink` | `#14110d` | `#f7f4ef` |
 | `ready` | `#8fd19e` | `#2a7346` |
 | `in-flight` | `#d9b46a` | `#8a5a0e` |
+| `pro` / `pro-ink` | `#e8c27a` / `#14110d` | `#9c6b16` / `#f7f4ef` |
 | `danger` | `#f08a7e` | `#b42318` |
 | `line` | ink at 10% | ink at 12% |
 | `glass` / `glass-hover` | ink at 8% / 14% | ink at 6% / 10% |

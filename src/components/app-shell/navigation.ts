@@ -9,7 +9,6 @@ import {
   Globe,
   Home,
   Inbox,
-  KeyRound,
   ListMusic,
   Monitor,
   Music,
@@ -92,8 +91,7 @@ export const navigationGroups: NavigationGroup[] = [
       { labelKey: 'navAdminMetadata', icon: Tag, to: '/admin/media-sources' },
       { labelKey: 'navAdminUsers', icon: Users, to: '/admin/users' },
       { labelKey: 'navAdminNotifications', icon: Bell, to: '/admin/notifications' },
-      { labelKey: 'navAdminInstance', icon: Globe, to: '/admin/instance' },
-      { labelKey: 'navAdminLicense', icon: KeyRound, to: '/admin/license' },
+      { labelKey: 'navAdminSite', icon: Globe, to: '/admin/site' },
     ],
   },
 ]

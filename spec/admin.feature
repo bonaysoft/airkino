@@ -168,8 +168,8 @@ Feature: Admin connectors
     Then it uses them, and the Trakt client secret is never returned
 
   @admin/instance-settings-page @web
-  Scenario: Admin › Instance edits each setting on its own
-    Given an administrator on Admin › Instance
+  Scenario: Admin › Site edits each site setting on its own
+    Given an administrator on Admin › Site
     When they change the site address, the mail sender, the Trakt app, music tags or the Stremio stream limit
     Then that setting is saved, with a warning that passkeys are bound to the site's domain
 
