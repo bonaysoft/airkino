@@ -26,7 +26,7 @@ import { type FulfilmentRules, type FulfilmentTarget, rankReleases, releaseMagne
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
 import { seasonSearchToken } from '@shared/release-season'
-import type { IndexerSearchItem } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import {
   type DownloadStream,
@@ -37,21 +37,49 @@ import {
   type StreamTiming,
   startStreamingDownload,
 } from './download-streams'
+import { resumeDownload, suspendDownload } from './downloads'
 import { hashSecret } from './identity'
 import { searchIndexersInPriority } from './indexers'
 import { resolveSourceTarget } from './media-sources'
-import type { DownloadRecord, DownloadStatus, IndexerSearchInput } from './ports'
+import { type DownloadRecord, type DownloadStatus, type IndexerSearchInput, StaleWriteError } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
+import { ResourceConflictError } from './resource-errors'
 
 /** How many releases a title offers to stream while downloading. */
 export const LIVE_CANDIDATE_LIMIT = 5
 const FILES_WAIT_MS = 60_000
 const FILES_POLL_MS = 1_000
 
+/** How long Stremio is told to wait before asking again for a stream still waiting for a node. */
+export const STREAM_QUEUED_RETRY_SECONDS = 10
+
 const STREAM_KEY_PREFIX = 'stremio:'
-/** A stream's download is active while it waits in the cloud's queue, is being started, or runs. */
-const ACTIVE_STATUSES: readonly DownloadStatus[] = ['queued', 'submitting', 'submissionUnknown', 'submitted', 'running']
+/**
+ * A stream's download is active while it waits in the cloud's queue, is being started, or runs;
+ * these count toward the user's live stream limit, so a paused one does not.
+ */
+const ACTIVE_STATUSES: readonly DownloadStatus[] = [
+  'queued',
+  'submitting',
+  'submissionUnknown',
+  'submitted',
+  'running',
+  'resuming',
+]
+/** A paused stream's download keeps what it downloaded, and picking its release again resumes it. */
+const PAUSED_STATUSES: readonly DownloadStatus[] = ['pausing', 'paused']
 const USABLE_STATUSES: readonly DownloadStatus[] = [...ACTIVE_STATUSES, 'completed']
+/** The user's own attempt at a release is reused in any of these, paused ones included. */
+const REUSABLE_STATUSES: readonly DownloadStatus[] = [...USABLE_STATUSES, ...PAUSED_STATUSES]
+/** Statuses of a stream's download that runs on its node, which opening another stream pauses. */
+const RUNNING_STATUSES: readonly DownloadStatus[] = ['submitted', 'running', 'resuming']
+/** Statuses in which a download has not been taken by a node yet. */
+const AWAITING_NODE_STATUSES: readonly DownloadStatus[] = [
+  'queued',
+  'submitting',
+  'submissionUnknown',
+  ...PAUSED_STATUSES,
+]
 /** The cloud aborts a running hosted task this way when the account's monthly bytes run out. */
 const QUOTA_EXCEEDED_ERROR = 'quota_exceeded'
 
@@ -61,6 +89,15 @@ export class LiveStreamLimitError extends Error {
       `You already have ${limit} streams downloading, the most at once. Wait for one to finish, or cancel one in Downloads.`,
     )
     this.name = 'LiveStreamLimitError'
+  }
+}
+
+/** The stream's download still waits for a node to take it; the player should ask again later. */
+export class StreamQueuedError extends Error {
+  readonly retryAfterSeconds = STREAM_QUEUED_RETRY_SECONDS
+  constructor() {
+    super('The download waits for a downloader to start it. Try again shortly.')
+    this.name = 'StreamQueuedError'
   }
 }
 
@@ -376,9 +413,10 @@ export function openCachedFile(
 }
 
 /**
- * Plays a release while it downloads. The user's download of the release is
- * reused while it runs or once it is archived; otherwise a new one starts, unless
- * the user already has `limit` streams downloading.
+ * Plays a release while it downloads (ADR 0014 decision 10). The user's download of the release
+ * is reused while it waits, runs or is paused, or once it is archived; otherwise a new one
+ * starts, unless the user already has `limit` streams downloading. The user's other streams
+ * that run are paused, and a paused one played again resumes.
  */
 export async function openLiveStream(
   deps: Deps,
@@ -390,7 +428,8 @@ export async function openLiveStream(
   const { ticket } = input
   const viewer = await stremioViewer(deps, ticket.userId)
   const download = await streamDownload(deps, env, viewer, ticket, input.limit)
-  const file = await waitForFile(deps, viewer, download, ticket, timing)
+  await pauseOtherStreams(deps, ticket.userId, download)
+  const file = await waitForFile(deps, env, viewer, download, ticket, timing)
   return openDownloadStream(
     deps,
     credentialsSecret,
@@ -416,11 +455,11 @@ async function streamDownload(
     const existing =
       (await deps.downloadsRepo.findById?.(ticket.downloadId)) ??
       (await deps.downloadsRepo.get(ticket.userId, ticket.downloadId))
-    if (existing && USABLE_STATUSES.includes(existing.status)) return existing
+    if (existing && reusable(existing, ticket.userId)) return existing
   }
   const prefix = `${STREAM_KEY_PREFIX}${ticket.infoHash}:`
   const attempts = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, prefix)
-  const usable = attempts.find((attempt) => USABLE_STATUSES.includes(attempt.status))
+  const usable = attempts.find((attempt) => REUSABLE_STATUSES.includes(attempt.status))
   if (usable) return usable
   if (ticket.infoHash) {
     const runningForMedia = (await deps.downloadsRepo.listForMedia?.([ticket.mediaKey], USABLE_STATUSES)) ?? []
@@ -444,8 +483,30 @@ async function streamDownload(
   )
 }
 
+/** A download the user may stream again: one that runs, waits or is archived, or their own paused one. */
+function reusable(download: DownloadRecord, userId: string): boolean {
+  if (USABLE_STATUSES.includes(download.status)) return true
+  return download.userId === userId && PAUSED_STATUSES.includes(download.status)
+}
+
+/** Pauses the user's other stream downloads that run, keeping their data; never another user's. */
+async function pauseOtherStreams(deps: Deps, userId: string, playing: DownloadRecord): Promise<void> {
+  const infoHash = downloadInfoHash(playing)
+  const running = await deps.downloadsRepo.listByIdempotencyPrefix(userId, STREAM_KEY_PREFIX, RUNNING_STATUSES)
+  for (const other of running) {
+    if (other.id === playing.id || (infoHash && downloadInfoHash(other) === infoHash)) continue
+    try {
+      await suspendDownload(deps, userId, other.id)
+    } catch (error) {
+      // One a node has not taken yet cannot be paused, and one that changed meanwhile is left as it is.
+      if (!(error instanceof ResourceConflictError || error instanceof StaleWriteError)) throw error
+    }
+  }
+}
+
 async function waitForFile(
   deps: Deps,
+  env: Env,
   viewer: Viewer,
   download: DownloadRecord,
   ticket: LiveTicket,
@@ -453,9 +514,25 @@ async function waitForFile(
 ): Promise<TorrentFileEntry> {
   const deadline = Date.now() + (timing.filesWaitMs ?? FILES_WAIT_MS)
   for (;;) {
-    const current = await deps.downloadsRepo.get(download.userId, download.id)
+    let current = await deps.downloadsRepo.get(download.userId, download.id)
     if (current?.status === 'completed') {
       return pickOrFail(await listStreamableFiles(deps, viewer, current.id), ticket)
+    }
+    if (current?.status === 'paused' && current.userId === viewer.userId) {
+      // Picked again: it continues from what it kept, with a fresh assignment.
+      try {
+        current = await resumeDownload(deps, env, viewer.userId, current.id)
+      } catch (error) {
+        // A concurrent request of the player resumed it first.
+        if (error instanceof StaleWriteError) continue
+        throw error
+      }
+    }
+    if (current && PAUSED_STATUSES.includes(current.status)) {
+      // Still pausing; it is resumed once its node confirms the pause.
+      if (Date.now() >= deadline) throw new StreamQueuedError()
+      await new Promise((resolve) => setTimeout(resolve, timing.filesPollMs ?? FILES_POLL_MS))
+      continue
     }
     if (!current || !ACTIVE_STATUSES.includes(current.status)) {
       if (current?.status === 'canceled' && current.error === QUOTA_EXCEEDED_ERROR) {
@@ -474,6 +551,7 @@ async function waitForFile(
       return pickOrFail(files, ticket)
     }
     if (Date.now() >= deadline) {
+      if (await awaitsNode(deps, current)) throw new StreamQueuedError()
       throw new DownloadStreamError('piece-timeout', 'The downloader has not found the torrent yet.')
     }
     await new Promise((resolve) => setTimeout(resolve, timing.filesPollMs ?? FILES_POLL_MS))
@@ -484,6 +562,14 @@ function pickOrFail(files: readonly TorrentFileEntry[], ticket: LiveTicket): Tor
   const file = pickStreamFile(files, ticket)
   if (!file) throw new StremioFileNotFoundError()
   return file
+}
+
+/** Whether no node has taken the download yet: it waits in the cloud's queue or to be started. */
+async function awaitsNode(deps: Deps, download: DownloadRecord): Promise<boolean> {
+  if (AWAITING_NODE_STATUSES.includes(download.status)) return true
+  if (download.status !== 'submitted' || download.downloaderNodeId) return false
+  const downloader = await deps.downloadersRepo.get(download.downloaderId)
+  return downloader?.kind === HOSTED_DOWNLOADER_KIND
 }
 
 async function stremioViewer(deps: Deps, userId: string): Promise<Viewer> {

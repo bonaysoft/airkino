@@ -41,7 +41,7 @@ export const STREAM_PIECE_WAIT_MS = 60_000
 export const STREAM_LAYOUT_WAIT_MS = 60_000
 const STREAM_LAYOUT_POLL_MS = 1_000
 
-const ACTIVE_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['submitting', 'submitted', 'running']
+const ACTIVE_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['submitting', 'submitted', 'running', 'resuming']
 
 export type DownloadStreamErrorReason =
   | 'not-streamable'
