@@ -1,12 +1,10 @@
-import type { EditionSummary } from '@shared/editions'
 import type { InstanceClaim } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
-import { adminButtonClass, adminButtonLightClass } from '@/components/admin/admin-ui'
+import { adminButtonLightClass } from '@/components/admin/admin-ui'
 import { ApiError, startLicenseClaim, syncLicense } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -25,16 +23,11 @@ export function useLicenseRefresh() {
   }, [queryClient])
 }
 
-/**
- * The cloud account this instance belongs to (ADR 0011): connected, it names the account and
- * links to managing it; not connected, it starts a claim whose code the administrator approves in the
- * cloud, and syncs until the account appears.
- */
-export function CloudAccount({ summary }: { summary: EditionSummary }) {
+/** Syncs the license and cloud account from the cloud and refreshes dependent queries. */
+export function useLicenseSync() {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()
-  const [claim, setClaim] = useState<InstanceClaim | null>(null)
-  const sync = useMutation({
+  return useMutation({
     mutationFn: syncLicense,
     onSuccess: async () => {
       await refresh()
@@ -42,6 +35,13 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
     },
     onError: () => toast.error(t('licenseSyncFailed')),
   })
+}
+
+/** Starts a cloud-account claim and resets once an account is connected. */
+export function useCloudClaim(connected: boolean) {
+  const { t } = useTranslation()
+  const refresh = useLicenseRefresh()
+  const [claim, setClaim] = useState<InstanceClaim | null>(null)
   const start = useMutation({
     mutationFn: startLicenseClaim,
     onSuccess: setClaim,
@@ -55,52 +55,16 @@ export function CloudAccount({ summary }: { summary: EditionSummary }) {
     },
   })
 
-  const account = summary.account
   // Once connected, the code is spent: a later release starts a new claim.
   useEffect(() => {
-    if (account) setClaim(null)
-  }, [account])
-  return (
-    <section aria-labelledby="cloud-account-title" className="rounded-2xl border border-line bg-ground-raise p-[22px]">
-      <div className="flex flex-wrap items-center gap-3.5">
-        <GlyphTile name="cloud" />
-        <div className="min-w-0 flex-1">
-          <small className="block text-[12px] text-ink-3">{t('cloudAccount')}</small>
-          <h2 id="cloud-account-title" className="font-semibold text-[17px] text-ink">
-            {account ? account.name : t('cloudAccountNotConnected')}
-          </h2>
-        </div>
-        {account ? (
-          <>
-            <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
-              <AdminGlyph name="refresh" />
-              {t('licenseSyncNow')}
-            </button>
-            <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
-              {t('cloudAccountManage')}
-            </a>
-          </>
-        ) : claim ? null : (
-          <button
-            type="button"
-            className={adminButtonLightClass}
-            disabled={start.isPending}
-            onClick={() => start.mutate()}
-          >
-            {t('cloudAccountConnect')}
-          </button>
-        )}
-      </div>
-      <p className="mt-2.5 max-w-[72ch] text-[13px] text-ink-3 leading-normal">
-        {account ? t('cloudAccountConnectedLead') : t('cloudAccountLead')}
-      </p>
-      {claim && !account ? <PendingClaim claim={claim} onRestart={() => setClaim(null)} /> : null}
-    </section>
-  )
+    if (connected) setClaim(null)
+  }, [connected])
+
+  return { claim, clearClaim: () => setClaim(null), start }
 }
 
 /** The code to approve in the cloud, while the page syncs until the account appears or the code expires. */
-function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: () => void }) {
+export function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: () => void }) {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()
   const [expired, setExpired] = useState(() => Date.parse(claim.expiresAt) <= Date.now())
@@ -125,7 +89,7 @@ function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: (
 
   if (expired) {
     return (
-      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] bg-glass p-4">
+      <div className="mx-[18px] mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-glass p-3.5">
         <p className="flex-1 text-[13px] text-ink-2">{t('cloudAccountExpired')}</p>
         <button type="button" className={adminButtonLightClass} onClick={onRestart}>
           {t('cloudAccountConnect')}
@@ -134,14 +98,14 @@ function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: (
     )
   }
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[12px] bg-glass p-4">
+    <div className="mx-[18px] mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl bg-glass p-3.5">
       <output
         aria-label={t('cloudAccountCodeLead')}
-        className="font-bold font-mono text-[26px] text-ink tracking-[0.12em]"
+        className="font-bold font-mono text-[22px] text-ink tracking-[0.14em]"
       >
         {claim.userCode}
       </output>
-      <div className="min-w-[220px] flex-1">
+      <div className="min-w-[200px] flex-1">
         <p className="text-[13px] text-ink-2">{t('cloudAccountCodeLead')}</p>
         <p className="mt-0.5 text-[12px] text-ink-3">
           {t('cloudAccountCodeValid', { time: dayjs(claim.expiresAt).format('HH:mm') })}

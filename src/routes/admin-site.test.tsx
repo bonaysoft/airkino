@@ -1,0 +1,255 @@
+import type { EditionSummary } from '@shared/editions'
+import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { editionSummary } from '@/test/edition'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+
+const defaults: InstanceSettings = {
+  site: { origin: 'https://first.airkino.test', source: 'setting' },
+  mail: { available: true, from: null },
+  trakt: { clientId: null, configured: false },
+  musicAutoTagging: false,
+  stremioLiveStreamLimit: 2,
+}
+
+const full = { storages: 1, downloadNodes: 1, members: 5, indexers: 1, notificationChannels: 1, listLinks: 0 }
+const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
+
+const pro = editionSummary({
+  edition: 'pro',
+  used: full,
+  account: ACCOUNT,
+  license: { id: 'lic_pro', edition: 'pro', syncedAt: new Date().toISOString() },
+})
+
+function serveSettings(initial: InstanceSettings) {
+  let current = initial
+  const patches: InstanceSettingsPatch[] = []
+  server.use(
+    http.get('/api/instance-settings', () => HttpResponse.json(current)),
+    http.patch('/api/instance-settings', async ({ request }) => {
+      const patch = (await request.json()) as InstanceSettingsPatch
+      patches.push(patch)
+      if (patch.siteOrigin && !patch.siteOrigin.startsWith('https://')) {
+        return HttpResponse.json(
+          { type: 'https://airkino.test/problems/invalid-instance-setting', status: 422, detail: 'Not HTTPS' },
+          { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+        )
+      }
+      current = {
+        ...current,
+        ...(patch.siteOrigin ? { site: { origin: patch.siteOrigin, source: 'setting' as const } } : {}),
+        ...(patch.mailFrom !== undefined ? { mail: { ...current.mail, from: patch.mailFrom } } : {}),
+        ...(patch.trakt !== undefined
+          ? { trakt: { clientId: patch.trakt?.clientId ?? null, configured: Boolean(patch.trakt) } }
+          : {}),
+        ...(patch.musicAutoTagging !== undefined ? { musicAutoTagging: patch.musicAutoTagging } : {}),
+        ...(patch.stremioLiveStreamLimit ? { stremioLiveStreamLimit: patch.stremioLiveStreamLimit } : {}),
+      }
+      return HttpResponse.json(current)
+    }),
+  )
+  return patches
+}
+
+function serveEdition(initial: EditionSummary) {
+  const state = { edition: initial, syncs: 0 }
+  server.use(
+    http.get('/api/edition', () => HttpResponse.json(state.edition)),
+    http.get('/api/license', () =>
+      HttpResponse.json({
+        manageUrl: 'https://cloud.test/instances',
+        services: [],
+        ...(state.edition.account ? { account: ACCOUNT } : {}),
+      }),
+    ),
+    http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    http.post('/api/license/syncs', () => {
+      state.syncs += 1
+      return HttpResponse.json({
+        manageUrl: 'https://cloud.test/instances',
+        services: [],
+        ...(state.edition.account ? { account: state.edition.account } : {}),
+      })
+    }),
+  )
+  return state
+}
+
+describe('Admin › Site', () => {
+  it('saves the site address, the mail sender, the Trakt app, music tags and the Stremio limit [spec: admin/instance-settings-page]', async () => {
+    serveEdition(editionSummary())
+    const patches = serveSettings(defaults)
+    renderApp('/admin/site')
+
+    const services = await screen.findByRole('region', { name: 'Site services' })
+    expect(within(services).getByText('https://first.airkino.test')).toBeInTheDocument()
+
+    // Site address inline edit, validation error, passkey warning, and save.
+    fireEvent.click(within(services).getByRole('button', { name: 'Edit' }))
+    const origin = within(services).getByLabelText('Site address')
+    expect(origin).toHaveValue('https://first.airkino.test')
+    expect(within(services).getByText(/existing passkeys stop working/)).toBeInTheDocument()
+    fireEvent.change(origin, { target: { value: 'http://media.airkino.test' } })
+    fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
+    expect(await within(services).findByRole('alert')).toHaveTextContent('Enter an HTTPS address')
+    fireEvent.change(origin, { target: { value: 'https://media.airkino.test' } })
+    fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ siteOrigin: 'https://media.airkino.test' }))
+
+    // Sender address inline configure and save.
+    fireEvent.click(within(services).getByRole('button', { name: 'Configure' }))
+    fireEvent.change(within(services).getByLabelText('Sender address'), { target: { value: 'no-reply@airkino.test' } })
+    fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ mailFrom: 'no-reply@airkino.test' }))
+
+    // Trakt inline configure, validation, save, and kept-secret placeholder on re-edit.
+    const integrations = screen.getByRole('region', { name: 'Integrations & playback' })
+    fireEvent.click(within(integrations).getByRole('button', { name: 'Configure' }))
+    fireEvent.change(within(integrations).getByLabelText('Client ID'), { target: { value: 'trakt-client' } })
+    fireEvent.click(within(integrations).getByRole('button', { name: 'Save' }))
+    expect(await within(integrations).findByRole('alert')).toHaveTextContent('Both the Client ID')
+    fireEvent.change(within(integrations).getByLabelText('Client Secret'), { target: { value: 'trakt-secret' } })
+    fireEvent.click(within(integrations).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(patches.at(-1)).toEqual({ trakt: { clientId: 'trakt-client', clientSecret: 'trakt-secret' } }),
+    )
+    fireEvent.click(await within(integrations).findByRole('button', { name: 'Edit' }))
+    expect(within(integrations).getByPlaceholderText('Saved; leave empty to keep it')).toBeInTheDocument()
+
+    // Music auto-tagging switch.
+    fireEvent.click(within(integrations).getByRole('switch', { name: 'Complete music tags automatically' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ musicAutoTagging: true }))
+
+    // Stremio concurrency stepper.
+    fireEvent.click(within(integrations).getByRole('button', { name: 'Increase limit' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ stremioLiveStreamLimit: 3 }))
+  })
+
+  it('shows an origin the environment sets as read-only, and says when mail cannot be sent', async () => {
+    serveEdition(editionSummary())
+    serveSettings({
+      ...defaults,
+      site: { origin: 'https://airkino.test', source: 'environment' },
+      mail: { available: false, from: null },
+    })
+    renderApp('/admin/site')
+
+    const services = await screen.findByRole('region', { name: 'Site services' })
+    expect(within(services).getByText('Environment')).toBeInTheDocument()
+    expect(within(services).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(within(services).getByText(/PUBLIC_APP_ORIGIN/)).toBeInTheDocument()
+    expect(within(services).getByText(/no Cloudflare Email Service binding/)).toBeInTheDocument()
+  })
+
+  it('shows Community usage against each limit beside what Pro unlocks, bought in the cloud with no code [spec: editions/license-page]', async () => {
+    serveSettings(defaults)
+    const state = serveEdition(editionSummary({ used: full, account: ACCOUNT }))
+    renderApp('/admin/site')
+
+    const community = await screen.findByRole('region', { name: 'first.airkino.test' })
+    expect(within(community).getByText('Community')).toBeInTheDocument()
+    expect(within(community).getByText(/Free to use\. The 6 items below have limits; 5 are full/u)).toBeInTheDocument()
+    const storages = within(community).getByText('Storages').closest('li') as HTMLElement
+    expect(within(storages).getByText('1 / 1')).toBeInTheDocument()
+    expect(storages).toHaveAttribute('data-full', 'true')
+    const lists = within(community).getByText('Synced lists').closest('li') as HTMLElement
+    expect(within(lists).getByText('0 / 1')).toBeInTheDocument()
+    expect(lists).not.toHaveAttribute('data-full')
+    expect(within(community).getByText('(the built-in Knaben is not counted)', { exact: false })).toBeInTheDocument()
+
+    const offer = screen.getByRole('region', { name: 'Unlock everything' })
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/billing')
+    expect(within(offer).getByText('Machine-translated subtitles')).toBeInTheDocument()
+    expect(within(offer).getByText(/Buy Pro for this instance in your cloud account/u)).toBeInTheDocument()
+    expect(within(offer).queryByRole('textbox')).not.toBeInTheDocument()
+
+    // Bought in the cloud: a sync brings Pro in, with no redeploy.
+    state.edition = pro
+    fireEvent.click(within(offer).getByRole('button', { name: 'Bought it? Sync now' }))
+    await screen.findByText(/Everything unlocked/u)
+    expect(state.syncs).toBe(1)
+    expect(screen.queryByRole('region', { name: 'Unlock everything' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Pro passport with site hostname, PRO badge, cloud account and unlimited usage [spec: editions/license-page]', async () => {
+    serveSettings(defaults)
+    serveEdition(pro)
+    renderApp('/admin/site')
+
+    const passport = await screen.findByRole('region', { name: 'first.airkino.test' })
+    expect(within(passport).getByText('PRO')).toBeInTheDocument()
+    expect(within(passport).getByText('Saltbo')).toBeInTheDocument()
+    expect(within(passport).getByText(/Everything unlocked/u)).toBeInTheDocument()
+    expect(within(passport).getByRole('button', { name: 'Sync now' })).toBeInTheDocument()
+    expect(within(passport).getByRole('link', { name: 'Manage account' })).toHaveAttribute(
+      'href',
+      'https://cloud.test/instances',
+    )
+    expect(screen.queryByText('1 / 1')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Unlock everything' })).not.toBeInTheDocument()
+  })
+
+  it('connects the instance to a cloud account with a code approved in the cloud [spec: hosted/connect-account]', async () => {
+    serveSettings(defaults)
+    const state = serveEdition(editionSummary())
+    let claims = 0
+    server.use(
+      http.post('/api/license/claims', () => {
+        claims += 1
+        return HttpResponse.json(
+          {
+            userCode: 'WDJB-MJHT',
+            verificationUri: 'https://cloud.test/claim',
+            verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
+            expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          },
+          { status: 201 },
+        )
+      }),
+    )
+    renderApp('/admin/site')
+
+    const card = await screen.findByRole('region', { name: 'first.airkino.test' })
+    expect(within(card).getByText(/No cloud account connected/u)).toBeInTheDocument()
+    expect(within(card).getByText(/free monthly allowance of hosted download/u)).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Connect cloud account' }))
+
+    expect(await within(card).findByText('WDJB-MJHT')).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Approve in your cloud account' })).toHaveAttribute(
+      'href',
+      'https://cloud.test/claim?code=WDJB-MJHT',
+    )
+    await waitFor(() => expect(state.syncs).toBeGreaterThan(0))
+    expect(claims).toBe(1)
+
+    state.edition = editionSummary({ account: ACCOUNT })
+    await within(card).findByText('Saltbo', undefined, { timeout: 8_000 })
+    expect(within(card).getByRole('link', { name: 'Manage account' })).toHaveAttribute(
+      'href',
+      'https://cloud.test/instances',
+    )
+    expect(within(card).queryByText('WDJB-MJHT')).not.toBeInTheDocument()
+
+    state.edition = editionSummary()
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync now' }))
+    await within(card).findByText(/No cloud account connected/u)
+    expect(within(card).queryByText('WDJB-MJHT')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Connect cloud account' })).toBeInTheDocument()
+  }, 15_000)
+
+  it('redirects legacy /admin/instance and /admin/license URLs to /admin/site', async () => {
+    serveSettings(defaults)
+    serveEdition(editionSummary())
+
+    const first = renderApp('/admin/instance')
+    await waitFor(() => expect(first.router.state.location.pathname).toBe('/admin/site'))
+    first.unmount()
+
+    const second = renderApp('/admin/license')
+    await waitFor(() => expect(second.router.state.location.pathname).toBe('/admin/site'))
+  })
+})

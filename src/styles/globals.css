@@ -22,6 +22,8 @@
   --color-brand-ink: var(--brand-ink);
   --color-ready: var(--ready);
   --color-in-flight: var(--in-flight);
+  --color-pro: var(--pro);
+  --color-pro-ink: var(--pro-ink);
   --color-danger: var(--danger);
   --color-line: var(--line);
   --color-glass: var(--glass);
@@ -56,6 +58,8 @@
   --brand-ink: #14110d;
   --ready: #8fd19e;
   --in-flight: #d9b46a;
+  --pro: #e8c27a;
+  --pro-ink: #14110d;
   --danger: #f08a7e;
   --line: rgba(243, 239, 233, 0.1);
   --glass: rgba(243, 239, 233, 0.08);
@@ -86,6 +90,8 @@
   --brand-ink: #f7f4ef;
   --ready: #2a7346;
   --in-flight: #8a5a0e;
+  --pro: #9c6b16;
+  --pro-ink: #f7f4ef;
   --danger: #b42318;
   --line: rgba(27, 24, 20, 0.12);
   --glass: rgba(27, 24, 20, 0.06);
@@ -340,5 +346,52 @@ a:focus-visible {
     border: 0;
     border-radius: 50%;
     background: var(--ink);
+  }
+
+  /* Pro passport & upgrade surfaces on Admin › Site, driven strictly by theme tokens. */
+  .site-pro-passport {
+    position: relative;
+    border: 1px solid color-mix(in srgb, var(--pro) 30%, transparent);
+    background:
+      radial-gradient(560px 240px at 95% -15%, color-mix(in srgb, var(--pro) 18%, transparent), transparent 64%),
+      radial-gradient(320px 180px at 6% 115%, color-mix(in srgb, var(--pro) 6%, transparent), transparent 60%),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--ink) 5%, var(--ground)),
+        color-mix(in srgb, var(--ink) 2.2%, var(--ground))
+      );
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pro) 24%, transparent);
+  }
+  .site-pro-passport::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 28px;
+    left: 28px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pro) 60%, transparent) 50%, transparent);
+    pointer-events: none;
+  }
+  .site-pro-host {
+    background: linear-gradient(180deg, var(--ink) 35%, color-mix(in srgb, var(--pro) 65%, var(--ink)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .site-pro-crest {
+    border: 1px solid color-mix(in srgb, var(--pro) 45%, transparent);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--pro) 24%, transparent),
+      color-mix(in srgb, var(--pro) 8%, transparent)
+    );
+    color: var(--pro);
+  }
+  .site-pro-offer {
+    border: 1px solid color-mix(in srgb, var(--pro) 30%, transparent);
+    background:
+      radial-gradient(280px 180px at 100% 0%, color-mix(in srgb, var(--pro) 16%, transparent), transparent 68%),
+      var(--ground-raise);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pro) 20%, transparent);
   }
 }

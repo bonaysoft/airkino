@@ -30,12 +30,12 @@ Feature: Editions and hosted-download usage
     Then the instance is Pro without a redeploy, and the limits no longer apply
 
   @editions/license-page @web
-  Scenario: The license page shows usage against each limit and what Pro unlocks
+  Scenario: Admin › Site shows edition status, usage against limits on Community, and unlimited usage on Pro
     Given a Community instance
-    When an administrator opens Admin › License
-    Then each limit shows its usage, the full ones highlighted, next to what Pro unlocks and the features both editions share
+    When an administrator opens Admin › Site
+    Then each limit shows its usage, the full ones highlighted, next to what Pro unlocks
     And Pro is bought in the cloud, with no licence code to enter
-    And on Pro the page shows the license details and the usage without limits
+    And on Pro the page shows the site's Pro badge, cloud account, and usage without limits
 
   @editions/members-count @web
   Scenario: The member count shows Community's limit

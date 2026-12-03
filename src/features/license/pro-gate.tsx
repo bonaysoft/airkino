@@ -108,7 +108,7 @@ export function ProRequiredDialog({
           <button type="button" className={adminButtonClass} onClick={onClose}>
             {t('cancel')}
           </button>
-          <Link to="/admin/license" className={adminButtonLightClass} onClick={onClose}>
+          <Link to="/admin/site" className={adminButtonLightClass} onClick={onClose}>
             {t('proLearnMore')}
           </Link>
         </footer>
