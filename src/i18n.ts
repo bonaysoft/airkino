@@ -1849,6 +1849,9 @@ const resources = {
       noFilteredDownloads: '没有匹配任务',
       noFilteredDownloadsDescription: '当前状态下没有下载任务。',
       downloadStatus_queued: '排队中',
+      'downloadQueueReason_account-limit':
+        '在托管下载队列中等待：你的账户同时进行的任务已达套餐上限，有任务结束后就会开始。',
+      'downloadQueueReason_pool-full': '在托管下载队列中等待：托管节点暂时没有空位，有空位后就会开始。',
       downloadStatus_assigned: '已分配',
       downloadStatus_running: '下载中',
       downloadStatus_billing_paused: '额度暂停',
@@ -4255,6 +4258,10 @@ const resources = {
       noFilteredDownloads: 'No matching tasks',
       noFilteredDownloadsDescription: 'There are no downloads in this status.',
       downloadStatus_queued: 'Queued',
+      'downloadQueueReason_account-limit':
+        'Waiting in the hosted download queue: your account already runs as many tasks as its plan allows. It starts when one ends.',
+      'downloadQueueReason_pool-full':
+        'Waiting in the hosted download queue: the hosted nodes have no room right now. It starts when one frees up.',
       downloadStatus_assigned: 'Assigned',
       downloadStatus_running: 'Downloading',
       downloadStatus_billing_paused: 'Billing paused',

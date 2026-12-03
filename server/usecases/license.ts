@@ -145,8 +145,10 @@ async function withRegistration<T>(
 }
 
 /**
- * Makes sure the enabled hosted downloader exists and asks the hosted-download
- * service to attach a node to it, with a fresh join code while no node is bound.
+ * Makes sure the enabled hosted downloader exists and asks the hosted-download service to
+ * attach nodes to it, with a fresh join code while no node is bound. While the cloud has
+ * joined fewer nodes than it wants, another code refreshes the attachment, and the cloud
+ * hands it to a node not yet joined (ADR 0014).
  */
 async function provisionHostedDownload(
   deps: Deps,
@@ -164,15 +166,20 @@ async function provisionHostedDownload(
   const downloader = existing.enabled
     ? existing
     : ((await deps.downloadersRepo.provisionHosted(existing.id, existing.attachment, timestamp)) ?? existing)
-  const joinCode = downloader.node
-    ? undefined
-    : (await issueJoinCode(deps, downloader.id, licensing.instanceUrl, HOSTED_JOIN_CODE_TTL_MS, now)).joinCode
-  const attachment = await licensing.cloud.attach(key, service.endpoint, {
-    instanceUrl: licensing.instanceUrl,
-    joinUrl: `${licensing.instanceUrl}/api/downloaders/joins`,
-    downloaderId: downloader.id,
-    ...(joinCode ? { joinCode } : {}),
-  })
+  const attach = async (withCode: boolean) => {
+    const joinCode = withCode
+      ? (await issueJoinCode(deps, downloader.id, licensing.instanceUrl, HOSTED_JOIN_CODE_TTL_MS, now)).joinCode
+      : undefined
+    return licensing.cloud.attach(key, service.endpoint, {
+      instanceUrl: licensing.instanceUrl,
+      joinUrl: `${licensing.instanceUrl}/api/downloaders/joins`,
+      downloaderId: downloader.id,
+      ...(joinCode ? { joinCode } : {}),
+    })
+  }
+  const withCode = downloader.nodes.length === 0
+  let attachment = await attach(withCode)
+  if (!withCode && (attachment.nodes?.length ?? 1) < (attachment.nodesWanted ?? 1)) attachment = await attach(true)
   await deps.downloadersRepo.provisionHosted(downloader.id, attachment, timestamp)
 }
 

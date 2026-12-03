@@ -4,6 +4,7 @@ import {
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
   HOSTED_ATTACHMENT_STATUSES,
+  HOSTED_QUEUE_REASONS,
   IMPORT_LIST_FREQUENCIES,
   IMPORT_LIST_PROVIDERS,
   IMPORT_POLICIES,
@@ -213,6 +214,10 @@ export const downloads = sqliteTable(
     suspensionCreatedAt: text('suspension_created_at'),
     cancellationCreatedAt: text('cancellation_created_at'),
     legacyDownloadRecordId: text('legacy_download_record_id'),
+    /** The node that claimed the download and runs it; null until one does (ADR 0014). */
+    downloaderNodeId: text('downloader_node_id').references(() => downloaderNodes.id, { onDelete: 'set null' }),
+    /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
+    queueReason: text('queue_reason', { enum: HOSTED_QUEUE_REASONS }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     completedAt: text('completed_at'),
@@ -221,6 +226,8 @@ export const downloads = sqliteTable(
     uniqueIndex('downloads_user_idempotency_idx').on(table.userId, table.idempotencyKey),
     index('downloads_user_created_idx').on(table.userId, table.createdAt),
     index('downloads_status_updated_idx').on(table.status, table.updatedAt),
+    // Serves finding the downloads a hosted node ran when its session closes.
+    index('downloads_downloader_node_idx').on(table.downloaderNodeId).where(sql`${table.downloaderNodeId} IS NOT NULL`),
   ],
 )
 
@@ -239,16 +246,6 @@ export const downloaders = sqliteTable(
       .default('unknown'),
     healthMessage: text('health_message'),
     healthCheckedAt: text('health_checked_at'),
-    /** The public JWK of the node bound by the last join; a downloader has at most one node key. */
-    nodePublicKeyJson: text('node_public_key_json'),
-    nodeKeyThumbprint: text('node_key_thumbprint'),
-    nodeName: text('node_name'),
-    nodeAgentVersion: text('node_agent_version'),
-    /** The node's `GOOS/GOARCH`, as it reported when it joined or last said hello. */
-    nodePlatform: text('node_platform'),
-    nodeJoinedAt: text('node_joined_at'),
-    /** When the node's last session was last heard from; set as it connects and as it closes. */
-    nodeLastSeenAt: text('node_last_seen_at'),
     /** The hosted downloader's attachment at the cloud's hosted-download service. */
     attachmentId: text('attachment_id'),
     attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
@@ -317,6 +314,38 @@ export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
 })
 
 /** One-time codes a node joins a downloader with. Only the code's hash is kept. */
+/**
+ * The node keys joined to a downloader (ADR 0007, ADR 0014). A node downloader has one live node,
+ * which the next join replaces; the hosted downloader has one per node the cloud joins to it.
+ */
+export const downloaderNodes = sqliteTable(
+  'downloader_nodes',
+  {
+    id: text('id').primaryKey(),
+    downloaderId: text('downloader_id')
+      .notNull()
+      .references(() => downloaders.id, { onDelete: 'cascade' }),
+    publicKeyJson: text('public_key_json').notNull(),
+    keyThumbprint: text('key_thumbprint').notNull(),
+    name: text('name'),
+    agentVersion: text('agent_version'),
+    /** The node's `GOOS/GOARCH`, as it reported when it joined or last said hello. */
+    platform: text('platform'),
+    joinedAt: integer('joined_at').notNull(),
+    /** When the node's last session was last heard from; set as it connects and as it closes. */
+    lastSeenAt: integer('last_seen_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves finding a downloader's live node by the key a session proves; a key joins a downloader once.
+    uniqueIndex('downloader_nodes_downloader_key_live_idx')
+      .on(table.downloaderId, table.keyThumbprint)
+      .where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
+
 export const downloaderJoinCodes = sqliteTable(
   'downloader_join_codes',
   {
@@ -1440,6 +1469,7 @@ export type NewStorageRow = typeof storages.$inferInsert
 export type DownloadUploadRow = typeof downloadUploads.$inferSelect
 export type NewDownloadUploadRow = typeof downloadUploads.$inferInsert
 export type Downloader = typeof downloaders.$inferSelect
+export type DownloaderNode = typeof downloaderNodes.$inferSelect
 export type InstanceRegistrationRow = typeof instanceRegistrations.$inferSelect
 export type NewDownloader = typeof downloaders.$inferInsert
 export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect

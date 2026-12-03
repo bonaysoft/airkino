@@ -1,9 +1,11 @@
-// A test double of the cloud (ADR 0008 Contract 4 and 5, as ADR 0011 amends them): instance
-// registration, claims by an account, license sync and hosted-download attachments, each
-// authenticated by a DPoP proof (RFC 9449) of the instance key alone. An instance belongs to no
-// account and holds no license until the double says so. An account holds the free allowance of
-// hosted download while it owns an instance. It uses only Web APIs and jose, so the api tests serve
-// it as their outbound fetch and `serve.ts` runs it locally.
+// A test double of the cloud (ADR 0008 Contract 4 and 5, as ADR 0011 and ADR 0014 amend them):
+// instance registration, claims by an account, license sync, hosted-download attachments and the
+// hosted task queue, each authenticated by a DPoP proof (RFC 9449) of the instance key alone. An
+// instance belongs to no account and holds no license until the double says so. An account holds
+// the free allowance of hosted download while it owns an instance. Hosted nodes connect through
+// `connectNode`: the double asks them to join attachments and starts queued tasks on them, one
+// account at most `hosted_download.concurrent_tasks` at a time. It uses only Web APIs and jose, so
+// the api tests serve it as their outbound fetch and `serve.ts` runs it locally.
 
 import { base64url, calculateJwkThumbprint, decodeProtectedHeader, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 
@@ -53,6 +55,36 @@ interface Claim {
   expiresAt: number
 }
 
+/** A frame the double sends to a node over its channel. */
+export type FakeNodeFrame = Record<string, unknown> & { type: string }
+
+interface Attachment {
+  attachmentId: string
+  instanceId: string
+  instanceUrl: string
+  joinUrl: string
+  downloaderId: string
+  /** The newest join code the instance handed over, until a node joins with it. */
+  joinCode?: string
+  nodes: string[]
+}
+
+export interface FakeTask {
+  attachmentId: string
+  downloadId: string
+  accountId: string
+  /** queued: waits for its turn; starting: a node was told to claim it; running; paused: its data stays on `nodeId`. */
+  status: 'queued' | 'starting' | 'running' | 'paused'
+  reason?: 'account-limit' | 'pool-full'
+  nodeId?: string
+  resume?: boolean
+  arrival: number
+}
+
+interface NodeChannel {
+  send(frame: FakeNodeFrame): void
+}
+
 const PROOF_SKEW_SECONDS = 60
 const CLAIM_TTL_SECONDS = 900
 const HOSTED_DOWNLOAD = 'hosted_download'
@@ -67,6 +99,12 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
   const claims = new Map<string, Claim>()
   const seenProofs = new Set<string>()
   const attachmentRequests: RecordedAttachment[] = []
+  const attachments = new Map<string, Attachment>()
+  /** How many nodes each instance's attachment wants; one unless a test says otherwise. */
+  const nodesWanted = new Map<string, number>()
+  const channels = new Map<string, NodeChannel>()
+  const tasks = new Map<string, FakeTask>()
+  let arrivals = 0
   /** Accounts whose hosted-download allowance is replaced: by other limits, or by none at all. */
   const hostedLimits = new Map<string, Record<string, number> | null>()
   /** Accounts whose allowance is used up for the month. */
@@ -121,7 +159,7 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
   /** The services the instance's account may use, with their effective limits. */
   function servicesOf(instance: Instance) {
     if (!instance.account) return []
-    const limits = hostedLimits.has(instance.account.id) ? hostedLimits.get(instance.account.id) : FREE_HOSTED_LIMITS
+    const limits = limitsOf(instance.account.id)
     return limits ? [{ key: HOSTED_DOWNLOAD, endpoint: serviceEndpoint, limits }] : []
   }
 
@@ -162,6 +200,124 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
     }
   }
 
+  function limitsOf(accountId: string) {
+    return hostedLimits.has(accountId) ? hostedLimits.get(accountId) : FREE_HOSTED_LIMITS
+  }
+
+  function taskKey(attachmentId: string, downloadId: string) {
+    return `${attachmentId}:${downloadId}`
+  }
+
+  function taskState(task: FakeTask) {
+    const waiting = task.status === 'queued' || task.status === 'paused'
+    return {
+      downloadId: task.downloadId,
+      status: waiting ? 'queued' : 'starting',
+      ...(waiting && task.reason ? { reason: task.reason } : {}),
+    }
+  }
+
+  /** Asks a connected node not yet joined to the attachment to join it with the newest code. */
+  function requestJoins(attachment: Attachment) {
+    if (!attachment.joinCode) return
+    if (attachment.nodes.length >= (nodesWanted.get(attachment.instanceId) ?? 1)) return
+    const nodeId = [...channels.keys()].find((id) => !attachment.nodes.includes(id))
+    if (!nodeId) return
+    channels.get(nodeId)?.send({
+      type: 'join.request',
+      requestId: crypto.randomUUID(),
+      attachmentId: attachment.attachmentId,
+      instanceUrl: attachment.instanceUrl,
+      joinUrl: attachment.joinUrl,
+      joinCode: attachment.joinCode,
+    })
+  }
+
+  /** Starts waiting tasks in arrival order while their account and the attachment's nodes have room. */
+  function pump() {
+    const waiting = [...tasks.values()]
+      .filter((task) => task.status === 'queued' || (task.status === 'paused' && task.resume))
+      .sort((a, b) => a.arrival - b.arrival)
+    for (const task of waiting) {
+      const limit = limitsOf(task.accountId)?.['hosted_download.concurrent_tasks'] ?? Number.POSITIVE_INFINITY
+      const busy = [...tasks.values()].filter(
+        (other) => other.accountId === task.accountId && (other.status === 'starting' || other.status === 'running'),
+      ).length
+      if (busy >= limit) {
+        task.reason = 'account-limit'
+        continue
+      }
+      const joined = attachments.get(task.attachmentId)?.nodes ?? []
+      const nodeId = task.resume ? task.nodeId : joined.find((id) => channels.has(id))
+      if (!nodeId || !channels.has(nodeId)) {
+        task.reason = 'pool-full'
+        continue
+      }
+      const resume = task.resume === true
+      Object.assign(task, { status: 'starting', nodeId, reason: undefined, resume: undefined })
+      channels.get(nodeId)?.send({ type: 'task.start', attachmentId: task.attachmentId, downloadId: task.downloadId, resume })
+    }
+  }
+
+  function endTask(attachmentId: string, downloadId: string) {
+    tasks.delete(taskKey(attachmentId, downloadId))
+    pump()
+  }
+
+  /**
+   * Connects a hosted node's channel, as the node's session object in the cloud does, and
+   * returns what the node sends on it. Closing it ends the tasks it was starting or running.
+   */
+  function connectNode(nodeId: string, send: (frame: FakeNodeFrame) => void) {
+    channels.set(nodeId, { send })
+    for (const attachment of attachments.values()) requestJoins(attachment)
+    pump()
+    return {
+      receive(frame: FakeNodeFrame) {
+        const attachmentId = typeof frame.attachmentId === 'string' ? frame.attachmentId : ''
+        const downloadId = typeof frame.downloadId === 'string' ? frame.downloadId : ''
+        if (frame.type === 'node.hello') {
+          send({ type: 'cloud.welcome', nodeId, serverTime: clock() })
+          const listed = Array.isArray(frame.attachments) ? (frame.attachments as Array<{ attachmentId?: string }>) : []
+          for (const item of listed) {
+            const attachment = item.attachmentId ? attachments.get(item.attachmentId) : undefined
+            if (attachment && !attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
+          }
+          pump()
+          return
+        }
+        if (frame.type === 'join.result') {
+          const attachment = attachments.get(attachmentId)
+          if (attachment && frame.ok === true && !attachment.nodes.includes(nodeId)) {
+            attachment.nodes.push(nodeId)
+            attachment.joinCode = undefined
+          }
+          pump()
+          return
+        }
+        const task = tasks.get(taskKey(attachmentId, downloadId))
+        if (!task || task.nodeId !== nodeId) return
+        if (frame.type === 'task.released') endTask(attachmentId, downloadId)
+        else if (frame.type === 'usage.report') {
+          if (frame.final === true) endTask(attachmentId, downloadId)
+          else if (frame.state === 'paused') {
+            task.status = 'paused'
+            pump()
+          } else if (task.status === 'starting') task.status = 'running'
+        }
+      },
+      close() {
+        channels.delete(nodeId)
+        for (const task of [...tasks.values()]) {
+          if (task.nodeId === nodeId && (task.status === 'starting' || task.status === 'running')) {
+            tasks.delete(taskKey(task.attachmentId, task.downloadId))
+          }
+        }
+        pump()
+      },
+    }
+  }
+
   /** Gives the instance to the account, as approving its claim in the cloud does. */
   function connect(instanceId: string, account: FakeAccount) {
     instanceOf(instanceId).account = account
@@ -181,6 +337,7 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
 
     if (route === 'GET /admin/instances') return json([...instances.values()])
     if (route === 'GET /admin/attachments') return json(attachmentRequests)
+    if (route === 'GET /admin/tasks') return json([...tasks.values()])
     const approval = url.pathname.match(/^\/admin\/claims\/([^/]+)\/approval$/u)
     if (approval && request.method === 'PUT') {
       const body = (await request.json().catch(() => ({}))) as Partial<FakeAccount>
@@ -290,8 +447,20 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
         return problem(403, 'instance-url-mismatch', 'instanceUrl is not the registered instance URL.')
       }
       if (!body.joinUrl || !body.downloaderId) return problem(422, 'validation-error', 'joinUrl and downloaderId are required.')
-      const previous = attachmentRequests.find((item) => item.instanceId === instance.instanceId)
+      const previous = [...attachments.values()].find((item) => item.instanceId === instance.instanceId)
       const attachmentId = previous?.attachmentId ?? `att_${base64url.encode(crypto.getRandomValues(new Uint8Array(12)))}`
+      const attachment: Attachment = previous ?? {
+        attachmentId,
+        instanceId: instance.instanceId,
+        instanceUrl: body.instanceUrl,
+        joinUrl: body.joinUrl,
+        downloaderId: body.downloaderId,
+        nodes: [],
+      }
+      Object.assign(attachment, { instanceUrl: body.instanceUrl, joinUrl: body.joinUrl, downloaderId: body.downloaderId })
+      if (body.joinCode) attachment.joinCode = body.joinCode
+      attachments.set(attachmentId, attachment)
+      requestJoins(attachment)
       attachmentRequests.push({
         attachmentId,
         instanceId: instance.instanceId,
@@ -301,7 +470,65 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
         downloaderId: body.downloaderId,
         ...(body.joinCode ? { joinCode: body.joinCode } : {}),
       })
-      return json({ attachmentId, status: 'pending', downloaderId: body.downloaderId }, previous ? 200 : 201)
+      return json(
+        {
+          attachmentId,
+          status: attachment.nodes.length > 0 ? 'joined' : 'pending',
+          downloaderId: body.downloaderId,
+          nodes: attachment.nodes,
+          nodesWanted: nodesWanted.get(instance.instanceId) ?? 1,
+        },
+        previous ? 200 : 201,
+      )
+    }
+
+    const taskRoute = url.pathname.match(/^\/v1\/hosted-download\/attachments\/([^/]+)\/tasks(?:\/([^/]+)(\/resume)?)?$/u)
+    if (taskRoute) {
+      const thumbprint = await verifyProof(request)
+      if (thumbprint instanceof Response) return thumbprint
+      const instance = byThumbprint(thumbprint)
+      if (!instance) return problem(401, 'unregistered-instance', 'The instance key is not registered.')
+      const attachmentId = decodeURIComponent(taskRoute[1] ?? '')
+      const attachment = attachments.get(attachmentId)
+      if (!attachment || attachment.instanceId !== instance.instanceId) {
+        return problem(404, 'not-found', 'No such attachment.')
+      }
+      if (!instance.account || servicesOf(instance).length === 0) {
+        return problem(403, 'account-required', 'The account may not use hosted download.')
+      }
+      const pathDownloadId = taskRoute[2] ? decodeURIComponent(taskRoute[2]) : undefined
+      if (request.method === 'POST' && !pathDownloadId) {
+        const body = (await request.json().catch(() => ({}))) as { downloadId?: string }
+        if (!body.downloadId) return problem(422, 'validation-error', 'downloadId is required.')
+        const key = taskKey(attachmentId, body.downloadId)
+        const existing = tasks.get(key)
+        if (!existing) {
+          tasks.set(key, {
+            attachmentId,
+            downloadId: body.downloadId,
+            accountId: instance.account.id,
+            status: 'queued',
+            arrival: arrivals++,
+          })
+          pump()
+        }
+        return json(taskState(tasks.get(key) as FakeTask), 202)
+      }
+      const task = pathDownloadId ? tasks.get(taskKey(attachmentId, pathDownloadId)) : undefined
+      if (request.method === 'POST' && taskRoute[3]) {
+        if (!task) return problem(404, 'not-found', 'No such task.')
+        if (task.status === 'paused') {
+          task.resume = true
+          task.arrival = arrivals++
+          pump()
+        }
+        return json(taskState(task), 202)
+      }
+      if (request.method === 'DELETE' && pathDownloadId && !taskRoute[3]) {
+        if (task && task.status !== 'queued') return problem(409, 'task-running', 'A running task is canceled through its node.')
+        tasks.delete(taskKey(attachmentId, pathDownloadId))
+        return new Response(null, { status: 204 })
+      }
     }
 
     return problem(404, 'not-found', `${route} is not served by the fake cloud.`)
@@ -313,6 +540,22 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
     handle,
     instances,
     attachmentRequests,
+    attachments,
+    tasks,
+    connectNode,
+    /** Sets how many nodes the instance's attachment wants. */
+    setNodesWanted(instanceId: string, count: number) {
+      nodesWanted.set(instanceId, count)
+      for (const attachment of attachments.values()) if (attachment.instanceId === instanceId) requestJoins(attachment)
+    },
+    /** Marks a node as joined to the attachment, as its join.result does. */
+    joinNode(attachmentId: string, nodeId: string) {
+      const attachment = attachments.get(attachmentId)
+      if (!attachment) throw new Error(`No attachment ${attachmentId}`)
+      if (!attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
+      attachment.joinCode = undefined
+      pump()
+    },
     connect,
     approveClaim,
     /** The user codes of the claims still waiting for approval. */
@@ -324,6 +567,7 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
     /** Replaces the account's hosted-download allowance; null takes the service away. */
     setHostedLimits(accountId: string, limits: Record<string, number> | null) {
       hostedLimits.set(accountId, limits)
+      pump()
     },
     /** Marks the account's allowance as used up for the month, or no longer. */
     exhaust(accountId: string, used = true) {

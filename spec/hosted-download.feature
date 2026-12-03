@@ -55,3 +55,30 @@ Feature: Hosted download
     Then the instance registers with the cloud at its built-in origin
     And while the cloud cannot be reached the sync fails, there is no hosted downloader, and the next sync tries again
     And the edition links to the cloud's pages to manage the account and to buy Pro or hosted download
+
+  @hosted/queued-in-cloud @api
+  Scenario: A hosted download waits in the cloud's queue instead of being refused
+    Given an instance with the hosted downloader whose account is at its concurrent task limit
+    When a user starts another download on the hosted downloader
+    Then the download is accepted and shown as queued with the reason, and nothing downloads yet
+    When the cloud starts it
+    Then a hosted node claims it and it runs
+
+  @hosted/claim-checks @api
+  Scenario: Only a waiting hosted download can be claimed, and only by a hosted node
+    Given a hosted download waiting in the cloud's queue
+    When a node that is not joined to the hosted downloader claims it, or the download was withdrawn or moved
+    Then the claim is refused and the download does not start on that node
+
+  @hosted/several-nodes @api
+  Scenario: An instance uses several hosted nodes
+    Given the cloud wants two hosted nodes for the instance and one has joined
+    When the instance syncs
+    Then it issues another join code so a second node can join the same hosted downloader
+    And each download stays on the node that claimed it, and its stream reads go to that node
+
+  @hosted/node-lost @api
+  Scenario: A hosted download whose node goes away is queued again
+    Given a hosted download running on a node
+    When that node's session closes
+    Then the instance submits the download to the cloud again

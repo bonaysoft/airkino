@@ -28,6 +28,7 @@ import type {
   DownloadUploadStatus,
   HealthStatus,
   HostedAttachment,
+  HostedQueueReason,
   HostedRefusal,
   ImportListFrequency,
   ImportListProvider,
@@ -150,6 +151,8 @@ export interface DownloadSpec {
   targetSubdirectory?: string
   tags?: string[]
   targetFolder?: string
+  /** A download started to stream a file: its node fetches that file's beginning first. */
+  stream?: { fileIdx: number }
 }
 
 export interface DownloadRecord {
@@ -181,6 +184,10 @@ export interface DownloadRecord {
   suspensionCreatedAt: string | null
   cancellationCreatedAt: string | null
   legacyDownloadRecordId: string | null
+  /** The node that claimed the download and runs it; null until one does (ADR 0014). */
+  downloaderNodeId: string | null
+  /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
+  queueReason: HostedQueueReason | null
   createdAt: string
   updatedAt: string
   completedAt: string | null
@@ -403,6 +410,8 @@ export interface DownloadsRepo {
     prefix: string,
     statuses?: readonly DownloadStatus[],
   ): Promise<DownloadRecord[]>
+  /** Downloads of any user that run on the node, of these statuses. */
+  listOnNode(downloaderNodeId: string, statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   /** Fails every unfinished download on the downloader with the error, and returns them. */
   failUnfinished(downloaderId: string, error: string, now: string): Promise<DownloadRecord[]>
   /**
@@ -521,15 +530,19 @@ export interface DownloaderRecord {
   healthStatus: ConnectorHealthStatus
   healthMessage: string | null
   healthCheckedAt: string | null
+  /** The most recently joined of its nodes, or null before a node joins. */
   node: DownloaderNodeRecord | null
+  /** Every node joined to it, oldest first: one for a node downloader, several for the hosted one (ADR 0014). */
+  nodes: DownloaderNodeRecord[]
   /** The hosted downloader's attachment in the cloud; null for any other downloader. */
   attachment: HostedAttachment | null
   createdAt: string
   updatedAt: string
 }
 
-/** The node key bound to a downloader by its last join. */
+/** A node key joined to a downloader. */
 export interface DownloaderNodeRecord {
+  id: string
   publicKey: NodePublicKey
   keyThumbprint: string
   nodeName: string | null
@@ -543,6 +556,8 @@ export interface DownloaderNodeRecord {
 
 /** What a node's session tells about it as it opens (hello) or closes. */
 export interface DownloaderNodePresence {
+  /** The node whose session opened or closed; absent for a session opened with a legacy agent token. */
+  nodeId?: string | null
   online: boolean
   at: string
   agentVersion?: string | null
@@ -572,13 +587,16 @@ export interface DownloadersRepo {
   /** The downloader a live, unused, unexpired code belongs to; null for any other code. */
   findJoinCode(codeHash: string, now: number): Promise<{ id: string; downloaderId: string } | null>
   /**
-   * Consumes the code and binds the node key to its downloader, at once. Returns
-   * null when the code was consumed, revoked or expired meanwhile.
+   * Consumes the code and joins the node key to its downloader. With `replace`, the key
+   * replaces the downloader's other nodes; otherwise it joins beside them. A key joined
+   * there already is joined again. Returns null when the code was consumed, revoked or
+   * expired meanwhile.
    */
   bindNode(input: {
     joinCodeId: string
     downloaderId: string
     node: DownloaderNodeRecord
+    replace: boolean
     now: number
   }): Promise<DownloaderRecord | null>
   /**
@@ -739,6 +757,29 @@ export interface Cloud {
     serviceEndpoint: string,
     input: { instanceUrl: string; joinUrl: string; downloaderId: string; joinCode?: string },
   ): Promise<HostedAttachment>
+  /**
+   * Submits a hosted task to the cloud's queue by its ids alone (ADR 0014). Submitting a
+   * download again returns its current state.
+   */
+  submitTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
+  /** Queues a paused hosted task again, pinned to the node that holds its data. */
+  resumeTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
+  /** Withdraws a queued hosted task; a running one is canceled through its node instead. */
+  withdrawTask(key: InstanceKey, task: HostedTaskRef): Promise<void>
+}
+
+/** A hosted task as the cloud knows it: the download, under the attachment of the service at `serviceEndpoint`. */
+export interface HostedTaskRef {
+  serviceEndpoint: string
+  attachmentId: string
+  downloadId: string
+}
+
+/** Where a submitted hosted task stands: waiting in the queue, and why, or about to start on a node. */
+export interface HostedTaskState {
+  downloadId: string
+  status: 'queued' | 'starting'
+  reason?: HostedQueueReason
 }
 
 /** Where this instance licenses itself; absent when no cloud is configured. */

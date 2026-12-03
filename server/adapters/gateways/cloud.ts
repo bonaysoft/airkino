@@ -4,9 +4,10 @@ import {
   CloudRefusedError,
   CloudUnauthorizedError,
   CloudUnavailableError,
+  type HostedTaskRef,
   type InstanceKey,
 } from '@server/usecases/ports'
-import { HOSTED_ATTACHMENT_STATUSES } from '@shared/types'
+import { HOSTED_ATTACHMENT_STATUSES, HOSTED_QUEUE_REASONS } from '@shared/types'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, SignJWT } from 'jose'
 import { z } from 'zod'
 
@@ -67,6 +68,14 @@ const attachmentSchema = z.object({
   attachmentId: z.string().min(1),
   status: z.enum(HOSTED_ATTACHMENT_STATUSES),
   error: z.string().optional(),
+  nodes: z.array(z.string().min(1)).optional(),
+  nodesWanted: z.number().int().nonnegative().optional(),
+})
+
+const taskStateSchema = z.object({
+  downloadId: z.string().min(1),
+  status: z.enum(['queued', 'starting']),
+  reason: z.enum(HOSTED_QUEUE_REASONS).optional(),
 })
 
 /** The refusals the cloud answers with, each with the status it carries. */
@@ -82,15 +91,16 @@ const REFUSALS: Readonly<Record<CloudRefusal, number>> = {
  * the instance, its account and its license, by the proof key.
  */
 export function createCloud(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Cloud {
-  async function post(key: InstanceKey, url: string, body: unknown): Promise<unknown> {
-    const headers = new Headers({
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      DPoP: await dpopProof(key, 'POST', url),
-    })
+  async function send(key: InstanceKey, method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<unknown> {
+    const headers = new Headers({ Accept: 'application/json', DPoP: await dpopProof(key, method, url) })
+    if (body !== undefined) headers.set('Content-Type', 'application/json')
     let response: Response
     try {
-      response = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body) })
+      response = await fetchImpl(url, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
     } catch (cause) {
       throw new CloudUnavailableError(`The cloud could not be reached at ${url}.`, { cause })
     }
@@ -118,23 +128,45 @@ export function createCloud(origin: string, fetchImpl: typeof fetch = (input, in
     },
 
     async register(key, { instanceUrl, version }) {
-      const json = await post(key, `${origin}/v1/instances`, { productLine: PRODUCT_LINE, instanceUrl, version })
+      const json = await send(key, 'POST', `${origin}/v1/instances`, {
+        productLine: PRODUCT_LINE,
+        instanceUrl,
+        version,
+      })
       return parse(registrationSchema, json, 'registration')
     },
 
     async claim(key) {
-      return parse(claimSchema, await post(key, `${origin}/v1/instances/claims`, {}), 'claim')
+      return parse(claimSchema, await send(key, 'POST', `${origin}/v1/instances/claims`, {}), 'claim')
     },
 
     async sync(key, input) {
-      return parse(syncSchema, await post(key, `${origin}/v1/license/sync`, input), 'license sync')
+      return parse(syncSchema, await send(key, 'POST', `${origin}/v1/license/sync`, input), 'license sync')
     },
 
     async attach(key, serviceEndpoint, input) {
-      const json = await post(key, `${serviceEndpoint.replace(/\/+$/u, '')}/attachments`, input)
+      const json = await send(key, 'POST', `${serviceEndpoint.replace(/\/+$/u, '')}/attachments`, input)
       return parse(attachmentSchema, json, 'attachment')
     },
+
+    async submitTask(key, task) {
+      const json = await send(key, 'POST', tasksUrl(task), { downloadId: task.downloadId })
+      return parse(taskStateSchema, json, 'task')
+    },
+
+    async resumeTask(key, task) {
+      const json = await send(key, 'POST', `${tasksUrl(task)}/${encodeURIComponent(task.downloadId)}/resume`, {})
+      return parse(taskStateSchema, json, 'task')
+    },
+
+    async withdrawTask(key, task) {
+      await send(key, 'DELETE', `${tasksUrl(task)}/${encodeURIComponent(task.downloadId)}`)
+    },
   }
+}
+
+function tasksUrl(task: HostedTaskRef): string {
+  return `${task.serviceEndpoint.replace(/\/+$/u, '')}/attachments/${encodeURIComponent(task.attachmentId)}/tasks`
 }
 
 async function dpopProof(key: InstanceKey, method: string, url: string): Promise<string> {

@@ -239,8 +239,9 @@ describe('hosted download', () => {
       body: JSON.stringify({ joinCode: attachment?.joinCode, nodePublicKey: node.publicJwk, nodeName: 'official-1' }),
     })
     expect(joined.status).toBe(201)
+    h.cloud.joinNode(attachment?.attachmentId as string, 'official-1')
 
-    // Once a node is bound, a sync only confirms the attachment.
+    // Once the node the cloud wants is joined, a sync only confirms the attachment.
     await syncLicense(h, cookie)
     expect(h.cloud.attachmentRequests).toHaveLength(2)
     expect(h.cloud.attachmentRequests[1]).not.toHaveProperty('joinCode')

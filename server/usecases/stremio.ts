@@ -49,11 +49,11 @@ const FILES_WAIT_MS = 60_000
 const FILES_POLL_MS = 1_000
 
 const STREAM_KEY_PREFIX = 'stremio:'
-const ACTIVE_STATUSES: readonly DownloadStatus[] = ['submitting', 'submitted', 'running']
+/** A stream's download is active while it waits in the cloud's queue, is being started, or runs. */
+const ACTIVE_STATUSES: readonly DownloadStatus[] = ['queued', 'submitting', 'submissionUnknown', 'submitted', 'running']
 const USABLE_STATUSES: readonly DownloadStatus[] = [...ACTIVE_STATUSES, 'completed']
+/** The cloud aborts a running hosted task this way when the account's monthly bytes run out. */
 const QUOTA_EXCEEDED_ERROR = 'quota_exceeded'
-/** How long a quota-aborted stream blocks automatic player retries from spawning another download. */
-const QUOTA_ABORT_COOLDOWN_MS = 5 * 60_000
 
 export class LiveStreamLimitError extends Error {
   constructor(readonly limit: number) {
@@ -417,24 +417,11 @@ async function streamDownload(
       (await deps.downloadsRepo.findById?.(ticket.downloadId)) ??
       (await deps.downloadsRepo.get(ticket.userId, ticket.downloadId))
     if (existing && USABLE_STATUSES.includes(existing.status)) return existing
-    if (existing && isRecentQuotaAbort(existing)) {
-      throw new DownloadStreamError(
-        'quota-exceeded',
-        'This stream was stopped because the download quota was exceeded. Wait a few minutes or free an active download before trying again.',
-      )
-    }
   }
   const prefix = `${STREAM_KEY_PREFIX}${ticket.infoHash}:`
   const attempts = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, prefix)
   const usable = attempts.find((attempt) => USABLE_STATUSES.includes(attempt.status))
   if (usable) return usable
-  const latestAttempt = latestDownload(attempts)
-  if (latestAttempt && isRecentQuotaAbort(latestAttempt)) {
-    throw new DownloadStreamError(
-      'quota-exceeded',
-      'This stream was stopped because the download quota was exceeded. Wait a few minutes or free an active download before trying again.',
-    )
-  }
   if (ticket.infoHash) {
     const runningForMedia = (await deps.downloadsRepo.listForMedia?.([ticket.mediaKey], USABLE_STATUSES)) ?? []
     const matching = runningForMedia.find((candidate) => downloadInfoHash(candidate) === ticket.infoHash)
@@ -513,23 +500,4 @@ function downloadInfoHash(download: DownloadRecord): string | null {
 
 function webReady(fileName: string): boolean {
   return /\.(mp4|m4v|webm)$/i.test(fileName)
-}
-
-function latestDownload(records: readonly DownloadRecord[]): DownloadRecord | null {
-  let latest: DownloadRecord | null = null
-  let latestTime = Number.NEGATIVE_INFINITY
-  for (const record of records) {
-    const time = Date.parse(record.updatedAt || record.createdAt)
-    if (!latest || (Number.isFinite(time) && time >= latestTime)) {
-      latest = record
-      latestTime = Number.isFinite(time) ? time : latestTime
-    }
-  }
-  return latest
-}
-
-function isRecentQuotaAbort(record: DownloadRecord, now = Date.now()): boolean {
-  if (record.status !== 'canceled' || record.error !== QUOTA_EXCEEDED_ERROR) return false
-  const abortedAt = Date.parse(record.updatedAt || record.createdAt)
-  return Number.isFinite(abortedAt) && now - abortedAt < QUOTA_ABORT_COOLDOWN_MS
 }

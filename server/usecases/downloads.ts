@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
-import { dispatchToHub } from './agent-dispatch'
+import { startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
@@ -129,6 +129,8 @@ export async function createDownload(
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -197,6 +199,8 @@ export async function retryDownload(
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -210,13 +214,7 @@ export async function retryDownload(
 async function submitDownloadRecord(deps: Deps, env: Env, record: DownloadRecord): Promise<DownloadRecord> {
   const userId = record.userId
   try {
-    await dispatchToHub(deps, env, record)
-    return (
-      (await deps.downloadsRepo.update(userId, record.id, record.updatedAt, {
-        status: 'submitted',
-        stage: 'downloading',
-      })) ?? record
-    )
+    return await startDownloadTask(deps, env, record)
   } catch (error) {
     if (
       error instanceof DownloadSubmissionUnknownError ||
@@ -299,13 +297,7 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
     if (!current || current.externalTaskId || !['submitting', 'submissionUnknown'].includes(current.status))
       return current ?? record
     try {
-      await dispatchToHub(deps, env, current)
-      const updated = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
-        status: 'submitted',
-        stage: 'downloading',
-        error: null,
-      })
-      return updated ?? current
+      return await startDownloadTask(deps, env, current)
     } catch (error) {
       if (error instanceof DownloadSubmissionRejectedError) {
         const failed = await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
@@ -344,9 +336,10 @@ export async function resumeDownload(deps: Deps, userId: string, id: string): Pr
   throw new DownloadManagementUnsupportedError('Download management is unsupported.')
 }
 
-export async function cancelDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
+export async function cancelDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
+  await withdrawHostedDownload(deps, env, current)
   await deps.downloaderHub?.cancelTask(current.downloaderId, current.id, 'Canceled by user.')
   const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
     status: 'canceled',

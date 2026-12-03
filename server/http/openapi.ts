@@ -11,6 +11,7 @@ import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
   FULFILMENT_MESSAGES,
+  HOSTED_QUEUE_REASONS,
   IMPORT_LIST_FREQUENCIES,
   IMPORT_LIST_PROVIDERS,
   IMPORT_POLICIES,
@@ -4102,6 +4103,12 @@ function schemas() {
         category: nullableString,
         tags: { type: 'array', items: { type: 'string' } },
         status: { $ref: '#/components/schemas/DownloadStatus' },
+        queueReason: {
+          type: 'string',
+          enum: [...HOSTED_QUEUE_REASONS],
+          description:
+            "Why a hosted download waits in the cloud's queue, while its status is queued: the account runs as many tasks as its plan allows (account-limit), or the cloud's nodes have no room (pool-full).",
+        },
         stage: { type: ['string', 'null'], enum: ['downloading', 'uploading', null] },
         externalTaskId: nullableString,
         downstreamStatus: nullableString,

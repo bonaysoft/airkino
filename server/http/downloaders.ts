@@ -123,8 +123,10 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AppEnv>) {
     const stub = c.env.DOWNLOADER_HUB.get(c.env.DOWNLOADER_HUB.idFromName(session.downloaderId))
     const headers = new Headers(c.req.raw.headers)
     headers.set('X-Airkino-Downloader-Id', session.downloaderId)
+    headers.delete('X-Airkino-Node-Key')
+    headers.delete('X-Airkino-Node-Id')
     if (session.keyThumbprint) headers.set('X-Airkino-Node-Key', session.keyThumbprint)
-    else headers.delete('X-Airkino-Node-Key')
+    if (session.nodeId) headers.set('X-Airkino-Node-Id', session.nodeId)
     return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
   })
 }
@@ -157,7 +159,7 @@ async function legacySession(c: Context<AppEnv>, downloaderId: string) {
   console.warn(
     `Deprecated: downloader ${session.downloaderId} opened its session with a legacy agent token. Update its agent, which exchanges the token for a node key; the token session is removed in the next release.`,
   )
-  return { downloaderId: session.downloaderId, keyThumbprint: null }
+  return { downloaderId: session.downloaderId, keyThumbprint: null, nodeId: null }
 }
 
 function nodeProofRequest(c: Context<AppEnv>) {

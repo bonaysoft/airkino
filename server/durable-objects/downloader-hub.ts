@@ -1,6 +1,7 @@
 import { createDeps, resolveRuntimeEnv } from '@server/composition'
 import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { RawEnv } from '@server/env'
+import { claimHostedTask, requeueNodeDownloads } from '@server/usecases/agent-dispatch'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
 import { recordNodePresence } from '@server/usecases/downloaders'
 import { meterHostedTraffic } from '@server/usecases/editions'
@@ -8,12 +9,15 @@ import { notifyDownloadFailed } from '@server/usecases/notifications'
 import type {
   AgentTaskAssignment,
   DownloaderHubStatus,
+  DownloaderNodePresence,
   StreamPieceWait,
   StreamPieceWaitResult,
 } from '@server/usecases/ports'
 
 interface AgentSocketAttachment {
   downloaderId: string
+  /** The joined node the session was opened by; null for a legacy agent-token session. */
+  nodeId: string | null
   connectedAt: string
   lastSeenAt: string
   agentVersion: string | null
@@ -25,6 +29,11 @@ type AgentInboundMessage =
       agentVersion?: string
       capabilities?: string[]
       platform?: string
+    }
+  | {
+      /** A hosted node claims a download the cloud told it to start (ADR 0014). */
+      type: 'task.claim'
+      downloadId: string
     }
   | {
       type: 'task.metadata'
@@ -70,11 +79,18 @@ function nodeKeyTag(keyThumbprint: string) {
   return `node-key:${keyThumbprint}`
 }
 
+/** Tags a session by the joined node it belongs to, so a download's frames reach only its node. */
+function nodeTag(nodeId: string) {
+  return `node:${nodeId}`
+}
+
 type PieceWaiter = (result: StreamPieceWaitResult) => void
 
 export class DownloaderHub {
   /** Stream requests waiting for a piece, by `${downloadId}:${piece}`. */
   private readonly waiters = new Map<string, Set<PieceWaiter>>()
+  /** The node each download runs on, or null for one no node claimed, as far as this instance of the hub has seen. */
+  private readonly nodes = new Map<string, string | null>()
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -118,14 +134,20 @@ export class DownloaderHub {
       const pair = new WebSocketPair()
       const [client, server] = Object.values(pair)
       const now = new Date().toISOString()
+      const nodeId = request.headers.get('X-Airkino-Node-Id')?.trim() || null
       const attachment: AgentSocketAttachment = {
         downloaderId,
+        nodeId,
         connectedAt: now,
         lastSeenAt: now,
         agentVersion: null,
       }
       const nodeKey = request.headers.get('X-Airkino-Node-Key')?.trim()
-      this.ctx.acceptWebSocket(server, nodeKey ? [AGENT_TAG, nodeKeyTag(nodeKey)] : [AGENT_TAG])
+      this.ctx.acceptWebSocket(server, [
+        AGENT_TAG,
+        ...(nodeKey ? [nodeKeyTag(nodeKey)] : []),
+        ...(nodeId ? [nodeTag(nodeId)] : []),
+      ])
       server.serializeAttachment(attachment)
       return new Response(null, { status: 101, webSocket: client })
     }
@@ -164,7 +186,7 @@ export class DownloaderHub {
       const payload = (await request.json()) as { downloadId: string; reason?: string }
       this.ctx.storage.sql.exec('DELETE FROM pending_assignments WHERE download_id = ?', payload.downloadId)
       const messageType = url.pathname === '/cancel' ? 'task.cancel' : 'task.abort'
-      const sockets = this.ctx.getWebSockets(AGENT_TAG)
+      const sockets = await this.socketsFor(payload.downloadId)
       const serialized = JSON.stringify({ type: messageType, downloadId: payload.downloadId, reason: payload.reason })
       for (const ws of sockets) {
         ws.send(serialized)
@@ -230,6 +252,7 @@ export class DownloaderHub {
       )
       this.flushPendingAssignments(ws)
       await this.recordPresence(attachment.downloaderId, {
+        nodeId: attachment.nodeId,
         online: true,
         at: nowIso,
         agentVersion: attachment.agentVersion,
@@ -244,7 +267,19 @@ export class DownloaderHub {
       return
     }
 
-    await this.applyTaskEvent(attachment.downloaderId, parsed)
+    if (parsed.type === 'task.claim') {
+      const { deps, env } = await this.runtime()
+      const answer = await claimHostedTask(deps, env, {
+        downloaderId: attachment.downloaderId,
+        nodeId: attachment.nodeId,
+        downloadId: parsed.downloadId,
+      })
+      if (answer.type !== 'task.refused' && attachment.nodeId) this.nodes.set(parsed.downloadId, attachment.nodeId)
+      ws.send(JSON.stringify(answer))
+      return
+    }
+
+    await this.applyTaskEvent(attachment, parsed)
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
@@ -265,29 +300,58 @@ export class DownloaderHub {
     await this.recordClosed(ws)
   }
 
-  /** When a downloader's last session closes, its node is offline from the time it was last heard. */
+  /**
+   * When a node's last session closes, it was last heard then, and the hosted downloads it ran
+   * are submitted to the cloud again (ADR 0014). The downloader is offline once no node is left.
+   */
   private async recordClosed(ws: WebSocket): Promise<void> {
     const attachment = ws.deserializeAttachment() as AgentSocketAttachment | null
     if (!attachment) return
-    const open = this.ctx.getWebSockets(AGENT_TAG).filter((socket) => socket !== ws && socket.readyState === 1)
-    if (open.length > 0) return
-    await this.recordPresence(attachment.downloaderId, { online: false, at: attachment.lastSeenAt })
+    const open = (tag: string) =>
+      this.ctx.getWebSockets(tag).filter((socket) => socket !== ws && socket.readyState === WebSocket.OPEN)
+    if (attachment.nodeId && open(nodeTag(attachment.nodeId)).length > 0) return
+    await this.recordPresence(attachment.downloaderId, {
+      nodeId: attachment.nodeId,
+      online: open(AGENT_TAG).length > 0,
+      at: attachment.lastSeenAt,
+    })
+    if (!attachment.nodeId) return
+    const nodeId = attachment.nodeId
+    for (const [downloadId, owner] of this.nodes) if (owner === nodeId) this.nodes.set(downloadId, null)
+    try {
+      const { deps, env } = await this.runtime()
+      await requeueNodeDownloads(deps, env, { downloaderId: attachment.downloaderId, nodeId })
+    } catch (error) {
+      console.warn('Could not submit the lost node’s downloads again', error)
+    }
   }
 
-  private async recordPresence(
-    downloaderId: string,
-    presence: { online: boolean; at: string; agentVersion?: string | null; platform?: string | null },
-  ): Promise<void> {
+  private async recordPresence(downloaderId: string, presence: DownloaderNodePresence): Promise<void> {
     try {
-      await recordNodePresence(await this.deps(), downloaderId, presence)
+      await recordNodePresence((await this.runtime()).deps, downloaderId, presence)
     } catch (error) {
       console.warn('Could not record node presence', error)
     }
   }
 
-  /** The app's dependencies, with the secrets and site origin the variables leave unset filled in. */
-  private async deps() {
-    return createDeps(await resolveRuntimeEnv(this.env))
+  /** The app's environment, with the secrets and site origin the variables leave unset filled in, and its dependencies. */
+  private async runtime() {
+    const env = await resolveRuntimeEnv(this.env)
+    return { env, deps: createDeps(env) }
+  }
+
+  /**
+   * The sessions a download's frames go to: its node's when a node claimed it (ADR 0014),
+   * otherwise every session of the downloader, whose one node runs it.
+   */
+  private async socketsFor(downloadId: string): Promise<WebSocket[]> {
+    let nodeId = this.nodes.get(downloadId)
+    if (nodeId === undefined) {
+      const { deps } = await this.runtime()
+      nodeId = (await deps.downloadsRepo.findById(downloadId))?.downloaderNodeId ?? null
+      this.nodes.set(downloadId, nodeId)
+    }
+    return this.ctx.getWebSockets(nodeId ? nodeTag(nodeId) : AGENT_TAG)
   }
 
   private readStatus(): DownloaderHubStatus {
@@ -325,12 +389,17 @@ export class DownloaderHub {
     }
   }
 
-  /** Applies an agent event to a download of any user, as long as it runs on this agent's downloader. */
-  private async applyTaskEvent(downloaderId: string, event: AgentInboundMessage): Promise<void> {
-    if (event.type === 'worker.hello') return
-    const deps = await this.deps()
+  /**
+   * Applies an agent event to a download of any user, as long as it runs on this agent's
+   * downloader, and on this agent's node once a node claimed it.
+   */
+  private async applyTaskEvent(attachment: AgentSocketAttachment, event: AgentInboundMessage): Promise<void> {
+    if (event.type === 'worker.hello' || event.type === 'task.claim') return
+    const { downloaderId } = attachment
+    const { deps } = await this.runtime()
     const current = await deps.downloadsRepo.getAssigned(downloaderId, event.downloadId)
     if (!current) return
+    if (current.downloaderNodeId && current.downloaderNodeId !== attachment.nodeId) return
     const { userId } = current
     if (current.status === 'completed' || current.status === 'canceled') return
 
@@ -432,14 +501,14 @@ export class DownloaderHub {
    * Rings the agent with the position a player waits at, then waits until the
    * piece is stored. A piece stored before the wait began answers at once.
    */
-  private waitForPiece(wait: StreamPieceWait): Promise<StreamPieceWaitResult> {
+  private async waitForPiece(wait: StreamPieceWait): Promise<StreamPieceWaitResult> {
     const stored = this.ctx.storage.sql
       .exec('SELECT 1 FROM stream_pieces WHERE download_id = ? AND piece = ?', wait.downloadId, wait.piece)
       .toArray()
-    if (stored.length > 0) return Promise.resolve('stored')
-    if (!this.readLayout(wait.downloadId)) return Promise.resolve('released')
-    const sockets = this.ctx.getWebSockets(AGENT_TAG)
-    if (sockets.length === 0) return Promise.resolve('offline')
+    if (stored.length > 0) return 'stored'
+    if (!this.readLayout(wait.downloadId)) return 'released'
+    const sockets = await this.socketsFor(wait.downloadId)
+    if (sockets.length === 0) return 'offline'
 
     const message = JSON.stringify({
       type: 'stream.want',

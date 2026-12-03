@@ -104,13 +104,47 @@ it('keeps every per-user storage and downloader, their references, and the earli
   })
 
   // Everything is usable as shared configuration through the production repositories,
-  // which also read the node columns a later, additive migration adds to downloaders.
+  // which also read the node keys later migrations add, first to downloaders and then to
+  // their own table (ADR 0014), carrying a joined node's key across.
   await applyD1Migrations(
     db,
     migrations.filter((migration) => migration.name === '20261201224658_add_downloader_node_join.sql'),
   )
+  // The node columns 20261202093621_admin_overview_scan_match.sql adds beside its scan tables.
+  await db.batch([
+    db.prepare('ALTER TABLE downloaders ADD node_platform text'),
+    db.prepare('ALTER TABLE downloaders ADD node_last_seen_at text'),
+  ])
+  await db
+    .prepare(
+      `UPDATE downloaders SET node_public_key_json = ?, node_key_thumbprint = 'thumb-a', node_name = 'nas',
+         node_platform = 'linux/amd64', node_joined_at = '2026-11-02T00:00:00.000Z' WHERE id = 'downloader-a'`,
+    )
+    .bind(JSON.stringify({ kty: 'OKP', crv: 'Ed25519', x: 'key-a' }))
+    .run()
+  await applyD1Migrations(
+    db,
+    migrations.filter((migration) =>
+      ['_downloader_nodes.sql', '_copy_downloader_node_keys.sql', '_drop_downloader_node_columns.sql'].some((suffix) =>
+        migration.name.endsWith(suffix),
+      ),
+    ),
+  )
   const migratedDb = createDb({ DB: db } as never)
   const downloaders = createDownloadersRepo(migratedDb)
+  expect((await downloaders.get('downloader-a'))?.nodes).toEqual([
+    {
+      id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u),
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
+      keyThumbprint: 'thumb-a',
+      nodeName: 'nas',
+      agentVersion: null,
+      platform: 'linux/amd64',
+      joinedAt: '2026-11-02T00:00:00.000Z',
+      lastSeenAt: null,
+    },
+  ])
+  expect((await downloaders.get('downloader-b'))?.nodes).toEqual([])
   const storages = createStoragesRepo(migratedDb)
   expect((await downloaders.listEnabled()).map((item) => item.id).sort()).toEqual(['downloader-a', 'downloader-b'])
   expect((await downloaders.getEnabled('downloader-a'))?.config.credentials).toEqual(JSON.parse(AGENT_CREDENTIALS))

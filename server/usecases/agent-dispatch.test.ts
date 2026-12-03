@@ -1,0 +1,338 @@
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { Env } from '@server/env'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  claimHostedTask,
+  requeueNodeDownloads,
+  startDownloadTask,
+  submitHostedDownload,
+  withdrawHostedDownload,
+} from './agent-dispatch'
+import type { Deps } from './deps'
+import type { DownloaderRecord, DownloadRecord, HostedTaskState } from './ports'
+
+const SECRET = '0123456789abcdef0123456789abcdef'
+const env = {
+  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
+  downloadResourceRefSecret: SECRET,
+  connectorCredentialsSecret: SECRET,
+} as Env
+const SERVICE = 'https://cloud.test/v1/hosted-download'
+
+function node(id: string) {
+  return {
+    id,
+    publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: id },
+    keyThumbprint: `thumb-${id}`,
+    nodeName: null,
+    agentVersion: null,
+    platform: null,
+    joinedAt: '2026-12-03T00:00:00.000Z',
+    lastSeenAt: null,
+  }
+}
+
+function downloader(patch: Partial<DownloaderRecord> = {}): DownloaderRecord {
+  return {
+    id: 'hosted-1',
+    description: 'Hosted download',
+    kind: 'airkino_cloud',
+    config: { endpoint: '', credentials: {}, options: {} },
+    enabled: true,
+    healthStatus: 'online',
+    healthMessage: null,
+    healthCheckedAt: null,
+    node: node('node-b'),
+    nodes: [node('node-a'), node('node-b')],
+    attachment: { attachmentId: 'att_1', status: 'joined' },
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+    ...patch,
+  }
+}
+
+function download(patch: Partial<DownloadRecord> = {}): DownloadRecord {
+  return {
+    id: 'd1',
+    userId: 'user-1',
+    idempotencyKey: 'key-1',
+    requestHash: 'hash',
+    resourceRef: 'ref',
+    resourceKind: 'release',
+    resourceKey: 'tmdb:movie:550',
+    downloaderId: 'hosted-1',
+    storageId: 'storage-1',
+    infoHash: null,
+    spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:abc', title: 'Release' },
+    status: 'submitting',
+    stage: null,
+    externalTaskId: null,
+    downstreamStatus: null,
+    downstreamRevision: null,
+    downloadedBytes: 0,
+    storageUploadedBytes: 0,
+    totalBytes: null,
+    downloadBps: 0,
+    storageUploadBps: 0,
+    resultObjectId: null,
+    resultName: null,
+    resultTargetFolder: null,
+    error: null,
+    suspensionCreatedAt: null,
+    cancellationCreatedAt: null,
+    legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+    completedAt: null,
+    ...patch,
+  }
+}
+
+async function setup(
+  input: { downloads?: DownloadRecord[]; downloader?: DownloaderRecord | null; state?: HostedTaskState } = {},
+) {
+  const rows = new Map((input.downloads ?? [download()]).map((row) => [row.id, row]))
+  let stale = 0
+  const hosted = input.downloader === undefined ? downloader() : input.downloader
+  const cloud = {
+    submitTask: vi.fn(
+      async (_key: unknown, task: { downloadId: string }): Promise<HostedTaskState> =>
+        input.state ?? { downloadId: task.downloadId, status: 'queued', reason: 'account-limit' },
+    ),
+    withdrawTask: vi.fn(async () => undefined),
+  }
+  const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+  const enqueue = vi.fn(async () => undefined)
+  const deps = {
+    downloadersRepo: {
+      get: async (id: string) => (hosted?.id === id ? hosted : null),
+      getEnabled: async (id: string) => (hosted?.id === id && hosted.enabled ? hosted : null),
+    },
+    downloadsRepo: {
+      get: async (_userId: string, id: string) => rows.get(id) ?? null,
+      getAssigned: async (downloaderId: string, id: string) => {
+        const row = rows.get(id)
+        return row?.downloaderId === downloaderId ? row : null
+      },
+      listOnNode: async (nodeId: string, statuses: readonly string[]) =>
+        [...rows.values()].filter((row) => row.downloaderNodeId === nodeId && statuses.includes(row.status)),
+      update: async (_userId: string, id: string, at: string, patch: Partial<DownloadRecord>) => {
+        const row = rows.get(id)
+        if (!row || row.updatedAt !== at) return null
+        if (stale > 0) {
+          stale -= 1
+          rows.set(id, { ...row, updatedAt: `${row.updatedAt}+` })
+          return null
+        }
+        const next = { ...row, ...patch, updatedAt: `${at}+` }
+        rows.set(id, next)
+        return next
+      },
+    },
+    instanceRegistrationsRepo: {
+      get: async () => ({
+        keyThumbprint: 'instance-key',
+        privateKeyEncrypted: await encryptConnectorPayload(SECRET, { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }),
+        services: [{ key: 'hosted_download', endpoint: SERVICE, limits: {} }],
+      }),
+    },
+    licensing: { cloud },
+    downloaderHub: { assignTask },
+    downloadReconciliationQueue: { enqueue },
+  } as unknown as Deps
+  return {
+    deps,
+    rows,
+    cloud,
+    assignTask,
+    enqueue,
+    staleNext: (count = 1) => {
+      stale = count
+    },
+  }
+}
+
+describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
+  it('submits a hosted download instead of assigning it, and shows it queued with the reason', async () => {
+    const t = await setup()
+    const record = t.rows.get('d1') as DownloadRecord
+    const queued = await startDownloadTask(t.deps, env, record, { stream: { fileIdx: 2 } })
+    expect(queued).toMatchObject({ status: 'queued', queueReason: 'account-limit', spec: { stream: { fileIdx: 2 } } })
+    expect(t.assignTask).not.toHaveBeenCalled()
+    expect(t.cloud.submitTask).toHaveBeenCalledWith(
+      { privateJwk: { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }, thumbprint: 'instance-key' },
+      { serviceEndpoint: SERVICE, attachmentId: 'att_1', downloadId: 'd1' },
+    )
+  })
+
+  it('waits only for the claim when the cloud is starting the task, and keeps a claim that landed first', async () => {
+    const t = await setup({ state: { downloadId: 'd1', status: 'starting' } })
+    const record = t.rows.get('d1') as DownloadRecord
+    expect(await submitHostedDownload(t.deps, env, downloader(), record)).toMatchObject({
+      status: 'submitted',
+      queueReason: null,
+    })
+
+    const raced = await setup()
+    const before = raced.rows.get('d1') as DownloadRecord
+    raced.rows.set('d1', { ...before, status: 'submitted', downloaderNodeId: 'node-a', updatedAt: 'claimed' })
+    expect(await submitHostedDownload(raced.deps, env, downloader(), before)).toMatchObject({
+      status: 'submitted',
+      downloaderNodeId: 'node-a',
+    })
+  })
+
+  it('assigns a node downloader’s task through its hub at once', async () => {
+    const t = await setup({ downloader: downloader({ id: 'own-1', kind: 'airkino_agent', attachment: null }) })
+    const record = download({ downloaderId: 'own-1' })
+    t.rows.set('d1', record)
+    expect(await startDownloadTask(t.deps, env, record)).toMatchObject({ status: 'submitted', stage: 'downloading' })
+    expect(t.assignTask).toHaveBeenCalledWith(
+      'own-1',
+      expect.objectContaining({ type: 'task.assign', downloadId: 'd1' }),
+    )
+    expect(t.cloud.submitTask).not.toHaveBeenCalled()
+  })
+
+  it('refuses to submit without an attachment', async () => {
+    const t = await setup({ downloader: downloader({ attachment: null }) })
+    await expect(startDownloadTask(t.deps, env, t.rows.get('d1') as DownloadRecord)).rejects.toThrow(
+      'Hosted download is not attached to the cloud.',
+    )
+  })
+
+  it('withdraws a waiting hosted download, and leaves a claimed or self-hosted one to its node', async () => {
+    const t = await setup()
+    await withdrawHostedDownload(t.deps, env, download())
+    expect(t.cloud.withdrawTask).toHaveBeenCalledOnce()
+    await withdrawHostedDownload(t.deps, env, download({ downloaderNodeId: 'node-a' }))
+    await withdrawHostedDownload(t.deps, env, download({ downloaderId: 'own-1' }))
+    expect(t.cloud.withdrawTask).toHaveBeenCalledOnce()
+
+    // The download ends anyway when the cloud cannot take it back.
+    t.cloud.withdrawTask.mockRejectedValueOnce(new Error('started already'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await expect(withdrawHostedDownload(t.deps, env, download())).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
+describe('claims of hosted tasks', () => {
+  const claim = (downloadId = 'd1', nodeId: string | null = 'node-a', downloaderId = 'hosted-1') => ({
+    downloaderId,
+    nodeId,
+    downloadId,
+  })
+
+  it('assigns a waiting download to the claiming hosted node and records it as the download’s node', async () => {
+    const t = await setup({
+      downloads: [
+        download({
+          status: 'queued',
+          queueReason: 'pool-full',
+          spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:abc', stream: { fileIdx: 1 } },
+        }),
+      ],
+    })
+    expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({
+      type: 'task.assign',
+      downloadId: 'd1',
+      storageId: 'storage-1',
+      stream: { fileIdx: 1 },
+    })
+    expect(t.rows.get('d1')).toMatchObject({ status: 'submitted', queueReason: null, downloaderNodeId: 'node-a' })
+    // The same node claiming again gets it again; another node does not.
+    expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({ type: 'task.assign' })
+    expect(await claimHostedTask(t.deps, env, claim('d1', 'node-b'))).toEqual({
+      type: 'task.refused',
+      downloadId: 'd1',
+      reason: 'not-waiting',
+    })
+  })
+
+  it('reads the download again when the claim races another write', async () => {
+    const t = await setup()
+    t.staleNext()
+    expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({ type: 'task.assign' })
+    t.rows.set('d1', download({ status: 'queued' }))
+    t.staleNext(3)
+    expect(await claimHostedTask(t.deps, env, claim())).toEqual({
+      type: 'task.refused',
+      downloadId: 'd1',
+      reason: 'not-waiting',
+    })
+  })
+
+  it('resumes a paused download on the node that holds its data', async () => {
+    const t = await setup({ downloads: [download({ status: 'paused', downloaderNodeId: 'node-a' })] })
+    expect(await claimHostedTask(t.deps, env, claim('d1', 'node-b'))).toMatchObject({ type: 'task.refused' })
+    t.staleNext()
+    expect(await claimHostedTask(t.deps, env, claim())).toEqual({ type: 'task.resume', downloadId: 'd1' })
+    expect(t.rows.get('d1')).toMatchObject({ status: 'resuming' })
+  })
+
+  it('refuses a node that is not a hosted node, and a download that ended or is routed elsewhere', async () => {
+    const t = await setup({
+      downloads: [
+        download({ status: 'running', downloaderNodeId: 'node-a' }),
+        download({ id: 'd2', status: 'canceled' }),
+      ],
+    })
+    const refused = (downloadId: string, reason: string) => ({ type: 'task.refused', downloadId, reason })
+    expect(await claimHostedTask(t.deps, env, claim('d1', 'node-x'))).toEqual(refused('d1', 'not-hosted-node'))
+    expect(await claimHostedTask(t.deps, env, claim('d1', null))).toEqual(refused('d1', 'not-hosted-node'))
+    expect(await claimHostedTask(t.deps, env, claim('d1', 'node-a', 'own-1'))).toEqual(refused('d1', 'not-hosted-node'))
+    expect(await claimHostedTask(t.deps, env, claim('d2'))).toEqual(refused('d2', 'not-waiting'))
+    expect(await claimHostedTask(t.deps, env, claim('missing'))).toEqual(refused('missing', 'not-waiting'))
+    expect(await claimHostedTask(t.deps, env, claim('d1', 'node-a'))).toEqual(refused('d1', 'not-waiting'))
+
+    const self = await setup({ downloader: downloader({ kind: 'airkino_agent' }) })
+    expect(await claimHostedTask(self.deps, env, claim())).toEqual(refused('d1', 'not-hosted-node'))
+  })
+})
+
+describe('a lost hosted node', () => {
+  it('submits the downloads it ran to the cloud again, and keeps a paused one on it', async () => {
+    const t = await setup({
+      downloads: [
+        download({ id: 'd1', status: 'running', downloaderNodeId: 'node-a', downloadBps: 10 }),
+        download({ id: 'd2', status: 'paused', downloaderNodeId: 'node-a' }),
+        download({ id: 'd3', status: 'running', downloaderNodeId: 'node-b' }),
+      ],
+    })
+    await requeueNodeDownloads(t.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
+    expect(t.rows.get('d1')).toMatchObject({ status: 'queued', downloaderNodeId: null, downloadBps: 0 })
+    expect(t.rows.get('d2')).toMatchObject({ status: 'paused', downloaderNodeId: 'node-a' })
+    expect(t.rows.get('d3')).toMatchObject({ status: 'running', downloaderNodeId: 'node-b' })
+    expect(t.cloud.submitTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a download for the reconciliation when the cloud does not take it, and skips a stale one', async () => {
+    const t = await setup({ downloads: [download({ status: 'running', downloaderNodeId: 'node-a' })] })
+    t.cloud.submitTask.mockRejectedValueOnce(new Error('cloud down'))
+    await requeueNodeDownloads(t.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
+    expect(t.rows.get('d1')).toMatchObject({ status: 'submissionUnknown', error: 'cloud down', downloaderNodeId: null })
+    expect(t.enqueue).toHaveBeenCalledWith({ userId: 'user-1', downloadId: 'd1' }, 60)
+
+    const stale = await setup({ downloads: [download({ status: 'running', downloaderNodeId: 'node-a' })] })
+    stale.staleNext()
+    await requeueNodeDownloads(stale.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
+    expect(stale.cloud.submitTask).not.toHaveBeenCalled()
+  })
+
+  it('does nothing for a node downloader or a disabled hosted one', async () => {
+    const own = await setup({
+      downloader: downloader({ kind: 'airkino_agent' }),
+      downloads: [download({ status: 'running', downloaderNodeId: 'node-a' })],
+    })
+    await requeueNodeDownloads(own.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
+    expect(own.rows.get('d1')).toMatchObject({ status: 'running' })
+    const disabled = await setup({ downloader: downloader({ enabled: false }) })
+    await requeueNodeDownloads(disabled.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
+    expect(disabled.cloud.submitTask).not.toHaveBeenCalled()
+  })
+})

@@ -1,4 +1,4 @@
-import type { HostedRefusal } from '@shared/types'
+import type { HostedAttachment, HostedRefusal } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getLicense, startClaim, syncLicense } from './license'
@@ -46,6 +46,7 @@ function hostedDownloader(patch: Partial<DownloaderRecord> = {}): DownloaderReco
     healthMessage: null,
     healthCheckedAt: null,
     node: null,
+    nodes: [],
     attachment: null,
     createdAt: '2026-12-02T09:00:00.000Z',
     updatedAt: '2026-12-02T09:00:00.000Z',
@@ -89,7 +90,12 @@ function setup(
       if (!state.known) throw new CloudUnauthorizedError('unknown key')
       return { instanceId: 'ins_1', account: state.account, services: state.services, license: state.license }
     }),
-    attach: vi.fn(async () => ({ attachmentId: 'att_1', status: 'pending' as const })),
+    attach: vi.fn(
+      async (..._args: unknown[]): Promise<HostedAttachment> => ({ attachmentId: 'att_1', status: 'pending' as const }),
+    ),
+    submitTask: vi.fn(),
+    resumeTask: vi.fn(),
+    withdrawTask: vi.fn(),
   } satisfies Cloud
   const deps = {
     licensing: {
@@ -196,19 +202,17 @@ describe('license sync', () => {
     expect(t.hosted()?.attachment).toEqual({ attachmentId: 'att_1', status: 'pending' })
 
     // With a bound node the sync only confirms the attachment, and the cloud is not re-registered.
-    const node = { publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' }, keyThumbprint: 'n' }
-    t.fakes.downloadersRepo.ensureHosted.mockResolvedValueOnce(
-      hostedDownloader({
-        node: {
-          ...node,
-          nodeName: null,
-          agentVersion: null,
-          platform: null,
-          joinedAt: '2026-12-02T10:00:00Z',
-          lastSeenAt: null,
-        },
-      }),
-    )
+    const node = {
+      id: 'node-1',
+      publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' },
+      keyThumbprint: 'n',
+      nodeName: null,
+      agentVersion: null,
+      platform: null,
+      joinedAt: '2026-12-02T10:00:00Z',
+      lastSeenAt: null,
+    }
+    t.fakes.downloadersRepo.ensureHosted.mockResolvedValueOnce(hostedDownloader({ node, nodes: [node] }))
     await syncLicense(t.deps, SECRET, NOW)
     expect(t.cloud.attach).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -216,6 +220,37 @@ describe('license sync', () => {
       expect.not.objectContaining({ joinCode: expect.anything() }),
     )
     expect(t.cloud.register).toHaveBeenCalledOnce()
+  })
+
+  it('issues another join code while the cloud has joined fewer nodes than it wants [spec: hosted/several-nodes]', async () => {
+    const node = {
+      id: 'node-1',
+      publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' },
+      keyThumbprint: 'n',
+      nodeName: null,
+      agentVersion: null,
+      platform: null,
+      joinedAt: '2026-12-02T10:00:00Z',
+      lastSeenAt: null,
+    }
+    const t = setup({ account: ACCOUNT, services: [hostedService], hosted: hostedDownloader({ node, nodes: [node] }) })
+    t.cloud.attach.mockResolvedValueOnce({
+      attachmentId: 'att_1',
+      status: 'joined',
+      nodes: ['cloud-node-1'],
+      nodesWanted: 2,
+    })
+    await syncLicense(t.deps, SECRET, NOW)
+    expect(t.cloud.attach).toHaveBeenCalledTimes(2)
+    expect(t.cloud.attach.mock.calls[0]?.[2]).not.toHaveProperty('joinCode')
+    expect(t.cloud.attach.mock.calls[1]?.[2]).toMatchObject({ joinCode: expect.stringMatching(/^akj_/u) })
+    expect(t.fakes.downloadersRepo.issueJoinCode).toHaveBeenCalledOnce()
+
+    // Once as many are joined as wanted, the sync only confirms the attachment.
+    t.cloud.attach.mockResolvedValueOnce({ attachmentId: 'att_1', status: 'joined', nodes: ['a', 'b'], nodesWanted: 2 })
+    await syncLicense(t.deps, SECRET, NOW)
+    expect(t.cloud.attach).toHaveBeenCalledTimes(3)
+    expect(t.fakes.downloadersRepo.issueJoinCode).toHaveBeenCalledOnce()
   })
 
   it('enables a disabled hosted downloader before the cloud sends a node to it', async () => {

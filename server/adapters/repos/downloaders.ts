@@ -1,5 +1,11 @@
 import type { createDb } from '@server/db/client'
-import { type Downloader, downloaderJoinCodes, downloaders } from '@server/db/schema'
+import {
+  type Downloader,
+  type DownloaderNode,
+  downloaderJoinCodes,
+  downloaderNodes,
+  downloaders,
+} from '@server/db/schema'
 import type {
   ConnectorHealthPatch,
   DownloaderNodeRecord,
@@ -7,38 +13,64 @@ import type {
   DownloadersRepo,
 } from '@server/usecases/ports'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types'
-import { and, eq, exists, gt, isNotNull, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
 export function createDownloadersRepo(db: Db): DownloadersRepo {
+  /** The rows as records, each with its live nodes. */
+  async function withNodes(rows: Downloader[]): Promise<DownloaderRecord[]> {
+    if (rows.length === 0) return []
+    const nodes = await db
+      .select()
+      .from(downloaderNodes)
+      .where(
+        and(
+          inArray(
+            downloaderNodes.downloaderId,
+            rows.map((row) => row.id),
+          ),
+          isNull(downloaderNodes.deletedAt),
+        ),
+      )
+      .orderBy(asc(downloaderNodes.joinedAt), asc(downloaderNodes.id))
+    return rows.map((row) => toRecord(row, nodes.filter((node) => node.downloaderId === row.id).map(toNodeRecord)))
+  }
+
+  async function one(rows: Downloader[]): Promise<DownloaderRecord | null> {
+    const [record] = await withNodes(rows.slice(0, 1))
+    return record ?? null
+  }
+
+  async function byId(id: string) {
+    return one(await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1))
+  }
+
   return {
     async list() {
-      const rows = await db.select().from(downloaders).orderBy(downloaders.createdAt, downloaders.id)
-      return rows.map(toRecord)
+      return withNodes(await db.select().from(downloaders).orderBy(downloaders.createdAt, downloaders.id))
     },
 
-    async get(id) {
-      const rows = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
-    },
+    get: byId,
 
     async getEnabled(id) {
-      const rows = await db
-        .select()
-        .from(downloaders)
-        .where(and(eq(downloaders.id, id), eq(downloaders.enabled, true)))
-        .limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
+      return one(
+        await db
+          .select()
+          .from(downloaders)
+          .where(and(eq(downloaders.id, id), eq(downloaders.enabled, true)))
+          .limit(1),
+      )
     },
 
     async listEnabled() {
-      const rows = await db
-        .select()
-        .from(downloaders)
-        .where(eq(downloaders.enabled, true))
-        .orderBy(downloaders.createdAt, downloaders.id)
-      return rows.map(toRecord)
+      return withNodes(
+        await db
+          .select()
+          .from(downloaders)
+          .where(eq(downloaders.enabled, true))
+          .orderBy(downloaders.createdAt, downloaders.id),
+      )
     },
 
     async create(input) {
@@ -54,13 +86,6 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         healthStatus: 'unknown',
         healthMessage: null,
         healthCheckedAt: null,
-        nodePublicKeyJson: null,
-        nodeKeyThumbprint: null,
-        nodeName: null,
-        nodeAgentVersion: null,
-        nodeJoinedAt: null,
-        nodePlatform: null,
-        nodeLastSeenAt: null,
         attachmentId: null,
         attachmentStatus: null,
         attachmentError: null,
@@ -69,7 +94,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       }
 
       await db.insert(downloaders).values(row)
-      return toRecord(row)
+      return toRecord(row, [])
     },
 
     async update(id, input: DownloaderInput, expectedUpdatedAt) {
@@ -88,7 +113,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         .where(and(eq(downloaders.id, id), eq(downloaders.updatedAt, expectedUpdatedAt)))
         .returning()
 
-      return rows[0] ? toRecord(rows[0]) : null
+      return one(rows)
     },
 
     async delete(id, expectedUpdatedAt) {
@@ -100,17 +125,31 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
     },
 
     async recordNodePresence(id, presence) {
-      await db
+      const at = Date.parse(presence.at)
+      const health = db
         .update(downloaders)
         .set({
-          nodeLastSeenAt: presence.at,
-          ...(presence.agentVersion ? { nodeAgentVersion: presence.agentVersion } : {}),
-          ...(presence.platform ? { nodePlatform: presence.platform } : {}),
           healthStatus: presence.online ? 'online' : 'offline',
           healthMessage: presence.online ? 'Agent connected.' : 'No agent connected.',
           healthCheckedAt: presence.at,
         })
-        .where(and(eq(downloaders.id, id), isNotNull(downloaders.nodeKeyThumbprint)))
+        .where(and(eq(downloaders.id, id), exists(liveNodesOf(db, id))))
+      if (!presence.nodeId) {
+        await health
+        return
+      }
+      await db.batch([
+        db
+          .update(downloaderNodes)
+          .set({
+            lastSeenAt: at,
+            ...(presence.agentVersion ? { agentVersion: presence.agentVersion } : {}),
+            ...(presence.platform ? { platform: presence.platform } : {}),
+            updatedAt: at,
+          })
+          .where(and(eq(downloaderNodes.id, presence.nodeId), eq(downloaderNodes.downloaderId, id))),
+        health,
+      ])
     },
 
     async setHealth(id, health: ConnectorHealthPatch) {
@@ -128,9 +167,8 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           ),
         )
         .returning()
-      if (rows[0]) return toRecord(rows[0])
-      const current = await db.select().from(downloaders).where(eq(downloaders.id, id)).limit(1)
-      return current[0] ? toRecord(current[0]) : null
+      if (rows[0]) return one(rows)
+      return byId(id)
     },
 
     async issueJoinCode({ id, downloaderId, codeHash, expiresAt, now }) {
@@ -162,48 +200,56 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
       return rows[0] ?? null
     },
 
-    async bindNode({ joinCodeId, downloaderId, node, now }) {
-      const code = and(eq(downloaderJoinCodes.id, joinCodeId), usableCode(now))
-      // Both statements run in one transaction: the downloader is bound only while
-      // the code is still usable, and the code is consumed with it.
-      const [bound] = await db.batch([
+    async bindNode({ joinCodeId, downloaderId, node, replace, now }) {
+      // Consuming the code is the guard: only the join that consumed it binds its node.
+      const consumed = await db
+        .update(downloaderJoinCodes)
+        .set({ usedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(downloaderJoinCodes.id, joinCodeId),
+            eq(downloaderJoinCodes.downloaderId, downloaderId),
+            usableCode(now),
+          ),
+        )
+        .returning({ id: downloaderJoinCodes.id })
+      if (consumed.length === 0) return null
+      await db.batch([
         db
-          .update(downloaders)
-          .set({ ...nodeColumns(node), updatedAt: node.joinedAt })
+          .update(downloaderNodes)
+          .set({ deletedAt: now, updatedAt: now })
           .where(
             and(
-              eq(downloaders.id, downloaderId),
-              exists(db.select({ id: downloaderJoinCodes.id }).from(downloaderJoinCodes).where(code)),
+              eq(downloaderNodes.downloaderId, downloaderId),
+              isNull(downloaderNodes.deletedAt),
+              replace ? undefined : eq(downloaderNodes.keyThumbprint, node.keyThumbprint),
             ),
-          )
-          .returning(),
-        db.update(downloaderJoinCodes).set({ usedAt: now, updatedAt: now }).where(code),
+          ),
+        db.insert(downloaderNodes).values(nodeRow(downloaderId, node, now)),
+        db.update(downloaders).set({ updatedAt: node.joinedAt }).where(eq(downloaders.id, downloaderId)),
       ])
-      return bound[0] ? toRecord(bound[0]) : null
+      return byId(downloaderId)
     },
 
     async exchangeAgentToken({ downloaderId, expectedUpdatedAt, credentials, node }) {
       const rows = await db
         .update(downloaders)
-        .set({
-          credentialsJson: JSON.stringify(credentials),
-          ...nodeColumns(node),
-          updatedAt: nextUpdatedAt(expectedUpdatedAt),
-        })
+        .set({ credentialsJson: JSON.stringify(credentials), updatedAt: nextUpdatedAt(expectedUpdatedAt) })
         .where(
           and(
             eq(downloaders.id, downloaderId),
             eq(downloaders.updatedAt, expectedUpdatedAt),
-            isNull(downloaders.nodeKeyThumbprint),
+            notExists(liveNodesOf(db, downloaderId)),
           ),
         )
-        .returning()
-      return rows[0] ? toRecord(rows[0]) : null
+        .returning({ id: downloaders.id })
+      if (rows.length === 0) return null
+      await db.insert(downloaderNodes).values(nodeRow(downloaderId, node, Date.parse(node.joinedAt)))
+      return byId(downloaderId)
     },
 
     async getHosted() {
-      const rows = await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1)
-      return rows[0] ? toRecord(rows[0]) : null
+      return one(await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1))
     },
 
     async ensureHosted({ description, now }) {
@@ -222,9 +268,11 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           updatedAt: now,
         })
         .onConflictDoNothing()
-      const rows = await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1)
-      if (!rows[0]) throw new Error('The hosted downloader was not stored.')
-      return toRecord(rows[0])
+      const hosted = await one(
+        await db.select().from(downloaders).where(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)).limit(1),
+      )
+      if (!hosted) throw new Error('The hosted downloader was not stored.')
+      return hosted
     },
 
     async provisionHosted(id, attachment, now) {
@@ -239,7 +287,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         })
         .where(and(eq(downloaders.id, id), eq(downloaders.kind, HOSTED_DOWNLOADER_KIND)))
         .returning()
-      return rows[0] ? toRecord(rows[0]) : null
+      return one(rows)
     },
 
     async revokeHosted(id, now) {
@@ -249,11 +297,6 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           .update(downloaders)
           .set({
             enabled: false,
-            nodePublicKeyJson: null,
-            nodeKeyThumbprint: null,
-            nodeName: null,
-            nodeAgentVersion: null,
-            nodeJoinedAt: null,
             attachmentId: null,
             attachmentStatus: null,
             attachmentError: null,
@@ -265,21 +308,56 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           .update(downloaderJoinCodes)
           .set({ revokedAt: now, updatedAt: now })
           .where(and(eq(downloaderJoinCodes.downloaderId, id), unusedCode())),
+        db
+          .update(downloaderNodes)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(downloaderNodes.downloaderId, id),
+              isNull(downloaderNodes.deletedAt),
+              exists(db.select({ id: downloaders.id }).from(downloaders).where(hosted)),
+            ),
+          ),
       ])
-      return revoked[0] ? toRecord(revoked[0]) : null
+      return one(revoked)
     },
   }
 }
 
-function nodeColumns(node: DownloaderNodeRecord) {
+function liveNodesOf(db: Db, downloaderId: string) {
+  return db
+    .select({ id: downloaderNodes.id })
+    .from(downloaderNodes)
+    .where(and(eq(downloaderNodes.downloaderId, downloaderId), isNull(downloaderNodes.deletedAt)))
+}
+
+function nodeRow(downloaderId: string, node: DownloaderNodeRecord, now: number): DownloaderNode {
   return {
-    nodePublicKeyJson: JSON.stringify(node.publicKey),
-    nodeKeyThumbprint: node.keyThumbprint,
-    nodeName: node.nodeName,
-    nodeAgentVersion: node.agentVersion,
-    nodePlatform: node.platform,
-    nodeJoinedAt: node.joinedAt,
-    nodeLastSeenAt: node.lastSeenAt,
+    id: node.id,
+    downloaderId,
+    publicKeyJson: JSON.stringify(node.publicKey),
+    keyThumbprint: node.keyThumbprint,
+    name: node.nodeName,
+    agentVersion: node.agentVersion,
+    platform: node.platform,
+    joinedAt: Date.parse(node.joinedAt),
+    lastSeenAt: node.lastSeenAt ? Date.parse(node.lastSeenAt) : null,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  }
+}
+
+function toNodeRecord(row: DownloaderNode): DownloaderNodeRecord {
+  return {
+    id: row.id,
+    publicKey: JSON.parse(row.publicKeyJson) as NodePublicKey,
+    keyThumbprint: row.keyThumbprint,
+    nodeName: row.name,
+    agentVersion: row.agentVersion,
+    platform: row.platform,
+    joinedAt: new Date(row.joinedAt).toISOString(),
+    lastSeenAt: row.lastSeenAt === null ? null : new Date(row.lastSeenAt).toISOString(),
   }
 }
 
@@ -299,7 +377,7 @@ function nextUpdatedAt(expectedUpdatedAt: string) {
   return new Date(Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)).toISOString()
 }
 
-function toRecord(row: Downloader): DownloaderRecord {
+function toRecord(row: Downloader, nodes: DownloaderNodeRecord[]): DownloaderRecord {
   return {
     id: row.id,
     description: row.description,
@@ -313,18 +391,8 @@ function toRecord(row: Downloader): DownloaderRecord {
     healthStatus: row.healthStatus,
     healthMessage: row.healthMessage,
     healthCheckedAt: row.healthCheckedAt,
-    node:
-      row.nodePublicKeyJson && row.nodeKeyThumbprint && row.nodeJoinedAt
-        ? {
-            publicKey: JSON.parse(row.nodePublicKeyJson) as NodePublicKey,
-            keyThumbprint: row.nodeKeyThumbprint,
-            nodeName: row.nodeName,
-            agentVersion: row.nodeAgentVersion,
-            platform: row.nodePlatform,
-            joinedAt: row.nodeJoinedAt,
-            lastSeenAt: row.nodeLastSeenAt,
-          }
-        : null,
+    node: nodes.at(-1) ?? null,
+    nodes,
     attachment:
       row.attachmentId && row.attachmentStatus
         ? {

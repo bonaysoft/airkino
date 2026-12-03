@@ -208,7 +208,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     try {
       const userId = await managedAs(c)
       const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
-      const item = await cancelDownload(c.get('deps'), userId, c.req.param('id'))
+      const item = await cancelDownload(c.get('deps'), c.env, userId, c.req.param('id'))
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation`)
       return existing?.cancellationCreatedAt
         ? c.json(cancellationRepresentation(c, item), 200)
@@ -256,6 +256,7 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     category: item.spec.category ?? null,
     tags: item.spec.tags ?? [],
     status: item.status,
+    ...(item.status === 'queued' && item.queueReason ? { queueReason: item.queueReason } : {}),
     stage: item.stage,
     externalTaskId: item.externalTaskId,
     downstreamStatus: item.downstreamStatus,

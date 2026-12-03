@@ -52,8 +52,67 @@ describe('The cloud gateway', () => {
       downloaderId: 'dl-1',
       joinCode: 'akj_code',
     })
-    expect(attachment).toEqual({ attachmentId: expect.stringMatching(/^att_/u), status: 'pending' })
+    expect(attachment).toEqual({
+      attachmentId: expect.stringMatching(/^att_/u),
+      status: 'pending',
+      nodes: [],
+      nodesWanted: 1,
+    })
     expect(fake.attachmentRequests).toMatchObject([{ downloaderId: 'dl-1', joinCode: 'akj_code' }])
+  })
+
+  it('submits hosted tasks to the queue, which starts them on a joined node within the account limit, resumes and withdraws them', async () => {
+    const { fake, cloud } = setup()
+    const key = await cloud.generateKey()
+    const { instanceId } = await cloud.register(key, INPUT)
+    fake.connect(instanceId, ACCOUNT)
+    fake.setHostedLimits(ACCOUNT.id, { 'hosted_download.concurrent_tasks': 1 })
+    const { attachmentId } = await cloud.attach(key, fake.serviceEndpoint, {
+      ...INPUT,
+      joinUrl: 'https://airkino.test/api/downloaders/joins',
+      downloaderId: 'dl-1',
+      joinCode: 'akj_code',
+    })
+    const task = (downloadId: string) => ({ serviceEndpoint: fake.serviceEndpoint, attachmentId, downloadId })
+
+    // No node has joined: the task waits for room in the pool.
+    expect(await cloud.submitTask(key, task('d1'))).toEqual({ downloadId: 'd1', status: 'queued', reason: 'pool-full' })
+
+    // A node connects and is asked to join; once it has, the task starts on it.
+    const frames: Array<Record<string, unknown>> = []
+    const node = fake.connectNode('node-1', (frame) => frames.push(frame))
+    expect(frames).toContainEqual(expect.objectContaining({ type: 'join.request', attachmentId, joinCode: 'akj_code' }))
+    node.receive({ type: 'join.result', attachmentId, ok: true })
+    expect(frames).toContainEqual({ type: 'task.start', attachmentId, downloadId: 'd1', resume: false })
+    expect(await cloud.submitTask(key, task('d1'))).toEqual({ downloadId: 'd1', status: 'starting' })
+
+    // The account runs as many tasks as it may: the next one waits for that reason.
+    expect(await cloud.submitTask(key, task('d2'))).toEqual({
+      downloadId: 'd2',
+      status: 'queued',
+      reason: 'account-limit',
+    })
+    node.receive({ type: 'usage.report', attachmentId, downloadId: 'd1', state: 'paused' })
+    expect(frames).toContainEqual({ type: 'task.start', attachmentId, downloadId: 'd2', resume: false })
+
+    // A paused task resumes through the queue, pinned to its node, once there is room.
+    expect(await cloud.resumeTask(key, task('d1'))).toEqual({
+      downloadId: 'd1',
+      status: 'queued',
+      reason: 'account-limit',
+    })
+    node.receive({ type: 'task.released', attachmentId, downloadId: 'd2', reason: 'refused' })
+    expect(frames).toContainEqual({ type: 'task.start', attachmentId, downloadId: 'd1', resume: true })
+
+    // A queued task is withdrawn; a running one is not.
+    await cloud.submitTask(key, task('d3'))
+    await expect(cloud.withdrawTask(key, task('d3'))).resolves.toBeUndefined()
+    expect(fake.tasks.has(`${attachmentId}:d3`)).toBe(false)
+    await expect(cloud.withdrawTask(key, task('d1'))).rejects.toBeInstanceOf(CloudUnavailableError)
+
+    // A node that goes away ends what it ran.
+    node.close()
+    expect(fake.tasks.has(`${attachmentId}:d1`)).toBe(false)
   })
 
   it('reports an unknown key as unauthorized, a refused attachment by its reason, and anything else as unavailable', async () => {

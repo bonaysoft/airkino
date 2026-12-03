@@ -63,6 +63,8 @@ function download(overrides: Partial<DownloadRecord> = {}): DownloadRecord {
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,
