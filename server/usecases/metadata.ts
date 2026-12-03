@@ -24,6 +24,7 @@ import {
   addonTarget,
   enabledAddons,
   isOn,
+  isSwitchable,
   type KeyedAddonId,
   needsOwnKey,
   servedByAirMeta,
@@ -65,6 +66,9 @@ export async function updateMetadataAddon(
   const current = records.get(id)
   const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
   const enabled = patch.enabled ?? isOn(id, current, served.has(id))
+  if (!isSwitchable(id) && patch.enabled === false) {
+    throw new ResourceConflictError(`${ADDON_NAMES[id]} needs no credentials and is always on.`)
+  }
   if (enabled && !toAddon(id, current, served.has(id)).available) {
     throw new ResourceConflictError(`${ADDON_NAMES[id]} is read only through AirMeta, which does not serve it now.`)
   }
@@ -320,9 +324,9 @@ function plainSample(
   return { title, subtitle, imageUrl, imageShape, mode: null, language: null }
 }
 
-/** Where a keyless add-on's card reads its sample, whether or not the add-on is turned on. */
+/** Where a keyless add-on's card reads its sample. */
 async function keylessSample(deps: Deps, id: Parameters<typeof addonSources>[1]) {
-  const sources = await addonSources(deps, id, { evenWhenOff: true })
+  const sources = await addonSources(deps, id)
   if (!sources) throw new Error(`AirMeta does not serve ${ADDON_NAMES[id]} now.`)
   return sources
 }

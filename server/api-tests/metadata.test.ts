@@ -49,17 +49,40 @@ describe('Admin › Metadata', () => {
     const cookie = await signIn('admin')
     const listed = await request('/api/metadata/addons', { cookie })
     const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
-    const keyed = { takesKey: true, available: true, requiresKey: true }
-    const unserved = { enabled: false, takesKey: false, available: false, requiresKey: false, ...off }
+    const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
+    const unserved = {
+      enabled: false,
+      takesKey: false,
+      switchable: false,
+      available: false,
+      requiresKey: false,
+      ...off,
+    }
     expect(await listed.json()).toEqual({
       items: [
         { id: 'omdb', enabled: false, ...keyed, ...off },
         { id: 'fanart', enabled: false, ...keyed, ...off },
         { id: 'mdblist', enabled: false, ...keyed, ...off },
-        { id: 'bangumi', enabled: false, takesKey: false, available: true, requiresKey: false, ...off },
+        {
+          id: 'bangumi',
+          enabled: false,
+          takesKey: false,
+          switchable: true,
+          available: true,
+          requiresKey: false,
+          ...off,
+        },
         // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
         { id: 'deezer', ...unserved },
-        { id: 'listenbrainz', enabled: true, takesKey: false, available: true, requiresKey: false, ...off },
+        {
+          id: 'listenbrainz',
+          enabled: true,
+          takesKey: false,
+          switchable: false,
+          available: true,
+          requiresKey: false,
+          ...off,
+        },
         { id: 'wikipedia', ...unserved },
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },

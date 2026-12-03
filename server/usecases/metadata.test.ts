@@ -154,9 +154,16 @@ describe('metadata add-ons', () => {
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
     ])
     const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
-    const keyed = { takesKey: true, available: true, requiresKey: true }
+    const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
     // AirMeta serves none of the add-ons here: the keyless ones it alone serves cannot be turned on.
-    const unserved = { enabled: false, takesKey: false, available: false, requiresKey: false, ...off }
+    const unserved = {
+      enabled: false,
+      takesKey: false,
+      switchable: false,
+      available: false,
+      requiresKey: false,
+      ...off,
+    }
     await expect(listMetadataAddons(deps)).resolves.toEqual([
       {
         id: 'omdb',
@@ -168,15 +175,26 @@ describe('metadata add-ons', () => {
       },
       { id: 'fanart', enabled: false, ...keyed, ...off },
       { id: 'mdblist', enabled: false, ...keyed, ...off },
-      { id: 'bangumi', enabled: false, takesKey: false, available: true, requiresKey: false, ...off },
+      { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
       { id: 'deezer', ...unserved },
-      { id: 'listenbrainz', enabled: true, takesKey: false, available: true, requiresKey: false, ...off },
+      {
+        id: 'listenbrainz',
+        enabled: true,
+        takesKey: false,
+        switchable: false,
+        available: true,
+        requiresKey: false,
+        ...off,
+      },
       { id: 'wikipedia', ...unserved },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
     ])
     await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
       'Deezer is read only through AirMeta, which does not serve it now.',
+    )
+    await expect(updateMetadataAddon(deps, 'listenbrainz', { enabled: false })).rejects.toThrow(
+      'ListenBrainz needs no credentials and is always on.',
     )
     await expect(updateMetadataAddon(deps, 'fanart', { enabled: true })).rejects.toThrow(
       'fanart.tv needs an API key before it can be turned on.',

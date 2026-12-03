@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { addonSources, isOn, LISTENBRAINZ_DIRECT_API_BASE, servedByAirMeta, toAddon } from './metadata-addon-state'
 import type { MetadataAddonRecord } from './ports'
 
@@ -55,41 +55,38 @@ describe('add-on state', () => {
     expect(await servedByAirMeta(depsWith(null))).toEqual(new Set())
   })
 
-  it('keeps an add-on AirMeta alone serves off and unavailable while AirMeta does not serve it', () => {
-    expect(isOn('deezer', record('deezer', true), false)).toBe(false)
-    expect(toAddon('deezer', undefined, false)).toMatchObject({ enabled: false, available: false, takesKey: false })
-    expect(toAddon('deezer', undefined, true)).toMatchObject({ enabled: true, available: true })
-    expect(isOn('deezer', record('deezer', false), true)).toBe(false)
-    expect(isOn('bangumi', undefined, false)).toBe(false)
+  it('keeps a source that needs no credentials on while it can be read, with no switch, and the rest switchable', () => {
+    expect(toAddon('deezer', undefined, true)).toMatchObject({ enabled: true, available: true, switchable: false })
+    // A choice stored before the switch went away does not turn it off.
+    expect(isOn('deezer', record('deezer', false), true)).toBe(true)
+    expect(toAddon('deezer', undefined, false)).toMatchObject({ enabled: false, available: false })
+    expect(toAddon('listenbrainz', undefined, false)).toMatchObject({ enabled: true, switchable: false })
+    expect(toAddon('fanart', record('fanart', false), true)).toMatchObject({ enabled: false, switchable: true })
+    expect(toAddon('bangumi', undefined, false)).toMatchObject({ enabled: false, switchable: true })
   })
 
-  it('reads a turned-on add-on through AirMeta, and nothing once it is turned off', async () => {
+  it('reads a source that needs no credentials through AirMeta while AirMeta serves it', async () => {
     await expect(addonSources(depsWith(['wikidata', 'wikipedia']), 'wikipedia')).resolves.toEqual({
       wikidata: 'https://airmeta.test/v1/wikidata',
       wikipedia: 'https://airmeta.test/v1/wikipedia',
     })
-    await expect(addonSources(depsWith(['tvmaze'], [record('tvmaze', false)]), 'tvmaze')).resolves.toBeNull()
-    await expect(
-      addonSources(depsWith(['tvmaze'], [record('tvmaze', false)]), 'tvmaze', { evenWhenOff: true }),
-    ).resolves.toEqual({ tvmaze: 'https://airmeta.test/v1/tvmaze' })
+    await expect(addonSources(depsWith(['tvmaze'], [record('tvmaze', false)]), 'tvmaze')).resolves.toEqual({
+      tvmaze: 'https://airmeta.test/v1/tvmaze',
+    })
     await expect(addonSources(depsWith([]), 'anizip')).resolves.toBeNull()
   })
 
-  it("reads ListenBrainz's public API when AirMeta does not serve it, until it is turned off", async () => {
+  it("reads ListenBrainz's public API when AirMeta does not serve it", async () => {
     await expect(addonSources(depsWith(null), 'listenbrainz')).resolves.toEqual({
       listenbrainz: LISTENBRAINZ_DIRECT_API_BASE,
     })
-    await expect(addonSources(depsWith(null, [record('listenbrainz', false)]), 'listenbrainz')).resolves.toBeNull()
   })
 
-  it('reads nothing while the administrator’s choices cannot be read', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('reads a source without a switch even while the stored settings cannot be read', async () => {
     const deps = {
       metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://airmeta.test/v1/deezer' },
       metadataSettingsRepo: { listAddons: async () => Promise.reject(new Error('d1 down')) },
     } as never
-    await expect(addonSources(deps, 'deezer')).resolves.toBeNull()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Deezer'))
-    warn.mockRestore()
+    await expect(addonSources(deps, 'deezer')).resolves.toEqual({ deezer: 'https://airmeta.test/v1/deezer' })
   })
 })

@@ -27,15 +27,19 @@ same-directory siblings.
 ## Outside sources
 
 Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that
-the administrator cannot see and switch on Admin › Metadata › Sources, because they
-decide which outside services their instance talks to. Before code reads a new one:
+is not listed on Admin › Metadata › Sources, because the administrator must see every
+outside service their instance uses. A source that takes a key has a switch and its key
+setting; one that needs no credentials is on by default and cannot be turned off (it
+shows as unavailable while AirMeta does not serve it). Bangumi keeps a switch, off by
+default, because it changes the names titles show. Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`
    (`server/usecases/metadata-addon-state.ts`) to the row that controls it: a primary
    source, or an add-on in `METADATA_ADDON_IDS` with its access (`key`, `public`, `airmeta`).
 2. Give the add-on a row in `ADDON_ROWS` (`src/routes/media-sources.tsx`), its copy in
    `src/i18n.ts`, and a sample in `readMetadataSample`.
-3. Read it only through `addonSources` / `enabledAddons`, which honour the switch.
+3. Read it only through `addonSources` / `enabledAddons`, which honour the switch and
+   AirMeta's listing.
 
 `metadata-addon-state.test.ts` fails when a use case reads AirMeta's providers directly,
 and `metadata-cloud.test.ts` when a provider has no row (spec

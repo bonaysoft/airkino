@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:test'
-import { createMetadataSettingsRepo } from '@server/adapters/repos/metadata-settings'
 import { createMusicArtworkRepo } from '@server/adapters/repos/music-artwork'
 import { createDb } from '@server/db/client'
 import { findAlbumArtwork, findArtistArtwork } from '@server/usecases/music-artwork'
@@ -13,7 +12,6 @@ function depsWith(lookup: (albums: unknown[]) => Promise<unknown[]>) {
   return {
     albumCovers,
     musicArtworkRepo: createMusicArtworkRepo(createDb(env)),
-    metadataSettingsRepo: createMetadataSettingsRepo(createDb(env)),
     musicArtwork: { albumCovers, artistPhotos: vi.fn(async () => [ART]) } as never,
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
@@ -51,12 +49,14 @@ describe('official music artwork', () => {
     const row = await env.DB.prepare('SELECT image_url FROM music_artwork WHERE key = ?').bind(key).first()
     expect(row).toEqual({ image_url: ART.imageUrl })
   })
-  it('asks Deezer nothing once the administrator turns Deezer off on the Sources page', async () => {
-    const deps = depsWith(async (albums) => albums.map(() => ART))
-    await deps.metadataSettingsRepo.saveAddon('deezer', { enabled: false, apiKey: null })
-    const album = { key: 'musicbrainz:release-group:artwork-off', title: 'Kid A', artist: 'Radiohead' }
-    await expect(findAlbumArtwork(deps, [album], NOW)).resolves.toEqual(new Map())
+  it('asks Deezer nothing while AirMeta does not serve it', async () => {
+    const deps = { ...depsWith(async (albums) => albums.map(() => ART)) }
+    const unserved = {
+      ...deps,
+      metadataCloud: { baseUrl: () => undefined, providers: async () => [], batch: async () => [] } as never,
+    }
+    const album = { key: 'musicbrainz:release-group:artwork-unserved', title: 'Kid A', artist: 'Radiohead' }
+    await expect(findAlbumArtwork(unserved, [album], NOW)).resolves.toEqual(new Map())
     expect(deps.albumCovers).not.toHaveBeenCalled()
-    await deps.metadataSettingsRepo.saveAddon('deezer', { enabled: true, apiKey: null })
   })
 })

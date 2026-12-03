@@ -486,6 +486,7 @@ function AddonCard({
         ? null
         : 'direct'
   const configurable = Boolean(addon?.takesKey)
+  const switchable = addon?.switchable ?? true
   const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
 
   return (
@@ -517,13 +518,20 @@ function AddonCard({
             configurable={configurable}
             onOpen={() => setOpen(true)}
             toggle={
-              // Turning on a source that needs a key asks for the key instead.
-              <Switch
-                aria-label={t('metadataAddonToggle', { provider: name })}
-                checked={enabled}
-                disabled={!addon || save.isPending || (!available && !enabled)}
-                onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
-              />
+              addon && !switchable ? (
+                // A source that needs no credentials is always on; its switch says so.
+                <span className="flex" title={t('metadataAddonAlwaysOn')}>
+                  <Switch aria-label={t('metadataAddonAlwaysOnLabel', { provider: name })} checked={enabled} disabled />
+                </span>
+              ) : (
+                // Turning on a source that needs a key asks for the key instead.
+                <Switch
+                  aria-label={t('metadataAddonToggle', { provider: name })}
+                  checked={enabled}
+                  disabled={!addon || save.isPending || (!available && !enabled)}
+                  onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
+                />
+              )
             }
           />
           {addon && configurable ? (

@@ -245,7 +245,7 @@ export async function discoverMusicAlbums(
   }
 
   if (!targets.listenBrainzBaseUrl) {
-    throw new MusicProviderError('ListenBrainz is turned off in Admin › Metadata › Sources.', 503, 'LISTENBRAINZ_OFF')
+    throw new MusicProviderError('ListenBrainz cannot be read now.', 503, 'LISTENBRAINZ_UNAVAILABLE')
   }
   const url = new URL(
     `${targets.listenBrainzBaseUrl}/stats/sitewide/${input.chartType === 'tracks' ? 'recordings' : 'releases'}`,

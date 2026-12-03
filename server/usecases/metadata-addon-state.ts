@@ -58,6 +58,14 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
 /** Bangumi waits to be turned on; every other add-on is on while it can be read, until turned off. */
 const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
 
+/**
+ * Whether the administrator can turn the add-on off. One that needs no credentials is always on
+ * while it can be read; Bangumi keeps its switch because it changes the names titles show.
+ */
+export function isSwitchable(id: MetadataAddonId): boolean {
+  return ADDON_ACCESS[id] === 'key' || OFF_UNTIL_TURNED_ON.has(id)
+}
+
 export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
 
 /** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
@@ -108,9 +116,13 @@ function isAvailable(id: MetadataAddonId, served: boolean): boolean {
   return ADDON_ACCESS[id] !== 'airmeta' || served
 }
 
-/** The administrator's choice once made; before that, on while it can be read without a key. */
+/**
+ * On while it can be read when it has no switch; otherwise the administrator's choice once made,
+ * and before that on while it can be read without a key.
+ */
 export function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): boolean {
   if (!isAvailable(id, served)) return false
+  if (!isSwitchable(id)) return true
   if (record) return record.enabled
   return !OFF_UNTIL_TURNED_ON.has(id) && !needsOwnKey(id, served)
 }
@@ -120,6 +132,7 @@ export function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undef
     id,
     enabled: isOn(id, record, served),
     takesKey: ADDON_ACCESS[id] === 'key',
+    switchable: isSwitchable(id),
     requiresKey: needsOwnKey(id, served),
     available: isAvailable(id, served),
     servedByAirMeta: served,
@@ -158,25 +171,16 @@ export async function enabledAddons(
 export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi'>
 
 /**
- * Where a keyless add-on's providers are read while it is on: AirMeta's mirror of each, or the
- * public API of one that has it. Null while the add-on is off or cannot be read, and while the
- * administrator's choice cannot be read either: a source is never read against their choice.
+ * Where a keyless add-on's providers are read: AirMeta's mirror of each, or the public API of one
+ * that has it. Null while it cannot be read. These have no switch, so the administrator's settings
+ * are not consulted.
  */
 export async function addonSources(
   deps: AddonDeps,
   id: KeylessAddonId,
-  options: { evenWhenOff?: boolean } = {},
 ): Promise<Partial<Record<MetadataProviderId, string>> | null> {
-  let records: Map<MetadataAddonId, MetadataAddonRecord>
-  let served: Set<MetadataAddonId>
-  try {
-    ;[records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
-  } catch (error) {
-    console.warn(`The state of ${ADDON_NAMES[id]} could not be read: ${String(error)}`)
-    return null
-  }
-  const airmeta = served.has(id)
-  if (!options.evenWhenOff && !isOn(id, records.get(id), airmeta)) return null
+  const airmeta = (await servedByAirMeta(deps)).has(id)
+  if (!isAvailable(id, airmeta)) return null
   const sources: Partial<Record<MetadataProviderId, string>> = {}
   for (const provider of addonProviders(id)) {
     const baseUrl = airmeta ? deps.metadataCloud?.baseUrl(provider) : PUBLIC_ADDON_BASE[id]

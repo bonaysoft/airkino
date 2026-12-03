@@ -84,7 +84,7 @@ describe('artist page', () => {
     expect(page).toMatchObject({ photoUrl: 'https://fanart/radiohead-thumb.jpg', backgroundUrl: null })
   })
 
-  it("falls back to Deezer's photo when fanart.tv cannot be read, and reads no outside source while the Sources settings cannot be", async () => {
+  it("falls back to Deezer's photo when fanart.tv settings or fanart.tv itself cannot be read", async () => {
     const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'])
     const failingFanart = {
       ...(deps as never as Record<string, unknown>),
@@ -102,7 +102,7 @@ describe('artist page', () => {
       },
     } as never as Deps
     await expect(getMusicArtistPage(failingSettings, lookup.mediaKey)).resolves.toMatchObject({
-      photoUrl: null,
+      photoUrl: 'https://cdn/radiohead.jpg',
       backgroundUrl: null,
     })
   })

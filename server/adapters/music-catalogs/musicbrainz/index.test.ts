@@ -165,7 +165,7 @@ describe('music provider', () => {
     expect(page.results[0]?.coverArt.frontThumbnailUrl).toBe('https://cover.example/front-500.jpg')
   })
 
-  it('reads no ListenBrainz chart while ListenBrainz is turned off on the Sources page', async () => {
+  it('reads no ListenBrainz chart while ListenBrainz cannot be read', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     await expect(
@@ -173,7 +173,7 @@ describe('music provider', () => {
         { ...directMusic, listenBrainzBaseUrl: null },
         { mode: 'popular', range: 'week', chartType: 'albums', releaseType: 'album', page: 1, pageSize: 20 },
       ),
-    ).rejects.toMatchObject({ status: 503, code: 'LISTENBRAINZ_OFF' })
+    ).rejects.toMatchObject({ status: 503, code: 'LISTENBRAINZ_UNAVAILABLE' })
     expect(fetch).not.toHaveBeenCalled()
   })
 

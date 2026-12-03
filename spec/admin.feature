@@ -69,10 +69,11 @@ Feature: Admin connectors
     And each says how it is read (through AirMeta, with the administrator's own key, or directly), what it last found, and whether it works
 
   @admin/metadata-source-before-use @usecase
-  Scenario: Airkino reads no outside source the administrator cannot see and switch on Admin › Metadata › Sources
+  Scenario: Airkino reads no outside source that is not listed on Admin › Metadata › Sources
     Given an outside service Airkino reads metadata, artwork, charts or schedules from
-    Then it has its own row on Admin › Metadata › Sources with a switch, and its key when it takes one
-    And it is read only while that switch is on, and not at all while AirMeta does not serve one AirMeta alone serves
+    Then it has its own row on Admin › Metadata › Sources
+    And one that takes a key has a switch and its key, and is read only while it is on
+    And one that needs no credentials is always on and cannot be turned off, and is not read while AirMeta does not serve one AirMeta alone serves
 
   @admin/metadata-source-key-on-enable @web
   Scenario: Turning on a source that needs a key asks for the key first

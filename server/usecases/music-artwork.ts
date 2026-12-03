@@ -18,9 +18,7 @@ const MISSED_TTL_MS = 7 * DAY_MS
 // when they are seen again, so one page never spends AirMeta's whole budget.
 const MAX_LOOKUPS = 48
 
-export type MusicArtworkDeps = Partial<
-  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicArtwork' | 'musicArtworkRepo'>
->
+export type MusicArtworkDeps = Partial<Pick<Deps, 'metadataCloud' | 'musicArtwork' | 'musicArtworkRepo'>>
 
 /** The Deezer covers of these albums, by key: from the cache, or looked up when AirMeta lists Deezer. */
 export function findAlbumArtwork(
