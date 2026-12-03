@@ -81,6 +81,29 @@ describe('artist page', () => {
     expect(page).toMatchObject({ photoUrl: 'https://fanart/radiohead-thumb.jpg', backgroundUrl: null })
   })
 
+  it("falls back to Deezer's photo when fanart.tv settings or fanart.tv itself cannot be read", async () => {
+    const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'])
+    const failingFanart = {
+      ...(deps as never as Record<string, unknown>),
+      metadataAddons: { fanartArtist: async () => Promise.reject(new Error('fanart down')) },
+    } as never as Deps
+    await expect(getMusicArtistPage(failingFanart, lookup.mediaKey)).resolves.toMatchObject({
+      photoUrl: 'https://cdn/radiohead.jpg',
+      backgroundUrl: null,
+    })
+    const failingSettings = {
+      ...(deps as never as Record<string, unknown>),
+      metadataSettingsRepo: {
+        listAddons: async () => Promise.reject(new Error('d1 down')),
+        getPreferences: async () => null,
+      },
+    } as never as Deps
+    await expect(getMusicArtistPage(failingSettings, lookup.mediaKey)).resolves.toMatchObject({
+      photoUrl: 'https://cdn/radiohead.jpg',
+      backgroundUrl: null,
+    })
+  })
+
   it('opens with what is known when there is no AirMeta [spec: music/artist-profile-partial]', async () => {
     const { deps, asked } = depsWith(null)
     const page = await getMusicArtistPage(deps, lookup.mediaKey)

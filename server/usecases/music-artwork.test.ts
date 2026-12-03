@@ -94,4 +94,44 @@ describe('music artwork', () => {
     })
     expect(page.results[1]?.coverArt.frontUrl).toBe('caa')
   })
+
+  it("covers search results, an album, an artist's albums, and a song by its release", async () => {
+    const album = {
+      mediaKey: query.key,
+      resourceType: 'release-group',
+      releaseGroupMbid: 'ok',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: null, backThumbnailUrl: null },
+    } as MusicAlbumSearchItem
+    const song = {
+      mediaKey: 'musicbrainz:recording:airbag',
+      resourceType: 'recording',
+      releaseMbid: 'okrel',
+      albumTitle: 'OK Computer',
+      artist: 'Radiohead',
+      coverArt: album.coverArt,
+    }
+    const loose = { ...song, mediaKey: 'musicbrainz:recording:loose', albumTitle: null }
+    const inner = {
+      search: async () => ({ results: [album, song, loose], page: 1, totalPages: 1, totalResults: 3 }),
+      details: async () => album,
+      artist: async () => ({ name: 'Radiohead', albums: [album] }),
+    } as unknown as MusicProvider
+    const { repo } = memoryRepo()
+    const { deps, albumCovers } = depsWith(repo, ['deezer'], [ART, ART])
+    const provider = withMusicArtwork(inner, deps)
+
+    const page = await provider.search({} as never, {} as never)
+    expect(page.results.map((item) => item.coverArt.frontUrl)).toEqual([ART.imageUrl, ART.imageUrl, 'caa'])
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([
+      query,
+      { key: 'musicbrainz:release:okrel', title: 'OK Computer', artist: 'Radiohead' },
+    ])
+    await expect(provider.details({} as never, query.key)).resolves.toMatchObject({
+      coverArt: { frontUrl: ART.imageUrl },
+    })
+    const artist = await provider.artist({} as never, 'musicbrainz:artist:rh')
+    expect(artist.albums[0]?.coverArt.frontThumbnailUrl).toBe(ART.thumbnailUrl)
+  })
 })
