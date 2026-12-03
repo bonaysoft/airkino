@@ -21,6 +21,8 @@ export interface LiveTicket {
   title: string
   season: number | null
   episode: number | null
+  /** An already-running download to reuse instead of starting a new one. */
+  downloadId?: string
   exp: number
 }
 
@@ -69,7 +71,8 @@ export async function verifyStremioTicket(secret: string, value: string, nowMs =
     typeof ticket.magnet === 'string' &&
     typeof ticket.infoHash === 'string' &&
     typeof ticket.mediaKey === 'string' &&
-    typeof ticket.title === 'string'
+    typeof ticket.title === 'string' &&
+    (ticket.downloadId === undefined || typeof ticket.downloadId === 'string')
   ) {
     return ticket
   }

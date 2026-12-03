@@ -1,7 +1,8 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { StreamLayout } from '@server/domain/download-stream'
 import { type LiveTicket, verifyStremioTicket } from '@server/security/stremio-ticket'
-import type { IndexerSearchItem } from '@shared/types'
+import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
+import type { IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Env } from '../env'
 import type { Deps } from './deps'
@@ -55,16 +56,40 @@ function fixture(
   input: {
     files?: MediaFileRecord[]
     releases?: Partial<IndexerSearchItem>[]
+    indexers?: Array<{
+      id: string
+      kind: 'knaben'
+      mediaKinds: IndexerMediaKind[]
+      releases: Partial<IndexerSearchItem>[]
+    }>
+    rules?: Partial<FulfilmentRules['video']>
     found?: { kind: 'movie' | 'tv'; tmdbId: number; title: string; originalTitle: null; year: string | null } | null
     downloads?: DownloadRecord[]
     layout?: StreamLayout | null
   } = {},
 ) {
   const downloads: DownloadRecord[] = [...(input.downloads ?? [])]
-  const search = vi.fn(async () => input.releases?.map(release) ?? [])
+  const indexerRows = input.indexers ?? [
+    {
+      id: 'knaben',
+      kind: 'knaben' as const,
+      mediaKinds: ['video'] as IndexerMediaKind[],
+      releases: input.releases ?? [],
+    },
+  ]
+  const search = vi.fn(async (config: { id?: string }) => {
+    const row = indexerRows.find((candidate) => candidate.id === config.id) ?? indexerRows[0]
+    return (row?.releases ?? []).map(release)
+  })
   const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
   const deps = {
     stremioTokensRepo: tokensRepo(),
+    fulfilmentRulesRepo: {
+      get: async () =>
+        input.rules
+          ? { ...DEFAULT_FULFILMENT_RULES, video: { ...DEFAULT_FULFILMENT_RULES.video, ...input.rules } }
+          : null,
+    },
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
@@ -75,10 +100,16 @@ function fixture(
           : input.found,
       ),
     },
-    indexersRepo: { listEnabled: async () => [{ id: 'knaben', kind: 'knaben', config: {} }] },
+    indexersRepo: {
+      listEnabled: async () =>
+        indexerRows.map((row) => ({ id: row.id, kind: row.kind, mediaKinds: row.mediaKinds, config: { id: row.id } })),
+    },
     indexerGateways: { knaben: { search } },
     downloadsRepo: {
       get: async (userId: string, id: string) => downloads.find((d) => d.userId === userId && d.id === id) ?? null,
+      findById: async (id: string) => downloads.find((d) => d.id === id) ?? null,
+      listForMedia: async (mediaKeys: readonly string[], statuses: readonly DownloadStatus[]) =>
+        downloads.filter((d) => mediaKeys.includes(d.resourceKey) && statuses.includes(d.status)),
       findByIdempotency: async (userId: string, key: string) =>
         downloads.find((d) => d.userId === userId && d.idempotencyKey === key) ?? null,
       listByIdempotencyPrefix: async (userId: string, prefix: string, statuses?: readonly DownloadStatus[]) =>
@@ -96,6 +127,8 @@ function fixture(
         return downloads[index]
       },
     },
+    requestsRepo: { listByDownloads: async () => [] },
+    membersRepo: { get: async () => null },
     downloadUploadsRepo: { listByDownload: async () => [] },
     downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
     storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
@@ -184,22 +217,22 @@ describe('the streams of a title', () => {
     })
   })
 
-  it('otherwise offers the best-seeded releases the indexers find, to stream while they download', async () => {
+  it('otherwise offers the best releases allowed by the fulfilment rules, to stream while they download', async () => {
     const releases = [
-      { title: 'Sintel 2010 720p WEBRip', infoHash: HASH_A, seeders: 3 },
+      { title: 'Sintel 2010 720p WEBRip', infoHash: HASH_A, seeders: 20 },
       { title: 'Sintel 2010 1080p BluRay', magnetUrl: `magnet:?xt=urn:btih:${HASH_B.toUpperCase()}&dn=x`, seeders: 9 },
-      { title: 'Sintel 2010 duplicate', infoHash: HASH_B, seeders: 1 },
-      { title: 'Sintel 2010 no hash', downloadUrl: 'https://indexer.test/x.torrent', seeders: 99 },
+      { title: 'Sintel 2010 1080p duplicate', infoHash: HASH_B, seeders: 6 },
+      { title: 'Sintel 2010 1080p no hash', downloadUrl: 'https://indexer.test/x.torrent', seeders: 99 },
       ...Array.from({ length: 6 }, (_, i) => ({
-        title: `Sintel 2010 extra ${i}`,
+        title: `Sintel 2010 720p extra ${i}`,
         infoHash: `${i}`.repeat(40),
-        seeders: 0,
+        seeders: 10 + i,
       })),
     ]
     const { deps, search } = fixture({ releases })
     const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
     expect(search).toHaveBeenCalledWith(
-      {},
+      { id: 'knaben' },
       expect.objectContaining({ query: 'Sintel 2010', imdbId: 'tt1727587', tmdbId: 45745, kind: 'movie' }),
     )
     expect(streams).toHaveLength(LIVE_CANDIDATE_LIMIT)
@@ -222,6 +255,100 @@ describe('the streams of a title', () => {
     })
   })
 
+  it('follows the fulfilment rules and indexer priority without preferring browser-only codecs [spec: stremio/release-rules]', async () => {
+    const HASH_C = 'c'.repeat(40)
+    const HASH_D = 'd'.repeat(40)
+    const { deps, search } = fixture({
+      rules: {
+        tiers: ['2160p-hdr', '1080p', null],
+        preferBrowserPlayable: true,
+        minSeeders: 5,
+        excludedWords: ['CAM'],
+      },
+      indexers: [
+        {
+          id: 'music-only',
+          kind: 'knaben',
+          mediaKinds: ['music'],
+          releases: [{ title: 'Sintel 2010 2160p HDR WEB-DL', infoHash: '9'.repeat(40), seeders: 999 }],
+        },
+        {
+          id: 'primary',
+          kind: 'knaben',
+          mediaKinds: ['video'],
+          releases: [
+            // Excluded word, low seeders, and unwanted tier are filtered out even with high seeders.
+            { title: 'Sintel 2010 1080p CAM', infoHash: '1'.repeat(40), seeders: 500 },
+            { title: 'Sintel 2010 720p WEB-DL', infoHash: '2'.repeat(40), seeders: 400 },
+            { title: 'Sintel 2010 1080p WEB-DL', infoHash: '3'.repeat(40), seeders: 2 },
+            // Within 1080p, Stremio ignores preferBrowserPlayable so x265 with more seeders beats x264.
+            { title: 'Sintel 2010 1080p WEB-DL x264 AAC', infoHash: HASH_A, seeders: 10 },
+            { title: 'Sintel 2010 1080p WEB-DL x265', infoHash: HASH_B, seeders: 30 },
+            // Higher tier wins regardless of seeders.
+            { title: 'Sintel 2010 2160p HDR WEB-DL x265', infoHash: HASH_C, seeders: 8 },
+          ],
+        },
+        {
+          id: 'secondary',
+          kind: 'knaben',
+          mediaKinds: ['video'],
+          releases: [{ title: 'Sintel 2010 2160p HDR WEB-DL', infoHash: HASH_D, seeders: 999 }],
+        },
+      ],
+    })
+    const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
+    const hashes = await Promise.all(
+      streams.map(
+        async (s) => ((await verifyStremioTicket(secret, s.url.split('/').pop() as string)) as LiveTicket).infoHash,
+      ),
+    )
+    expect(hashes).toEqual([HASH_C, HASH_B, HASH_A])
+    // Only the primary video indexer was queried; music-only and lower-priority secondary were skipped.
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(search).toHaveBeenCalledWith({ id: 'primary' }, expect.anything())
+  })
+
+  it('offers an active download first and reuses it without starting a duplicate [spec: stremio/active-download]', async () => {
+    const active = download({
+      id: 'dl-active',
+      userId: 'user-1',
+      idempotencyKey: 'request:req-1',
+      resourceKey: 'tmdb:movie:45745',
+      infoHash: HASH_A,
+      spec: { sourceType: 'magnet', uri: `magnet:?xt=urn:btih:${HASH_A}`, title: 'Sintel 2010 1080p BluRay' },
+      status: 'running',
+    })
+    const f = fixture({
+      downloads: [active],
+      releases: [
+        { title: 'Sintel 2010 1080p BluRay', infoHash: HASH_A, seeders: 50 },
+        { title: 'Sintel 2010 1080p WEB-DL', infoHash: HASH_B, seeders: 20 },
+      ],
+    })
+    const streams = await listStremioStreams(f.deps, secret, {
+      userId: 'user-1',
+      type: 'movie',
+      id: 'tt1727587',
+      links,
+    })
+    expect(streams).toHaveLength(2)
+    expect(streams[0]).toMatchObject({
+      name: 'Airkino\n▶ 正在下载',
+      description: '▶ 正在下载 · 1080p BluRay\nSintel 2010 1080p BluRay',
+    })
+    expect(streams[1]?.name).toBe('Airkino\n▶ 边下边播')
+
+    const ticket = (await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)) as LiveTicket
+    expect(ticket.downloadId).toBe('dl-active')
+    const timing = { filesWaitMs: 0, filesPollMs: 0, pieceWaitMs: 1, layoutWaitMs: 0, layoutPollMs: 0 }
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    // Reused the existing download without creating a second one.
+    expect(f.downloads).toHaveLength(1)
+    expect(f.assignTask).not.toHaveBeenCalled()
+  })
+
   it('offers nothing it cannot place', async () => {
     const read = (deps: Deps, type: string, id: string) =>
       listStremioStreams(deps, secret, { userId: 'user-1', type, id, links })
@@ -229,9 +356,19 @@ describe('the streams of a title', () => {
     expect(await read(fixture({ found: null }).deps, 'movie', 'tt1')).toEqual([])
     const show = { kind: 'tv' as const, tmdbId: 1399, title: 'Game of Thrones', originalTitle: null, year: '2011' }
     expect(await read(fixture({ found: show }).deps, 'movie', 'tt1')).toEqual([])
-    const wrongEpisode = fixture({ found: show, releases: [{ title: 'Game of Thrones S01E03', infoHash: HASH_A }] })
+    const wrongEpisode = fixture({
+      found: show,
+      releases: [{ title: 'Game of Thrones S01E03 1080p WEB-DL', infoHash: HASH_A, seeders: 10 }],
+    })
     expect(await read(wrongEpisode.deps, 'series', 'tt0944947:1:2')).toEqual([])
-    expect(wrongEpisode.search).toHaveBeenCalledWith({}, expect.objectContaining({ query: 'Game of Thrones S01E02' }))
+    expect(wrongEpisode.search).toHaveBeenCalledWith(
+      { id: 'knaben' },
+      expect.objectContaining({ query: 'Game of Thrones S01E02' }),
+    )
+    expect(wrongEpisode.search).toHaveBeenCalledWith(
+      { id: 'knaben' },
+      expect.objectContaining({ query: 'Game of Thrones S01' }),
+    )
     const failing = fixture()
     failing.search.mockRejectedValue(new Error('down'))
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)

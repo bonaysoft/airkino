@@ -21,6 +21,18 @@ Feature: Stremio addon
     When Stremio picks "Stream while downloading"
     Then playback starts and can be seeked, and once the download finishes the film is in the media index and the Jellyfin library
 
+  @stremio/release-rules @usecase
+  Scenario: Live candidates follow the fulfilment rules and indexer priority
+    Given the media index does not hold the film and the instance has fulfilment rules
+    When Stremio asks for its streams
+    Then only releases that pass the rules are offered, ranked in the same order as automatic fulfilment without preferring browser-only codecs
+
+  @stremio/active-download @usecase
+  Scenario: An in-progress download is offered first and reused
+    Given the film is already downloading on an Airkino downloader
+    When Stremio asks for its streams and picks it
+    Then the active download appears first and playback reuses it without starting a second download
+
   @stremio/token-reset @api
   Scenario: Reset the token
     Given the user reset their Stremio token

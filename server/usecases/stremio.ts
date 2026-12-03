@@ -5,6 +5,7 @@
 // downloader. Such a download is archived and indexed when it finishes, so the
 // next request finds it cached.
 
+import { mayOpenDownload, type Viewer } from '@server/domain/availability'
 import {
   parseStremioId,
   pickStreamFile,
@@ -21,8 +22,10 @@ import {
   type LiveTicket,
   type PlayTicket,
 } from '@server/security/stremio-ticket'
+import { type FulfilmentRules, type FulfilmentTarget, rankReleases, releaseMagnet } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
+import { seasonSearchToken } from '@shared/release-season'
 import type { IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import {
@@ -35,9 +38,10 @@ import {
   startStreamingDownload,
 } from './download-streams'
 import { hashSecret } from './identity'
-import { searchIndexers } from './indexers'
+import { searchIndexersInPriority } from './indexers'
 import { resolveSourceTarget } from './media-sources'
-import type { DownloadRecord, DownloadStatus } from './ports'
+import type { DownloadRecord, DownloadStatus, IndexerSearchInput } from './ports'
+import { getFulfilmentRules } from './request-fulfilment'
 
 /** How many releases a title offers to stream while downloading. */
 export const LIVE_CANDIDATE_LIMIT = 5
@@ -192,28 +196,68 @@ async function liveStreams(
   const source = await resolveSourceTarget(deps, 'tmdb')
   const found = await deps.mediaProvider.findByImdbId(source, title.imdbId)
   if (!found || found.kind !== (title.type === 'movie' ? 'movie' : 'tv')) return []
-  const releases = await searchIndexers(deps, {
-    query: releaseQuery(found.title, found.year, title),
-    title: found.title,
-    year: found.year ?? undefined,
-    kind: found.kind,
-    imdbId: title.imdbId,
-    tmdbId: found.tmdbId,
-  })
   const mediaKey = buildTmdbMediaKey(found.kind, found.tmdbId)
-  const candidates = releases
-    .map((release) => ({ release, magnet: magnetOf(release) }))
-    .filter((candidate): candidate is { release: IndexerSearchItem; magnet: { uri: string; infoHash: string } } =>
-      Boolean(candidate.magnet),
+  const viewer = await stremioViewer(deps, userId)
+  const active = await activeDownloadStreams(deps, ticketSecret, viewer, title, mediaKey, found.title, links)
+  const activeHashes = new Set(active.hashes)
+
+  const rules = await getFulfilmentRules(deps)
+  // Stremio plays H.265/HDR/MKV natively, so browser-codec preference is not applied here.
+  const stremioRules: FulfilmentRules = { ...rules, video: { ...rules.video, preferBrowserPlayable: false } }
+  const target: FulfilmentTarget =
+    title.type === 'movie'
+      ? { kind: 'movie' }
+      : { kind: 'tv', seasonNumber: title.season, episodeNumber: title.episode }
+  const inputs: IndexerSearchInput[] = [
+    {
+      query: releaseQuery(found.title, found.year, title),
+      title: found.title,
+      year: found.year ?? undefined,
+      kind: found.kind,
+      imdbId: title.imdbId,
+      tmdbId: found.tmdbId,
+    },
+    ...(title.type === 'series'
+      ? [
+          {
+            query: `${found.title} ${seasonSearchToken(title.season ?? 0)}`,
+            title: found.title,
+            year: found.year ?? undefined,
+            kind: found.kind,
+            imdbId: title.imdbId,
+            tmdbId: found.tmdbId,
+          },
+        ]
+      : []),
+  ]
+
+  let ranked: ReturnType<typeof rankReleases> = []
+  try {
+    const outcome = await searchIndexersInPriority(deps, 'video', inputs, (releases) => {
+      const picks = rankReleases(stremioRules, target, releases)
+      return picks.length > 0 ? picks : null
+    })
+    ranked = outcome.choice ?? []
+  } catch (error) {
+    if (active.streams.length === 0) throw error
+    console.warn(
+      JSON.stringify({
+        event: 'stremio.live_streams.search_failed',
+        errorClass: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : String(error),
+      }),
     )
-    .filter(({ release }) => releaseFitsTitle(release.title, title))
-    .sort((a, b) => (b.release.seeders ?? 0) - (a.release.seeders ?? 0))
-  const unique = candidates.filter(
-    (candidate, index) =>
-      candidates.findIndex((other) => other.magnet.infoHash === candidate.magnet.infoHash) === index,
-  )
-  return Promise.all(
-    unique.slice(0, LIVE_CANDIDATE_LIMIT).map(async ({ release, magnet }) => {
+  }
+
+  const candidates = ranked
+    .map(({ release }) => ({ release, magnet: releaseMagnet(release) }))
+    .filter((candidate): candidate is { release: IndexerSearchItem; magnet: { uri: string; infoHash: string } } =>
+      Boolean(candidate.magnet && !activeHashes.has(candidate.magnet.infoHash)),
+    )
+    .slice(0, LIVE_CANDIDATE_LIMIT)
+
+  const live = await Promise.all(
+    candidates.map(async ({ release, magnet }) => {
       const ticket: Omit<LiveTicket, 'exp'> = {
         kind: 'live',
         userId,
@@ -235,6 +279,81 @@ async function liveStreams(
       }
     }),
   )
+  return [...active.streams, ...live]
+}
+
+async function activeDownloadStreams(
+  deps: Deps,
+  ticketSecret: string,
+  viewer: Viewer,
+  title: StremioTitleId,
+  mediaKey: string,
+  foundTitle: string,
+  links: StreamLinks,
+): Promise<{ streams: StremioStream[]; hashes: string[] }> {
+  const running = (await deps.downloadsRepo.listForMedia?.([mediaKey], ACTIVE_STATUSES)) ?? []
+  const torrents = running.filter((download) => download.spec.sourceType !== 'http')
+  if (torrents.length === 0) return { streams: [], hashes: [] }
+  const requests = viewer.isAdmin
+    ? []
+    : ((await deps.requestsRepo?.listByDownloads(torrents.map((download) => download.id))) ?? [])
+  const seen = new Set<string>()
+  const playable = torrents.filter((download) => {
+    const requesters = requests.filter((req) => req.downloadId === download.id).map((req) => req.requestedByUserId)
+    if (!mayOpenDownload(viewer, download, requesters)) return false
+    const label = download.spec.title ?? download.resultName ?? ''
+    if (title.type === 'series' && label && !releaseFitsTitle(label, title)) return false
+    const key = downloadInfoHash(download) ?? download.id
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+
+  const hashes: string[] = []
+  const streams = await Promise.all(
+    playable.map(async (download) => {
+      const label = download.spec.title ?? download.resultName ?? foundTitle
+      const infoHash = downloadInfoHash(download) ?? ''
+      if (infoHash) hashes.push(infoHash)
+      const magnet =
+        download.spec.sourceType === 'magnet'
+          ? download.spec.uri
+          : infoHash
+            ? `magnet:?xt=urn:btih:${infoHash}`
+            : download.resourceRef
+      const ticket: Omit<LiveTicket, 'exp'> = {
+        kind: 'live',
+        userId: viewer.userId,
+        downloadId: download.id,
+        magnet,
+        infoHash,
+        mediaKey,
+        title: label,
+        season: title.season,
+        episode: title.episode,
+      }
+      const analysis = analyzeIndexerRelease({
+        title: label,
+        fileName: download.resultName ?? null,
+        categories: [],
+        indexerFlags: [],
+        seeders: null,
+        publishDate: null,
+        size: download.totalBytes,
+        imdbId: null,
+        tmdbId: null,
+        tvdbId: null,
+      })
+      const quality = qualityLabel({ resolution: analysis.resolution.id, source: analysis.source.id })
+      return {
+        name: `Airkino\n▶ 正在下载`,
+        description: `▶ 正在下载 · ${quality}\n${label}`,
+        url: `${links.live}/${await issueStremioTicket(ticketSecret, ticket)}`,
+        behaviorHints: { bingeGroup: `airkino-live-${analysis.resolution.id}`, notWebReady: true },
+      }
+    }),
+  )
+  return { streams, hashes }
 }
 
 // ─── Playing ────────────────────────────────────────────────────────────────
@@ -266,13 +385,14 @@ export async function openLiveStream(
   timing: StreamTiming & { filesWaitMs?: number; filesPollMs?: number } = {},
 ): Promise<DownloadStream> {
   const { ticket } = input
-  const download = await streamDownload(deps, env, ticket, input.limit)
-  const file = await waitForFile(deps, download, ticket, timing)
+  const viewer = await stremioViewer(deps, ticket.userId)
+  const download = await streamDownload(deps, env, viewer, ticket, input.limit)
+  const file = await waitForFile(deps, viewer, download, ticket, timing)
   return openDownloadStream(
     deps,
     credentialsSecret,
     {
-      viewer: { userId: ticket.userId, isAdmin: false },
+      viewer,
       downloadId: download.id,
       fileIdx: file.fileIdx,
       range: input.range,
@@ -282,11 +402,32 @@ export async function openLiveStream(
   )
 }
 
-async function streamDownload(deps: Deps, env: Env, ticket: LiveTicket, limit: number): Promise<DownloadRecord> {
+async function streamDownload(
+  deps: Deps,
+  env: Env,
+  viewer: Viewer,
+  ticket: LiveTicket,
+  limit: number,
+): Promise<DownloadRecord> {
+  if (ticket.downloadId) {
+    const existing =
+      (await deps.downloadsRepo.findById?.(ticket.downloadId)) ??
+      (await deps.downloadsRepo.get(ticket.userId, ticket.downloadId))
+    if (existing && USABLE_STATUSES.includes(existing.status)) return existing
+  }
   const prefix = `${STREAM_KEY_PREFIX}${ticket.infoHash}:`
   const attempts = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, prefix)
   const usable = attempts.find((attempt) => USABLE_STATUSES.includes(attempt.status))
   if (usable) return usable
+  if (ticket.infoHash) {
+    const runningForMedia = (await deps.downloadsRepo.listForMedia?.([ticket.mediaKey], USABLE_STATUSES)) ?? []
+    const matching = runningForMedia.find((candidate) => downloadInfoHash(candidate) === ticket.infoHash)
+    if (matching) {
+      const requests = viewer.isAdmin ? [] : ((await deps.requestsRepo?.listByDownloads([matching.id])) ?? [])
+      const requesters = requests.map((req) => req.requestedByUserId)
+      if (mayOpenDownload(viewer, matching, requesters)) return matching
+    }
+  }
   const active = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, STREAM_KEY_PREFIX, ACTIVE_STATUSES)
   if (active.length >= limit) throw new LiveStreamLimitError(limit)
   // One key per attempt: concurrent requests for the same release share it, and
@@ -294,7 +435,7 @@ async function streamDownload(deps: Deps, env: Env, ticket: LiveTicket, limit: n
   return startStreamingDownload(
     deps,
     env,
-    { userId: ticket.userId, isAdmin: false },
+    { userId: ticket.userId, isAdmin: viewer.isAdmin },
     `${prefix}${attempts.length + 1}`,
     { magnet: ticket.magnet, title: ticket.title, mediaKey: ticket.mediaKey },
   )
@@ -302,15 +443,16 @@ async function streamDownload(deps: Deps, env: Env, ticket: LiveTicket, limit: n
 
 async function waitForFile(
   deps: Deps,
+  viewer: Viewer,
   download: DownloadRecord,
   ticket: LiveTicket,
   timing: { filesWaitMs?: number; filesPollMs?: number },
 ): Promise<TorrentFileEntry> {
   const deadline = Date.now() + (timing.filesWaitMs ?? FILES_WAIT_MS)
   for (;;) {
-    const current = await deps.downloadsRepo.get(ticket.userId, download.id)
+    const current = await deps.downloadsRepo.get(download.userId, download.id)
     if (current?.status === 'completed') {
-      return pickOrFail(await listStreamableFiles(deps, { userId: ticket.userId, isAdmin: false }, current.id), ticket)
+      return pickOrFail(await listStreamableFiles(deps, viewer, current.id), ticket)
     }
     if (!current || !ACTIVE_STATUSES.includes(current.status)) {
       throw new DownloadStreamError('not-streamable', 'The download stopped before it could be played.')
@@ -335,14 +477,16 @@ function pickOrFail(files: readonly TorrentFileEntry[], ticket: LiveTicket): Tor
   return file
 }
 
-function magnetOf(release: IndexerSearchItem): { uri: string; infoHash: string } | null {
-  const fromMagnet = release.magnetUrl ? /xt=urn:btih:([0-9a-f]{40})/i.exec(release.magnetUrl)?.[1] : undefined
-  if (fromMagnet && release.magnetUrl) return { uri: release.magnetUrl, infoHash: fromMagnet.toLowerCase() }
-  const hash = release.infoHash?.trim()
-  if (hash && /^[0-9a-f]{40}$/i.test(hash)) {
-    return { uri: `magnet:?xt=urn:btih:${hash.toLowerCase()}`, infoHash: hash.toLowerCase() }
-  }
-  return null
+async function stremioViewer(deps: Deps, userId: string): Promise<Viewer> {
+  const member = await deps.membersRepo?.get?.(userId)
+  return { userId, isAdmin: member?.role === 'admin' }
+}
+
+function downloadInfoHash(download: DownloadRecord): string | null {
+  const direct = download.infoHash?.trim()
+  if (direct && /^[0-9a-f]{40}$/i.test(direct)) return direct.toLowerCase()
+  const match = /xt=urn:btih:([0-9a-f]{40})/i.exec(download.spec.uri)
+  return match?.[1] ? match[1].toLowerCase() : null
 }
 
 function webReady(fileName: string): boolean {
