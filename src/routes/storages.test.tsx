@@ -152,6 +152,22 @@ function media(id: number, title: string, kind: MediaSearchItem['kind'] = 'movie
 }
 
 describe('StoragesPage', () => {
+  it('shows a single Add storage button when no storages are configured [spec: storages/empty-state]', async () => {
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+    )
+    renderApp('/admin/storages')
+    expect(await screen.findByText('No storage connected yet')).toBeInTheDocument()
+    const addButtons = screen.getAllByRole('button', { name: 'Add storage' })
+    expect(addButtons).toHaveLength(1)
+    fireEvent.click(addButtons[0]!)
+    expect(await screen.findByRole('button', { name: /Cloudflare R2/u })).toBeInTheDocument()
+  })
+
   it('explains that one more storage needs Pro, with no Pro marks on the page [spec: editions/pro-required-dialog]', async () => {
     const [first] = sampleStorages
     server.use(
