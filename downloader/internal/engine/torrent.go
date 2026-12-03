@@ -147,6 +147,13 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 			progress.report(t, false)
 		}
 	}
+	if req.Resume {
+		// The pieces a paused task kept are hashed again and only the
+		// missing or damaged ones are fetched.
+		if err := t.VerifyDataContext(ctx); err != nil {
+			return nil, fmt.Errorf("verify kept data: %w", err)
+		}
+	}
 	if cb.OnMetadata != nil {
 		cb.OnMetadata(torrentMetadata(t))
 	}
@@ -341,6 +348,16 @@ func (e *TorrentEngine) Release(downloadID, dir string, archived bool) {
 		e.mu.Unlock()
 		e.drop(held, dir)
 	}()
+}
+
+// Pause drops the task's torrent, so it no longer talks to peers, and keeps
+// its directory.
+func (e *TorrentEngine) Pause(downloadID, _ string) {
+	e.mu.Lock()
+	held := e.tasks[downloadID]
+	delete(e.tasks, downloadID)
+	e.mu.Unlock()
+	e.drop(held, "")
 }
 
 func (e *TorrentEngine) drop(held *torrentEntry, dir string) {

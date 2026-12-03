@@ -1,7 +1,8 @@
 // Package cloud keeps the node's channel to the hosted-download service
-// (ADR 0008, Contract 3). The service asks the node to join instances, meters
-// the bytes of their tasks and can abort a task; task data never passes
-// through it.
+// (ADR 0008, Contract 3, as ADR 0014 amends it). The service asks the node to
+// join instances, starts their hosted tasks, which the node then claims from
+// the instance, meters the bytes of those tasks and can abort one; task data
+// never passes through it.
 package cloud
 
 import (
@@ -39,6 +40,7 @@ const (
 
 // Sessions is what the channel uses of the node's sessions.
 type Sessions interface {
+	Claim(ctx context.Context, attachmentID, downloadID string) error
 	Usage() []sessions.TaskUsage
 	Abort(attachmentID, downloadID, reason string) bool
 	Detach(attachmentID string) (bool, error)
@@ -147,15 +149,49 @@ func (c *Channel) Revoked(attachment node.Attachment, status int) {
 	c.deliver(protocol.AttachmentRevoked{Type: protocol.TypeAttachmentRevoked, AttachmentID: attachment.AttachmentID, Status: status})
 }
 
-// TaskEnded sends the final usage.report of a cloud attachment's task.
-func (c *Channel) TaskEnded(attachment node.Attachment, downloadID string, usage runner.Usage) {
+// TaskEnded reports a cloud attachment's task that stopped: a paused one
+// with a usage.report in state paused, which frees its place, and an ended
+// one with its final usage.report.
+func (c *Channel) TaskEnded(attachment node.Attachment, end runner.TaskEnd) {
 	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
 		return
 	}
 	c.mu.Lock()
-	delete(c.reported, taskKey{attachment.AttachmentID, downloadID})
+	delete(c.reported, taskKey{attachment.AttachmentID, end.DownloadID})
 	c.mu.Unlock()
-	c.deliver(usageReport(attachment.AttachmentID, downloadID, usage, true))
+	report := usageReport(attachment.AttachmentID, end.DownloadID, end.Usage, !end.Paused)
+	if end.Paused {
+		report.State = protocol.TaskStatePaused
+	}
+	c.deliver(report)
+}
+
+// Released tells the service that a task it started did not run.
+func (c *Channel) Released(attachment node.Attachment, downloadID, reason string) {
+	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
+		return
+	}
+	c.release(attachment.AttachmentID, downloadID, reason)
+}
+
+func (c *Channel) release(attachmentID, downloadID, reason string) {
+	c.logger.Info("releasing a started task", "attachmentId", attachmentID, "downloadId", downloadID, "reason", reason)
+	c.deliver(protocol.TaskReleased{Type: protocol.TypeTaskReleased, AttachmentID: attachmentID, DownloadID: downloadID, Reason: reason})
+}
+
+// start claims a task the service started from the attachment's instance,
+// and releases it at once when the claim cannot reach the instance.
+func (c *Channel) start(ctx context.Context, msg protocol.TaskStart, nodeSessions Sessions) {
+	c.logger.Info("task started by the hosted-download service", "attachmentId", msg.AttachmentID, "downloadId", msg.DownloadID, "resume", msg.Resume)
+	err := nodeSessions.Claim(ctx, msg.AttachmentID, msg.DownloadID)
+	switch {
+	case err == nil:
+	case errors.Is(err, sessions.ErrUnknownAttachment):
+		c.release(msg.AttachmentID, msg.DownloadID, protocol.ReleasedUnknownAttachment)
+	default:
+		c.logger.Warn("cannot claim the task from its instance", "downloadId", msg.DownloadID, "error", err)
+		c.release(msg.AttachmentID, msg.DownloadID, protocol.ReleasedInstanceUnreachable)
+	}
 }
 
 // Run keeps the channel open, reconnecting with backoff, until ctx is
@@ -282,6 +318,17 @@ func (c *Channel) runOnce(ctx context.Context, sessions Sessions) (bool, error) 
 				continue
 			}
 			c.logger.Info("detached", "attachmentId", msg.AttachmentID, "found", found)
+		case protocol.TypeTaskStart:
+			var msg protocol.TaskStart
+			if err := json.Unmarshal(data, &msg); err != nil {
+				c.logger.Warn("failed to decode task.start", "error", err)
+				continue
+			}
+			c.joins.Add(1)
+			go func() {
+				defer c.joins.Done()
+				c.start(ctx, msg, sessions)
+			}()
 		case protocol.TypeTaskAbort:
 			var msg protocol.CloudTaskAbort
 			if err := json.Unmarshal(data, &msg); err != nil {
@@ -488,6 +535,7 @@ func usageReport(attachmentID, downloadID string, usage runner.Usage, final bool
 		DownloadedBytes: usage.DownloadedBytes,
 		UploadedBytes:   usage.UploadedBytes,
 		TotalBytes:      usage.TotalBytes,
+		State:           protocol.TaskStateRunning,
 		Final:           final,
 	}
 }

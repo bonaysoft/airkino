@@ -26,6 +26,9 @@ type DownloadRequest struct {
 	SourceType string
 	URI        string
 	Dir        string
+	// Resume continues a paused task from the data in Dir: a torrent checks
+	// the pieces it has and fetches only the rest.
+	Resume bool
 }
 
 // Metadata contains discovered resource metadata.
@@ -84,6 +87,9 @@ type Engine interface {
 	// Release lets go of the task: its directory is removed, at once or, for
 	// a torrent that seeds after it was archived, once seeding ends.
 	Release(downloadID, dir string, archived bool)
+	// Pause lets go of the task and keeps its directory, so a later Download
+	// with Resume continues from it.
+	Pause(downloadID, dir string)
 	Close() error
 }
 
@@ -120,6 +126,13 @@ func (r *Router) Release(sourceType, downloadID, dir string, archived bool) {
 		return
 	}
 	eng.Release(downloadID, dir, archived)
+}
+
+// Pause lets the engine for the source type go of the task, keeping its data.
+func (r *Router) Pause(sourceType, downloadID, dir string) {
+	if eng, err := r.engineFor(sourceType); err == nil {
+		eng.Pause(downloadID, dir)
+	}
 }
 
 // Close stops every engine.

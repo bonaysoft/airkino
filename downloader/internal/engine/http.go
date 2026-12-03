@@ -151,6 +151,10 @@ func (h *HTTPEngine) Release(_ string, dir string, _ bool) {
 	}
 }
 
+// Pause keeps the task directory; Download resumes the file in it with a
+// Range request.
+func (h *HTTPEngine) Pause(string, string) {}
+
 // Close implements Engine; the HTTP engine holds nothing between tasks.
 func (h *HTTPEngine) Close() error { return nil }
 

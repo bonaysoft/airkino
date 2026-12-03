@@ -22,6 +22,8 @@ type testHandler struct {
 	cancels  chan protocol.TaskControl
 	aborts   chan protocol.TaskControl
 	wants    chan protocol.StreamWant
+	// controls receives task.pause, task.resume and task.refused.
+	controls chan protocol.TaskControl
 }
 
 func newTestHandler() *testHandler {
@@ -31,6 +33,7 @@ func newTestHandler() *testHandler {
 		cancels:  make(chan protocol.TaskControl, 8),
 		aborts:   make(chan protocol.TaskControl, 8),
 		wants:    make(chan protocol.StreamWant, 8),
+		controls: make(chan protocol.TaskControl, 8),
 	}
 }
 
@@ -46,6 +49,10 @@ func (h *testHandler) OnStreamWant(_ context.Context, msg protocol.StreamWant) {
 func (h *testHandler) OnTaskAbort(_ context.Context, msg protocol.TaskControl) {
 	h.aborts <- msg
 }
+
+func (h *testHandler) OnTaskPause(_ context.Context, msg protocol.TaskControl)   { h.controls <- msg }
+func (h *testHandler) OnTaskResume(_ context.Context, msg protocol.TaskControl)  { h.controls <- msg }
+func (h *testHandler) OnTaskRefused(_ context.Context, msg protocol.TaskControl) { h.controls <- msg }
 
 func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 	var authHeader atomic.Value
@@ -104,6 +111,15 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 			Reason:     "quota exceeded",
 		})
 		_ = conn.Write(ctx, websocket.MessageText, abortMsg)
+
+		for _, control := range []protocol.TaskControl{
+			{Type: protocol.TypeTaskPause, DownloadID: "task-3"},
+			{Type: protocol.TypeTaskResume, DownloadID: "task-3"},
+			{Type: protocol.TypeTaskRefused, DownloadID: "task-4", Reason: "rerouted"},
+		} {
+			data, _ := json.Marshal(control)
+			_ = conn.Write(ctx, websocket.MessageText, data)
+		}
 
 		wantMsg, _ := json.Marshal(protocol.StreamWant{
 			Type:       protocol.TypeStreamWant,
@@ -191,6 +207,21 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for task.abort")
+	}
+
+	for _, want := range []protocol.TaskControl{
+		{Type: protocol.TypeTaskPause, DownloadID: "task-3"},
+		{Type: protocol.TypeTaskResume, DownloadID: "task-3"},
+		{Type: protocol.TypeTaskRefused, DownloadID: "task-4", Reason: "rerouted"},
+	} {
+		select {
+		case got := <-h.controls:
+			if got != want {
+				t.Fatalf("control frame = %+v, want %+v", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for %s", want.Type)
+		}
 	}
 
 	select {

@@ -154,6 +154,7 @@ func (e *recordingEngine) Download(context.Context, DownloadRequest, Callbacks) 
 }
 
 func (e *recordingEngine) Release(id, _ string, _ bool) { e.released = append(e.released, id) }
+func (e *recordingEngine) Pause(string, string)         {}
 
 func (e *recordingEngine) Close() error {
 	e.closed = true

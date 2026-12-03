@@ -26,6 +26,8 @@ type DownloadEngine interface {
 	// Release lets go of the task and removes its directory; an archived
 	// torrent may seed first.
 	Release(sourceType, downloadID, dir string, archived bool)
+	// Pause lets go of the task and keeps its directory.
+	Pause(sourceType, downloadID, dir string)
 }
 
 // DirectUploader abstracts the multipart HTTP uploader for testing.
@@ -49,9 +51,30 @@ type Config struct {
 	Stream StreamEngine
 	// HTTPClient uploads stream pieces; nil uses a client with a timeout.
 	HTTPClient *http.Client
-	// OnTaskEnd, when set, receives a task's final usage once it stopped,
-	// whatever the outcome.
-	OnTaskEnd func(downloadID string, usage Usage)
+	// OnTaskEnd, when set, receives a task's usage once it stopped: paused,
+	// with its data kept, or ended, whatever the outcome.
+	OnTaskEnd func(end TaskEnd)
+
+	// ClaimsOnly is set for a hosted attachment: the runner takes a
+	// task.assign or task.resume only as the answer to a claim of its own
+	// (ADR 0014).
+	ClaimsOnly bool
+	// OnReleased, when set, receives a claimed task that will not run: the
+	// instance refused the claim or did not answer it in ClaimTimeout.
+	OnReleased func(downloadID, reason string)
+	// ClaimTimeout bounds the wait for the answer to a claim.
+	ClaimTimeout time.Duration
+}
+
+const defaultClaimTimeout = 30 * time.Second
+
+// TaskEnd is how a task stopped.
+type TaskEnd struct {
+	DownloadID string
+	Usage      Usage
+	// Paused is set when the task stopped for a task.pause and its data is
+	// kept; otherwise the task ended.
+	Paused bool
 }
 
 // Usage is a task's cumulative byte counters, as the hosted-download service
@@ -111,6 +134,11 @@ func (m *meter) addStream(n int64) {
 	m.stream += n
 }
 
+// meterFrom continues the counters of a paused task.
+func meterFrom(u Usage) *meter {
+	return &meter{downloaded: u.DownloadedBytes, total: u.TotalBytes, storageDone: u.UploadedBytes}
+}
+
 func (m *meter) snapshot() Usage {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -125,12 +153,19 @@ type activeTask struct {
 	cancel   context.CancelFunc
 	canceled bool
 	aborted  bool
+	paused   bool
 	reason   string
 	// stream uploads the pieces players want, once the torrent's metadata
 	// arrived; want is the latest position asked for before that.
 	stream *streamer
 	want   *streamWant
-	usage  meter
+	usage  *meter
+}
+
+// pausedTask is a task stopped by task.pause whose data the node keeps.
+type pausedTask struct {
+	assign protocol.TaskAssign
+	usage  Usage
 }
 
 // Runner implements wsclient.Handler and orchestrates download -> organize -> direct upload.
@@ -143,6 +178,10 @@ type Runner struct {
 
 	mu     sync.Mutex
 	active map[string]*activeTask
+	paused map[string]*pausedTask
+	// claims holds the claims waiting for the instance's answer, each with
+	// the timer that gives it up.
+	claims map[string]*time.Timer
 	// detached drops every message to the hub: the node forgot the
 	// attachment without telling its instance.
 	detached bool
@@ -158,12 +197,17 @@ func New(cfg Config, eng DownloadEngine, up DirectUploader) *Runner {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 2 * time.Minute}
 	}
+	if cfg.ClaimTimeout <= 0 {
+		cfg.ClaimTimeout = defaultClaimTimeout
+	}
 	return &Runner{
 		cfg:      cfg,
 		engine:   eng,
 		uploader: up,
 		logger:   logger,
 		active:   make(map[string]*activeTask),
+		paused:   make(map[string]*pausedTask),
+		claims:   make(map[string]*time.Timer),
 	}
 }
 
@@ -186,10 +230,43 @@ func (r *Runner) OnWelcome(_ context.Context, msg protocol.HubWelcome) {
 
 // OnTaskAssign starts a background goroutine to download, organize, and upload a task.
 func (r *Runner) OnTaskAssign(ctx context.Context, assign protocol.TaskAssign) {
-	if assign.DownloadID == "" {
+	if assign.DownloadID == "" || !r.takeClaim(ctx, assign.DownloadID) {
 		return
 	}
+	r.mu.Lock()
+	kept := r.paused[assign.DownloadID]
+	delete(r.paused, assign.DownloadID)
+	r.mu.Unlock()
+	usage := Usage{}
+	if kept != nil {
+		usage = kept.usage
+	}
+	r.start(ctx, assign, usage, kept != nil)
+}
 
+// OnTaskResume continues a paused task from the data the node kept.
+func (r *Runner) OnTaskResume(ctx context.Context, msg protocol.TaskControl) {
+	if msg.DownloadID == "" || !r.takeClaim(ctx, msg.DownloadID) {
+		return
+	}
+	r.mu.Lock()
+	kept := r.paused[msg.DownloadID]
+	delete(r.paused, msg.DownloadID)
+	_, running := r.active[msg.DownloadID]
+	r.mu.Unlock()
+	if running {
+		return
+	}
+	if kept == nil {
+		r.emit(ctx, protocol.TaskFailed{Type: protocol.TypeTaskFailed, DownloadID: msg.DownloadID, Error: "this node holds no paused task to resume"})
+		return
+	}
+	r.start(ctx, kept.assign, kept.usage, true)
+}
+
+// start runs a task, continuing the counters and the data of a paused one
+// when resume is set.
+func (r *Runner) start(ctx context.Context, assign protocol.TaskAssign, usage Usage, resume bool) {
 	r.mu.Lock()
 	if _, exists := r.active[assign.DownloadID]; exists {
 		r.mu.Unlock()
@@ -197,24 +274,130 @@ func (r *Runner) OnTaskAssign(ctx context.Context, assign protocol.TaskAssign) {
 		return
 	}
 	taskCtx, cancel := context.WithCancel(ctx)
-	state := &activeTask{cancel: cancel}
+	state := &activeTask{cancel: cancel, usage: meterFrom(usage)}
 	r.active[assign.DownloadID] = state
 	r.wg.Add(1)
 	r.mu.Unlock()
 
 	go func() {
 		defer r.wg.Done()
-		defer func() {
-			cancel()
-			r.mu.Lock()
-			delete(r.active, assign.DownloadID)
-			r.mu.Unlock()
-			if r.cfg.OnTaskEnd != nil {
-				r.cfg.OnTaskEnd(assign.DownloadID, state.usage.snapshot())
-			}
-		}()
-		r.execute(taskCtx, assign, state)
+		paused := r.execute(taskCtx, assign, state, resume)
+		cancel()
+		end := TaskEnd{DownloadID: assign.DownloadID, Usage: state.usage.snapshot(), Paused: paused}
+		r.mu.Lock()
+		delete(r.active, assign.DownloadID)
+		if paused {
+			r.paused[assign.DownloadID] = &pausedTask{assign: assign, usage: end.Usage}
+		}
+		r.mu.Unlock()
+		if paused {
+			r.logger.Info("task paused", "downloadId", assign.DownloadID)
+			r.emit(context.Background(), protocol.TaskControl{Type: protocol.TypeTaskPaused, DownloadID: assign.DownloadID})
+		}
+		if r.cfg.OnTaskEnd != nil {
+			r.cfg.OnTaskEnd(end)
+		}
 	}()
+}
+
+// Claim asks the instance for a task the hosted-download service started. It
+// fails when the claim cannot be sent; otherwise the instance answers with
+// task.assign, task.resume or task.refused, or OnReleased is told after
+// ClaimTimeout.
+func (r *Runner) Claim(ctx context.Context, downloadID string) error {
+	r.mu.Lock()
+	if _, running := r.active[downloadID]; running {
+		r.mu.Unlock()
+		return nil
+	}
+	if previous := r.claims[downloadID]; previous != nil {
+		previous.Stop()
+	}
+	r.claims[downloadID] = time.AfterFunc(r.cfg.ClaimTimeout, func() {
+		if r.dropClaim(downloadID) {
+			r.logger.Warn("the instance did not answer a claim", "downloadId", downloadID)
+			r.released(downloadID, protocol.ReleasedClaimTimeout)
+		}
+	})
+	sender := r.sender
+	r.mu.Unlock()
+	err := errors.New("no session")
+	if sender != nil {
+		err = sender.SendJSON(ctx, protocol.TaskControl{Type: protocol.TypeTaskClaim, DownloadID: downloadID})
+	}
+	if err != nil {
+		r.dropClaim(downloadID)
+		return err
+	}
+	return nil
+}
+
+// OnTaskRefused gives up a claim the instance refused.
+func (r *Runner) OnTaskRefused(_ context.Context, msg protocol.TaskControl) {
+	if !r.dropClaim(msg.DownloadID) {
+		return
+	}
+	reason := msg.Reason
+	if reason == "" {
+		reason = protocol.ReleasedRefused
+	}
+	r.logger.Info("the instance refused a claim", "downloadId", msg.DownloadID, "reason", reason)
+	r.released(msg.DownloadID, reason)
+}
+
+func (r *Runner) released(downloadID, reason string) {
+	if r.cfg.OnReleased != nil {
+		r.cfg.OnReleased(downloadID, reason)
+	}
+}
+
+// dropClaim forgets a waiting claim and reports whether there was one.
+func (r *Runner) dropClaim(downloadID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	timer := r.claims[downloadID]
+	if timer == nil {
+		return false
+	}
+	timer.Stop()
+	delete(r.claims, downloadID)
+	return true
+}
+
+// takeClaim reports whether a task.assign or task.resume may run: always for
+// a self-hosted attachment, and for a hosted one only as the answer to a
+// claim, which it uses up. An unclaimed one is refused with task.failed.
+func (r *Runner) takeClaim(ctx context.Context, downloadID string) bool {
+	if !r.cfg.ClaimsOnly || r.dropClaim(downloadID) {
+		return true
+	}
+	r.logger.Warn("refusing a task this node did not claim", "downloadId", downloadID)
+	r.emit(ctx, protocol.TaskFailed{
+		Type:       protocol.TypeTaskFailed,
+		DownloadID: downloadID,
+		Error:      protocol.FailedNotClaimed,
+		Reason:     protocol.FailedNotClaimed,
+	})
+	return false
+}
+
+// OnTaskPause stops a running task and keeps its data; task.paused follows
+// once it stopped. A task paused already is confirmed again.
+func (r *Runner) OnTaskPause(ctx context.Context, msg protocol.TaskControl) {
+	r.mu.Lock()
+	state, running := r.active[msg.DownloadID]
+	if running {
+		state.paused = true
+	}
+	_, kept := r.paused[msg.DownloadID]
+	r.mu.Unlock()
+	switch {
+	case running:
+		r.logger.Info("pausing task", "downloadId", msg.DownloadID)
+		state.cancel()
+	case kept:
+		r.emit(ctx, protocol.TaskControl{Type: protocol.TypeTaskPaused, DownloadID: msg.DownloadID})
+	}
 }
 
 // OnTaskCancel cancels an active download and triggers cleanup.
@@ -256,6 +439,7 @@ func (r *Runner) Detach() {
 	for _, cancel := range cancels {
 		cancel()
 	}
+	r.DropPaused()
 }
 
 // OnStreamWant has the task's streamer fetch and upload the pieces from the
@@ -319,6 +503,9 @@ func (r *Runner) startStream(ctx context.Context, assign protocol.TaskAssign, st
 }
 
 func (r *Runner) cancelTask(downloadID string, abort bool, reason string) bool {
+	if r.dropPaused(downloadID, abort, reason) {
+		return true
+	}
 	r.mu.Lock()
 	state, ok := r.active[downloadID]
 	if ok {
@@ -338,6 +525,52 @@ func (r *Runner) cancelTask(downloadID string, abort bool, reason string) bool {
 	return ok
 }
 
+// dropPaused ends a paused task: its data is deleted and the hub told as a
+// running task's cancel or abort would be. It reports whether it was paused.
+func (r *Runner) dropPaused(downloadID string, abort bool, reason string) bool {
+	r.mu.Lock()
+	kept := r.paused[downloadID]
+	delete(r.paused, downloadID)
+	r.mu.Unlock()
+	if kept == nil {
+		return false
+	}
+	r.logger.Info("ending paused task", "downloadId", downloadID, "abort", abort, "reason", reason)
+	r.release(kept.assign, false)
+	frame := protocol.TypeTaskCancel
+	if abort {
+		frame = protocol.TypeTaskAbort
+	}
+	r.emit(context.Background(), protocol.TaskControl{Type: frame, DownloadID: downloadID, Reason: reason})
+	if r.cfg.OnTaskEnd != nil {
+		r.cfg.OnTaskEnd(TaskEnd{DownloadID: downloadID, Usage: kept.usage})
+	}
+	return true
+}
+
+// DropPaused deletes the data of every paused task without a word to the
+// hub, as the session ends.
+func (r *Runner) DropPaused() {
+	r.mu.Lock()
+	kept := r.paused
+	r.paused = make(map[string]*pausedTask)
+	r.mu.Unlock()
+	for id, task := range kept {
+		r.release(task.assign, false)
+		if r.cfg.OnTaskEnd != nil {
+			r.cfg.OnTaskEnd(TaskEnd{DownloadID: id, Usage: task.usage})
+		}
+	}
+}
+
+func (r *Runner) taskDir(downloadID string) string {
+	return filepath.Join(r.cfg.DownloadDir, downloadID)
+}
+
+func (r *Runner) release(assign protocol.TaskAssign, archived bool) {
+	r.engine.Release(assign.Resource.SourceType, r.engineID(assign.DownloadID), r.taskDir(assign.DownloadID), archived)
+}
+
 // engineID is the task's key in the engines shared by every runner.
 func (r *Runner) engineID(downloadID string) string {
 	if r.cfg.Scope == "" {
@@ -346,12 +579,18 @@ func (r *Runner) engineID(downloadID string) string {
 	return r.cfg.Scope + "/" + downloadID
 }
 
-func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state *activeTask) {
-	taskDir := filepath.Join(r.cfg.DownloadDir, assign.DownloadID)
+// execute runs the task until it ends or is paused, and reports whether it
+// was paused with its data kept.
+func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state *activeTask, resume bool) (paused bool) {
+	taskDir := r.taskDir(assign.DownloadID)
 	engineID := r.engineID(assign.DownloadID)
 	archived := false
 	defer func() {
-		r.engine.Release(assign.Resource.SourceType, engineID, taskDir, archived)
+		if paused {
+			r.engine.Pause(assign.Resource.SourceType, engineID, taskDir)
+			return
+		}
+		r.release(assign, archived)
 	}()
 	// Streaming goes on while the files are archived and stops before the
 	// engine lets the torrent go.
@@ -361,6 +600,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 	r.logger.Info("starting task",
 		"downloadId", assign.DownloadID,
 		"sourceType", assign.Resource.SourceType,
+		"resume", resume,
 	)
 
 	dlResult, err := r.engine.Download(ctx, engine.DownloadRequest{
@@ -368,6 +608,7 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 		SourceType: assign.Resource.SourceType,
 		URI:        assign.Resource.URI,
 		Dir:        taskDir,
+		Resume:     resume,
 	}, engine.Callbacks{
 		OnMetadata: func(meta engine.Metadata) {
 			files := make([]protocol.TorrentFile, 0, len(meta.Files))
@@ -402,22 +643,20 @@ func (r *Runner) execute(ctx context.Context, assign protocol.TaskAssign, state 
 		},
 	})
 	if err != nil {
-		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("download: %w", err))
-		return
+		return r.handleTaskError(assign.DownloadID, state, fmt.Errorf("download: %w", err))
 	}
 	state.usage.observeDownload(dlResult.TotalBytes, dlResult.TotalBytes)
 
 	uploadBaseURL, err := protocol.ResolveUploadBaseURL(assign)
 	if err != nil {
-		r.handleTaskError(assign.DownloadID, state, err)
-		return
+		return r.handleTaskError(assign.DownloadID, state, err)
 	}
-	if err := r.archive(ctx, assign, uploadBaseURL, taskDir, dlResult, &state.usage); err != nil {
-		r.handleTaskError(assign.DownloadID, state, fmt.Errorf("upload: %w", err))
-		return
+	if err := r.archive(ctx, assign, uploadBaseURL, taskDir, dlResult, state.usage); err != nil {
+		return r.handleTaskError(assign.DownloadID, state, fmt.Errorf("upload: %w", err))
 	}
 	archived = true
 	r.logger.Info("task completed", "downloadId", assign.DownloadID)
+	return false
 }
 
 // archive reports every downloaded file to Airkino and uploads the ones it
@@ -496,20 +735,28 @@ func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, upload
 	return nil
 }
 
-func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error) {
+// handleTaskError tells the hub how a task stopped, and reports whether it
+// stopped for a pause.
+func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error) bool {
 	r.mu.Lock()
 	canceled := state.canceled
 	aborted := state.aborted
+	paused := state.paused
 	reason := state.reason
+	detached := r.detached
 	r.mu.Unlock()
 
+	// A pause keeps the data unless the task is ended as well.
+	if paused && !aborted && !canceled && !detached {
+		return true
+	}
 	if aborted {
 		r.emit(context.Background(), protocol.TaskControl{
 			Type:       protocol.TypeTaskAbort,
 			DownloadID: downloadID,
 			Reason:     reason,
 		})
-		return
+		return false
 	}
 	if canceled {
 		r.emit(context.Background(), protocol.TaskControl{
@@ -517,10 +764,10 @@ func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error
 			DownloadID: downloadID,
 			Reason:     reason,
 		})
-		return
+		return false
 	}
 	if errors.Is(err, context.Canceled) {
-		return
+		return false
 	}
 
 	r.logger.Error("task failed", "downloadId", downloadID, "error", err)
@@ -529,6 +776,7 @@ func (r *Runner) handleTaskError(downloadID string, state *activeTask, err error
 		DownloadID: downloadID,
 		Error:      err.Error(),
 	})
+	return false
 }
 
 func (r *Runner) emit(ctx context.Context, msg any) {

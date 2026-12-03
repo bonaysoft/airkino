@@ -55,9 +55,13 @@ type Config struct {
 	// refused (HTTP 401 or 403) was dropped. The cloud channel reports it as
 	// attachment.revoked.
 	OnRevoked func(attachment node.Attachment, status int)
-	// OnTaskEnd, when set, receives each task's final usage once it stopped.
-	// The cloud channel reports it as the task's final usage.report.
-	OnTaskEnd func(attachment node.Attachment, downloadID string, usage runner.Usage)
+	// OnTaskEnd, when set, receives each task's usage once it stopped,
+	// paused or ended. The cloud channel reports it as a paused or final
+	// usage.report.
+	OnTaskEnd func(attachment node.Attachment, end runner.TaskEnd)
+	// OnReleased, when set, receives a claimed task of a hosted attachment
+	// that will not run. The cloud channel reports it as task.released.
+	OnReleased func(attachment node.Attachment, downloadID, reason string)
 
 	// Client adjusts each session's wsclient configuration; tests use it.
 	Client func(*wsclient.Config)
@@ -167,6 +171,20 @@ func (m *Manager) Usage() []TaskUsage {
 		}
 	}
 	return out
+}
+
+// ErrUnknownAttachment is a claim for an attachment the node does not run.
+var ErrUnknownAttachment = errors.New("no session for this attachment")
+
+// Claim asks the instance of the hosted attachment with this attachment id
+// for a task the hosted-download service started. It fails with
+// ErrUnknownAttachment, or when the claim cannot reach the instance.
+func (m *Manager) Claim(ctx context.Context, attachmentID, downloadID string) error {
+	s := m.byAttachmentID(attachmentID)
+	if s == nil {
+		return ErrUnknownAttachment
+	}
+	return s.runner.Claim(ctx, downloadID)
 }
 
 // Abort stops a task of the attachment with this attachment id and tells its
@@ -299,12 +317,15 @@ func (m *Manager) start(parent context.Context, target Target) {
 		PartSizeBytes: m.cfg.PartSizeBytes,
 		Logger:        log,
 		Stream:        m.cfg.Stream,
+		// A hosted node runs only the tasks the service started (ADR 0014).
+		ClaimsOnly: target.Source == node.SourceCloud,
 	}
+	attachment := target.Attachment
 	if m.cfg.OnTaskEnd != nil {
-		attachment := target.Attachment
-		runnerCfg.OnTaskEnd = func(downloadID string, usage runner.Usage) {
-			m.cfg.OnTaskEnd(attachment, downloadID, usage)
-		}
+		runnerCfg.OnTaskEnd = func(end runner.TaskEnd) { m.cfg.OnTaskEnd(attachment, end) }
+	}
+	if m.cfg.OnReleased != nil {
+		runnerCfg.OnReleased = func(downloadID, reason string) { m.cfg.OnReleased(attachment, downloadID, reason) }
 	}
 	s := &session{
 		target:   target,
@@ -327,6 +348,8 @@ func (m *Manager) start(parent context.Context, target Target) {
 func (m *Manager) serve(ctx context.Context, s *session, log *slog.Logger) {
 	target := s.target
 	taskRunner := s.runner
+	// Paused tasks are kept only while their session runs.
+	defer taskRunner.DropPaused()
 	defer taskRunner.Wait()
 
 	clientCfg := wsclient.Config{
