@@ -194,6 +194,30 @@ describe('Admin › Downloads › Nodes', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/allowance is used up this month/u)
   })
 
+  it('says in words why no hosted node is assigned, and stops once one connects [spec: hosted/attachment-failed]', async () => {
+    let current = downloader({
+      ...hosted,
+      healthStatus: 'offline',
+      attachment: { attachmentId: 'att_1', status: 'failed', error: 'no-node-available' },
+    })
+    serveNodes([current], [])
+    server.use(http.get('/api/downloaders', () => HttpResponse.json({ items: [current] })))
+    const { queryClient } = renderApp('/admin/downloaders')
+    expect(await screen.findByText(/no hosted-download node free right now/u)).toBeInTheDocument()
+    expect(screen.queryByText(/no-node-available/u)).not.toBeInTheDocument()
+
+    current = downloader({
+      ...current,
+      attachment: { attachmentId: 'att_1', status: 'failed', error: 'join-code-required' },
+    })
+    await queryClient.invalidateQueries()
+    expect(await screen.findByText('The cloud has not assigned a node yet. Refresh to try again.')).toBeInTheDocument()
+
+    current = downloader({ ...current, healthStatus: 'online' })
+    await queryClient.invalidateQueries()
+    await waitFor(() => expect(screen.queryByText(/has not assigned a node/u)).not.toBeInTheDocument())
+  })
+
   it('explains how to start hosted download from the offer', async () => {
     serveNodes([nas], [])
     server.use(http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))))
