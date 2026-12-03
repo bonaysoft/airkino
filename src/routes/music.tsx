@@ -2,7 +2,7 @@ import type { LibraryAlbum, LibraryTrack, MusicDiscoveryInput, MusicSearchItem }
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import {
   AlbumCard,
   AlbumGrid,
@@ -98,6 +98,7 @@ export function MusicLibraryPage() {
         ? artists.data && t('musicArtistCount', { count: artists.data.length })
         : songs.data && t('musicSongCount', { count: songItems.length })
   const empty = albums.data && albums.data.length === 0
+  if (empty) return <Navigate to={musicTabPaths.discover} replace />
 
   return (
     <>
@@ -138,18 +139,7 @@ export function MusicLibraryPage() {
       </FilterBar>
       {albums.isPending ? <AlbumGridSkeleton /> : null}
       {albums.error ? <EmptyList>{t('musicLibraryFailed')}</EmptyList> : null}
-      {empty ? (
-        <EmptyList
-          action={
-            <Link to={musicTabPaths.discover} className="font-semibold text-[14px] text-ink underline">
-              {t('musicLibraryEmptyAction')}
-            </Link>
-          }
-        >
-          {t('musicLibraryEmpty')}
-        </EmptyList>
-      ) : null}
-      {!empty && view === 'albums' && albumItems.length > 0 ? (
+      {view === 'albums' && albumItems.length > 0 ? (
         <AlbumGrid label={t('musicViewAlbums')}>
           {albumItems.map((album) => (
             <AlbumCard
@@ -165,7 +155,7 @@ export function MusicLibraryPage() {
           ))}
         </AlbumGrid>
       ) : null}
-      {!empty && view === 'artists' ? (
+      {view === 'artists' ? (
         artists.isPending ? (
           <AlbumGridSkeleton />
         ) : (
@@ -182,7 +172,7 @@ export function MusicLibraryPage() {
           </AlbumGrid>
         )
       ) : null}
-      {!empty && view === 'songs' ? (
+      {view === 'songs' ? (
         songs.isPending ? (
           <TrackListSkeleton />
         ) : (

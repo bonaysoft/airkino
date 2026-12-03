@@ -87,7 +87,7 @@ describe('Films & Series → Library', () => {
     expect(screen.getByRole('button', { name: 'Genre' })).toHaveTextContent('Genre: Drama')
   })
 
-  it('reads titles the catalog has not ingested from TMDB, and says when the library is empty', async () => {
+  it('reads titles the catalog has not ingested from TMDB, and redirects to Discover when the library is empty [spec: films/empty-library-discover]', async () => {
     server.use(
       http.get('/api/library/titles', () =>
         HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'), false, false)], genres: [] }),
@@ -98,10 +98,22 @@ describe('Films & Series → Library', () => {
     expect(await screen.findByText('Fight Club')).toBeInTheDocument()
     first.unmount()
 
-    server.use(http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })))
-    renderApp('/films', { role: 'user' })
-    expect(await screen.findByText(/Nothing is in the library yet/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to Discover' })).toHaveAttribute('href', '/films/discover')
+    server.use(
+      http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })),
+      http.get('/api/charts/:chart/entries', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.get('/api/catalog/genres', () => HttpResponse.json({ items: [] })),
+      http.get('/api/catalog/:resource', () => HttpResponse.json(page([]))),
+    )
+    const empty = renderApp('/films', { role: 'user' })
+    await waitFor(() => expect(empty.router.state.location.pathname).toBe('/films/discover'))
+    empty.unmount()
+
+    // An empty filtered result stays on Library instead of jumping to Discover.
+    const filtered = renderApp('/films?kind=movie', { role: 'user' })
+    expect(await screen.findByText(/Nothing in the library matches/)).toBeInTheDocument()
+    expect(filtered.router.state.location.pathname).toBe('/films')
   })
 
   it('puts only the rating and the save mark on a poster [spec: films/poster-marks]', async () => {

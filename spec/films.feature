@@ -43,3 +43,9 @@ Feature: Films & Series
     Given any poster in Films & Series
     When it is shown
     Then it has the rating flush in the bottom-right corner and the save mark, and no other control or progress bar
+
+  @films/empty-library-discover @web
+  Scenario: An empty Films & Series library opens Discover instead
+    Given the drive holds no films or series
+    When a member opens Films & Series
+    Then they are taken to the Discover tab

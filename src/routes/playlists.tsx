@@ -22,7 +22,7 @@ function matches(playlist: PlaylistSummary, filter: PlaylistFilter): boolean {
 
 /**
  * Mine → Playlists (playlists.html): every playlist, the same ones Jellyfin clients show, filtered
- * by what they hold. The first card makes a new one.
+ * by what they hold.
  */
 export function PlaylistsPage() {
   const { t } = useTranslation()
@@ -74,21 +74,21 @@ export function PlaylistsPage() {
           ]}
           onChange={(value) => update('sort', value, 'updated')}
         />
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="ml-auto inline-flex h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-3.5 font-semibold text-[14px] text-brand-ink transition-opacity hover:opacity-90"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t('playlistsNew')}
+        </button>
       </FilterBar>
       {playlists.error ? <EmptyList>{t('playlistsFailed')}</EmptyList> : null}
-      {playlists.error ? null : (
+      {!playlists.error && (playlists.isPending || items.length > 0) ? (
         <section
           aria-label={t('playlistsTitle')}
           className="grid grid-cols-1 gap-x-[18px] gap-y-7 px-4 pt-4 pb-14 min-[480px]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))] sm:px-[56px]"
         >
-          <button type="button" onClick={() => setCreating(true)} className="group/card block min-w-0 text-left">
-            <span className="grid aspect-video place-items-center rounded-[10px] border border-ink-3/40 border-dashed font-semibold text-ink-2 transition-colors group-hover/card:border-ink-3 group-hover/card:text-ink">
-              <span className="inline-flex items-center gap-2">
-                <Plus className="size-[18px]" aria-hidden="true" />
-                {t('playlistsNew')}
-              </span>
-            </span>
-          </button>
           {playlists.isPending
             ? Array.from({ length: 3 }, (_, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
@@ -99,9 +99,9 @@ export function PlaylistsPage() {
               ))
             : items.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} />)}
         </section>
-      )}
-      {playlists.data && all.length === 0 ? (
-        <p className="px-4 text-[14px] text-ink-3 sm:px-[56px]">{t('playlistsEmpty')}</p>
+      ) : null}
+      {!playlists.error && !playlists.isPending && items.length === 0 ? (
+        <EmptyList>{t('playlistsEmpty')}</EmptyList>
       ) : null}
       <NewPlaylistDialog
         open={creating}

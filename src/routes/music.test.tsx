@@ -426,4 +426,16 @@ describe('Music', () => {
     expect(await screen.findByText('Arriving · 40%')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
   })
+
+  it('redirects to Discover when the music library is empty [spec: music/empty-library-discover]', async () => {
+    server.use(
+      http.get('/api/music-library/albums', () => HttpResponse.json({ items: [] })),
+      http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
+      http.get('/api/catalog/music', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24, totalItems: 0, totalPages: 0 } }),
+      ),
+    )
+    const { router } = renderApp('/music', { role: 'user' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/music/discover'))
+  })
 })

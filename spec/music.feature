@@ -78,3 +78,9 @@ Feature: Music
     Given a member whose Netease playlists are synced
     When they open Saved → Playlists
     Then each playlist is listed with its song count and owner, and opens its track list
+
+  @music/empty-library-discover @web
+  Scenario: An empty Music library opens Discover instead
+    Given the drive holds no music
+    When a member opens Music
+    Then they are taken to the Discover tab
