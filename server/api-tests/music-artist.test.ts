@@ -43,31 +43,39 @@ function request(path: string, cookie: string, origin: string, init?: RequestIni
 
 /** AirMeta, listing `providers`, with MusicBrainz knowing Radiohead and the profile sources answering by `profile`. */
 function airmeta(providers: string[], profile: (url: URL) => Response | undefined) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: string | URL) => {
-      const url = new URL(input.toString())
-      if (url.pathname === '/v1/providers') {
-        return Response.json({ providers: providers.map((id) => ({ id, basePath: `/v1/${id}` })) })
-      }
-      if (url.pathname === `/v1/musicbrainz/artist/${MBID}`) {
-        return Response.json({
-          id: MBID,
-          name: 'Radiohead',
-          type: 'Group',
-          country: 'GB',
-          'life-span': { begin: '1991' },
-          genres: [{ name: 'alternative rock', count: 9 }],
-          relations: [
-            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-            { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
-          ],
-        })
-      }
-      if (url.pathname === '/v1/musicbrainz/release-group') return Response.json({ 'release-groups': [] })
-      return profile(url) ?? new Response('not found', { status: 404 })
-    }),
-  )
+  const read = async (input: string | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input.toString())
+    if (url.pathname === '/v1/batch') {
+      const { requests } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      const responses = await Promise.all(
+        requests.map(async ({ path }) => {
+          const answer = await read(new URL(path, url.origin))
+          return { status: answer.status, body: await answer.json().catch(() => null) }
+        }),
+      )
+      return Response.json({ responses })
+    }
+    if (url.pathname === '/v1/providers') {
+      return Response.json({ providers: providers.map((id) => ({ id, basePath: `/v1/${id}` })) })
+    }
+    if (url.pathname === `/v1/musicbrainz/artist/${MBID}`) {
+      return Response.json({
+        id: MBID,
+        name: 'Radiohead',
+        type: 'Group',
+        country: 'GB',
+        'life-span': { begin: '1991' },
+        genres: [{ name: 'alternative rock', count: 9 }],
+        relations: [
+          { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
+          { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
+        ],
+      })
+    }
+    if (url.pathname === '/v1/musicbrainz/release-group') return Response.json({ 'release-groups': [] })
+    return profile(url) ?? new Response('not found', { status: 404 })
+  }
+  vi.stubGlobal('fetch', vi.fn(read))
 }
 
 async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
@@ -79,10 +87,13 @@ async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
 }
 
 describe('artist page profile', () => {
-  it("shows the artist's Deezer photo and English Wikipedia summary read through AirMeta [spec: music/artist-profile]", async () => {
+  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile]", async () => {
     const origin = 'https://airmeta-artist.airkino.test'
     const cookie = await signIn()
-    airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'wikidata', 'wikipedia'], (url) => {
+    airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
+      if (url.pathname === `/v1/fanart/music/${MBID}`) {
+        return Response.json({ artistbackground: [{ url: 'https://fanart/radiohead-wide.jpg', likes: '3' }] })
+      }
       if (url.pathname === '/v1/deezer/artist/399') {
         return Response.json({ id: 399, name: 'Radiohead', nb_fan: 3e6, picture_xl: 'https://cdn/radiohead.jpg' })
       }
@@ -104,6 +115,7 @@ describe('artist page profile', () => {
     expect(await response.json()).toMatchObject({
       name: 'Radiohead',
       photoUrl: 'https://cdn/radiohead.jpg',
+      backgroundUrl: 'https://fanart/radiohead-wide.jpg',
       biography: { summary: SUMMARY, url: 'https://en.wikipedia.org/wiki/Radiohead' },
     })
   })

@@ -8,6 +8,7 @@ import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, Mu
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import { resolveMusicTargets } from './media-sources'
+import { findAlbumArtwork, findArtistArtwork } from './music-artwork'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
 import { ResourceNotFoundError } from './resource-errors'
 
@@ -120,12 +121,29 @@ function albumRecord(details: MusicAlbumDetails): Omit<MusicLibraryAlbumRecord, 
 
 // ─── Listing ────────────────────────────────────────────────────────────────
 
-/** Every album the drive holds, newest addition first. */
+/** Every album the drive holds, newest addition first, with Deezer's cover when it has one. */
 export async function listLibraryAlbums(deps: Deps): Promise<LibraryAlbum[]> {
-  return groupAlbums(await deps.musicLibraryRepo.listTracks())
+  return withAlbumCovers(deps, groupAlbums(await deps.musicLibraryRepo.listTracks()))
 }
 
-/** Every artist with albums in the drive, by name. */
+async function withAlbumCovers(deps: Deps, albums: LibraryAlbum[]): Promise<LibraryAlbum[]> {
+  const covers = await libraryCovers(deps, albums)
+  return albums.map((album) => ({ ...album, coverUrl: covers.get(album.mediaKey) ?? album.coverUrl }))
+}
+
+/** Deezer's card-size cover of each album, by album key. */
+async function libraryCovers(
+  deps: Deps,
+  albums: Pick<LibraryAlbum, 'mediaKey' | 'title' | 'artist'>[],
+): Promise<Map<string, string>> {
+  const artwork = await findAlbumArtwork(
+    deps,
+    albums.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
+  )
+  return new Map([...artwork].map(([key, art]) => [key, art.thumbnailUrl]))
+}
+
+/** Every artist with albums in the drive, by name, with their Deezer photo or else an album cover. */
 export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
   const artists = new Map<string, LibraryArtist>()
   for (const album of await listLibraryAlbums(deps)) {
@@ -144,12 +162,22 @@ export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
       coverUrl: album.coverUrl,
     })
   }
-  return [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const listed = [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const photos = await findArtistArtwork(
+    deps,
+    listed.flatMap((artist) => (artist.artistKey && artist.name ? [{ key: artist.artistKey, name: artist.name }] : [])),
+  )
+  return listed.map((artist) => {
+    const photo = artist.artistKey ? photos.get(artist.artistKey) : undefined
+    return photo ? { ...artist, coverUrl: photo.thumbnailUrl } : artist
+  })
 }
 
 /** Every track the drive holds, newest album first and in track order. */
 export async function listLibraryTracks(deps: Deps, links: MusicLibraryLinks): Promise<LibraryTrack[]> {
-  return (await deps.musicLibraryRepo.listTracks()).map((row) => toTrack(row, links))
+  const rows = await deps.musicLibraryRepo.listTracks()
+  const covers = await libraryCovers(deps, groupAlbums(rows))
+  return rows.map((row) => toTrack(row, links, covers))
 }
 
 /** An album the drive holds, with its tracks in order; null when the drive holds none of it. */
@@ -159,9 +187,11 @@ export async function getLibraryAlbum(
   links: MusicLibraryLinks,
 ): Promise<LibraryAlbumDetails | null> {
   const rows = await deps.musicLibraryRepo.listTracks(albumKey)
-  const [album] = groupAlbums(rows)
-  if (!album) return null
-  return { album, tracks: rows.map((row) => toTrack(row, links)) }
+  const [grouped] = groupAlbums(rows)
+  if (!grouped) return null
+  const covers = await libraryCovers(deps, [grouped])
+  const album = { ...grouped, coverUrl: covers.get(grouped.mediaKey) ?? grouped.coverUrl }
+  return { album, tracks: rows.map((row) => toTrack(row, links, covers)) }
 }
 
 /** Opens an indexed track for the browser's audio player. */
@@ -202,14 +232,14 @@ function groupAlbums(rows: MusicLibraryTrackRow[]): LibraryAlbum[] {
   }))
 }
 
-function toTrack(row: MusicLibraryTrackRow, links: MusicLibraryLinks): LibraryTrack {
+function toTrack(row: MusicLibraryTrackRow, links: MusicLibraryLinks, covers: Map<string, string>): LibraryTrack {
   return {
     id: row.id,
     albumKey: row.album.albumKey,
     albumTitle: row.album.title,
     artist: row.album.artist,
     artistKey: row.album.artistKey,
-    coverUrl: row.album.coverUrl,
+    coverUrl: covers.get(row.album.albumKey) ?? row.album.coverUrl,
     discNumber: row.discNumber,
     trackNumber: row.trackNumber,
     title: row.title,

@@ -8,13 +8,13 @@ import {
   deleteMediaSource,
   getAppRuntimeConfig,
   getMediaSourceHealth,
-  LISTENBRAINZ_DIRECT_API_BASE,
   MUSICBRAINZ_DIRECT_API_BASE,
   resolveMusicTargets,
   resolveSourceTarget,
   TMDB_DIRECT_API_BASE,
   updateMediaSource,
 } from './media-sources'
+import { LISTENBRAINZ_DIRECT_API_BASE } from './metadata-addon-state'
 import type { MediaSourceRecord, MetadataCloud, MetadataProviderId } from './ports'
 
 function sourceRecord(overrides: Partial<MediaSourceRecord> = {}): MediaSourceRecord {
@@ -38,6 +38,7 @@ function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz', 'covera
   return {
     baseUrl: (provider) => `https://metadata.airkino.test/v1/${provider}`,
     providers: async () => providers,
+    batch: async () => [],
   }
 }
 

@@ -434,11 +434,13 @@ export function MusicArtistPage() {
   return (
     <div className="relative">
       <TopBar />
-      <div className="relative isolate grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-8 sm:grid-cols-[220px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] sm:pb-10">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_20%,transparent))]"
-        />
+      <div
+        className={cn(
+          'relative isolate grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-8 sm:grid-cols-[220px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] sm:pb-10',
+          artist.backgroundUrl && 'pt-[200px] sm:pt-[min(34vh,320px)]',
+        )}
+      >
+        <ArtistBackdrop backgroundUrl={artist.backgroundUrl} photoUrl={artist.photoUrl} />
         <div className="mx-auto w-[180px] sm:mx-0 sm:w-[220px]">
           <ArtistCard to={null} name="" subtitle="" coverUrl={portrait} />
         </div>
@@ -496,6 +498,38 @@ export function MusicArtistPage() {
         </ArtistShelf>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Behind an artist's header: their wide fanart.tv photo fading into the page, or else their photo
+ * blurred into a wash of its colours, under the ground-coloured fade text sits on.
+ */
+function ArtistBackdrop({ backgroundUrl, photoUrl }: { backgroundUrl: string | null; photoUrl: string | null }) {
+  return (
+    <>
+      {backgroundUrl ? (
+        <img
+          src={backgroundUrl}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 size-full object-cover object-[center_22%] opacity-80 [mask-image:linear-gradient(black_45%,transparent)]"
+          onError={(event) => {
+            event.currentTarget.style.display = 'none'
+          }}
+        />
+      ) : photoUrl ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-center bg-cover opacity-45 blur-[60px] saturate-[1.4] [mask-image:linear-gradient(black_30%,transparent)]"
+          style={{ backgroundImage: `url(${photoUrl})` }}
+        />
+      ) : null}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_20%,transparent)_70%,transparent)]"
+      />
+    </>
   )
 }
 

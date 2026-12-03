@@ -3,6 +3,7 @@ import { parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
+import { addonSources } from './metadata-addon-state'
 
 /** The most followed requests one calendar reads. */
 const MAX_FOLLOWED_REQUESTS = 500
@@ -97,8 +98,7 @@ async function withAirTimes(
   range: CalendarRange,
 ): Promise<ScheduledTitle[]> {
   const none = new Map<string, string>()
-  const listed = (await deps.metadataCloud?.providers())?.includes('tvmaze')
-  const baseUrl = listed ? deps.metadataCloud?.baseUrl('tvmaze') : undefined
+  const baseUrl = (await addonSources(deps, 'tvmaze'))?.tvmaze
   if (!baseUrl) return scheduled.map((title) => ({ ...title, airTimes: none }))
   const airing = scheduled
     .flatMap((title) => {

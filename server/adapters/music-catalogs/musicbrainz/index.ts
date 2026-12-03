@@ -1,3 +1,4 @@
+import { musicNameKey } from '@server/domain/music-names'
 import {
   type MusicArtistLookup,
   type MusicProvider,
@@ -243,6 +244,9 @@ export async function discoverMusicAlbums(
     })
   }
 
+  if (!targets.listenBrainzBaseUrl) {
+    throw new MusicProviderError('ListenBrainz cannot be read now.', 503, 'LISTENBRAINZ_UNAVAILABLE')
+  }
   const url = new URL(
     `${targets.listenBrainzBaseUrl}/stats/sitewide/${input.chartType === 'tracks' ? 'recordings' : 'releases'}`,
   )
@@ -269,10 +273,24 @@ export async function discoverMusicAlbums(
   if (payload.payload?.releases !== undefined && !Array.isArray(payload.payload.releases)) {
     throw new MusicProviderError('ListenBrainz top releases response has invalid releases.', 502, 'LISTENBRAINZ_FAILED')
   }
-  const results = (payload.payload?.releases ?? [])
+  const releases = payload.payload?.releases ?? []
+  const results = releases
     .map(toPopularMusicAlbumSearchItem)
     .filter((item): item is MusicAlbumSearchItem => item !== null)
-  return toResourcePage(results, input.page, input.pageSize)
+  // The chart counts each edition of an album apart; the page shows the album once. Whether a
+  // next page exists still follows the chart's own length.
+  return { ...toResourcePage(results, input.page, input.pageSize), results: oneEditionEach(results) }
+}
+
+/** The first of the albums with the same artist and title, which the chart ranks highest. */
+function oneEditionEach(items: MusicAlbumSearchItem[]): MusicAlbumSearchItem[] {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const key = `${musicNameKey(item.artist ?? '')}\u0000${musicNameKey(item.title)}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails> {
@@ -381,7 +399,7 @@ function linkedIds(relations: NonNullable<MusicBrainzArtist['relations']>) {
 function releaseGroupCoverArt(mbid: string): MusicCoverArt {
   if (!MBID_PATTERN.test(mbid)) return emptyCoverArt()
   const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release-group/${mbid}`
-  return { frontUrl: `${base}/front`, frontThumbnailUrl: `${base}/front-250`, backUrl: null, backThumbnailUrl: null }
+  return { frontUrl: `${base}/front`, frontThumbnailUrl: `${base}/front-500`, backUrl: null, backThumbnailUrl: null }
 }
 
 async function lookupReleaseGroup(target: SourceTarget, mbid: string): Promise<MusicBrainzReleaseGroup> {
@@ -728,7 +746,7 @@ function getListenBrainzCoverArt(release: ListenBrainzTopRelease): MusicCoverArt
   const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release/${release.caa_release_mbid}/${release.caa_id}`
   return {
     frontUrl: `${base}.jpg`,
-    frontThumbnailUrl: `${base}-250.jpg`,
+    frontThumbnailUrl: `${base}-500.jpg`,
     backUrl: null,
     backThumbnailUrl: null,
   }

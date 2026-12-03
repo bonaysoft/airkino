@@ -13,6 +13,7 @@ import {
   type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { addonSources } from './metadata-addon-state'
 import {
   type MediaSourceRecord,
   type MetadataProviderId,
@@ -163,17 +164,17 @@ async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences 
   return (await deps.metadataSettingsRepo?.getPreferences()) ?? null
 }
 
-export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
-
-/** The MusicBrainz, Cover Art Archive and ListenBrainz targets music catalog requests use. */
+/**
+ * The MusicBrainz, Cover Art Archive and ListenBrainz targets music catalog requests use; no
+ * ListenBrainz target while the administrator has it off.
+ */
 export async function resolveMusicTargets(deps: Deps): Promise<MusicSourceTargets> {
-  const [musicbrainz, coverArt, listed] = await Promise.all([
+  const [musicbrainz, coverArt, listenbrainz] = await Promise.all([
     resolveSourceTarget(deps, 'musicbrainz'),
     resolveSourceTarget(deps, 'coverartarchive'),
-    deps.metadataCloud?.providers() ?? Promise.resolve<MetadataProviderId[]>([]),
+    addonSources(deps, 'listenbrainz'),
   ])
-  const airMetaListenBrainz = listed.includes('listenbrainz') ? deps.metadataCloud?.baseUrl('listenbrainz') : undefined
-  return { musicbrainz, coverArt, listenBrainzBaseUrl: airMetaListenBrainz ?? LISTENBRAINZ_DIRECT_API_BASE }
+  return { musicbrainz, coverArt, listenBrainzBaseUrl: listenbrainz?.listenbrainz ?? null }
 }
 
 async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSourceMode> {

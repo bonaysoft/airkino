@@ -1,5 +1,7 @@
+import { METADATA_PROVIDER_SOURCES } from '@server/usecases/metadata-addon-state'
+import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AIRMETA_ORIGIN, createMetadataCloud, resetMetadataCloudListings } from './metadata-cloud'
+import { AIRMETA_ORIGIN, createMetadataCloud, PROVIDER_IDS, resetMetadataCloudListings } from './metadata-cloud'
 
 afterEach(() => {
   resetMetadataCloudListings()
@@ -64,5 +66,41 @@ describe('AirMeta', () => {
     }
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('reads many paths in one batch per fifty, in order, and treats a missing answer as a failure', async () => {
+    const bodies: unknown[] = []
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      bodies.push(body)
+      const responses = body.requests.map(({ path }) => ({ status: 200, etag: null, maxAge: 0, body: { path } }))
+      return Response.json({ responses: responses.length === 50 ? responses : responses.slice(1) })
+    })
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
+    const reads = Array.from({ length: 52 }, (_, index) => ({ provider: 'deezer' as const, path: `artist/${index}` }))
+
+    const answers = await cloud.batch(reads)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.airkino.test/v1/batch')
+    expect(bodies[1]).toEqual({ requests: [{ path: '/v1/deezer/artist/50' }, { path: '/v1/deezer/artist/51' }] })
+    expect(answers[0]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/0' } })
+    expect(answers[50]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/51' } })
+    expect(answers[51]).toEqual({ status: 502, body: null })
+  })
+
+  it('throws when the batch endpoint fails', async () => {
+    const cloud = createMetadataCloud(
+      'https://metadata.airkino.test',
+      async () => new Response('down', { status: 503 }),
+    )
+    await expect(cloud.batch([{ provider: 'deezer', path: 'artist/1' }])).rejects.toThrow('AirMeta batch failed: 503')
+  })
+})
+
+describe('the providers AirMeta is read for', () => {
+  it('each has a row on Admin › Metadata › Sources', () => {
+    const rows = new Set<string>([...MEDIA_SOURCE_KINDS, ...METADATA_ADDON_IDS])
+    expect(Object.keys(METADATA_PROVIDER_SOURCES).sort()).toEqual([...PROVIDER_IDS].sort())
+    for (const provider of PROVIDER_IDS) expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])
   })
 })

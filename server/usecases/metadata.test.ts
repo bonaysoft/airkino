@@ -154,19 +154,48 @@ describe('metadata add-ons', () => {
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
     ])
     const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
+    const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
+    // AirMeta serves none of the add-ons here: the keyless ones it alone serves cannot be turned on.
+    const unserved = {
+      enabled: false,
+      takesKey: false,
+      switchable: false,
+      available: false,
+      requiresKey: false,
+      ...off,
+    }
     await expect(listMetadataAddons(deps)).resolves.toEqual([
       {
         id: 'omdb',
         enabled: true,
-        requiresKey: true,
+        ...keyed,
         servedByAirMeta: false,
         keyHint: 'abcd',
         updatedAt: '2026-12-01T00:00:00.000Z',
       },
-      { id: 'fanart', enabled: false, requiresKey: true, ...off },
-      { id: 'mdblist', enabled: false, requiresKey: true, ...off },
-      { id: 'bangumi', enabled: false, requiresKey: false, ...off },
+      { id: 'fanart', enabled: false, ...keyed, ...off },
+      { id: 'mdblist', enabled: false, ...keyed, ...off },
+      { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
+      { id: 'deezer', ...unserved },
+      {
+        id: 'listenbrainz',
+        enabled: true,
+        takesKey: false,
+        switchable: false,
+        available: true,
+        requiresKey: false,
+        ...off,
+      },
+      { id: 'wikipedia', ...unserved },
+      { id: 'tvmaze', ...unserved },
+      { id: 'anizip', ...unserved },
     ])
+    await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
+      'Deezer is read only through AirMeta, which does not serve it now.',
+    )
+    await expect(updateMetadataAddon(deps, 'listenbrainz', { enabled: false })).rejects.toThrow(
+      'ListenBrainz needs no credentials and is always on.',
+    )
     await expect(updateMetadataAddon(deps, 'fanart', { enabled: true })).rejects.toThrow(
       'fanart.tv needs an API key before it can be turned on.',
     )
@@ -196,6 +225,11 @@ describe('metadata add-ons', () => {
       { id: 'fanart', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'deezer', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'listenbrainz', enabled: true, requiresKey: false, servedByAirMeta: false },
+      { id: 'wikipedia', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'fanart', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)
@@ -385,6 +419,57 @@ describe('readMetadataSample', () => {
     })
     metadataAddons.bangumiSubject.mockRejectedValueOnce('boom')
     await expect(readMetadataSample(deps, 'bangumi')).resolves.toMatchObject({ ok: false, message: 'The read failed.' })
+  })
+
+  it('reads a sample from each keyless outside source, and says when AirMeta does not serve one', async () => {
+    const { deps: base } = createDeps([], {}, [
+      ...MEDIA_PROVIDERS,
+      'deezer',
+      'listenbrainz',
+      'wikidata',
+      'wikipedia',
+      'tvmaze',
+      'anizip',
+    ])
+    const discover = vi.fn(async (_targets: unknown, _input: unknown) => ({
+      results: [
+        { title: 'Ruby', artist: 'Jennie', coverArt: { frontUrl: 'https://caa/ruby.jpg', frontThumbnailUrl: null } },
+      ],
+    }))
+    const deps = {
+      ...(base as never as Record<string, unknown>),
+      musicArtwork: {
+        albumCovers: async () => [{ imageUrl: 'https://dz/1000.jpg', thumbnailUrl: 'https://dz/500.jpg' }],
+      },
+      musicProvider: { discover },
+      artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
+      airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
+      animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
+    } as never as Deps
+    await expect(readMetadataSample(deps, 'deezer')).resolves.toMatchObject({
+      ok: true,
+      imageUrl: 'https://dz/500.jpg',
+    })
+    await expect(readMetadataSample(deps, 'listenbrainz')).resolves.toMatchObject({
+      ok: true,
+      title: 'Ruby',
+      imageUrl: 'https://caa/ruby.jpg',
+    })
+    expect(discover.mock.calls[0]?.[0]).toMatchObject({
+      listenBrainzBaseUrl: 'https://metadata.airkino.test/v1/listenbrainz',
+    })
+    await expect(readMetadataSample(deps, 'wikipedia')).resolves.toMatchObject({
+      ok: true,
+      subtitle: 'English rock band',
+    })
+    await expect(readMetadataSample(deps, 'tvmaze')).resolves.toMatchObject({ ok: true, subtitle: '2022-02-18' })
+    await expect(readMetadataSample(deps, 'anizip')).resolves.toMatchObject({ ok: true, subtitle: '2023-09-29' })
+
+    const { deps: unserved } = createDeps()
+    await expect(readMetadataSample(unserved, 'tvmaze')).resolves.toMatchObject({
+      ok: false,
+      message: 'AirMeta does not serve TVmaze now.',
+    })
   })
 
   it('shows the original title when the display language is each title’s own', async () => {

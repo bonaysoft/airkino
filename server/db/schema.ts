@@ -9,6 +9,7 @@ import {
   IMPORT_POLICIES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
+  METADATA_ADDON_IDS,
   type MemberNotificationEvent,
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
@@ -504,12 +505,17 @@ export const mediaSources = sqliteTable(
 export const metadataAddons = sqliteTable(
   'metadata_addons',
   {
-    id: text('id', { enum: ['omdb', 'fanart', 'mdblist', 'bangumi'] }).primaryKey(),
+    id: text('id', { enum: METADATA_ADDON_IDS }).primaryKey(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
     apiKey: text('api_key'),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [check('metadata_addons_id_check', sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi')`)],
+  (table) => [
+    check(
+      'metadata_addons_id_check',
+      sql`${table.id} IN (${sql.raw(METADATA_ADDON_IDS.map((id) => `'${id}'`).join(', '))})`,
+    ),
+  ],
 )
 
 // The instance's metadata preferences: a single row with id 'instance'.
@@ -1611,6 +1617,20 @@ export const musicLibraryFiles = sqliteTable(
 )
 export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
 export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
+
+/**
+ * Artwork found for a MusicBrainz album or artist on Deezer, so a cover or photo is matched once
+ * and not on every page. A row without an image records that nothing matched, until it is
+ * checked again.
+ */
+export const musicArtwork = sqliteTable('music_artwork', {
+  // `musicbrainz:release-group:<mbid>`, `musicbrainz:release:<mbid>` or `musicbrainz:artist:<mbid>`.
+  key: text('key').primaryKey(),
+  imageUrl: text('image_url'),
+  thumbnailUrl: text('thumbnail_url'),
+  checkedAt: integer('checked_at').notNull(),
+})
+export type MusicArtworkRow = typeof musicArtwork.$inferSelect
 
 /** Books the drive holds (instance-wide), named by Open Library; their files are book_library_files. */
 export const bookLibraryBooks = sqliteTable(

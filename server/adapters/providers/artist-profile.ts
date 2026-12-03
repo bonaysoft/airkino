@@ -1,17 +1,8 @@
-import type { ArtistProfileProvider, ArtistProfileSources, MusicArtistLookup } from '@server/usecases/ports'
+import type { ArtistProfileProvider, ArtistProfileSources } from '@server/usecases/ports'
 import type { MusicArtistDetails } from '@shared/types'
 
 // The profile is an extra on the artist page; a slow source is skipped rather than waited on.
 const TIMEOUT_MS = 4000
-// Deezer's own artist matches, of which the best known is the photo.
-const MAX_DEEZER_CANDIDATES = 3
-
-interface DeezerArtist {
-  id?: number
-  name?: string
-  nb_fan?: number
-  picture_xl?: string
-}
 
 interface WikidataEntity {
   entities?: Record<string, { sitelinks?: { enwiki?: { title?: string } } }>
@@ -39,30 +30,6 @@ async function readJson<T>(url: string): Promise<T | null> {
   }
 }
 
-const sameName = (a: string | undefined, b: string) => a?.trim().toLowerCase() === b.trim().toLowerCase()
-
-/** Deezer's placeholder for an artist without a photo has an empty image hash: `/images/artist//`. */
-function realPhoto(url: string | undefined): string | null {
-  return url && !url.includes('/images/artist//') ? url : null
-}
-
-/**
- * The artist's Deezer photo: among the Deezer artists MusicBrainz links, or else Deezer's search
- * results, the one with the artist's exact name and the most fans.
- */
-async function deezerPhoto(base: string, artist: Pick<MusicArtistLookup, 'name' | 'deezerIds'>) {
-  const candidates = artist.deezerIds.length
-    ? await Promise.all(
-        artist.deezerIds.slice(0, MAX_DEEZER_CANDIDATES).map((id) => readJson<DeezerArtist>(`${base}/artist/${id}`)),
-      )
-    : ((await readJson<{ data?: DeezerArtist[] }>(`${base}/search/artist?q=${encodeURIComponent(artist.name)}&limit=5`))
-        ?.data ?? [])
-  const best = candidates
-    .filter((candidate): candidate is DeezerArtist => sameName(candidate?.name, artist.name))
-    .sort((a, b) => (b.nb_fan ?? 0) - (a.nb_fan ?? 0))[0]
-  return realPhoto(best?.picture_xl)
-}
-
 /** The English Wikipedia summary of the article Wikidata links the artist to. */
 async function wikipediaBiography(
   sources: ArtistProfileSources,
@@ -85,10 +52,6 @@ async function wikipediaBiography(
 
 export const artistProfileProvider: ArtistProfileProvider = {
   async profile(sources, artist) {
-    const [photoUrl, biography] = await Promise.all([
-      sources.deezer ? deezerPhoto(sources.deezer, artist) : null,
-      wikipediaBiography(sources, artist.wikidataId),
-    ])
-    return { photoUrl, biography }
+    return { biography: await wikipediaBiography(sources, artist.wikidataId) }
   },
 }

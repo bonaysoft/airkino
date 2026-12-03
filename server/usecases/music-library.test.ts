@@ -1,7 +1,7 @@
 import type { MusicCollectionDetails, MusicFavoriteTrackInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { removeFavoriteSong, saveMusicAlbum, setFavoriteSong } from './music-library'
+import { listMusicCollections, removeFavoriteSong, saveMusicAlbum, setFavoriteSong } from './music-library'
 import type { MusicCollectionRecord, MusicTrackInput } from './ports'
 
 const track: MusicFavoriteTrackInput = {
@@ -142,5 +142,57 @@ describe('saving a music album', () => {
       },
       'musicbrainz:release-group:album',
     )
+  })
+})
+
+describe('saved albums', () => {
+  const summary = (overrides: Record<string, unknown>) => ({
+    id: 'c',
+    kind: 'album',
+    provider: 'musicbrainz',
+    externalId: 'musicbrainz:release-group:ok',
+    title: 'OK Computer',
+    description: null,
+    coverUrl: 'https://caa/ok.jpg',
+    ownerName: 'Radiohead',
+    trackCount: 12,
+    libraryAddedAt: null,
+    remoteUpdatedAt: null,
+    lastSyncedAt: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  })
+
+  it("shows Deezer's cover on a saved MusicBrainz album and leaves other collections alone [spec: music/official-artwork]", async () => {
+    const albumCovers = vi.fn(async () => [
+      { imageUrl: 'https://dz/ok-1000.jpg', thumbnailUrl: 'https://dz/ok-500.jpg' },
+    ])
+    const synced = summary({
+      id: 'p',
+      kind: 'playlist',
+      provider: 'netease',
+      externalId: '1',
+      coverUrl: 'https://ne/p.jpg',
+    })
+    const deps = {
+      musicCollectionsRepo: { listLibrary: async () => [summary({}), synced] },
+      musicArtworkRepo: { find: async () => new Map(), save: async () => {} },
+      musicArtwork: { albumCovers },
+      metadataCloud: { providers: async () => ['deezer'], baseUrl: (provider: string) => `https://am/v1/${provider}` },
+    } as never as Deps
+
+    const listed = await listMusicCollections(deps, 'user-1', 'album')
+    expect(listed.map((item) => item.coverUrl)).toEqual(['https://dz/ok-500.jpg', 'https://ne/p.jpg'])
+    expect(albumCovers).toHaveBeenCalledWith([
+      { key: 'musicbrainz:release-group:ok', title: 'OK Computer', artist: 'Radiohead' },
+    ])
+  })
+
+  it('lists playlists without looking for covers', async () => {
+    const deps = {
+      musicCollectionsRepo: { listLibrary: async () => [summary({ kind: 'playlist', provider: 'netease' })] },
+    } as never as Deps
+    await expect(listMusicCollections(deps, 'user-1', 'playlist')).resolves.toHaveLength(1)
   })
 })

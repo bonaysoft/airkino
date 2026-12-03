@@ -17,28 +17,21 @@ import {
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
 import { getAppRuntimeConfig, resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import type { AddonTarget, MetadataAddonRecord, MetadataProviderId, SourceTarget } from './ports'
+import {
+  ADDON_NAMES,
+  addonRecords,
+  addonSources,
+  addonTarget,
+  enabledAddons,
+  isOn,
+  isSwitchable,
+  type KeyedAddonId,
+  needsOwnKey,
+  servedByAirMeta,
+  toAddon,
+} from './metadata-addon-state'
+import type { AddonTarget, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
-
-/** The providers that need an API key: the administrator's, or AirMeta's when it serves them. */
-type KeyedAddonId = Exclude<MetadataAddonId, 'bangumi'>
-const KEYED_ADDONS: Record<MetadataAddonId, boolean> = { omdb: true, fanart: true, mdblist: true, bangumi: false }
-
-const ADDON_NAMES: Record<MetadataAddonId, string> = {
-  omdb: 'OMDb',
-  fanart: 'fanart.tv',
-  mdblist: 'MDBList',
-  bangumi: 'Bangumi',
-}
-
-/** Each keyed add-on's own API, read with the administrator's key. */
-const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
-
-const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
-  omdb: 'https://www.omdbapi.com',
-  fanart: 'https://webservice.fanart.tv/v3',
-  mdblist: 'https://api.mdblist.com',
-}
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -46,6 +39,10 @@ const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
 const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
 const SAMPLE_BOOK_KEY = 'openlibrary:work:OL82563W'
 const SAMPLE_BANGUMI_ID = 400602
+const SAMPLE_ARTIST = { name: 'Radiohead', wikidataId: 'Q44190' }
+// Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
+const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
+const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   daily: 24 * 60 * 60 * 1000,
@@ -69,63 +66,21 @@ export async function updateMetadataAddon(
   const current = records.get(id)
   const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
   const enabled = patch.enabled ?? isOn(id, current, served.has(id))
+  if (!isSwitchable(id) && patch.enabled === false) {
+    throw new ResourceConflictError(`${ADDON_NAMES[id]} needs no credentials and is always on.`)
+  }
+  if (enabled && !toAddon(id, current, served.has(id)).available) {
+    throw new ResourceConflictError(`${ADDON_NAMES[id]} is read only through AirMeta, which does not serve it now.`)
+  }
   if (enabled && needsOwnKey(id, served.has(id)) && !apiKey) {
     throw new ResourceConflictError(`${ADDON_NAMES[id]} needs an API key before it can be turned on.`)
   }
   return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }), served.has(id))
 }
 
-function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): MetadataAddon {
-  return {
-    id,
-    enabled: isOn(id, record, served),
-    requiresKey: needsOwnKey(id, served),
-    servedByAirMeta: served,
-    keyHint: record?.apiKey ? record.apiKey.slice(-4) : null,
-    updatedAt: record?.updatedAt ?? null,
-  }
-}
-
-async function addonRecords(deps: Deps): Promise<Map<MetadataAddonId, MetadataAddonRecord>> {
-  const records = (await deps.metadataSettingsRepo?.listAddons()) ?? []
-  return new Map(records.map((record) => [record.id, record]))
-}
-
-/** The keyed add-ons AirMeta lists, so they need no key of the administrator's. */
-async function servedByAirMeta(deps: Deps): Promise<Set<MetadataAddonId>> {
-  const listed = new Set<MetadataProviderId>((await deps.metadataCloud?.providers()) ?? [])
-  return new Set(METADATA_ADDON_IDS.filter((id) => KEYED_ADDONS[id] && listed.has(id as MetadataProviderId)))
-}
-
-function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
-  return KEYED_ADDONS[id] && !served
-}
-
-/** An add-on the administrator never set is on when AirMeta serves it; once set, their choice holds. */
-function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): boolean {
-  return record ? record.enabled : KEYED_ADDONS[id] && served
-}
-
-/** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
-async function enabledAddons(
-  deps: Deps,
-): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: boolean }> {
-  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
-  const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
-  for (const id of KEYED_ADDON_IDS) {
-    const record = records.get(id)
-    if (!isOn(id, record, served.has(id))) continue
-    const target = addonTarget(deps, id, record?.apiKey ?? null, served.has(id))
-    if (target) targets[id] = target
-  }
-  return { targets, bangumi: isOn('bangumi', records.get('bangumi'), false) }
-}
-
-/** The administrator's key reads the provider itself; without one, AirMeta when it serves the add-on. */
-function addonTarget(deps: Deps, id: KeyedAddonId, apiKey: string | null, served: boolean): AddonTarget | null {
-  if (apiKey) return { baseUrl: DIRECT_ADDON_BASE[id], apiKey }
-  const baseUrl = served ? deps.metadataCloud?.baseUrl(id) : undefined
-  return baseUrl ? { baseUrl, apiKey: null } : null
+/** Where fanart.tv is read when the administrator has it on; null when it is off. */
+export async function fanartTarget(deps: Deps): Promise<AddonTarget | null> {
+  return (await enabledAddons(deps)).targets.fanart ?? null
 }
 
 export function getMetadataPreferences(deps: Deps): Promise<MetadataPreferences> {
@@ -320,7 +275,60 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         language: null,
       }
     }
+    case 'deezer': {
+      await keylessSample(deps, 'deezer')
+      const [cover] = (await deps.musicArtwork?.albumCovers([
+        { key: SAMPLE_ALBUM_KEY, title: 'OK Computer', artist: 'Radiohead' },
+      ])) ?? [undefined]
+      if (!cover) throw new Error('Deezer has no cover for the sample album.')
+      return plainSample('OK Computer', 'Radiohead', cover.thumbnailUrl, 'square')
+    }
+    case 'listenbrainz': {
+      const sources = await keylessSample(deps, 'listenbrainz')
+      const page = await deps.musicProvider.discover(
+        { ...(await resolveMusicTargets(deps)), listenBrainzBaseUrl: sources.listenbrainz ?? null },
+        { mode: 'popular', range: 'week', chartType: 'albums', releaseType: 'album', page: 1, pageSize: 1 },
+      )
+      const top = page.results[0]
+      if (!top) throw new Error('ListenBrainz has no chart this week.')
+      return plainSample(top.title, top.artist, top.coverArt.frontThumbnailUrl ?? top.coverArt.frontUrl, 'square')
+    }
+    case 'wikipedia': {
+      const sources = await keylessSample(deps, 'wikipedia')
+      const { biography } = await deps.artistProfile.profile(sources, { wikidataId: SAMPLE_ARTIST.wikidataId })
+      if (!biography) throw new Error('Wikipedia has no summary for the sample artist.')
+      return plainSample(SAMPLE_ARTIST.name, biography.summary, null, 'square')
+    }
+    case 'tvmaze': {
+      const sources = await keylessSample(deps, 'tvmaze')
+      const times = await deps.airTimes.airTimes(sources.tvmaze as string, { tvdb: null, imdb: SAMPLE_SERIES.imdbId })
+      const first = [...times.values()].sort()[0]
+      if (!first) throw new Error('TVmaze has no air times for the sample series.')
+      return plainSample(SAMPLE_SERIES.title, first.slice(0, 10), null, 'poster')
+    }
+    case 'anizip': {
+      const sources = await keylessSample(deps, 'anizip')
+      const airing = await deps.animeEpisodes.airing(sources.anizip as string, SAMPLE_ANIME.tmdbId, 1)
+      if (!airing) throw new Error('ani.zip has no mapping for the sample anime.')
+      return plainSample(SAMPLE_ANIME.title, airing.date, null, 'poster')
+    }
   }
+}
+
+function plainSample(
+  title: string,
+  subtitle: string | null,
+  imageUrl: string | null,
+  imageShape: SampleBody['imageShape'],
+): SampleBody {
+  return { title, subtitle, imageUrl, imageShape, mode: null, language: null }
+}
+
+/** Where a keyless add-on's card reads its sample. */
+async function keylessSample(deps: Deps, id: Parameters<typeof addonSources>[1]) {
+  const sources = await addonSources(deps, id)
+  if (!sources) throw new Error(`AirMeta does not serve ${ADDON_NAMES[id]} now.`)
+  return sources
 }
 
 async function sourceMode(deps: Deps, kind: MediaSourceKind) {

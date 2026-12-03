@@ -920,6 +920,11 @@ export interface MetadataAddonsProvider {
   omdbRatings(target: AddonTarget, imdbId: string): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
   /** The best title logo, preferring `language` (a two-letter code) and then English. */
   fanartLogo(target: AddonTarget, title: FanartTitle, language: string | null): Promise<string | null>
+  /** A music artist's best wide background and square photo, by MusicBrainz id; each null when fanart.tv has none. */
+  fanartArtist(
+    target: AddonTarget,
+    artistMbid: string,
+  ): Promise<{ backgroundUrl: string | null; photoUrl: string | null }>
   /** Scores MDBList aggregates for an IMDb id, such as Letterboxd and Trakt. */
   mdblistRatings(
     target: AddonTarget,
@@ -1385,36 +1390,95 @@ export interface MetadataCloud {
   baseUrl(provider: MetadataProviderId): string | undefined
   /** The providers the cloud says it mirrors; empty when it cannot be reached. */
   providers(): Promise<MetadataProviderId[]>
+  /**
+   * Reads many mirrored paths in one request (AirMeta's `POST /v1/batch`), one answer per read in
+   * order. Throws when the cloud cannot be reached.
+   */
+  batch(reads: MetadataRead[]): Promise<MetadataReadResult[]>
+}
+
+/** One read of a mirrored provider: its path under `/v1/<provider>/`, with the query. */
+export interface MetadataRead {
+  provider: MetadataProviderId
+  path: string
+}
+
+export interface MetadataReadResult {
+  status: number
+  body: unknown
+}
+
+/** An image found for a music album or artist: the full size and one for cards. */
+export interface MusicArtwork {
+  imageUrl: string
+  thumbnailUrl: string
+}
+
+/** An album looked for on Deezer: the key it is kept under, and its title and artist. */
+export interface AlbumArtworkQuery {
+  key: string
+  title: string
+  artist: string | null
+}
+
+/** An artist looked for on Deezer, with the Deezer ids MusicBrainz links when it has them. */
+export interface ArtistArtworkQuery {
+  key: string
+  name: string
+  deezerIds?: string[]
+}
+
+/** Deezer's official album covers and artist photos. */
+export interface MusicArtworkProvider {
+  /**
+   * Each album's cover, in order: null where Deezer has no album with that title by that artist,
+   * undefined where Deezer could not be read. Throws when AirMeta cannot be reached.
+   */
+  albumCovers(albums: AlbumArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
+  /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
+  artistPhotos(artists: ArtistArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
+}
+
+/** Artwork already looked for, kept by key; a record without an image says nothing matched. */
+export interface MusicArtworkRecord {
+  key: string
+  imageUrl: string | null
+  thumbnailUrl: string | null
+  checkedAt: number
+}
+
+export interface MusicArtworkRepo {
+  find(keys: string[]): Promise<Map<string, MusicArtworkRecord>>
+  save(records: MusicArtworkRecord[]): Promise<void>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */
-export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'biography'> & {
+export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'> & {
   /** Deezer artist ids from MusicBrainz's links; an artist can have several. */
   deezerIds: string[]
   wikidataId: string | null
 }
 
-/** Where an artist's photo and biography are read: AirMeta's mirrors, absent when AirMeta does not list one. */
+/** Where an artist's biography is read: AirMeta's mirrors, absent when AirMeta does not list one. */
 export interface ArtistProfileSources {
-  deezer?: string
   wikidata?: string
   wikipedia?: string
 }
 
-/** Reads an artist's photo (Deezer) and biography (Wikidata → English Wikipedia). Never throws. */
+/** Reads an artist's biography (Wikidata → English Wikipedia). Never throws. */
 export interface ArtistProfileProvider {
   profile(
     sources: ArtistProfileSources,
-    artist: Pick<MusicArtistLookup, 'name' | 'deezerIds' | 'wikidataId'>,
-  ): Promise<Pick<MusicArtistDetails, 'photoUrl' | 'biography'>>
+    artist: Pick<MusicArtistLookup, 'wikidataId'>,
+  ): Promise<Pick<MusicArtistDetails, 'biography'>>
 }
 
 /** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
 export interface MusicSourceTargets {
   musicbrainz: SourceTarget
   coverArt: SourceTarget
-  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself. */
-  listenBrainzBaseUrl: string
+  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself; null while it is off. */
+  listenBrainzBaseUrl: string | null
 }
 
 export interface MediaProvider {

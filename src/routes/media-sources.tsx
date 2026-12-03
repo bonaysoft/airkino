@@ -15,8 +15,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,
   BookOpen,
+  BookText,
+  CalendarClock,
+  ChartNoAxesColumn,
+  Disc3,
   Film,
   Image as ImageIcon,
+  ListOrdered,
   LoaderCircle,
   Music,
   RefreshCw,
@@ -75,16 +80,27 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
   { kind: 'openlibrary', name: 'Open Library', icon: <BookOpen /> },
 ]
 
-const ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
-  { id: 'bangumi', name: 'Bangumi', icon: <Sparkles /> },
-  { id: 'fanart', name: 'fanart.tv', icon: <ImageIcon /> },
-]
+/**
+ * Every add-on the server knows, so none can be read without a row here: those that add to the
+ * primary sources come after them, and the extra sources that need the administrator's own key
+ * come last.
+ */
+const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?: true }> = {
+  bangumi: { name: 'Bangumi', icon: <Sparkles /> },
+  fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
+  deezer: { name: 'Deezer', icon: <Disc3 /> },
+  listenbrainz: { name: 'ListenBrainz', icon: <ChartNoAxesColumn /> },
+  wikipedia: { name: 'Wikipedia', icon: <BookText /> },
+  tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },
+  anizip: { name: 'ani.zip', icon: <ListOrdered /> },
+  omdb: { name: 'OMDb', icon: <Star />, last: true },
+  mdblist: { name: 'MDBList', icon: <Award />, last: true },
+}
 
-/** Extra sources that need the administrator's own key; they come last in the list. */
-const KEYED_ADDONS: Array<{ id: MetadataAddonId; name: string; icon: ReactNode }> = [
-  { id: 'omdb', name: 'OMDb', icon: <Star /> },
-  { id: 'mdblist', name: 'MDBList', icon: <Award /> },
-]
+const addonRows = (last: boolean) =>
+  (Object.keys(ADDON_ROWS) as MetadataAddonId[])
+    .filter((id) => Boolean(ADDON_ROWS[id].last) === last)
+    .map((id) => ({ id, ...ADDON_ROWS[id] }))
 
 /** Admin › Metadata (admin-sources.html): the Sources, Subtitles and Preferences tabs. */
 export function MediaSourcesPage() {
@@ -124,11 +140,11 @@ function SourcesTab() {
         {PRIMARY_SOURCES.map((source) => (
           <PrimarySourceCard key={source.kind} {...source} config={runtime.data} />
         ))}
-        {ADDONS.map((addon) => (
+        {addonRows(false).map((addon) => (
           <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
         ))}
         <SubtitleSourceRows />
-        {KEYED_ADDONS.map((addon) => (
+        {addonRows(true).map((addon) => (
           <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
         ))}
       </div>
@@ -443,7 +459,8 @@ function AddonCard({
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const hasKey = Boolean(addon?.keyHint)
-  const sample = useSample(id, Boolean(addon) && (!addon?.requiresKey || hasKey))
+  const available = addon?.available ?? false
+  const sample = useSample(id, available && (!addon?.requiresKey || hasKey))
   const save = useMutation({
     mutationFn: (patch: { enabled?: boolean; apiKey?: string }) => updateMetadataAddon(id, patch),
     onSuccess: async (_, patch) => {
@@ -461,7 +478,15 @@ function AddonCard({
   const needsKey = Boolean(addon?.requiresKey && !hasKey)
   // Its own key wins; without one AirMeta reads it when it can; a source that takes no key reads
   // its public API.
-  const way: ReadWay | null = hasKey ? 'key' : addon?.servedByAirMeta ? 'airmeta' : addon?.requiresKey ? null : 'direct'
+  const way: ReadWay | null = hasKey
+    ? 'key'
+    : addon?.servedByAirMeta
+      ? 'airmeta'
+      : addon?.requiresKey || !available
+        ? null
+        : 'direct'
+  const configurable = Boolean(addon?.takesKey)
+  const switchable = addon?.switchable ?? true
   const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
 
   return (
@@ -479,6 +504,8 @@ function AddonCard({
       status={
         enabled ? (
           <SampleStatus sample={sample.data} loading={loading} latency />
+        ) : addon && !available ? (
+          <DotLabel tone="off">{t('metadataAddonNotServed')}</DotLabel>
         ) : (
           <DotLabel tone="off">{t('metadataAddonOff')}</DotLabel>
         )
@@ -488,19 +515,26 @@ function AddonCard({
           <SourceControls
             name={name}
             way={way}
-            configurable={Boolean(addon) && way !== 'direct'}
+            configurable={configurable}
             onOpen={() => setOpen(true)}
             toggle={
-              // Turning on a source that needs a key asks for the key instead.
-              <Switch
-                aria-label={t('metadataAddonToggle', { provider: name })}
-                checked={enabled}
-                disabled={!addon || save.isPending}
-                onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
-              />
+              addon && !switchable ? (
+                // A source that needs no credentials is always on; its switch says so.
+                <span className="flex" title={t('metadataAddonAlwaysOn')}>
+                  <Switch aria-label={t('metadataAddonAlwaysOnLabel', { provider: name })} checked={enabled} disabled />
+                </span>
+              ) : (
+                // Turning on a source that needs a key asks for the key instead.
+                <Switch
+                  aria-label={t('metadataAddonToggle', { provider: name })}
+                  checked={enabled}
+                  disabled={!addon || save.isPending || (!available && !enabled)}
+                  onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
+                />
+              )
             }
           />
-          {addon && way !== 'direct' ? (
+          {addon && configurable ? (
             <SourceSettingsDialog
               key={String(open)}
               open={open}

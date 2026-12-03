@@ -1,9 +1,10 @@
-import type { MetadataCloud, MetadataProviderId } from '@server/usecases/ports'
+import type { MetadataCloud, MetadataProviderId, MetadataRead, MetadataReadResult } from '@server/usecases/ports'
 
 /** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
 export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 
-const PROVIDER_IDS: readonly MetadataProviderId[] = [
+/** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */
+export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'tmdb',
   'musicbrainz',
   'coverartarchive',
@@ -19,6 +20,9 @@ const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'anizip',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
+// AirMeta answers at most this many reads in one batch.
+const BATCH_LIMIT = 50
+const BATCH_TIMEOUT_MS = 8000
 const UNREACHABLE_TTL_MS = 60 * 1000
 
 interface CachedListing {
@@ -41,7 +45,43 @@ export function createMetadataCloud(
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
     providers: () => listProviders(origin, fetchImpl, now),
+    batch: (reads) => readBatches(origin, fetchImpl, reads),
   }
+}
+
+/** Reads every path through `POST /v1/batch`, fifty to a request, keeping their order. */
+async function readBatches(
+  origin: string,
+  fetchImpl: typeof fetch,
+  reads: MetadataRead[],
+): Promise<MetadataReadResult[]> {
+  const chunks: MetadataRead[][] = []
+  for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
+  const answers = await Promise.all(chunks.map((chunk) => readBatch(origin, fetchImpl, chunk)))
+  return answers.flat()
+}
+
+async function readBatch(
+  origin: string,
+  fetchImpl: typeof fetch,
+  reads: MetadataRead[],
+): Promise<MetadataReadResult[]> {
+  const response = await fetchImpl(`${origin}/v1/batch`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests: reads.map((read) => ({ path: `/v1/${read.provider}/${read.path}` })) }),
+    signal: AbortSignal.timeout(BATCH_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Error(`AirMeta batch failed: ${response.status}`)
+  }
+  const payload = (await response.json()) as { responses?: unknown }
+  const answers = Array.isArray(payload.responses) ? payload.responses : []
+  return reads.map((_, index) => {
+    const answer = answers[index] as { status?: unknown; body?: unknown } | undefined
+    return { status: typeof answer?.status === 'number' ? answer.status : 502, body: answer?.body ?? null }
+  })
 }
 
 async function listProviders(

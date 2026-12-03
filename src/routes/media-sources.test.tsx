@@ -35,10 +35,105 @@ const runtimeConfig: AppRuntimeConfig = {
 }
 
 const addons: MetadataAddon[] = [
-  { id: 'omdb', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
-  { id: 'fanart', enabled: false, requiresKey: true, servedByAirMeta: false, keyHint: null, updatedAt: null },
-  { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true, keyHint: null, updatedAt: null },
-  { id: 'bangumi', enabled: true, requiresKey: false, servedByAirMeta: false, keyHint: null, updatedAt: null },
+  {
+    id: 'omdb',
+    enabled: false,
+    takesKey: true,
+    switchable: true,
+    available: true,
+    requiresKey: true,
+    servedByAirMeta: false,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'fanart',
+    enabled: false,
+    takesKey: true,
+    switchable: true,
+    available: true,
+    requiresKey: true,
+    servedByAirMeta: false,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'mdblist',
+    enabled: true,
+    takesKey: true,
+    switchable: true,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: true,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'bangumi',
+    enabled: true,
+    takesKey: false,
+    switchable: true,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: false,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'deezer',
+    enabled: true,
+    takesKey: false,
+    switchable: false,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: true,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'listenbrainz',
+    enabled: true,
+    takesKey: false,
+    switchable: false,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: false,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'wikipedia',
+    enabled: true,
+    takesKey: false,
+    switchable: false,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: true,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'tvmaze',
+    enabled: true,
+    takesKey: false,
+    switchable: false,
+    available: true,
+    requiresKey: false,
+    servedByAirMeta: true,
+    keyHint: null,
+    updatedAt: null,
+  },
+  {
+    id: 'anizip',
+    enabled: false,
+    takesKey: false,
+    switchable: false,
+    available: false,
+    requiresKey: false,
+    servedByAirMeta: false,
+    keyHint: null,
+    updatedAt: null,
+  },
 ]
 
 const preferences: MetadataPreferences = {
@@ -235,12 +330,34 @@ describe('MediaSourcesPage', () => {
       'Open Library',
       'Bangumi',
       'fanart.tv',
+      'Deezer',
+      'ListenBrainz',
+      'Wikipedia',
+      'TVmaze',
+      'ani.zip',
       '伪射手（assrt.net）',
       'OpenSubtitles',
       'OMDb',
       'MDBList',
     ])
     expect(screen.queryByRole('heading', { name: 'Extra sources' })).not.toBeInTheDocument()
+  })
+
+  it('lists every outside source, the ones without credentials always on, and one AirMeta does not serve as unavailable', async () => {
+    useSourcesApi()
+    renderApp('/admin/media-sources')
+
+    const deezer = await screen.findByRole('article', { name: 'Deezer' })
+    const always = 'Deezer needs no credentials and is always on'
+    await waitFor(() => expect(within(deezer).getByRole('switch', { name: always })).toBeChecked())
+    expect(within(deezer).getByRole('switch', { name: always })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(deezer).getByRole('button', { name: 'How Deezer is read: Via AirMeta' })).toBeDisabled()
+
+    const anizip = screen.getByRole('article', { name: 'ani.zip' })
+    expect(within(anizip).getByText('Not served by AirMeta now')).toBeInTheDocument()
+    expect(
+      within(anizip).getByRole('switch', { name: 'ani.zip needs no credentials and is always on' }),
+    ).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('lists the subtitle sources with the others, and asks for credentials when one is turned on [spec: admin/metadata-source-key-on-enable]', async () => {

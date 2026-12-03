@@ -136,6 +136,33 @@ export async function readFanartLogo(target: AddonTarget, title: FanartTitle, la
   )
 }
 
+/**
+ * What fanart.tv has of a music artist (by MusicBrainz id): the most liked wide background, 4K
+ * first, and the most liked square photo. Each is null when fanart.tv has none.
+ */
+export async function readFanartArtist(target: AddonTarget, artistMbid: string) {
+  const url = addonUrl(target, `music/${encodeURIComponent(artistMbid)}`, 'api_key')
+  let payload: Record<string, FanartImage[] | undefined>
+  try {
+    payload = await readJson('fanart.tv', url)
+  } catch (error) {
+    if (error instanceof ResourceUpstreamError && error.message.includes(': 404')) {
+      return { backgroundUrl: null, photoUrl: null }
+    }
+    throw error
+  }
+  const mostLiked = (...keys: string[]) =>
+    keys
+      .map(
+        (key) =>
+          [...(payload[key] ?? [])]
+            .filter((image): image is FanartImage & { url: string } => Boolean(image.url))
+            .sort((a, b) => Number(b.likes ?? 0) - Number(a.likes ?? 0))[0]?.url,
+      )
+      .find(Boolean) ?? null
+  return { backgroundUrl: mostLiked('artist4kbackground', 'artistbackground'), photoUrl: mostLiked('artistthumb') }
+}
+
 /** The reader's language first, then English, then art without words; most liked within each. */
 export function pickFanartLogo(images: FanartImage[], language: string | null): string | null {
   const rank = (image: FanartImage) => {
@@ -190,6 +217,7 @@ export async function readBangumiSubject(id: number): Promise<BangumiSubject> {
 export const metadataAddonsProvider: MetadataAddonsProvider = {
   omdbRatings: readOmdbRatings,
   fanartLogo: readFanartLogo,
+  fanartArtist: readFanartArtist,
   mdblistRatings: readMdblistRatings,
   bangumiSearch: searchBangumi,
   bangumiSubject: readBangumiSubject,

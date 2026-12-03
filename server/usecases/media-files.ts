@@ -9,6 +9,7 @@ import { indexArchivedBookFile, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
 import { resolveSourceTarget } from './media-sources'
+import { addonSources } from './metadata-addon-state'
 import { indexArchivedMusicFile, isAlbumKey } from './music-files'
 import type { MediaFileRecord, SourceTarget } from './ports'
 
@@ -67,8 +68,8 @@ async function absoluteEpisodePlacement(
 ): Promise<Pick<MediaFilePlacement, 'seasonNumber' | 'episodeNumber'> | null> {
   if (placement.mediaType !== 'series' || placement.episodeNumber !== null) return null
   const absolute = readAbsoluteEpisode(fileName)
-  if (absolute === null || !(await deps.metadataCloud?.providers())?.includes('anizip')) return null
-  const baseUrl = deps.metadataCloud?.baseUrl('anizip')
+  if (absolute === null) return null
+  const baseUrl = (await addonSources(deps, 'anizip'))?.anizip
   const airing = baseUrl ? await deps.animeEpisodes.airing(baseUrl, placement.tmdbId, absolute) : null
   if (!airing) return null
   const day = { from: airing.date, to: airing.date }

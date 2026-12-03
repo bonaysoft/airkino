@@ -22,6 +22,7 @@ import { createMusicConnectorRegistry } from './adapters/music-connectors/regist
 import { aniZipEpisodes } from './adapters/providers/anizip'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
+import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
@@ -64,6 +65,7 @@ import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
+import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
@@ -91,6 +93,7 @@ import type { DownloadReconciliationMessage } from './usecases/downloads'
 import type { ImportListSyncMessage } from './usecases/import-lists'
 import { resolveRuntime } from './usecases/instance-settings'
 import { resolveSourceTarget } from './usecases/media-sources'
+import { withMusicArtwork } from './usecases/music-artwork'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
@@ -126,6 +129,9 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
+  const metadataCloud = createMetadataCloud(config.metadataOrigin)
+  const musicArtwork = createDeezerArtwork(metadataCloud)
+  const musicArtworkRepo = createMusicArtworkRepo(db)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   return {
@@ -235,13 +241,19 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaSourcesRepo: createMediaSourcesRepo(db),
     metadataSettingsRepo: createMetadataSettingsRepo(db),
     metadataAddons: metadataAddonsProvider,
-    metadataCloud: createMetadataCloud(config.metadataOrigin),
+    metadataCloud,
     downloaderGateways,
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
     bookProvider: openLibraryBookProvider,
-    musicProvider: musicBrainzMusicProvider,
+    musicProvider: withMusicArtwork(musicBrainzMusicProvider, {
+      metadataCloud,
+      musicArtwork,
+      musicArtworkRepo,
+    }),
     artistProfile: artistProfileProvider,
+    musicArtwork,
+    musicArtworkRepo,
     airTimes: tvmazeAirTimes,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
