@@ -272,18 +272,6 @@ function IndexersTab({
 
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-3.5 px-4 pt-4 pb-14 sm:px-6 lg:px-8">
-      <h3 className="flex items-center font-bold text-[16px] text-ink">
-        {t('indexingTabIndexers')}
-        <ToolbarSpacer />
-        <button
-          type="button"
-          className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {t('addIndexerKinds')}
-        </button>
-      </h3>
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>
