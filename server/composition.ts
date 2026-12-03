@@ -132,6 +132,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const metadataCloud = createMetadataCloud(config.metadataOrigin)
   const musicArtwork = createDeezerArtwork(metadataCloud)
   const musicArtworkRepo = createMusicArtworkRepo(db)
+  const metadataSettingsRepo = createMetadataSettingsRepo(db)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   return {
@@ -239,14 +240,19 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
-    metadataSettingsRepo: createMetadataSettingsRepo(db),
+    metadataSettingsRepo,
     metadataAddons: metadataAddonsProvider,
     metadataCloud,
     downloaderGateways,
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
     bookProvider: openLibraryBookProvider,
-    musicProvider: withMusicArtwork(musicBrainzMusicProvider, { metadataCloud, musicArtwork, musicArtworkRepo }),
+    musicProvider: withMusicArtwork(musicBrainzMusicProvider, {
+      metadataCloud,
+      metadataSettingsRepo,
+      musicArtwork,
+      musicArtworkRepo,
+    }),
     artistProfile: artistProfileProvider,
     musicArtwork,
     musicArtworkRepo,

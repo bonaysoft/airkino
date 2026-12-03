@@ -1477,8 +1477,8 @@ export interface ArtistProfileProvider {
 export interface MusicSourceTargets {
   musicbrainz: SourceTarget
   coverArt: SourceTarget
-  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself. */
-  listenBrainzBaseUrl: string
+  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself; null while it is off. */
+  listenBrainzBaseUrl: string | null
 }
 
 export interface MediaProvider {

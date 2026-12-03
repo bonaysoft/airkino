@@ -3,7 +3,8 @@ import type { MetadataCloud, MetadataProviderId, MetadataRead, MetadataReadResul
 /** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
 export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 
-const PROVIDER_IDS: readonly MetadataProviderId[] = [
+/** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */
+export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'tmdb',
   'musicbrainz',
   'coverartarchive',

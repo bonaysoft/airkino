@@ -1059,15 +1059,29 @@ export interface AppRuntimeConfig {
 }
 
 /** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
-export const METADATA_ADDON_IDS = ['omdb', 'fanart', 'mdblist', 'bangumi'] as const
+export const METADATA_ADDON_IDS = [
+  'omdb',
+  'fanart',
+  'mdblist',
+  'bangumi',
+  'deezer',
+  'listenbrainz',
+  'wikipedia',
+  'tvmaze',
+  'anizip',
+] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
 /** One optional provider's settings. The API key is shown masked, never in full. */
 export interface MetadataAddon {
   id: MetadataAddonId
   enabled: boolean
+  /** Whether the administrator can give this provider their own API key. */
+  takesKey: boolean
   /** Whether this provider needs the administrator's API key before it can be turned on. */
   requiresKey: boolean
+  /** Whether it can be turned on: a provider read only through AirMeta cannot while AirMeta does not serve it. */
+  available: boolean
   /** AirMeta serves this provider, so it reads AirMeta while no key of the administrator's is stored. */
   servedByAirMeta: boolean
   /** The stored key's last four characters, or null when none is stored. */
@@ -1090,6 +1104,11 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'fanart',
   'mdblist',
   'bangumi',
+  'deezer',
+  'listenbrainz',
+  'wikipedia',
+  'tvmaze',
+  'anizip',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 

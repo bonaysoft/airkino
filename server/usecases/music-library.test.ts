@@ -179,7 +179,7 @@ describe('saved albums', () => {
       musicCollectionsRepo: { listLibrary: async () => [summary({}), synced] },
       musicArtworkRepo: { find: async () => new Map(), save: async () => {} },
       musicArtwork: { albumCovers },
-      metadataCloud: { providers: async () => ['deezer'] },
+      metadataCloud: { providers: async () => ['deezer'], baseUrl: (provider: string) => `https://am/v1/${provider}` },
     } as never as Deps
 
     const listed = await listMusicCollections(deps, 'user-1', 'album')

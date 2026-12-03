@@ -24,6 +24,23 @@ halves meet only through `@shared`; both cross-import directions are forbidden b
 dependency-cruiser. Use `@server/` for cross-directory server imports, `./` for
 same-directory siblings.
 
+## Outside sources
+
+Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that
+the administrator cannot see and switch on Admin › Metadata › Sources, because they
+decide which outside services their instance talks to. Before code reads a new one:
+
+1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`
+   (`server/usecases/metadata-addon-state.ts`) to the row that controls it: a primary
+   source, or an add-on in `METADATA_ADDON_IDS` with its access (`key`, `public`, `airmeta`).
+2. Give the add-on a row in `ADDON_ROWS` (`src/routes/media-sources.tsx`), its copy in
+   `src/i18n.ts`, and a sample in `readMetadataSample`.
+3. Read it only through `addonSources` / `enabledAddons`, which honour the switch.
+
+`metadata-addon-state.test.ts` fails when a use case reads AirMeta's providers directly,
+and `metadata-cloud.test.ts` when a provider has no row (spec
+`admin/metadata-source-before-use`).
+
 ## Gates (all must pass; CI runs them)
 
 - `pnpm lint` — Biome.

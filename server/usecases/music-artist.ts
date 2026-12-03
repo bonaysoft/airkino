@@ -2,10 +2,9 @@ import type { MusicArtistDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { fanartTarget } from './metadata'
+import { addonSources } from './metadata-addon-state'
 import { findArtistArtwork } from './music-artwork'
-import type { ArtistProfileSources, MetadataProviderId } from './ports'
-
-const PROFILE_PROVIDERS = ['wikidata', 'wikipedia'] as const
+import type { ArtistProfileSources } from './ports'
 
 /**
  * A MusicBrainz artist with their photo (fanart.tv's when fanart.tv is on and has one, as Deezer's
@@ -13,15 +12,12 @@ const PROFILE_PROVIDERS = ['wikidata', 'wikipedia'] as const
  * read through AirMeta's Wikidata and Wikipedia mirrors. What cannot be read is left out.
  */
 export async function getMusicArtistPage(deps: Deps, mediaKey: string): Promise<MusicArtistDetails> {
-  const [lookup, listed, fanart] = await Promise.all([
+  const [lookup, wikipedia, fanart] = await Promise.all([
     resolveMusicTargets(deps).then((targets) => deps.musicProvider.artist(targets, mediaKey)),
-    deps.metadataCloud?.providers() ?? Promise.resolve<MetadataProviderId[]>([]),
+    addonSources(deps, 'wikipedia'),
     fanartTarget(deps).catch(() => null),
   ])
-  const sources: ArtistProfileSources = {}
-  for (const provider of PROFILE_PROVIDERS) {
-    if (listed.includes(provider)) sources[provider] = deps.metadataCloud?.baseUrl(provider)
-  }
+  const sources: ArtistProfileSources = wikipedia ?? {}
   const { deezerIds, wikidataId, ...artist } = lookup
   const [photos, art, profile] = await Promise.all([
     findArtistArtwork(deps, [{ key: artist.mediaKey, name: artist.name, deezerIds }]),

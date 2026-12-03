@@ -55,7 +55,7 @@ function depsWith(
 
 describe('artist page', () => {
   it('shows the Deezer photo, the fanart.tv background and the biography from the sources AirMeta lists [spec: music/artist-profile]', async () => {
-    const { deps, asked, photosAsked } = depsWith(['musicbrainz', 'deezer', 'fanart', 'wikipedia'], {
+    const { deps, asked, photosAsked } = depsWith(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], {
       fanart: { backgroundUrl: 'https://fanart/radiohead-wide.jpg', photoUrl: null },
     })
     const page = await getMusicArtistPage(deps, lookup.mediaKey)
@@ -69,7 +69,10 @@ describe('artist page', () => {
     expect(page).not.toHaveProperty('wikidataId')
     expect(photosAsked).toEqual([{ key: lookup.mediaKey, name: 'Radiohead', deezerIds: ['399'] }])
     expect(asked).toEqual([
-      { sources: { wikipedia: 'https://airmeta.test/v1/wikipedia' }, artist: { wikidataId: 'Q44190' } },
+      {
+        sources: { wikidata: 'https://airmeta.test/v1/wikidata', wikipedia: 'https://airmeta.test/v1/wikipedia' },
+        artist: { wikidataId: 'Q44190' },
+      },
     ])
   })
 
@@ -81,7 +84,7 @@ describe('artist page', () => {
     expect(page).toMatchObject({ photoUrl: 'https://fanart/radiohead-thumb.jpg', backgroundUrl: null })
   })
 
-  it("falls back to Deezer's photo when fanart.tv settings or fanart.tv itself cannot be read", async () => {
+  it("falls back to Deezer's photo when fanart.tv cannot be read, and reads no outside source while the Sources settings cannot be", async () => {
     const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'])
     const failingFanart = {
       ...(deps as never as Record<string, unknown>),
@@ -99,7 +102,7 @@ describe('artist page', () => {
       },
     } as never as Deps
     await expect(getMusicArtistPage(failingSettings, lookup.mediaKey)).resolves.toMatchObject({
-      photoUrl: 'https://cdn/radiohead.jpg',
+      photoUrl: null,
       backgroundUrl: null,
     })
   })

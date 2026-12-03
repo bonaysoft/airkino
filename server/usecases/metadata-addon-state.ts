@@ -1,0 +1,187 @@
+import { METADATA_ADDON_IDS, type MediaSourceKind, type MetadataAddon, type MetadataAddonId } from '@shared/types'
+import type { Deps } from './deps'
+import type { AddonTarget, MetadataAddonRecord, MetadataProviderId } from './ports'
+
+/**
+ * Where on Admin › Metadata › Sources each provider Airkino reads is shown and set up: a primary
+ * source or an add-on. A provider with no entry here cannot be added to `MetadataProviderId`, so
+ * Airkino never reads a source the administrator cannot see and turn off.
+ */
+export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKind | MetadataAddonId> = {
+  tmdb: 'tmdb',
+  musicbrainz: 'musicbrainz',
+  // Covers keyed by MusicBrainz ids, set up with MusicBrainz.
+  coverartarchive: 'musicbrainz',
+  openlibrary: 'openlibrary',
+  omdb: 'omdb',
+  fanart: 'fanart',
+  mdblist: 'mdblist',
+  listenbrainz: 'listenbrainz',
+  deezer: 'deezer',
+  // Wikidata only names the Wikipedia article.
+  wikidata: 'wikipedia',
+  wikipedia: 'wikipedia',
+  tvmaze: 'tvmaze',
+  anizip: 'anizip',
+}
+
+/**
+ * How an add-on is read: `key` with the administrator's API key or through AirMeta, `public` from
+ * its public API (through AirMeta when AirMeta serves it), `airmeta` only through AirMeta.
+ */
+type AddonAccess = 'key' | 'public' | 'airmeta'
+
+const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
+  omdb: 'key',
+  fanart: 'key',
+  mdblist: 'key',
+  bangumi: 'public',
+  listenbrainz: 'public',
+  deezer: 'airmeta',
+  wikipedia: 'airmeta',
+  tvmaze: 'airmeta',
+  anizip: 'airmeta',
+}
+
+export const ADDON_NAMES: Record<MetadataAddonId, string> = {
+  omdb: 'OMDb',
+  fanart: 'fanart.tv',
+  mdblist: 'MDBList',
+  bangumi: 'Bangumi',
+  deezer: 'Deezer',
+  listenbrainz: 'ListenBrainz',
+  wikipedia: 'Wikipedia',
+  tvmaze: 'TVmaze',
+  anizip: 'ani.zip',
+}
+
+/** Bangumi waits to be turned on; every other add-on is on while it can be read, until turned off. */
+const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
+
+export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
+
+/** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
+const PUBLIC_ADDON_BASE: Partial<Record<MetadataAddonId, string>> = {
+  listenbrainz: LISTENBRAINZ_DIRECT_API_BASE,
+}
+
+export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist'
+export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
+
+/** Each keyed add-on's own API, read with the administrator's key. */
+const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
+  omdb: 'https://www.omdbapi.com',
+  fanart: 'https://webservice.fanart.tv/v3',
+  mdblist: 'https://api.mdblist.com',
+}
+
+/** What reading the add-ons' state needs. */
+type AddonDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo'>>
+
+const addonProviders = (id: MetadataAddonId) =>
+  (Object.keys(METADATA_PROVIDER_SOURCES) as MetadataProviderId[]).filter(
+    (provider) => METADATA_PROVIDER_SOURCES[provider] === id,
+  )
+
+export async function addonRecords(deps: AddonDeps): Promise<Map<MetadataAddonId, MetadataAddonRecord>> {
+  const records = (await deps.metadataSettingsRepo?.listAddons()) ?? []
+  return new Map(records.map((record) => [record.id, record]))
+}
+
+/** The add-ons AirMeta serves: it lists every provider the add-on reads. */
+export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddonId>> {
+  const listed = new Set<MetadataProviderId>((await deps.metadataCloud?.providers()) ?? [])
+  return new Set(
+    METADATA_ADDON_IDS.filter((id) => {
+      const providers = addonProviders(id)
+      return providers.length > 0 && providers.every((provider) => listed.has(provider))
+    }),
+  )
+}
+
+export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
+  return ADDON_ACCESS[id] === 'key' && !served
+}
+
+/** Whether the add-on can be read at all: one read only through AirMeta needs AirMeta to serve it. */
+function isAvailable(id: MetadataAddonId, served: boolean): boolean {
+  return ADDON_ACCESS[id] !== 'airmeta' || served
+}
+
+/** The administrator's choice once made; before that, on while it can be read without a key. */
+export function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): boolean {
+  if (!isAvailable(id, served)) return false
+  if (record) return record.enabled
+  return !OFF_UNTIL_TURNED_ON.has(id) && !needsOwnKey(id, served)
+}
+
+export function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): MetadataAddon {
+  return {
+    id,
+    enabled: isOn(id, record, served),
+    takesKey: ADDON_ACCESS[id] === 'key',
+    requiresKey: needsOwnKey(id, served),
+    available: isAvailable(id, served),
+    servedByAirMeta: served,
+    keyHint: record?.apiKey ? record.apiKey.slice(-4) : null,
+    updatedAt: record?.updatedAt ?? null,
+  }
+}
+
+/** The administrator's key reads the provider itself; without one, AirMeta when it serves the add-on. */
+export function addonTarget(
+  deps: AddonDeps,
+  id: KeyedAddonId,
+  apiKey: string | null,
+  served: boolean,
+): AddonTarget | null {
+  if (apiKey) return { baseUrl: DIRECT_ADDON_BASE[id], apiKey }
+  const baseUrl = served ? deps.metadataCloud?.baseUrl(id) : undefined
+  return baseUrl ? { baseUrl, apiKey: null } : null
+}
+
+/** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
+export async function enabledAddons(
+  deps: AddonDeps,
+): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: boolean }> {
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
+  for (const id of KEYED_ADDON_IDS) {
+    const record = records.get(id)
+    if (!isOn(id, record, served.has(id))) continue
+    const target = addonTarget(deps, id, record?.apiKey ?? null, served.has(id))
+    if (target) targets[id] = target
+  }
+  return { targets, bangumi: isOn('bangumi', records.get('bangumi'), false) }
+}
+
+export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi'>
+
+/**
+ * Where a keyless add-on's providers are read while it is on: AirMeta's mirror of each, or the
+ * public API of one that has it. Null while the add-on is off or cannot be read, and while the
+ * administrator's choice cannot be read either: a source is never read against their choice.
+ */
+export async function addonSources(
+  deps: AddonDeps,
+  id: KeylessAddonId,
+  options: { evenWhenOff?: boolean } = {},
+): Promise<Partial<Record<MetadataProviderId, string>> | null> {
+  let records: Map<MetadataAddonId, MetadataAddonRecord>
+  let served: Set<MetadataAddonId>
+  try {
+    ;[records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  } catch (error) {
+    console.warn(`The state of ${ADDON_NAMES[id]} could not be read: ${String(error)}`)
+    return null
+  }
+  const airmeta = served.has(id)
+  if (!options.evenWhenOff && !isOn(id, records.get(id), airmeta)) return null
+  const sources: Partial<Record<MetadataProviderId, string>> = {}
+  for (const provider of addonProviders(id)) {
+    const baseUrl = airmeta ? deps.metadataCloud?.baseUrl(provider) : PUBLIC_ADDON_BASE[id]
+    if (!baseUrl) return null
+    sources[provider] = baseUrl
+  }
+  return sources
+}

@@ -1,5 +1,7 @@
+import { METADATA_PROVIDER_SOURCES } from '@server/usecases/metadata-addon-state'
+import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AIRMETA_ORIGIN, createMetadataCloud, resetMetadataCloudListings } from './metadata-cloud'
+import { AIRMETA_ORIGIN, createMetadataCloud, PROVIDER_IDS, resetMetadataCloudListings } from './metadata-cloud'
 
 afterEach(() => {
   resetMetadataCloudListings()
@@ -92,5 +94,13 @@ describe('AirMeta', () => {
       async () => new Response('down', { status: 503 }),
     )
     await expect(cloud.batch([{ provider: 'deezer', path: 'artist/1' }])).rejects.toThrow('AirMeta batch failed: 503')
+  })
+})
+
+describe('the providers AirMeta is read for', () => {
+  it('each has a row on Admin › Metadata › Sources', () => {
+    const rows = new Set<string>([...MEDIA_SOURCE_KINDS, ...METADATA_ADDON_IDS])
+    expect(Object.keys(METADATA_PROVIDER_SOURCES).sort()).toEqual([...PROVIDER_IDS].sort())
+    for (const provider of PROVIDER_IDS) expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])
   })
 })

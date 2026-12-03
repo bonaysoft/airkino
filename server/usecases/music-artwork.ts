@@ -1,5 +1,6 @@
 import type { MusicAlbumSearchItem, MusicCoverArt, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
+import { addonSources } from './metadata-addon-state'
 import type {
   AlbumArtworkQuery,
   ArtistArtworkQuery,
@@ -17,7 +18,9 @@ const MISSED_TTL_MS = 7 * DAY_MS
 // when they are seen again, so one page never spends AirMeta's whole budget.
 const MAX_LOOKUPS = 48
 
-export type MusicArtworkDeps = Partial<Pick<Deps, 'metadataCloud' | 'musicArtwork' | 'musicArtworkRepo'>>
+export type MusicArtworkDeps = Partial<
+  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicArtwork' | 'musicArtworkRepo'>
+>
 
 /** The Deezer covers of these albums, by key: from the cache, or looked up when AirMeta lists Deezer. */
 export function findAlbumArtwork(
@@ -56,7 +59,7 @@ async function findArtwork<Q extends { key: string }>(
     if (!record || now - record.checkedAt > (artwork ? FOUND_TTL_MS : MISSED_TTL_MS)) stale.push(query)
   }
   const ask = stale.slice(0, MAX_LOOKUPS)
-  if (ask.length === 0 || !deps.musicArtwork || !(await deezerListed(deps))) return found
+  if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer'))) return found
 
   let answers: (MusicArtwork | null | undefined)[]
   try {
@@ -83,11 +86,6 @@ async function findArtwork<Q extends { key: string }>(
 
 function toArtwork(record: MusicArtworkRecord): MusicArtwork | null {
   return record.imageUrl ? { imageUrl: record.imageUrl, thumbnailUrl: record.thumbnailUrl ?? record.imageUrl } : null
-}
-
-async function deezerListed(deps: MusicArtworkDeps): Promise<boolean> {
-  const listed = await (deps.metadataCloud?.providers() ?? Promise.resolve([]))
-  return listed.includes('deezer')
 }
 
 /** A cover with Deezer's art in front, the Cover Art Archive's kept for the back. */

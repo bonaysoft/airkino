@@ -27,7 +27,11 @@ function depsWith(repo: MusicArtworkRepo, listed = ['deezer'], answers: unknown[
     deps: {
       musicArtworkRepo: repo,
       musicArtwork: { albumCovers, artistPhotos: vi.fn() } as never,
-      metadataCloud: { baseUrl: () => undefined, providers: async () => listed, batch: async () => [] } as never,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta/v1/${provider}`,
+        providers: async () => listed,
+        batch: async () => [],
+      } as never,
     },
   }
 }

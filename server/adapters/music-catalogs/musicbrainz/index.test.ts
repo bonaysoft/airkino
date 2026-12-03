@@ -165,6 +165,18 @@ describe('music provider', () => {
     expect(page.results[0]?.coverArt.frontThumbnailUrl).toBe('https://cover.example/front-500.jpg')
   })
 
+  it('reads no ListenBrainz chart while ListenBrainz is turned off on the Sources page', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    await expect(
+      discoverMusicAlbums(
+        { ...directMusic, listenBrainzBaseUrl: null },
+        { mode: 'popular', range: 'week', chartType: 'albums', releaseType: 'album', page: 1, pageSize: 20 },
+      ),
+    ).rejects.toMatchObject({ status: 503, code: 'LISTENBRAINZ_OFF' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('loads popular releases from ListenBrainz as release-key music albums', async () => {
     vi.stubGlobal(
       'fetch',
