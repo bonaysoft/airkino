@@ -14,7 +14,7 @@ export function AppSidebar() {
       <div className="px-2.5 pt-1 pb-[22px]">
         <AppBrand />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="airkino-y-scroll -mr-3 min-h-0 flex-1 overflow-y-auto pr-1">
         <AppNavigationMenu />
       </div>
       <div className="pt-2">

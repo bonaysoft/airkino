@@ -36,7 +36,7 @@ export function MobileHeader() {
             <SheetDescription className="sr-only">{t('mainNavigation')}</SheetDescription>
           </SheetHeader>
 
-          <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3">
+          <nav className="airkino-y-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pb-3 pl-3 pr-1">
             <AppNavigationMenu onNavigate={close} />
           </nav>
 
