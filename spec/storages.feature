@@ -9,10 +9,11 @@ Feature: Storage management
     And they can read, update with merge-patch and If-Match, probe health, and soft-delete the storage
 
   @storages/zpan-direct-upload @api
-  Scenario: Configuring ZPan storage, probing health, and completing direct upload
+  Scenario: Authorizing a ZPan storage with OAuth, probing health, and completing direct upload
     Given an authenticated administrator with an online agent downloader
-    When they configure a ZPan storage with an API key, update it with merge-patch, and probe its health
-    Then the API key is stored encrypted and never echoed or sent to the downloader
+    When they authorize Airkino in ZPan for one workspace, save the ZPan storage, re-authorize it with merge-patch, and probe its health
+    Then Airkino registered as a standard OAuth client, and its tokens are stored encrypted and never echoed or sent to the downloader
+    And each refresh saves the refresh token ZPan rotated in
     And the agent can request presigned ZPan upload grants, upload directly, and complete both multipart and instant uploads
 
   @storages/google-drive-resumable-upload @api

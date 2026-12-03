@@ -58,18 +58,25 @@ export interface ZpanPresignObjectPartsResult {
   parts: ZpanUploadPartGrant[]
 }
 
+/** Where the client gets the OAuth access token it sends as a Bearer token. */
+export interface ZpanAccessTokens {
+  accessToken(): Promise<string>
+  /** Forgets the cached token after ZPan refused it. */
+  invalidate(): void
+}
+
 export class ZpanClient {
   private readonly baseUrl: string
-  private readonly apiKey?: string
+  private readonly tokens: ZpanAccessTokens
   private readonly fetchImpl: typeof fetch
 
   constructor(
     endpoint: string,
-    apiKey?: string,
+    tokens: ZpanAccessTokens,
     fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {
     this.baseUrl = endpoint.replace(/\/+$/, '')
-    this.apiKey = apiKey
+    this.tokens = tokens
     this.fetchImpl = fetchImpl
   }
 
@@ -172,14 +179,21 @@ export class ZpanClient {
     fallbackMessage: string,
     options?: { allowNotFound?: boolean },
   ): Promise<unknown> {
-    const headers = new Headers()
-    if (this.apiKey) headers.set('Authorization', `Bearer ${this.apiKey}`)
-    if (body !== undefined) headers.set('Content-Type', 'application/json')
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    })
+    const send = async () => {
+      const headers = new Headers({ Authorization: `Bearer ${await this.tokens.accessToken()}` })
+      if (body !== undefined) headers.set('Content-Type', 'application/json')
+      return this.fetchImpl(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      })
+    }
+    let response = await send()
+    // An access token can be revoked or expire early; one fresh token settles which it was.
+    if (response.status === 401) {
+      this.tokens.invalidate()
+      response = await send()
+    }
     if (options?.allowNotFound && response.status === 404) return null
     const text = await response.text()
     let parsed: unknown = null

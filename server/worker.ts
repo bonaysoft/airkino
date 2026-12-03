@@ -40,6 +40,7 @@ import {
 import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
 import { searchSubtitles } from '@server/usecases/subtitles'
+import { refreshZpanSessions } from '@server/usecases/zpan-authorization'
 
 export { DownloaderHub }
 
@@ -276,6 +277,7 @@ async function runScheduled(env: Env): Promise<void> {
   await backfillBookFiles(deps)
   await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
   await recoverStorageScans(deps)
+  await refreshZpanSessions(deps, storageCredentialsSecret(env))
   await refreshLibraryMetadata(deps, storageCredentialsSecret(env)).catch((error: unknown) => {
     console.error(
       JSON.stringify({

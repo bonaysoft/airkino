@@ -1679,6 +1679,61 @@ export interface StorageConfig {
   prefix: string | null
   credentials: StorageCredentialsInput
   options: StorageOptions
+  /** The OAuth session of a storage whose refresh token rotates on every use (ZPan). */
+  session?: StorageSession
+}
+
+/** Hands out a storage's current access token, refreshing it, and saving the rotated refresh token, as needed. */
+export interface StorageSession {
+  accessToken(): Promise<string>
+  /** Forgets the cached access token, such as after the storage refused it. */
+  invalidate(): void
+}
+
+/** The OAuth client Airkino registered with one ZPan. */
+export interface ZpanOAuthClient {
+  clientId: string
+  clientSecret: string
+}
+
+export interface ZpanTokens {
+  accessToken: string
+  refreshToken: string
+  /** Epoch milliseconds. */
+  expiresAt: number
+}
+
+/** ZPan as an OAuth 2.0 authorization server: a standard confidential client with PKCE (saltbo/zpan#891). */
+export interface ZpanOAuth {
+  /** Registers Airkino as a client of the ZPan at `endpoint` (RFC 7591). */
+  register(endpoint: string, redirectUri: string): Promise<ZpanOAuthClient>
+  /** Where to send the user to approve the client for one ZPan workspace. */
+  authorizationUrl(
+    endpoint: string,
+    input: { client: ZpanOAuthClient; redirectUri: string; state: string; codeChallenge: string },
+  ): Promise<string>
+  redeemCode(
+    endpoint: string,
+    input: { client: ZpanOAuthClient; code: string; redirectUri: string; codeVerifier: string },
+  ): Promise<ZpanTokens>
+  /** Throws ZpanGrantError when ZPan no longer honours the refresh token. */
+  refresh(endpoint: string, input: { client: ZpanOAuthClient; refreshToken: string }): Promise<ZpanTokens>
+}
+
+/** ZPan could not be reached, or answered in a way Airkino cannot use; the message says which. */
+export class ZpanOAuthError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'ZpanOAuthError'
+  }
+}
+
+/** ZPan refused the grant: the user revoked it, or it expired; the storage has to be authorized again. */
+export class ZpanGrantError extends ZpanOAuthError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'ZpanGrantError'
+  }
 }
 
 export interface StorageRecord {
@@ -1729,7 +1784,8 @@ export interface UpdateStorageRecordInput {
   bucket: string
   region: string
   prefix: string | null
-  credentialsEncrypted: string
+  /** Absent keeps the stored credentials, so an edit never undoes a refresh token rotated meanwhile. */
+  credentialsEncrypted?: string
   options: StorageOptions
   isDefault: boolean
   isEnabled: boolean
@@ -1746,6 +1802,8 @@ export interface StoragesRepo {
   update(id: string, expectedUpdatedAt: number, input: UpdateStorageRecordInput): Promise<StorageRecord | null>
   softDelete(id: string, expectedUpdatedAt?: number): Promise<boolean>
   setHealth(id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
+  /** Replaces the encrypted credentials without counting as an edit, such as after a token refresh. */
+  saveCredentials(id: string, credentialsEncrypted: string): Promise<void>
 }
 
 export interface CreateMultipartUploadInput {

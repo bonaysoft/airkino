@@ -23,11 +23,10 @@ export function createZpanStorageGateway(
   now: () => Date = () => new Date(),
 ): StorageGateway {
   const clientFor = (config: StorageConfig) => {
-    const apiKey = config.credentials.apiKey?.trim()
-    if (!apiKey) {
-      throw new ZpanStorageError('ZPan storage credentials require apiKey.')
+    if (!config.session) {
+      throw new ZpanStorageError('The ZPan storage is not authorized; authorize it again in Admin › Storages.')
     }
-    return new ZpanClient(config.endpoint, apiKey, fetchImpl)
+    return new ZpanClient(config.endpoint, config.session, fetchImpl)
   }
 
   return {

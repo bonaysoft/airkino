@@ -9,7 +9,7 @@ import type {
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
@@ -253,6 +253,56 @@ describe('StoragesPage', () => {
     })
   })
 
+  it('re-authorizes a ZPan storage in a popup and saves the new authorization', async () => {
+    let patchBody: Record<string, unknown> | null = null
+    const target = sampleStorages[1]!
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [target],
+          pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+        }),
+      ),
+      http.get(`/api/storages/${target.id}`, () =>
+        HttpResponse.json(target, { headers: { ETag: `"storage-${target.id}-${target.updatedAt}"` } }),
+      ),
+      http.patch(`/api/storages/${target.id}`, async ({ request }) => {
+        patchBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(target, { headers: { ETag: `"storage-${target.id}-${target.updatedAt + 1}"` } })
+      }),
+    )
+    const popup = { closed: false }
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as Window)
+
+    renderApp('/admin/storages')
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Personal ZPan' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
+    fireEvent.click(await screen.findByRole('button', { name: /re-authorize|重新授权/i }))
+    expect(open).toHaveBeenCalledWith(
+      `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint: target.endpoint ?? '' })}`,
+      'airkino-zpan-authorization',
+      expect.any(String),
+    )
+
+    // Another window's message is ignored; the popup's is taken.
+    const post = (source: unknown) => {
+      const event = new MessageEvent('message', {
+        origin: window.location.origin,
+        data: { type: 'airkino:zpan-authorization', endpoint: target.endpoint, authorization: 'sealed-grant' },
+      })
+      Object.defineProperty(event, 'source', { value: source })
+      window.dispatchEvent(event)
+    }
+    post({})
+    post(popup)
+    await screen.findByText(/takes effect when you save|保存生效/i)
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes|保存更改/i }))
+    await waitFor(() => expect(patchBody).toMatchObject({ credentials: { authorization: 'sealed-grant' } }))
+    open.mockRestore()
+  })
+
   it('opens edit sheet with blank credential fields and sends merge-patch with If-Match', async () => {
     let patchMethod = ''
     let patchContentType = ''
@@ -290,8 +340,8 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'More for Personal ZPan' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
     const nameInput = await screen.findByDisplayValue('Personal ZPan')
-    const apiKeyInput = screen.getByPlaceholderText(/leave blank|留空/i)
-    expect((apiKeyInput as HTMLInputElement).value).toBe('')
+    // A ZPan storage keeps its OAuth tokens; the sheet offers to re-authorize instead of a key field.
+    expect(screen.getByRole('button', { name: /re-authorize|重新授权/i })).toBeTruthy()
 
     fireEvent.change(nameInput, { target: { value: 'Updated ZPan' } })
     fireEvent.click(screen.getByRole('button', { name: /save changes|保存更改/i }))

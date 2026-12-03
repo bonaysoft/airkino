@@ -13,6 +13,7 @@ import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
 import { StaleWriteError, type StorageConfig, type StorageRecord } from './ports'
 import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
 
 const DEFAULT_ENDPOINTS: Partial<Record<StorageKind, string>> = {
   google_drive: 'https://www.googleapis.com',
@@ -76,11 +77,15 @@ export async function createStorage(
   const repo = requireStoragesRepo(deps)
   await assertWithinLimit(deps, 'storages')
   const now = Date.now()
+  const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
+  const credentials =
+    input.kind === 'zpan'
+      ? await redeemZpanGrant(credentialsSecret, requireZpanAuthorization(input.credentials), endpoint)
+      : input.credentials
   const credentialsEncrypted = await encryptConnectorPayload(
     credentialsSecret,
-    normalizeCredentials(input.kind, input.credentials),
+    normalizeCredentials(input.kind, credentials),
   )
-  const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
   const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
   const record = await repo.create({
     id: generateUuidV7(now),
@@ -112,8 +117,19 @@ export async function updateStorage(
   if (!current) return null
   if (current.updatedAt !== expectedUpdatedAt) throw new StaleWriteError()
 
-  let credentialsEncrypted = current.credentialsEncrypted
-  if (patch.credentials && Object.keys(patch.credentials).length > 0) {
+  const endpoint = patch.endpoint !== undefined ? patch.endpoint.trim().replace(/\/+$/u, '') : current.endpoint
+  // Unchanged credentials are not written back, so an edit never undoes a refresh token
+  // a ZPan session rotated meanwhile.
+  let credentialsEncrypted: string | undefined
+  if (current.kind === 'zpan') {
+    const authorization = patch.credentials?.authorization?.trim()
+    if (authorization) {
+      const credentials = await redeemZpanGrant(credentialsSecret, authorization, endpoint)
+      credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, normalizeCredentials('zpan', credentials))
+    } else if (endpoint !== current.endpoint) {
+      throw new ZpanAuthorizationError('A ZPan storage moved to another address has to be authorized again.')
+    }
+  } else if (patch.credentials && Object.keys(patch.credentials).length > 0) {
     const existing = await decryptStorageCredentials(credentialsSecret, current.credentialsEncrypted, current.kind)
     const merged = mergeCredentials(current.kind, existing, patch.credentials)
     credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, merged)
@@ -121,7 +137,7 @@ export async function updateStorage(
 
   const updated = await repo.update(storageId, expectedUpdatedAt, {
     name: patch.name !== undefined ? patch.name.trim() : current.name,
-    endpoint: patch.endpoint !== undefined ? patch.endpoint.trim().replace(/\/+$/u, '') : current.endpoint,
+    endpoint,
     bucket: patch.bucket !== undefined ? patch.bucket.trim() : current.bucket,
     region: patch.region !== undefined ? patch.region.trim() || 'auto' : current.region,
     prefix: patch.prefix !== undefined ? normalizePrefix(patch.prefix) : current.prefix,
@@ -164,7 +180,7 @@ export async function checkStorageHealth(
   let status: 'online' | 'offline' = 'online'
   let message = 'Connection check succeeded.'
   try {
-    const config = await toStorageConfig(credentialsSecret, record)
+    const config = await toStorageConfig(deps, credentialsSecret, record)
     await gateway.probe(config)
   } catch (error) {
     status = 'offline'
@@ -190,11 +206,11 @@ export async function resolveStorageConfig(
   if (!record) throw new ResourceNotFoundError('Storage not found.')
   return {
     record,
-    config: await toStorageConfig(credentialsSecret, record),
+    config: await toStorageConfig(deps, credentialsSecret, record),
   }
 }
 
-async function toStorageConfig(credentialsSecret: string, record: StorageRecord): Promise<StorageConfig> {
+async function toStorageConfig(deps: Deps, credentialsSecret: string, record: StorageRecord): Promise<StorageConfig> {
   const credentials = await decryptStorageCredentials(credentialsSecret, record.credentialsEncrypted, record.kind)
   return {
     kind: record.kind,
@@ -204,7 +220,14 @@ async function toStorageConfig(credentialsSecret: string, record: StorageRecord)
     prefix: record.prefix,
     credentials,
     options: record.options,
+    ...(record.kind === 'zpan' ? { session: createZpanSession(deps, credentialsSecret, record.id, credentials) } : {}),
   }
+}
+
+function requireZpanAuthorization(credentials: StorageCredentialsInput): string {
+  const authorization = credentials.authorization?.trim()
+  if (!authorization) throw new ZpanAuthorizationError('Authorize Airkino in ZPan before saving the storage.')
+  return authorization
 }
 
 async function decryptStorageCredentials(
@@ -229,7 +252,6 @@ function mergeCredentials(
     'accessKeyId',
     'secretAccessKey',
     'sessionToken',
-    'apiKey',
     'clientId',
     'clientSecret',
     'refreshToken',
@@ -263,11 +285,13 @@ function normalizeCredentials(kind: StorageKind, credentials: StorageCredentials
     }
   }
   if (kind === 'zpan') {
-    const apiKey = credentials.apiKey?.trim()
-    if (!apiKey) {
-      throw new Error('ZPan storage credentials require apiKey.')
+    const clientId = credentials.clientId?.trim()
+    const clientSecret = credentials.clientSecret?.trim()
+    const refreshToken = credentials.refreshToken?.trim()
+    if (!clientId || !clientSecret || !refreshToken) {
+      throw new ZpanAuthorizationError('The ZPan storage is not authorized; authorize it again in Admin › Storages.')
     }
-    return { apiKey }
+    return { clientId, clientSecret, refreshToken }
   }
   if (kind === 'google_drive') {
     const clientId = credentials.clientId?.trim()

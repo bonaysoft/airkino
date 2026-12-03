@@ -227,7 +227,8 @@ export interface WizardFormState {
   locationMode: WizardLocationMode
   accessKeyId: string
   secretAccessKey: string
-  apiKey: string
+  /** ZPan: the sealed authorization from the ZPan consent popup. */
+  zpanAuthorization: string
   clientId: string
   clientSecret: string
   refreshToken: string
@@ -250,7 +251,7 @@ export function createWizardForm(presetId: StoragePresetId, isDefault: boolean):
     locationMode: preset.kind === 'google_drive' ? 'root' : 'airkino',
     accessKeyId: '',
     secretAccessKey: '',
-    apiKey: '',
+    zpanAuthorization: '',
     clientId: '',
     clientSecret: '',
     refreshToken: '',
@@ -293,7 +294,7 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
     }
   } else if (preset.kind === 'zpan') {
     credentials = {
-      apiKey: form.apiKey.trim(),
+      authorization: form.zpanAuthorization,
     }
   } else if (preset.kind === 'google_drive') {
     credentials = {
