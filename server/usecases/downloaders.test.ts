@@ -12,6 +12,7 @@ import {
   InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
+  issueJoinCode,
   joinDownloader,
   listDownloaderChoices,
   listDownloaders,
@@ -42,6 +43,7 @@ const downloader: DownloaderRecord = {
   healthMessage: null,
   healthCheckedAt: null,
   node: null,
+  nodes: [],
   attachment: null,
   createdAt: '2026-06-01T00:00:00.000Z',
   updatedAt: '2026-06-01T00:00:00.000Z',
@@ -313,6 +315,7 @@ describe('legacy agent token sessions and hub health', () => {
       ...record,
       enabled: true,
       node: {
+        id: 'node-a',
         publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
         keyThumbprint: 'thumb-a',
         nodeName: null,
@@ -322,6 +325,7 @@ describe('legacy agent token sessions and hub health', () => {
         lastSeenAt: null,
       },
     }
+    record = { ...record, nodes: record.node ? [record.node] : [] }
     await expect(authenticateDownloaderSession(deps, record.id, token)).resolves.toBeNull()
 
     expect(await checkDownloaderHealth(deps, record.id)).toMatchObject({
@@ -379,10 +383,13 @@ describe('download node joins', () => {
           const code = codes.get(codeHash)
           return code?.usable ? { id: code.id, downloaderId: code.downloaderId } : null
         },
-        bindNode: async (input: { joinCodeId: string; node: DownloaderNodeRecord }) => {
+        bindNode: async (input: { joinCodeId: string; node: DownloaderNodeRecord; replace: boolean }) => {
           if (!bindSucceeds) return null
           for (const code of codes.values()) if (code.id === input.joinCodeId) code.usable = false
-          record = { ...record, node: input.node }
+          const kept = input.replace
+            ? []
+            : record.nodes.filter((node) => node.keyThumbprint !== input.node.keyThumbprint)
+          record = { ...record, node: input.node, nodes: [...kept, input.node] }
           return record
         },
         exchangeAgentToken: async (input: {
@@ -396,6 +403,7 @@ describe('download node joins', () => {
             ...record,
             config: { ...record.config, credentials: input.credentials },
             node: input.node,
+            nodes: [input.node],
             updatedAt: '2026-12-01T00:00:01.000Z',
           }
           return record
@@ -443,6 +451,17 @@ describe('download node joins', () => {
     )
   })
 
+  it('joins another node to the hosted downloader beside the ones it has [spec: hosted/several-nodes]', async () => {
+    const fake = fakeDeps({ kind: 'airkino_cloud' })
+    const first = await issueJoinCode(fake.deps, 'dl-1', 'https://airkino.test', 3_600_000, NOW)
+    await joinDownloader(fake.deps, input(first.joinCode), request, NOW)
+    const second = await issueJoinCode(fake.deps, 'dl-1', 'https://airkino.test', 3_600_000, NOW)
+    fake.setProof(proofFor('key-b', 'thumb-b'))
+    await joinDownloader(fake.deps, input(second.joinCode, 'key-b'), request, NOW)
+    expect(fake.record().nodes.map((node) => node.keyThumbprint)).toEqual(['thumb-a', 'thumb-b'])
+    expect(fake.closeSessions).not.toHaveBeenCalled()
+  })
+
   it("binds the proving key, and a later join replaces it and closes the old key's sessions", async () => {
     const fake = fakeDeps()
     const first = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
@@ -452,6 +471,7 @@ describe('download node joins', () => {
       nodeKeyThumbprint: 'thumb-a',
     })
     expect(fake.record().node).toEqual({
+      id: expect.any(String),
       publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
@@ -608,6 +628,7 @@ describe('download node joins', () => {
 
   it('opens a session only for the bound key of an enabled downloader', async () => {
     const node: DownloaderNodeRecord = {
+      id: 'node-a',
       publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
@@ -616,11 +637,12 @@ describe('download node joins', () => {
       joinedAt: '2026-12-01T00:00:00.000Z',
       lastSeenAt: null,
     }
-    const fake = fakeDeps({ node })
+    const fake = fakeDeps({ node, nodes: [node] })
     const session = { method: 'GET', url: 'https://airkino.test/api/downloaders/dl-1/session', proof: 'p' }
     await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toEqual({
       downloaderId: 'dl-1',
       keyThumbprint: 'thumb-a',
+      nodeId: 'node-a',
     })
     fake.setProof(proofFor('key-b', 'thumb-b'))
     await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toBeNull()
@@ -634,6 +656,7 @@ describe('download node joins', () => {
 
   it('closes sessions when a downloader is disabled or deleted, and shows its node to administrators', async () => {
     const node: DownloaderNodeRecord = {
+      id: 'node-a',
       publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
       keyThumbprint: 'thumb-a',
       nodeName: 'nas',
@@ -643,7 +666,7 @@ describe('download node joins', () => {
       lastSeenAt: null,
     }
     const closeSessions = vi.fn(async () => undefined)
-    const disabled = { ...downloader, enabled: false, node }
+    const disabled = { ...downloader, enabled: false, node, nodes: [node] }
     const deps = {
       downloadersRepo: {
         get: async () => downloader,

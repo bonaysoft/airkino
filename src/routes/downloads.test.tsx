@@ -134,3 +134,36 @@ describe('a download that failed', () => {
     await waitFor(() => expect(removed).toBe('Lost'))
   })
 })
+
+describe('a hosted download waiting in the cloud queue', () => {
+  it('says it is queued and why, in the reader’s language [spec: hosted/queued-in-cloud]', async () => {
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({
+          items: [
+            download('Waiting', {
+              downloaderKind: 'airkino_cloud',
+              downloaderName: 'Hosted download',
+              status: 'queued',
+              queueReason: 'account-limit',
+              stage: null,
+              progress: {
+                downloadedBytes: 0,
+                storageUploadedBytes: 0,
+                totalBytes: null,
+                downloadBps: 0,
+                storageUploadBps: 0,
+              },
+            }),
+          ],
+          pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+        }),
+      ),
+    )
+    renderApp('/downloads')
+    expect(
+      await screen.findByText(/Waiting in the hosted download queue: your account already runs as many tasks/u),
+    ).toBeTruthy()
+    expect(screen.getAllByText('Queued').length).toBeGreaterThan(0)
+  })
+})

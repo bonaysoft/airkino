@@ -87,6 +87,7 @@
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^4.1.8",
     "dependency-cruiser": "^17.4.3",
     "drizzle-kit": "^0.31.10",
@@ -99,7 +100,8 @@
     "typescript": "^6.0.3",
     "vite": "^7.3.2",
     "vitest": "^4.1.2",
-    "wrangler": "^4.104.0"
+    "wrangler": "^4.104.0",
+    "ws": "^8.21.0"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,json,jsonc}": "biome check --write --no-errors-on-unmatched"

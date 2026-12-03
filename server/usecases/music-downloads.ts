@@ -312,6 +312,8 @@ async function ensureCanonicalDownload(
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: record.id,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     completedAt: null,

@@ -58,6 +58,14 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .limit(1)
       return rows[0] ? mapDownload(rows[0]) : null
     },
+    async listOnNode(downloaderNodeId, statuses) {
+      if (statuses.length === 0) return []
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(and(eq(downloads.downloaderNodeId, downloaderNodeId), inArray(downloads.status, [...statuses])))
+      return rows.map(mapDownload)
+    },
     async listReconciliationCandidates(limit) {
       const rows = await db
         .select()

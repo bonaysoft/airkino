@@ -1401,7 +1401,18 @@ export interface HostedAttachment {
   attachmentId: string
   status: HostedAttachmentStatus
   error?: string
+  /** The ids of the nodes the cloud joined to the attachment (ADR 0014). */
+  nodes?: string[]
+  /** How many nodes the cloud wants joined to the attachment. */
+  nodesWanted?: number
 }
+
+/**
+ * Why a hosted download waits in the cloud's queue (ADR 0014): the account runs as many tasks as
+ * its `hosted_download.concurrent_tasks`, or the cloud's node pool has no room.
+ */
+export const HOSTED_QUEUE_REASONS = ['account-limit', 'pool-full'] as const
+export type HostedQueueReason = (typeof HOSTED_QUEUE_REASONS)[number]
 
 /** The cloud service that gives an instance the hosted downloader. */
 export const HOSTED_DOWNLOAD_SERVICE = 'hosted_download'
@@ -1570,6 +1581,8 @@ export interface DownloadTaskPage {
 
 export interface DownloadSummary extends Omit<DownloadTaskSummary, 'sourceUri' | 'downloaderKind'> {
   downloaderKind: DownloaderKind | null
+  /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
+  queueReason?: HostedQueueReason
   monitoringSupported: boolean
   submissionRecoverySupported: boolean
   pollingRequired: boolean

@@ -169,7 +169,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
     try {
       const deps = c.get('deps')
       await cancelRequest(deps, actor(c), c.req.valid('param').requestId, (ownerId, downloadId) =>
-        cancelDownload(deps, ownerId, downloadId),
+        cancelDownload(deps, c.env, ownerId, downloadId),
       )
       return c.body(null, 204)
     } catch (error) {

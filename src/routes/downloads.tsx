@@ -307,6 +307,10 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
             <p className="mt-2 line-clamp-2 max-w-md text-danger text-sm leading-5" title={task.errorMessage}>
               {task.errorMessage}
             </p>
+          ) : task.status === 'queued' && task.queueReason ? (
+            <p className="mt-2 line-clamp-2 max-w-md text-in-flight text-sm leading-5">
+              {t(`downloadQueueReason_${task.queueReason}`)}
+            </p>
           ) : overview ? (
             <p className="mt-2 line-clamp-1 max-w-xl text-sm text-ink/76 leading-5">{overview}</p>
           ) : null}

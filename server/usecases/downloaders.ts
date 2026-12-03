@@ -276,8 +276,9 @@ export async function issueJoinCode(
 
 /**
  * Binds the proving node key to a downloader: the join code's, consuming the
- * code, or the agent token's, retiring the token. A key already bound there is
- * replaced, and its sessions are closed.
+ * code, or the agent token's, retiring the token. A node downloader's key
+ * already bound there is replaced, and its sessions are closed; the hosted
+ * downloader keeps its other nodes (ADR 0014).
  */
 export async function joinDownloader(
   deps: Deps,
@@ -290,6 +291,7 @@ export async function joinDownloader(
     throw new InvalidNodeProofError('The node public key is not the key that signed the proof.')
   }
   const node: DownloaderNodeRecord = {
+    id: generateUuidV7(),
     publicKey: proof.publicKey,
     keyThumbprint: proof.keyThumbprint,
     nodeName: input.nodeName?.trim() || null,
@@ -302,8 +304,13 @@ export async function joinDownloader(
     'joinCode' in input
       ? await bindWithJoinCode(deps, input.joinCode, node, now)
       : await bindWithAgentToken(deps, input.downloaderId, input.agentToken, node)
-  const previous = downloader.node?.keyThumbprint
-  if (previous && previous !== proof.keyThumbprint) await deps.downloaderHub?.closeSessions(downloader.id, previous)
+  if (downloader.kind !== HOSTED_DOWNLOADER_KIND) {
+    for (const previous of downloader.nodes) {
+      if (previous.keyThumbprint !== proof.keyThumbprint) {
+        await deps.downloaderHub?.closeSessions(downloader.id, previous.keyThumbprint)
+      }
+    }
+  }
 
   const origin = new URL(request.url).origin
   return {
@@ -325,7 +332,13 @@ async function bindWithJoinCode(
   const downloader = await deps.downloadersRepo.get(code.downloaderId)
   if (!downloader) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
   if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
-  const bound = await deps.downloadersRepo.bindNode({ joinCodeId: code.id, downloaderId: downloader.id, node, now })
+  const bound = await deps.downloadersRepo.bindNode({
+    joinCodeId: code.id,
+    downloaderId: downloader.id,
+    node,
+    replace: downloader.kind !== HOSTED_DOWNLOADER_KIND,
+    now,
+  })
   if (!bound) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
   return downloader
 }
@@ -368,11 +381,12 @@ export async function authenticateNodeSession(
   downloaderId: string,
   request: { method: string; url: string; proof: string | undefined },
   now = Date.now(),
-): Promise<{ downloaderId: string; keyThumbprint: string } | null> {
+): Promise<{ downloaderId: string; keyThumbprint: string; nodeId: string } | null> {
   const proof = await verifyNodeProof(deps, request, now)
   const record = await deps.downloadersRepo.get(downloaderId)
-  if (!record?.enabled || record.node?.keyThumbprint !== proof.keyThumbprint) return null
-  return { downloaderId: record.id, keyThumbprint: proof.keyThumbprint }
+  const node = record?.nodes.find((item) => item.keyThumbprint === proof.keyThumbprint)
+  if (!record?.enabled || !node) return null
+  return { downloaderId: record.id, keyThumbprint: proof.keyThumbprint, nodeId: node.id }
 }
 
 async function verifyNodeProof(

@@ -69,6 +69,8 @@ async function createUploadDeps() {
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: '2026-11-30T00:00:00.000Z',
     updatedAt: '2026-11-30T00:00:00.000Z',
     completedAt: null,

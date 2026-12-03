@@ -372,6 +372,8 @@ function download(): DownloadRecord {
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: '2026-08-05T00:00:00.000Z',
     updatedAt: '2026-08-05T00:00:00.000Z',
     completedAt: null,
@@ -474,7 +476,7 @@ describe('airkino_agent download dispatch and cancellation', () => {
     expect(created.storageId).toBe('storage-1')
     expect(assignTask).toHaveBeenCalledOnce()
 
-    const canceled = await cancelDownload(deps, 'user-1', created.id)
+    const canceled = await cancelDownload(deps, testEnv(secret), 'user-1', created.id)
     expect(canceled.status).toBe('canceled')
     expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
     // [spec: downloads/stream-buffer-cleanup] a canceled download's buffered pieces go at once.

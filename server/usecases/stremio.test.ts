@@ -484,29 +484,8 @@ describe('streaming while downloading', () => {
     expect(f.downloads.map((d) => d.idempotencyKey)).toEqual([`stremio:${HASH_A}:1`, `stremio:${HASH_A}:2`])
   })
 
-  it('refuses immediate retries after a quota_exceeded abort instead of spawning duplicates', async () => {
-    const nowIso = new Date().toISOString()
-    const aborted = download({
-      id: 'd1',
-      idempotencyKey: `stremio:${HASH_A}:1`,
-      status: 'canceled',
-      error: 'quota_exceeded',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    })
-    const f = fixture({ downloads: [aborted] })
-    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
-      reason: 'quota-exceeded',
-    })
-    await expect(
-      openLiveStream(f.deps, env, secret, { ticket: { ...ticket, downloadId: 'd1' }, limit: 2 }, timing),
-    ).rejects.toMatchObject({
-      reason: 'quota-exceeded',
-    })
-    expect(f.downloads).toHaveLength(1)
-    expect(f.assignTask).not.toHaveBeenCalled()
-
-    // A download aborted with quota_exceeded while waiting for metadata also surfaces quota-exceeded.
+  it("surfaces a running task's quota_exceeded abort, and a later play tries again", async () => {
+    // A download the cloud aborted while it ran, because the month's bytes ran out, says so.
     const aborting = fixture({
       layout: null,
       downloads: [download({ id: 'd-live', idempotencyKey: `stremio:${HASH_A}:1` })],
@@ -517,52 +496,78 @@ describe('streaming while downloading', () => {
       reason: 'quota-exceeded',
     })
 
-    // Once the cooldown passes, the user can try the release again.
-    const oldIso = new Date(Date.now() - 10 * 60_000).toISOString()
-    const stale = download({
-      id: 'd2',
+    // No local cooldown: the next play starts another attempt at once.
+    const aborted = download({
+      id: 'd1',
       idempotencyKey: `stremio:${HASH_A}:1`,
       status: 'canceled',
       error: 'quota_exceeded',
-      createdAt: oldIso,
-      updatedAt: oldIso,
     })
-    const f2 = fixture({ downloads: [stale] })
-    await expect(openLiveStream(f2.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+    const f = fixture({ downloads: [aborted] })
+    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
     })
-    expect(f2.downloads.map((d) => d.idempotencyKey)).toEqual([`stremio:${HASH_A}:1`, `stremio:${HASH_A}:2`])
+    expect(f.downloads.map((d) => d.idempotencyKey)).toEqual([`stremio:${HASH_A}:1`, `stremio:${HASH_A}:2`])
   })
 
-  it('refuses starting a hosted stream when hosted_download.concurrent_tasks is full', async () => {
+  it('submits a hosted stream to the cloud queue rather than guessing its capacity, and a retry reuses it [spec: stremio/no-local-quota-guess]', async () => {
+    // The hosted downloader already runs as many downloads as the account's concurrent task limit.
     const running = download({
       id: 'd1',
       downloaderId: 'hosted-1',
       idempotencyKey: `stremio:${HASH_B}:1`,
       status: 'running',
     })
-    const f = fixture({ downloads: [running] })
-    ;(f.deps as unknown as Record<string, unknown>).downloadersRepo = {
-      listEnabled: async () => [{ id: 'hosted-1', kind: 'airkino_cloud' }],
+    const f = fixture({ downloads: [running], layout: null })
+    const hosted = {
+      id: 'hosted-1',
+      kind: 'airkino_cloud',
+      enabled: true,
+      nodes: [],
+      attachment: { attachmentId: 'att_1', status: 'joined' },
     }
-    ;(f.deps as unknown as Record<string, unknown>).instanceRegistrationsRepo = {
-      get: async () => ({
-        services: [
-          { key: 'hosted_download', endpoint: 'https://cloud.test', limits: { 'hosted_download.concurrent_tasks': 1 } },
-        ],
-      }),
-    }
-    ;(f.deps.downloadsRepo as unknown as Record<string, unknown>).countByStatus = async (filter: {
-      downloaderId?: string
-    }) => ({
-      running: f.downloads.filter((d) => d.downloaderId === filter.downloaderId && d.status === 'running').length,
+    const submitTask = vi.fn(async (_key: unknown, task: { downloadId: string }) => ({
+      downloadId: task.downloadId,
+      status: 'queued' as const,
+      reason: 'account-limit' as const,
+    }))
+    Object.assign(f.deps as unknown as Record<string, unknown>, {
+      downloadersRepo: { listEnabled: async () => [hosted], get: async () => hosted },
+      instanceRegistrationsRepo: {
+        get: async () => ({
+          keyThumbprint: 'instance-key',
+          privateKeyEncrypted: await encryptConnectorPayload(secret, { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }),
+          services: [
+            {
+              key: 'hosted_download',
+              endpoint: 'https://cloud.test/v1/hosted-download',
+              limits: { 'hosted_download.concurrent_tasks': 1 },
+            },
+          ],
+        }),
+      },
+      licensing: { cloud: { submitTask } },
     })
+    const hostedEnv = { ...env, connectorCredentialsSecret: secret } as Env
 
-    await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
-      reason: 'quota-exceeded',
+    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
     })
-    expect(f.downloads).toHaveLength(1)
     expect(f.assignTask).not.toHaveBeenCalled()
+    expect(submitTask).toHaveBeenCalledOnce()
+    expect(submitTask.mock.calls[0]?.[1]).toMatchObject({
+      serviceEndpoint: 'https://cloud.test/v1/hosted-download',
+      attachmentId: 'att_1',
+    })
+    const queued = f.downloads.find((d) => d.idempotencyKey === `stremio:${HASH_A}:1`)
+    expect(queued).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
+
+    // The player retries: the queued download is reused, and nothing else starts.
+    await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
+      reason: 'piece-timeout',
+    })
+    expect(f.downloads.filter((d) => d.idempotencyKey.startsWith(`stremio:${HASH_A}:`))).toHaveLength(1)
+    expect(submitTask).toHaveBeenCalledOnce()
   })
 
   it('says when the release has no file for the title, or stopped, or has no metadata yet', async () => {
@@ -699,6 +704,8 @@ function download(input: Partial<DownloadRecord>): DownloadRecord {
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
     legacyDownloadRecordId: null,
+    downloaderNodeId: null,
+    queueReason: null,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,

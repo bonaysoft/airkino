@@ -31604,6 +31604,14 @@
           "status": {
             "$ref": "#/components/schemas/DownloadStatus"
           },
+          "queueReason": {
+            "type": "string",
+            "enum": [
+              "account-limit",
+              "pool-full"
+            ],
+            "description": "Why a hosted download waits in the cloud's queue, while its status is queued: the account runs as many tasks as its plan allows (account-limit), or the cloud's nodes have no room (pool-full)."
+          },
           "stage": {
             "type": [
               "string",
