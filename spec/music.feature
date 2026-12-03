@@ -62,10 +62,18 @@ Feature: Music
     And when AirMeta does not list ListenBrainz, it is read from ListenBrainz directly
 
   @music/artist-profile @api
-  Scenario: An artist page shows the artist's photo and biography
-    Given an artist MusicBrainz knows, with a Wikidata link, whom Deezer and English Wikipedia also know
+  Scenario: An artist page shows the artist's photo, a wide photo and their biography
+    Given an artist MusicBrainz knows, with a Wikidata link, whom Deezer, fanart.tv and English Wikipedia also know
     When a member opens the artist page
-    Then it shows the artist's photo and a short biography with a link to the full Wikipedia article
+    Then it shows the artist's Deezer photo, their wide fanart.tv photo across the top, and a short biography with a link to the full Wikipedia article
+
+  @music/official-artwork @api
+  Scenario: Albums and artists show Deezer's official covers and photos
+    Given AirMeta lists Deezer, and Deezer has an album with the same title by the same artist
+    When a member browses Music: Library, Discover, Saved, an album or an artist
+    Then the album shows Deezer's cover, and an artist in Library shows their Deezer photo
+    And the match is kept, so later pages show it without asking Deezer again
+    And an album Deezer does not have keeps its Cover Art Archive cover
 
   @music/artist-profile-partial @api
   Scenario: An artist page without a photo or biography still opens

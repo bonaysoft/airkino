@@ -1612,6 +1612,20 @@ export const musicLibraryFiles = sqliteTable(
 export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
 export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
 
+/**
+ * Artwork found for a MusicBrainz album or artist on Deezer, so a cover or photo is matched once
+ * and not on every page. A row without an image records that nothing matched, until it is
+ * checked again.
+ */
+export const musicArtwork = sqliteTable('music_artwork', {
+  // `musicbrainz:release-group:<mbid>`, `musicbrainz:release:<mbid>` or `musicbrainz:artist:<mbid>`.
+  key: text('key').primaryKey(),
+  imageUrl: text('image_url'),
+  thumbnailUrl: text('thumbnail_url'),
+  checkedAt: integer('checked_at').notNull(),
+})
+export type MusicArtworkRow = typeof musicArtwork.$inferSelect
+
 /** Books the drive holds (instance-wide), named by Open Library; their files are book_library_files. */
 export const bookLibraryBooks = sqliteTable(
   'book_library_books',

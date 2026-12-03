@@ -106,6 +106,11 @@ function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, serv
   return record ? record.enabled : KEYED_ADDONS[id] && served
 }
 
+/** Where fanart.tv is read when the administrator has it on; null when it is off. */
+export async function fanartTarget(deps: Deps): Promise<AddonTarget | null> {
+  return (await enabledAddons(deps)).targets.fanart ?? null
+}
+
 /** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
 async function enabledAddons(
   deps: Deps,

@@ -242,7 +242,7 @@ export function MusicDiscoverPage() {
   const [params, setParams] = useSearchParams()
   const query = params.get('q')?.trim() ?? ''
   const genre = pick(params.get('genre'), [...DISCOVER_GENRES, ''] as const, '')
-  const range = pick(params.get('range'), DISCOVER_RANGES, 'all_time')
+  const range = pick(params.get('range'), DISCOVER_RANGES, 'week')
   const discovery = useMemo(
     (): Omit<MusicDiscoveryInput, 'page'> => ({
       mode: genre ? 'genre' : 'popular',
@@ -305,7 +305,7 @@ export function MusicDiscoverPage() {
               label={t('musicPeriod')}
               value={range}
               options={DISCOVER_RANGES.map((value) => ({ value, label: t(RANGE_LABELS[value]) }))}
-              onChange={(value) => update('range', value, 'all_time')}
+              onChange={(value) => update('range', value, 'week')}
             />
           )}
         </FilterBar>

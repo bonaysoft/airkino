@@ -206,6 +206,33 @@ describe('music provider', () => {
     ])
   })
 
+  it('shows each album of the chart once, however many of its editions are ranked, and still pages on', async () => {
+    const edition = (index: number, name: string) => ({
+      release_mbid: `0000000${index}-0000-4000-8000-000000000000`,
+      release_name: name,
+      artist_name: 'BTS',
+      listen_count: 100 - index,
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          payload: { releases: [edition(1, 'ARIRANG'), edition(2, 'Indigo'), edition(3, 'arirang (Deluxe)')] },
+        }),
+      ),
+    )
+    const page = await discoverMusicAlbums(directMusic, {
+      mode: 'popular',
+      range: 'week',
+      chartType: 'albums',
+      releaseType: 'album',
+      page: 1,
+      pageSize: 3,
+    })
+    expect(page.results.map((item) => item.title)).toEqual(['ARIRANG', 'Indigo'])
+    expect(page.totalPages).toBe(2)
+  })
+
   it('loads popular recordings from ListenBrainz as recording cards linked to their release', async () => {
     vi.stubGlobal(
       'fetch',
@@ -245,7 +272,7 @@ describe('music provider', () => {
         scoreLabel: '4.1K',
       }),
     ])
-    expect(page.results[0]?.coverArt.frontThumbnailUrl).toContain(`${releaseMbid}/45176091348-250.jpg`)
+    expect(page.results[0]?.coverArt.frontThumbnailUrl).toContain(`${releaseMbid}/45176091348-500.jpg`)
   })
 
   it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs', async () => {
@@ -384,7 +411,7 @@ describe('music provider', () => {
       ['OK Computer', '1997'],
     ])
     expect(artist.albums[1].coverArt.frontThumbnailUrl).toBe(
-      `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-250`,
+      `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-500`,
     )
     await expect(getMusicArtist(directMusic, 'musicbrainz:release-group:x')).rejects.toThrow('artist key')
   })

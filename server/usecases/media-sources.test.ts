@@ -38,6 +38,7 @@ function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz', 'covera
   return {
     baseUrl: (provider) => `https://metadata.airkino.test/v1/${provider}`,
     providers: async () => providers,
+    batch: async () => [],
   }
 }
 

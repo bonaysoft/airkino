@@ -49,6 +49,8 @@ import type {
   MetadataAddonsProvider,
   MetadataCloud,
   MetadataSettingsRepo,
+  MusicArtworkProvider,
+  MusicArtworkRepo,
   MusicCollectionsRepo,
   MusicConnectorModule,
   MusicDownloadKeysRepo,
@@ -162,6 +164,9 @@ export interface Deps {
   bookProvider: BookProvider
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
+  /** Deezer's album covers and artist photos, read through AirMeta. */
+  musicArtwork?: MusicArtworkProvider
+  musicArtworkRepo?: MusicArtworkRepo
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }

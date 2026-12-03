@@ -213,6 +213,7 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
         endYear: null,
         genres: ['alternative rock'],
         photoUrl: 'https://cdn/radiohead.jpg',
+        backgroundUrl: 'https://fanart/radiohead-wide.jpg',
         biography: {
           summary: 'Radiohead are an English rock band formed in Abingdon, Oxfordshire, in 1985.',
           url: 'https://en.wikipedia.org/wiki/Radiohead',
@@ -372,6 +373,9 @@ describe('Music', () => {
       'href',
       'https://en.wikipedia.org/wiki/Radiohead',
     )
+    // The wide fanart.tv photo spans the top; the round portrait is the Deezer photo.
+    expect(document.querySelector('img[src="https://fanart/radiohead-wide.jpg"]')).not.toBeNull()
+    expect(document.querySelector('img[src="https://cdn/radiohead.jpg"]')).not.toBeNull()
   })
 
   it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {

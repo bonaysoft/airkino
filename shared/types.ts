@@ -242,6 +242,8 @@ export interface MusicArtistDetails {
   albums: MusicAlbumSearchItem[]
   /** Deezer's photo of the artist, when Deezer knows them. */
   photoUrl: string | null
+  /** A wide photo of the artist from fanart.tv, for the top of the page. */
+  backgroundUrl: string | null
   /** The English Wikipedia summary of the artist, with a link to the full article. */
   biography: { summary: string; url: string } | null
 }
