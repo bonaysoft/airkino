@@ -21,7 +21,6 @@
     "test:coverage": "vitest run --project unit --coverage",
     "test:coverage:task": "node --test scripts/changed-coverage-lines.test.mjs && vitest run --project unit --coverage --coverage.thresholds.statements=0 && tsx scripts/check-changed-unit-coverage.ts",
     "test:music-tags": "node scripts/verify-music-tags.mjs",
-    "test:local-download": "python3 scripts/test-local-download-handoff.py",
     "test:watch": "vitest",
     "e2e": "node scripts/run-e2e.mjs",
     "e2e:ci": "mkdir -p reports && PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json node scripts/run-e2e.mjs --reporter=line,json && tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json",

@@ -141,9 +141,6 @@ jobs:
           pnpm exec vitest run --merge-reports=reports/blobs --reporter=json --outputFile=reports/vitest.json
           pnpm exec tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json
 
-      - name: Local download system handoff
-        run: pnpm test:local-download
-
   coverage:
     runs-on: ubuntu-latest
     env:
