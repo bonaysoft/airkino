@@ -216,6 +216,20 @@ describe('Indexing', () => {
     expect(within(dialog).getByText('Used for')).toBeInTheDocument()
   })
 
+  it('shows only one add button in the top bar and no duplicate Indexers heading below it [spec: indexing/single-header-action]', async () => {
+    serveIndexing()
+    renderApp('/admin/indexers')
+
+    await screen.findByRole('region', { name: 'Knaben' })
+    const header = screen.getByRole('heading', { level: 1, name: 'Indexing' }).closest('header')
+    if (!header) throw new Error('Expected the indexing page header.')
+
+    const addButtons = screen.getAllByRole('button', { name: 'Add Prowlarr / Jackett / Torznab' })
+    expect(addButtons).toHaveLength(1)
+    expect(header).toContainElement(addButtons[0])
+    expect(screen.queryByRole('heading', { level: 3, name: /Indexers/ })).toBeNull()
+  })
+
   it('previews the release the edited rules would choose, on every change [spec: indexing/rules-preview]', async () => {
     const { saved } = serveIndexing()
     renderApp('/admin/indexers?tab=rules')

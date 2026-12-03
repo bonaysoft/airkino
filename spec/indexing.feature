@@ -28,6 +28,13 @@ Feature: Indexing
     When an administrator opens the Indexers tab
     Then each indexer shows its probes as ticks, its state, its priority, what it is used for and its weekly stats
 
+  @indexing/single-header-action @web
+  Scenario: Indexers tab has a single add button in the top bar and no duplicate heading
+    Given an administrator on the Indexers tab of Admin › Indexing
+    When the page renders
+    Then there is only one "Add Prowlarr / Jackett / Torznab" button, in the top bar
+    And there is no duplicate "Indexers" heading below the top bar so content starts immediately under it
+
   @indexing/indexer-activity @usecase
   Scenario: Health probes and searches are recorded per indexer
     Given enabled indexers, one failing
