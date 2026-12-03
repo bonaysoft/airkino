@@ -150,7 +150,7 @@ describe('Admin › Site', () => {
     const state = serveEdition(editionSummary({ used: full, account: ACCOUNT }))
     renderApp('/admin/site')
 
-    const community = await screen.findByRole('region', { name: 'first.airkino.test' })
+    const community = await screen.findByRole('region', { name: 'Airkino' })
     expect(within(community).getByText('Community')).toBeInTheDocument()
     expect(within(community).getByText(/Free to use\. The 6 items below have limits; 5 are full/u)).toBeInTheDocument()
     const storages = within(community).getByText('Storages').closest('li') as HTMLElement
@@ -175,12 +175,12 @@ describe('Admin › Site', () => {
     expect(screen.queryByRole('region', { name: 'Unlock everything' })).not.toBeInTheDocument()
   })
 
-  it('shows the Pro passport with site hostname, PRO badge, cloud account and unlimited usage [spec: editions/license-page]', async () => {
+  it('shows the Pro edition card with the PRO badge, cloud account and unlimited usage [spec: editions/license-page]', async () => {
     serveSettings(defaults)
     serveEdition(pro)
     renderApp('/admin/site')
 
-    const passport = await screen.findByRole('region', { name: 'first.airkino.test' })
+    const passport = await screen.findByRole('region', { name: 'Airkino' })
     expect(within(passport).getByText('PRO')).toBeInTheDocument()
     expect(within(passport).getByText('Saltbo')).toBeInTheDocument()
     expect(within(passport).getByText(/Everything unlocked/u)).toBeInTheDocument()
@@ -213,7 +213,7 @@ describe('Admin › Site', () => {
     )
     renderApp('/admin/site')
 
-    const card = await screen.findByRole('region', { name: 'first.airkino.test' })
+    const card = await screen.findByRole('region', { name: 'Airkino' })
     expect(within(card).getByText(/No cloud account connected/u)).toBeInTheDocument()
     expect(within(card).getByText(/free monthly allowance of hosted download/u)).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: 'Connect cloud account' }))
