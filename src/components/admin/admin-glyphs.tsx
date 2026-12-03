@@ -23,7 +23,7 @@ const GLYPHS = {
     </>
   ),
   zpan: (
-    <g stroke="none">
+    <g stroke="none" transform="translate(12 12) scale(1.12) translate(-12 -12)">
       <path
         fill="#22b4a9"
         d="M11.3 2.6a1.4 1.4 0 0 1 1.4 0l6.6 4.1a2.4 2.4 0 0 1 1.1 2v8.6a4 4 0 0 1-4 4H7.6a4 4 0 0 1-4-4V8.7a2.4 2.4 0 0 1 1.1-2z"
