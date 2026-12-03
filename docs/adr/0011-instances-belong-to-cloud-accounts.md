@@ -1,6 +1,6 @@
 # ADR 0011: Instances belong to cloud accounts, and cloud services follow the account
 
-- Status: accepted; `CLOUD_URL` and the purchase-page variables replaced by [ADR 0012](0012-cloud-origin-is-built-in.md)
+- Status: accepted; `CLOUD_URL` and the purchase-page variables replaced by [ADR 0012](0012-cloud-origin-is-built-in.md); decision 4's aborts for the concurrent-task limit replaced by the queue in [ADR 0014](0014-two-layer-download-scheduling.md)
 - Date: 2026-12-02
 - Supersedes: in [ADR 0008](0008-hosted-download-is-a-cloud-service.md), the `entitlement-required` rule of Contract 4, the sync response of Contract 5 where it decides hosted download, and "Hosted download in the instance"; in [ADR 0010](0010-editions-and-hosted-download-usage.md), decision 3 (licence codes), the usage report of decision 4, the licence activation call and the licence fields `services[].validUntil`, `balances`, `holder` and `grantedAt`
 
