@@ -225,6 +225,8 @@ export function AddStorageWizard({
   function handleContinueToLocation() {
     const errors = validateConnectStep()
     setFieldErrors(errors)
+    // The ZPan address sits under the advanced options; open them when it is the problem.
+    if (errors.endpoint && preset.kind === 'zpan') setAdvancedOpen(true)
     if (Object.keys(errors).length > 0) return
     setSubmitError(null)
     setStep('location')
@@ -245,6 +247,7 @@ export function AddStorageWizard({
     const endpoint = form.endpoint.trim()
     if (!isValidHttpUrl(endpoint)) {
       setFieldErrors((current) => ({ ...current, endpoint: t('storageWizardInvalidUrl') }))
+      setAdvancedOpen(true)
       return
     }
     setZpanError(null)
@@ -639,18 +642,6 @@ export function AddStorageWizard({
 
               {preset.kind === 'zpan' ? (
                 <div className="flex flex-col gap-4">
-                  <WizardField label={t('storageZpanAddress')} error={fieldErrors.endpoint}>
-                    <Input
-                      type="url"
-                      value={form.endpoint}
-                      onChange={(event) => {
-                        clearFieldError('endpoint')
-                        // An authorization is for one ZPan; another address needs its own.
-                        updateForm({ endpoint: event.target.value, endpointOverridden: true, zpanAuthorization: '' })
-                      }}
-                      placeholder={preset.defaultEndpoint}
-                    />
-                  </WizardField>
                   <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-glass p-3.5">
                     {form.zpanAuthorization ? (
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -776,6 +767,28 @@ export function AddStorageWizard({
                   </button>
                   {advancedOpen ? (
                     <div className="mt-3 flex flex-col gap-3.5 border-line border-t pt-3">
+                      {preset.kind === 'zpan' ? (
+                        <WizardField
+                          label={t('storageZpanAddress')}
+                          error={fieldErrors.endpoint}
+                          hint={t('storageZpanAddressHint')}
+                        >
+                          <Input
+                            type="url"
+                            value={form.endpoint}
+                            onChange={(event) => {
+                              clearFieldError('endpoint')
+                              // An authorization is for one ZPan; another address needs its own.
+                              updateForm({
+                                endpoint: event.target.value,
+                                endpointOverridden: true,
+                                zpanAuthorization: '',
+                              })
+                            }}
+                            placeholder={preset.defaultEndpoint}
+                          />
+                        </WizardField>
+                      ) : null}
                       {form.presetId === 's3_r2' || isRegionDrivenPreset(form.presetId) ? (
                         <WizardField label={t('endpoint')} error={fieldErrors.endpoint}>
                           <Input
@@ -1142,14 +1155,16 @@ function ProviderGuideCard({ preset, oauthCallbackUrl }: { preset: StoragePreset
   const { t } = useTranslation()
   const isOAuth = preset.kind === 'google_drive' || preset.kind === 'onedrive'
 
-  const guideConfig: Record<
-    StoragePresetId,
-    {
-      titleKey: string
-      consoleLabelKey?: string
-      secondaryLabelKey?: string
-      steps: readonly string[]
-    }
+  const guideConfig: Partial<
+    Record<
+      StoragePresetId,
+      {
+        titleKey: string
+        consoleLabelKey?: string
+        secondaryLabelKey?: string
+        steps: readonly string[]
+      }
+    >
   > = {
     google_drive: {
       titleKey: 'storageWizardGdriveGuideTitle',
@@ -1161,11 +1176,6 @@ function ProviderGuideCard({ preset, oauthCallbackUrl }: { preset: StoragePreset
       titleKey: 'storageWizardOneDriveGuideTitle',
       consoleLabelKey: 'storageWizardOneDriveConsoleLink',
       steps: ['storageWizardOneDriveGuideStep1', 'storageWizardOneDriveGuideStep2', 'storageWizardOneDriveGuideStep3'],
-    },
-    zpan: {
-      titleKey: 'storageWizardZpanGuideTitle',
-      consoleLabelKey: 'storageWizardZpanConsoleLink',
-      steps: ['storageWizardZpanGuideStep1', 'storageWizardZpanGuideStep2'],
     },
     s3_r2: {
       titleKey: 'storageWizardR2GuideTitle',
@@ -1209,6 +1219,7 @@ function ProviderGuideCard({ preset, oauthCallbackUrl }: { preset: StoragePreset
   }
 
   const config = guideConfig[preset.id]
+  if (!config) return null
 
   return (
     <div className="rounded-xl border border-line bg-glass p-3.5">

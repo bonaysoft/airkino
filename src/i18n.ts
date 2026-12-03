@@ -1908,14 +1908,10 @@ const resources = {
         '重定向 URI 平台选择 Web，粘贴下方地址完成注册，复制「应用程序（客户端）ID」填入 Client ID。',
       storageWizardOneDriveGuideStep3:
         '进入左侧「证书和密码」新建客户端密码，复制其「值」填入 Client Secret（公开客户端可留空）。',
-      storageWizardZpanGuideTitle: '如何连接 ZPan',
-      storageWizardZpanConsoleLink: '打开 ZPan',
-      storageWizardZpanGuideStep1:
-        '填写 ZPan 地址（自建 ZPan 填自己的地址），点击「前往授权」，登录 ZPan 并选择一个空间。',
-      storageWizardZpanGuideStep2: '一个存储对应一个空间；要用另一个空间，再添加一个 ZPan 存储。',
       storageZpanAddress: 'ZPan 地址',
+      storageZpanAddressHint: '默认官方网盘，自建 ZPan 填自己的地址。',
       storageWizardAuthorizeZpan: '授权 ZPan 空间',
-      storageWizardZpanAuthorizeDesc: '在弹出的窗口中登录 ZPan，选择 Airkino 存放文件的空间。',
+      storageWizardZpanAuthorizeDesc: '登录 ZPan，选一个空间存放文件。',
       storageWizardZpanAuthorizing: '等待 ZPan 授权…',
       storageZpanReauthorizeHint: '重新授权后保存生效，可借此换到另一个空间。',
       storageWizardR2GuideTitle: '如何获取 Cloudflare R2 凭据',
@@ -4297,15 +4293,10 @@ const resources = {
         'Choose Web as the Redirect URI platform, paste the URI below, then copy Application (client) ID into Client ID.',
       storageWizardOneDriveGuideStep3:
         'Open Certificates & secrets to create a client secret and copy its Value into Client Secret (optional for public clients).',
-      storageWizardZpanGuideTitle: 'How to connect ZPan',
-      storageWizardZpanConsoleLink: 'Open ZPan',
-      storageWizardZpanGuideStep1:
-        'Enter the ZPan address (your own for a self-hosted ZPan), click Authorize, sign in to ZPan and pick a workspace.',
-      storageWizardZpanGuideStep2: 'Each storage is one workspace; to use another workspace, add another ZPan storage.',
       storageZpanAddress: 'ZPan address',
+      storageZpanAddressHint: 'The official ZPan by default; enter your own for a self-hosted ZPan.',
       storageWizardAuthorizeZpan: 'Authorize a ZPan workspace',
-      storageWizardZpanAuthorizeDesc:
-        'Sign in to ZPan in the window that opens and pick the workspace Airkino saves to.',
+      storageWizardZpanAuthorizeDesc: 'Sign in to ZPan and pick a workspace for your files.',
       storageWizardZpanAuthorizing: 'Waiting for ZPan…',
       storageZpanReauthorizeHint: 'Takes effect when you save; re-authorize to move to another workspace.',
       storageWizardR2GuideTitle: 'How to get Cloudflare R2 credentials',

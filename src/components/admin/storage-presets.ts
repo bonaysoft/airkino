@@ -2,9 +2,9 @@ import type { StorageCredentialsInput, StorageInput, StorageKind } from '@shared
 import type { AdminGlyphName } from './admin-glyphs'
 
 export type StoragePresetId =
+  | 'zpan'
   | 'google_drive'
   | 'onedrive'
-  | 'zpan'
   | 's3_r2'
   | 's3_b2'
   | 's3_aws'
@@ -34,6 +34,20 @@ export interface StoragePreset {
 
 export const STORAGE_PRESETS: readonly StoragePreset[] = [
   {
+    id: 'zpan',
+    kind: 'zpan',
+    group: 'drive',
+    glyph: 'zpan',
+    labelKey: 'storagePresetZpan',
+    descKey: 'storagePresetZpanDesc',
+    defaultName: 'ZPan',
+    defaultEndpoint: 'https://drive.zpan.space',
+    defaultBucket: 'default',
+    defaultRegion: 'auto',
+    defaultForcePathStyle: true,
+    consoleUrl: 'https://drive.zpan.space',
+  },
+  {
     id: 'google_drive',
     kind: 'google_drive',
     group: 'drive',
@@ -61,20 +75,6 @@ export const STORAGE_PRESETS: readonly StoragePreset[] = [
     defaultRegion: 'auto',
     defaultForcePathStyle: true,
     consoleUrl: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
-  },
-  {
-    id: 'zpan',
-    kind: 'zpan',
-    group: 'drive',
-    glyph: 'box',
-    labelKey: 'storagePresetZpan',
-    descKey: 'storagePresetZpanDesc',
-    defaultName: 'ZPan',
-    defaultEndpoint: 'https://drive.zpan.space',
-    defaultBucket: 'default',
-    defaultRegion: 'auto',
-    defaultForcePathStyle: true,
-    consoleUrl: 'https://drive.zpan.space',
   },
   {
     id: 's3_r2',

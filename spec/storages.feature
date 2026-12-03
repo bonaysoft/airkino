@@ -65,6 +65,7 @@ Feature: Storage management
     Then the storage is created with provider-appropriate defaults and its connection is probed automatically
     And the completion step offers a direct action to scan existing media
     And the drawer stays on the completion step until they close it, rather than starting another storage
+    And ZPan is the first cloud drive, connecting to the official ZPan unless another address is set under the advanced options
 
   @storages/rclone-import @web
   Scenario: Importing storage credentials from an rclone configuration
