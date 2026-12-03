@@ -8,6 +8,7 @@ Airkino's own interaction rules. Every page follows them. The visual system is i
 - Each content kind has the same three tabs in the top bar: **Library** (what is in the drive), **Discover** (the catalogue), **Saved** (want to watch / watched). Admin pages with more than one view use tabs in the top bar the same way.
 - Search is the ⌘K palette, reachable from every page. Activity is a pill in the top bar that appears only while something is in flight; it opens a panel that links to My requests.
 - Pages have no headline or description block under the top bar. The title lives in the top bar; content starts immediately.
+- A settings page is rows grouped under short section headings. Each row names the setting and explains it on the left, and shows its current value and action on the right; editing opens inline beneath the row. A value that is not set reads as muted text, so nothing that is not a control looks like one.
 
 ## Titles and playing
 
