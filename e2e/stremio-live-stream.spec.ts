@@ -203,12 +203,12 @@ async function startOutsideServices(video: Video, seeder: Seeder): Promise<Outsi
         hits: [
           {
             id: 'airkino-stremio-e2e',
-            title: 'Airkino Stremio E2E 2026 240p WEBRip',
+            title: 'Airkino Stremio E2E 2026 1080p WEBRip',
             hash: seeder.infoHash,
             magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(VIDEO_NAME)}&x.pe=${seeder.peer}`,
             bytes: video.size,
-            seeders: 1,
-            peers: 1,
+            seeders: 10,
+            peers: 10,
             categoryId: [2000000],
           },
         ],
