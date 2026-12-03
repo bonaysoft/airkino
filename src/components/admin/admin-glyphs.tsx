@@ -1,4 +1,5 @@
 import type { StorageKind } from '@shared/types'
+import zpanLogo from '@/assets/zpan-logo.svg'
 import { cn } from '@/lib/utils'
 
 /** The stroked glyphs of the admin prototypes (shell.js), drawn at a 1.8px stroke. */
@@ -22,22 +23,8 @@ const GLYPHS = {
       <ellipse cx="12" cy="6" rx="8" ry="2.5" />
     </>
   ),
-  zpan: (
-    <g stroke="none" transform="translate(12 12) scale(1.12) translate(-12 -12)">
-      <path
-        fill="#22b4a9"
-        d="M11.3 2.6a1.4 1.4 0 0 1 1.4 0l6.6 4.1a2.4 2.4 0 0 1 1.1 2v8.6a4 4 0 0 1-4 4H7.6a4 4 0 0 1-4-4V8.7a2.4 2.4 0 0 1 1.1-2z"
-      />
-      <path
-        fill="#fff"
-        d="M8.4 8.3h6.4c.5 0 .6.3.5.6l-.4 1.1-4.7 5.8h5.6c.3 0 .4.2.3.4l-.4.9a1.8 1.8 0 0 1-1.6 1.1H6.9c-.4 0-.6-.3-.5-.7l.4-1 4.7-5.8H6.8c-.3 0-.4-.2-.3-.4l.3-.8A1.8 1.8 0 0 1 8.4 8.3"
-      />
-      <path
-        fill="#f6a827"
-        d="M16.6 8.3h2c.3 0 .5.3.4.6l-.7 1.5a.6.6 0 0 1-.5.4h-2.1c-.2 0-.4-.2-.3-.5l.7-1.6a.6.6 0 0 1 .5-.4"
-      />
-    </g>
-  ),
+  // A brand logo is artwork, so its colours live in the asset rather than in page code.
+  zpan: <image href={zpanLogo} width="24" height="24" />,
   box: (
     <>
       <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
