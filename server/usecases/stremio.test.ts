@@ -126,6 +126,18 @@ describe('the Stremio addon token', () => {
     const stored = (deps.stremioTokensRepo as ReturnType<typeof tokensRepo>).rows.get('user-1')
     expect(JSON.stringify(stored)).not.toContain(reset)
   })
+
+  it('rehashes the stored token when the signing secret changes', async () => {
+    const { deps } = fixture()
+    const oldSecret = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const oldToken = await getStremioToken(deps, oldSecret, 'user-1')
+    expect(await authenticateStremioToken(deps, oldToken)).toBe('user-1')
+
+    const newToken = await getStremioToken(deps, secret, 'user-1')
+    expect(newToken).not.toBe(oldToken)
+    expect(await authenticateStremioToken(deps, newToken)).toBe('user-1')
+    expect(await authenticateStremioToken(deps, oldToken)).toBeNull()
+  })
 })
 
 describe('the streams of a title', () => {

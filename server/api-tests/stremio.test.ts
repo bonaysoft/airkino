@@ -29,12 +29,13 @@ function stubS3(keys: Set<string>) {
   })
 }
 
-function request(path: string, init?: RequestInit & { cookie?: string }) {
+function request(path: string, init?: RequestInit & { cookie?: string; secret?: string }) {
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
   const url = path.startsWith('https://') ? path : `https://airkino.test${path}`
-  return app.fetch(new Request(url, { ...init, headers }), testEnv, {
+  const envForRequest = init?.secret ? { ...testEnv, connectorCredentialsSecret: init.secret } : testEnv
+  return app.fetch(new Request(url, { ...init, headers }), envForRequest, {
     waitUntil: () => undefined,
     passThroughOnException: () => undefined,
     props: {},
@@ -239,6 +240,20 @@ describe('the Stremio addon', () => {
     const token = fresh.manifestUrl.split('/').at(-2) as string
     const stored = await env.DB.prepare('SELECT * FROM stremio_tokens WHERE user_id = ?').bind(user.userId).first()
     expect(JSON.stringify(stored)).not.toContain(token)
+  })
+
+  it('keeps the settings install link working after the instance secret changes [spec: stremio/secret-change]', async () => {
+    const user = await signIn('stremio-secret-change')
+    const oldSecret = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    const oldRes = await request('/api/stremio-addon', { cookie: user.cookie, secret: oldSecret })
+    expect(oldRes.status).toBe(200)
+    const oldLink = (await oldRes.json()) as { manifestUrl: string }
+    expect((await request(oldLink.manifestUrl, { secret: oldSecret })).status).toBe(200)
+
+    const updatedLink = await installLink(user.cookie)
+    expect(updatedLink.manifestUrl).not.toBe(oldLink.manifestUrl)
+    expect((await request(updatedLink.manifestUrl)).status).toBe(200)
+    expect((await request(oldLink.manifestUrl)).status).toBe(401)
   })
 
   it('refuses a new stream once the user has the limit downloading [spec: stremio/concurrency-limit]', async () => {
