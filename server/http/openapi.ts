@@ -6789,7 +6789,7 @@ function zpanAuthorizePath() {
       description:
         'Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, queryParameter('endpoint', { type: 'string', format: 'uri' }, true)],
       responses: {
@@ -6805,7 +6805,7 @@ function zpanAuthorizePath() {
             'Set-Cookie': { schema: { type: 'string' }, description: 'The pending authorization, sealed.' },
           },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6818,7 +6818,7 @@ function zpanCallbackPath() {
       summary: 'Finish authorizing Airkino in a ZPan',
       description: 'The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [
         ...parameters,
@@ -6829,7 +6829,7 @@ function zpanCallbackPath() {
       ],
       responses: {
         '200': zpanAuthorizationPage,
-        ...sessionErrors,
+        ...errors,
       },
     },
   }

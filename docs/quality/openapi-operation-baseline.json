@@ -19916,7 +19916,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -19983,10 +19983,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20025,7 +20025,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20092,10 +20092,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
