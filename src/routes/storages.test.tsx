@@ -253,6 +253,31 @@ describe('StoragesPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument())
   })
 
+  it('offers ZPan first, with the official ZPan behind the advanced options [spec: storages/add-storage-wizard]', async () => {
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+    )
+    renderApp('/admin/storages')
+    const [add] = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(add!)
+    const providers = await screen.findAllByRole('button', {
+      name: /Sign in to ZPan|Zero egress|Google Drive|OneDrive/u,
+    })
+    expect(providers[0]).toHaveTextContent('ZPan')
+
+    fireEvent.click(providers[0]!)
+    expect(await screen.findByRole('button', { name: /Authorize/u })).toBeInTheDocument()
+    expect(screen.queryByText('How to connect ZPan')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('https://drive.zpan.space')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced options' }))
+    expect(screen.getByDisplayValue('https://drive.zpan.space')).toBeInTheDocument()
+  })
+
   it('renders S3, ZPan, Google Drive, and OneDrive storages and probes health', async () => {
     let probedId: string | null = null
     server.use(
