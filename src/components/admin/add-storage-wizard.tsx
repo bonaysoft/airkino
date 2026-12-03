@@ -34,6 +34,7 @@ import {
   type StoragePresetId,
   type WizardFormState,
 } from '@/components/admin/storage-presets'
+import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
@@ -88,6 +89,8 @@ export function AddStorageWizard({
   const [showSecret, setShowSecret] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [oauthHint, setOauthHint] = useState<string | null>(null)
+  const [zpanAuthorizing, setZpanAuthorizing] = useState(false)
+  const [zpanError, setZpanError] = useState<string | null>(null)
   const [testStatus, setTestStatus] = useState<TestStatus>({ state: 'idle' })
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -107,6 +110,8 @@ export function AddStorageWizard({
       setShowSecret(false)
       setFieldErrors({})
       setOauthHint(null)
+      setZpanAuthorizing(false)
+      setZpanError(null)
       setTestStatus({ state: 'idle' })
       setSaving(false)
       setSubmitError(null)
@@ -124,6 +129,7 @@ export function AddStorageWizard({
     setForm(createWizardForm(presetId, isFirstStorage))
     setFieldErrors({})
     setOauthHint(null)
+    setZpanError(null)
     setTestStatus({ state: 'idle' })
     setAdvancedOpen(false)
     setRcloneImportedFrom(null)
@@ -160,8 +166,9 @@ export function AddStorageWizard({
       if (!form.accessKeyId.trim()) errors.accessKeyId = t('storageWizardFieldRequired')
       if (!form.secretAccessKey.trim()) errors.secretAccessKey = t('storageWizardFieldRequired')
     } else if (preset.kind === 'zpan') {
-      if (!form.apiKey.trim()) errors.apiKey = t('storageWizardFieldRequired')
-      if (endpoint && !isValidHttpUrl(endpoint)) errors.endpoint = t('storageWizardInvalidUrl')
+      if (!endpoint) errors.endpoint = t('storageWizardFieldRequired')
+      else if (!isValidHttpUrl(endpoint)) errors.endpoint = t('storageWizardInvalidUrl')
+      if (!form.zpanAuthorization) errors.zpanAuthorization = t('storageWizardOAuthRequired')
     } else if (preset.kind === 'google_drive') {
       if (!form.clientId.trim()) errors.clientId = t('storageWizardFieldRequired')
       if (!form.clientSecret.trim()) errors.clientSecret = t('storageWizardFieldRequired')
@@ -227,6 +234,27 @@ export function AddStorageWizard({
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
     setOauthHint(t('storageWizardOAuthBackendHint'))
+  }
+
+  async function handleZpanAuthorize() {
+    const endpoint = form.endpoint.trim()
+    if (!isValidHttpUrl(endpoint)) {
+      setFieldErrors((current) => ({ ...current, endpoint: t('storageWizardInvalidUrl') }))
+      return
+    }
+    setZpanError(null)
+    setZpanAuthorizing(true)
+    try {
+      const result = await authorizeZpan(endpoint)
+      clearFieldError('zpanAuthorization')
+      updateForm({ zpanAuthorization: result.authorization })
+    } catch (error) {
+      if (!(error instanceof ZpanAuthorizationCancelled)) {
+        setZpanError(error instanceof Error ? error.message : t('storageHealthCheckFailed'))
+      }
+    } finally {
+      setZpanAuthorizing(false)
+    }
   }
 
   async function handleSubmit() {
@@ -605,18 +633,60 @@ export function AddStorageWizard({
               ) : null}
 
               {preset.kind === 'zpan' ? (
-                <WizardField label={t('storageApiKey')} error={fieldErrors.apiKey} hint={t('storageWizardZpanKeyHint')}>
-                  <SecretInput
-                    value={form.apiKey}
-                    show={showSecret}
-                    onToggle={() => setShowSecret((current) => !current)}
-                    onChange={(value) => {
-                      clearFieldError('apiKey')
-                      updateForm({ apiKey: value })
-                    }}
-                    placeholder="zpan_..."
-                  />
-                </WizardField>
+                <div className="flex flex-col gap-4">
+                  <WizardField label={t('storageZpanAddress')} error={fieldErrors.endpoint}>
+                    <Input
+                      type="url"
+                      value={form.endpoint}
+                      onChange={(event) => {
+                        clearFieldError('endpoint')
+                        // An authorization is for one ZPan; another address needs its own.
+                        updateForm({ endpoint: event.target.value, endpointOverridden: true, zpanAuthorization: '' })
+                      }}
+                      placeholder={preset.defaultEndpoint}
+                    />
+                  </WizardField>
+                  <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-glass p-3.5">
+                    {form.zpanAuthorization ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <DotLabel tone="ok">{t('storageWizardAuthorized')}</DotLabel>
+                        <button
+                          type="button"
+                          onClick={handleZpanAuthorize}
+                          disabled={zpanAuthorizing}
+                          className={adminButtonClass}
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          {t('storageWizardReauthorize')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="block font-semibold text-[13px] text-ink">
+                            {t('storageWizardAuthorizeZpan')}
+                          </span>
+                          <span className="block text-[12px] text-ink-3">
+                            {zpanAuthorizing ? t('storageWizardZpanAuthorizing') : t('storageWizardZpanAuthorizeDesc')}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleZpanAuthorize}
+                          disabled={zpanAuthorizing}
+                          className={adminButtonLightClass}
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          {t('storageWizardAuthorizeAction')}
+                        </button>
+                      </div>
+                    )}
+                    {fieldErrors.zpanAuthorization ? (
+                      <p className="text-[12px] text-danger">{fieldErrors.zpanAuthorization}</p>
+                    ) : null}
+                    {zpanError ? <p className="text-[12px] text-danger">{zpanError}</p> : null}
+                  </div>
+                </div>
               ) : null}
 
               {preset.kind === 'google_drive' || preset.kind === 'onedrive' ? (
@@ -701,11 +771,11 @@ export function AddStorageWizard({
                   </button>
                   {advancedOpen ? (
                     <div className="mt-3 flex flex-col gap-3.5 border-line border-t pt-3">
-                      {form.presetId === 's3_r2' || isRegionDrivenPreset(form.presetId) || preset.kind === 'zpan' ? (
+                      {form.presetId === 's3_r2' || isRegionDrivenPreset(form.presetId) ? (
                         <WizardField label={t('endpoint')} error={fieldErrors.endpoint}>
                           <Input
                             type="url"
-                            value={form.endpointOverridden || preset.kind === 'zpan' ? form.endpoint : resolvedEndpoint}
+                            value={form.endpointOverridden ? form.endpoint : resolvedEndpoint}
                             onChange={(event) => {
                               clearFieldError('endpoint')
                               updateForm({ endpoint: event.target.value, endpointOverridden: true })

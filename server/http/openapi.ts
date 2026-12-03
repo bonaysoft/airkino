@@ -308,6 +308,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/storages': storageCollectionPath(),
       '/storages/{storageId}': storageItemPath(),
       '/storages/{storageId}/health': storageHealthPath(),
+      '/storages/zpan/authorize': zpanAuthorizePath(),
+      '/storages/zpan/callback': zpanCallbackPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
       '/downloaders/joins': downloaderJoinsPath(),
       '/license': licensePath(),
@@ -4148,7 +4150,13 @@ function schemas() {
         accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
         secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
         sessionToken: { type: 'string', maxLength: 4096 },
-        apiKey: { type: 'string', minLength: 1, maxLength: 2048 },
+        authorization: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 8192,
+          description:
+            'ZPan: the sealed authorization the ZPan authorization callback posts back; required to create a ZPan storage.',
+        },
         clientId: { type: 'string', minLength: 1, maxLength: 512 },
         clientSecret: { type: 'string', maxLength: 512 },
         refreshToken: { type: 'string', minLength: 1, maxLength: 4096 },
@@ -5479,7 +5487,12 @@ function schemas() {
             accessKeyId: { type: 'string', minLength: 1, maxLength: 256 },
             secretAccessKey: { type: 'string', minLength: 1, maxLength: 512 },
             sessionToken: { type: 'string', maxLength: 4096 },
-            apiKey: { type: 'string', minLength: 1, maxLength: 2048 },
+            authorization: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 8192,
+              description: 'ZPan: a new sealed authorization; replaces the stored tokens.',
+            },
             clientId: { type: 'string', minLength: 1, maxLength: 512 },
             clientSecret: { type: 'string', maxLength: 512 },
             refreshToken: { type: 'string', minLength: 1, maxLength: 4096 },
@@ -6757,6 +6770,67 @@ function storageHealthPath() {
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageHealth'), ...errors },
+    },
+  }
+}
+
+const zpanAuthorizationPage = {
+  description:
+    'A page that posts `{ type: "airkino:zpan-authorization", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes',
+  headers: headers(),
+  content: { 'text/html': { schema: { type: 'string' } } },
+}
+
+function zpanAuthorizePath() {
+  return {
+    get: {
+      operationId: 'startZpanAuthorization',
+      summary: 'Start authorizing Airkino in a ZPan',
+      description:
+        'Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters: [...parameters, queryParameter('endpoint', { type: 'string', format: 'uri' }, true)],
+      responses: {
+        '200': {
+          ...zpanAuthorizationPage,
+          description: `${zpanAuthorizationPage.description}; only when the authorization could not start`,
+        },
+        '302': {
+          description: 'The ZPan consent page',
+          headers: {
+            ...headers(),
+            Location: { schema: { type: 'string', format: 'uri' } },
+            'Set-Cookie': { schema: { type: 'string' }, description: 'The pending authorization, sealed.' },
+          },
+        },
+        ...sessionErrors,
+      },
+    },
+  }
+}
+
+function zpanCallbackPath() {
+  return {
+    get: {
+      operationId: 'completeZpanAuthorization',
+      summary: 'Finish authorizing Airkino in a ZPan',
+      description: 'The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.',
+      tags: ['configuration'],
+      security: [{ oidcSession: [] }],
+      'x-airkino-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        queryParameter('code', { type: 'string' }),
+        queryParameter('state', { type: 'string' }),
+        queryParameter('error', { type: 'string' }),
+        queryParameter('error_description', { type: 'string' }),
+      ],
+      responses: {
+        '200': zpanAuthorizationPage,
+        ...sessionErrors,
+      },
     },
   }
 }

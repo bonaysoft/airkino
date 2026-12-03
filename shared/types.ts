@@ -1243,7 +1243,8 @@ export interface StorageCredentialsInput {
   accessKeyId?: string
   secretAccessKey?: string
   sessionToken?: string
-  apiKey?: string
+  /** ZPan: the sealed authorization the ZPan authorize flow hands the storage form. */
+  authorization?: string
   clientId?: string
   clientSecret?: string
   refreshToken?: string

@@ -16,6 +16,7 @@ import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
+import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
@@ -225,6 +226,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     },
     stremioTokensRepo: createStremioTokensRepo(db),
     storageGateways,
+    zpanOAuth: createZpanOAuth(),
     storedFileProxy,
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),

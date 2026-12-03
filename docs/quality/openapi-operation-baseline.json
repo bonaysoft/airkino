@@ -19906,6 +19906,224 @@
         }
       }
     },
+    "/storages/zpan/authorize": {
+      "get": {
+        "operationId": "startZpanAuthorization",
+        "summary": "Start authorizing Airkino in a ZPan",
+        "description": "Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "endpoint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page that posts `{ type: \"airkino:zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes; only when the authorization could not start",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "The ZPan consent page",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The pending authorization, sealed."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storages/zpan/callback": {
+      "get": {
+        "operationId": "completeZpanAuthorization",
+        "summary": "Finish authorizing Airkino in a ZPan",
+        "description": "The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "oidcSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page that posts `{ type: \"airkino:zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/SessionUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/SessionForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/{downloaderId}/join-codes": {
       "post": {
         "operationId": "createDownloaderJoinCode",
@@ -31615,10 +31833,11 @@
             "type": "string",
             "maxLength": 4096
           },
-          "apiKey": {
+          "authorization": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2048
+            "maxLength": 8192,
+            "description": "ZPan: the sealed authorization the ZPan authorization callback posts back; required to create a ZPan storage."
           },
           "clientId": {
             "type": "string",
@@ -35558,10 +35777,11 @@
                 "type": "string",
                 "maxLength": 4096
               },
-              "apiKey": {
+              "authorization": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 2048
+                "maxLength": 8192,
+                "description": "ZPan: a new sealed authorization; replaces the stored tokens."
               },
               "clientId": {
                 "type": "string",

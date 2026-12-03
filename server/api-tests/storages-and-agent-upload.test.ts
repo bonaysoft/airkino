@@ -5,6 +5,7 @@ import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode, seedLegacyAgentToken } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
+import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
@@ -932,7 +933,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('[spec: storages/zpan-direct-upload] configures ZPan storage, probes health, and completes multipart + instant direct uploads without exposing API key', async () => {
+  it('[spec: storages/zpan-direct-upload] authorizes a ZPan storage with OAuth, probes health, and completes multipart + instant direct uploads without exposing its tokens', async () => {
     const { userId, cookie } = await createAuthedUser('zpan-direct', 'admin')
     const mockZpanOrigin = 'https://zpan.mock.test'
     const mockPutOrigin = 'https://zpan-put.mock.test'
@@ -941,12 +942,15 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     // Once ZPan already holds the file, it finalizes the object at once (instant upload).
     let zpanHoldsFile = false
     const originalFetch = globalThis.fetch
+    const zpan = createMockZpanOAuth(mockZpanOrigin)
 
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init)
       const url = new URL(request.url)
+      const oauthResponse = await zpan.handle(request)
+      if (oauthResponse) return oauthResponse
       if (url.origin === mockZpanOrigin) {
-        if (request.headers.get('Authorization') !== 'Bearer zpan-api-key-v2') {
+        if (!zpan.authorized(request)) {
           return new Response(JSON.stringify({ error: { message: 'Unauthorized' } }), { status: 401 })
         }
         if (request.method === 'GET' && url.pathname === '/api/objects') {
@@ -1031,7 +1035,14 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       return originalFetch(input, init)
     })
 
-    // 1. Create ZPan storage & rotate API key via merge-patch
+    // 1. Authorize Airkino in ZPan, create the storage, and re-authorize it via merge-patch
+    const missingAuthorization = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ name: 'My ZPan', kind: 'zpan', endpoint: mockZpanOrigin, credentials: {} }),
+    })
+    expect(missingAuthorization.status).toBe(422)
+
     const createRes = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -1041,7 +1052,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         endpoint: mockZpanOrigin,
         prefix: 'media',
         isDefault: true,
-        credentials: { apiKey: 'zpan-api-key-v1' },
+        credentials: { authorization: await authorizeZpanStorage(apiFetch, zpan, cookie, mockZpanOrigin) },
       }),
     })
     expect(createRes.status).toBe(201)
@@ -1049,27 +1060,41 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const createdStorage = (await createRes.json()) as { id: string; kind: string; credentialsConfigured: boolean }
     expect(createdStorage.kind).toBe('zpan')
     expect(createdStorage.credentialsConfigured).toBe(true)
-    expect(JSON.stringify(createdStorage)).not.toContain('zpan-api-key-v1')
+    expect(JSON.stringify(createdStorage)).not.toContain('zpan-refresh')
+    // Airkino registered as a standard client: no JWKS, jwt-bearer, token exchange, or DPoP.
+    expect(zpan.registrations[0]).toMatchObject({
+      grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'client_secret_basic',
+    })
+    expect(zpan.registrations[0]).not.toHaveProperty('jwks_uri')
 
+    // The user revokes the first grant in ZPan; re-authorizing replaces it.
+    zpan.revokeAll()
     const patchRes = await apiFetch(`/api/storages/${createdStorage.id}`, {
       method: 'PATCH',
       cookie,
       headers: { 'Content-Type': 'application/merge-patch+json', 'If-Match': createEtag },
-      body: JSON.stringify({ credentials: { apiKey: 'zpan-api-key-v2' } }),
+      body: JSON.stringify({
+        credentials: { authorization: await authorizeZpanStorage(apiFetch, zpan, cookie, mockZpanOrigin) },
+      }),
     })
     expect(patchRes.status).toBe(200)
-    expect(JSON.stringify(await patchRes.json())).not.toContain('zpan-api-key-v2')
+    expect(JSON.stringify(await patchRes.json())).not.toContain('zpan-refresh')
 
     const storedRow = await env.DB.prepare('SELECT credentials_encrypted FROM storages WHERE id = ?')
       .bind(createdStorage.id)
       .first<{ credentials_encrypted: string }>()
     expect(storedRow?.credentials_encrypted).toMatch(/^v1\./)
-    expect(storedRow?.credentials_encrypted).not.toContain('zpan-api-key-v2')
+    expect(storedRow?.credentials_encrypted).not.toContain('zpan-refresh')
 
-    // 2. Health probe
+    // 2. Health probe: the session redeems the refresh token and saves the one ZPan rotated in.
     const healthRes = await apiFetch(`/api/storages/${createdStorage.id}/health`, { cookie })
     expect(healthRes.status).toBe(200)
     expect(await healthRes.json()).toMatchObject({ status: 'online' })
+    const rotatedRow = await env.DB.prepare('SELECT credentials_encrypted FROM storages WHERE id = ?')
+      .bind(createdStorage.id)
+      .first<{ credentials_encrypted: string }>()
+    expect(rotatedRow?.credentials_encrypted).not.toBe(storedRow?.credentials_encrypted)
 
     // 3. Connect agent & dispatch download
     const dlCreateRes = await apiFetch('/api/downloaders', {
@@ -1124,7 +1149,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(dlRes.status).toBe(201)
     const download = (await dlRes.json()) as { id: string }
     const assignRaw = await assignPromise
-    expect(assignRaw).not.toContain('zpan-api-key-v2')
+    expect(assignRaw).not.toContain('zpan-refresh')
     const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
 
     // 4. Multipart direct upload via PUT /api/downloads/{downloadId}/manifest
@@ -1135,7 +1160,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(uploadRes.status).toBe(200)
     const sessionRaw = await uploadRes.text()
-    expect(sessionRaw).not.toContain('zpan-api-key-v2')
+    expect(sessionRaw).not.toContain('zpan-refresh')
     const {
       files: [{ upload: uploadSession }],
     } = JSON.parse(sessionRaw) as {
@@ -1753,7 +1778,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
             name: 'Mine',
             kind: 'zpan',
             endpoint: 'https://z.test',
-            credentials: { apiKey: 'k' },
+            credentials: { authorization: 'k' },
           }),
         },
       ],

@@ -52,6 +52,7 @@ import {
   ResourceUnavailableError,
   ResourceUpstreamError,
 } from './usecases/resource-errors'
+import { ZpanAuthorizationError } from './usecases/zpan-authorization'
 
 const app = new Hono<AppEnv>()
 
@@ -156,6 +157,9 @@ app.onError((error, c) => {
   }
   if (error instanceof ManagedDownloaderError) {
     return problem(c, 403, 'managed-downloader', 'The downloader is managed by the license', error.message)
+  }
+  if (error instanceof ZpanAuthorizationError) {
+    return problem(c, 422, 'zpan-authorization', 'The ZPan authorization is not usable', error.message)
   }
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
   if (error instanceof ResourceConflictError) return problem(c, 409, 'resource-conflict', error.message)

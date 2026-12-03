@@ -8,16 +8,17 @@ const baseConfig: StorageConfig = {
   bucket: 'default',
   region: 'auto',
   prefix: '/media/movies/',
-  credentials: { apiKey: 'zpan-secret-key' },
+  credentials: { clientId: 'client-1', clientSecret: 'client-secret-1', refreshToken: 'refresh-1' },
   options: { forcePathStyle: true },
+  session: { accessToken: async () => 'zpan-access-token', invalidate: () => undefined },
 }
 
 describe('ZPan storage gateway', () => {
-  it('probes reachability and API key via GET /api/objects?pageSize=1', async () => {
+  it('probes reachability and the OAuth session via GET /api/objects?pageSize=1', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
       expect(url).toBe('https://zpan.example.test/api/objects?pageSize=1')
-      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer zpan-secret-key')
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer zpan-access-token')
       return new Response(JSON.stringify({ items: [], nextPageToken: null }), { status: 200 })
     })
     const gateway = createZpanStorageGateway(fetchMock as typeof fetch)
@@ -201,9 +202,25 @@ describe('ZPan storage gateway', () => {
     })
   })
 
-  it('throws when apiKey is missing or upload reference is invalid', async () => {
+  it('sends a fresh access token once when ZPan refuses the cached one', async () => {
+    let token = 'stale-token'
+    const invalidate = vi.fn(() => {
+      token = 'fresh-token'
+    })
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Headers(init?.headers).get('Authorization') === 'Bearer fresh-token'
+        ? Response.json({ items: [], nextPageToken: null })
+        : new Response(null, { status: 401 }),
+    )
+    const gateway = createZpanStorageGateway(fetchMock as typeof fetch)
+    await gateway.probe({ ...baseConfig, session: { accessToken: async () => token, invalidate } })
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('throws when the storage is not authorized or upload reference is invalid', async () => {
     const gateway = createZpanStorageGateway(vi.fn() as typeof fetch)
-    await expect(gateway.probe({ ...baseConfig, credentials: {} })).rejects.toThrow('apiKey')
+    await expect(gateway.probe({ ...baseConfig, session: undefined })).rejects.toThrow('not authorized')
     await expect(
       gateway.completeMultipartUpload(baseConfig, {
         objectKey: 'a.bin',

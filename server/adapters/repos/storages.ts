@@ -132,6 +132,13 @@ export function createStoragesRepo(db: Db): StoragesRepo {
       return rows.length > 0
     },
 
+    async saveCredentials(id, credentialsEncrypted) {
+      await db
+        .update(storages)
+        .set({ credentialsEncrypted })
+        .where(and(eq(storages.id, id), isNull(storages.deletedAt)))
+    },
+
     async setHealth(id, health) {
       const rows = await db
         .update(storages)

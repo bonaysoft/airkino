@@ -194,7 +194,11 @@ describe('opening a stream', () => {
       bucket: 'default',
       region: 'auto',
       prefix: 'library',
-      credentialsEncrypted: await encryptConnectorPayload(secret, { apiKey: 'zpan-key' }),
+      credentialsEncrypted: await encryptConnectorPayload(secret, {
+        clientId: 'client-1',
+        clientSecret: 'client-secret-1',
+        refreshToken: 'refresh-1',
+      }),
       options: {},
     }
     const createDownloadLink = vi.fn(async () => 'https://cdn.zpan.test/signed')
@@ -228,7 +232,11 @@ describe('opening a stream', () => {
       bucket: 'default',
       region: 'auto',
       prefix: 'library',
-      credentialsEncrypted: await encryptConnectorPayload(secret, { apiKey: 'zpan-key' }),
+      credentialsEncrypted: await encryptConnectorPayload(secret, {
+        clientId: 'client-1',
+        clientSecret: 'client-secret-1',
+        refreshToken: 'refresh-1',
+      }),
       options: {},
     }
     const createDownloadLink = vi.fn(async () => 'https://cdn.zpan.test/indexed')

@@ -1,6 +1,7 @@
+import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { StaleWriteError, type StorageRecord } from './ports'
+import { StaleWriteError, type StorageRecord, type ZpanOAuth } from './ports'
 import {
   checkStorageHealth,
   createStorage,
@@ -13,6 +14,7 @@ import {
   storageEtag,
   updateStorage,
 } from './storages'
+import { completeZpanAuthorization, startZpanAuthorization, ZpanAuthorizationError } from './zpan-authorization'
 
 /** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
 const PRO_LICENCE = {
@@ -20,6 +22,41 @@ const PRO_LICENCE = {
 }
 
 const SECRET = '0123456789abcdef0123456789abcdef'
+const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
+
+/** A ZPan that registers a new client and issues a new refresh token on every authorization. */
+function fakeZpanOAuth(): ZpanOAuth {
+  let authorizations = 0
+  return {
+    register: async () => {
+      authorizations += 1
+      return { clientId: `client-${authorizations}`, clientSecret: `client-secret-${authorizations}` }
+    },
+    authorizationUrl: async (endpoint, input) => `${endpoint}/api/auth/oauth2/authorize?state=${input.state}`,
+    redeemCode: async () => ({
+      accessToken: `access-${authorizations}`,
+      refreshToken: `refresh-${authorizations}`,
+      expiresAt: Date.now() + 900_000,
+    }),
+    refresh: async () => {
+      throw new Error('not used')
+    },
+  }
+}
+
+/** Runs the ZPan authorization the storage form runs, and returns what it submits. */
+async function authorizeZpan(deps: Deps, endpoint: string): Promise<string> {
+  const started = await startZpanAuthorization(deps, SECRET, { endpoint, redirectUri: REDIRECT_URI })
+  const completed = await completeZpanAuthorization(deps, SECRET, {
+    transaction: started.transaction,
+    state: new URL(started.authorizationUrl).searchParams.get('state') ?? undefined,
+    code: 'code',
+    error: undefined,
+    errorDescription: undefined,
+    redirectUri: REDIRECT_URI,
+  })
+  return completed.authorization
+}
 
 function createInMemoryDeps() {
   const store = new Map<string, StorageRecord>()
@@ -66,7 +103,7 @@ function createInMemoryDeps() {
         }
         const updated: StorageRecord = {
           ...current,
-          ...input,
+          ...(Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as typeof input),
           updatedAt: Math.max(Date.now(), expectedUpdatedAt + 1),
         }
         store.set(id, updated)
@@ -78,6 +115,10 @@ function createInMemoryDeps() {
         if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) return false
         store.set(id, { ...current, deletedAt: Date.now(), isDefault: false, isEnabled: false })
         return true
+      },
+      async saveCredentials(id: string, credentialsEncrypted: string) {
+        const current = store.get(id)
+        if (current) store.set(id, { ...current, credentialsEncrypted })
       },
       async setHealth(id: string, health: { status: 'online' | 'offline'; message: string; checkedAt: number }) {
         const current = store.get(id)
@@ -122,6 +163,7 @@ function createInMemoryDeps() {
         abortMultipartUpload: vi.fn(),
       },
     },
+    zpanOAuth: fakeZpanOAuth(),
     ...PRO_LICENCE,
   } as unknown as Deps
   return { deps, store, probe }
@@ -187,11 +229,11 @@ describe('storages usecases', () => {
       kind: 'zpan',
       endpoint: 'https://drive.zpan.space/',
       prefix: '/downloads/',
-      credentials: { apiKey: 'zpan-key-1' },
+      credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
     })
     expect(zpan.endpoint).toBe('https://drive.zpan.space')
     expect(zpan.bucket).toBe('default')
-    expect(JSON.stringify(zpan)).not.toContain('zpan-key-1')
+    expect(JSON.stringify(zpan)).not.toContain('refresh-1')
     expect(store.get(zpan.id)?.credentialsEncrypted).toMatch(/^v1\./)
 
     const gdrive = await createStorage(deps, SECRET, {
@@ -239,14 +281,14 @@ describe('storages usecases', () => {
       kind: 'zpan',
       endpoint: 'https://drive.zpan.space',
       isDefault: true,
-      credentials: { apiKey: 'zpan-key' },
+      credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
     })
     const disabled = await createStorage(deps, SECRET, {
       name: 'Disabled ZPan',
       kind: 'zpan',
       endpoint: 'https://drive.zpan.space',
       isEnabled: false,
-      credentials: { apiKey: 'zpan-key' },
+      credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
     })
     const choice = {
       id: shared.id,
@@ -260,5 +302,61 @@ describe('storages usecases', () => {
     await expect(listStorageChoices(deps)).resolves.toEqual([choice])
     await expect(getStorageChoice(deps, shared.id)).resolves.toEqual(choice)
     await expect(getStorageChoice(deps, disabled.id)).resolves.toBeNull()
+  })
+
+  it('keeps a ZPan storage’s tokens on an edit, replaces them on re-authorization, and asks for one on a move', async () => {
+    const { deps, store } = createInMemoryDeps()
+    await expect(
+      createStorage(deps, SECRET, {
+        name: 'ZPan',
+        kind: 'zpan',
+        endpoint: 'https://drive.zpan.space',
+        credentials: {},
+      }),
+    ).rejects.toThrow(ZpanAuthorizationError)
+
+    const created = await createStorage(deps, SECRET, {
+      name: 'ZPan',
+      kind: 'zpan',
+      endpoint: 'https://drive.zpan.space',
+      credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
+    })
+    const stored = () => decryptConnectorPayload(SECRET, store.get(created.id)?.credentialsEncrypted ?? '')
+    await expect(stored()).resolves.toEqual({
+      clientId: 'client-1',
+      clientSecret: 'client-secret-1',
+      refreshToken: 'refresh-1',
+    })
+
+    // A session rotated the refresh token meanwhile; renaming must not write the old one back.
+    const rotated = (await stored()) as Record<string, string>
+    await deps.storagesRepo?.saveCredentials(
+      created.id,
+      await encryptConnectorPayload(SECRET, { ...rotated, refreshToken: 'refresh-rotated' }),
+    )
+    const renamed = await updateStorage(deps, SECRET, created.id, created.updatedAt, { name: 'Family ZPan' })
+    await expect(stored()).resolves.toMatchObject({ refreshToken: 'refresh-rotated' })
+
+    await expect(
+      updateStorage(deps, SECRET, created.id, renamed?.updatedAt ?? 0, { endpoint: 'https://other.zpan.test' }),
+    ).rejects.toThrow('authorized again')
+
+    const reauthorized = await updateStorage(deps, SECRET, created.id, renamed?.updatedAt ?? 0, {
+      endpoint: 'https://other.zpan.test',
+      credentials: { authorization: await authorizeZpan(deps, 'https://other.zpan.test') },
+    })
+    expect(reauthorized?.endpoint).toBe('https://other.zpan.test')
+    await expect(stored()).resolves.toEqual({
+      clientId: 'client-2',
+      clientSecret: 'client-secret-2',
+      refreshToken: 'refresh-2',
+    })
+
+    // An authorization for one ZPan cannot be saved on another.
+    await expect(
+      updateStorage(deps, SECRET, created.id, reauthorized?.updatedAt ?? 0, {
+        credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
+      }),
+    ).rejects.toThrow('not https://other.zpan.test')
   })
 })

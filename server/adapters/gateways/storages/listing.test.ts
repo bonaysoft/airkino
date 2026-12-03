@@ -123,8 +123,9 @@ describe('ZPan listing and links', () => {
     bucket: 'default',
     region: 'auto',
     prefix: '/airkino/',
-    credentials: { apiKey: 'zpan-key' },
+    credentials: { clientId: 'client-1', clientSecret: 'client-secret-1', refreshToken: 'refresh-1' },
     options: { forcePathStyle: true },
+    session: { accessToken: async () => 'zpan-access-token', invalidate: () => undefined },
   }
   const objects: Route = (url) => {
     if (url.pathname === '/api/objects/obj-a')

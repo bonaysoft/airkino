@@ -80,6 +80,7 @@ import type {
   SubtitleTranslator,
   TorrentSnapshotsRepo,
   TraktGateway,
+  ZpanOAuth,
 } from './ports'
 
 export interface Deps {
@@ -134,6 +135,7 @@ export interface Deps {
   storageScanQueue: StorageScanQueue
   stremioTokensRepo: StremioTokensRepo
   storageGateways?: Record<StorageKind, StorageGateway>
+  zpanOAuth?: ZpanOAuth
   storedFileProxy: StoredFileProxy
   downloaderHub?: DownloaderHubGateway
   streamBuffer: StreamBuffer

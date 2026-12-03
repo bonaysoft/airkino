@@ -34,6 +34,7 @@ import {
   spokenDay,
   storageCapacity,
 } from '@/components/admin/admin-ui'
+import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,7 +67,8 @@ type StorageFormState = {
   prefix: string
   accessKeyId: string
   secretAccessKey: string
-  apiKey: string
+  /** ZPan: a sealed authorization from re-authorizing; empty keeps the stored one. */
+  zpanAuthorization: string
   clientId: string
   clientSecret: string
   refreshToken: string
@@ -94,7 +96,7 @@ function createInitialForm(kind: StorageKind = 's3'): StorageFormState {
     prefix: '',
     accessKeyId: '',
     secretAccessKey: '',
-    apiKey: '',
+    zpanAuthorization: '',
     clientId: '',
     clientSecret: '',
     refreshToken: '',
@@ -648,7 +650,8 @@ function StorageForm({
           <Input
             type="url"
             value={form.endpoint}
-            onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
+            // A ZPan authorization is for one address; another address needs its own.
+            onChange={(event) => onChange({ ...form, endpoint: event.target.value, zpanAuthorization: '' })}
             placeholder={DEFAULT_FORM_BY_KIND[form.kind].endpoint}
             required
           />
@@ -731,15 +734,12 @@ function StorageForm({
       ) : null}
 
       {form.kind === 'zpan' ? (
-        <Field label={t('storageApiKey')}>
-          <Input
-            type="password"
-            value={form.apiKey}
-            onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
-            placeholder={isEdit ? t('leaveBlankToKeep') : 'zpan_...'}
-            required={!isEdit}
-          />
-        </Field>
+        <ZpanAuthorizationField
+          endpoint={form.endpoint}
+          authorized={Boolean(form.zpanAuthorization) || isEdit}
+          reauthorized={Boolean(form.zpanAuthorization)}
+          onAuthorized={(zpanAuthorization) => onChange({ ...form, zpanAuthorization })}
+        />
       ) : null}
 
       {form.kind === 'google_drive' || form.kind === 'onedrive' ? (
@@ -834,6 +834,56 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
   )
 }
 
+/** Opens ZPan's consent popup; the authorization it returns is saved with the form. */
+function ZpanAuthorizationField({
+  endpoint,
+  authorized,
+  reauthorized,
+  onAuthorized,
+}: {
+  endpoint: string
+  authorized: boolean
+  reauthorized: boolean
+  onAuthorized: (authorization: string) => void
+}) {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function authorize() {
+    setError(null)
+    setPending(true)
+    try {
+      onAuthorized((await authorizeZpan(endpoint.trim())).authorization)
+    } catch (cause) {
+      if (!(cause instanceof ZpanAuthorizationCancelled)) {
+        setError(cause instanceof Error ? cause.message : t('storageHealthCheckFailed'))
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Field label={t('storageWizardAuthorizeZpan')}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-muted-foreground text-sm">
+          {pending
+            ? t('storageWizardZpanAuthorizing')
+            : authorized
+              ? t('storageWizardAuthorized')
+              : t('storageWizardZpanAuthorizeDesc')}
+        </span>
+        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={authorize}>
+          {authorized ? t('storageWizardReauthorize') : t('storageWizardAuthorizeAction')}
+        </Button>
+      </div>
+      {reauthorized ? <FieldHint>{t('storageZpanReauthorizeHint')}</FieldHint> : null}
+      {error ? <p className="mt-1.5 text-destructive text-xs">{error}</p> : null}
+    </Field>
+  )
+}
+
 function FieldHint({ children }: { children: ReactNode }) {
   return <p className="mt-1.5 text-muted-foreground text-xs">{children}</p>
 }
@@ -844,7 +894,7 @@ function buildCredentialsPatch(form: StorageFormState): Partial<StorageCredentia
     if (form.accessKeyId.trim()) patch.accessKeyId = form.accessKeyId.trim()
     if (form.secretAccessKey.trim()) patch.secretAccessKey = form.secretAccessKey.trim()
   } else if (form.kind === 'zpan') {
-    if (form.apiKey.trim()) patch.apiKey = form.apiKey.trim()
+    if (form.zpanAuthorization) patch.authorization = form.zpanAuthorization
   } else if (form.kind === 'google_drive') {
     if (form.clientId.trim()) patch.clientId = form.clientId.trim()
     if (form.clientSecret.trim()) patch.clientSecret = form.clientSecret.trim()

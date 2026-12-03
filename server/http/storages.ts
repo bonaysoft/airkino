@@ -1,3 +1,5 @@
+import { readResourceConfig } from '@server/config'
+import { ZpanOAuthError } from '@server/usecases/ports'
 import {
   checkStorageHealth,
   createStorage,
@@ -10,8 +12,14 @@ import {
   storageEtag,
   updateStorage,
 } from '@server/usecases/storages'
+import {
+  completeZpanAuthorization,
+  startZpanAuthorization,
+  ZpanAuthorizationError,
+} from '@server/usecases/zpan-authorization'
 import type { StorageChoice, StorageSummary } from '@shared/types'
 import type { Context, Hono } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { isAdministrator, requireAdminMiddleware } from './middleware'
@@ -29,7 +37,7 @@ const credentialsSchema = z
     accessKeyId: z.string().trim().min(1).max(256).optional(),
     secretAccessKey: z.string().trim().min(1).max(512).optional(),
     sessionToken: z.string().trim().max(4096).optional(),
-    apiKey: z.string().trim().min(1).max(2048).optional(),
+    authorization: z.string().trim().min(1).max(8192).optional(),
     clientId: z.string().trim().min(1).max(512).optional(),
     clientSecret: z.string().trim().max(512).optional(),
     refreshToken: z.string().trim().min(1).max(4096).optional(),
@@ -78,11 +86,11 @@ const createStorageSchema = z
       if (!value.endpoint) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endpoint'], message: 'ZPan storage requires endpoint.' })
       }
-      if (!value.credentials.apiKey) {
+      if (!value.credentials.authorization) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ['credentials', 'apiKey'],
-          message: 'ZPan storage requires apiKey.',
+          path: ['credentials', 'authorization'],
+          message: 'ZPan storage requires the authorization from authorizing Airkino in ZPan.',
         })
       }
     } else if (value.kind === 'google_drive') {
@@ -141,6 +149,47 @@ const patchStorageSchema = z
   .refine((value) => Object.keys(value).length > 0, { message: 'At least one field must be provided.' })
 
 export function registerStorageRoutes(routes: Hono<AppEnv>) {
+  // The ZPan authorization runs in a popup: authorize redirects to ZPan, and the callback hands
+  // the sealed grant back to the storage form that opened it.
+  routes.get('/storages/zpan/authorize', requireAdminMiddleware, async (c) => {
+    const { appOrigin } = readResourceConfig(c.env)
+    try {
+      const started = await startZpanAuthorization(c.get('deps'), credentialsSecret(c), {
+        endpoint: c.req.query('endpoint') ?? '',
+        redirectUri: zpanRedirectUri(appOrigin),
+      })
+      setCookie(c, ZPAN_AUTHORIZATION_COOKIE, started.transaction, {
+        path: ZPAN_COOKIE_PATH,
+        httpOnly: true,
+        secure: appOrigin.startsWith('https:'),
+        sameSite: 'Lax',
+        maxAge: Math.floor((started.expiresAt - Date.now()) / 1000),
+      })
+      return c.redirect(started.authorizationUrl, 302)
+    } catch (error) {
+      return zpanAuthorizationResult(c, appOrigin, { error: authorizationFailure(error) })
+    }
+  })
+
+  routes.get('/storages/zpan/callback', requireAdminMiddleware, async (c) => {
+    const { appOrigin } = readResourceConfig(c.env)
+    const transaction = getCookie(c, ZPAN_AUTHORIZATION_COOKIE)
+    deleteCookie(c, ZPAN_AUTHORIZATION_COOKIE, { path: ZPAN_COOKIE_PATH })
+    try {
+      const completed = await completeZpanAuthorization(c.get('deps'), credentialsSecret(c), {
+        transaction,
+        state: c.req.query('state'),
+        code: c.req.query('code'),
+        error: c.req.query('error'),
+        errorDescription: c.req.query('error_description'),
+        redirectUri: zpanRedirectUri(appOrigin),
+      })
+      return zpanAuthorizationResult(c, appOrigin, completed)
+    } catch (error) {
+      return zpanAuthorizationResult(c, appOrigin, { error: authorizationFailure(error) })
+    }
+  })
+
   routes.get('/storages', async (c) => {
     const parsed = listQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return validationProblem(c, parsed.error, 'query')
@@ -252,6 +301,49 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(health)
   })
+}
+
+const ZPAN_AUTHORIZATION_COOKIE = 'airkino_zpan_authorization'
+const ZPAN_COOKIE_PATH = '/api/storages/zpan'
+
+function zpanRedirectUri(appOrigin: string): string {
+  return `${appOrigin}/api/storages/zpan/callback`
+}
+
+function authorizationFailure(error: unknown): string {
+  if (error instanceof ZpanAuthorizationError || error instanceof ZpanOAuthError) return error.message
+  console.error(
+    JSON.stringify({
+      event: 'storage.zpan.authorization.failed',
+      errorClass: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  )
+  return 'The ZPan authorization could not be completed.'
+}
+
+/**
+ * The page the authorization popup ends on: it posts the result, a failure included, to the
+ * storage form that opened it, on this site's origin only, and closes. The broadcast channel
+ * reaches the form even when the ZPan pages cut the popup off from its opener.
+ */
+function zpanAuthorizationResult(
+  c: Context<AppEnv>,
+  appOrigin: string,
+  result: { endpoint: string; authorization: string } | { error: string },
+) {
+  const message = { type: 'airkino:zpan-authorization', ...result }
+  const json = JSON.stringify(message).replace(/</gu, '\\u003c')
+  const text = 'error' in result ? result.error : 'Airkino is authorized. You can close this window.'
+  c.header('Cache-Control', 'no-store')
+  c.header('Referrer-Policy', 'no-referrer')
+  return c.html(
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZPan authorization</title></head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${escapeHtml(text)}</p><script>(function(){var m=${json};try{var c=new BroadcastChannel('airkino-zpan-authorization');c.postMessage(m);c.close();}catch(e){}if(window.opener){window.opener.postMessage(m,${JSON.stringify(appOrigin)});}window.close();})();</script></body></html>`,
+  )
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`)
 }
 
 const INVALID_JSON = Symbol('invalid-json')

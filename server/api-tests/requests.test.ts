@@ -7,6 +7,7 @@ import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
+import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
 
 const RESOURCE_REF_SECRET = env.downloadResourceRefSecret
 const testEnv = {
@@ -15,6 +16,8 @@ const testEnv = {
 }
 
 type Session = { userId: string; cookie: string }
+
+const zpan = createMockZpanOAuth('https://zpan.test')
 type RequestBody = {
   id: string
   status: string
@@ -55,7 +58,14 @@ async function configureDownloads(admin: Session) {
       kind: 'zpan',
       endpoint: 'https://zpan.test',
       isDefault: true,
-      credentials: { apiKey: 'zpan-test' },
+      credentials: {
+        authorization: await authorizeZpanStorage(
+          (path, init) => api(path, { ...admin, cookie: init?.cookie ?? admin.cookie }, init),
+          zpan,
+          admin.cookie,
+          'https://zpan.test',
+        ),
+      },
     }),
   })
   expect(storage.status).toBe(201)
@@ -100,6 +110,9 @@ function upstream() {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
+    const oauth = await zpan.handle(request)
+    if (oauth) return oauth
+    if (url.origin === 'https://zpan.test' && !zpan.authorized(request)) return new Response(null, { status: 401 })
     if (url.hostname === 'api.themoviedb.org' && url.pathname.includes('/genre/')) return json({ genres: [] })
     const movie = url.hostname === 'api.themoviedb.org' && url.pathname.match(/^\/3\/movie\/(\d+)$/)
     if (movie) {
