@@ -2,6 +2,7 @@ import { createDeps, resolveRuntimeEnv } from '@server/composition'
 import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { RawEnv } from '@server/env'
 import { claimHostedTask, requeueNodeDownloads } from '@server/usecases/agent-dispatch'
+import { rerouteQueuedDownloads } from '@server/usecases/download-routing'
 import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
 import { recordNodePresence } from '@server/usecases/downloaders'
 import { meterHostedTraffic } from '@server/usecases/editions'
@@ -67,12 +68,19 @@ type AgentInboundMessage =
       reason?: string
     }
   | {
+      /** The node stopped the task for a task.pause and keeps its data. */
+      type: 'task.paused'
+      downloadId: string
+    }
+  | {
       type: 'task.cancel'
       downloadId: string
       reason?: string
     }
 
 const AGENT_TAG = 'agent'
+
+const PAUSE_STATUSES: readonly string[] = ['pausing', 'paused']
 
 /** Tags a session opened with a node key, so replacing that key closes it. */
 function nodeKeyTag(keyThumbprint: string) {
@@ -194,6 +202,14 @@ export class DownloaderHub {
       return Response.json({ delivered: sockets.length > 0 })
     }
 
+    if (request.method === 'POST' && url.pathname === '/pause') {
+      const { downloadId } = (await request.json()) as { downloadId: string }
+      const sockets = await this.socketsFor(downloadId)
+      const serialized = JSON.stringify({ type: 'task.pause', downloadId })
+      for (const ws of sockets) ws.send(serialized)
+      return Response.json({ delivered: sockets.length > 0 })
+    }
+
     if (request.method === 'GET' && url.pathname === '/stream/layout') {
       const layout = this.readLayout(url.searchParams.get('downloadId') ?? '')
       return layout ? Response.json(layout) : new Response('Not found', { status: 404 })
@@ -258,6 +274,7 @@ export class DownloaderHub {
         agentVersion: attachment.agentVersion,
         platform: typeof parsed.platform === 'string' ? parsed.platform : null,
       })
+      await this.rerouteWaiting()
       return
     }
 
@@ -323,6 +340,16 @@ export class DownloaderHub {
       await requeueNodeDownloads(deps, env, { downloaderId: attachment.downloaderId, nodeId })
     } catch (error) {
       console.warn('Could not submit the lost node’s downloads again', error)
+    }
+  }
+
+  /** A node coming online may take the automatic downloads waiting in the cloud's queue (ADR 0014). */
+  private async rerouteWaiting(): Promise<void> {
+    try {
+      const { deps, env } = await this.runtime()
+      await rerouteQueuedDownloads(deps, env)
+    } catch (error) {
+      console.warn('Could not move the downloads waiting in the cloud’s queue', error)
     }
   }
 
@@ -436,7 +463,8 @@ export class DownloaderHub {
           ? Math.trunc(event.storageUploadedBytes)
           : current.storageUploadedBytes
       const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
-        status: 'running',
+        // A pause in flight or done stays so: the node's last report may arrive after it.
+        status: PAUSE_STATUSES.includes(current.status) ? current.status : 'running',
         stage: event.stage ?? current.stage ?? 'downloading',
         downloadedBytes,
         storageUploadedBytes,
@@ -461,6 +489,16 @@ export class DownloaderHub {
           next: { downloadedBytes, storageUploadedBytes },
         })
       }
+      return
+    }
+
+    if (event.type === 'task.paused') {
+      await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
+        status: 'paused',
+        downloadBps: 0,
+        storageUploadBps: 0,
+        suspensionCreatedAt: current.suspensionCreatedAt ?? new Date().toISOString(),
+      })
       return
     }
 

@@ -1041,6 +1041,10 @@ export interface InstanceSettings {
   trakt: { clientId: string | null; configured: boolean }
   musicAutoTagging: boolean
   stremioLiveStreamLimit: number
+  /** The enabled downloaders, first choice first, that automatic downloads go to (ADR 0014). */
+  downloaderOrder: string[]
+  /** Minutes a download may stay paused before it is canceled. */
+  pauseLimitMinutes: number
 }
 
 /** A merge patch for Admin › Instance: a field left out is kept, null clears it. */
@@ -1050,6 +1054,8 @@ export interface InstanceSettingsPatch {
   trakt?: { clientId: string; clientSecret?: string } | null
   musicAutoTagging?: boolean
   stremioLiveStreamLimit?: number
+  downloaderOrder?: string[]
+  pauseLimitMinutes?: number
 }
 
 export interface AppRuntimeConfig {
@@ -1583,6 +1589,8 @@ export interface DownloadSummary extends Omit<DownloadTaskSummary, 'sourceUri' |
   downloaderKind: DownloaderKind | null
   /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
   queueReason?: HostedQueueReason
+  /** Whether it can be paused now (it runs on its node) or resumed (it is paused). */
+  managementSupported: boolean
   monitoringSupported: boolean
   submissionRecoverySupported: boolean
   pollingRequired: boolean
@@ -2472,6 +2480,8 @@ export interface AdminDownloadTask {
   storageUploadedBytes: number
   downloadBps: number
   storageUploadBps: number
+  /** Whether a pause can stop it now: it runs on its node. A paused one is resumed instead. */
+  pausable: boolean
   error: string | null
   createdAt: string
   updatedAt: string

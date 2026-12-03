@@ -372,6 +372,7 @@ describe('starting a stream', () => {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
+    settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
   } as Env
   const actor = { userId: 'user-1', isAdmin: false }
 
@@ -425,6 +426,7 @@ function record(): DownloadRecord {
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,
@@ -604,6 +606,7 @@ describe('starting a stream on a connected downloader', () => {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
+    settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
   } as Env
   const actor = { userId: 'user-1', isAdmin: false }
 

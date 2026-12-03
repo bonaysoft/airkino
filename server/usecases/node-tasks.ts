@@ -12,6 +12,7 @@ import type {
   AdminDownloadTaskWatch,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { pausable } from './downloads'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, OwnedDownloadRecord, RequestRecord } from './ports'
 
 /** Statuses during which a node holds the torrent and reports its layout. */
@@ -137,6 +138,7 @@ async function describeTasks(
   const downloaderNames = new Map(
     downloaders.map((downloader) => [downloader.id, downloader.description ?? downloader.node?.nodeName ?? null]),
   )
+  const downloaderKinds = new Map(downloaders.map((downloader) => [downloader.id, downloader.kind]))
   const indexerNames = new Map(indexers.map((indexer) => [indexer.id, indexer.description ?? indexer.kind]))
   return records.map((record) => {
     const request = requestByDownload.get(record.id) ?? null
@@ -169,6 +171,7 @@ async function describeTasks(
       storageUploadedBytes: record.storageUploadedBytes,
       downloadBps: record.downloadBps,
       storageUploadBps: record.storageUploadBps,
+      pausable: pausable(record, downloaderKinds.get(record.downloaderId)),
       error: record.error,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,

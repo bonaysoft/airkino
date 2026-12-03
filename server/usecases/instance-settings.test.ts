@@ -32,6 +32,8 @@ function memoryRepo(initial: Partial<Record<InstanceSettingKey, string>> = {}) {
 
 const NOW = 1_700_000_000_000
 const INSTANCE_SECRET = 'configured-instance-secret-0123456789abcdef'
+const ORDER_A = '00000000-0000-4000-8000-00000000000a'
+const ORDER_B = '00000000-0000-4000-8000-00000000000b'
 
 describe('resolveRuntime', () => {
   it('generates an instance secret once and derives an independent secret per purpose [spec: admin/instance-secret]', async () => {
@@ -72,6 +74,8 @@ describe('resolveRuntime', () => {
       trakt: null,
       musicAutoTagging: false,
       stremioLiveStreamLimit: 2,
+      downloaderOrder: [],
+      pauseLimitMinutes: 30,
     })
   })
 
@@ -123,6 +127,8 @@ describe('updateInstanceSettings', () => {
         trakt: { clientId: 'client', clientSecret: 'trakt-secret' },
         musicAutoTagging: true,
         stremioLiveStreamLimit: 4,
+        downloaderOrder: [ORDER_B, ORDER_A],
+        pauseLimitMinutes: 90,
       },
       NOW,
     )
@@ -136,8 +142,27 @@ describe('updateInstanceSettings', () => {
         trakt: { clientId: 'client', clientSecret: 'trakt-secret' },
         musicAutoTagging: true,
         stremioLiveStreamLimit: 4,
+        downloaderOrder: [ORDER_B, ORDER_A],
+        pauseLimitMinutes: 90,
       },
     })
+
+    // A downloader listed twice or not by its id, or a pause limit out of range, is refused before anything is written.
+    for (const change of [
+      { downloaderOrder: [ORDER_A, ORDER_A] },
+      { downloaderOrder: ['node-a'] },
+      { pauseLimitMinutes: 0 },
+      { pauseLimitMinutes: 1441 },
+    ]) {
+      await expect(updateInstanceSettings(store.deps, ctx, change, NOW)).rejects.toBeInstanceOf(
+        InvalidInstanceSettingError,
+      )
+    }
+    // A stored order that is not a list reads as none.
+    store.values.set('downloader_order', '{')
+    expect((await readSettings(store.deps, ctx.connectorCredentialsSecret)).settings.downloaderOrder).toEqual([])
+    store.values.set('downloader_order', '{"a":1}')
+    expect((await readSettings(store.deps, ctx.connectorCredentialsSecret)).settings.downloaderOrder).toEqual([])
 
     // A new client ID alone keeps the saved secret; null clears the app and the sender.
     await updateInstanceSettings(store.deps, ctx, { trakt: { clientId: 'client-2' } }, NOW)

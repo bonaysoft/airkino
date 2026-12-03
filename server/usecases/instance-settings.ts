@@ -23,6 +23,10 @@ export type SiteOriginSource = 'environment' | 'setting' | 'request'
 
 export const DEFAULT_STREMIO_LIVE_STREAM_LIMIT = 2
 export const MAX_STREMIO_LIVE_STREAM_LIMIT = 20
+export const DEFAULT_PAUSE_LIMIT_MINUTES = 30
+export const MAX_PAUSE_LIMIT_MINUTES = 24 * 60
+const MAX_DOWNLOADER_ORDER = 100
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 
 const ALL_KEYS: InstanceSettingKey[] = [
   'secret',
@@ -32,6 +36,8 @@ const ALL_KEYS: InstanceSettingKey[] = [
   'trakt_client_secret',
   'music_auto_tagging',
   'stremio_live_stream_limit',
+  'downloader_order',
+  'pause_limit_minutes',
 ]
 
 /** What the environment sets; trimmed, with empty values left out. */
@@ -108,6 +114,7 @@ async function toSettings(
   connectorCredentialsSecret: string,
 ): Promise<RuntimeSettings> {
   const limit = Number(stored.stremio_live_stream_limit)
+  const pauseLimit = Number(stored.pause_limit_minutes)
   const traktSecret = stored.trakt_client_secret
     ? await openTraktSecret(connectorCredentialsSecret, stored.trakt_client_secret)
     : null
@@ -117,6 +124,18 @@ async function toSettings(
       stored.trakt_client_id && traktSecret ? { clientId: stored.trakt_client_id, clientSecret: traktSecret } : null,
     musicAutoTagging: stored.music_auto_tagging === 'true',
     stremioLiveStreamLimit: Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_STREMIO_LIVE_STREAM_LIMIT,
+    downloaderOrder: storedOrder(stored.downloader_order),
+    pauseLimitMinutes: Number.isInteger(pauseLimit) && pauseLimit >= 1 ? pauseLimit : DEFAULT_PAUSE_LIMIT_MINUTES,
+  }
+}
+
+function storedOrder(value: string | undefined): string[] {
+  if (!value) return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
   }
 }
 
@@ -162,6 +181,9 @@ export interface InstanceSettingsChange {
   trakt?: { clientId: string; clientSecret?: string } | null
   musicAutoTagging?: boolean
   stremioLiveStreamLimit?: number
+  /** Downloader ids, first choice first, for automatic downloads. */
+  downloaderOrder?: string[]
+  pauseLimitMinutes?: number
 }
 
 export async function updateInstanceSettings(
@@ -222,6 +244,30 @@ export async function updateInstanceSettings(
       )
     }
     writes.push(['stremio_live_stream_limit', String(limit)])
+  }
+  if (change.downloaderOrder !== undefined) {
+    const order = change.downloaderOrder
+    if (
+      order.length > MAX_DOWNLOADER_ORDER ||
+      new Set(order).size !== order.length ||
+      !order.every((id) => UUID.test(id))
+    ) {
+      throw new InvalidInstanceSettingError(
+        'downloaderOrder',
+        'The downloader order must list each downloader once, by its id.',
+      )
+    }
+    writes.push(['downloader_order', JSON.stringify(order)])
+  }
+  if (change.pauseLimitMinutes !== undefined) {
+    const minutes = change.pauseLimitMinutes
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_PAUSE_LIMIT_MINUTES) {
+      throw new InvalidInstanceSettingError(
+        'pauseLimitMinutes',
+        `The pause limit must be a whole number of minutes from 1 to ${MAX_PAUSE_LIMIT_MINUTES}.`,
+      )
+    }
+    writes.push(['pause_limit_minutes', String(minutes)])
   }
 
   // Everything is validated before anything is written.

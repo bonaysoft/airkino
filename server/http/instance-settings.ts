@@ -1,7 +1,9 @@
 import { zValidator } from '@hono/zod-validator'
 import type { RuntimeSettings } from '@server/env'
+import { orderedDownloaders } from '@server/usecases/download-routing'
 import {
   InvalidInstanceSettingError,
+  MAX_PAUSE_LIMIT_MINUTES,
   MAX_STREMIO_LIVE_STREAM_LIMIT,
   readSettings,
   SiteOriginFromEnvironmentError,
@@ -25,14 +27,19 @@ const patchSchema = z
       .optional(),
     musicAutoTagging: z.boolean().optional(),
     stremioLiveStreamLimit: z.number().int().min(1).max(MAX_STREMIO_LIVE_STREAM_LIMIT).optional(),
+    downloaderOrder: z.array(z.string().uuid()).max(100).optional(),
+    pauseLimitMinutes: z.number().int().min(1).max(MAX_PAUSE_LIMIT_MINUTES).optional(),
   })
   .strict()
 
-/** Admin › Instance: the site origin, mail sender, Trakt app, music tagging and Stremio limit. */
+/**
+ * Admin › Instance: the site origin, mail sender, Trakt app, music tagging, Stremio limit,
+ * downloader order and pause limit.
+ */
 export function registerInstanceSettingsRoutes(routes: Hono<AppEnv>) {
-  routes.get('/instance-settings', requireAdminMiddleware, (c) => {
+  routes.get('/instance-settings', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(view(c, c.env.PUBLIC_APP_ORIGIN, c.env.settings))
+    return c.json(await view(c, c.env.PUBLIC_APP_ORIGIN, c.env.settings))
   })
 
   routes.patch('/instance-settings', requireAdminMiddleware, zValidator('json', patchSchema), async (c) => {
@@ -58,11 +65,16 @@ export function registerInstanceSettingsRoutes(routes: Hono<AppEnv>) {
     const saved = await readSettings(deps, c.env.connectorCredentialsSecret)
     const origin = c.env.siteOriginSource === 'environment' ? c.env.PUBLIC_APP_ORIGIN : saved.siteOrigin
     c.header('Cache-Control', 'private, no-store')
-    return c.json(view(c, origin, saved.settings))
+    return c.json(await view(c, origin, saved.settings))
   })
 }
 
-function view(c: Context<AppEnv>, origin: string | undefined, settings: RuntimeSettings): InstanceSettings {
+async function view(
+  c: Context<AppEnv>,
+  origin: string | undefined,
+  settings: RuntimeSettings,
+): Promise<InstanceSettings> {
+  const downloaders = await orderedDownloaders(c.get('deps'), settings.downloaderOrder)
   return {
     site: {
       origin: origin ?? null,
@@ -72,5 +84,7 @@ function view(c: Context<AppEnv>, origin: string | undefined, settings: RuntimeS
     trakt: { clientId: settings.trakt?.clientId ?? null, configured: Boolean(settings.trakt) },
     musicAutoTagging: settings.musicAutoTagging,
     stremioLiveStreamLimit: settings.stremioLiveStreamLimit,
+    downloaderOrder: downloaders.map((downloader) => downloader.id),
+    pauseLimitMinutes: settings.pauseLimitMinutes,
   }
 }

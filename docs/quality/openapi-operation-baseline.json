@@ -13089,7 +13089,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Pauses a download its node runs: the node stops it and keeps what it downloaded. A download paused longer than the instance pause limit is canceled."
       },
       "delete": {
         "operationId": "deleteDownloadSuspension",
@@ -13164,7 +13165,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Resumes a paused download where it stopped. A hosted download waits in the cloud queue again, pinned to the node that holds its data."
       }
     },
     "/downloads/{downloadId}/cancellation": {
@@ -31561,7 +31563,8 @@
             ]
           },
           "managementSupported": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the download can be paused now (it runs on its node) or resumed (it is paused)."
           },
           "monitoringSupported": {
             "type": "boolean",
@@ -33004,7 +33007,9 @@
           "mail",
           "trakt",
           "musicAutoTagging",
-          "stremioLiveStreamLimit"
+          "stremioLiveStreamLimit",
+          "downloaderOrder",
+          "pauseLimitMinutes"
         ],
         "properties": {
           "site": {
@@ -33082,6 +33087,22 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 20
+          },
+          "downloaderOrder": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one."
+          },
+          "pauseLimitMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutes a download may stay paused before it is canceled; 30 by default."
           }
         }
       },
@@ -33126,6 +33147,22 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 20
+          },
+          "downloaderOrder": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one."
+          },
+          "pauseLimitMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutes a download may stay paused before it is canceled; 30 by default."
           }
         }
       },
@@ -34422,6 +34459,7 @@
           "storageUploadedBytes",
           "downloadBps",
           "storageUploadBps",
+          "pausable",
           "error",
           "createdAt",
           "updatedAt",
@@ -34587,6 +34625,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "pausable": {
+            "type": "boolean",
+            "description": "Whether a pause can stop it now: it runs on its node. A paused one is resumed instead."
+          },
           "error": {
             "type": [
               "string",
@@ -34696,6 +34738,7 @@
           "storageUploadedBytes",
           "downloadBps",
           "storageUploadBps",
+          "pausable",
           "error",
           "createdAt",
           "updatedAt",
@@ -34865,6 +34908,10 @@
           "storageUploadBps": {
             "type": "integer",
             "minimum": 0
+          },
+          "pausable": {
+            "type": "boolean",
+            "description": "Whether a pause can stop it now: it runs on its node. A paused one is resumed instead."
           },
           "error": {
             "type": [

@@ -18,7 +18,9 @@ import {
   processDownloadDispatch,
   recoverDownloadDispatches,
 } from '@server/usecases/download-dispatch'
+import { rerouteQueuedDownloads } from '@server/usecases/download-routing'
 import {
+  cancelLongPausedDownloads,
   type DownloadReconciliationMessage,
   processDownloadReconciliation,
   recoverDownloadReconciliations,
@@ -306,6 +308,8 @@ async function runFrequent(env: Env): Promise<void> {
     ['subtitles.run.failed', () => searchSubtitles(deps, storageCredentialsSecret(env))],
     ['notification.health.failed', () => checkInstanceHealth(deps, storageCredentialsSecret(env))],
     ['notification.due.failed', () => deliverDueNotifications(deps)],
+    ['download.pause_limit.failed', () => cancelLongPausedDownloads(deps, env)],
+    ['download.reroute.failed', () => rerouteQueuedDownloads(deps, env)],
   ] as const) {
     try {
       await task()

@@ -5,15 +5,18 @@ import { issueTorrentResourceRef } from '../security/download-resource-ref'
 import type { Deps } from './deps'
 import {
   cancelDownload,
+  cancelLongPausedDownloads,
   createDownload,
   deleteDownload,
+  pausable,
   processDownloadReconciliation,
   recoverDownloadReconciliations,
+  resumeDownload,
   retryDownload,
   suspendDownload,
 } from './downloads'
 import { type DownloadRecord, DownloadSubmissionRejectedError, DownloadSubmissionUnknownError } from './ports'
-import { DownloadManagementUnsupportedError, DownloadNotTerminalError } from './resource-errors'
+import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 describe('unified download management', () => {
   it('marks an explicit downstream rejection failed without retrying it as uncertain', async () => {
@@ -277,13 +280,105 @@ describe('unified download management', () => {
     )
   })
 
-  it('rejects suspension because the Airkino downloader does not support it', async () => {
-    const current = download()
-    await expect(suspendDownload(managedDeps(current), current.userId, current.id)).rejects.toBeInstanceOf(
-      DownloadManagementUnsupportedError,
+  it('pauses a download its node runs, and resumes a paused one with a fresh assignment [spec: downloads/pause-resume]', async () => {
+    const t = pauseFixture(download())
+    const paused = await suspendDownload(t.deps, 'user-1', 'download-1')
+    expect(paused).toMatchObject({ status: 'pausing', downloadBps: 0, suspensionCreatedAt: expect.any(String) })
+    expect(t.pauseTask).toHaveBeenCalledWith('downloader-1', 'download-1')
+    // Pausing again answers the same pause.
+    expect(await suspendDownload(t.deps, 'user-1', 'download-1')).toBe(t.current())
+    // It cannot resume until its node confirmed the pause.
+    await expect(resumeDownload(t.deps, testEnv(SECRET), 'user-1', 'download-1')).rejects.toThrow('still pausing')
+
+    t.set({ status: 'paused' })
+    const resumed = await resumeDownload(t.deps, testEnv(SECRET), 'user-1', 'download-1')
+    expect(resumed).toMatchObject({ status: 'resuming', suspensionCreatedAt: null })
+    expect(t.assignTask).toHaveBeenCalledWith(
+      'downloader-1',
+      expect.objectContaining({ type: 'task.assign', downloadId: 'download-1' }),
+    )
+    await expect(resumeDownload(t.deps, testEnv(SECRET), 'user-1', 'download-1')).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
     )
   })
+
+  it('refuses to pause a download that is not running on a node', async () => {
+    for (const record of [
+      { ...download(), status: 'completed' as const },
+      { ...download(), status: 'queued' as const },
+    ]) {
+      await expect(suspendDownload(pauseFixture(record).deps, 'user-1', 'download-1')).rejects.toBeInstanceOf(
+        ResourceConflictError,
+      )
+    }
+    // A hosted download no node claimed yet waits in the cloud's queue.
+    const hosted = pauseFixture({ ...download(), status: 'submitted' }, 'airkino_cloud')
+    await expect(suspendDownload(hosted.deps, 'user-1', 'download-1')).rejects.toBeInstanceOf(ResourceConflictError)
+    expect(pausable({ ...download(), downloaderNodeId: 'node-a' }, 'airkino_cloud')).toBe(true)
+    const gone = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
+    gone.deps.downloadersRepo.getEnabled = async () => null
+    await expect(resumeDownload(gone.deps, testEnv(SECRET), 'user-1', 'download-1')).rejects.toThrow(
+      'no longer available',
+    )
+  })
+
+  it('cancels the downloads paused longer than the pause limit [spec: downloads/pause-limit]', async () => {
+    const t = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
+    const listPausedBefore = vi.fn(async (before: string) =>
+      (t.current().suspensionCreatedAt ?? '') < before ? [t.current()] : [],
+    )
+    Object.assign(t.deps.downloadsRepo, { listPausedBefore })
+    const env = { ...testEnv(SECRET), settings: { pauseLimitMinutes: 30 } } as Env
+    const pausedAt = Date.parse('2026-08-05T00:00:00.000Z')
+    expect(await cancelLongPausedDownloads(t.deps, env, pausedAt + 29 * 60_000)).toBe(0)
+    expect(await cancelLongPausedDownloads(t.deps, env, pausedAt + 31 * 60_000)).toBe(1)
+    expect(listPausedBefore).toHaveBeenLastCalledWith('2026-08-05T00:01:00.000Z', 100)
+    expect(t.current()).toMatchObject({ status: 'canceled', error: 'Paused longer than the pause limit.' })
+    expect(t.cancelTask).toHaveBeenCalledWith('downloader-1', 'download-1', 'Paused longer than the pause limit.')
+
+    // One that cannot be canceled now is left for the next run.
+    const stale = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
+    Object.assign(stale.deps.downloadsRepo, {
+      listPausedBefore: async () => [stale.current()],
+      update: async () => null,
+    })
+    expect(await cancelLongPausedDownloads(stale.deps, env, pausedAt + 31 * 60_000)).toBe(0)
+  })
 })
+
+const SECRET = '0123456789abcdef0123456789abcdef'
+
+/** A download kept in memory on a node downloader, with the hub calls recorded. */
+function pauseFixture(initial: DownloadRecord, kind: 'airkino_agent' | 'airkino_cloud' = 'airkino_agent') {
+  let row: DownloadRecord = { ...initial, storageId: 'storage-1' }
+  const downloader = { id: 'downloader-1', kind, nodes: [] }
+  const pauseTask = vi.fn(async () => ({ delivered: true }))
+  const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
+  const cancelTask = vi.fn(async () => ({ delivered: true }))
+  const deps = {
+    downloadsRepo: {
+      get: async () => row,
+      update: async (_userId: string, _id: string, _at: string, patch: Partial<DownloadRecord>) => {
+        row = { ...row, ...patch, updatedAt: new Date().toISOString() }
+        return row
+      },
+    },
+    downloadersRepo: { get: async () => downloader, getEnabled: async () => downloader as unknown },
+    downloaderHub: { pauseTask, assignTask, cancelTask, releaseStream: async () => undefined },
+    streamBuffer: { deleteDownload: async () => undefined },
+    licensing: {},
+  } as never as Deps & { downloadersRepo: { getEnabled: () => Promise<unknown> } }
+  return {
+    deps,
+    pauseTask,
+    assignTask,
+    cancelTask,
+    current: () => row,
+    set: (patch: Partial<DownloadRecord>) => {
+      row = { ...row, ...patch }
+    },
+  }
+}
 
 function agentDeps() {
   const downloader = {
@@ -374,6 +469,7 @@ function download(): DownloadRecord {
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: '2026-08-05T00:00:00.000Z',
     updatedAt: '2026-08-05T00:00:00.000Z',
     completedAt: null,

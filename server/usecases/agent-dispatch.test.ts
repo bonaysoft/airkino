@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   claimHostedTask,
   requeueNodeDownloads,
+  resumeHostedDownload,
   startDownloadTask,
   submitHostedDownload,
   withdrawHostedDownload,
@@ -84,6 +85,7 @@ function download(patch: Partial<DownloadRecord> = {}): DownloadRecord {
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: '2026-12-03T00:00:00.000Z',
     updatedAt: '2026-12-03T00:00:00.000Z',
     completedAt: null,
@@ -103,6 +105,10 @@ async function setup(
         input.state ?? { downloadId: task.downloadId, status: 'queued', reason: 'account-limit' },
     ),
     withdrawTask: vi.fn(async () => undefined),
+    resumeTask: vi.fn(
+      async (_key: unknown, task: { downloadId: string }): Promise<HostedTaskState> =>
+        input.state ?? { downloadId: task.downloadId, status: 'queued', reason: 'account-limit' },
+    ),
   }
   const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
   const enqueue = vi.fn(async () => undefined)
@@ -154,6 +160,35 @@ async function setup(
     },
   }
 }
+
+describe('resuming a paused hosted download (ADR 0014 decision 8)', () => {
+  it('queues it again through the cloud, pinned to its node, and keeps a claim that landed first', async () => {
+    const paused = download({
+      status: 'paused',
+      downloaderNodeId: 'node-a',
+      suspensionCreatedAt: '2026-12-03T01:00:00Z',
+    })
+    const t = await setup({ downloads: [paused] })
+    expect(await resumeHostedDownload(t.deps, env, downloader(), paused)).toMatchObject({
+      status: 'queued',
+      queueReason: 'account-limit',
+      downloaderNodeId: 'node-a',
+      suspensionCreatedAt: null,
+    })
+    expect(t.cloud.resumeTask).toHaveBeenCalledWith(expect.anything(), {
+      serviceEndpoint: SERVICE,
+      attachmentId: 'att_1',
+      downloadId: 'd1',
+    })
+
+    const starting = await setup({ downloads: [paused], state: { downloadId: 'd1', status: 'starting' } })
+    expect(await resumeHostedDownload(starting.deps, env, downloader(), paused)).toMatchObject({ status: 'submitted' })
+
+    const raced = await setup({ downloads: [paused] })
+    raced.staleNext()
+    expect(await resumeHostedDownload(raced.deps, env, downloader(), paused)).toMatchObject({ status: 'paused' })
+  })
+})
 
 describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
   it('submits a hosted download instead of assigning it, and shows it queued with the reason', async () => {
@@ -271,8 +306,13 @@ describe('claims of hosted tasks', () => {
     const t = await setup({ downloads: [download({ status: 'paused', downloaderNodeId: 'node-a' })] })
     expect(await claimHostedTask(t.deps, env, claim('d1', 'node-b'))).toMatchObject({ type: 'task.refused' })
     t.staleNext()
-    expect(await claimHostedTask(t.deps, env, claim())).toEqual({ type: 'task.resume', downloadId: 'd1' })
-    expect(t.rows.get('d1')).toMatchObject({ status: 'resuming' })
+    // A fresh task.assign, so the upload token it continues with has not expired during the pause.
+    expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({
+      type: 'task.assign',
+      downloadId: 'd1',
+      uploadToken: expect.stringMatching(/^airkino_upl_/u),
+    })
+    expect(t.rows.get('d1')).toMatchObject({ status: 'resuming', suspensionCreatedAt: null })
   })
 
   it('refuses a node that is not a hosted node, and a download that ended or is routed elsewhere', async () => {

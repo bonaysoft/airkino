@@ -188,6 +188,8 @@ export interface DownloadRecord {
   downloaderNodeId: string | null
   /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
   queueReason: HostedQueueReason | null
+  /** Started without naming a downloader: the routing order chose it, and may move it while it waits in the cloud's queue. */
+  autoRouted: boolean
   createdAt: string
   updatedAt: string
   completedAt: string | null
@@ -392,6 +394,10 @@ export interface DownloadsRepo {
   listForMedia(mediaKeys: readonly string[], statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   /** A download of any user that runs on the given (shared) downloader. */
   getAssigned(downloaderId: string, id: string): Promise<DownloadRecord | null>
+  /** Automatically routed downloads of the downloader that wait in the cloud's queue, unclaimed, oldest first. */
+  listAutoRoutedInQueue(downloaderId: string, limit: number): Promise<DownloadRecord[]>
+  /** Downloads of any user paused (or pausing) since before `before`, longest paused first. */
+  listPausedBefore(before: string, limit: number): Promise<DownloadRecord[]>
   listReconciliationCandidates(limit: number): Promise<DownloadRecord[]>
   list(
     userId: string,
@@ -667,6 +673,8 @@ export type InstanceSettingKey =
   | 'trakt_client_secret'
   | 'music_auto_tagging'
   | 'stremio_live_stream_limit'
+  | 'downloader_order'
+  | 'pause_limit_minutes'
 
 export interface InstanceSettingsRepo {
   /** The stored values of these keys; a key without a value is left out. */
@@ -2093,6 +2101,8 @@ export interface DownloaderHubGateway {
   assignTask(downloaderId: string, assignment: AgentTaskAssignment): Promise<{ delivered: boolean; queued: boolean }>
   cancelTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
   abortTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
+  /** Has the download's node stop it and keep its data; the node confirms with task.paused. */
+  pauseTask(downloaderId: string, downloadId: string): Promise<{ delivered: boolean }>
   /** The piece layout the agent reported for a torrent it downloads; null before its metadata arrived. */
   getStreamLayout(downloaderId: string, downloadId: string): Promise<StreamLayout | null>
   /**

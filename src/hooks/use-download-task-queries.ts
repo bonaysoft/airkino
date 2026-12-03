@@ -1,7 +1,14 @@
 import type { DownloadPage, DownloadTaskStatus } from '@shared/types'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { deleteDownloadTask, listDownloadFiles, listDownloadTasks, retryDownloadTask } from '@/lib/api'
+import {
+  deleteDownloadTask,
+  listDownloadFiles,
+  listDownloadTasks,
+  pauseDownloadTask,
+  resumeDownloadTask,
+  retryDownloadTask,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export type DownloadStatusFilter = 'all' | DownloadTaskStatus
@@ -138,6 +145,16 @@ export function useRetryDownload() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => retryDownloadTask(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
+  })
+}
+
+/** Pauses a running download, or resumes a paused one. */
+export function usePauseDownload() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, paused }: { id: string; paused: boolean }) =>
+      paused ? pauseDownloadTask(id) : resumeDownloadTask(id),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
   })
 }

@@ -7,6 +7,8 @@ import {
   getNodeTask,
   listNodeTasks,
   type NodeTaskFilter,
+  pauseDownloadTask,
+  resumeDownloadTask,
   retryDownloadTask,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -75,6 +77,16 @@ function useTaskMutation(mutationFn: (id: string) => Promise<unknown>) {
 /** Stops a running or waiting download. */
 export function useCancelNodeTask() {
   return useTaskMutation(cancelDownloadTask)
+}
+
+/** Pauses a running download; its node keeps what it downloaded. */
+export function usePauseNodeTask() {
+  return useTaskMutation(pauseDownloadTask)
+}
+
+/** Resumes a paused download where it stopped. */
+export function useResumeNodeTask() {
+  return useTaskMutation(resumeDownloadTask)
 }
 
 /** Runs a failed or stopped download again, as a new download. */

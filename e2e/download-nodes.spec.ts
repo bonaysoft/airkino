@@ -121,6 +121,100 @@ test('an administrator adds a downloader, a node joins with its join token and a
   }
 })
 
+test('a user pauses a download on a node, which keeps what it downloaded, and resumes it where it stopped [spec: downloads/pause-resume]', async ({
+  page,
+}) => {
+  const workDir = mkdtempSync(join(tmpdir(), 'airkino-pause-e2e-'))
+  const video = makeVideo(workDir, VIDEO_NAME, 40)
+  // Slow enough that the download is still running when it is paused.
+  const seeder = await startSeeder(workDir, video, PIECE_LENGTH, 256 * 1024)
+  const outside = await startOutsideServices(video, seeder)
+  let node: ChildProcess | null = null
+  const nodeLog: string[] = []
+  try {
+    await signIn(page)
+    await ensurePro(page)
+    const api = page.request
+    const knaben = await api.patch('/api/indexers/builtin-knaben', {
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
+    })
+    expect(knaben.status()).toBe(200)
+    const storage = await api.post('/api/storages', {
+      data: {
+        name: 'Pause E2E S3',
+        kind: 's3',
+        endpoint: `${outside.origin}/s3`,
+        bucket: 'media',
+        region: 'us-east-1',
+        prefix: 'library',
+        forcePathStyle: true,
+        isDefault: true,
+        isEnabled: true,
+        credentials: { accessKeyId: 'e2e-access', secretAccessKey: 'e2e-secret-key' },
+      },
+    })
+    expect(storage.status(), await storage.text()).toBe(201)
+    const downloader = await api.post('/api/downloaders', {
+      data: { description: 'Pause E2E node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true },
+    })
+    expect(downloader.status()).toBe(201)
+    const downloaderId = (await downloader.json()).id as string
+    const joinCode = await api.post(`/api/downloaders/${downloaderId}/join-codes`)
+    const { instanceUrl, joinCode: code } = await joinCode.json()
+    node = startAgent(workDir, `${instanceUrl}#${code}`, nodeLog)
+    await expect
+      .poll(async () => (await (await api.get(`/api/downloaders/${downloaderId}/health`)).json()).status, {
+        timeout: 60_000,
+      })
+      .toBe('online')
+
+    const search = await api.get('/api/torrents?q=airkino')
+    const [candidate] = (await search.json()).items
+    const { resourceRef } = await (await api.get(`/api/torrents/${encodeURIComponent(candidate.id)}`)).json()
+    const created = await api.post('/api/downloads', {
+      headers: { 'Idempotency-Key': `pause-e2e-${Date.now()}` },
+      data: { resourceRef, downloaderId },
+    })
+    expect(created.status(), await created.text()).toBe(201)
+    const downloadId = (await created.json()).id as string
+    const read = async () =>
+      (await (await api.get(`/api/downloads/${downloadId}`)).json()) as {
+        status: string
+        progress: { downloadedBytes: number }
+      }
+    await expect
+      .poll(async () => (await read()).progress.downloadedBytes, { timeout: 60_000 })
+      .toBeGreaterThan(256 * 1024)
+
+    // The user pauses it on the Downloads page; it shows as paused and keeps what it downloaded.
+    await page.goto('/downloads')
+    await page.getByRole('button', { name: /^Pause downloading / }).click()
+    await expect.poll(async () => (await read()).status, { timeout: 30_000 }).toBe('paused')
+    await expect(page.getByText('Paused').first()).toBeVisible()
+    const kept = (await read()).progress.downloadedBytes
+    expect(kept).toBeLessThan(video.size)
+    await page.screenshot({ path: test.info().outputPath('paused.png') })
+
+    // Resumed, it continues from the data the node kept, not from the start, and finishes.
+    await page.getByRole('button', { name: /^Resume downloading / }).click()
+    await expect.poll(async () => (await read()).status, { timeout: 30_000 }).not.toBe('paused')
+    const resumed = await read()
+    expect(resumed.progress.downloadedBytes).toBeGreaterThanOrEqual(kept)
+    seeder.unthrottle()
+    await expect.poll(async () => (await read()).status, { timeout: 120_000 }).toBe('completed')
+    expect(outside.completed.at(-1)?.bytes).toBe(video.size)
+  } catch (error) {
+    if (nodeLog.length) console.error(`--- node log ---\n${nodeLog.join('')}`)
+    throw error
+  } finally {
+    node?.kill('SIGKILL')
+    seeder.process.kill('SIGKILL')
+    await outside.close()
+    rmSync(workDir, { recursive: true, force: true })
+  }
+})
+
 interface OutsideServices {
   origin: string
   /** The objects whose multipart upload completed, with the bytes their parts carried. */

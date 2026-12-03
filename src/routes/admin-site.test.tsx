@@ -13,6 +13,8 @@ const defaults: InstanceSettings = {
   trakt: { clientId: null, configured: false },
   musicAutoTagging: false,
   stremioLiveStreamLimit: 2,
+  downloaderOrder: [],
+  pauseLimitMinutes: 30,
 }
 
 const full = { storages: 1, downloadNodes: 1, members: 5, indexers: 1, notificationChannels: 1, listLinks: 0 }
@@ -48,6 +50,8 @@ function serveSettings(initial: InstanceSettings) {
           : {}),
         ...(patch.musicAutoTagging !== undefined ? { musicAutoTagging: patch.musicAutoTagging } : {}),
         ...(patch.stremioLiveStreamLimit ? { stremioLiveStreamLimit: patch.stremioLiveStreamLimit } : {}),
+        ...(patch.downloaderOrder ? { downloaderOrder: patch.downloaderOrder } : {}),
+        ...(patch.pauseLimitMinutes ? { pauseLimitMinutes: patch.pauseLimitMinutes } : {}),
       }
       return HttpResponse.json(current)
     }),
@@ -80,6 +84,43 @@ function serveEdition(initial: EditionSummary) {
 }
 
 describe('Admin › Site', () => {
+  it('orders the downloaders for automatic downloads and sets the pause limit [spec: downloads/routing-order, downloads/pause-limit]', async () => {
+    serveEdition(editionSummary())
+    const patches = serveSettings({ ...defaults, downloaderOrder: ['hosted-1', 'own-1'] })
+    server.use(
+      http.get('/api/downloaders', () =>
+        HttpResponse.json({
+          items: [
+            { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true },
+            { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true },
+          ],
+        }),
+      ),
+    )
+    renderApp('/admin/site')
+
+    const downloads = await screen.findByRole('region', { name: 'Downloads' })
+    const order = await within(downloads).findByRole('list', { name: 'Downloader order' })
+    await waitFor(() =>
+      expect(
+        within(order)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([expect.stringContaining('Hosted download'), expect.stringContaining('Home NAS')]),
+    )
+    expect(within(order).getByRole('button', { name: 'Move Hosted download up' })).toBeDisabled()
+    fireEvent.click(within(order).getByRole('button', { name: 'Move Home NAS up' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ downloaderOrder: ['own-1', 'hosted-1'] }))
+
+    // The pause limit steps through whole durations: 30 minutes, then an hour.
+    expect(within(downloads).getByLabelText('Pause limit')).toHaveTextContent('30 minutes')
+    fireEvent.click(within(downloads).getByRole('button', { name: 'Lengthen the limit' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ pauseLimitMinutes: 60 }))
+    await waitFor(() => expect(within(downloads).getByLabelText('Pause limit')).toHaveTextContent('1 hour'))
+    fireEvent.click(within(downloads).getByRole('button', { name: 'Shorten the limit' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ pauseLimitMinutes: 30 }))
+  })
+
   it('saves the site address, the mail sender, the Trakt app, music tags and the Stremio limit [spec: admin/instance-settings-page]', async () => {
     serveEdition(editionSummary())
     const patches = serveSettings(defaults)

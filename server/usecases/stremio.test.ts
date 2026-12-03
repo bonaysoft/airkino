@@ -25,6 +25,7 @@ const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   downloadResourceRefSecret: secret,
+  settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
 } as Env
 const HASH_A = 'a'.repeat(40)
 const HASH_B = 'b'.repeat(40)
@@ -549,6 +550,10 @@ describe('streaming while downloading', () => {
       licensing: { cloud: { submitTask } },
     })
     const hostedEnv = { ...env, connectorCredentialsSecret: secret } as Env
+    // Waiting in the queue, it would move to another downloader in the order; there is none.
+    Object.assign(f.deps.downloadsRepo, {
+      listAutoRoutedInQueue: async () => f.downloads.filter((d) => d.status === 'queued' && d.autoRouted),
+    })
 
     await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
@@ -706,6 +711,7 @@ function download(input: Partial<DownloadRecord>): DownloadRecord {
     legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
+    autoRouted: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,

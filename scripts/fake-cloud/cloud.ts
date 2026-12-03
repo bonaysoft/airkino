@@ -12,6 +12,8 @@ import { base64url, calculateJwkThumbprint, decodeProtectedHeader, generateKeyPa
 export interface FakeCloudOptions {
   origin: string
   clock?: () => number
+  /** How long after a node releases a task the next scheduling pass runs; the release itself starts nothing. */
+  schedulingDelayMs?: number
 }
 
 export interface RecordedRegistration {
@@ -77,12 +79,17 @@ export interface FakeTask {
   status: 'queued' | 'starting' | 'running' | 'paused'
   reason?: 'account-limit' | 'pool-full'
   nodeId?: string
+  /** Set while a paused task waits to resume on `nodeId`. */
   resume?: boolean
+  /** Set while a task the cloud started is a resume of a paused one. */
+  resumed?: boolean
   arrival: number
 }
 
 interface NodeChannel {
   send(frame: FakeNodeFrame): void
+  /** The attachments this session listed in its latest node.hello or joined on it: the only ones it is started on. */
+  serves: Set<string>
 }
 
 const PROOF_SKEW_SECONDS = 60
@@ -94,7 +101,7 @@ export const FREE_HOSTED_LIMITS = {
   'hosted_download.concurrent_tasks': 2,
 }
 
-export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) {
+export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 1_000 }: FakeCloudOptions) {
   const instances = new Map<string, Instance>()
   const claims = new Map<string, Claim>()
   const seenProofs = new Set<string>()
@@ -248,13 +255,14 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
         continue
       }
       const joined = attachments.get(task.attachmentId)?.nodes ?? []
-      const nodeId = task.resume ? task.nodeId : joined.find((id) => channels.has(id))
-      if (!nodeId || !channels.has(nodeId)) {
+      const serving = (id: string | undefined) => (id ? channels.get(id)?.serves.has(task.attachmentId) : false)
+      const nodeId = task.resume ? task.nodeId : joined.find(serving)
+      if (!nodeId || !serving(nodeId)) {
         task.reason = 'pool-full'
         continue
       }
       const resume = task.resume === true
-      Object.assign(task, { status: 'starting', nodeId, reason: undefined, resume: undefined })
+      Object.assign(task, { status: 'starting', nodeId, reason: undefined, resume: undefined, resumed: resume })
       channels.get(nodeId)?.send({ type: 'task.start', attachmentId: task.attachmentId, downloadId: task.downloadId, resume })
     }
   }
@@ -265,11 +273,31 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
   }
 
   /**
+   * A started task its node did not run (ADR 0014 "Node → cloud"). One the instance refused leaves
+   * the queue, or, for a resume, goes back to paused with its data. One the node could not claim
+   * for its own reasons waits again at its old place: a fresh task loses its node, a resume stays
+   * pinned to it. The release starts nothing; the next scheduling pass does.
+   */
+  function releaseTask(task: FakeTask, reason: unknown) {
+    const resumed = task.resumed === true
+    if (reason === 'refused') {
+      if (resumed) Object.assign(task, { status: 'paused', resume: undefined, resumed: undefined })
+      else tasks.delete(taskKey(task.attachmentId, task.downloadId))
+    } else if (resumed) {
+      Object.assign(task, { status: 'paused', resume: true, resumed: undefined })
+    } else {
+      Object.assign(task, { status: 'queued', nodeId: undefined, resumed: undefined })
+    }
+    setTimeout(pump, schedulingDelayMs)
+  }
+
+  /**
    * Connects a hosted node's channel, as the node's session object in the cloud does, and
    * returns what the node sends on it. Closing it ends the tasks it was starting or running.
    */
   function connectNode(nodeId: string, send: (frame: FakeNodeFrame) => void) {
-    channels.set(nodeId, { send })
+    const channel: NodeChannel = { send, serves: new Set() }
+    channels.set(nodeId, channel)
     for (const attachment of attachments.values()) requestJoins(attachment)
     pump()
     return {
@@ -279,25 +307,31 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
         if (frame.type === 'node.hello') {
           send({ type: 'cloud.welcome', nodeId, serverTime: clock() })
           const listed = Array.isArray(frame.attachments) ? (frame.attachments as Array<{ attachmentId?: string }>) : []
+          channel.serves.clear()
           for (const item of listed) {
             const attachment = item.attachmentId ? attachments.get(item.attachmentId) : undefined
-            if (attachment && !attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
+            if (!attachment) continue
+            if (!attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
+            channel.serves.add(attachment.attachmentId)
           }
           pump()
           return
         }
         if (frame.type === 'join.result') {
           const attachment = attachments.get(attachmentId)
-          if (attachment && frame.ok === true && !attachment.nodes.includes(nodeId)) {
-            attachment.nodes.push(nodeId)
+          if (attachment && frame.ok === true) {
+            if (!attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
             attachment.joinCode = undefined
+            channel.serves.add(attachmentId)
           }
           pump()
           return
         }
         const task = tasks.get(taskKey(attachmentId, downloadId))
         if (!task || task.nodeId !== nodeId) return
-        if (frame.type === 'task.released') endTask(attachmentId, downloadId)
+        if (frame.type === 'task.released') {
+          if (task.status === 'starting') releaseTask(task, frame.reason)
+        }
         else if (frame.type === 'usage.report') {
           if (frame.final === true) endTask(attachmentId, downloadId)
           else if (frame.state === 'paused') {
@@ -307,7 +341,7 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
         }
       },
       close() {
-        channels.delete(nodeId)
+        if (channels.get(nodeId) === channel) channels.delete(nodeId)
         for (const task of [...tasks.values()]) {
           if (task.nodeId === nodeId && (task.status === 'starting' || task.status === 'running')) {
             tasks.delete(taskKey(task.attachmentId, task.downloadId))
@@ -543,6 +577,8 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
     attachments,
     tasks,
     connectNode,
+    /** Runs a scheduling pass now, as the cloud does after a release. */
+    schedule: pump,
     /** Sets how many nodes the instance's attachment wants. */
     setNodesWanted(instanceId: string, count: number) {
       nodesWanted.set(instanceId, count)
@@ -554,6 +590,7 @@ export function createFakeCloud({ origin, clock = Date.now }: FakeCloudOptions) 
       if (!attachment) throw new Error(`No attachment ${attachmentId}`)
       if (!attachment.nodes.includes(nodeId)) attachment.nodes.push(nodeId)
       attachment.joinCode = undefined
+      channels.get(nodeId)?.serves.add(attachmentId)
       pump()
     },
     connect,

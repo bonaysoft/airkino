@@ -7,6 +7,7 @@ import {
   DownloadCloud,
   Gauge,
   LoaderCircle,
+  Pause,
   Play,
   RotateCcw,
   Trash2,
@@ -29,6 +30,7 @@ import {
   useClearCompletedDownloads,
   useDownloadOverview,
   useDownloadTasks,
+  usePauseDownload,
   useRemoveDownload,
   useRetryDownload,
 } from '@/hooks/use-download-task-queries'
@@ -207,6 +209,21 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
   const ended = task.status === 'failed' || task.status === 'canceled'
   const retry = useRetryDownload()
   const remove = useRemoveDownload()
+  const pause = usePauseDownload()
+  const paused = task.status === 'paused'
+
+  function handlePause() {
+    pause.mutate(
+      { id: task.id, paused: !paused },
+      {
+        onSuccess: () => toast.success(t(paused ? 'downloadResumed' : 'downloadPaused')),
+        onError: (error) =>
+          toast.error(
+            error instanceof Error ? error.message : t(paused ? 'downloadResumeFailed' : 'downloadPauseFailed'),
+          ),
+      },
+    )
+  }
 
   function handleRetry() {
     retry.mutate(task.id, {
@@ -256,17 +273,41 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
             {stageMetric.label}
           </Badge>
         </div>
-        {isPlayable(task) ? (
-          <Button
-            type="button"
-            size="sm"
-            className="absolute right-3 bottom-5 z-10 gap-1.5 rounded-full shadow-lg sm:right-5"
-            aria-label={t('playTitle', { title: displayTitle })}
-            onClick={onPlay}
-          >
-            <Play className="size-3.5 fill-current" />
-            {t('play')}
-          </Button>
+        {isPlayable(task) || task.managementSupported ? (
+          <div className="absolute right-3 bottom-5 z-10 flex gap-2 sm:right-5">
+            {task.managementSupported ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1.5 rounded-full shadow-lg"
+                aria-label={t(paused ? 'resumeDownloadTitle' : 'pauseDownloadTitle', { title: displayTitle })}
+                disabled={pause.isPending}
+                onClick={handlePause}
+              >
+                {pause.isPending ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : paused ? (
+                  <Play className="size-3.5" />
+                ) : (
+                  <Pause className="size-3.5" />
+                )}
+                {t(paused ? 'resumeDownload' : 'pauseDownload')}
+              </Button>
+            ) : null}
+            {isPlayable(task) ? (
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5 rounded-full shadow-lg"
+                aria-label={t('playTitle', { title: displayTitle })}
+                onClick={onPlay}
+              >
+                <Play className="size-3.5 fill-current" />
+                {t('play')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {ended ? (
           <div className="absolute right-3 bottom-5 z-10 flex gap-2 sm:right-5">
