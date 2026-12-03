@@ -72,3 +72,10 @@ Feature: Storage management
     Given an administrator in the Add storage drawer
     When they paste an rclone configuration section for an S3 or cloud drive remote
     Then the drawer detects the provider, pre-fills its name and credentials, and advances to the connection step
+
+  @storages/empty-state @web
+  Scenario: The empty storages page shows a single Add storage action
+    Given an administrator with no storages configured
+    When they open Admin › Storages
+    Then the empty state explains that no storages are connected and offers one Add storage button
+    And clicking it opens the Add storage drawer

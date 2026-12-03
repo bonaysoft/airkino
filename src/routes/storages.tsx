@@ -310,10 +310,12 @@ export function StoragesPage() {
         <AdminSection
           title={t('storages')}
           actions={
-            <button type="button" className={adminButtonLightClass} onClick={openCreate}>
-              <AdminGlyph name="plus" />
-              {t('addStorage')}
-            </button>
+            items.length > 0 ? (
+              <button type="button" className={adminButtonLightClass} onClick={openCreate}>
+                <AdminGlyph name="plus" />
+                {t('addStorage')}
+              </button>
+            ) : null
           }
         >
           {loading ? (
