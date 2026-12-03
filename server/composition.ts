@@ -11,7 +11,6 @@ import { createCloudflareMailer } from './adapters/gateways/mailer'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
-import { createDpopTokenValidator } from './adapters/gateways/oidc'
 import { createSecretSealer } from './adapters/gateways/secret-sealer'
 import { storageGateways } from './adapters/gateways/storages'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -48,7 +47,6 @@ import {
   createRequestPoliciesRepo,
 } from './adapters/repos/fulfilment'
 import { createHostedUsageRepo } from './adapters/repos/hosted-usage'
-import { createIdentityRepo } from './adapters/repos/identity'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
 import { createIndexersRepo } from './adapters/repos/indexers'
@@ -72,6 +70,7 @@ import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
+import { createProofReplayRepo } from './adapters/repos/proof-replays'
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
@@ -139,9 +138,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     },
     downloadSourceContent: downloadSourceContentGateway,
     accounts: createAccounts(db, config, mailer),
-    identityRepo: createIdentityRepo(db),
-    dpopTokenValidator: createDpopTokenValidator(config),
     nodeProofVerifier: createNodeProofVerifier(),
+    proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),

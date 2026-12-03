@@ -54,7 +54,7 @@ export const user = sqliteTable(
     interfaceLanguage: text('interface_language', { enum: ['zh-CN', 'en-US'] }),
     /** Set when an administrator removed the member: they cannot sign in, and their data is deleted 30 days later. */
     removedAt: integer('removed_at', { mode: 'timestamp_ms' }),
-    /** The external identity whose DPoP Agent tokens act for this user (ADR 0001 era accounts). */
+    /** The external identity of an ADR 0001 era account; kept, unread, since ADR 0013. */
     issuer: text('issuer'),
     subject: text('subject'),
     identityBoundAt: text('identity_bound_at'),

@@ -24,7 +24,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
 - **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
 - **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (Admin › Instance changes it), and resetting the link revokes the old one.
-- **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes, and standards-compliant DPoP tokens support least-privilege Agent access.
+- **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes.
 
 ## Screenshots
 
@@ -123,7 +123,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 | --- | --- |
 | Frontend | React 19, React Router 7, TanStack Query, Tailwind CSS 4, i18n (中文 / English) |
 | Backend | Hono API on Cloudflare Workers + Durable Objects (`DownloaderHub`), serving the SPA as static assets |
-| Identity | Own accounts on Better Auth (email and password, passkeys), RFC 9728 + DPoP Resource Server for Agents |
+| Identity | Own accounts on Better Auth (email and password, passkeys) |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
 | Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
@@ -131,10 +131,10 @@ Account settings, password-reset mail, and upgrading an instance from external O
 
 Architecture decisions and cross-repository contracts live in `docs/adr/`:
 
-- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md), browser sign-in superseded by [ADR 0009: Airkino owns its accounts, on Better Auth](docs/adr/0009-own-accounts-on-better-auth.md)
+- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md), superseded by [ADR 0009: Airkino owns its accounts, on Better Auth](docs/adr/0009-own-accounts-on-better-auth.md) and [ADR 0013: The API accepts only account sessions](docs/adr/0013-the-api-accepts-only-account-sessions.md)
 - [ADR 0002: Self-hosted direct-upload architecture and airkino-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
 
-OAuth clients discover Resource Server metadata at `/.well-known/oauth-protected-resource/api` and operations at `/api/openapi.json`; see the [Resource Server guide](docs/resource-server.md).
+The API's operations are published at `/api/openapi.json`; it accepts a signed-in account session ([ADR 0013](docs/adr/0013-the-api-accepts-only-account-sessions.md)).
 
 ## Contributing
 

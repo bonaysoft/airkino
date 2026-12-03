@@ -1,8 +1,8 @@
 # ADR 0009: Airkino owns its accounts, on Better Auth
 
-- Status: accepted
+- Status: accepted; decision 4 superseded by [ADR 0013](0013-the-api-accepts-only-account-sessions.md)
 - Date: 2026-12-02
-- Supersedes: [ADR 0001](0001-external-oidc-and-resource-api.md), its browser sign-in through an external OIDC provider and its rule that Airkino never holds accounts or passwords. ADR 0001's Resource Server, scope catalog and DPoP model stay in force.
+- Supersedes: [ADR 0001](0001-external-oidc-and-resource-api.md), its browser sign-in through an external OIDC provider and its rule that Airkino never holds accounts or passwords. ADR 0001's Resource Server stayed in force until [ADR 0013](0013-the-api-accepts-only-account-sessions.md).
 
 ## Context
 

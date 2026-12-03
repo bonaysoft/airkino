@@ -113,14 +113,4 @@ it('keeps an external-OIDC era account, its records and its credentials working 
 
   const stremio = await call(`/stremio/${STREMIO_TOKEN}/manifest.json`)
   expect(stremio.status).toBe(200)
-
-  // The DPoP Agent tokens of the linked Realmroot identity resolve to the same account
-  // (proved end to end in dpop-resource.test.ts).
-  expect(
-    await db
-      .prepare("SELECT id FROM users WHERE issuer = 'https://id.realmroot.dev' AND subject = 'realmroot-subject'")
-      .first(),
-  ).toEqual({
-    id: 'legacy-user',
-  })
 })

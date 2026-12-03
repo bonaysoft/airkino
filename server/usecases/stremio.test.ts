@@ -22,7 +22,6 @@ const secret = '0123456789abcdef0123456789abcdef'
 const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airkino.test/stremio/t/live' }
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
-  OIDC_ISSUER: 'https://id.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   downloadResourceRefSecret: secret,
 } as Env

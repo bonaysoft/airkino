@@ -26,12 +26,7 @@ describe('safe download representations', () => {
     const app = new Hono<AppEnv>()
     app.use('*', async (c, next) => {
       c.set('deps', deps)
-      c.set('principal', {
-        kind: 'agent',
-        userId: 'owner',
-        role: 'user',
-        scopes: ['downloads:read'],
-      })
+      c.set('principal', { userId: 'owner', role: 'user' })
       await next()
     })
     registerDownloadRoutes(app)

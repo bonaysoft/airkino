@@ -2,7 +2,7 @@
 
 > The project was renamed from ZME to Airkino after this decision was recorded; the text below keeps the original name.
 
-- Status: superseded in part by [ADR 0009](0009-own-accounts-on-better-auth.md): browser sign-in and accounts. The Resource Server, scopes and DPoP model below remain in force.
+- Status: superseded by [ADR 0009](0009-own-accounts-on-better-auth.md) (browser sign-in and accounts) and [ADR 0013](0013-the-api-accepts-only-account-sessions.md) (the Resource Server for Agents, its scopes and DPoP tokens)
 - Date: 2026-08-04
 - Decision owners: ZME maintainers
 - Release impact: breaking authentication and Resource API migration

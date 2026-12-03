@@ -14,7 +14,6 @@ import { registerPublicLocalDownloadRoutes } from './local-downloads'
 const secret = 'local-download-source-test-secret'
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
-  OIDC_ISSUER: 'https://id.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
   downloadResourceRefSecret: secret,
@@ -38,7 +37,7 @@ function fixture(userId = 'user-1', extraDeps: Partial<Deps> = {}) {
   })
   registerPublicLocalDownloadRoutes(app)
   app.use('*', async (c, next) => {
-    c.set('principal', { kind: 'human', userId, role: 'user', scopes: ['*'] })
+    c.set('principal', { userId, role: 'user' })
     await next()
   })
   registerDownloadRoutes(app)

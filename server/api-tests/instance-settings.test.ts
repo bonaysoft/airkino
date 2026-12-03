@@ -73,12 +73,12 @@ describe('Admin › Instance', () => {
     expect(saved.status).toBe(200)
     expect(await saved.json()).toMatchObject({ site: { origin: 'https://media.airkino.test', source: 'setting' } })
 
-    const resource = await worker.fetch(
-      new Request('https://first.airkino.test/.well-known/oauth-protected-resource/api'),
+    const contract = await worker.fetch(
+      new Request('https://first.airkino.test/api/openapi.json'),
       testEnv,
       executionContext,
     )
-    expect(await resource.json()).toMatchObject({ resource: 'https://media.airkino.test/api' })
+    expect(await contract.json()).toMatchObject({ servers: [{ url: 'https://media.airkino.test/api' }] })
   })
 
   it('shows PUBLIC_APP_ORIGIN and refuses to change it [spec: admin/site-origin-from-environment]', async () => {

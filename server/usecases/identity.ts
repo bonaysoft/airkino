@@ -44,43 +44,6 @@ export interface Accounts {
   readonly passwordResetByEmail: boolean
 }
 
-export interface IdentityRepo {
-  /** The user an external identity's DPoP Agent tokens act for, if one was linked. */
-  findUserByExternalIdentity(issuer: string, subject: string): Promise<AuthenticatedUser | 'disabled' | null>
-  recordDpopProof(
-    issuer: string,
-    proofJti: string,
-    keyThumbprint: string,
-    expiresAt: string,
-    now: string,
-  ): Promise<boolean>
-}
-
-export interface DpopTokenPrincipal {
-  issuer: string
-  subject: string
-  scopes: string[]
-  actor: { sub: string }
-  proofJti: string
-  keyThumbprint: string
-  replayExpiresAt: string
-}
-
-export interface DpopTokenValidator {
-  validate(request: Request): Promise<DpopTokenPrincipal>
-}
-
-export class DpopCredentialError extends Error {
-  constructor(
-    readonly kind: 'invalid_token' | 'invalid_dpop_proof',
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options)
-    this.name = 'DpopCredentialError'
-  }
-}
-
 export class SamePasswordError extends Error {
   constructor() {
     super('The new password must differ from the current one.')

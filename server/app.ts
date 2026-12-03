@@ -1,4 +1,3 @@
-import { readConfig } from '@server/config'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
@@ -39,7 +38,6 @@ import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
-import { PROTECTED_RESOURCE_METADATA_PATH, protectedResourceMetadata } from './http/resource-authorization'
 import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
@@ -65,7 +63,6 @@ const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
 }
 app.use('/auth/*', withDependencies)
 registerIdentityRoutes(app)
-app.get(PROTECTED_RESOURCE_METADATA_PATH, (c) => c.json(protectedResourceMetadata(readConfig(c.env))))
 
 const routes = new Hono<AppEnv>()
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))

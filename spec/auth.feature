@@ -110,27 +110,16 @@ Feature: Authentication & access
 
   @auth/migrated-accounts @api
   Scenario: Accounts from the external-OIDC era keep their data and credentials
-    Given a user, their records, a Jellyfin app password, a Stremio link and a linked Agent identity from before the migration
+    Given a user, their records, a Jellyfin app password and a Stremio link from before the migration
     When the operator gives the user a password with the migration script
-    Then the user signs in with it, must replace it, and their records, app password, Stremio link and Agent tokens still work
+    Then the user signs in with it, must replace it, and their records, app password and Stremio link still work
 
-  @auth/agent-needs-linked-account @api
-  Scenario: An Agent token for an identity without an Airkino account is refused
-    Given a valid DPoP access token whose subject is linked to no account
+  @auth/agent-tokens-refused @api
+  Scenario: The API accepts only account sessions
+    Given a request that carries an access token from an authorization server and no session
     When it calls the API
-    Then the API responds 403 and creates no account
-
-  @auth/resource-metadata @api
-  Scenario: An OAuth client discovers the Resource Server authorization contract
-    Given an OAuth client knows the Resource Server URL
-    When it requests the protected resource metadata
-    Then it receives the authorization server, supported scopes, and required DPoP capabilities
-
-  @auth/agent-skill-discovery @api
-  Scenario: An Agent discovers how to use Airkino through Realmroot
-    Given an Agent client knows the Airkino origin
-    When it requests the Agent Skills discovery index
-    Then it receives a verifiable archive containing the Airkino Realmroot workflow
+    Then the API responds 401 authentication-required, with no token challenge
+    And the API contract and the site publish no OAuth protected resource metadata
 
   @auth/admin-only @api
   Scenario: Admin-only endpoints are hidden from non-admin users

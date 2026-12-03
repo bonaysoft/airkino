@@ -401,7 +401,7 @@ describe('download node joins', () => {
           return record
         },
       },
-      identityRepo: { recordDpopProof },
+      proofReplays: { record: recordDpopProof },
       nodeProofVerifier: { verify: async () => nextProof },
       downloaderHub: { closeSessions },
     } as never as Deps

@@ -1,5 +1,5 @@
 import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
-import type { Accounts, DpopTokenValidator, IdentityRepo } from './identity'
+import type { Accounts } from './identity'
 import type {
   AccountPreferencesRepo,
   AirTimeProvider,
@@ -62,6 +62,7 @@ import type {
   PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
+  ProofReplayRepo,
   RequestPoliciesRepo,
   RequestsRepo,
   SecretSealer,
@@ -85,9 +86,8 @@ export interface Deps {
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
   accounts: Accounts
-  identityRepo: IdentityRepo
-  dpopTokenValidator: DpopTokenValidator
   nodeProofVerifier: NodeProofVerifier
+  proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo

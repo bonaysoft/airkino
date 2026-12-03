@@ -24,8 +24,6 @@ export const requestBoundaryMiddleware: MiddlewareHandler<AppEnv> = async (c, ne
     await next()
   } finally {
     const principal = c.get('principal')
-    const actorFingerprint =
-      principal?.kind === 'agent' && principal.actor ? await claimFingerprint(principal.actor.sub) : undefined
     c.header('Request-Id', requestId)
     appendLink(
       c,
@@ -41,9 +39,7 @@ export const requestBoundaryMiddleware: MiddlewareHandler<AppEnv> = async (c, ne
         durationMs: Date.now() - started,
         traceId: trace.traceId,
         spanId: trace.spanId,
-        principalKind: principal?.kind,
         principalUserId: principal?.userId,
-        actorFingerprint,
       }),
     )
   }
@@ -77,14 +73,6 @@ function safeErrorMessage(message: string): string {
 
 function safeRequestPath(path: string): string {
   return path.replace(/(\/downloads\/)(?:local:|local%3A)[^/]+/i, '$1[redacted]')
-}
-
-async function claimFingerprint(value: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
-  return btoa(String.fromCharCode(...digest))
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
 }
 
 export const normalizeProblemMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {

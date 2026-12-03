@@ -262,12 +262,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -397,12 +392,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -569,12 +559,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -678,12 +663,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -787,12 +767,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -959,12 +934,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1068,12 +1038,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1177,12 +1142,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1276,12 +1236,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1384,12 +1339,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1492,12 +1442,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1609,12 +1554,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1711,12 +1651,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1811,12 +1746,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -1910,12 +1840,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2009,12 +1934,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2140,12 +2060,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2230,12 +2145,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2341,12 +2251,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2430,12 +2335,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2520,12 +2420,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2699,12 +2594,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2789,12 +2679,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2900,12 +2785,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -2990,12 +2870,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3080,12 +2955,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3179,12 +3049,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3278,12 +3143,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3386,12 +3246,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3476,12 +3331,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3566,12 +3416,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3646,12 +3491,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3742,12 +3582,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "media:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -3885,12 +3720,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4025,12 +3855,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4105,12 +3930,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4212,7 +4032,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4255,10 +4075,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4304,7 +4124,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4347,10 +4167,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4388,12 +4208,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4480,12 +4295,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4567,7 +4377,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4610,10 +4420,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4651,7 +4461,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4694,10 +4504,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4743,7 +4553,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4786,10 +4596,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4827,7 +4637,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4864,10 +4674,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -4915,12 +4725,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "library:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -4995,7 +4800,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5031,10 +4836,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5080,7 +4885,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5116,10 +4921,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5157,7 +4962,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5191,10 +4996,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5232,7 +5037,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5266,10 +5071,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5305,7 +5110,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5342,10 +5147,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5393,7 +5198,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5430,10 +5235,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5481,7 +5286,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5524,10 +5329,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5565,7 +5370,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5629,10 +5434,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5678,7 +5483,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5721,10 +5526,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5762,7 +5567,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5799,10 +5604,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5840,7 +5645,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5883,10 +5688,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5924,7 +5729,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -5958,10 +5763,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -5997,7 +5802,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6034,10 +5839,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6085,7 +5890,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6128,10 +5933,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6177,7 +5982,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6213,10 +6018,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6254,7 +6059,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6297,10 +6102,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6338,7 +6143,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6372,10 +6177,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6413,7 +6218,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6456,10 +6261,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6505,7 +6310,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6541,10 +6346,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6582,7 +6387,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6625,10 +6430,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6674,7 +6479,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6710,10 +6515,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6751,7 +6556,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6791,10 +6596,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6842,7 +6647,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6885,10 +6690,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -6926,7 +6731,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -6969,10 +6774,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7010,7 +6815,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7053,10 +6858,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7102,7 +6907,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7145,10 +6950,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7186,7 +6991,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7220,10 +7025,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7261,7 +7066,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7295,10 +7100,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7335,7 +7140,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7372,10 +7177,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7424,7 +7229,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7467,10 +7272,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7507,7 +7312,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7550,10 +7355,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7600,7 +7405,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7636,10 +7441,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7678,7 +7483,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7721,10 +7526,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7763,7 +7568,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7797,10 +7602,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7839,7 +7644,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7873,10 +7678,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7913,7 +7718,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -7947,10 +7752,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -7999,7 +7804,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8046,10 +7851,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8088,7 +7893,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8122,10 +7927,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8164,7 +7969,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8207,10 +8012,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8257,7 +8062,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8293,10 +8098,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8335,7 +8140,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8378,10 +8183,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8430,7 +8235,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8464,10 +8269,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8505,7 +8310,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8557,10 +8362,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8598,7 +8403,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8650,10 +8455,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8691,7 +8496,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8725,10 +8530,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8766,7 +8571,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8800,10 +8605,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8841,7 +8646,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8875,10 +8680,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8916,7 +8721,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -8950,10 +8755,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8991,7 +8796,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9034,10 +8839,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9075,7 +8880,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9127,10 +8932,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9178,7 +8983,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9221,10 +9026,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9262,7 +9067,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9296,10 +9101,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9335,7 +9140,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9372,10 +9177,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9423,7 +9228,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9466,10 +9271,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9505,7 +9310,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9541,10 +9346,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9582,7 +9387,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9628,10 +9433,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9679,7 +9484,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9731,10 +9536,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9780,7 +9585,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9825,10 +9630,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9866,7 +9671,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9900,10 +9705,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9942,7 +9747,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -9985,10 +9790,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10025,7 +9830,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10068,10 +9873,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10118,7 +9923,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10154,10 +9959,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10196,7 +10001,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10230,10 +10035,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10270,7 +10075,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10307,10 +10112,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10359,7 +10164,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10402,10 +10207,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10442,7 +10247,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10485,10 +10290,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10535,7 +10340,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10571,10 +10376,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10613,7 +10418,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10656,10 +10461,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10698,7 +10503,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10732,10 +10537,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10774,7 +10579,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10817,10 +10622,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10869,7 +10674,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10912,10 +10717,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10954,7 +10759,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -10988,10 +10793,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11028,7 +10833,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11062,10 +10867,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11114,7 +10919,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11148,10 +10953,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11190,7 +10995,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11224,10 +11029,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11264,7 +11069,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11298,10 +11103,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11350,7 +11155,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11384,10 +11189,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11426,7 +11231,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11472,10 +11277,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11524,7 +11329,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11558,10 +11363,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11600,7 +11405,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11655,10 +11460,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11697,7 +11502,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11731,10 +11536,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11773,12 +11578,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloaders:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11851,7 +11651,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -11888,10 +11688,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -11940,12 +11740,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloaders:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12027,7 +11822,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12070,10 +11865,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -12120,7 +11915,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12156,10 +11951,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -12198,7 +11993,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12241,10 +12036,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -12403,12 +12198,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "torrents:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12560,12 +12350,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "torrents:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12671,12 +12456,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12763,12 +12543,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:write"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12867,12 +12642,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -12965,12 +12735,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:manage"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13042,7 +12807,7 @@
       "get": {
         "operationId": "getLocalDownloadContent",
         "summary": "Read a file using a temporary local download capability",
-        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send Airkino credentials to any other origin. Magnet sources have no file content.",
+        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airkino credentials to any other origin. Magnet sources have no file content.",
         "tags": [
           "downloads"
         ],
@@ -13149,12 +12914,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13236,12 +12996,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:manage"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13344,12 +13099,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:manage"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13426,12 +13176,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:read"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13513,12 +13258,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:manage"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13623,12 +13363,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
-          },
-          {
-            "oidcDpop": [
-              "downloads:manage"
-            ]
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13726,7 +13461,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -13818,10 +13553,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -13860,7 +13595,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -13954,10 +13689,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -13996,7 +13731,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14090,10 +13825,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14129,7 +13864,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14182,10 +13917,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14224,7 +13959,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14329,10 +14064,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14368,7 +14103,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14421,10 +14156,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14463,7 +14198,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14506,10 +14241,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14773,7 +14508,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14846,10 +14581,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14888,7 +14623,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -14933,10 +14668,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -14975,7 +14710,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15019,10 +14754,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15061,7 +14796,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15113,10 +14848,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15155,7 +14890,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15200,10 +14935,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15242,7 +14977,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15285,10 +15020,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15325,7 +15060,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15378,10 +15113,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15420,7 +15155,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15463,10 +15198,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15505,7 +15240,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15566,10 +15301,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15606,7 +15341,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15677,10 +15412,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15719,7 +15454,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15762,10 +15497,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15803,7 +15538,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15846,10 +15581,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15887,7 +15622,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -15921,10 +15656,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -15960,7 +15695,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -16004,10 +15739,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16045,7 +15780,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -16079,10 +15814,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16118,7 +15853,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -16162,10 +15897,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16203,7 +15938,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -16237,10 +15972,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16276,7 +16011,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -16320,10 +16055,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16359,7 +16094,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16396,10 +16131,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16433,7 +16168,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16483,10 +16218,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16522,7 +16257,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16577,10 +16312,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16614,7 +16349,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16652,10 +16387,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16691,7 +16426,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16736,10 +16471,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16775,7 +16510,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16820,10 +16555,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16859,7 +16594,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -16896,10 +16631,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -16935,7 +16670,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -17009,10 +16744,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17048,7 +16783,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "operationId": "getMemberNotificationChannel",
@@ -17084,10 +16819,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17121,7 +16856,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "operationId": "setMemberNotificationChannel",
@@ -17167,10 +16902,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17204,7 +16939,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "operationId": "deleteMemberNotificationChannel",
@@ -17233,10 +16968,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17272,7 +17007,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "operationId": "testMemberNotificationChannel",
@@ -17308,10 +17043,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17347,7 +17082,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "operationId": "getMemberNotificationWebhookSecret",
@@ -17383,10 +17118,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17424,7 +17159,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -17458,10 +17193,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17497,7 +17232,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -17541,10 +17276,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17582,7 +17317,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -17618,10 +17353,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17659,7 +17394,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -17700,10 +17435,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17739,7 +17474,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -17784,10 +17519,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17825,7 +17560,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -17869,10 +17604,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17908,7 +17643,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -17954,10 +17689,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -17993,7 +17728,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18039,10 +17774,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18078,7 +17813,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18134,10 +17869,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18173,7 +17908,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18219,10 +17954,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18258,7 +17993,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18295,10 +18030,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18334,7 +18069,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18411,10 +18146,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18450,7 +18185,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -18495,10 +18230,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18536,7 +18271,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -18624,10 +18359,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18664,7 +18399,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -18708,10 +18443,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18749,7 +18484,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -18803,10 +18538,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18842,7 +18577,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -18878,10 +18613,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -18919,7 +18654,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -18962,10 +18697,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19003,7 +18738,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19056,10 +18791,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19097,7 +18832,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19133,10 +18868,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19174,7 +18909,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19217,10 +18952,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19258,7 +18993,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19292,10 +19027,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19333,7 +19068,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19386,10 +19121,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19427,7 +19162,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19471,10 +19206,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19512,7 +19247,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19566,10 +19301,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19607,7 +19342,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19647,10 +19382,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19686,7 +19421,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -19760,10 +19495,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19801,7 +19536,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -19850,10 +19585,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -19889,7 +19624,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -19969,10 +19704,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20014,7 +19749,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20051,10 +19786,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20095,7 +19830,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20139,10 +19874,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20181,7 +19916,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20225,10 +19960,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20389,7 +20124,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20424,10 +20159,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20466,7 +20201,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20507,10 +20242,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20564,7 +20299,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20599,10 +20334,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20671,7 +20406,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20706,10 +20441,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20748,7 +20483,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20783,10 +20518,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20823,7 +20558,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "x-airkino-local-role": "admin",
@@ -20868,10 +20603,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -20989,10 +20724,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21102,10 +20837,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21201,10 +20936,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21304,10 +21039,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21443,10 +21178,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21572,10 +21307,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21670,10 +21405,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21747,7 +21482,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -21790,10 +21525,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -21832,7 +21567,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -21947,10 +21682,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -22025,7 +21760,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -22059,10 +21794,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -22101,7 +21836,7 @@
         ],
         "security": [
           {
-            "oidcSession": []
+            "accountSession": []
           }
         ],
         "parameters": [
@@ -22138,10 +21873,10 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/SessionUnauthorized"
+            "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SessionForbidden"
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -22173,17 +21908,11 @@
   },
   "components": {
     "securitySchemes": {
-      "oidcSession": {
+      "accountSession": {
         "type": "apiKey",
         "in": "cookie",
         "name": "__Secure-airkino.session_token",
         "description": "Account session established by signing in to Airkino."
-      },
-      "oidcDpop": {
-        "type": "openIdConnect",
-        "openIdConnectUrl": "https://identity.example.test/.well-known/openid-configuration",
-        "description": "OIDC-issued DPoP-bound resource token. Bearer tokens are rejected.",
-        "x-dpop-required": true
       },
       "agentBearer": {
         "type": "http",
@@ -22292,12 +22021,12 @@
         }
       },
       "WwwAuthenticate": {
-        "description": "DPoP challenge with supported proof algorithms and, when applicable, a token, proof, or scope error.",
+        "description": "DPoP challenge naming the proof algorithm a download node must sign with.",
         "schema": {
           "type": "string",
           "pattern": "^DPoP(?: |$)"
         },
-        "example": "DPoP algs=\"ES256\", error=\"invalid_token\""
+        "example": "DPoP algs=\"EdDSA\""
       }
     },
     "responses": {
@@ -22327,9 +22056,6 @@
           },
           "Link": {
             "$ref": "#/components/headers/Link"
-          },
-          "WWW-Authenticate": {
-            "$ref": "#/components/headers/WwwAuthenticate"
           }
         },
         "content": {
@@ -22342,45 +22068,6 @@
       },
       "Forbidden": {
         "description": "Authorization denied",
-        "headers": {
-          "Request-Id": {
-            "$ref": "#/components/headers/RequestId"
-          },
-          "Link": {
-            "$ref": "#/components/headers/Link"
-          },
-          "WWW-Authenticate": {
-            "$ref": "#/components/headers/WwwAuthenticate"
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem"
-            }
-          }
-        }
-      },
-      "SessionUnauthorized": {
-        "description": "Browser session authentication required",
-        "headers": {
-          "Request-Id": {
-            "$ref": "#/components/headers/RequestId"
-          },
-          "Link": {
-            "$ref": "#/components/headers/Link"
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem"
-            }
-          }
-        }
-      },
-      "SessionForbidden": {
-        "description": "Browser session authorization denied",
         "headers": {
           "Request-Id": {
             "$ref": "#/components/headers/RequestId"
