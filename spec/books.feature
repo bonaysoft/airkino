@@ -40,3 +40,9 @@ Feature: Books
     When a member chooses Get the audiobook on the book page
     Then a request for the audiobook is made, and audiobook releases are searched for and preferred in the format the rules name
     And once it downloads its files are filed under Audiobooks/Author/Title (Year) and play from the book page
+
+  @books/empty-library-discover @web
+  Scenario: An empty Books library opens Discover instead
+    Given the drive holds no books
+    When a member opens Books
+    Then they are taken to the Discover tab

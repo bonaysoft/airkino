@@ -1,7 +1,7 @@
 import type { BookFormat, BookTrendingPeriod, LibraryBook } from '@shared/types'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { bookPath, isFinished, lastFormat, progressPercent } from '@/components/books/book-format'
 import { BookPoster, BooksHeader, booksTabPaths } from '@/components/books/books-chrome'
 import {
@@ -66,6 +66,7 @@ export function BooksLibraryPage() {
   }
 
   const empty = books.data && books.data.length === 0
+  if (empty) return <Navigate to={booksTabPaths.discover} replace />
   return (
     <>
       <BooksHeader tab="library" />
@@ -106,18 +107,7 @@ export function BooksLibraryPage() {
       </FilterBar>
       {books.isPending ? <PosterGridSkeleton /> : null}
       {books.error ? <EmptyList>{t('bookLibraryFailed')}</EmptyList> : null}
-      {empty ? (
-        <EmptyList
-          action={
-            <Link to={booksTabPaths.discover} className="font-semibold text-[14px] text-ink underline">
-              {t('bookLibraryEmptyAction')}
-            </Link>
-          }
-        >
-          {t('bookLibraryEmpty')}
-        </EmptyList>
-      ) : null}
-      {!empty && books.data && items.length === 0 ? <EmptyList>{t('bookFilteredEmpty')}</EmptyList> : null}
+      {books.data && items.length === 0 ? <EmptyList>{t('bookFilteredEmpty')}</EmptyList> : null}
       {items.length > 0 ? (
         <PosterGrid label={t('filmsTabLibrary')}>
           {items.map((book) => (

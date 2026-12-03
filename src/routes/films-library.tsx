@@ -6,7 +6,7 @@ import {
   type LibraryTitleSort,
 } from '@shared/types'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { CollectionCard } from '@/components/collections/collection-card'
 import {
   EmptyList,
@@ -101,6 +101,10 @@ export function FilmsLibraryPage() {
     )
   }
 
+  if (kind === 'all' && !genre && !titles.isPlaceholderData && titles.data && items.length === 0) {
+    return <Navigate to={filmsTabPaths.discover} replace />
+  }
+
   return (
     <>
       <FilmsHeader tab="library" />
@@ -131,7 +135,7 @@ export function FilmsLibraryPage() {
             </Link>
           }
         >
-          {kind === 'all' && !genre ? t('filmsLibraryEmpty') : t('filmsLibraryNoMatch')}
+          {t('filmsLibraryNoMatch')}
         </EmptyList>
       ) : null}
       {items.length > 0 ? (

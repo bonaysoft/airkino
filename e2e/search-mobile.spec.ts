@@ -122,7 +122,7 @@ test.describe('mobile search regressions', () => {
         const booksLink = await visibleLocator(page.locator('a[href="/books"]'))
         if (!booksLink) throw new Error('Expected a visible books navigation link.')
         await booksLink.click()
-        await page.waitForURL((url) => url.pathname === '/books')
+        await page.waitForURL((url) => url.pathname === '/books/discover')
         await expect(page.getByRole('navigation', { name: 'Books', exact: true })).toBeVisible()
 
         finishSearch?.()

@@ -100,12 +100,24 @@ describe('Mine → Playlists', () => {
       ).toEqual(['Weekend6 films']),
     )
 
-    fireEvent.click(within(grid).getByRole('button', { name: 'New playlist' }))
+    expect(within(grid).queryByRole('button', { name: 'New playlist' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'New playlist' }))
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Kids' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/playlists/pl-new'))
     expect(created).toEqual([{ name: 'Kids', titles: [] }])
     expect(await screen.findByText(/This playlist is empty/)).toBeInTheDocument()
+  })
+
+  it('shows the empty message and keeps New playlist in the toolbar when there are no playlists', async () => {
+    server.use(
+      http.get('/api/playlists', () => HttpResponse.json({ items: [] })),
+      http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
+    )
+    renderApp('/playlists', { role: 'user' })
+    expect(await screen.findByText(/No playlists yet/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Playlists' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'New playlist' })).toBeInTheDocument()
   })
 })
 

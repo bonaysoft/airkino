@@ -379,4 +379,13 @@ describe('books', () => {
     ).toBeInTheDocument()
     expect(within(grid).queryByRole('link', { name: /Three-Body/ })).not.toBeNull()
   })
+
+  it('redirects to Discover when the books library is empty [spec: books/empty-library-discover]', async () => {
+    server.use(
+      http.get('/api/book-library/books', () => HttpResponse.json({ items: [] })),
+      http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24 } })),
+    )
+    const { router } = renderApp('/books', { role: 'user' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/books/discover'))
+  })
 })
