@@ -250,7 +250,7 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     monitoringSupported: false,
     submissionRecoverySupported,
     pollingRequired:
-      ['queued', 'resolving', 'waitingSource', 'submitting'].includes(item.status) ||
+      ['queued', 'resolving', 'waitingSource', 'submitting', 'pausing', 'resuming'].includes(item.status) ||
       (item.status === 'submissionUnknown' && submissionRecoverySupported),
     sourceType: item.spec.sourceType,
     name: item.spec.title ?? item.resourceKey,
