@@ -41,6 +41,13 @@ Feature: Hosted download
     Then the sync succeeds and the license shows the reason
     And the next sync that attaches clears it
 
+  @hosted/attachment-failed @web
+  Scenario: The hosted card says in words why no node is assigned
+    Given an enabled hosted downloader whose node is not connected
+    When the cloud reports that its attachment failed, for example because no node is free
+    Then the card says why in the reader's language and that Refresh tries again, never the cloud's error code
+    And once a node connects the reason is no longer shown
+
   @hosted/built-in-cloud @api
   Scenario: Every instance uses the built-in cloud
     Given an instance with no configuration

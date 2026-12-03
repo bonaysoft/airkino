@@ -169,6 +169,7 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
   const account = edition.data?.account
   const syncedAt = license.data?.syncedAt
   const usage = edition.data?.hostedDownload
+  const attachmentError = hostedAttachmentError(node)
   const purchaseUrl = edition.data?.hostedPurchaseUrl
   const terms = usage
     ? [
@@ -215,8 +216,12 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
       {usage && node.enabled ? <HostedUsage usage={usage} /> : null}
       <p className="mt-2.5 text-[12px] text-ink-3 leading-normal">
         {node.enabled ? t('hostedDownloadManaged') : t('hostedDownloadEnded')}
-        {node.attachment?.error ? ` ${node.attachment.error}` : null}
       </p>
+      {attachmentError ? (
+        <p role="status" className="mt-1 text-[12px] text-in-flight leading-normal">
+          {t(`hostedAttachmentError_${attachmentError}`)}
+        </p>
+      ) : null}
       {tasks.length > 0 ? (
         <ul className="mt-2">
           {tasks.map((task) => (
@@ -268,6 +273,15 @@ function calendarDay(value: string) {
 
 function shortDay(value: string, language: string, t: Translate): string {
   return calendarDay(value).locale(dateLocale(language)).format(t('requestDayFormat'))
+}
+
+const ATTACHMENT_ERRORS = ['no-node-available', 'attachment-revoked'] as const
+
+/** Why the cloud has not assigned a node, while the downloader is enabled and offline; unknown codes read as `other`. */
+function hostedAttachmentError(node: DownloaderSummary): string | null {
+  if (!node.enabled || node.healthStatus === 'online' || node.attachment?.status !== 'failed') return null
+  const error = node.attachment.error
+  return ATTACHMENT_ERRORS.find((known) => known === error) ?? 'other'
 }
 
 /** Online wins: a joined node works whatever the cloud last said of its attachment. */
