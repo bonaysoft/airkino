@@ -21,7 +21,7 @@ import {
 } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import { NODE_DOWNLOADER_KINDS } from '@shared/types'
+import { HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND, NODE_DOWNLOADER_KINDS } from '@shared/types'
 import { dispatchToHub } from './agent-dispatch'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
@@ -52,6 +52,7 @@ export type DownloadStreamErrorReason =
   | 'link-unsupported'
   | 'invalid-piece'
   | 'not-ready'
+  | 'quota-exceeded'
 
 export class DownloadStreamError extends Error {
   constructor(
@@ -462,14 +463,37 @@ export async function startStreamingDownload(
   )
 }
 
-/** The first enabled Airkino downloader whose agent is connected. */
+/** The first enabled Airkino downloader whose agent is connected and within its concurrency limit. */
 async function pickDownloader(deps: Deps): Promise<DownloaderRecord> {
   const hub = requireHub(deps)
+  let quotaReached = false
   for (const downloader of await deps.downloadersRepo.listEnabled()) {
     if (!NODE_DOWNLOADER_KINDS.includes(downloader.kind)) continue
-    if ((await hub.getStatus(downloader.id)).online) return downloader
+    if (!(await hub.getStatus(downloader.id)).online) continue
+    if (downloader.kind === HOSTED_DOWNLOADER_KIND && (await isHostedConcurrencyFull(deps, downloader.id))) {
+      quotaReached = true
+      continue
+    }
+    return downloader
+  }
+  if (quotaReached) {
+    throw new DownloadStreamError(
+      'quota-exceeded',
+      'The hosted download concurrency limit has been reached. Wait for an active download to finish, or cancel one in Downloads.',
+    )
   }
   throw new DownloadStreamError('agent-offline', 'No Airkino downloader is online.')
+}
+
+async function isHostedConcurrencyFull(deps: Deps, downloaderId: string): Promise<boolean> {
+  const registration = await deps.instanceRegistrationsRepo?.get()
+  const service = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
+  const limit = service?.limits['hosted_download.concurrent_tasks']
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) return false
+  const counts = await deps.downloadsRepo.countByStatus?.({ downloaderId })
+  if (!counts) return false
+  const active = ACTIVE_STATUSES.reduce((sum, status) => sum + (counts[status] ?? 0), 0)
+  return active >= limit
 }
 
 const INFO_HASH = /^[0-9a-f]{40}$/i
