@@ -50,3 +50,9 @@ Feature: Stremio addon
     Given the user already has as many streams downloading as the limit allows
     When they start another one
     Then it is refused with the reason
+
+  @stremio/quota-backoff @api
+  Scenario: A quota-aborted stream does not keep spawning duplicate downloads
+    Given a live stream download was canceled with quota_exceeded, or the hosted downloader is already at its concurrent task limit
+    When Stremio retries the live stream link
+    Then the request is refused without starting another download

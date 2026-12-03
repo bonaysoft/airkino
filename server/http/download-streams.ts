@@ -122,6 +122,8 @@ export function streamError(c: Context<AppEnv>, error: unknown): Response {
         return problem(c, 425, 'stream-not-ready', 'The download has not reported its pieces yet', error.message)
       case 'not-streamable':
         return problem(c, 409, 'not-streamable', 'The download cannot be played now', error.message)
+      case 'quota-exceeded':
+        return problem(c, 429, 'quota-exceeded', 'Download quota reached', error.message)
     }
   }
   if (error instanceof UploadTokenScopeMismatchError) return problem(c, 403, 'forbidden', error.message)

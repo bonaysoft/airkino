@@ -300,6 +300,80 @@ describe('the Stremio addon', () => {
     })
     expect((await deps.downloadsRepo.listByIdempotencyPrefix(user.userId, `stremio:${'3'.repeat(40)}:`)).length).toBe(0)
   })
+
+  it('refuses retries after a quota_exceeded abort without creating duplicate downloads [spec: stremio/quota-backoff]', async () => {
+    const { admin } = await createStorage()
+    const downloader = await request('/api/downloaders', {
+      method: 'POST',
+      cookie: admin.cookie,
+      body: JSON.stringify({
+        description: 'Agent',
+        kind: 'airkino_agent',
+        credentials: {},
+        options: {},
+        enabled: true,
+      }),
+    })
+    expect(downloader.status).toBe(201)
+    const downloaderId = ((await downloader.json()) as { id: string }).id
+    const user = await signIn('stremio-quota-backoff')
+    const base = (await installLink(user.cookie)).manifestUrl.replace(/\/manifest\.json$/, '')
+    const deps = createDeps(testEnv)
+    const infoHash = '4'.repeat(40)
+    const now = new Date().toISOString()
+    expect(
+      await deps.downloadsRepo.create({
+        id: crypto.randomUUID(),
+        userId: user.userId,
+        idempotencyKey: `stremio:${infoHash}:1`,
+        requestHash: 'hash',
+        resourceRef: `magnet:?xt=urn:btih:${infoHash}`,
+        resourceKind: 'release',
+        resourceKey: 'tmdb:movie:45745',
+        downloaderId,
+        storageId: null,
+        infoHash,
+        spec: { sourceType: 'magnet', uri: `magnet:?xt=urn:btih:${infoHash}` },
+        status: 'canceled',
+        stage: 'downloading',
+        externalTaskId: null,
+        downstreamStatus: null,
+        downstreamRevision: null,
+        downloadedBytes: 0,
+        storageUploadedBytes: 0,
+        totalBytes: null,
+        downloadBps: 0,
+        storageUploadBps: 0,
+        resultObjectId: null,
+        resultName: null,
+        resultTargetFolder: null,
+        error: 'quota_exceeded',
+        suspensionCreatedAt: null,
+        cancellationCreatedAt: now,
+        legacyDownloadRecordId: null,
+        createdAt: now,
+        updatedAt: now,
+        completedAt: null,
+      }),
+    ).toBe(true)
+
+    const ticket = await issueStremioTicket(RESOURCE_REF_SECRET, {
+      kind: 'live',
+      userId: user.userId,
+      magnet: `magnet:?xt=urn:btih:${infoHash}`,
+      infoHash,
+      mediaKey: 'tmdb:movie:45745',
+      title: 'Sintel 2010',
+      season: null,
+      episode: null,
+    })
+    const refused = await request(`${base}/live/${ticket}`, { headers: { Range: 'bytes=0-' } })
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toMatchObject({
+      title: 'Download quota reached',
+    })
+    expect((await deps.downloadsRepo.listByIdempotencyPrefix(user.userId, `stremio:${infoHash}:`)).length).toBe(1)
+  })
 })
 
 /** A stream download that is running, as startStreamingDownload leaves it once its agent took it. */
