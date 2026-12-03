@@ -1,32 +1,20 @@
 import { app } from '@server/app'
 import { describe, expect, it } from 'vitest'
 import { openapiDocument } from './openapi'
-import { AGENT_OPERATION_POLICIES, AGENT_SCOPES, agentScopeForRequest } from './resource-authorization'
 
-const config = {
-  resourceUrl: 'https://airkino.example/api',
-  oidc: { issuer: 'https://identity.example/tenant' },
-}
+const config = { resourceUrl: 'https://airkino.example/api' }
 
-describe('DPoP resource OpenAPI contract', () => {
+describe('resource OpenAPI contract', () => {
   const document = openapiDocument(config)
   const paths = document.paths as unknown as Record<string, Record<string, Operation>>
   const operations = Object.entries(paths).flatMap(([path, pathItem]) =>
     Object.entries(pathItem).map(([method, operation]) => ({ path, method, operation })),
   )
 
-  it('uses unique, stable operationIds and resource-shaped paths', () => {
+  it('uses unique, stable operationIds', () => {
     const operationIds = operations.map(({ operation }) => operation.operationId)
     expect(new Set(operationIds).size).toBe(operationIds.length)
     expect(operationIds.every(Boolean)).toBe(true)
-
-    for (const { path, method } of operations.filter(({ operation }) =>
-      operation.security?.some((requirement) => requirement.oidcDpop),
-    )) {
-      expect(['get', 'post', 'put', 'delete']).toContain(method)
-      expect(path).not.toMatch(/\/(search|create|trigger|download|sync|health)(?:\/|$)/i)
-      expect(path.replaceAll(/\{[^}]+\}/g, '')).not.toMatch(/[A-Z_]/)
-    }
   })
 
   it('covers every concrete production API route and method', () => {
@@ -39,31 +27,26 @@ describe('DPoP resource OpenAPI contract', () => {
     expect(documented).toEqual(production)
   })
 
-  it('makes least-privilege DPoP scopes machine-readable on every operation', () => {
-    const scopes = new Set<string>()
-    const operationIds = new Set<string>()
-    for (const { method, path, operation } of operations) {
+  it('tags every operation, and authenticates every protected one by the account session alone [spec: auth/agent-tokens-refused]', () => {
+    for (const { operation } of operations) {
       expect(operation.tags?.length).toBeGreaterThan(0)
-      const dpop = operation.security?.find((requirement) => requirement.oidcDpop)
-      if (!dpop) continue
-      operationIds.add(operation.operationId)
-      expect(dpop?.oidcDpop).toHaveLength(1)
-      for (const scope of dpop?.oidcDpop ?? []) scopes.add(scope)
-      expect(agentScopeForRequest(method.toUpperCase(), path.replaceAll(/\{[^}]+\}/g, 'resource-id'))).toBe(
-        dpop.oidcDpop?.[0],
-      )
+      for (const requirement of operation.security ?? []) {
+        expect(Object.keys(requirement)).not.toContain('oidcDpop')
+      }
     }
-    expect(operationIds).toEqual(new Set(AGENT_OPERATION_POLICIES.map(({ operationId }) => operationId)))
-    const catalogScopes = new Set<string>(AGENT_SCOPES)
-    expect([...scopes].every((scope) => catalogScopes.has(scope))).toBe(true)
-    expect(agentScopeForRequest('GET', '/library/items')).toBe('library:read')
+    expect(Object.keys(document.components.securitySchemes)).toEqual([
+      'accountSession',
+      'agentBearer',
+      'nodeDpop',
+      'uploadBearer',
+    ])
+    expect(paths['/library/items'].get.security).toEqual([{ accountSession: [] }])
+    expect(paths['/downloads'].post.security).toEqual([{ accountSession: [] }])
   })
 
-  it('declares DPoP semantics, pagination, idempotency, and Problem Details', () => {
+  it('declares pagination, idempotency, and Problem Details', () => {
     expect(document.info.version).toBe('2.0.0')
     expect(document.servers).toEqual([{ url: config.resourceUrl }])
-    expect(document.components.securitySchemes.oidcDpop.description).toMatch(/DPoP-bound/)
-    expect(document.components.securitySchemes.oidcDpop['x-dpop-required']).toBe(true)
     expect(document.components.parameters.IdempotencyKey.required).toBe(true)
     expect(document.components.parameters.Traceparent.required).toBe(false)
     expect(document.components.parameters.Tracestate.required).toBe(false)
@@ -116,17 +99,11 @@ describe('DPoP resource OpenAPI contract', () => {
     expect(paths).not.toHaveProperty('/download-tasks')
     expect(paths).not.toHaveProperty('/download-destinations')
     expect(document.components.schemas).not.toHaveProperty('SessionPayload')
-    expect(document.components.responses.Unauthorized.headers).toHaveProperty('WWW-Authenticate')
-    expect(document.components.responses.Forbidden.headers).toHaveProperty('WWW-Authenticate')
-    expect(document.components.responses.SessionUnauthorized.headers).not.toHaveProperty('WWW-Authenticate')
-    expect(document.components.responses.SessionForbidden.headers).not.toHaveProperty('WWW-Authenticate')
+    expect(document.components.responses.Unauthorized.headers).not.toHaveProperty('WWW-Authenticate')
+    expect(document.components.responses.Forbidden.headers).not.toHaveProperty('WWW-Authenticate')
     expect(paths['/library/items'].get.responses?.['401']).toEqual({
       $ref: '#/components/responses/Unauthorized',
     })
-    expect(
-      openapiDocument({ ...config, oidc: { ...config.oidc, issuer: `${config.oidc.issuer}/` } }).components
-        .securitySchemes.oidcDpop,
-    ).toMatchObject({ openIdConnectUrl: 'https://identity.example/tenant/.well-known/openid-configuration' })
   })
 
   it('documents public response headers and browser query constraints precisely', () => {

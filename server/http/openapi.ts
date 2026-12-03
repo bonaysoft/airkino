@@ -1,4 +1,3 @@
-import type { readOpenApiConfig } from '@server/config'
 import {
   AUDIO_PREFERENCES,
   AUDIOBOOK_FORMATS,
@@ -35,18 +34,13 @@ import {
 } from '@shared/types'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
-import {
-  AIRKINO_RESOURCE_DESCRIPTION,
-  AIRKINO_RESOURCE_NAME,
-  agentScopeForOperation,
-  agentScopeForRequest,
-} from './resource-authorization'
 
 const resourceInfo = {
-  title: AIRKINO_RESOURCE_NAME,
-  description: AIRKINO_RESOURCE_DESCRIPTION,
+  title: 'Airkino Private Media Library',
+  description:
+    'A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.',
 }
-const secured = (operationId: string) => [{ oidcSession: [] }, { oidcDpop: [agentScopeForOperation(operationId)] }]
+const sessionSecurity = [{ accountSession: [] }]
 const traceParameters = [
   { $ref: '#/components/parameters/Traceparent' },
   { $ref: '#/components/parameters/Tracestate' },
@@ -65,11 +59,6 @@ const errors = {
   '503': { $ref: '#/components/responses/ServiceUnavailable' },
   '500': { $ref: '#/components/responses/InternalError' },
 }
-const sessionErrors = {
-  ...errors,
-  '401': { $ref: '#/components/responses/SessionUnauthorized' },
-  '403': { $ref: '#/components/responses/SessionForbidden' },
-}
 const publicErrors = {
   '400': { $ref: '#/components/responses/PublicBadRequest' },
   '500': { $ref: '#/components/responses/PublicInternalError' },
@@ -82,7 +71,7 @@ const operationSummaries: Record<string, string> = {
   getDownload: 'Get an owned download',
 }
 
-export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
+export function openapiDocument(config: { resourceUrl: string }) {
   const sessionPaths = sessionApiPaths()
   return {
     openapi: '3.1.0',
@@ -154,7 +143,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'listDownloaders',
           summary: 'List downloaders (administrators) or the enabled downloader choices (other users)',
           tags: ['configuration'],
-          security: secured('listDownloaders'),
+          security: sessionSecurity,
           parameters,
           responses: { '200': success('#/components/schemas/DownloaderCollection'), ...errors },
         },
@@ -165,7 +154,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'getDownloader',
           summary: 'Get a downloader (administrators) or an enabled downloader choice (other users)',
           tags: ['configuration'],
-          security: secured('getDownloader'),
+          security: sessionSecurity,
           parameters: [...parameters, pathParameter('id')],
           responses: { '200': success('#/components/schemas/Downloader'), ...errors },
         },
@@ -175,7 +164,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'listTorrents',
           summary: 'Query available BitTorrent resources',
           tags: ['torrents'],
-          security: secured('listTorrents'),
+          security: sessionSecurity,
           parameters: [...torrentQueryParameters(), ...paginationParameters()],
           responses: { '200': success('#/components/schemas/TorrentCollection'), ...errors },
         },
@@ -185,7 +174,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'getTorrent',
           summary: 'Get a cached torrent and a user-bound download reference',
           tags: ['torrents'],
-          security: secured('getTorrent'),
+          security: sessionSecurity,
           parameters: [
             ...parameters,
             pathParameter('torrentId', {
@@ -232,7 +221,7 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
           operationId: 'getLocalDownloadContent',
           summary: 'Read a file using a temporary local download capability',
           description:
-            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies or DPoP credentials. Do not send Airkino credentials to any other origin. Magnet sources have no file content.',
+            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airkino credentials to any other origin. Magnet sources have no file content.',
           tags: ['downloads'],
           security: [],
           parameters: [...parameters, pathParameter('downloadId', { type: 'string', minLength: 1 })],
@@ -340,21 +329,11 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
     },
     components: {
       securitySchemes: {
-        oidcSession: {
+        accountSession: {
           type: 'apiKey',
           in: 'cookie',
           name: '__Secure-airkino.session_token',
           description: 'Account session established by signing in to Airkino.',
-        },
-        oidcDpop: {
-          ...(config.oidc
-            ? {
-                type: 'openIdConnect',
-                openIdConnectUrl: `${config.oidc.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`,
-              }
-            : { type: 'http', scheme: 'DPoP' }),
-          description: 'OIDC-issued DPoP-bound resource token. Bearer tokens are rejected.',
-          'x-dpop-required': true,
         },
         agentBearer: {
           type: 'http',
@@ -412,18 +391,15 @@ export function openapiDocument(config: ReturnType<typeof readOpenApiConfig>) {
         ETag: { schema: { type: 'string' } },
         CacheControl: { schema: { type: 'string' } },
         WwwAuthenticate: {
-          description:
-            'DPoP challenge with supported proof algorithms and, when applicable, a token, proof, or scope error.',
+          description: 'DPoP challenge naming the proof algorithm a download node must sign with.',
           schema: { type: 'string', pattern: '^DPoP(?: |$)' },
-          example: 'DPoP algs="ES256", error="invalid_token"',
+          example: 'DPoP algs="EdDSA"',
         },
       },
       responses: {
         BadRequest: problemResponse('Invalid protocol request'),
-        Unauthorized: problemResponse('Authentication required', true),
-        Forbidden: problemResponse('Authorization denied', true),
-        SessionUnauthorized: problemResponse('Browser session authentication required'),
-        SessionForbidden: problemResponse('Browser session authorization denied'),
+        Unauthorized: problemResponse('Authentication required'),
+        Forbidden: problemResponse('Authorization denied'),
         NotFound: problemResponse('Resource not found'),
         Conflict: problemResponse('Resource conflict'),
         PreconditionFailed: problemResponse('Precondition failed'),
@@ -774,8 +750,7 @@ function sessionApiPaths() {
     const pathParameters = [...path.matchAll(/\{([^}]+)\}/g)].map((match) =>
       sessionPathParameter(operationId, match[1] as string),
     )
-    const agentScope = agentScopeForRequest(method.toUpperCase(), path.replaceAll(/\{[^}]+\}/g, 'resource-id'))
-    const security = policy === 'public' ? [] : agentScope ? secured(operationId) : [{ oidcSession: [] }]
+    const security = policy === 'public' ? [] : sessionSecurity
     const successStatus = sessionSuccessStatus(operationId, method)
     const noContent = successStatus === '204'
     const operation: Record<string, unknown> = {
@@ -793,7 +768,7 @@ function sessionApiPaths() {
         [successStatus]: noContent
           ? { description: 'Resource deleted', headers: headers() }
           : sessionSuccessResponse(operationId, successStatus === '201'),
-        ...(policy === 'public' ? publicErrors : agentScope ? errors : sessionErrors),
+        ...(policy === 'public' ? publicErrors : errors),
       },
     }
     if (operationId === 'putConnectorChallengeResponse') {
@@ -1108,7 +1083,7 @@ function createOperation(operationId: string, input: string, output: string) {
     description:
       'Supply downloaderId to create a remote task (Idempotency-Key required). Omit downloaderId to prepare a local download without creating a remote task. For kind=magnet open href through the system; for kind=file save the proxied attachment and let the system open it. File href values hide the original torrent site. Local metadata and file capabilities expire after five minutes; the magnet URI itself does not. A local response does not imply that a client started or finished. Local downloads are not included in the remote task list.',
     tags: ['downloads'],
-    security: secured(operationId),
+    security: sessionSecurity,
     parameters: [
       ...parameters,
       {
@@ -1136,7 +1111,7 @@ function listOperation(operationId: string, schema: string) {
     operationId,
     summary: operationSummaries[operationId],
     tags: ['downloads'],
-    security: secured(operationId),
+    security: sessionSecurity,
     parameters: [...parameters, { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }],
     responses: { '200': success(schema), ...errors },
   }
@@ -1146,7 +1121,7 @@ function getOperation(operationId: string, name: string, schema: string) {
     operationId,
     summary: operationSummaries[operationId],
     tags: ['downloads'],
-    security: secured(operationId),
+    security: sessionSecurity,
     parameters: [...parameters, pathParameter(name)],
     responses: { '200': success(schema), ...errors },
   }
@@ -1156,7 +1131,7 @@ function managedDownloadOperation(operationId: string, successStatus: '200' | '2
     operationId,
     summary: operationId,
     tags: ['downloads'],
-    security: secured(operationId),
+    security: sessionSecurity,
     parameters: [...parameters, pathParameter('downloadId')],
     responses: {
       [successStatus]:
@@ -1173,7 +1148,7 @@ function managedSingletonPath(schema: 'DownloadSuspension' | 'DownloadCancellati
       operationId: `get${schema}`,
       summary: `Get ${schema}`,
       tags: ['downloads'],
-      security: secured(`get${schema}`),
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('downloadId')],
       responses: { '200': success(`#/components/schemas/${schema}`), ...errors },
     },
@@ -5700,7 +5675,7 @@ function requestCollectionPath() {
       operationId: 'listRequests',
       summary: 'List requests: every request for administrators, only their own for everyone else',
       tags: ['requests'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: [...REQUEST_STATUSES] } },
@@ -5723,7 +5698,7 @@ function requestCollectionPath() {
         { $ref: '#/components/parameters/Page' },
         { $ref: '#/components/parameters/PageSize' },
       ],
-      responses: { '200': success('#/components/schemas/RequestCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/RequestCollection'), ...errors },
     },
     post: {
       operationId: 'createRequest',
@@ -5731,7 +5706,7 @@ function requestCollectionPath() {
       description:
         "A member's weekly quota for the kind is enforced: beyond it the request is refused with 429 request-quota-exceeded, whose kind, limit and retryAt members say when another fits.",
       tags: ['requests'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       requestBody: {
         required: true,
@@ -5739,7 +5714,7 @@ function requestCollectionPath() {
       },
       responses: {
         '201': { ...success('#/components/schemas/Request'), description: 'Request created' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -5752,21 +5727,21 @@ function requestItemPath() {
       operationId: 'getRequest',
       summary: 'Get a request',
       tags: ['requests'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         requestId,
         { name: 'include', in: 'query', required: false, schema: { type: 'string', enum: ['download'] } },
       ],
-      responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/Request'), ...errors },
     },
     delete: {
       operationId: 'deleteRequest',
       summary: 'Withdraw your own pending request',
       tags: ['requests'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, requestId],
-      responses: { '204': { description: 'Request withdrawn', headers: headers() }, ...sessionErrors },
+      responses: { '204': { description: 'Request withdrawn', headers: headers() }, ...errors },
     },
   }
 }
@@ -5778,7 +5753,7 @@ function requestDecisionPath(decision: 'approval' | 'rejection') {
       operationId: approval ? 'replaceRequestApproval' : 'replaceRequestRejection',
       summary: approval ? 'Approve a pending request (administrators)' : 'Reject a pending request (administrators)',
       tags: ['requests'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('requestId', { type: 'string', format: 'uuid' })],
       ...(approval
         ? {}
@@ -5788,7 +5763,7 @@ function requestDecisionPath(decision: 'approval' | 'rejection') {
               content: { 'application/json': { schema: { $ref: '#/components/schemas/RequestRejectionInput' } } },
             },
           }),
-      responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/Request'), ...errors },
     },
   }
 }
@@ -5799,7 +5774,7 @@ function requestFulfilmentPaths() {
     operationId,
     summary,
     tags: ['requests'],
-    security: [{ oidcSession: [] }],
+    security: sessionSecurity,
     parameters: [...parameters, requestId],
     ...extra,
   })
@@ -5809,14 +5784,14 @@ function requestFulfilmentPaths() {
   return {
     '/requests/{requestId}/cancellation': {
       put: operation('replaceRequestCancellation', 'Cancel a downloading request: stop its download and withdraw it', {
-        responses: { '204': { description: 'Request cancelled', headers: headers() }, ...sessionErrors },
+        responses: { '204': { description: 'Request cancelled', headers: headers() }, ...errors },
       }),
     },
     '/requests/{requestId}/searches': {
       post: operation('createRequestSearch', 'Search for a waiting request now instead of at its next search', {
         responses: {
           '202': { ...success('#/components/schemas/Request'), description: 'Search started' },
-          ...sessionErrors,
+          ...errors,
         },
       }),
     },
@@ -5826,14 +5801,14 @@ function requestFulfilmentPaths() {
         'Read your own request policy: whether requests start at once and the weekly quota left',
         {
           parameters,
-          responses: { '200': success('#/components/schemas/OwnRequestPolicy'), ...sessionErrors },
+          responses: { '200': success('#/components/schemas/OwnRequestPolicy'), ...errors },
         },
       ),
     },
     '/requests/{requestId}/follow': {
       put: operation('replaceRequestFollow', "Follow or stop following a season's new episodes", {
         ...json('#/components/schemas/RequestFollowInput'),
-        responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/Request'), ...errors },
       }),
     },
     '/requests/{requestId}/releases': {
@@ -5842,7 +5817,7 @@ function requestFulfilmentPaths() {
         'List the releases found for a request, judged by the rules (administrators)',
         {
           'x-airkino-local-role': 'admin',
-          responses: { '200': success('#/components/schemas/RequestReleaseCollection'), ...sessionErrors },
+          responses: { '200': success('#/components/schemas/RequestReleaseCollection'), ...errors },
         },
       ),
     },
@@ -5850,7 +5825,7 @@ function requestFulfilmentPaths() {
       put: operation('replaceRequestFulfilment', 'Fulfil a request with a release an administrator picked', {
         'x-airkino-local-role': 'admin',
         ...json('#/components/schemas/RequestFulfilmentInput'),
-        responses: { '200': success('#/components/schemas/Request'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/Request'), ...errors },
       }),
     },
   }
@@ -5869,7 +5844,7 @@ function mediaFileCollectionPath() {
       operationId: 'listMediaFiles',
       summary: 'Query the media index by TMDB or IMDb id, with season and episode for a series (administrators)',
       tags: ['media-files'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [
         ...parameters,
@@ -5886,7 +5861,7 @@ function mediaFileCollectionPath() {
         { $ref: '#/components/parameters/Page' },
         { $ref: '#/components/parameters/PageSize' },
       ],
-      responses: { '200': success('#/components/schemas/MediaFileCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/MediaFileCollection'), ...errors },
     },
   }
 }
@@ -5900,7 +5875,7 @@ function mediaFileStreamPath() {
       description:
         "Any signed-in member may play what the instance's drive holds. The response redirects to a short-lived link from the file's storage, or, for a storage without links, carries the file's bytes with HTTP Range support.",
       tags: ['availability'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         pathParameter('fileId', { type: 'string', format: 'uuid' }),
@@ -5917,7 +5892,7 @@ function mediaFileStreamPath() {
           description: 'The file is read from its storage',
           headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -5932,7 +5907,7 @@ function libraryTrackStreamPath() {
       description:
         "Any signed-in member may play the library's music. The response redirects to a short-lived link from the file's storage, or, for a storage without links, carries the file's bytes with HTTP Range support.",
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         pathParameter('trackId', { type: 'string', format: 'uuid' }),
@@ -5949,14 +5924,14 @@ function libraryTrackStreamPath() {
           description: 'The file is read from its storage',
           headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
     head: {
       operationId: 'headLibraryTrackStream',
       summary: 'Inspect a song the drive holds before playing it',
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('trackId', { type: 'string', format: 'uuid' })],
       responses: {
         '200': { description: 'The file’s length and type', headers: headers() },
@@ -5964,7 +5939,7 @@ function libraryTrackStreamPath() {
           description: 'The file is read from its storage',
           headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -5979,7 +5954,7 @@ function bookFileContentPath() {
       description:
         "Any signed-in member may read and listen to the library's books; `download=1` asks for an attachment. The response redirects to a short-lived link from the file's storage, or, for a storage without links, carries the file's bytes with HTTP Range support.",
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         pathParameter('fileId', { type: 'string', format: 'uuid' }),
@@ -5997,14 +5972,14 @@ function bookFileContentPath() {
           description: 'The file is read from its storage',
           headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
     head: {
       operationId: 'headLibraryBookFileContent',
       summary: 'Inspect a file of a held book before reading or playing it',
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
       responses: {
         '200': { description: 'The file’s length and type', headers: headers() },
@@ -6012,7 +5987,7 @@ function bookFileContentPath() {
           description: 'The file is read from its storage',
           headers: { ...headers(), Location: { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6026,9 +6001,9 @@ function playAddressPath() {
       description:
         'The address plays the file without the session (for IINA, VLC, Infuse and the like) until it expires; anyone holding it can play that file until then.',
       tags: ['availability'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
-      responses: { '201': success('#/components/schemas/PlayAddress'), ...sessionErrors },
+      responses: { '201': success('#/components/schemas/PlayAddress'), ...errors },
     },
   }
 }
@@ -6076,7 +6051,7 @@ function libraryTitlesPath() {
       description:
         "Any member may browse what the instance's drive holds. Each title appears once, with the built-in catalog's details when it has them. Anime is animation, apart from films and series.",
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         {
@@ -6093,7 +6068,7 @@ function libraryTitlesPath() {
           schema: { type: 'string', enum: [...LIBRARY_TITLE_SORTS], default: 'added' },
         },
       ],
-      responses: { '200': success('#/components/schemas/LibraryTitles'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/LibraryTitles'), ...errors },
     },
   }
 }
@@ -6106,7 +6081,7 @@ function recentLibraryTitlesPath() {
       description:
         'Newest first. A series that gained episodes says which season and how many; one that arrived whole reads like a film, by when it was added.',
       tags: ['library'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         {
@@ -6116,7 +6091,7 @@ function recentLibraryTitlesPath() {
           schema: { type: 'integer', minimum: 1, maximum: 40, default: 20 },
         },
       ],
-      responses: { '200': success('#/components/schemas/RecentLibraryTitles'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/RecentLibraryTitles'), ...errors },
     },
   }
 }
@@ -6129,7 +6104,7 @@ function continueWatchingPath() {
       description:
         "From the built-in Jellyfin server's play state, which Jellyfin clients share; most recently played first. A series appears once, at the episode played last. Places under half a minute or past nine tenths are left out.",
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         {
@@ -6139,7 +6114,7 @@ function continueWatchingPath() {
           schema: { type: 'integer', minimum: 1, maximum: 40, default: 12 },
         },
       ],
-      responses: { '200': success('#/components/schemas/ContinueWatching'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/ContinueWatching'), ...errors },
     },
   }
 }
@@ -6152,7 +6127,7 @@ function titleAvailabilityPath() {
       description:
         "Answers up to 50 TMDB films and series in one call, in the order asked. `available` beats `downloading` (any member's download in flight), which beats `requested` (the caller's own open request). A download is `playable` while it streams when the caller started it, administers the instance, or requested what it fulfils.",
       tags: ['availability'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         {
@@ -6165,7 +6140,7 @@ function titleAvailabilityPath() {
       ],
       responses: {
         '200': success('#/components/schemas/TitleAvailabilityCollection'),
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6179,13 +6154,13 @@ function seasonAvailabilityPath() {
       description:
         'Lists the episodes with indexed files or a known place in an in-flight download; `otherEpisodes` is the state of every other episode. A season pack whose files the downloader has not reported yet counts for every episode.',
       tags: ['availability'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         pathParameter('tmdbId', { type: 'integer', minimum: 1 }),
         pathParameter('seasonNumber', { type: 'integer', minimum: 0 }),
       ],
-      responses: { '200': success('#/components/schemas/SeasonAvailability'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/SeasonAvailability'), ...errors },
     },
   }
 }
@@ -6198,9 +6173,9 @@ function seriesPlaybackPath() {
       description:
         "The caller's place in every catalogued episode they started or watched, from the built-in Jellyfin server's play state that Jellyfin clients share, and the episode the series goes on with: the last one played when unfinished, else the first unwatched one after it.",
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('tmdbId', { type: 'integer', minimum: 1 })],
-      responses: { '200': success('#/components/schemas/SeriesPlayback'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/SeriesPlayback'), ...errors },
     },
   }
 }
@@ -6213,9 +6188,9 @@ function playbackPath(subject: 'Movie' | 'Episode', pathParameters: unknown[]) {
       description:
         "The caller's position and watched mark from the built-in Jellyfin server's play state, which Jellyfin clients share, with the opening and credits markers when the server has them. `tracked` is false for a title the server does not catalogue yet.",
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, ...pathParameters],
-      responses: { '200': success('#/components/schemas/PlaybackState'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/PlaybackState'), ...errors },
     },
     put: {
       operationId: `report${subject}Playback`,
@@ -6223,13 +6198,13 @@ function playbackPath(subject: 'Movie' | 'Episode', pathParameters: unknown[]) {
       description:
         'Past nine tenths of its length the title counts as watched, as in Jellyfin, and the library marks it watched. A title the server does not catalogue yet keeps no progress.',
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, ...pathParameters],
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/PlaybackReport' } } },
       },
-      responses: { '200': success('#/components/schemas/PlaybackReportResult'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/PlaybackReportResult'), ...errors },
     },
   }
 }
@@ -6241,9 +6216,9 @@ function fileSubtitlesPath() {
       summary: 'Subtitles stored next to a file of the media index',
       description: 'Only formats a browser can show once turned into WebVTT (SubRip, WebVTT, ASS/SSA) are listed.',
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
-      responses: { '200': success('#/components/schemas/ExternalSubtitleCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/ExternalSubtitleCollection'), ...errors },
     },
   }
 }
@@ -6254,7 +6229,7 @@ function subtitleVttPath() {
       operationId: 'getSubtitleVtt',
       summary: 'A stored subtitle as WebVTT',
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('subtitleId', { type: 'string', minLength: 1 })],
       responses: {
         '200': {
@@ -6262,7 +6237,7 @@ function subtitleVttPath() {
           headers: headers(),
           content: { 'text/vtt': { schema: { type: 'string' } } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6274,21 +6249,21 @@ function playerPreferencesPath() {
       operationId: 'getPlayerPreferences',
       summary: 'Your default player for Play on title pages',
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
-      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...errors },
     },
     put: {
       operationId: 'setPlayerPreferences',
       summary: 'Choose your default player',
       tags: ['playback'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/PlayerPreferences' } } },
       },
-      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/PlayerPreferences'), ...errors },
     },
   }
 }
@@ -6299,21 +6274,21 @@ function interfaceLanguagePath() {
       operationId: 'getInterfaceLanguage',
       summary: 'The interface language chosen for your account',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
-      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
     },
     put: {
       operationId: 'setInterfaceLanguage',
       summary: 'Choose the interface language for your account, on every device',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/InterfaceLanguagePreference' } } },
       },
-      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
     },
   }
 }
@@ -6324,28 +6299,28 @@ function memberMetadataPreferencesPath() {
       operationId: 'getMemberMetadataPreferences',
       summary: 'Your own display language for titles',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
-      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...errors },
     },
     put: {
       operationId: 'setMemberMetadataPreferences',
       summary: 'Choose your own display language for titles',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/MemberMetadataPreferences' } } },
       },
-      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...errors },
     },
   }
 }
 
 function notificationPaths() {
-  const admin = { tags: ['configuration'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
-  const own = { tags: ['configuration'], security: [{ oidcSession: [] }] }
+  const admin = { tags: ['configuration'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
+  const own = { tags: ['configuration'], security: sessionSecurity }
   const channelId = pathParameter('channelId', { type: 'string' })
   const body = (schema: string, type = 'application/json') => ({
     required: true,
@@ -6358,7 +6333,7 @@ function notificationPaths() {
         operationId: 'listNotificationChannels',
         summary: 'List the notification channels (administrators)',
         parameters,
-        responses: { '200': success('#/components/schemas/NotificationChannelCollection'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationChannelCollection'), ...errors },
       },
       post: {
         ...admin,
@@ -6372,7 +6347,7 @@ function notificationPaths() {
             description: 'Channel added',
             headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
           },
-          ...sessionErrors,
+          ...errors,
         },
       },
     },
@@ -6383,14 +6358,14 @@ function notificationPaths() {
         summary: 'Change a notification channel with merge-patch (administrators)',
         parameters: [...parameters, channelId],
         requestBody: body('NotificationChannelPatch', 'application/merge-patch+json'),
-        responses: { '200': success('#/components/schemas/NotificationChannel'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationChannel'), ...errors },
       },
       delete: {
         ...admin,
         operationId: 'deleteNotificationChannel',
         summary: 'Remove a notification channel (administrators)',
         parameters: [...parameters, channelId],
-        responses: { '204': { description: 'Channel removed', headers: headers() }, ...sessionErrors },
+        responses: { '204': { description: 'Channel removed', headers: headers() }, ...errors },
       },
     },
     '/notifications/channels/{channelId}/tests': {
@@ -6399,7 +6374,7 @@ function notificationPaths() {
         operationId: 'testNotificationChannel',
         summary: 'Send a test notification through a channel (administrators)',
         parameters: [...parameters, channelId],
-        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
       },
     },
     '/notifications/channels/{channelId}/webhook-secret': {
@@ -6408,7 +6383,7 @@ function notificationPaths() {
         operationId: 'getNotificationWebhookSecret',
         summary: "Show a webhook channel's signing secret (administrators)",
         parameters: [...parameters, channelId],
-        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...errors },
       },
     },
     '/notifications/routes': {
@@ -6417,7 +6392,7 @@ function notificationPaths() {
         operationId: 'getNotificationRoutes',
         summary: 'Read which events go to which channels (administrators)',
         parameters,
-        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...errors },
       },
     },
     '/notifications/routes/{event}/{target}': {
@@ -6431,7 +6406,7 @@ function notificationPaths() {
           pathParameter('target', { type: 'string', description: 'A channel id, or "requester".' }),
         ],
         requestBody: body('NotificationRouteInput'),
-        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationRoutes'), ...errors },
       },
     },
     '/me/notification-channel': {
@@ -6440,7 +6415,7 @@ function notificationPaths() {
         operationId: 'getMemberNotificationChannel',
         summary: 'Your own notification channel and the events you want on it',
         parameters,
-        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...errors },
       },
       put: {
         ...own,
@@ -6448,14 +6423,14 @@ function notificationPaths() {
         summary: 'Bind your own notification channel and choose its events',
         parameters,
         requestBody: body('MemberNotificationInput'),
-        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/MemberNotificationSettings'), ...errors },
       },
       delete: {
         ...own,
         operationId: 'deleteMemberNotificationChannel',
         summary: 'Unbind your own notification channel',
         parameters,
-        responses: { '204': { description: 'Channel unbound', headers: headers() }, ...sessionErrors },
+        responses: { '204': { description: 'Channel unbound', headers: headers() }, ...errors },
       },
     },
     '/me/notification-channel/tests': {
@@ -6464,7 +6439,7 @@ function notificationPaths() {
         operationId: 'testMemberNotificationChannel',
         summary: 'Send a test notification to your own channel',
         parameters,
-        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
       },
     },
     '/me/notification-channel/webhook-secret': {
@@ -6473,7 +6448,7 @@ function notificationPaths() {
         operationId: 'getMemberNotificationWebhookSecret',
         summary: 'Show the signing secret of your own webhook channel',
         parameters,
-        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...errors },
       },
     },
   }
@@ -6485,15 +6460,15 @@ function appPasswordCollectionPath() {
       operationId: 'listAppPasswords',
       summary: 'List your app passwords for Jellyfin clients',
       tags: ['app-passwords'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
-      responses: { '200': success('#/components/schemas/AppPasswordCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/AppPasswordCollection'), ...errors },
     },
     post: {
       operationId: 'createAppPassword',
       summary: 'Create an app password; the response is the only time its secret is shown',
       tags: ['app-passwords'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       requestBody: {
         required: true,
@@ -6501,7 +6476,7 @@ function appPasswordCollectionPath() {
       },
       responses: {
         '201': { ...success('#/components/schemas/CreatedAppPassword'), description: 'App password created' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6513,9 +6488,9 @@ function appPasswordItemPath() {
       operationId: 'deleteAppPassword',
       summary: 'Revoke an app password and sign out the clients that used it',
       tags: ['app-passwords'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('appPasswordId', { type: 'string', format: 'uuid' })],
-      responses: { '204': { description: 'App password revoked', headers: headers() }, ...sessionErrors },
+      responses: { '204': { description: 'App password revoked', headers: headers() }, ...errors },
     },
   }
 }
@@ -6526,20 +6501,20 @@ function storageScanCollectionPath() {
       operationId: 'listStorageScans',
       summary: 'List storage scans, newest first (administrators)',
       tags: ['storage-scans'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [
         ...parameters,
         { $ref: '#/components/parameters/Page' },
         { $ref: '#/components/parameters/PageSize' },
       ],
-      responses: { '200': success('#/components/schemas/StorageScanCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/StorageScanCollection'), ...errors },
     },
     post: {
       operationId: 'createStorageScan',
       summary: 'Scan a storage folder and add the videos found there to the Jellyfin libraries (administrators)',
       tags: ['storage-scans'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       requestBody: {
@@ -6548,7 +6523,7 @@ function storageScanCollectionPath() {
       },
       responses: {
         '201': { ...success('#/components/schemas/StorageScan'), description: 'Storage scan queued' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6560,16 +6535,16 @@ function storageScanItemPath() {
       operationId: 'getStorageScan',
       summary: 'Get a storage scan and its progress (administrators)',
       tags: ['storage-scans'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
-      responses: { '200': success('#/components/schemas/StorageScan'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/StorageScan'), ...errors },
     },
   }
 }
 
 function downloadTaskPaths() {
-  const admin = { tags: ['downloads'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
+  const admin = { tags: ['downloads'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
   return {
     '/node-tasks': {
       get: {
@@ -6602,7 +6577,7 @@ function downloadTaskPaths() {
           { $ref: '#/components/parameters/Page' },
           { $ref: '#/components/parameters/PageSize' },
         ],
-        responses: { '200': success('#/components/schemas/AdminDownloadTaskPage'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/AdminDownloadTaskPage'), ...errors },
       },
     },
     '/node-tasks/{downloadId}': {
@@ -6611,14 +6586,14 @@ function downloadTaskPaths() {
         operationId: 'getNodeTask',
         summary: 'Get any user’s download with its torrent’s pieces and files and its storage (administrators)',
         parameters: [...parameters, pathParameter('downloadId', { type: 'string' })],
-        responses: { '200': success('#/components/schemas/AdminDownloadTaskDetails'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/AdminDownloadTaskDetails'), ...errors },
       },
     },
   }
 }
 
 function storageScanFilePaths() {
-  const admin = { tags: ['storage-scans'], security: [{ oidcSession: [] }], 'x-airkino-local-role': 'admin' }
+  const admin = { tags: ['storage-scans'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
   const fileId = pathParameter('fileId', { type: 'string', format: 'uuid' })
   return {
     '/storage-scan-files': {
@@ -6636,7 +6611,7 @@ function storageScanFilePaths() {
             description: 'One storage only.',
           },
         ],
-        responses: { '200': success('#/components/schemas/StorageScanFiles'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/StorageScanFiles'), ...errors },
       },
     },
     '/storage-scan-files/{fileId}/candidates': {
@@ -6645,7 +6620,7 @@ function storageScanFilePaths() {
         operationId: 'listScanFileCandidates',
         summary: "The system's guesses for an unidentified file, from a TMDB search for its name (administrators)",
         parameters: [...parameters, fileId],
-        responses: { '200': success('#/components/schemas/StorageScanFileCandidates'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/StorageScanFileCandidates'), ...errors },
       },
     },
     '/storage-scan-files/{fileId}/match': {
@@ -6658,7 +6633,7 @@ function storageScanFilePaths() {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/StorageScanFileMatch' } } },
         },
-        responses: { '200': success('#/components/schemas/StorageScanFile'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/StorageScanFile'), ...errors },
       },
     },
     '/storage-scan-files/{fileId}/skip': {
@@ -6667,7 +6642,7 @@ function storageScanFilePaths() {
         operationId: 'skipScanFile',
         summary: 'Skip an unidentified file; later scans do not offer it again (administrators)',
         parameters: [...parameters, fileId],
-        responses: { '200': success('#/components/schemas/StorageScanFile'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/StorageScanFile'), ...errors },
       },
     },
     '/storage-usage': {
@@ -6676,7 +6651,7 @@ function storageScanFilePaths() {
         operationId: 'getStorageUsage',
         summary: 'How full each storage is by kind of content, and the library totals (administrators)',
         parameters,
-        responses: { '200': success('#/components/schemas/StorageUsageReport'), ...sessionErrors },
+        responses: { '200': success('#/components/schemas/StorageUsageReport'), ...errors },
       },
     },
   }
@@ -6688,19 +6663,19 @@ function storageCollectionPath() {
       operationId: 'listStorages',
       summary: 'List storages (administrators) or the enabled storage choices (other users)',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         { $ref: '#/components/parameters/Page' },
         { $ref: '#/components/parameters/PageSize' },
       ],
-      responses: { '200': success('#/components/schemas/StorageCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/StorageCollection'), ...errors },
     },
     post: {
       operationId: 'createStorage',
       summary: 'Create a storage',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       requestBody: {
@@ -6714,7 +6689,7 @@ function storageCollectionPath() {
           headers: etagHeaders(true),
         },
         '204': { description: 'Storage created (minimal)', headers: etagHeaders(true) },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6726,18 +6701,18 @@ function storageItemPath() {
       operationId: 'getStorage',
       summary: 'Get a storage (administrators) or an enabled storage choice (other users)',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: {
         '200': { ...success('#/components/schemas/Storage'), headers: etagHeaders() },
-        ...sessionErrors,
+        ...errors,
       },
     },
     patch: {
       operationId: 'updateStorage',
       summary: 'Update a storage with merge-patch and If-Match',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [
         ...parameters,
@@ -6753,20 +6728,20 @@ function storageItemPath() {
         '204': { description: 'Storage updated (minimal)', headers: etagHeaders() },
         '412': { $ref: '#/components/responses/PreconditionFailed' },
         '428': { $ref: '#/components/responses/PreconditionRequired' },
-        ...sessionErrors,
+        ...errors,
       },
     },
     delete: {
       operationId: 'deleteStorage',
       summary: 'Soft-delete a storage',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: {
         '204': { description: 'Storage deleted', headers: headers() },
         '412': { $ref: '#/components/responses/PreconditionFailed' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6778,10 +6753,10 @@ function storageHealthPath() {
       operationId: 'getStorageHealth',
       summary: 'Probe a storage connection',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
-      responses: { '200': success('#/components/schemas/StorageHealth'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/StorageHealth'), ...errors },
     },
   }
 }
@@ -6793,9 +6768,9 @@ function stremioAddonPath() {
       summary: "Get the signed-in user's Stremio addon install link",
       description: 'The addon token is created on first use. Anyone with the link can use the addon as this user.',
       tags: ['stremio'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
-      responses: { '200': success('#/components/schemas/StremioAddonInstall'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/StremioAddonInstall'), ...errors },
     },
   }
 }
@@ -6807,7 +6782,7 @@ function stremioAddonTokensPath() {
       summary: "Replace the signed-in user's Stremio addon token",
       description: 'Links with the previous token stop working at once.',
       tags: ['stremio'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters,
       responses: {
         '201': {
@@ -6815,7 +6790,7 @@ function stremioAddonTokensPath() {
           description: 'A new addon token was issued',
           headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6828,12 +6803,12 @@ function downloaderJoinCodesPath() {
       summary: 'Issue a one-time join code for a downloader',
       description: 'The code is valid once, for 24 hours. Issuing a new code makes the unused ones stop working.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '201': { ...success('#/components/schemas/DownloaderJoinCode'), description: 'Join code issued' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -6847,10 +6822,10 @@ function instanceSettingsPath() {
       description:
         'The site origin and where it comes from, the mail sender, the Trakt app (its secret is never returned), music tagging and the Stremio stream limit.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
-      responses: { '200': success('#/components/schemas/InstanceSettings'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/InstanceSettings'), ...errors },
     },
     patch: {
       operationId: 'updateInstanceSettings',
@@ -6858,7 +6833,7 @@ function instanceSettingsPath() {
       description:
         'A JSON merge patch: a field left out is kept, null clears it. Passkeys are bound to the site origin’s host name, so changing the host leaves existing passkeys unusable.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       requestBody: {
@@ -6867,7 +6842,7 @@ function instanceSettingsPath() {
       },
       responses: {
         '200': success('#/components/schemas/InstanceSettings'),
-        ...sessionErrors,
+        ...errors,
         '409': problemResponse('site-origin-from-environment: PUBLIC_APP_ORIGIN sets the origin'),
         '415': problemResponse('unsupported-media-type: PATCH requires application/merge-patch+json'),
         '422': problemResponse('invalid-instance-setting: a value is not valid'),
@@ -6883,10 +6858,10 @@ function licensePath() {
       summary: 'Read this instance’s license',
       description: 'The registration and license as of the last sync. The cloud is not called.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
-      responses: { '200': success('#/components/schemas/License'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/License'), ...errors },
     },
   }
 }
@@ -6899,7 +6874,7 @@ function licenseSyncsPath() {
       description:
         'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       responses: {
@@ -6907,7 +6882,7 @@ function licenseSyncsPath() {
           ...success('#/components/schemas/License'),
           headers: { ...headers(), 'Content-Location': { schema: { type: 'string', format: 'uri' } } },
         },
-        ...sessionErrors,
+        ...errors,
         '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
       },
     },
@@ -6922,12 +6897,12 @@ function licenseClaimsPath() {
       description:
         'Registers the instance key when needed and starts a claim in the cloud (ADR 0011). The administrator approves the returned code in the cloud; the next sync shows the account. An instance that already belongs to an account is synced and refused with `instance-claimed`.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       responses: {
         '201': success('#/components/schemas/LicenseClaim'),
-        ...sessionErrors,
+        ...errors,
         '409': problemResponse('instance-claimed: the instance already belongs to an account'),
         '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
       },
@@ -6943,10 +6918,10 @@ function editionPath() {
       description:
         'Community or Pro (ADR 0010), the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
       tags: ['configuration'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
-      responses: { '200': success('#/components/schemas/Edition'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/Edition'), ...errors },
     },
   }
 }
@@ -6995,7 +6970,7 @@ function downloaderSessionPath() {
         '101': { description: 'WebSocket session upgraded' },
         '200': { description: 'WebSocket upgrade established' },
         '426': problemResponse('WebSocket upgrade required'),
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7017,7 +6992,7 @@ function downloadManifestPath() {
       },
       responses: {
         '200': success('#/components/schemas/DownloadManifest'),
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7037,7 +7012,7 @@ function downloadUploadItemPath() {
       ],
       responses: {
         '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders() },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7061,7 +7036,7 @@ function downloadUploadPartGrantsPath() {
       },
       responses: {
         '201': { ...success('#/components/schemas/DownloadUploadPartGrants'), description: 'Part grants issued' },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7090,7 +7065,7 @@ function downloadUploadCompletionPath() {
           description: 'Upload completed',
           headers: etagHeaders(true),
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7118,7 +7093,7 @@ function downloadStreamPiecePath() {
         '204': { description: 'Piece stored', headers: headers() },
         '411': problemResponse('Content-Length is missing'),
         '425': problemResponse('The download has not reported its pieces yet; retry'),
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7130,9 +7105,9 @@ function downloadFileCollectionPath() {
       operationId: 'listDownloadFiles',
       summary: 'List the playable video files of your download, or of one that fulfils your request',
       tags: ['downloads'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [...parameters, pathParameter('downloadId', { type: 'string', format: 'uuid' })],
-      responses: { '200': success('#/components/schemas/DownloadFileCollection'), ...sessionErrors },
+      responses: { '200': success('#/components/schemas/DownloadFileCollection'), ...errors },
     },
   }
 }
@@ -7147,7 +7122,7 @@ function downloadFileStreamPath() {
       description:
         'While a torrent download runs, the file is read from verified pieces with HTTP Range support; a part not downloaded yet is fetched first and waited for. Once the download is archived, the response redirects to a short-lived link of the archived file.',
       tags: ['downloads'],
-      security: [{ oidcSession: [] }],
+      security: sessionSecurity,
       parameters: [
         ...parameters,
         pathParameter('downloadId', { type: 'string', format: 'uuid' }),
@@ -7167,7 +7142,7 @@ function downloadFileStreamPath() {
         },
         '416': problemResponse('The range is outside the file'),
         '504': problemResponse('The downloader did not deliver the requested part in time'),
-        ...sessionErrors,
+        ...errors,
       },
     },
   }
@@ -7192,7 +7167,7 @@ function downloadUploadCancellationPath() {
           description: 'Upload canceled',
           headers: etagHeaders(true),
         },
-        ...sessionErrors,
+        ...errors,
       },
     },
   }

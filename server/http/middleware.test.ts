@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import type { Deps } from '@server/usecases/deps'
-import type { Accounts, AuthenticatedUser, IdentityRepo } from '@server/usecases/identity'
+import type { Accounts, AuthenticatedUser } from '@server/usecases/identity'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { AppEnv } from './context'
@@ -8,7 +8,6 @@ import { requireAuthMiddleware } from './middleware'
 
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
-  OIDC_ISSUER: 'https://issuer.airkino.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
 } as unknown as Env
 
@@ -21,30 +20,6 @@ const user: AuthenticatedUser = {
   mustChangePassword: false,
   interfaceLanguage: null,
 }
-
-describe('DPoP authentication middleware failures', () => {
-  it.each([
-    ['validator', () => failingDeps({ validator: new Error('validator unavailable') })],
-    ['replay store', () => failingDeps({ replay: new Error('database unavailable') })],
-    ['identity projection', () => failingDeps({ identity: new Error('database unavailable') })],
-  ] as const)('preserves an unexpected %s failure as a server error', async (_name, createDeps) => {
-    const response = await middlewareApp(createDeps()).request('/api/catalog/items', {
-      headers: { authorization: 'DPoP token', dpop: 'proof' },
-    })
-
-    expect(response.status).toBe(500)
-    expect(response.headers.has('www-authenticate')).toBe(false)
-  })
-
-  it('does not convert a downstream handler failure into an authentication error', async () => {
-    const response = await middlewareApp(failingDeps()).request('/api/catalog/items', {
-      headers: { authorization: 'DPoP token', dpop: 'proof' },
-    })
-
-    expect(response.status).toBe(500)
-    expect(response.headers.has('www-authenticate')).toBe(false)
-  })
-})
 
 describe('session authentication middleware', () => {
   function sessionDeps(session: { user: AuthenticatedUser } | null): Deps {
@@ -63,14 +38,23 @@ describe('session authentication middleware', () => {
       await next()
     })
     app.use('*', requireAuthMiddleware)
-    app.get('/api/catalog/items', (c) => c.json({ userId: c.get('principal').userId, kind: c.get('principal').kind }))
-    return (path: string) => app.fetch(new Request(`https://airkino.test${path}`), env)
+    app.get('/api/catalog/items', (c) => c.json(c.get('principal')))
+    return (path: string, init?: RequestInit) => app.fetch(new Request(`https://airkino.test${path}`, init), env)
   }
 
-  it('refuses a request without a session and advertises the DPoP challenge for Agent operations', async () => {
+  it('refuses a request without a session, and offers no token challenge', async () => {
     const response = await sessionApp(sessionDeps(null))('/api/catalog/items')
     expect(response.status).toBe(401)
-    expect(response.headers.get('www-authenticate')).toMatch(/^DPoP algs="/)
+    expect(response.headers.has('www-authenticate')).toBe(false)
+  })
+
+  it('refuses an access token in place of a session [spec: auth/agent-tokens-refused]', async () => {
+    const response = await sessionApp(sessionDeps(null))('/api/catalog/items', {
+      headers: { authorization: 'DPoP token', dpop: 'proof' },
+    })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ type: expect.stringContaining('authentication-required') })
+    expect(response.headers.has('www-authenticate')).toBe(false)
   })
 
   it('refuses a member who has not yet replaced the initial password', async () => {
@@ -81,56 +65,8 @@ describe('session authentication middleware', () => {
     expect(await response.json()).toMatchObject({ type: expect.stringContaining('password-change-required') })
   })
 
-  it('lets a signed-in user through as a human principal', async () => {
+  it('lets a signed-in member through as the principal', async () => {
     const response = await sessionApp(sessionDeps({ user }))('/api/catalog/items')
-    expect(await response.json()).toEqual({ userId: 'user-1', kind: 'human' })
+    expect(await response.json()).toEqual({ userId: 'user-1', role: 'user' })
   })
 })
-
-function middlewareApp(deps: Deps) {
-  const app = new Hono<AppEnv>()
-  app.use('*', async (c, next) => {
-    c.set('deps', deps)
-    await next()
-  })
-  app.use('*', requireAuthMiddleware)
-  app.get('/api/catalog/items', () => {
-    throw new Error('handler failed')
-  })
-  app.onError(() => new Response(null, { status: 500 }))
-  return {
-    request(path: string, init: RequestInit) {
-      return app.fetch(new Request(`https://airkino.test${path}`, init), env)
-    },
-  }
-}
-
-function failingDeps(failures: { validator?: Error; replay?: Error; identity?: Error } = {}): Deps {
-  const identityRepo = {
-    async recordDpopProof() {
-      if (failures.replay) throw failures.replay
-      return true
-    },
-    async findUserByExternalIdentity() {
-      if (failures.identity) throw failures.identity
-      return user
-    },
-  } as unknown as IdentityRepo
-  return {
-    identityRepo,
-    dpopTokenValidator: {
-      async validate() {
-        if (failures.validator) throw failures.validator
-        return {
-          issuer: 'https://issuer.airkino.test',
-          subject: 'subject-1',
-          scopes: ['media:read'],
-          actor: { sub: 'agent-1' },
-          proofJti: crypto.randomUUID(),
-          keyThumbprint: 'thumbprint',
-          replayExpiresAt: new Date(Date.now() + 300_000).toISOString(),
-        }
-      },
-    },
-  } as unknown as Deps
-}

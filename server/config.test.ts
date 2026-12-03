@@ -5,39 +5,25 @@ import { readConfig } from './config'
 const validEnv = {
   PUBLIC_APP_ORIGIN: 'https://airkino.example',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
-  OIDC_ISSUER: 'https://identity.example/tenant',
 } as unknown as Env
 
 describe('readConfig', () => {
-  it('reads the account secret, the Agent token issuer, and the resource URL', () => {
+  it('reads the account secret and the resource URL', () => {
     const config = readConfig(validEnv)
 
     expect(config.authSecret).toBe(validEnv.authSecret)
     expect(config.resourceUrl).toBe('https://airkino.example/api')
-    expect(config.agentTokens?.issuer).toBe('https://identity.example/tenant')
-    expect(config.agentTokens?.allowedAlgorithms).not.toContain('HS256')
   })
 
   it('says where to set the site origin while none is known', () => {
     expect(() => readConfig({ ...validEnv, PUBLIC_APP_ORIGIN: undefined } as Env)).toThrow(/Admin › Instance/)
   })
 
-  it('accepts no Agent tokens when no issuer is configured', () => {
-    expect(readConfig({ ...validEnv, OIDC_ISSUER: '' } as Env).agentTokens).toBeUndefined()
-  })
-
   it.each([
     ['missing account secret', { authSecret: '' }],
     ['short account secret', { authSecret: 'too-short' }],
-    ['insecure non-local issuer', { OIDC_ISSUER: 'http://identity.example' }],
-    ['issuer query', { OIDC_ISSUER: 'https://identity.example/tenant?unexpected=true' }],
   ])('fails fast for %s', (_name, override) => {
     expect(() => readConfig({ ...validEnv, ...override } as Env)).toThrow()
-  })
-
-  it('preserves an issuer with a significant trailing slash', () => {
-    const issuer = 'https://identity.example/tenant/'
-    expect(readConfig({ ...validEnv, OIDC_ISSUER: issuer } as Env).agentTokens?.issuer).toBe(issuer)
   })
 
   it('reads CLOUD_ORIGIN, the test stand-in for the cloud, and has none by default', () => {

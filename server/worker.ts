@@ -3,7 +3,6 @@ import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
-import { PROTECTED_RESOURCE_METADATA_PATH } from '@server/http/resource-authorization'
 import { continueTrace } from '@server/observability/trace'
 import { backfillBookFiles } from '@server/usecases/book-files'
 import { reconcileCollections } from '@server/usecases/collections'
@@ -64,8 +63,7 @@ export default {
       url.pathname === '/api' ||
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/auth/') ||
-      url.pathname.startsWith('/stremio/') ||
-      url.pathname === PROTECTED_RESOURCE_METADATA_PATH
+      url.pathname.startsWith('/stremio/')
     ) {
       return app.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
     }

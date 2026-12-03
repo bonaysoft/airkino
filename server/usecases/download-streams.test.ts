@@ -362,7 +362,6 @@ describe('storing a piece', () => {
 describe('starting a stream', () => {
   const env = {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
-    OIDC_ISSUER: 'https://id.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
   } as Env
@@ -593,7 +592,6 @@ describe('streaming bytes', () => {
 describe('starting a stream on a connected downloader', () => {
   const env = {
     PUBLIC_APP_ORIGIN: 'https://airkino.test',
-    OIDC_ISSUER: 'https://id.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
   } as Env

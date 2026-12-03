@@ -72,7 +72,6 @@ export default defineConfig({
                 connectorCredentialsSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'connector-credentials'),
                 downloadResourceRefSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'download-resource-ref'),
                 settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
-                OIDC_ISSUER: 'https://issuer.airkino.test',
                 // Never read the real AirMeta: a test that needs it stubs fetch for this origin.
                 AIRMETA_ORIGIN: 'https://airmeta.airkino.test',
                 // Never register with the real cloud: a test that needs it stands its double in here.

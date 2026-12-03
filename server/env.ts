@@ -1,6 +1,6 @@
 // Bindings are generated from wrangler.toml and .dev.vars.example. Every variable is optional:
 // the generated types are overridden here so code never assumes one is set.
-type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'OIDC_ISSUER' | 'EMAIL'
+type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'EMAIL'
 
 /** The environment as Cloudflare passes it to the Worker. */
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
@@ -14,8 +14,6 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
    * and kept in D1.
    */
   AIRKINO_SECRET?: string
-  /** The authorization server whose DPoP access tokens Agents present; unset, Agents are refused. */
-  OIDC_ISSUER?: string
   /** Tests only: where AirMeta stands in. Deployments always read the built-in AirMeta origin. */
   AIRMETA_ORIGIN?: string
   /** Tests only: where the cloud stands in. Deployments always use the built-in cloud origin. */

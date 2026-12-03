@@ -11,7 +11,3 @@ PUBLIC_APP_ORIGIN=
 # kept in D1. Session cookies, encrypted credentials and download references each use a secret
 # derived from it, so changing it signs everyone out and makes stored credentials unreadable.
 AIRKINO_SECRET=
-
-# The OAuth authorization server whose DPoP access tokens Agents use on /api (Realmroot). Empty,
-# the resource API accepts no Agent tokens.
-OIDC_ISSUER=

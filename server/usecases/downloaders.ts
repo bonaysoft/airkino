@@ -381,7 +381,7 @@ async function verifyNodeProof(
   now: number,
 ): Promise<NodeProof> {
   const proof = await deps.nodeProofVerifier.verify(request.proof, request)
-  const accepted = await deps.identityRepo.recordDpopProof(
+  const accepted = await deps.proofReplays.record(
     NODE_PROOF_ISSUER,
     proof.jti,
     proof.keyThumbprint,

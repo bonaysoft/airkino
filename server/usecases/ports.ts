@@ -799,6 +799,12 @@ export interface NodeProofVerifier {
   verify(proof: string | undefined, request: { method: string; url: string }): Promise<NodeProof>
 }
 
+/** Remembers each accepted DPoP proof until it expires, so none is accepted twice. */
+export interface ProofReplayRepo {
+  /** False when this issuer already accepted the proof's jti for this key. */
+  record(issuer: string, proofJti: string, keyThumbprint: string, expiresAt: string, now: string): Promise<boolean>
+}
+
 export class InvalidNodeProofError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)

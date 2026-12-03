@@ -1,5 +1,5 @@
 import { Scalar } from '@scalar/hono-api-reference'
-import { readOpenApiConfig } from '@server/config'
+import { readResourceConfig } from '@server/config'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
@@ -9,7 +9,7 @@ import { openapiDocument } from './openapi'
 import { problem } from './protocol'
 
 export function registerPublicContractRoutes(routes: Hono<AppEnv>) {
-  routes.get('/openapi.json', (c) => c.json(openapiDocument(readOpenApiConfig(c.env))))
+  routes.get('/openapi.json', (c) => c.json(openapiDocument(readResourceConfig(c.env))))
   routes.get('/docs', Scalar({ url: '/api/openapi.json', pageTitle: 'Airkino API' }))
 }
 

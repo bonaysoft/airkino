@@ -36,7 +36,6 @@ describe('torrent serialization', () => {
     registerTorrentRoutes(app)
     const env = {
       PUBLIC_APP_ORIGIN: 'https://airkino.test',
-      OIDC_ISSUER: 'https://id.test',
       authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     } as Env
     const response = await app.request('/torrents?mediaKey=openlibrary%3Awork%3AOL1W&q=Book', undefined, env)

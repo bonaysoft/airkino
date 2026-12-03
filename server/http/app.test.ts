@@ -16,7 +16,6 @@ const env = {
     },
   ),
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
-  OIDC_ISSUER: 'https://issuer.airkino.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
 } as unknown as Env
@@ -32,7 +31,7 @@ describe('http wiring', () => {
     '/api/health',
     '/api/openapi.json',
     '/api/docs',
-  ])('serves %s without OIDC configuration, credentials, or application dependencies', async (path) => {
+  ])('serves %s without credentials or application dependencies', async (path) => {
     const publicEnv = {
       PUBLIC_APP_ORIGIN: 'https://airkino.test',
       get DB() {
@@ -58,61 +57,13 @@ describe('http wiring', () => {
       const document = (await response.json()) as ReturnType<typeof openapiDocument>
       expect(document.info.version).toBe('2.0.0')
       expect(document.paths).toHaveProperty(['/openapi.json', 'get', 'security'], [])
-      expect(document.paths['/downloads'].post.security).toContainEqual({ oidcDpop: ['downloads:write'] })
-      expect(document.components.securitySchemes.oidcDpop).toMatchObject({ type: 'http', scheme: 'DPoP' })
-      expect(document.components.securitySchemes.oidcDpop).not.toHaveProperty('openIdConnectUrl')
+      expect(document.paths['/downloads'].post.security).toEqual([{ accountSession: [] }])
     }
   })
 
-  it('documents configured OIDC discovery without requiring client or administrator settings', async () => {
-    const response = await app.fetch(
-      new Request('https://airkino.test/api/openapi.json', {
-        headers: { Authorization: 'Bearer invalid', Cookie: '__Secure-airkino.session_token=invalid' },
-      }),
-      { PUBLIC_APP_ORIGIN: env.PUBLIC_APP_ORIGIN, OIDC_ISSUER: env.OIDC_ISSUER } as Env,
-    )
-
-    expect(response.status).toBe(200)
-    const document = (await response.json()) as ReturnType<typeof openapiDocument>
-    expect(document.components.securitySchemes.oidcDpop).toMatchObject({
-      type: 'openIdConnect',
-      openIdConnectUrl: 'https://issuer.airkino.test/.well-known/openid-configuration',
-    })
-  })
-
-  it('publishes RFC 9728 protected resource metadata without authentication or API version [spec: auth/resource-metadata]', async () => {
+  it('no longer serves protected resource metadata for Agent tokens [spec: auth/agent-tokens-refused]', async () => {
     const response = await request('/.well-known/oauth-protected-resource/api')
-
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toContain('application/json')
-    expect(await response.json()).toEqual({
-      resource: 'https://airkino.test/api',
-      authorization_servers: ['https://issuer.airkino.test'],
-      scopes_supported: [
-        'media:read',
-        'library:read',
-        'torrents:read',
-        'downloaders:read',
-        'downloads:read',
-        'downloads:write',
-        'downloads:manage',
-      ],
-      bearer_methods_supported: [],
-      resource_name: 'Airkino Private Media Library',
-      dpop_signing_alg_values_supported: [
-        'RS256',
-        'RS384',
-        'RS512',
-        'PS256',
-        'PS384',
-        'PS512',
-        'ES256',
-        'ES384',
-        'ES512',
-        'EdDSA',
-      ],
-      dpop_bound_access_tokens_required: true,
-    })
+    expect(response.status).toBe(404)
   })
 
   it('answers the sign-in backdrops without a session, and with none when the catalog is unreachable [spec: auth/sign-in-backdrop]', async () => {
@@ -155,13 +106,9 @@ describe('http wiring', () => {
       expect(response.status, path).toBe(401)
     }
 
-    const agentSafe = await request('/api/catalog/items?q=dune')
-    expect(agentSafe.headers.get('www-authenticate')).toBe(
-      'DPoP algs="RS256 RS384 RS512 PS256 PS384 PS512 ES256 ES384 ES512 EdDSA"',
-    )
-
-    const browserOnly = await request('/api/connectors')
-    expect(browserOnly.headers.has('www-authenticate')).toBe(false)
+    for (const path of ['/api/catalog/items?q=dune', '/api/connectors']) {
+      expect((await request(path)).headers.has('www-authenticate'), path).toBe(false)
+    }
   })
 
   it('rejects unauthenticated admin routes at the auth wall, not the admin wall', async () => {

@@ -46,7 +46,7 @@ full spec, but in short:
   - `providers/` + `gateways/` — the **only** place `fetch` is called (TMDB, Open
     Library, ListenBrainz, Prowlarr, downloaders, …).
 - `server/http/` — Hono routes (split by resource), Zod validation, versioning,
-  Problem Details, session and DPoP authorization, and OpenAPI publication.
+  Problem Details, session and download-node authorization, and OpenAPI publication.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters are constructed.
 - `server/worker.ts` — the Workers entry (`fetch` + `scheduled`).
 - `shared/` — the API contract (DTOs + pure helpers), imported by both halves.
