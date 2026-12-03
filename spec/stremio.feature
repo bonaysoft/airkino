@@ -27,6 +27,12 @@ Feature: Stremio addon
     When the old link is used
     Then it is rejected, and the new link works
 
+  @stremio/secret-change @api
+  Scenario: Install link stays usable after the instance secret changes
+    Given an Airkino user whose Stremio token was created under an older instance secret
+    When they read their Stremio install link from the settings page
+    Then Stremio can read the manifest with that link, while the old link is rejected
+
   @stremio/concurrency-limit @api
   Scenario: Concurrent stream limit
     Given the user already has as many streams downloading as the limit allows

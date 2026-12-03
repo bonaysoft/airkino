@@ -70,7 +70,14 @@ export class StremioFileNotFoundError extends Error {
 export async function getStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
   const existing = await deps.stremioTokensRepo.get(userId)
   const record = existing ?? (await deps.stremioTokensRepo.ensure(await newTokenRecord(secret, userId)))
-  return deriveStremioToken(secret, record.tokenId)
+  const token = await deriveStremioToken(secret, record.tokenId)
+  const tokenHash = await hashSecret(token)
+  if (tokenHash !== record.tokenHash) {
+    // The signing secret changed since this row was written (for example after moving to
+    // AIRKINO_SECRET); rehash the stored row so the link shown in Settings authenticates.
+    await deps.stremioTokensRepo.put({ ...record, tokenHash })
+  }
+  return token
 }
 
 /** Replaces the user's addon token; links with the old one stop working. */
