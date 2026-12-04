@@ -22,18 +22,24 @@ const page = z.object({ items: z.array(item), page: z.number().int().min(1), tot
 
 type PartnerNovel = z.infer<typeof item>
 
+const DAOSEARCH_ORIGIN = 'https://daosearch.io'
+const BOOK_ENDPOINT = /^\/api\/v1\/books\/(qidian|jjwxc)\/[1-9][0-9]{0,15}$/
+const upstreamText = z
+  .object({ zh: z.string().nullish(), en: z.string().nullish() })
+  .transform(({ zh, en }) => ({ zh: zh ?? '', en: en ?? null }))
+
 const upstreamNovel = z
   .object({
     source: item.shape.platform,
     source_book_id: item.shape.id,
     url: item.shape.attributionUrl,
-    title: text,
-    author: text.nullish(),
+    title: upstreamText.refine(({ zh, en }) => Boolean(zh.trim() || en?.trim())),
+    author: upstreamText.nullish(),
     cover_url: item.shape.coverUrl.optional(),
     synopsis_zh: z.string().nullish(),
     synopsis_en: z.string().nullish(),
     synopsis_excerpt: z.string().nullish(),
-    tags: z.array(text).nullish(),
+    tags: z.array(upstreamText).nullish(),
     status: z.string().nullish(),
     word_count: z.number().nullish(),
     chapter_count: z.number().nullish(),
@@ -56,7 +62,18 @@ const upstreamNovel = z
     }),
   )
 
-const upstreamList = z.array(upstreamNovel)
+function readableNovels(rows: unknown[]): PartnerNovel[] {
+  return rows.flatMap((row) => {
+    const parsed = upstreamNovel.safeParse(row)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
+const upstreamList = z.array(z.unknown()).transform(readableNovels)
+const rankedBook = z.object({ book: z.unknown() })
+const upstreamRanking = z
+  .array(z.unknown())
+  .transform((rows) => readableNovels(rows.map((row) => rankedBook.safeParse(row).data?.book)))
 const list = z.object({ items: z.array(item) })
 const genres = z.array(text)
 
@@ -100,15 +117,31 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
   }
 
   function personal<T>(path: string, key: string, schema: z.ZodType<T>) {
-    return decode(
-      fetchImpl(`https://daosearch.io/api/v1${path}`, {
-        headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'Airkino/1.0', Accept: 'application/json' },
-        cache: 'no-store',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(6000),
-      }),
-      schema,
-    )
+    const address = `${DAOSEARCH_ORIGIN}/api/v1${path}`
+    const options: RequestInit = {
+      headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'Airkino/1.0', Accept: 'application/json' },
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(6000),
+    }
+    const response = fetchImpl(address, options).then(async (result) => {
+      if (result.status !== 301 || !path.startsWith('/books/')) return result
+      const next = URL.parse(result.headers.get('location') ?? '', address)
+      if (
+        !next ||
+        next.origin !== DAOSEARCH_ORIGIN ||
+        next.username ||
+        next.password ||
+        next.search ||
+        next.hash ||
+        next.href === address ||
+        !BOOK_ENDPOINT.test(next.pathname)
+      )
+        return result
+      await result.body?.cancel()
+      return fetchImpl(next.href, options)
+    })
+    return decode(response, schema)
   }
 
   return {
@@ -131,10 +164,10 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
               `/${platform}/rankings/${name}`,
               key,
               z.object({
-                data: z.object({ entries: z.array(z.object({ book: upstreamNovel })) }),
+                data: z.object({ entries: upstreamRanking }),
               }),
             )
-          ).data.entries.map(({ book }) => book)
+          ).data.entries
         : (await managed(`/charts/${platform}/${name}`, list)).items
       return novels.filter((novel) => novel.platform === platform).map((novel) => toItem(novel, language))
     },
