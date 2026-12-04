@@ -1016,6 +1016,47 @@ describe('Music addresses', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
   })
 
+  it('links a synced playlist song MusicBrainz knows to its page [spec: music/pages-by-musicbrainz-id]', async () => {
+    serveLibrary()
+    const song = (id: string, title: string, recordingKey: string | null): MusicLibraryTrack => ({
+      id,
+      provider: 'netease',
+      externalId: id,
+      mediaKey: `netease:track:${id}`,
+      title,
+      artists: ['Radiohead'],
+      release: null,
+      coverUrl: null,
+      durationMs: 383_000,
+      isrcs: [],
+      musicbrainz: recordingKey
+        ? { status: 'matched', recordingKey, albumKey: okKey }
+        : { status: 'not_found', recordingKey: null, albumKey: null },
+      downloadStatus: 'available',
+      downloadReason: null,
+      downloadProviderCode: '200',
+      downloadCheckedAt: null,
+      position: Number(id),
+      addedAt: null,
+      request: null,
+    })
+    server.use(
+      http.get('/api/library/music/collections/np-1', () =>
+        HttpResponse.json({
+          ...collection({ id: 'np-1', title: 'Running', trackCount: 2 }),
+          subscription: null,
+          tracks: [song('1', 'Paranoid Android', paranoidKey), song('2', 'Unknown Demo', null)],
+        }),
+      ),
+    )
+    renderApp('/library/music/playlists/np-1', { role: 'user' })
+    expect(await screen.findByRole('link', { name: 'Paranoid Android' })).toHaveAttribute(
+      'href',
+      `/music/songs/${PARANOID}`,
+    )
+    expect(screen.getByText('Unknown Demo').closest('a')).toBeNull()
+  })
+
   it("opens music MusicBrainz does not know yet by its service's id [spec: music/not-yet-in-musicbrainz]", async () => {
     serveLibrary()
     serveSongs()
