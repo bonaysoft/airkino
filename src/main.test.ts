@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+/// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
+import source from './main.tsx?raw'
 
 describe('app entry', () => {
   it('loads the global stylesheet before anything else, so Tailwind sets its layer order', () => {
-    const source = readFileSync(resolve(__dirname, 'main.tsx'), 'utf8')
-    const firstImport = source.match(/^import .+$/m)?.[0]
-    expect(firstImport).toBe("import './styles/globals.css'")
+    expect(source.match(/^import .+$/m)?.[0]).toBe("import './styles/globals.css'")
   })
 })
