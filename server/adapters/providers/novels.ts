@@ -113,6 +113,16 @@ export const airMetaNovels: NovelProvider = {
     const list = await read<{ chapters?: AirMetaChapter[] }>(`${baseUrl}/novels/${encodeURIComponent(id)}/chapters`)
     return toNovelChapters(platform, id, Array.isArray(list.chapters) ? list.chapters : [])
   },
+  async chart(baseUrl, platform, name) {
+    const list = await read<{ items?: AirMetaNovel[] }>(`${baseUrl}/charts/${encodeURIComponent(name)}`)
+    if (!Array.isArray(list.items)) throw new NovelProviderError('The novel platform returned an invalid chart.', 502)
+    const items = new Map<string, NovelSearchItem>()
+    for (const entry of list.items) {
+      const novel = toNovelSearchItem(platform, entry)
+      if (novel && !items.has(novel.mediaKey)) items.set(novel.mediaKey, novel)
+    }
+    return [...items.values()]
+  },
   async search(baseUrl, platform, query) {
     const params = new URLSearchParams({ q: query })
     const list = await read<{ items?: AirMetaNovel[] }>(`${baseUrl}/search?${params}`)

@@ -6,18 +6,17 @@ import { KindHeader } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNovel } from '@/hooks/use-novel-queries'
 
-export type NovelsTab = 'search' | 'saved'
+export type NovelsTab = 'discover' | 'saved'
 
 export const novelsTabPaths: Record<NovelsTab, string> = {
-  search: '/novels',
+  discover: '/novels/discover',
   saved: '/novels/saved',
 }
 
-/** The Novels top bar: Search across the platforms, and Saved. */
 export function NovelsHeader({ tab }: { tab: NovelsTab }) {
   const { t } = useTranslation()
   const tabs: Array<[NovelsTab, string]> = [
-    ['search', t('novelsTabSearch')],
+    ['discover', t('filmsTabDiscover')],
     ['saved', t('filmsTabSaved')],
   ]
   return (

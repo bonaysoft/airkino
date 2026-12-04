@@ -1,4 +1,4 @@
-import { parseNovelMediaKey } from '@shared/novels'
+import { type NovelChartId, parseNovelMediaKey } from '@shared/novels'
 import {
   NOVEL_PLATFORMS,
   type NovelChapter,
@@ -9,6 +9,21 @@ import {
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
 import { NovelProviderError } from './ports'
+
+const chartSources: Record<NovelChartId, { platform: NovelPlatform; name: string }> = {
+  'qidian-monthly-tickets': { platform: 'qidian', name: 'yuepiao' },
+  'jjwxc-monthly': { platform: 'jjwxc', name: 'monthly' },
+  'qidian-bestsellers': { platform: 'qidian', name: 'hotsales' },
+  'jjwxc-quarterly': { platform: 'jjwxc', name: 'quarterly' },
+  'qidian-new-books': { platform: 'qidian', name: 'newbook' },
+  'jjwxc-all-time': { platform: 'jjwxc', name: 'alltime' },
+}
+
+export async function getNovelChart(deps: Deps, chart: NovelChartId): Promise<NovelSearchItem[] | null> {
+  const { platform, name } = chartSources[chart]
+  const baseUrl = await platformBase(deps, platform)
+  return baseUrl ? deps.novelProvider.chart(baseUrl, platform, name) : null
+}
 
 /** Where a platform's novels are read: AirMeta's mirror, while it serves that platform. */
 async function platformBase(deps: Deps, platform: NovelPlatform): Promise<string | null> {

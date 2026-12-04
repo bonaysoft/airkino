@@ -135,7 +135,29 @@ describe('Novels', () => {
     expect(screen.getByRole('link', { name: /诡秘之主/ })).toHaveAttribute('href', '/novels/qidian-1010868264')
   })
 
-  it('searches the platforms from the Search tab', async () => {
+  it('shows available charts in rank order and opens a full chart [spec: novels/discover-charts]', async () => {
+    const second = { ...novel, id: '1010868265', mediaKey: 'qidian:novel:1010868265', title: '第二本' }
+    server.use(
+      http.get('/api/catalog/novel-charts/:id', ({ params }) =>
+        params.id === 'qidian-monthly-tickets'
+          ? HttpResponse.json({ items: [novel, second] })
+          : new HttpResponse(null, { status: 404 }),
+      ),
+    )
+    const { router } = renderApp('/novels/discover')
+    const rail = await screen.findByRole('region', { name: 'Qidian Monthly Tickets' })
+    const novels = within(rail).getAllByRole('link', { name: /诡秘之主|第二本/ })
+    expect(novels.map((link) => link.getAttribute('href'))).toEqual([
+      '/novels/qidian-1010868264',
+      '/novels/qidian-1010868265',
+    ])
+    fireEvent.click(within(rail).getByRole('link', { name: 'View full Qidian Monthly Tickets' }))
+    expect(await screen.findByRole('link', { name: 'Back to charts' })).toHaveAttribute('href', '/novels/discover')
+    expect(router.state.location.search).toBe('?chart=qidian-monthly-tickets')
+    expect(screen.getAllByRole('link', { name: /诡秘之主|第二本/ })).toHaveLength(2)
+  })
+
+  it('preserves old search links and searches the platforms from Discover', async () => {
     serveNovel()
     const queries: string[] = []
     server.use(
@@ -144,13 +166,16 @@ describe('Novels', () => {
         return HttpResponse.json({ items: [novel] })
       }),
     )
-    const { router } = renderApp('/novels')
-    expect(await screen.findByText('Type a title or an author to search Qidian and JJWXC at once.')).toBeInTheDocument()
+    const { router } = renderApp('/novels?q=原查询')
+    expect(await screen.findByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.pathname).toBe('/novels/discover')
+    expect(await screen.findByRole('searchbox')).toHaveValue('原查询')
+    await waitFor(() => expect(queries).toEqual(['原查询']))
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '诡秘' } })
     fireEvent.submit(screen.getByRole('searchbox').closest('form') as HTMLFormElement)
     expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
     expect(router.state.location.search).toBe(`?q=${encodeURIComponent('诡秘')}`)
-    expect(queries).toEqual(['诡秘'])
+    await waitFor(() => expect(queries).toEqual(['原查询', '诡秘']))
     expect(screen.getByText('Qidian · Completed')).toBeInTheDocument()
   })
 })

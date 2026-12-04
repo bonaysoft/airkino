@@ -35,7 +35,7 @@ import {
 import { MusicChartOpenPage } from '@/routes/music-chart-open'
 import { MusicDiscoverPage } from '@/routes/music-discover'
 import { NovelPage } from '@/routes/novel-page'
-import { NovelsSavedPage, NovelsSearchPage } from '@/routes/novels'
+import { LegacyNovelsAddress, NovelsDiscoverPage, NovelsSavedPage } from '@/routes/novels'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
@@ -194,8 +194,12 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'novels',
+            element: <LegacyNovelsAddress />,
+          },
+          {
+            path: 'novels/discover',
             handle: pageHeaderRoute,
-            element: <NovelsSearchPage />,
+            element: <NovelsDiscoverPage />,
           },
           {
             path: 'novels/saved',

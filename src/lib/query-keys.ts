@@ -103,6 +103,7 @@ export const queryKeys = {
     mine: ['notifications', 'mine'] as const,
   },
   novels: {
+    chart: (id: string) => ['novels', 'chart', id] as const,
     search: (query: string) => ['novels', 'search', query] as const,
     details: (mediaKey: string) => ['novels', 'details', mediaKey] as const,
     chapters: (mediaKey: string) => ['novels', 'chapters', mediaKey] as const,
