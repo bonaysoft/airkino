@@ -32,6 +32,8 @@ export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
   'request-completed',
   'request-rejected',
   'new-episode',
+  'new-chapter',
+  'novel-finished',
 ]
 
 export function isMemberEvent(event: NotificationEvent): event is MemberNotificationEvent {
@@ -49,9 +51,13 @@ export interface NotificationPayload {
   reason?: string | null
   /** health: what failed. */
   subject?: { kind: 'node' | 'storage' | 'indexer'; name: string; percent?: number }
-  /** scan-unidentified: how many files, and where. */
+  /** scan-unidentified: how many files, and where; new-chapter, novel-finished: how many new chapters. */
   count?: number
   path?: string
+  /** new-chapter, novel-finished: the newest chapter's title. */
+  chapter?: string | null
+  /** Where in Airkino the notification is about, as a full URL. */
+  link?: string | null
 }
 
 export class NotificationConfigError extends Error {}
@@ -183,7 +189,8 @@ export function renderNotification(
   payload: NotificationPayload,
   language: NotificationLanguage,
 ): NotificationMessage {
-  return language === 'zh' ? renderZh(event, payload) : renderEn(event, payload)
+  const message = language === 'zh' ? renderZh(event, payload) : renderEn(event, payload)
+  return payload.link ? { ...message, text: `${message.text}\n${payload.link}` } : message
 }
 
 function renderZh(event: Event, payload: NotificationPayload): NotificationMessage {
@@ -202,6 +209,13 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
       }
     case 'new-episode':
       return { title: '追的剧有新集', text: `${name}${zhEpisodes(payload.episodes)}已经入库。` }
+    case 'new-chapter':
+      return { title: '追的小说更新了', text: `${name}更新了 ${payload.count ?? 1} 章${zhChapter(payload.chapter)}。` }
+    case 'novel-finished':
+      return {
+        title: '追的小说完本了',
+        text: `${name}已经完本${payload.count ? `，又更新了 ${payload.count} 章${zhChapter(payload.chapter)}` : ''}。之后不再提醒它的更新。`,
+      }
     case 'fulfilment-failed':
       return { title: '自动获取失败', text: `${name}没有自动找到能用的资源，需要你手动挑一个。` }
     case 'download-failed':
@@ -219,6 +233,10 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
 function zhTitle(payload: NotificationPayload): string {
   const base = `《${payload.title ?? '未知'}》`
   return payload.seasonNumber != null ? `${base}第 ${payload.seasonNumber} 季` : base
+}
+
+function zhChapter(chapter: string | null | undefined): string {
+  return chapter ? `，最新一章「${chapter}」` : ''
 }
 
 function zhEpisodes(episodes: number[] | undefined): string {
@@ -258,6 +276,16 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
       }
     case 'new-episode':
       return { title: 'New episodes', text: `${name}${enEpisodes(payload.episodes)} arrived in the library.` }
+    case 'new-chapter':
+      return {
+        title: 'New chapters',
+        text: `${name} has ${enChapters(payload.count ?? 1)}${enLatest(payload.chapter)}.`,
+      }
+    case 'novel-finished':
+      return {
+        title: 'Novel finished',
+        text: `${name} is finished${payload.count ? `, with ${enChapters(payload.count)}${enLatest(payload.chapter)}` : ''}. You will not be told of it again.`,
+      }
     case 'fulfilment-failed':
       return { title: 'Automatic fetch failed', text: `No usable release was found for ${name}. Pick one by hand.` }
     case 'download-failed':
@@ -278,6 +306,14 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
 function enTitle(payload: NotificationPayload): string {
   const base = payload.title ?? 'Unknown title'
   return payload.seasonNumber != null ? `${base} season ${payload.seasonNumber}` : base
+}
+
+function enChapters(count: number): string {
+  return count === 1 ? '1 new chapter' : `${count} new chapters`
+}
+
+function enLatest(chapter: string | null | undefined): string {
+  return chapter ? `, the latest "${chapter}"` : ''
 }
 
 function enEpisodes(episodes: number[] | undefined): string {

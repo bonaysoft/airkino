@@ -323,6 +323,8 @@ describe('Admin › Notifications', () => {
       'request-completed': ['requester'],
       'request-rejected': ['requester'],
       'new-episode': ['requester'],
+      'new-chapter': ['requester'],
+      'novel-finished': ['requester'],
       'fulfilment-failed': [channel.id],
       'download-failed': [channel.id],
       health: [channel.id],
@@ -427,7 +429,14 @@ describe('Settings › Notifications', () => {
     const { deps, sent } = setup()
     expect(await getMemberNotifications(deps, 'alice')).toEqual({
       channel: null,
-      events: ['request-completed', 'request-rejected', 'new-episode', 'download-failed'],
+      events: [
+        'request-completed',
+        'request-rejected',
+        'new-episode',
+        'new-chapter',
+        'novel-finished',
+        'download-failed',
+      ],
     })
     await expect(testMemberNotifications(deps, 'alice')).rejects.toBeInstanceOf(ResourceNotFoundError)
 
@@ -722,5 +731,31 @@ describe('health notifications', () => {
     for (let check = 0; check < 3; check += 1) await checkInstanceHealth(full, 'secret')
     expect(sent.map((item) => item.title).filter((title) => title === '索引器连不上')).toHaveLength(2)
     expect(sent).toHaveLength(4)
+  })
+})
+
+describe("a novel's followers", () => {
+  it('tells each member following it on their own channel, once each [spec: novels/follow-new-chapters]', async () => {
+    const { deps, sent } = setup()
+    await setMemberNotifications(deps, 'alice', {
+      kind: 'ntfy',
+      config: { topic: 'alice' },
+      language: 'zh',
+      events: ['new-chapter'],
+    })
+    await setMemberNotifications(deps, 'bob', { kind: 'ntfy', config: { topic: 'bob' }, language: 'en', events: [] })
+    await notify(deps, {
+      event: 'new-chapter',
+      requesterId: 'alice',
+      memberIds: ['alice', 'bob'],
+      payload: { title: '诡秘之主', count: 2, chapter: '第二章' },
+    })
+    expect(sent).toEqual([
+      expect.objectContaining({
+        kind: 'ntfy',
+        event: 'new-chapter',
+        text: '《诡秘之主》更新了 2 章，最新一章「第二章」。',
+      }),
+    ])
   })
 })

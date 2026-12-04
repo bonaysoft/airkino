@@ -1,4 +1,4 @@
-import type { NovelProvider } from '@server/usecases/ports'
+import type { MetadataCloud, NovelChapterListsReader, NovelProvider } from '@server/usecases/ports'
 import { NovelProviderError } from '@server/usecases/ports'
 import { novelChapterUrl } from '@shared/novels'
 import type { NovelChapter, NovelPlatform } from '@shared/types'
@@ -54,4 +54,25 @@ export const airMetaNovels: NovelProvider = {
     const list = await read<{ chapters?: AirMetaChapter[] }>(`${baseUrl}/novels/${encodeURIComponent(id)}/chapters`)
     return toNovelChapters(platform, id, Array.isArray(list.chapters) ? list.chapters : [])
   },
+}
+
+/**
+ * Followed novels' chapter directories through AirMeta's batch endpoint, at the path a single
+ * novel's chapters are read from, all in one call. A list that could not be read comes back null.
+ */
+export function createAirMetaNovelChapterLists(cloud: Pick<MetadataCloud, 'batch'>): NovelChapterListsReader {
+  return {
+    async read(novels) {
+      if (novels.length === 0) return []
+      const answers = await cloud.batch(
+        novels.map(({ platform, id }) => ({ provider: platform, path: `novels/${encodeURIComponent(id)}/chapters` })),
+      )
+      return novels.map(({ platform, id }, index) => {
+        const answer = answers[index]
+        if (answer?.status !== 200) return null
+        const chapters = (answer.body as { chapters?: AirMetaChapter[] } | null)?.chapters
+        return Array.isArray(chapters) ? toNovelChapters(platform, id, chapters) : null
+      })
+    },
+  }
 }

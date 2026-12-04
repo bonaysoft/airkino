@@ -132,6 +132,21 @@ export interface NovelChapter {
   url: string
 }
 
+/** A novel the member follows for its new chapters (ADR 0018). */
+export interface NovelFollow {
+  mediaKey: string
+  platform: NovelPlatform
+  id: string
+  title: string
+  author: string
+  coverUrl: string | null
+  /** Chapters that appeared since the member last opened the novel. */
+  newChapters: number
+  /** When the novel turned finished, which ended the follow; null while it is followed. */
+  endedAt: string | null
+  followedAt: string
+}
+
 export type MediaDiscoverSort =
   | 'popularity.desc'
   | 'vote_average.desc'
@@ -2915,6 +2930,8 @@ export const NOTIFICATION_EVENTS = [
   'request-completed',
   'request-rejected',
   'new-episode',
+  'new-chapter',
+  'novel-finished',
   'fulfilment-failed',
   'download-failed',
   'health',
@@ -2922,11 +2939,16 @@ export const NOTIFICATION_EVENTS = [
 ] as const
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
-/** The events that can go to the member who made the request, on the channel they bound. */
+/**
+ * The events that can go to the member they concern, on the channel they bound: the one who made
+ * the request, or each member following the novel.
+ */
 export const MEMBER_NOTIFICATION_EVENTS = [
   'request-completed',
   'request-rejected',
   'new-episode',
+  'new-chapter',
+  'novel-finished',
   'download-failed',
 ] as const satisfies readonly NotificationEvent[]
 export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]

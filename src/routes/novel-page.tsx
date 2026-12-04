@@ -1,15 +1,22 @@
 import { novelKeyFromSlug } from '@shared/novels'
 import type { NovelChapter, NovelDetails } from '@shared/types'
-import { ChevronRight, ExternalLink, Lock } from 'lucide-react'
+import { Bell, BellRing, ChevronRight, ExternalLink, Lock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
+import { toast } from 'sonner'
 import { BookCover, BookMarkIcon } from '@/components/books/books-chrome'
 import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { platformName, statusLabel, wordsLabel } from '@/components/novels/novels-chrome'
 import { EmptyList } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
-import { useNovel, useNovelChapters } from '@/hooks/use-novel-queries'
+import {
+  useMarkNovelSeen,
+  useNovel,
+  useNovelChapters,
+  useNovelFollows,
+  useNovelFollowToggle,
+} from '@/hooks/use-novel-queries'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
@@ -139,6 +146,7 @@ function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelCh
           >
             <BookMarkIcon status={status} className="size-[22px]" />
           </ActionSibling>
+          <FollowButton novel={novel} />
         </div>
         {novel.attributionUrl ? (
           <div className="mt-3">
@@ -152,6 +160,44 @@ function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelCh
         ) : null}
       </div>
     </div>
+  )
+}
+
+/**
+ * Follow: be told when new chapters appear (ADR 0018). A finished novel has none to come, so it
+ * offers no follow. Opening a followed novel clears its new chapters.
+ */
+function FollowButton({ novel }: { novel: NovelDetails }) {
+  const { t } = useTranslation()
+  const follows = useNovelFollows()
+  const toggle = useNovelFollowToggle()
+  const follow = follows.data?.find((item) => item.mediaKey === novel.mediaKey && item.endedAt === null) ?? null
+  useMarkNovelSeen(follow ? novel.mediaKey : null, follow?.newChapters ?? 0)
+  if (!follows.data || (!follow && novel.status === 'finished')) return null
+  const following = follow !== null
+  return (
+    <ActionSibling
+      label={following ? t('novelFollowing') : t('novelFollow')}
+      title={following ? t('novelFollowingHint') : t('novelFollowHint')}
+      pressed={following}
+      aria-pressed={following}
+      disabled={toggle.isPending}
+      onClick={() =>
+        toggle.mutate(
+          { mediaKey: novel.mediaKey, follow: !following },
+          {
+            onSuccess: () => toast.success(t(following ? 'novelUnfollowed' : 'novelFollowed', { title: novel.title })),
+            onError: (error) => toast.error(error instanceof Error ? error.message : t('novelFollowFailed')),
+          },
+        )
+      }
+    >
+      {following ? (
+        <BellRing className="size-[22px]" aria-hidden="true" />
+      ) : (
+        <Bell className="size-[22px]" aria-hidden="true" />
+      )}
+    </ActionSibling>
   )
 }
 

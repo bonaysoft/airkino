@@ -1,4 +1,4 @@
-import type { NovelChapter, NovelDetails } from '@shared/types'
+import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -46,9 +46,25 @@ const chapters = [
   chapter('736925757', '第八部 愚者', '新番外发布'),
 ]
 
+/** Novels shows only while DaoSearch is on. */
+function enableNovels(enabled = true) {
+  const source = { mode: 'managed', configured: true, managedAvailable: true }
+  server.use(
+    http.get('/api/config', () =>
+      HttpResponse.json({
+        tmdb: { ...source, language: 'en-US' },
+        musicbrainz: source,
+        openlibrary: source,
+        novelsEnabled: enabled,
+      }),
+    ),
+  )
+}
+
 function serveNovel(saved: string[] = []) {
   const puts: string[] = []
   server.use(
+    http.get('/api/novel-follows', () => HttpResponse.json({ items: [] })),
     http.get('/api/catalog/novels/:mediaKey', ({ params }) =>
       params.mediaKey === KEY
         ? HttpResponse.json(novel)
@@ -242,5 +258,124 @@ describe('Novels', () => {
     expect(new URLSearchParams(router.state.location.search).get('q')).toBe('原查询')
     expect(queries).toEqual(['原查询'])
     expect(screen.getByText('Qidian · Completed')).toBeInTheDocument()
+  })
+
+  it('follows a serializing novel from its page, and clears its new chapters when opened [spec: novels/following-view]', async () => {
+    enableNovels()
+    serveNovel()
+    const follows: NovelFollow[] = []
+    const calls: string[] = []
+    const record = (newChapters: number): NovelFollow => ({
+      mediaKey: KEY,
+      platform: 'qidian',
+      id: '1010868264',
+      title: '诡秘之主',
+      author: '爱潜水的乌贼',
+      coverUrl: null,
+      newChapters,
+      endedAt: null,
+      followedAt: '2026-12-04T00:00:00Z',
+    })
+    server.use(
+      http.get('/api/catalog/novels/:mediaKey', () => HttpResponse.json({ ...novel, status: 'serializing' })),
+      http.get('/api/novel-follows', () => HttpResponse.json({ items: follows })),
+      http.put('/api/novel-follows/:mediaKey', ({ params }) => {
+        calls.push(`PUT ${params.mediaKey}`)
+        follows.push(record(2))
+        return HttpResponse.json(record(2))
+      }),
+      http.post('/api/novel-follows/:mediaKey/seen', ({ params }) => {
+        calls.push(`SEEN ${params.mediaKey}`)
+        follows[0] = record(0)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/api/novel-follows/:mediaKey', ({ params }) => {
+        calls.push(`DELETE ${params.mediaKey}`)
+        follows.length = 0
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/novels/qidian-1010868264')
+    fireEvent.click(await screen.findByRole('button', { name: 'Follow' }))
+    // Following, with new chapters waiting: the open page clears them.
+    const following = await screen.findByRole('button', { name: 'Following' })
+    expect(following).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(calls).toEqual([`PUT ${KEY}`, `SEEN ${KEY}`]))
+    fireEvent.click(following)
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()
+    expect(calls.at(-1)).toBe(`DELETE ${KEY}`)
+  })
+
+  it('offers no follow on a finished novel', async () => {
+    enableNovels()
+    serveNovel()
+    renderApp('/novels/qidian-1010868264')
+    expect(await screen.findByRole('heading', { level: 1, name: '诡秘之主' })).toBeInTheDocument()
+    await screen.findByText('Qidian · Completed · 4.5M characters · 4 chapters')
+    expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument()
+  })
+
+  it('lists the followed novels with their new chapters under Saved › Following [spec: novels/following-view]', async () => {
+    enableNovels()
+    serveNovel()
+    const follow = (mediaKey: string, title: string, newChapters: number, endedAt: string | null): NovelFollow => ({
+      mediaKey,
+      platform: mediaKey.startsWith('jjwxc') ? 'jjwxc' : 'qidian',
+      id: mediaKey.split(':')[2] as string,
+      title,
+      author: '作者',
+      coverUrl: null,
+      newChapters,
+      endedAt,
+      followedAt: '2026-12-04T00:00:00Z',
+    })
+    let follows = [
+      follow('qidian:novel:1', '宿命之环', 3, null),
+      follow('jjwxc:novel:2', '晋江的书', 0, null),
+      follow('qidian:novel:3', '完本的书', 1, '2026-12-04T10:00:00Z'),
+    ]
+    const deleted: string[] = []
+    server.use(
+      http.get('/api/novel-follows', () => HttpResponse.json({ items: follows })),
+      http.delete('/api/novel-follows/:mediaKey', ({ params }) => {
+        deleted.push(String(params.mediaKey))
+        follows = follows.filter((item) => item.mediaKey !== params.mediaKey)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router } = renderApp('/novels/saved')
+    fireEvent.click(await screen.findByRole('button', { name: /Following/ }))
+    expect(router.state.location.search).toBe('?view=following')
+    const list = await screen.findByRole('region', { name: 'Novels you follow' })
+    const ring = within(list).getByRole('article', { name: '宿命之环' })
+    expect(within(ring).getByText('Qidian · 3 new chapters')).toBeInTheDocument()
+    expect(within(ring).getByRole('link', { name: /宿命之环/ })).toHaveAttribute('href', '/novels/qidian-1')
+    expect(within(list).getByText('JJWXC · No new chapters')).toBeInTheDocument()
+    const ended = within(list).getByRole('article', { name: '完本的书' })
+    expect(within(ended).getByText('Qidian · Completed · no longer followed')).toBeInTheDocument()
+
+    fireEvent.click(within(ring).getByRole('button', { name: 'Stop following' }))
+    await waitFor(() => expect(within(list).queryByRole('article', { name: '宿命之环' })).not.toBeInTheDocument())
+    expect(deleted).toEqual(['qidian:novel:1'])
+    fireEvent.click(within(ended).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(deleted).toEqual(['qidian:novel:1', 'qidian:novel:3']))
+  })
+
+  it('says when no novel is followed', async () => {
+    enableNovels()
+    serveNovel()
+    renderApp('/novels/saved?view=following')
+    expect(
+      await screen.findByText('You follow no novels yet. Choose Follow on a novel to be told of its new chapters.'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no follow and no Following view while DaoSearch is off', async () => {
+    enableNovels(false)
+    serveNovel([KEY])
+    server.use(http.get('/api/catalog/novels/:mediaKey', () => HttpResponse.json({ ...novel, status: 'serializing' })))
+    renderApp('/novels/saved?view=following')
+    expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Following/ })).not.toBeInTheDocument()
   })
 })

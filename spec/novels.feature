@@ -72,3 +72,32 @@ Feature: Novels
     Given the search palette is open
     When the member types a title
     Then the novels found are grouped under Novels, and choosing one opens its page
+
+  @novels/follow-new-chapters @usecase
+  Scenario: Following a serializing novel tells of its new chapters, once per check
+    Given DaoSearch is on, and a member follows a serializing novel, and the check has seen its newest chapter
+    When the check runs again within the hour
+    Then the novel is not read again
+    When the check runs an hour later and three chapters have appeared
+    Then its chapter directory is read with the other due novels' in one AirMeta batch, and its status from DaoSearch
+    And the novel's followers are told once, naming the newest chapter and that three are new, with a link to the novel's page
+    And each follow counts three new chapters until its member opens the novel
+    And a check that finds no new chapter tells nobody
+    And while DaoSearch is off, the check reads nothing
+
+  @novels/follow-ends-when-finished @usecase
+  Scenario: A novel turning finished is told once and ends its follows
+    Given a member follows a serializing novel
+    When the check finds the novel finished
+    Then its followers are told once that it is finished
+    And their follows end, and later checks no longer read the novel
+    And a finished novel cannot be followed
+
+  @novels/following-view @web
+  Scenario: Novels › Saved lists the followed novels with their new chapters
+    Given a member follows novels
+    When they open Novels › Saved and choose Following
+    Then each followed novel shows its new chapters, and one whose follow ended shows that it is finished
+    And stopping a follow there removes it from the list
+    And a novel page offers Follow while the novel is serializing, and Following once followed
+    And while DaoSearch is off, neither Follow nor the Following view shows

@@ -33,7 +33,7 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createKworbCharts } from './adapters/providers/kworb-charts'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
-import { airMetaNovels } from './adapters/providers/novels'
+import { airMetaNovels, createAirMetaNovelChapterLists } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
@@ -78,6 +78,7 @@ import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-key
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createNotificationsRepo } from './adapters/repos/notifications'
+import { createNovelFollowsRepo } from './adapters/repos/novel-follows'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
@@ -275,6 +276,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     airTimes: tvmazeAirTimes,
     novelProvider: airMetaNovels,
     novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),
+    novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
+    novelFollowsRepo: createNovelFollowsRepo(db),
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),

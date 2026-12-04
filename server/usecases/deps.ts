@@ -67,6 +67,8 @@ import type {
   NotificationsRepo,
   NotifierGateway,
   NovelCatalogueProvider,
+  NovelChapterListsReader,
+  NovelFollowsRepo,
   NovelProvider,
   PlayerPreferencesRepo,
   PlaylistsRepo,
@@ -193,6 +195,10 @@ export interface Deps {
   /** Web novels from 起点 and 晋江, read through AirMeta. */
   novelProvider: NovelProvider
   novelCatalogue?: NovelCatalogueProvider
+  /** Many followed novels' chapter directories at once, through AirMeta's batch endpoint. */
+  novelChapterLists?: NovelChapterListsReader
+  /** Members' follows of web novels, and what the follow check last saw of each. */
+  novelFollowsRepo?: NovelFollowsRepo
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */

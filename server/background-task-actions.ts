@@ -18,6 +18,7 @@ import { refreshLibraryMetadata } from './usecases/metadata'
 import { backfillMusicFiles } from './usecases/music-files'
 import { matchMusicTracks } from './usecases/music-matching'
 import { checkInstanceHealth, deliverDueNotifications } from './usecases/notifications'
+import { checkFollowedNovels } from './usecases/novel-follows'
 import { fulfilDueRequests } from './usecases/request-fulfilment'
 import { recoverStorageScans } from './usecases/storage-scans'
 import { searchSubtitles } from './usecases/subtitles'
@@ -35,6 +36,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'cancel-paused-downloads': ({ deps, env }) => cancelLongPausedDownloads(deps, env),
   'reroute-downloads': ({ deps, env }) => rerouteQueuedDownloads(deps, env),
   'match-music': ({ deps }) => matchMusicTracks(deps),
+  'check-followed-novels': ({ deps, env }) => checkFollowedNovels(deps, env.PUBLIC_APP_ORIGIN),
   'purge-removed-members': ({ deps }) => purgeRemovedMembers(deps, Date.now()),
   'recover-connector-syncs': ({ deps }) => recoverQueuedConnectorSyncJobs(deps),
   'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),

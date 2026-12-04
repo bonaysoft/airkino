@@ -45,6 +45,8 @@ describe('notification messages', () => {
       'request-completed',
       'request-rejected',
       'new-episode',
+      'new-chapter',
+      'novel-finished',
       'fulfilment-failed',
       'download-failed',
       'health',
@@ -61,6 +63,31 @@ describe('notification messages', () => {
     expect(renderNotification('request-completed', film, 'en').text).toBe('Dune is in the library and ready to watch.')
     expect(renderNotification('request-pending', { ...film, requester: 'Alice' }, 'zh').text).toBe(
       'Alice请求了《Dune》，等你审批。',
+    )
+  })
+
+  it("names a followed novel's new chapters, the newest one and a link to its page", () => {
+    const novel = { title: '诡秘之主', link: 'https://airkino.test/novels/qidian-1010868264' }
+    expect(renderNotification('new-chapter', { ...novel, count: 3, chapter: '第五章' }, 'zh')).toEqual({
+      title: '追的小说更新了',
+      text: '《诡秘之主》更新了 3 章，最新一章「第五章」。\nhttps://airkino.test/novels/qidian-1010868264',
+    })
+    expect(renderNotification('new-chapter', { ...novel, count: 1, chapter: 'Five' }, 'en').text).toBe(
+      '诡秘之主 has 1 new chapter, the latest "Five".\nhttps://airkino.test/novels/qidian-1010868264',
+    )
+    expect(renderNotification('new-chapter', { title: 'X', count: 2 }, 'en').text).toBe('X has 2 new chapters.')
+    expect(renderNotification('new-chapter', { title: 'X' }, 'zh').text).toBe('《X》更新了 1 章。')
+    expect(renderNotification('novel-finished', { title: 'X', count: 2, chapter: '终章' }, 'zh').text).toBe(
+      '《X》已经完本，又更新了 2 章，最新一章「终章」。之后不再提醒它的更新。',
+    )
+    expect(renderNotification('novel-finished', { title: 'X', count: 0 }, 'zh').text).toBe(
+      '《X》已经完本。之后不再提醒它的更新。',
+    )
+    expect(renderNotification('novel-finished', { title: 'X', count: 1, chapter: 'End' }, 'en').text).toBe(
+      'X is finished, with 1 new chapter, the latest "End". You will not be told of it again.',
+    )
+    expect(renderNotification('novel-finished', { title: 'X' }, 'en').text).toBe(
+      'X is finished. You will not be told of it again.',
     )
   })
 

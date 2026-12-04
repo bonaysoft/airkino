@@ -29,6 +29,7 @@ import {
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
+  NOVEL_PLATFORMS,
   REJECTION_REASONS,
   REQUEST_STAGES,
   REQUEST_STATUSES,
@@ -40,6 +41,7 @@ import {
 import { z } from 'zod'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
+import { NOVEL_MEDIA_KEY_PATTERN } from './novels'
 
 const resourceInfo = {
   title: 'Airkino Private Media Library',
@@ -127,6 +129,11 @@ export function openapiDocument(config: { resourceUrl: string }) {
         name: 'playback',
         description:
           "Playing on the web: the caller's place in a film or episode (the built-in Jellyfin server's play state, shared with Jellyfin clients), subtitles stored next to a video, and the default player.",
+      },
+      {
+        name: 'novel-follows',
+        description:
+          "The caller's follows of web novels: the follow check tells them of new chapters and ends the follow when the novel is finished. Nothing is got.",
       },
       {
         name: 'app-passwords',
@@ -300,6 +307,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/me/metadata-preferences': memberMetadataPreferencesPath(),
       '/me/interface-language': interfaceLanguagePath(),
       ...notificationPaths(),
+      ...novelFollowPaths(),
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
@@ -5273,6 +5281,31 @@ function schemas() {
       properties: { name: { type: 'string', minLength: 1, maxLength: 100 } },
     },
     AppPasswordCollection: items('#/components/schemas/AppPassword'),
+    NovelFollow: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'A web novel the caller follows for its new chapters.',
+      required: ['mediaKey', 'platform', 'id', 'title', 'author', 'coverUrl', 'newChapters', 'endedAt', 'followedAt'],
+      properties: {
+        mediaKey: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN },
+        platform: { type: 'string', enum: [...NOVEL_PLATFORMS] },
+        id: { type: 'string', description: "The platform's own id for the novel." },
+        title: { type: 'string' },
+        author: { type: 'string' },
+        coverUrl: { type: ['string', 'null'], format: 'uri' },
+        newChapters: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Chapters that appeared since the caller last opened the novel.',
+        },
+        endedAt: {
+          ...nullableDateTime,
+          description: 'When the novel turned finished, which ended the follow; null while it is followed.',
+        },
+        followedAt: dateTime,
+      },
+    },
+    NovelFollowCollection: items('#/components/schemas/NovelFollow'),
     StorageScan: {
       type: 'object',
       additionalProperties: false,
@@ -6815,6 +6848,52 @@ function notificationPaths() {
         summary: 'Show the signing secret of your own webhook channel',
         parameters,
         responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...errors },
+      },
+    },
+  }
+}
+
+function novelFollowPaths() {
+  const mediaKey = {
+    name: 'mediaKey',
+    in: 'path',
+    required: true,
+    schema: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN },
+  }
+  const common = { tags: ['novel-follows'], security: sessionSecurity }
+  return {
+    '/novel-follows': {
+      get: {
+        ...common,
+        operationId: 'listNovelFollows',
+        summary: 'List the novels you follow, those still followed first, with their new chapters',
+        parameters,
+        responses: { '200': success('#/components/schemas/NovelFollowCollection'), ...errors },
+      },
+    },
+    '/novel-follows/{mediaKey}': {
+      put: {
+        ...common,
+        operationId: 'followNovel',
+        summary: 'Follow a serializing novel to be told of its new chapters; a finished one is a conflict',
+        parameters: [...parameters, mediaKey],
+        responses: { '200': success('#/components/schemas/NovelFollow'), ...errors },
+      },
+      delete: {
+        ...common,
+        operationId: 'unfollowNovel',
+        summary: 'Stop following a novel, or remove one whose follow ended',
+        parameters: [...parameters, mediaKey],
+        responses: { '204': { description: 'No longer followed', headers: headers() }, ...errors },
+      },
+    },
+    '/novel-follows/{mediaKey}/seen': {
+      post: {
+        ...common,
+        operationId: 'markNovelSeen',
+        summary: "Clear a followed novel's new chapters once you have opened it",
+        parameters: [...parameters, mediaKey],
+        responses: { '204': { description: 'Its new chapters are no longer new', headers: headers() }, ...errors },
       },
     },
   }
