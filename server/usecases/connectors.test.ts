@@ -249,6 +249,32 @@ describe('syncConnector', () => {
     expect(synced).toEqual([{ id: 'connector-1', result: null, error: 'Connector synchronization failed.' }])
   })
 
+  it('asks the member to sign in again when the stored sign-in no longer opens', async () => {
+    const credentialsEncrypted = await encryptConnectorCredentials('an-older-connector-secret-of-32-characters', [
+      'MUSIC_U=session-value',
+    ])
+    const updateState = vi.fn(async () => null)
+    const markSynced = vi.fn(async () => undefined)
+    const deps = {
+      connectorsRepo: {
+        get: async () => ({ id: 'connector-1', userId: 'user-1', kind: 'netease', credentialsEncrypted }),
+        markSynced,
+        updateState,
+      },
+      musicConnectors: new Map([['netease', neteaseModule()]]),
+    } as never as Deps
+
+    await expect(
+      syncConnector(
+        deps,
+        { connectorCredentialsSecret: 'the-current-connector-secret-of-32-chars' } as Env,
+        'user-1',
+        'connector-1',
+      ),
+    ).rejects.toThrow()
+    expect(updateState).toHaveBeenCalledWith('user-1', 'connector-1', { status: 'reauth_required' })
+  })
+
   it('fails when the connector is not configured', async () => {
     const deps = { connectorsRepo: { get: async () => null } } as never as Deps
     await expect(syncConnector(deps, env, 'user-1', 'connector-1')).rejects.toThrow('Connector was not found.')

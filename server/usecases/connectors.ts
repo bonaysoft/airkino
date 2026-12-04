@@ -1,4 +1,4 @@
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
 import {
@@ -139,7 +139,11 @@ export async function syncConnector(
   } catch (error) {
     const providerMessage = error instanceof Error ? error.message : 'Connector sync failed.'
     await deps.connectorsRepo.markSynced(connector.id, null, 'Connector synchronization failed.')
-    if (connector.kind !== 'douban' && /expired|session|login/i.test(providerMessage)) {
+    // Credentials that no longer open are as good as a lost sign-in: the member signs in again.
+    if (
+      connector.kind !== 'douban' &&
+      (error instanceof ConnectorCredentialsUnreadableError || /expired|session|login/i.test(providerMessage))
+    ) {
       await deps.connectorsRepo.updateState(userId, connector.id, { status: 'reauth_required' })
     }
     throw new ConnectorSyncQueueError()
