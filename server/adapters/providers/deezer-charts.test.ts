@@ -47,6 +47,7 @@ describe('Deezer charts [spec: music/charts-from-deezer]', () => {
         explicit: false,
         imageUrl: 'https://cdn/disc-1000.jpg',
         thumbnailUrl: 'https://cdn/disc-500.jpg',
+        standing: null,
       },
     ])
   })

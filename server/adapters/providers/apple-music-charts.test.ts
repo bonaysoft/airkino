@@ -52,6 +52,7 @@ describe('Apple Music charts [spec: music/charts-by-country]', () => {
       explicit: false,
       imageUrl: ARTWORK.replace('100x100bb', '1000x1000bb'),
       thumbnailUrl: ARTWORK.replace('100x100bb', '400x400bb'),
+      standing: null,
     })
   })
 

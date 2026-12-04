@@ -332,6 +332,7 @@ describe('MediaSourcesPage', () => {
       'fanart.tv',
       'Deezer',
       'Apple Music',
+      'kworb.net',
       'ListenBrainz',
       'Wikipedia',
       'TVmaze',

@@ -53,6 +53,14 @@ export const chartDefinitions = [
     countries: true,
     source: 'applemusic',
   },
+  {
+    id: 'songs-spotify',
+    title: "Spotify's daily songs in a country",
+    itemTypes: ['song'],
+    periods: [],
+    countries: true,
+    source: 'kworb',
+  },
 ] as const
 
 export type ChartId = (typeof chartDefinitions)[number]['id']

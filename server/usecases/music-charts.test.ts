@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readCountryMusicChart, readMusicChart, readNewMusicReleases } from './music-charts'
+import { readCountryMusicChart, readMusicChart, readNewMusicReleases, readSpotifyChart } from './music-charts'
 import { MusicProviderError } from './ports'
 
 const PAGE = { results: [], page: 1, totalPages: 1, totalResults: 0 }
@@ -78,5 +78,40 @@ describe('country music charts [spec: music/charts-by-country]', () => {
       status: 502,
       code: 'APPLE_MUSIC_FAILED',
     })
+  })
+})
+
+describe('Spotify music charts [spec: music/charts-spotify-by-country]', () => {
+  const query = { country: 'jp', page: 1, pageSize: 20 }
+  function spotifyDeps(listed: string[], chart = vi.fn(async () => PAGE)) {
+    return { chart, deps: { ...depsWith(listed).deps, spotifyCharts: { chart } } }
+  }
+
+  it('reads kworb.net while AirMeta serves it, with Deezer and Apple Music while each can be read', async () => {
+    const both = spotifyDeps(['kworb', 'deezer'])
+    await expect(readSpotifyChart(both.deps, query)).resolves.toBe(PAGE)
+    expect(both.chart).toHaveBeenCalledWith({ ...query, withDeezer: true, withAppleMusic: false })
+    const apple = spotifyDeps(['kworb', 'applemusic'])
+    await readSpotifyChart(apple.deps, query)
+    expect(apple.chart).toHaveBeenCalledWith({ ...query, withDeezer: false, withAppleMusic: true })
+    const alone = spotifyDeps(['kworb'])
+    await readSpotifyChart(alone.deps, query)
+    expect(alone.chart).toHaveBeenCalledWith({ ...query, withDeezer: false, withAppleMusic: false })
+  })
+
+  it('reads nothing when AirMeta does not serve kworb.net', async () => {
+    const { deps, chart } = spotifyDeps(['deezer'])
+    await expect(readSpotifyChart(deps, query)).rejects.toMatchObject({ status: 503, code: 'KWORB_UNAVAILABLE' })
+    expect(chart).not.toHaveBeenCalled()
+  })
+
+  it('reports an unreachable AirMeta as a provider failure', async () => {
+    const { deps } = spotifyDeps(
+      ['kworb'],
+      vi.fn(async () => {
+        throw new TypeError('fetch failed')
+      }),
+    )
+    await expect(readSpotifyChart(deps, query)).rejects.toMatchObject({ status: 502, code: 'KWORB_FAILED' })
   })
 })

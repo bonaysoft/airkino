@@ -182,6 +182,15 @@ Feature: Music
     And Apple Music is listed on Admin › Metadata › Sources, always on while AirMeta serves it
     And when AirMeta does not list Apple Music, no country chart is read from it
 
+  @music/charts-spotify-by-country @usecase
+  Scenario: A country's song chart is Spotify's daily chart from kworb.net, with how songs move
+    Given AirMeta lists kworb.net
+    When a member picks a country Spotify charts and looks at songs
+    Then Spotify's daily songs there are read from kworb.net through AirMeta, each with its move since the day before, or new or back on the chart
+    And each song gets its cover from the country's Apple Music chart or from Deezer, and its album from Deezer when Deezer has the very song, as far as each can be read
+    And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
+
   @music/chart-opens-musicbrainz @web
   Scenario: A chart entry opens its MusicBrainz album or artist
     Given a chart lists an album, a song and an artist

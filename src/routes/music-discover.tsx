@@ -1,6 +1,11 @@
-import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRES, type MusicChartGenreKey } from '@shared/music-charts'
+import {
+  MUSIC_CHART_COUNTRIES,
+  MUSIC_CHART_GENRES,
+  type MusicChartGenreKey,
+  SPOTIFY_CHART_COUNTRIES,
+} from '@shared/music-charts'
 import { sameMusicName } from '@shared/music-names'
-import type { LibraryAlbum, MusicChartItem } from '@shared/types'
+import type { LibraryAlbum, MusicChartItem, MusicChartStanding } from '@shared/types'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -88,6 +93,10 @@ export function MusicDiscoverPage() {
 
   const clearTo = kind === 'all' ? musicTabPaths.discover : `${musicTabPaths.discover}?kind=${kind}`
   const countryChart = region ? COUNTRY_CHARTS[gridKind] : undefined
+  // Spotify's daily chart, from kworb.net, says how songs move; Apple's chart is there when it cannot be read.
+  const spotify =
+    countryChart === 'songs-country' &&
+    SPOTIFY_CHART_COUNTRIES.includes(region as (typeof SPOTIFY_CHART_COUNTRIES)[number])
 
   return (
     <>
@@ -129,7 +138,8 @@ export function MusicDiscoverPage() {
       </FilterBar>
       {grid ? (
         <ChartGrid
-          chartId={fresh ? 'albums-new' : (countryChart ?? TOP_CHARTS[gridKind])}
+          chartId={fresh ? 'albums-new' : spotify ? 'songs-spotify' : (countryChart ?? TOP_CHARTS[gridKind])}
+          fallback={spotify ? countryChart : undefined}
           kind={fresh ? 'albums' : gridKind}
           genre={fresh || countryChart ? undefined : genreId(genre)}
           country={countryChart ? region : undefined}
@@ -263,11 +273,14 @@ function ChartRail({ chart }: { chart: Chart }) {
 
 function ChartGrid({
   chartId,
+  fallback,
   kind,
   genre,
   country,
 }: {
   chartId: MusicChartId
+  /** The chart shown instead when this one cannot be read. */
+  fallback?: MusicChartId
   kind: ChartKind
   genre?: number
   country?: string
@@ -293,6 +306,7 @@ function ChartGrid({
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   if (query.isPending) return <AlbumGridSkeleton count={18} />
+  if (query.error && fallback) return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
   if (query.error) return <EmptyList>{t('musicDiscoverFailed')}</EmptyList>
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
@@ -342,7 +356,9 @@ function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: He
     )
   }
   const held = marks.find(item)
-  const caption = [item.artist, held ? t('musicInLibrary') : null].filter(Boolean).join(' · ')
+  const caption = [item.artist, movement(item.standing, t), held ? t('musicInLibrary') : null]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <AlbumCard
       to={held ? albumPath(held.mediaKey) : chartItemPath(item)}
@@ -353,6 +369,14 @@ function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: He
       className={className}
     />
   )
+}
+
+/** How a song moved since the day before: up or down so many places, new, or back on the chart. */
+function movement(standing: MusicChartStanding | null, t: (key: string) => string): string | null {
+  if (!standing) return null
+  if (standing.entry) return t(standing.entry === 'new' ? 'musicChartNew' : 'musicChartReturning')
+  if (!standing.move) return null
+  return standing.move > 0 ? `▲${standing.move}` : `▼${-standing.move}`
 }
 
 function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {

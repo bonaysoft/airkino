@@ -1,10 +1,16 @@
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
-import { type MusicChartProvider, type MusicChartQuery, type MusicCountryChartQuery, MusicProviderError } from './ports'
+import {
+  type MusicChartProvider,
+  type MusicChartQuery,
+  type MusicCountryChartQuery,
+  MusicProviderError,
+  type SpotifyChartQuery,
+} from './ports'
 
 export type MusicChartDeps = Partial<
-  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts' | 'musicCountryCharts'>
+  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts' | 'musicCountryCharts' | 'spotifyCharts'>
 >
 
 /** One page of a Deezer chart, while Deezer is on and AirMeta serves it. */
@@ -30,6 +36,25 @@ export async function readCountryMusicChart(
     throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
   }
   return guard('Apple Music', 'APPLE_MUSIC_FAILED', () => charts.chart(query))
+}
+
+/**
+ * One page of Spotify's daily song chart of a country, from kworb.net while AirMeta serves it. Songs
+ * get their covers from the country's Apple Music chart and from Deezer, and their album from
+ * Deezer, while each can be read.
+ */
+export async function readSpotifyChart(
+  deps: MusicChartDeps,
+  query: Omit<SpotifyChartQuery, 'withDeezer' | 'withAppleMusic'>,
+): Promise<ResourcePage<MusicChartItem>> {
+  const charts = deps.spotifyCharts
+  if (!charts || !(await addonSources(deps, 'kworb'))) {
+    throw new MusicProviderError('kworb.net cannot be read now.', 503, 'KWORB_UNAVAILABLE')
+  }
+  const [deezer, appleMusic] = await Promise.all([addonSources(deps, 'deezer'), addonSources(deps, 'applemusic')])
+  return guard('kworb.net', 'KWORB_FAILED', () =>
+    charts.chart({ ...query, withDeezer: Boolean(deezer), withAppleMusic: Boolean(appleMusic) }),
+  )
 }
 
 async function read(

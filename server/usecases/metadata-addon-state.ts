@@ -19,6 +19,7 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   listenbrainz: 'listenbrainz',
   deezer: 'deezer',
   applemusic: 'applemusic',
+  kworb: 'kworb',
   // Wikidata only names the Wikipedia article.
   wikidata: 'wikipedia',
   wikipedia: 'wikipedia',
@@ -41,6 +42,7 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   listenbrainz: 'public',
   deezer: 'airmeta',
   applemusic: 'airmeta',
+  kworb: 'airmeta',
   wikipedia: 'airmeta',
   tvmaze: 'airmeta',
   anizip: 'airmeta',
@@ -53,6 +55,7 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   bangumi: 'Bangumi',
   deezer: 'Deezer',
   applemusic: 'Apple Music',
+  kworb: 'kworb.net',
   listenbrainz: 'ListenBrainz',
   wikipedia: 'Wikipedia',
   tvmaze: 'TVmaze',

@@ -31,7 +31,7 @@ import {
   servedByAirMeta,
   toAddon,
 } from './metadata-addon-state'
-import { readCountryMusicChart } from './music-charts'
+import { readCountryMusicChart, readSpotifyChart } from './music-charts'
 import type { AddonTarget, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
 
@@ -290,6 +290,13 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       const page = await readCountryMusicChart(deps, { country: 'us', kind: 'albums', page: 1, pageSize: 1 })
       const top = page.results[0]
       if (!top) throw new Error('Apple Music has no chart for the United States.')
+      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
+    }
+    case 'kworb': {
+      await keylessSample(deps, 'kworb')
+      const page = await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 1 })
+      const top = page.results[0]
+      if (!top) throw new Error('kworb.net has no Spotify chart for Japan.')
       return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }
     case 'listenbrainz': {

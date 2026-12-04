@@ -1385,6 +1385,7 @@ export type MetadataProviderId =
   | 'listenbrainz'
   | 'deezer'
   | 'applemusic'
+  | 'kworb'
   | 'wikidata'
   | 'wikipedia'
   | 'tvmaze'
@@ -1492,6 +1493,23 @@ export interface MusicCountryChartQuery {
 export interface MusicCountryChartProvider {
   /** One page of the country's chart. Throws MusicProviderError when Apple Music cannot be read. */
   chart(query: MusicCountryChartQuery): Promise<ResourcePage<MusicChartItem>>
+}
+
+export interface SpotifyChartQuery {
+  /** The country's two-letter code, e.g. `jp`. */
+  country: string
+  page: number
+  pageSize: number
+  /** Whether Deezer may be read to give each song its album and cover. */
+  withDeezer: boolean
+  /** Whether the country's Apple Music chart may be read to give songs their cover. */
+  withAppleMusic: boolean
+}
+
+/** Spotify's daily song chart of a country, read from kworb.net. */
+export interface SpotifyChartProvider {
+  /** One page of the chart. Throws MusicProviderError when kworb.net cannot be read. */
+  chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
 }
 
 /** Artwork already looked for, kept by key; a record without an image says nothing matched. */

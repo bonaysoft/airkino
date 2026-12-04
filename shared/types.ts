@@ -162,9 +162,12 @@ export type MusicReleaseType = 'album' | 'ep' | 'single'
  * artwork; the app opens it through its MusicBrainz match, which stays the catalogue (ADR 0016).
  */
 export interface MusicChartItem {
-  /** `<provider>:album:<id>`, `<provider>:track:<id>`, or for Deezer `deezer:artist:<id>`. */
+  /**
+   * `<provider>:album:<id>`, `<provider>:track:<id>`, or for Deezer `deezer:artist:<id>`. A kworb.net
+   * song is keyed by its Spotify track id.
+   */
   mediaKey: string
-  provider: 'deezer' | 'applemusic'
+  provider: 'deezer' | 'applemusic' | 'kworb'
   resourceType: 'album' | 'track' | 'artist'
   /** The album's or song's title, or the artist's name. */
   title: string
@@ -179,6 +182,22 @@ export interface MusicChartItem {
   explicit: boolean
   imageUrl: string | null
   thumbnailUrl: string | null
+  /** How the song is moving on a chart that says so (Spotify's, through kworb.net); else null. */
+  standing: MusicChartStanding | null
+}
+
+/** A song's place on a daily chart, against the day before. */
+export interface MusicChartStanding {
+  /** Places up (positive) or down; 0 for no move, null for a new or returning song. */
+  move: number | null
+  /** `new` the first time on the chart, `returning` back after dropping off, else null. */
+  entry: 'new' | 'returning' | null
+  /** Days on the chart. */
+  days: number
+  /** The best rank it has reached. */
+  peak: number
+  /** Plays that day, when known. */
+  streams: number | null
 }
 
 export interface MusicDiscoveryInput {
@@ -1138,6 +1157,7 @@ export const METADATA_ADDON_IDS = [
   'bangumi',
   'deezer',
   'applemusic',
+  'kworb',
   'listenbrainz',
   'wikipedia',
   'tvmaze',
@@ -1184,6 +1204,7 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'bangumi',
   'deezer',
   'applemusic',
+  'kworb',
   'listenbrainz',
   'wikipedia',
   'tvmaze',

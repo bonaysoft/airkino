@@ -2,9 +2,14 @@ import { zValidator } from '@hono/zod-validator'
 import { discoverBooks } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
-import { readCountryMusicChart, readMusicChart, readNewMusicReleases } from '@server/usecases/music-charts'
+import {
+  readCountryMusicChart,
+  readMusicChart,
+  readNewMusicReleases,
+  readSpotifyChart,
+} from '@server/usecases/music-charts'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
-import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
+import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS, SPOTIFY_CHART_COUNTRIES } from '@shared/music-charts'
 import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -77,6 +82,15 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
           page: input.page,
           pageSize: input.pageSize,
         })
+      } else if (chart.source === 'kworb') {
+        if (!SPOTIFY_CHART_COUNTRIES.includes(input.country as (typeof SPOTIFY_CHART_COUNTRIES)[number])) {
+          return problem(c, 422, 'validation-error', 'Spotify does not chart this country')
+        }
+        result = await readSpotifyChart(deps, {
+          country: input.country as string,
+          page: input.page,
+          pageSize: input.pageSize,
+        })
       } else if (chart.source === 'applemusic') {
         result = await readCountryMusicChart(deps, {
           country: input.country as string,
@@ -116,7 +130,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
     // ListenBrainz and Open Library do not report exact totals.
-    if (!['tmdb', 'deezer', 'applemusic'].includes(chart.source) || chart.id === 'screen-trending')
+    if (!['tmdb', 'deezer', 'applemusic', 'kworb'].includes(chart.source) || chart.id === 'screen-trending')
       return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })
     return c.json({
       items,

@@ -609,6 +609,7 @@ function chartItem(
     explicit: false,
     imageUrl: `https://cdn/${id}-1000.jpg`,
     thumbnailUrl: `https://cdn/${id}-500.jpg`,
+    standing: null,
     links: {},
     ...extra,
   }
@@ -629,6 +630,21 @@ function serveCharts() {
       const url = new URL(request.url)
       asked.push(url)
       const genre = url.searchParams.get('country') ?? url.searchParams.get('genre') ?? '0'
+      // kworb.net cannot be read for Korea, so its songs come from Apple Music.
+      if (params.chart === 'songs-spotify' && genre === 'kr') return HttpResponse.json({}, { status: 502 })
+      if (params.chart === 'songs-spotify') {
+        const moving = (title: string, standing: Record<string, unknown>) =>
+          chartItem('track', 9, title, { mediaKey: `kworb:track:${title}`, provider: 'kworb', standing })
+        const items = [
+          moving(`songs-spotify ${genre}`, { move: 3, entry: null, days: 20, peak: 1, streams: 1000 }),
+          moving('Falling', { move: -2, entry: null, days: 5, peak: 2, streams: 900 }),
+          moving('Debut', { move: null, entry: 'new', days: 1, peak: 3, streams: 800 }),
+        ]
+        return HttpResponse.json({
+          items: items.map((item, index) => ({ rank: index + 1, item })),
+          pagination: { page: 1, pageSize: 50, totalItems: 3, totalPages: 1 },
+        })
+      }
       const kind = String(params.chart).startsWith('songs-')
         ? 'track'
         : params.chart === 'artists-top'
@@ -727,7 +743,16 @@ describe('Music → Discover', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Country or region' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japan' }))
     await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&region=jp'))
-    expect(await screen.findByText('songs-country jp')).toBeInTheDocument()
+    // Japan's songs are Spotify's daily chart, with how each song moved.
+    expect(await screen.findByText('songs-spotify jp')).toBeInTheDocument()
+    expect(screen.getByText('Radiohead · ▲3')).toBeInTheDocument()
+    expect(screen.getByText('Radiohead · ▼2')).toBeInTheDocument()
+    expect(screen.getByText('Radiohead · New')).toBeInTheDocument()
+
+    // Korea's Spotify chart cannot be read here, so its songs come from Apple Music.
+    fireEvent.click(screen.getByRole('button', { name: 'Country or region' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'South Korea' }))
+    expect(await screen.findByText('songs-country kr')).toBeInTheDocument()
     expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
     expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
 

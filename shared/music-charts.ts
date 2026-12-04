@@ -55,3 +55,8 @@ export const MUSIC_CHART_COUNTRIES = [
 ] as const
 
 export type MusicChartCountry = (typeof MUSIC_CHART_COUNTRIES)[number]
+
+/** The countries among them that Spotify charts, read from kworb.net; Spotify is not in mainland China. */
+export const SPOTIFY_CHART_COUNTRIES: readonly MusicChartCountry[] = MUSIC_CHART_COUNTRIES.filter(
+  (country) => country !== 'cn',
+)

@@ -29,7 +29,7 @@ const ATTEMPTS = 2
 const RELEASE_SUFFIX = /\s+-\s+(Single|EP)$/
 
 /** Apple's artwork URL at another size: its URLs end in `<w>x<h>bb.<ext>`. */
-function artworkAt(url: string | undefined, size: number): string | null {
+export function artworkAt(url: string | undefined, size: number): string | null {
   if (!url) return null
   return url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/, `/${size}x${size}bb.$1`)
 }
@@ -55,6 +55,7 @@ export function toAppleChartItem(entry: AppleEntry, kind: MusicCountryChartQuery
     explicit: entry.contentAdvisoryRating === 'Explict' || entry.contentAdvisoryRating === 'Explicit',
     imageUrl: artworkAt(entry.artworkUrl100, 1000),
     thumbnailUrl: artworkAt(entry.artworkUrl100, 400),
+    standing: null,
   }
 }
 

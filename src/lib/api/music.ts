@@ -42,6 +42,7 @@ export type MusicChartId =
   | 'albums-new'
   | 'albums-country'
   | 'songs-country'
+  | 'songs-spotify'
 
 export async function readMusicChart(
   chartId: MusicChartId,

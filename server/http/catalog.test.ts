@@ -191,9 +191,19 @@ function fixture() {
         totalPages: 5,
       })),
     },
+    spotifyCharts: {
+      chart: vi.fn(async () => ({
+        results: [
+          { ...deezerAlbum, mediaKey: 'kworb:track:t1', provider: 'kworb' as const, resourceType: 'track' as const },
+        ],
+        page: 1,
+        totalResults: 199,
+        totalPages: 10,
+      })),
+    },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['deezer', 'applemusic'],
+      providers: async () => ['deezer', 'applemusic', 'kworb'],
       batch: async () => [],
     },
   }
@@ -463,5 +473,24 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/charts/albums-country/entries')).status).toBe(422)
     expect((await request('/charts/albums-country/entries?country=zz')).status).toBe(422)
     expect((await request('/charts/albums-top/entries?country=cn')).status).toBe(422)
+  })
+
+  it("serves a country's Spotify chart from kworb.net, but not for a country Spotify does not chart [spec: music/charts-spotify-by-country]", async () => {
+    const { request, deps } = fixture()
+    const response = await request('/charts/songs-spotify/entries?country=jp&pageSize=20')
+    expect(response.status).toBe(200)
+    expect(deps.spotifyCharts.chart).toHaveBeenCalledWith({
+      country: 'jp',
+      page: 1,
+      pageSize: 20,
+      withDeezer: true,
+      withAppleMusic: true,
+    })
+    expect(await response.json()).toMatchObject({
+      items: [{ rank: 1, item: { mediaKey: 'kworb:track:t1', provider: 'kworb' } }],
+      pagination: { totalItems: 199, totalPages: 10 },
+    })
+    expect((await request('/charts/songs-spotify/entries?country=cn')).status).toBe(422)
+    expect((await request('/charts/songs-spotify/entries')).status).toBe(422)
   })
 })

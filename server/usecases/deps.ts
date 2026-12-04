@@ -69,6 +69,7 @@ import type {
   RequestPoliciesRepo,
   RequestsRepo,
   SecretSealer,
+  SpotifyChartProvider,
   StorageGateway,
   StorageScanFilesRepo,
   StorageScanQueue,
@@ -175,6 +176,8 @@ export interface Deps {
   musicCharts?: MusicChartProvider
   /** Apple Music's country charts, read through AirMeta. */
   musicCountryCharts?: MusicCountryChartProvider
+  /** Spotify's country song charts from kworb.net, read through AirMeta. */
+  spotifyCharts?: SpotifyChartProvider
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
