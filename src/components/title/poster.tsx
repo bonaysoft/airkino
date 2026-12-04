@@ -22,7 +22,7 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
       <Link to={titlePath(item)} state={{ media: item }} className="block focus-visible:outline-none">
         <div
           data-theme="dark"
-          className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand"
+          className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand"
         >
           {item.posterUrl ? (
             <img src={item.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
@@ -46,7 +46,7 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
             data-theme="dark"
             aria-label={saveMarkLabel(status, t)}
             className={cn(
-              'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shade)_70%,transparent)] transition-opacity focus-visible:opacity-100',
+              'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shadow)_70%,transparent)] transition-opacity focus-visible:opacity-100',
               status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
             )}
           >

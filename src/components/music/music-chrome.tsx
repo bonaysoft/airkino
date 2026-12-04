@@ -109,7 +109,7 @@ export function AlbumCard({
         <Link
           to={to}
           aria-label={title}
-          className="block aspect-square overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
+          className="block aspect-square overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
         >
           <AlbumCover url={coverUrl} className="size-full" />
         </Link>
@@ -120,7 +120,7 @@ export function AlbumCard({
             aria-pressed={Boolean(liked)}
             onClick={onLike}
             className={cn(
-              'absolute top-1.5 right-1.5 grid size-8 place-items-center text-ink opacity-0 drop-shadow-[0_1px_4px_var(--shade)] transition-opacity focus-visible:opacity-100 group-hover/album:opacity-100',
+              'absolute top-1.5 right-1.5 grid size-8 place-items-center text-ink opacity-0 drop-shadow-[0_1px_4px_var(--shadow)] transition-opacity focus-visible:opacity-100 group-hover/album:opacity-100',
               liked && 'opacity-100',
             )}
           >
@@ -302,7 +302,7 @@ export function ArtistCard({
 }) {
   const body = (
     <>
-      <span className="relative block aspect-square overflow-hidden rounded-full bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-[400ms] ease-out-quint group-hover/artist:-translate-y-1">
+      <span className="relative block aspect-square overflow-hidden rounded-full bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-[400ms] ease-out-quint group-hover/artist:-translate-y-1">
         <AlbumCover url={coverUrl} className="size-full" />
       </span>
       <b className="mt-2.5 block truncate text-center font-semibold text-[14px] text-ink">{name}</b>

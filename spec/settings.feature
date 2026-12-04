@@ -15,6 +15,13 @@ Feature: Settings
     Then System is selected
     And picking Light or Dark switches the page at once and is remembered the next time they open Airkino
 
+  @settings/appearance-menu @web
+  Scenario: The appearance can also be picked from the user menu
+    Given a signed-in user
+    When they open the user menu at the foot of the navigation
+    Then it shows the current appearance
+    And picking System, Light or Dark there switches the page at once and is the same choice as Settings › Account
+
   @settings/appearance-first-paint @e2e
   Scenario: The chosen appearance is in place before the first frame
     Given a user who picked Light, or whose device prefers light and who follows the system

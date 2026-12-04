@@ -142,7 +142,7 @@ function SeriesStage({
             <img
               src={media.logoUrl}
               alt={media.title}
-              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:max-h-[150px] sm:w-[min(420px,80%)]"
+              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:max-h-[150px] sm:w-[min(420px,80%)]"
             />
           ) : (
             <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">

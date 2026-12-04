@@ -110,7 +110,7 @@ export function BookPage() {
         />
         <BookCover
           url={book.coverUrl}
-          className="mx-auto aspect-[2/3] w-[180px] rounded-lg shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_55%,transparent)] sm:mx-0 sm:w-[200px] lg:w-[260px]"
+          className="mx-auto aspect-[2/3] w-[180px] rounded-lg shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)] sm:mx-0 sm:w-[200px] lg:w-[260px]"
         />
         <div className="min-w-0">
           <h1 className="font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[52px]">

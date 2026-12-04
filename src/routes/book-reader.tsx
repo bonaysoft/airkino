@@ -335,7 +335,7 @@ function PdfReader({ file, start, onPlace }: ReaderProps) {
   return (
     <>
       <div ref={frame} className="absolute inset-x-12 inset-y-4 grid place-items-center sm:inset-x-20">
-        <canvas ref={canvas} data-testid="pdf-page" className="rounded shadow-[0_12px_40px_var(--shade)]" />
+        <canvas ref={canvas} data-testid="pdf-page" className="rounded shadow-[0_12px_40px_var(--shadow)]" />
       </div>
       {state === 'loading' ? <Skeleton className="absolute inset-8 rounded-xl bg-glass" /> : null}
       {state === 'failed' ? <EmptyList>{t('bookReaderFailed')}</EmptyList> : null}

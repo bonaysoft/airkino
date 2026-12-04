@@ -33,7 +33,7 @@ export function CollectionCard({ collection }: { collection: CollectionSummary }
     <Link to={collectionPath(collection)} className="group/card block min-w-0 focus-visible:outline-none">
       <div
         data-theme="dark"
-        className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
+        className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
       >
         {mosaic ? (
           <div className="grid size-full grid-cols-2 grid-rows-2">
