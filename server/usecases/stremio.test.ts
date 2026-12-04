@@ -72,6 +72,10 @@ function fixture(
   } = {},
 ) {
   const downloads: DownloadRecord[] = [...(input.downloads ?? [])]
+  const found =
+    input.found === undefined
+      ? { kind: 'movie' as const, tmdbId: 45745, title: 'Sintel', originalTitle: null, year: '2010' }
+      : input.found
   const indexerRows = input.indexers ?? [
     {
       id: 'knaben',
@@ -99,11 +103,17 @@ function fixture(
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
     mediaProvider: {
-      findByImdbId: vi.fn(async () =>
-        input.found === undefined
-          ? { kind: 'movie', tmdbId: 45745, title: 'Sintel', originalTitle: null, year: '2010' }
-          : input.found,
-      ),
+      findByImdbId: vi.fn(async () => found),
+      summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
+        id,
+        kind,
+        title: found?.title ?? '',
+        originalTitle: found?.title ?? '',
+        releaseYear: found?.year ?? null,
+        posterUrl: null,
+      })),
+      imdbId: vi.fn(async () => null),
+      season: vi.fn(async () => ({ episodeCount: 10, episodes: [] })),
     },
     indexersRepo: {
       listEnabled: async () =>
@@ -265,7 +275,7 @@ describe('the streams of a title', () => {
     })
   })
 
-  it('follows the fulfilment rules and indexer priority without preferring browser-only codecs [spec: stremio/release-rules]', async () => {
+  it('follows the fulfilment rules and indexer priority, in the order automatic fulfilment picks [spec: stremio/release-rules]', async () => {
     const HASH_C = 'c'.repeat(40)
     const HASH_D = 'd'.repeat(40)
     const { deps, search } = fixture({
@@ -291,7 +301,9 @@ describe('the streams of a title', () => {
             { title: 'Sintel 2010 1080p CAM', infoHash: '1'.repeat(40), seeders: 500 },
             { title: 'Sintel 2010 720p WEB-DL', infoHash: '2'.repeat(40), seeders: 400 },
             { title: 'Sintel 2010 1080p WEB-DL', infoHash: '3'.repeat(40), seeders: 2 },
-            // Within 1080p, Stremio ignores preferBrowserPlayable so x265 with more seeders beats x264.
+            // A release of another title is never offered, however well it scores.
+            { title: 'Sintel Returns 2024 2160p HDR WEB-DL', infoHash: 'e'.repeat(40), seeders: 900 },
+            // Within 1080p, a browser-playable x264 goes first, as Stremio Web plays in a browser.
             { title: 'Sintel 2010 1080p WEB-DL x264 AAC', infoHash: HASH_A, seeders: 10 },
             { title: 'Sintel 2010 1080p WEB-DL x265', infoHash: HASH_B, seeders: 30 },
             // Higher tier wins regardless of seeders.
@@ -312,7 +324,7 @@ describe('the streams of a title', () => {
         async (s) => ((await verifyStremioTicket(secret, s.url.split('/').pop() as string)) as LiveTicket).infoHash,
       ),
     )
-    expect(hashes).toEqual([HASH_C, HASH_B, HASH_A])
+    expect(hashes).toEqual([HASH_C, HASH_A, HASH_B])
     // Only the primary video indexer was queried; music-only and lower-priority secondary were skipped.
     expect(search).toHaveBeenCalledTimes(1)
     expect(search).toHaveBeenCalledWith({ id: 'primary' }, expect.anything())

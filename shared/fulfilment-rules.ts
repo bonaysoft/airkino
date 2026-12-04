@@ -2,6 +2,7 @@
 // The rules are instance-wide, one paragraph per media kind. The picker is pure so the
 // server fulfils with it and the Rules tab previews with it, against the same releases.
 
+import { normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
 import type { IndexerSearchItem, RejectionReason } from './types'
@@ -98,6 +99,18 @@ export interface FulfilmentTarget {
   episodeCount?: number | null
   /** For a book: an ebook (the default) or an audiobook. */
   bookFormat?: 'ebook' | 'audiobook' | null
+  /** For a film or series: the title a release must name; without it any release is taken as found. */
+  subject?: ReleaseSubject | null
+}
+
+/** The film or series a release must be of: what indexers report about it, or its names. */
+export interface ReleaseSubject {
+  /** Every name it goes by: English first, then the localized and original names. */
+  titles: string[]
+  /** A film's release year; a release a year off still counts, as regions release on different dates. */
+  year: string | null
+  imdbId: string | null
+  tmdbId: number | null
 }
 
 export type { RejectionReason }
@@ -200,14 +213,17 @@ export function judgeRelease(
   const video = rules.video
   const tier = videoTier(release)
   const playable = isBrowserPlayable(release)
+  if (target.subject && !releaseNamesSubject(release, target.subject, target.kind)) {
+    return verdict('wrong-title', tier, playable)
+  }
   if (target.kind === 'tv' && target.seasonNumber != null && !fitsSeason(release.title, target)) {
     return verdict('wrong-season', tier, playable)
   }
   if (hasExcludedWord(release.title, video.excludedWords)) return verdict('excluded-word', tier, playable)
   if ((release.seeders ?? 0) < video.minSeeders) return verdict('too-few-seeders', tier, playable)
   if (video.maxSizeGb !== null && release.size !== null) {
-    const episodes =
-      target.kind === 'tv' && !target.episodeNumber && isSeasonPack(release.title) ? target.episodeCount : 1
+    // A season pack holds every episode, also when only one of them is wanted.
+    const episodes = target.kind === 'tv' && isSeasonPack(release.title) ? target.episodeCount : 1
     if (release.size / Math.max(1, episodes ?? 1) > video.maxSizeGb * 1024 ** 3) {
       return verdict('too-large', tier, playable)
     }
@@ -217,6 +233,41 @@ export function judgeRelease(
   if (video.subtitles === 'require-chinese' && !hasChinese(release))
     return verdict('no-chinese-subtitles', tier, playable)
   return verdict(null, tier, playable)
+}
+
+/**
+ * Whether a release is of the film or series: by the IMDb or TMDB id an indexer reports, or
+ * else by naming one of its titles (and, for a film, its year or none).
+ */
+export function releaseNamesSubject(
+  release: Pick<IndexerSearchItem, 'title'> & Partial<Pick<IndexerSearchItem, 'imdbId' | 'tmdbId'>>,
+  subject: ReleaseSubject,
+  kind: FulfilmentTarget['kind'],
+): boolean {
+  const imdb = Number(/^tt(\d+)$/i.exec(subject.imdbId ?? '')?.[1] ?? 0)
+  if (release.imdbId && imdb > 0) return release.imdbId === imdb
+  if (release.tmdbId && subject.tmdbId) return release.tmdbId === subject.tmdbId
+  const text = matchText(release.title)
+  if (!subject.titles.some((title) => namesTitle(text, title))) return false
+  if (kind !== 'movie') return true
+  if (/(^| )(collection|合集)( |$)/.test(text)) return false
+  const wanted = Number(subject.year)
+  const years = text.match(/\b(19|20)\d{2}\b/g)
+  if (!wanted || !years) return true
+  return years.some((year) => Math.abs(Number(year) - wanted) <= 1)
+}
+
+/** Release text to compare names in: accents dropped (`Amélie` is `amelie`), words split on anything else. */
+function matchText(value: string): string {
+  return normalizeReleaseText(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
+}
+
+function namesTitle(text: string, title: string): boolean {
+  // Release names often drop a leading article: `Shawshank.Redemption.1994`.
+  const name = matchText(title).replace(/^(the|a|an) (?=\S)/, '')
+  if (!name) return false
+  if (/[\u4e00-\u9fff]/.test(name)) return text.includes(name)
+  return ` ${text} `.includes(` ${name} `)
 }
 
 /** The tier of a video release, or null for anything below 720p or unknown. */

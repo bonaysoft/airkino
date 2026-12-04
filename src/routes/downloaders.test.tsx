@@ -83,6 +83,18 @@ const joinCode: DownloaderJoinCode = {
 }
 
 function task(overrides: Partial<AdminDownloadTask>): AdminDownloadTask {
+  const merged = taskFields(overrides)
+  if ('media' in overrides) return merged
+  const { request } = merged
+  return {
+    ...merged,
+    media: request
+      ? { title: request.title, year: request.year, imageUrl: request.imageUrl, seasonNumber: request.seasonNumber }
+      : null,
+  }
+}
+
+function taskFields(overrides: Partial<AdminDownloadTask>): AdminDownloadTask {
   return {
     id: 'task-run',
     status: 'running',
@@ -102,6 +114,7 @@ function task(overrides: Partial<AdminDownloadTask>): AdminDownloadTask {
       indexer: 'Knaben',
       grade: '1080p WEB-DL',
     },
+    media: null,
     infoHash: 'b3f1c29e0a',
     totalBytes: 6.1 * GB,
     downloadedBytes: 3.8 * GB,

@@ -102,3 +102,9 @@ Feature: Download monitoring
     Given the instance's pause limit is 30 minutes
     When a download has been paused for longer than that
     Then it is canceled
+
+  @downloads/started-title @usecase
+  Scenario: A download started from Stremio shows its title
+    Given a film or an episode downloading because it was played in Stremio, with no request
+    When an administrator opens Downloads › Tasks
+    Then the task shows the title's name, poster and season as a requested one does, and its episode can be watched while it downloads

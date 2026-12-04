@@ -219,6 +219,50 @@ describe('getNodeTask', () => {
     expect(await getNodeTask(single, 'dl-run')).toMatchObject({ watch: null })
   })
 
+  it('names and pictures a download with no request by the title it was started for, as Stremio starts them [spec: downloads/started-title]', async () => {
+    const summary = vi.fn(async (_source: unknown, kind: string, id: number) => ({
+      title: kind === 'tv' ? '人生切割术' : '奥本海默',
+      releaseYear: kind === 'tv' ? '2022' : '2023',
+      posterUrl: `https://image.test/${id}.jpg`,
+    }))
+    const stremio = deps({
+      requestsRepo: { listByDownloads: vi.fn(async () => []) },
+      mediaSourcesRepo: { findEnabled: async () => null },
+      metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
+      mediaProvider: { summary },
+      downloaderHub: {
+        getStreamLayout: vi.fn(async () => ({
+          pieceCount: 1,
+          pieceLength: 1,
+          files: [{ fileIdx: 0, path: 'Severance.S02E07.2160p.mkv', length: 90 }],
+        })),
+      },
+    })
+    stremio.downloadsRepo.listAll = vi.fn(async () => ({
+      items: [
+        record({ id: 'film', resourceKey: 'tmdb:movie:872585' }),
+        record({ id: 'episode', resourceKey: 'tmdb:tv:95396', spec: { title: 'Severance.S02E07.2160p' } as never }),
+        record({ id: 'other', resourceKey: 'btih:abc' }),
+      ],
+      total: 3,
+    }))
+    const { items } = await listNodeTasks(stremio, { page: 1, pageSize: 30 })
+    expect(items.map((task) => task.media)).toEqual([
+      { title: '奥本海默', year: '2023', imageUrl: 'https://image.test/872585.jpg', seasonNumber: null },
+      { title: '人生切割术', year: '2022', imageUrl: 'https://image.test/95396.jpg', seasonNumber: 2 },
+      null,
+    ])
+    expect(summary).toHaveBeenCalledTimes(2)
+    // Its episode plays while it downloads, as a requested season's would.
+    stremio.downloadsRepo.findOwnedById = vi.fn(async () =>
+      record({ resourceKey: 'tmdb:tv:95396', spec: { title: 'Severance.S02E07.2160p' } as never }),
+    )
+    expect(await getNodeTask(stremio, 'dl-run')).toMatchObject({
+      media: { title: '人生切割术', seasonNumber: 2 },
+      watch: { kind: 'episode', tmdbId: 95396, seasonNumber: 2, episodeNumber: 7 },
+    })
+  })
+
   it('offers nothing to watch when the download cannot stream now or matches no film or season', async () => {
     const tv = deps({
       requestsRepo: {

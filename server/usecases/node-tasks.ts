@@ -1,18 +1,22 @@
 import { downloadEpisodes, isStreamableNow, type TorrentFile } from '@server/domain/availability'
+import { readEpisode } from '@server/domain/media-file'
 import {
   DOWNLOAD_TASK_GROUP_STATUSES,
   DOWNLOAD_TASK_GROUPS,
   type DownloadTaskGroup,
 } from '@shared/download-task-groups'
 import { parseTmdbMediaKey } from '@shared/media-key'
+import { releaseSeasons } from '@shared/release-season'
 import type {
   AdminDownloadTask,
   AdminDownloadTaskDetails,
   AdminDownloadTaskPage,
   AdminDownloadTaskWatch,
+  MediaSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { pausable } from './downloads'
+import { resolveSourceTarget } from './media-sources'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, OwnedDownloadRecord, RequestRecord } from './ports'
 
 /** Statuses during which a node holds the torrent and reports its layout. */
@@ -66,7 +70,7 @@ export async function getNodeTask(deps: Deps, id: string): Promise<AdminDownload
     storage: storage ? { id: storage.id, name: storage.name } : null,
     destination: record.resultTargetFolder ?? record.spec.targetFolder ?? null,
     ...torrent,
-    watch: watchTarget(record, described.request, torrentFiles),
+    watch: watchTarget(record, described.request, described.task.media, torrentFiles),
   }
 }
 
@@ -98,11 +102,13 @@ async function torrentContents(
 
 /**
  * Where the web player plays a download while it runs: its film, or the first episode its
- * torrent holds of the requested season. Null when it cannot stream now or matches no title.
+ * torrent holds of the requested season (or the season its release names). Null when it cannot
+ * stream now or matches no title.
  */
 function watchTarget(
   record: DownloadRecord,
   request: RequestRecord | null,
+  media: AdminDownloadTask['media'],
   files: TorrentFile[] | null,
 ): AdminDownloadTaskWatch | null {
   if (!isStreamableNow({ status: record.status, sourceType: record.spec.sourceType })) return null
@@ -110,13 +116,56 @@ function watchTarget(
   const title = mediaKey ? parseTmdbMediaKey(mediaKey) : null
   if (!title) return null
   if (title.kind === 'movie') return { kind: 'movie', tmdbId: title.tmdbId }
-  const seasonNumber = request?.seasonNumber
+  const seasonNumber = media?.seasonNumber
   if (seasonNumber == null) return null
   const held = downloadEpisodes(record.spec.title ?? null, files, seasonNumber)
   if (held.wholeSeason) return null
   const episodes = [...held.episodes].filter(([, fileIdx]) => fileIdx !== null).map(([episode]) => episode)
   if (episodes.length === 0) return null
   return { kind: 'episode', tmdbId: title.tmdbId, seasonNumber, episodeNumber: Math.min(...episodes) }
+}
+
+type TitleSummary = Pick<MediaSearchItem, 'title' | 'releaseYear' | 'posterUrl'>
+
+/**
+ * The titles downloads with no request were started for (from Stremio, say), by media key, in the
+ * instance's language. A title that cannot be read now is left out; the task shows its release name.
+ */
+async function startedTitles(deps: Deps, records: DownloadRecord[]): Promise<Map<string, TitleSummary>> {
+  const keys = [
+    ...new Set(records.flatMap((record) => (record.resourceKind === 'release' ? [record.resourceKey] : []))),
+  ].flatMap((key) => {
+    const title = parseTmdbMediaKey(key)
+    return title ? [{ key, title }] : []
+  })
+  const titles = new Map<string, TitleSummary>()
+  if (keys.length === 0) return titles
+  try {
+    const source = await resolveSourceTarget(deps, 'tmdb')
+    await Promise.all(
+      keys.map(async ({ key, title }) => {
+        const summary = await deps.mediaProvider.summary(source, title.kind, title.tmdbId).catch(() => null)
+        if (summary) titles.set(key, summary)
+      }),
+    )
+  } catch {
+    // Without a metadata source the tasks show their release names.
+  }
+  return titles
+}
+
+function startedMedia(record: DownloadRecord, titles: Map<string, TitleSummary>): AdminDownloadTask['media'] {
+  const summary = record.resourceKind === 'release' ? titles.get(record.resourceKey) : undefined
+  if (!summary) return null
+  const name = record.spec.title ?? record.resultName ?? ''
+  const seasons = releaseSeasons(name)
+  const tv = parseTmdbMediaKey(record.resourceKey)?.kind === 'tv'
+  return {
+    title: summary.title,
+    year: summary.releaseYear,
+    imageUrl: summary.posterUrl,
+    seasonNumber: tv ? (readEpisode(name)?.seasonNumber ?? (seasons.length === 1 ? (seasons[0] ?? null) : null)) : null,
+  }
 }
 
 async function describeTasks(
@@ -135,6 +184,10 @@ async function describeTasks(
       requestByDownload.set(request.downloadId, request)
     }
   }
+  const titles = await startedTitles(
+    deps,
+    records.filter((record) => !requestByDownload.has(record.id)),
+  )
   const downloaderNames = new Map(
     downloaders.map((downloader) => [downloader.id, downloader.description ?? downloader.node?.nodeName ?? null]),
   )
@@ -165,6 +218,14 @@ async function describeTasks(
             grade: request.release?.grade ?? null,
           }
         : null,
+      media: request
+        ? {
+            title: request.display.title,
+            year: request.display.year,
+            imageUrl: request.display.imageUrl,
+            seasonNumber: request.seasonNumber,
+          }
+        : startedMedia(record, titles),
       infoHash: record.infoHash,
       totalBytes: record.totalBytes,
       downloadedBytes: record.downloadedBytes,

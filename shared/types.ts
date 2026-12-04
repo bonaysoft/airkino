@@ -1752,6 +1752,7 @@ export type FulfilmentMessage = (typeof FULFILMENT_MESSAGES)[number]
 /** Why the fulfilment rules turn a release down. */
 export const REJECTION_REASONS = [
   'no-magnet',
+  'wrong-title',
   'wrong-season',
   'excluded-word',
   'too-few-seeders',
@@ -2489,6 +2490,11 @@ export interface AdminDownloadTask {
     /** The release's grade, such as `1080p WEB-DL`. */
     grade: string | null
   } | null
+  /**
+   * The film or series it downloads, for its poster and name: what its request asked for, or
+   * else the title it was started for (a Stremio stream, say). Null for a download of no title.
+   */
+  media: { title: string; year: string | null; imageUrl: string | null; seasonNumber: number | null } | null
   infoHash: string | null
   totalBytes: number | null
   downloadedBytes: number

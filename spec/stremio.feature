@@ -25,7 +25,7 @@ Feature: Stremio addon
   Scenario: Live candidates follow the fulfilment rules and indexer priority
     Given the media index does not hold the film and the instance has fulfilment rules
     When Stremio asks for its streams
-    Then only releases that pass the rules are offered, ranked in the same order as automatic fulfilment without preferring browser-only codecs
+    Then only releases of that title that pass the rules are offered, searched and ranked as automatic fulfilment searches and ranks them, so the first stream is the release a request would get
 
   @stremio/active-download @usecase
   Scenario: An in-progress download is offered first and reused

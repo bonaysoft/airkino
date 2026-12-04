@@ -42,12 +42,6 @@ export function parseStremioId(type: string, id: string): StremioTitleId | null 
   return null
 }
 
-/** What indexers are searched for: the English title with its year, or the episode. */
-export function releaseQuery(title: string, year: string | null, id: StremioTitleId): string {
-  if (id.type === 'movie') return year ? `${title} ${year}` : title
-  return `${title} S${pad(id.season ?? 0)}E${pad(id.episode ?? 0)}`
-}
-
 /**
  * Whether a release can hold the wanted film or episode: for an episode, it is
  * that episode or a pack of its season; a film's release is taken as found.
@@ -105,8 +99,4 @@ export function qualityLabel(quality: { resolution: string; source: string }): s
 
 function largest(files: readonly TorrentFileEntry[]): TorrentFileEntry {
   return files.reduce((best, file) => (file.sizeBytes > best.sizeBytes ? file : best))
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0')
 }

@@ -9,6 +9,19 @@ Feature: Indexing
     Then the first wanted tier with an acceptable release wins, and within a tier the one a browser can play comes first
     And releases with too few seeders, too large, of an unwanted tier or with an excluded word are never chosen
 
+  @indexing/release-of-title @domain
+  Scenario: Only a release of the wanted title is chosen
+    Given releases that name the film, the same name in another year, another film and a collection
+    When the rules choose for the film
+    Then only a release whose reported id is the film's, or that names one of its titles and its year (or one either side), is chosen
+
+  @indexing/search-english-first @usecase
+  Scenario: A film or episode is searched by its English title first
+    Given an instance that reads metadata in Chinese
+    When a request or Stremio searches for a film or an episode
+    Then the indexers are searched by the English title first and by the Chinese title only when that finds nothing acceptable
+    And an episode is searched by its number first and by its season pack next, the pack judged by the size of one episode
+
   @indexing/rules-preview @web
   Scenario: The rules preview follows every change
     Given the Rules tab with the releases found for a sample film
