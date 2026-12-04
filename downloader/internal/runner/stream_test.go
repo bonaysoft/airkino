@@ -160,11 +160,12 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 
 	// A task started to be streamed fetches its file's beginning first.
 	r.OnTaskAssign(context.Background(), assign(server, &protocol.TaskStream{FileIdx: 0}))
-	waitUntil(t, "the first wanted pieces", func() bool { return len(server.received()) == 3 })
+	waitUntil(t, "the first wanted pieces", func() bool { return len(server.received()) == 2 })
 	if got := stream.wanted()[0]; got != (streamWant{fileIdx: 0, offset: 0, length: defaultStreamReadahead}) {
 		t.Fatalf("first want = %+v", got)
 	}
-	want := []string{"/api/downloads/task-1/stream-pieces/0=p000", "/api/downloads/task-1/stream-pieces/1=p001", "/api/downloads/task-1/stream-pieces/3=p003"}
+	// Piece 3 waits for piece 2, which the player reads before it.
+	want := []string{"/api/downloads/task-1/stream-pieces/0=p000", "/api/downloads/task-1/stream-pieces/1=p001"}
 	if got := server.received(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("uploaded %v, want %v", got, want)
 	}
@@ -175,17 +176,22 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 		t.Fatalf("authorization = %q", auth)
 	}
 
-	// A piece that completes later goes up once, a piece already up is not sent again.
+	// A piece that completes later goes up once, followed by the pieces after
+	// it; a piece already up is not sent again.
 	stream.finish(2)
-	waitUntil(t, "piece 2", func() bool { return len(server.received()) == 4 })
+	waitUntil(t, "pieces 2 and 3", func() bool { return len(server.received()) == 4 })
+	if got := server.received()[2:]; fmt.Sprint(got) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/2=p002", "/api/downloads/task-1/stream-pieces/3=p003"}) {
+		t.Fatalf("after piece 2 completed uploaded %v", got)
+	}
 
 	// A seek moves the wanted span; only its pieces are uploaded.
 	r.OnStreamWant(context.Background(), protocol.StreamWant{DownloadID: "task-1", FileIdx: 0, Offset: 32, Length: 8})
-	stream.finish(9)
 	stream.finish(5)
-	waitUntil(t, "piece 9", func() bool { return len(server.received()) == 5 })
-	if got := server.received()[4]; got != "/api/downloads/task-1/stream-pieces/9=p009" {
-		t.Fatalf("after the seek uploaded %s", got)
+	stream.finish(8)
+	stream.finish(9)
+	waitUntil(t, "pieces 8 and 9", func() bool { return len(server.received()) == 6 })
+	if got := server.received()[4:]; fmt.Sprint(got) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/8=p008", "/api/downloads/task-1/stream-pieces/9=p009"}) {
+		t.Fatalf("after the seek uploaded %v", got)
 	}
 	if got := stream.wanted()[1]; got != (streamWant{fileIdx: 0, offset: 32, length: 8}) {
 		t.Fatalf("seek want = %+v", got)
@@ -236,5 +242,107 @@ func TestStreamPieceURL(t *testing.T) {
 	}
 	if _, err := protocol.StreamPieceURL("https://airkino.test/api/elsewhere", 0); err == nil {
 		t.Fatal("an upload base URL without /uploads was accepted")
+	}
+}
+
+// gatedPut holds each piece it is handed until the test lets it go, as an
+// upload over a slow link would.
+type gatedPut struct {
+	started chan int
+	release chan struct{}
+}
+
+func newGatedPut() *gatedPut {
+	return &gatedPut{started: make(chan int, 16), release: make(chan struct{})}
+}
+
+func (g *gatedPut) put(ctx context.Context, piece int, _ []byte) error {
+	g.started <- piece
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
+func (g *gatedPut) next(t *testing.T) int {
+	t.Helper()
+	select {
+	case piece := <-g.started:
+		return piece
+	case <-time.After(5 * time.Second):
+		t.Fatal("no piece went up")
+		return -1
+	}
+}
+
+func runStreamer(t *testing.T, s *streamer) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		s.run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
+func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
+	// [spec: downloads/stream-seek-first] The player waits at piece 0 while
+	// pieces after it already completed: none of them takes the uplink before
+	// piece 0, which goes up first once it completes.
+	stream := newFakeStreamEngine(1, 2, 3, 4, 5)
+	var uploaded []int
+	put := func(_ context.Context, piece int, _ []byte) error {
+		uploaded = append(uploaded, piece)
+		return nil
+	}
+	s := newStreamer("task-1", stream, put, discardLogger())
+	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 40}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.uploadWanted(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(uploaded) != 0 {
+		t.Fatalf("uploaded %v while the player waits for piece 0", uploaded)
+	}
+	stream.finish(0)
+	if err := s.uploadWanted(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(uploaded) != fmt.Sprint([]int{0, 1, 2, 3, 4, 5}) {
+		t.Fatalf("uploaded %v, want pieces 0 to 5 in order", uploaded)
+	}
+}
+
+func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
+	// [spec: downloads/stream-seek-first] While the pieces after the old
+	// position go up, the player seeks: the piece at the new position goes up
+	// next, not the rest of the old position's pieces.
+	stream := newFakeStreamEngine(0, 1, 2, 3, 8, 9)
+	gate := newGatedPut()
+	s := newStreamer("task-1", stream, gate.put, discardLogger())
+	runStreamer(t, s)
+	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 16}); err != nil {
+		t.Fatal(err)
+	}
+	if got := gate.next(t); got != 0 {
+		t.Fatalf("first upload = piece %d, want 0", got)
+	}
+	if err := s.want(streamWant{fileIdx: 0, offset: 32, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	gate.release <- struct{}{}
+	if got := gate.next(t); got != 8 {
+		t.Fatalf("after the seek uploaded piece %d, want 8", got)
+	}
+	close(gate.release)
+	if got := gate.next(t); got != 9 {
+		t.Fatalf("then uploaded piece %d, want 9", got)
 	}
 }
