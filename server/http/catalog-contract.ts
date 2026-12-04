@@ -80,6 +80,15 @@ export const catalogOperations = [
     'BookEdition',
     'catalog',
   ],
+  ['/catalog/novels', 'listNovels', 'Search web novels on every platform AirMeta serves', 'NovelCollection', 'catalog'],
+  ['/catalog/novels/{mediaKey}', 'getNovel', 'Get a web novel from its platform', 'Novel', 'catalog'],
+  [
+    '/catalog/novels/{mediaKey}/chapters',
+    'listNovelChapters',
+    'List the chapters of a web novel, each linked to where it is read on its platform',
+    'NovelChapterCollection',
+    'catalog',
+  ],
   ['/catalog/albums', 'listAlbums', 'Query albums by keyword, artist, genre, type, or year', 'AlbumPage', 'catalog'],
   ['/catalog/albums/{mediaKey}', 'getAlbum', 'Get an album independent of its release editions', 'Album', 'catalog'],
   [

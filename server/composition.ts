@@ -32,6 +32,7 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createKworbCharts } from './adapters/providers/kworb-charts'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
+import { airMetaNovels } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
@@ -260,6 +261,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     spotifyCharts: createKworbCharts(metadataCloud),
     musicIds: createAirMetaMusicIds(metadataCloud),
     airTimes: tvmazeAirTimes,
+    novelProvider: airMetaNovels,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),

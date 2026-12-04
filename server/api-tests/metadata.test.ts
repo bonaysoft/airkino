@@ -88,6 +88,8 @@ describe('Admin › Metadata', () => {
         { id: 'wikipedia', ...unserved },
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },
+        { id: 'qidian', ...unserved },
+        { id: 'jjwxc', ...unserved },
       ],
     })
 

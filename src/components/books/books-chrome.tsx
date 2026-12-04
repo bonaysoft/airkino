@@ -42,6 +42,8 @@ export function BookCover({ url, className }: { url: string | null; className?: 
     <img
       src={url}
       alt=""
+      // Some cover hosts, such as 晋江's, refuse an image asked for from another site's page.
+      referrerPolicy="no-referrer"
       loading="lazy"
       className={cn('object-cover', className)}
       onError={(event) => {
@@ -62,9 +64,12 @@ export function BookPoster({
   author,
   coverUrl,
   sub,
+  kind = 'book',
 }: {
   to: string
   mediaKey: string
+  /** A web novel is saved as its own kind; it shows the same as a book. */
+  kind?: 'book' | 'novel'
   title: string
   author: string | null
   coverUrl: string | null
@@ -72,7 +77,7 @@ export function BookPoster({
 }) {
   const { t } = useTranslation()
   const library = useLibrary()
-  const input = { mediaKey, kind: 'book' as const }
+  const input = { mediaKey, kind }
   const status = library.getResourceStatus(input)
   const next: MediaStatus = status === 'none' ? 'saved' : 'none'
   return (

@@ -66,7 +66,8 @@ export class RequestSeasonMismatchError extends RequestStateConflictError {}
 export function requestKind(mediaKey: string): RequestKind {
   // A song or an artist to follow is a music request as well as an album (ADR 0016).
   const kind = musicRequestTarget(mediaKey) ? 'music' : getMediaKeyLibraryKind(mediaKey)
-  if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')
+  // A web novel is followed and read on its platform, not got (ADR 0018).
+  if (!kind || kind === 'novel') throw new RequestItemInvalidError('This item cannot be requested.')
   return kind
 }
 

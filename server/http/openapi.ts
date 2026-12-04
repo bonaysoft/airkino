@@ -1141,7 +1141,11 @@ function sessionQueryParameters(operationId: string): object[] {
       page,
       queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: 60, default: 36 }),
       language,
-      queryParameter('kind', { type: 'string', enum: ['all', 'movie', 'tv', 'music', 'book'], default: 'all' }),
+      queryParameter('kind', {
+        type: 'string',
+        enum: ['all', 'movie', 'tv', 'music', 'book', 'novel'],
+        default: 'all',
+      }),
       queryParameter('status', { type: 'string', enum: ['all', 'unwatched', 'watched'], default: 'all' }),
     ],
     listCalendarEntries: [
@@ -1954,7 +1958,7 @@ function schemas() {
       properties: {
         mediaKey: { type: 'string' },
         id: { type: ['integer', 'null'] },
-        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book'] },
+        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book', 'novel'] },
         savedAt: nullableDateTime,
         watchedAt: nullableDateTime,
         updatedAt: dateTime,
@@ -2046,7 +2050,10 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       required: ['mediaKey', 'kind'],
-      properties: { mediaKey: { type: 'string' }, kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book'] } },
+      properties: {
+        mediaKey: { type: 'string' },
+        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book', 'novel'] },
+      },
     },
     MusicCollection: {
       type: 'object',

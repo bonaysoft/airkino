@@ -1,5 +1,5 @@
 export type MediaKind = 'movie' | 'tv'
-export type LibraryKind = MediaKind | 'music' | 'book'
+export type LibraryKind = MediaKind | 'music' | 'book' | 'novel'
 
 export interface MediaSearchItem {
   id: number
@@ -69,6 +69,52 @@ export interface BookDetails extends BookSearchItem {
   workKey: string | null
   editionKey: string | null
   editions: BookEditionSummary[]
+}
+
+/** The platforms a web novel can come from: where it first appeared and is updated (ADR 0018). */
+export const NOVEL_PLATFORMS = ['qidian', 'jjwxc'] as const
+export type NovelPlatform = (typeof NOVEL_PLATFORMS)[number]
+
+/** A serial still gaining chapters, or one its author finished. */
+export type NovelStatus = 'serializing' | 'finished'
+
+/** A web novel as a list shows it. `mediaKey` is `<platform>:novel:<id>`. */
+export interface NovelSearchItem {
+  mediaKey: string
+  platform: NovelPlatform
+  /** The platform's own id for the novel. */
+  id: string
+  title: string
+  author: string
+  coverUrl: string | null
+  synopsis: string
+  tags: string[]
+  status: NovelStatus | null
+  /** How many characters it runs to, as the platform counts them. */
+  words: number | null
+  /** The novel's page on its platform. */
+  url: string
+}
+
+export interface NovelDetails extends NovelSearchItem {
+  status: NovelStatus
+  chapterCount: number | null
+  /** When the latest chapter came out. */
+  updatedAt: string | null
+  latestChapter: { id: string; title: string; publishedAt: string | null; url: string } | null
+}
+
+/** One chapter of a novel. Its text is read on its platform, at `url`. */
+export interface NovelChapter {
+  id: string
+  /** The volume (卷) it is in, when the novel has volumes. */
+  volume: string | null
+  title: string
+  words: number | null
+  publishedAt: string | null
+  /** Whether reading it is paid on its platform. */
+  vip: boolean
+  url: string
 }
 
 export type MediaDiscoverSort =
@@ -1247,6 +1293,8 @@ export const METADATA_ADDON_IDS = [
   'wikipedia',
   'tvmaze',
   'anizip',
+  'qidian',
+  'jjwxc',
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
@@ -1294,6 +1342,8 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'wikipedia',
   'tvmaze',
   'anizip',
+  'qidian',
+  'jjwxc',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 
@@ -1943,7 +1993,7 @@ export type RequestStage = (typeof REQUEST_STAGES)[number]
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 
 /** What a user can request: a film, one season of a series, a book or an album. */
-export type RequestKind = LibraryKind
+export type RequestKind = Exclude<LibraryKind, 'novel'>
 
 export interface RequestDownload {
   id: string

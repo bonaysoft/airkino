@@ -19,6 +19,7 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   Disc3,
+  Feather,
   Film,
   Globe,
   Image as ImageIcon,
@@ -26,6 +27,7 @@ import {
   LoaderCircle,
   Music,
   RefreshCw,
+  ScrollText,
   Sparkles,
   Star,
   TrendingUp,
@@ -97,6 +99,8 @@ const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?
   wikipedia: { name: 'Wikipedia', icon: <BookText /> },
   tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },
   anizip: { name: 'ani.zip', icon: <ListOrdered /> },
+  qidian: { name: '起点中文网', icon: <ScrollText /> },
+  jjwxc: { name: '晋江文学城', icon: <Feather /> },
   omdb: { name: 'OMDb', icon: <Star />, last: true },
   mdblist: { name: 'MDBList', icon: <Award />, last: true },
 }
@@ -648,6 +652,7 @@ function SampleLine(
           <img
             src={sample.imageUrl}
             alt=""
+            referrerPolicy="no-referrer"
             className={cn(
               'flex-none rounded-[5px]',
               sampleArtSize(sample.imageShape),

@@ -45,6 +45,8 @@ const SAMPLE_ARTIST = { name: 'Radiohead', wikidataId: 'Q44190' }
 // Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
+// 诡秘之主 on 起点 and 高攀 on 晋江.
+const SAMPLE_NOVEL_IDS = { qidian: '1010868264', jjwxc: '4472787' } as const
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   daily: 24 * 60 * 60 * 1000,
@@ -327,6 +329,12 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       const airing = await deps.animeEpisodes.airing(sources.anizip as string, SAMPLE_ANIME.tmdbId, 1)
       if (!airing) throw new Error('ani.zip has no mapping for the sample anime.')
       return plainSample(SAMPLE_ANIME.title, airing.date, null, 'poster')
+    }
+    case 'qidian':
+    case 'jjwxc': {
+      const sources = await keylessSample(deps, provider)
+      const novel = await deps.novelProvider.novel(sources[provider] as string, provider, SAMPLE_NOVEL_IDS[provider])
+      return plainSample(novel.title, novel.author || null, novel.coverUrl, 'poster')
     }
   }
 }
