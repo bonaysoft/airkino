@@ -87,12 +87,27 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     expect(evaluateMusicCollectionSubscription).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
   })
 
-  it('leaves the rest unchecked when MusicBrainz cannot be reached', async () => {
+  it('waits and asks again when MusicBrainz is busy, so one busy answer does not stop the run', async () => {
+    let calls = 0
+    const f = fixture([song('1', 'Paranoid Android'), song('2', 'Paranoid Android')], async () => {
+      calls += 1
+      if (calls === 2) throw new MusicProviderError('busy', 502, 'MUSICBRAINZ_REQUEST_FAILED')
+      return [paranoid]
+    })
+    const pause = vi.fn(async () => undefined)
+    expect(await matchMusicTracks(f.deps, NOW, 50, pause)).toEqual({ matched: 2, notFound: 0 })
+    expect(f.findRecordings).toHaveBeenCalledTimes(3)
+    expect(pause).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the rest unchecked when MusicBrainz stays unreachable', async () => {
     const f = fixture([song('1', 'Paranoid Android'), song('2', 'Airbag')], async () => {
       throw new MusicProviderError('busy', 429, 'MUSICBRAINZ_REQUEST_FAILED')
     })
-    expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 0, notFound: 0 })
-    expect(f.findRecordings).toHaveBeenCalledOnce()
+    const pause = vi.fn(async () => undefined)
+    expect(await matchMusicTracks(f.deps, NOW, 50, pause)).toEqual({ matched: 0, notFound: 0 })
+    expect(f.findRecordings).toHaveBeenCalledTimes(3)
+    expect(pause).toHaveBeenCalledTimes(2)
     expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
   })
 })
