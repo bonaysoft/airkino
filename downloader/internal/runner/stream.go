@@ -128,25 +128,16 @@ func (s *streamer) run(ctx context.Context) {
 	}
 }
 
-// uploadWanted uploads, in order, every complete piece of the wanted span
-// that was not uploaded yet.
+// uploadWanted uploads the pieces of the wanted span in order, from its start
+// up to the first piece not downloaded yet. The player reads the span in that
+// order, so a later piece going up first would only hold the uplink while the
+// player waits. The span is read again after every piece, so a seek turns the
+// uploads to the new position once the piece in flight is up.
 func (s *streamer) uploadWanted(ctx context.Context) error {
-	s.mu.Lock()
-	span := s.span
-	s.mu.Unlock()
-	for piece := span.Begin; piece < span.End; piece++ {
-		s.mu.Lock()
-		done := s.uploaded[piece]
-		s.mu.Unlock()
-		if done {
-			continue
-		}
-		complete, err := s.engine.PieceComplete(s.downloadID, piece)
-		if err != nil {
+	for {
+		piece, ok, err := s.nextWanted()
+		if err != nil || !ok {
 			return err
-		}
-		if !complete {
-			continue
 		}
 		data, err := s.engine.ReadPiece(s.downloadID, piece)
 		if err != nil {
@@ -160,7 +151,25 @@ func (s *streamer) uploadWanted(ctx context.Context) error {
 		s.mu.Unlock()
 		s.log.Debug("uploaded stream piece", "piece", piece, "bytes", len(data))
 	}
-	return nil
+}
+
+// nextWanted is the first piece of the wanted span that was not uploaded yet,
+// when it is complete.
+func (s *streamer) nextWanted() (int, bool, error) {
+	s.mu.Lock()
+	span := s.span
+	s.mu.Unlock()
+	for piece := span.Begin; piece < span.End; piece++ {
+		s.mu.Lock()
+		done := s.uploaded[piece]
+		s.mu.Unlock()
+		if done {
+			continue
+		}
+		complete, err := s.engine.PieceComplete(s.downloadID, piece)
+		return piece, complete && err == nil, err
+	}
+	return 0, false, nil
 }
 
 // pieceUploader PUTs a verified piece to Airkino with the task's upload token.

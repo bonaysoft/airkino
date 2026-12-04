@@ -90,6 +90,13 @@ Feature: Download monitoring
     When the user presses Play and drags the position to a part not downloaded yet
     Then playback starts within seconds and, after the drag, continues from the new position
 
+  @downloads/stream-seek-first @usecase
+  Scenario: After a drag, the part the player waits for goes up before anything else
+    Given a film played while it downloads, whose node uploads its parts over a slow link
+    When the user drags the position to a part not uploaded yet
+    Then the node uploads the part at the new position as soon as it has it, before any later part or any part of the old position
+    And the parts after it follow in the order the player reads them
+
   @downloads/stream-buffer-cleanup @api
   Scenario: The stream buffer is cleared once a streamed download ends
     Given a download that is being played while it downloads
