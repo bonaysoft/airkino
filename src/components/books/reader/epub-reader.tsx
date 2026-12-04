@@ -1,0 +1,261 @@
+import type { BookProgress, LibraryBookFile } from '@shared/types'
+import type { FoliateFootnoteRender } from 'foliate-js/footnotes.js'
+import type { FoliateLocation, FoliateSearchEvent, FoliateTocItem, FoliateView } from 'foliate-js/view.js'
+import { List, Search } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { EmptyList } from '@/components/title/films-chrome'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+import { bookStyles, keepBookScriptsOut } from './book-content'
+import { PageButton, ReaderIconButton } from './reader-chrome'
+import { ReaderContents } from './reader-contents'
+import { ReaderFootnote } from './reader-footnote'
+import { type ReaderPrefs, useReaderPrefs } from './reader-prefs'
+import { ReaderSearch, type SearchEvent } from './reader-search'
+import { ReaderSettings } from './reader-settings'
+
+/** Where the reader stands, as it reports it. */
+export interface ReaderPlace {
+  location: string
+  fraction: number
+  chapter: string | null
+}
+
+export interface ReaderProps {
+  file: LibraryBookFile
+  start: BookProgress | null
+  onPlace: (place: ReaderPlace) => void
+  /** The top bar's slot for the reader's own controls. */
+  toolbar: HTMLElement | null
+}
+
+/** foliate-js's search of the whole book (it also outlines each match in the text), chapter by chapter. */
+async function* searchBook(view: FoliateView, query: string): AsyncGenerator<SearchEvent> {
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()
+  const matches = view.search({ query, drawOptions: { color, width: 2, radius: 3, padding: 2 } })
+  for await (const found of matches as AsyncGenerator<FoliateSearchEvent>) {
+    if (found === 'done') return
+    if ('progress' in found) yield { progress: found.progress }
+    else if ('subitems' in found) {
+      yield {
+        label: found.label,
+        matches: found.subitems.map((match) => ({ target: match.cfi, excerpt: match.excerpt })),
+      }
+    }
+  }
+}
+
+/** Lays the book out the way the member likes to read. */
+function applyPrefs(view: FoliateView, prefs: ReaderPrefs) {
+  view.renderer.setAttribute('flow', prefs.flow)
+  view.renderer.setAttribute('max-column-count', '2')
+  view.renderer.setAttribute('gap', '7%')
+  view.renderer.setStyles(bookStyles(prefs))
+}
+
+/**
+ * An EPUB in the browser on foliate-js: pages or one long scroll, the contents and a search of the
+ * whole book beside it, footnotes over the page, and a bar to jump anywhere in the book.
+ */
+export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
+  const { t } = useTranslation()
+  const frame = useRef<HTMLDivElement | null>(null)
+  const [view, setView] = useState<FoliateView | null>(null)
+  const reader = useRef<FoliateView | null>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [prefs, updatePrefs] = useReaderPrefs()
+  const [toc, setToc] = useState<FoliateTocItem[]>([])
+  const [sections, setSections] = useState<number[]>([])
+  const [fraction, setFraction] = useState(0)
+  const [chapterHref, setChapterHref] = useState<string | null>(null)
+  const [panel, setPanel] = useState<'contents' | 'search' | null>(null)
+  const [note, setNote] = useState<FoliateView | null>(null)
+  const startCfi = useRef(start?.location ?? null)
+  const report = useRef(onPlace)
+  report.current = onPlace
+  const prefsNow = useRef(prefs)
+  prefsNow.current = prefs
+
+  const onKey = useCallback((event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null
+    if (target?.closest?.('input, textarea, [role="dialog"]')) return
+    if (event.key === 'ArrowRight' || event.key === 'PageDown') void reader.current?.goRight()
+    if (event.key === 'ArrowLeft' || event.key === 'PageUp') void reader.current?.goLeft()
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    let opened: FoliateView | null = null
+    async function open() {
+      const element = frame.current
+      if (!element) return
+      const [{ makeBook }, { FootnoteHandler }, response] = await Promise.all([
+        import('foliate-js/view.js'),
+        import('foliate-js/footnotes.js'),
+        fetch(file.contentUrl, { credentials: 'include' }),
+      ])
+      if (!response.ok) throw new Error(`EPUB ${response.status}`)
+      const data = await response.blob()
+      if (cancelled) return
+      const book = await makeBook(new File([data], file.fileName, { type: 'application/epub+zip' }))
+      if (cancelled) return
+      keepBookScriptsOut(book)
+      const created = document.createElement('foliate-view') as FoliateView
+      opened = created
+      created.className = 'block size-full'
+      element.append(created)
+      created.addEventListener('relocate', (event) => {
+        const place = (event as CustomEvent<FoliateLocation>).detail
+        setFraction(place.fraction ?? 0)
+        setChapterHref(place.tocItem?.href ?? null)
+        report.current({
+          location: place.cfi,
+          fraction: place.fraction ?? 0,
+          chapter: place.tocItem?.label?.trim() || null,
+        })
+      })
+      // Arrow keys pressed while the book's own page has focus turn its pages too.
+      created.addEventListener('load', (event) => {
+        const { doc } = (event as CustomEvent<{ doc: Document }>).detail
+        doc.addEventListener('keydown', onKey)
+      })
+      // A footnote opens over the page in a small view of its own, instead of jumping away.
+      const footnotes = new FootnoteHandler()
+      footnotes.addEventListener('before-render', (event) => {
+        const { view: noteView } = (event as CustomEvent<FoliateFootnoteRender>).detail
+        noteView.renderer.setAttribute('flow', 'scrolled')
+        noteView.renderer.setAttribute('margin', '0px')
+        noteView.renderer.setAttribute('gap', '0%')
+        noteView.renderer.setStyles(bookStyles(prefsNow.current))
+        noteView.className = 'block size-full'
+        setNote(noteView)
+      })
+      created.addEventListener('link', (event) => {
+        footnotes.handle(book, event)?.catch(() => setNote(null))
+      })
+      await created.open(book)
+      if (cancelled) return
+      reader.current = created
+      applyPrefs(created, prefsNow.current)
+      setToc(book.toc ?? [])
+      setSections(created.getSectionFractions())
+      // A saved place that no longer resolves (another edition of the file, say) opens the book at its start.
+      const cfi = startCfi.current
+      const saved = cfi && (created.resolveNavigation(cfi)?.index ?? -1) >= 0 ? cfi : null
+      await created.init({ lastLocation: saved }).catch(() => created.init({ showTextStart: false }))
+      if (cancelled) return
+      setView(created)
+      setState('ready')
+    }
+    open().catch(() => {
+      if (!cancelled) setState('failed')
+    })
+    return () => {
+      cancelled = true
+      reader.current = null
+      setView(null)
+      opened?.close()
+      opened?.remove()
+    }
+  }, [file.contentUrl, file.fileName, onKey])
+
+  useEffect(() => {
+    if (reader.current) applyPrefs(reader.current, prefs)
+  }, [prefs])
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onKey])
+
+  const goTo = useCallback((target: string) => {
+    setPanel(null)
+    void reader.current?.goTo(target)
+  }, [])
+
+  const controls = (
+    <>
+      <ReaderIconButton
+        label={t('bookContents')}
+        pressed={panel === 'contents'}
+        disabled={!view}
+        onClick={() => setPanel('contents')}
+      >
+        <List className="size-[19px]" />
+      </ReaderIconButton>
+      <ReaderIconButton
+        label={t('bookSearch')}
+        pressed={panel === 'search'}
+        disabled={!view}
+        onClick={() => setPanel('search')}
+      >
+        <Search className="size-[18px]" />
+      </ReaderIconButton>
+      <ReaderSettings prefs={prefs} onChange={updatePrefs} />
+    </>
+  )
+
+  return (
+    <>
+      {toolbar ? createPortal(controls, toolbar) : null}
+      <div
+        ref={frame}
+        data-testid="epub-view"
+        className={cn(
+          'absolute inset-x-12 top-4 bottom-16 sm:inset-x-20',
+          prefs.flow === 'scrolled' && 'inset-x-4 sm:inset-x-[max(5rem,calc(50%-26rem))]',
+        )}
+      />
+      {state === 'loading' ? <Skeleton className="absolute inset-8 rounded-xl bg-glass" /> : null}
+      {state === 'failed' ? <EmptyList>{t('bookReaderFailed')}</EmptyList> : null}
+      {prefs.flow === 'paginated' ? (
+        <>
+          <PageButton side="prev" label={t('bookPreviousPage')} onClick={() => void reader.current?.goLeft()} />
+          <PageButton side="next" label={t('bookNextPage')} onClick={() => void reader.current?.goRight()} />
+        </>
+      ) : null}
+      {view ? (
+        <div className="absolute inset-x-4 bottom-4 flex items-center gap-3 sm:inset-x-20">
+          <input
+            type="range"
+            aria-label={t('bookProgress')}
+            min={0}
+            max={1}
+            step={0.0005}
+            value={fraction}
+            list="reader-sections"
+            onChange={(event) => {
+              const next = Number(event.target.value)
+              setFraction(next)
+              void reader.current?.goToFraction(next)
+            }}
+            style={{ ['--share' as string]: `${fraction * 100}%` }}
+            className="music-range h-1 flex-1"
+          />
+          <datalist id="reader-sections">
+            {sections.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+        </div>
+      ) : null}
+      <ReaderContents
+        open={panel === 'contents'}
+        onOpenChange={(open) => setPanel(open ? 'contents' : null)}
+        toc={toc}
+        current={chapterHref}
+        onPick={goTo}
+      />
+      <ReaderSearch
+        open={panel === 'search'}
+        onOpenChange={(open) => setPanel(open ? 'search' : null)}
+        search={view ? (query) => searchBook(view, query) : null}
+        onClear={() => view?.clearSearch()}
+        onPick={goTo}
+      />
+      <ReaderFootnote note={note} onClose={() => setNote(null)} />
+    </>
+  )
+}

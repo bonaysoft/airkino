@@ -15,10 +15,17 @@ const foliate = vi.hoisted(() => ({
   missing: null as string | null,
   view: null as HTMLElement | null,
   goRight: vi.fn(async () => undefined),
+  goTo: vi.fn(async (_target: string | number) => undefined),
+  goToFraction: vi.fn(async (_fraction: number) => undefined),
+  styles: [] as string[],
+  attributes: new Map<string, string>(),
 }))
 vi.mock('foliate-js/view.js', () => {
   class FakeView extends HTMLElement {
-    renderer = Object.assign(document.createElement('div'), { setStyles: vi.fn() })
+    renderer = Object.assign(document.createElement('div'), {
+      setStyles: (styles: string) => foliate.styles.push(styles),
+      setAttribute: (name: string, value: string) => foliate.attributes.set(name, value),
+    })
     async open() {
       foliate.view = this
     }
@@ -28,13 +35,40 @@ vi.mock('foliate-js/view.js', () => {
     async init({ lastLocation }: { lastLocation?: string | null }) {
       foliate.opened.push(lastLocation)
     }
+    getSectionFractions() {
+      return [0, 0.5]
+    }
+    async *search({ query }: { query: string }) {
+      yield { progress: 0.5 }
+      yield {
+        label: 'Chapter 17 ',
+        subitems: [{ cfi: 'epubcfi(/6/16!/4/8:3)', excerpt: { pre: 'the ', match: query, post: ' answers' } }],
+      }
+      yield 'done'
+    }
+    clearSearch() {}
+    goTo = foliate.goTo
+    goToFraction = foliate.goToFraction
     goRight = foliate.goRight
     goLeft = vi.fn(async () => undefined)
     close() {}
   }
   if (!customElements.get('foliate-view')) customElements.define('foliate-view', FakeView)
-  return { makeBook: async () => ({ transformTarget: new EventTarget() }) }
+  return {
+    makeBook: async () => ({
+      transformTarget: new EventTarget(),
+      toc: [
+        { label: 'Part One', href: 'p1.xhtml', subitems: [{ label: 'Chapter 17 ', href: 'ch17.xhtml' }] },
+        { label: 'Part Two', href: 'p2.xhtml' },
+      ],
+    }),
+  }
 })
+vi.mock('foliate-js/footnotes.js', () => ({
+  FootnoteHandler: class extends EventTarget {
+    handle() {}
+  },
+}))
 
 function catalogBook(): BookDetails & { links: Record<string, string> } {
   return {
@@ -162,6 +196,11 @@ beforeEach(() => {
   foliate.opened.length = 0
   foliate.missing = null
   foliate.view = null
+  foliate.styles.length = 0
+  foliate.attributes.clear()
+  foliate.goTo.mockClear()
+  foliate.goToFraction.mockClear()
+  window.localStorage.removeItem('airkino.reader')
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     played.push(this.src)
     this.dispatchEvent(new Event('play'))
@@ -275,6 +314,62 @@ describe('books', () => {
     renderApp(`${path}/read`, { role: 'user' })
     await waitFor(() => expect(foliate.opened).toEqual([null]))
     expect(screen.queryByText('This book could not open. You can download it instead.')).not.toBeInTheDocument()
+  })
+
+  it('goes to a chapter from the contents, to a match of a search, and anywhere by the progress bar [spec: books/reader-navigation]', async () => {
+    serveBook()
+    renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(foliate.opened).toHaveLength(1))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Contents' }))
+    const contents = await screen.findByRole('navigation', { name: 'Contents' })
+    expect(
+      within(contents)
+        .getAllByRole('button')
+        .map((item) => item.textContent),
+    ).toEqual(['Part One', 'Chapter 17', 'Part Two'])
+    fireEvent.click(within(contents).getByRole('button', { name: 'Chapter 17' }))
+    expect(foliate.goTo).toHaveBeenCalledWith('ch17.xhtml')
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search in book' }))
+    const search = await screen.findByRole('searchbox', { name: 'Search in book' })
+    fireEvent.change(search, { target: { value: 'Trisolaris' } })
+    fireEvent.submit(search)
+    expect(await screen.findByText('1 match')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /the Trisolaris answers/ }))
+    expect(foliate.goTo).toHaveBeenCalledWith('epubcfi(/6/16!/4/8:3)')
+
+    fireEvent.change(screen.getByRole('slider', { name: 'Reading progress' }), { target: { value: '0.75' } })
+    expect(foliate.goToFraction).toHaveBeenCalledWith(0.75)
+  })
+
+  it('remembers the reading settings on this device and lays the book out with them [spec: books/reading-settings]', async () => {
+    serveBook()
+    const first = renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(foliate.opened).toHaveLength(1))
+    expect(foliate.attributes.get('flow')).toBe('paginated')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Larger text' }))
+    expect(screen.getByTestId('reader-text-size')).toHaveTextContent('115%')
+    fireEvent.click(screen.getByRole('button', { name: 'Loose' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Serif' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll' }))
+    await waitFor(() => expect(foliate.attributes.get('flow')).toBe('scrolled'))
+    const styles = foliate.styles.at(-1) ?? ''
+    expect(styles).toContain('font-size: 115%')
+    expect(styles).toContain('line-height: 1.9')
+    expect(styles).toContain('Georgia, serif')
+    first.unmount()
+
+    // The next book opens with the same settings.
+    foliate.opened.length = 0
+    foliate.attributes.clear()
+    renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(foliate.opened).toHaveLength(1))
+    expect(foliate.attributes.get('flow')).toBe('scrolled')
+    expect(foliate.styles.at(-1)).toContain('font-size: 115%')
   })
 
   it('offers the ebook as a download and the browser reader as the default', async () => {

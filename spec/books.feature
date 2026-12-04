@@ -27,6 +27,22 @@ Feature: Books
     And turning pages saves the new place
     And the file can be downloaded instead from the book page
 
+  @books/reader-navigation @web
+  Scenario: A reader finds their way around an EPUB
+    Given an EPUB from the library
+    When a member reads it in the browser
+    Then they can open its contents and go to any chapter
+    And they can search the whole book and go to any match
+    And they can drag the progress bar to any point in the book
+    And a footnote opens over the page without leaving it
+
+  @books/reading-settings @web
+  Scenario: A member reads with their own text size, spacing, typeface and layout
+    Given a member reading an EPUB in the browser
+    When they change the text size, line spacing, typeface or switch between pages and one long scroll
+    Then the book is laid out that way at once
+    And every book they open on that device reads the same way
+
   @books/book-scripts-blocked @web
   Scenario: A book's own scripts never run in the reader
     Given an EPUB from the library whose pages carry scripts
