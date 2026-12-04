@@ -1465,7 +1465,8 @@ export interface MetadataCloud {
   providers(): Promise<MetadataProviderId[]>
   /**
    * Reads many mirrored paths in one request (AirMeta's `POST /v1/batch`), one answer per read in
-   * order. Throws when the cloud cannot be reached.
+   * order. Never throws: a read the cloud refuses or cannot answer comes back with that status
+   * (429 when the client's budget is spent, 502 when the cloud cannot be reached), the rest intact.
    */
   batch(reads: MetadataRead[]): Promise<MetadataReadResult[]>
 }
@@ -1585,19 +1586,6 @@ export interface SpotifyChartQuery {
 export interface SpotifyChartProvider {
   /** One page of the chart. Throws MusicProviderError when kworb.net cannot be read. */
   chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
-}
-
-/** Artwork already looked for, kept by key; a record without an image says nothing matched. */
-export interface MusicArtworkRecord {
-  key: string
-  imageUrl: string | null
-  thumbnailUrl: string | null
-  checkedAt: number
-}
-
-export interface MusicArtworkRepo {
-  find(keys: string[]): Promise<Map<string, MusicArtworkRecord>>
-  save(records: MusicArtworkRecord[]): Promise<void>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */

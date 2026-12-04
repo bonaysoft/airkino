@@ -187,10 +187,13 @@ async function libraryCovers(
   return new Map([...artwork].map(([key, art]) => [key, art.thumbnailUrl]))
 }
 
-/** Every artist with albums in the drive, by name, with their Deezer photo or else an album cover. */
+/**
+ * Every artist with albums in the drive, by name, with their Deezer photo or else their newest
+ * album's cover. Only that album's cover is asked for, in the same round as the photos.
+ */
 export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
-  const artists = new Map<string, LibraryArtist>()
-  for (const album of await listLibraryAlbums(deps)) {
+  const artists = new Map<string, LibraryArtist & { album: LibraryAlbum }>()
+  for (const album of groupAlbums(await deps.musicLibraryRepo.listTracks())) {
     const id = album.artistKey ?? `name:${album.artist ?? ''}`
     const current = artists.get(id)
     if (current) {
@@ -204,16 +207,25 @@ export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
       albumCount: 1,
       trackCount: album.trackCount,
       coverUrl: album.coverUrl,
+      album,
     })
   }
   const listed = [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
-  const photos = await findArtistArtwork(
-    deps,
-    listed.flatMap((artist) => (artist.artistKey && artist.name ? [{ key: artist.artistKey, name: artist.name }] : [])),
-  )
-  return listed.map((artist) => {
+  const [photos, covers] = await Promise.all([
+    findArtistArtwork(
+      deps,
+      listed.flatMap((artist) =>
+        artist.artistKey && artist.name ? [{ key: artist.artistKey, name: artist.name }] : [],
+      ),
+    ),
+    libraryCovers(
+      deps,
+      listed.map((artist) => artist.album),
+    ),
+  ])
+  return listed.map(({ album, ...artist }) => {
     const photo = artist.artistKey ? photos.get(artist.artistKey) : undefined
-    return photo ? { ...artist, coverUrl: photo.thumbnailUrl } : artist
+    return { ...artist, coverUrl: photo?.thumbnailUrl ?? covers.get(album.mediaKey) ?? artist.coverUrl }
   })
 }
 

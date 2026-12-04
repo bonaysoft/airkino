@@ -88,12 +88,26 @@ describe('AirMeta', () => {
     expect(answers[51]).toEqual({ status: 502, body: null })
   })
 
-  it('throws when the batch endpoint fails', async () => {
-    const cloud = createMetadataCloud(
-      'https://metadata.airkino.test',
-      async () => new Response('down', { status: 503 }),
-    )
-    await expect(cloud.batch([{ provider: 'deezer', path: 'artist/1' }])).rejects.toThrow('AirMeta batch failed: 503')
+  it('fails only the reads of a batch AirMeta refuses or never answers, keeping the rest', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let call = 0
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      call += 1
+      if (call === 2) return new Response('budget spent', { status: 429 })
+      if (call === 3) throw new Error('offline')
+      const body = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      return Response.json({ responses: body.requests.map(({ path }) => ({ status: 200, body: { path } })) })
+    })
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
+    const reads = Array.from({ length: 120 }, (_, index) => ({ provider: 'deezer' as const, path: `artist/${index}` }))
+
+    const answers = await cloud.batch(reads)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(answers).toHaveLength(120)
+    expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/49' } })
+    expect(answers[50]).toEqual({ status: 429, body: null })
+    expect(answers[99]).toEqual({ status: 429, body: null })
+    expect(answers[100]).toEqual({ status: 502, body: null })
   })
 })
 

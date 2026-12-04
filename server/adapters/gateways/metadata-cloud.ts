@@ -52,7 +52,11 @@ export function createMetadataCloud(
   }
 }
 
-/** Reads every path through `POST /v1/batch`, fifty to a request, keeping their order. */
+/**
+ * Reads every path through `POST /v1/batch`, fifty to a request sent side by side, keeping their
+ * order. A request AirMeta refuses or never answers fails only its own reads: each comes back with
+ * the refusal's status (429 when the budget is spent), or 502 when there was no answer.
+ */
 async function readBatches(
   origin: string,
   fetchImpl: typeof fetch,
@@ -60,8 +64,22 @@ async function readBatches(
 ): Promise<MetadataReadResult[]> {
   const chunks: MetadataRead[][] = []
   for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
-  const answers = await Promise.all(chunks.map((chunk) => readBatch(origin, fetchImpl, chunk)))
+  const answers = await Promise.all(
+    chunks.map((chunk) =>
+      readBatch(origin, fetchImpl, chunk).catch((error: unknown) => {
+        console.warn(`AirMeta batch failed: ${String(error)}`)
+        const status = error instanceof BatchRefused ? error.status : 502
+        return chunk.map((): MetadataReadResult => ({ status, body: null }))
+      }),
+    ),
+  )
   return answers.flat()
+}
+
+class BatchRefused extends Error {
+  constructor(readonly status: number) {
+    super(`AirMeta batch refused: ${status}`)
+  }
 }
 
 async function readBatch(
@@ -77,7 +95,7 @@ async function readBatch(
   })
   if (!response.ok) {
     await response.body?.cancel()
-    throw new Error(`AirMeta batch failed: ${response.status}`)
+    throw new BatchRefused(response.status)
   }
   const payload = (await response.json()) as { responses?: unknown }
   const answers = Array.isArray(payload.responses) ? payload.responses : []

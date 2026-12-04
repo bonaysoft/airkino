@@ -49,7 +49,6 @@ import type {
   MetadataCloud,
   MetadataSettingsRepo,
   MusicArtworkProvider,
-  MusicArtworkRepo,
   MusicChartProvider,
   MusicCollectionsRepo,
   MusicCountryChartProvider,
@@ -174,7 +173,6 @@ export interface Deps {
   artistProfile: ArtistProfileProvider
   /** Deezer's album covers and artist photos, read through AirMeta. */
   musicArtwork?: MusicArtworkProvider
-  musicArtworkRepo?: MusicArtworkRepo
   /** Deezer's music charts, read through AirMeta. */
   musicCharts?: MusicChartProvider
   /** Apple Music's country charts, read through AirMeta. */

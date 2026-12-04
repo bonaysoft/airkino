@@ -526,6 +526,13 @@
       "when": 1796409469599,
       "tag": "20261204183749_music_sources_replace_connectors",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1796413040597,
+      "tag": "20261204193720_drop_music_artwork",
+      "breakpoints": true
     }
   ]
 }
