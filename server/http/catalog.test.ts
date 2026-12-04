@@ -183,9 +183,17 @@ function fixture() {
       })),
       newReleases: vi.fn(async () => ({ results: [deezerAlbum], page: 1, totalResults: 1, totalPages: 1 })),
     },
+    musicCountryCharts: {
+      chart: vi.fn(async () => ({
+        results: [{ ...deezerAlbum, mediaKey: 'applemusic:album:1440857781', provider: 'applemusic' as const }],
+        page: 1,
+        totalResults: 100,
+        totalPages: 5,
+      })),
+    },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['deezer'],
+      providers: async () => ['deezer', 'applemusic'],
       batch: async () => [],
     },
   }
@@ -434,5 +442,26 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/charts/albums-top/entries?genre=999')).status).toBe(422)
     expect((await request('/charts/albums-new/entries?genre=152')).status).toBe(422)
     expect((await request('/charts/album-editions-popular/entries?genre=152')).status).toBe(422)
+  })
+
+  it("serves a country's Apple Music chart, with its total [spec: music/charts-by-country]", async () => {
+    const { request, deps } = fixture()
+    expect(await (await request('/charts/songs-country')).json()).toMatchObject({
+      countries: true,
+      source: 'applemusic',
+    })
+    const response = await request('/charts/albums-country/entries?country=cn')
+    expect(response.status).toBe(200)
+    expect(deps.musicCountryCharts.chart).toHaveBeenCalledWith({ country: 'cn', kind: 'albums', page: 1, pageSize: 20 })
+    expect(await response.json()).toMatchObject({
+      items: [{ rank: 1, item: { mediaKey: 'applemusic:album:1440857781', provider: 'applemusic' } }],
+      pagination: { totalItems: 100, totalPages: 5 },
+    })
+    await request('/charts/songs-country/entries?country=jp')
+    expect(deps.musicCountryCharts.chart).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'songs' }))
+
+    expect((await request('/charts/albums-country/entries')).status).toBe(422)
+    expect((await request('/charts/albums-country/entries?country=zz')).status).toBe(422)
+    expect((await request('/charts/albums-top/entries?country=cn')).status).toBe(422)
   })
 })

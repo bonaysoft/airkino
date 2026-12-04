@@ -22,6 +22,7 @@ import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
+import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
@@ -255,6 +256,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicArtwork,
     musicArtworkRepo,
     musicCharts: createDeezerCharts(metadataCloud),
+    musicCountryCharts: createAppleMusicCharts(metadataCloud),
     airTimes: tvmazeAirTimes,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },

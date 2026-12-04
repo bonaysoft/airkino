@@ -35,9 +35,18 @@ export async function searchMusicAlbums(input: {
 }
 
 /** The Deezer music charts: top albums, songs and artists by genre (0 is every genre), and new releases. */
-export type MusicChartId = 'albums-top' | 'songs-top' | 'artists-top' | 'albums-new'
+export type MusicChartId =
+  | 'albums-top'
+  | 'songs-top'
+  | 'artists-top'
+  | 'albums-new'
+  | 'albums-country'
+  | 'songs-country'
 
-export async function readMusicChart(chartId: MusicChartId, input: { genre?: number; page: number; pageSize: number }) {
+export async function readMusicChart(
+  chartId: MusicChartId,
+  input: { genre?: number; country?: string; page: number; pageSize: number },
+) {
   return readChartEntries<MusicChartItem>(chartId, input)
 }
 

@@ -26,3 +26,32 @@ export const MUSIC_CHART_GENRES = [
 export type MusicChartGenreKey = (typeof MUSIC_CHART_GENRES)[number]['key']
 
 export const MUSIC_CHART_GENRE_IDS: readonly number[] = MUSIC_CHART_GENRES.map((genre) => genre.id)
+
+/**
+ * The countries Music → Discover shows Apple Music's charts for, by the storefront's two-letter
+ * code. The app names each one in the reader's language.
+ */
+export const MUSIC_CHART_COUNTRIES = [
+  'cn',
+  'tw',
+  'hk',
+  'jp',
+  'kr',
+  'sg',
+  'th',
+  'us',
+  'gb',
+  'ca',
+  'au',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'nl',
+  'se',
+  'br',
+  'mx',
+  'in',
+] as const
+
+export type MusicChartCountry = (typeof MUSIC_CHART_COUNTRIES)[number]

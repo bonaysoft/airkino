@@ -1,9 +1,11 @@
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
-import { type MusicChartProvider, type MusicChartQuery, MusicProviderError } from './ports'
+import { type MusicChartProvider, type MusicChartQuery, type MusicCountryChartQuery, MusicProviderError } from './ports'
 
-export type MusicChartDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts'>>
+export type MusicChartDeps = Partial<
+  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts' | 'musicCountryCharts'>
+>
 
 /** One page of a Deezer chart, while Deezer is on and AirMeta serves it. */
 export function readMusicChart(deps: MusicChartDeps, query: MusicChartQuery): Promise<ResourcePage<MusicChartItem>> {
@@ -18,17 +20,35 @@ export function readNewMusicReleases(
   return read(deps, (charts) => charts.newReleases(input))
 }
 
+/** One page of Apple Music's most played albums or songs in a country, while AirMeta serves Apple Music. */
+export async function readCountryMusicChart(
+  deps: MusicChartDeps,
+  query: MusicCountryChartQuery,
+): Promise<ResourcePage<MusicChartItem>> {
+  const charts = deps.musicCountryCharts
+  if (!charts || !(await addonSources(deps, 'applemusic'))) {
+    throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
+  }
+  return guard('Apple Music', 'APPLE_MUSIC_FAILED', () => charts.chart(query))
+}
+
 async function read(
   deps: MusicChartDeps,
   load: (charts: MusicChartProvider) => Promise<ResourcePage<MusicChartItem>>,
 ): Promise<ResourcePage<MusicChartItem>> {
-  if (!deps.musicCharts || !(await addonSources(deps, 'deezer'))) {
+  const charts = deps.musicCharts
+  if (!charts || !(await addonSources(deps, 'deezer'))) {
     throw new MusicProviderError('Deezer cannot be read now.', 503, 'DEEZER_UNAVAILABLE')
   }
+  return guard('Deezer', 'DEEZER_FAILED', () => load(charts))
+}
+
+/** Reports a failure that is not already the provider's own as the provider being unreachable. */
+async function guard<T>(name: string, code: string, load: () => Promise<T>): Promise<T> {
   try {
-    return await load(deps.musicCharts)
+    return await load()
   } catch (error) {
     if (error instanceof MusicProviderError) throw error
-    throw new MusicProviderError(`Deezer could not be reached: ${String(error)}`, 502, 'DEEZER_FAILED')
+    throw new MusicProviderError(`${name} could not be reached: ${String(error)}`, 502, code)
   }
 }

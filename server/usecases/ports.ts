@@ -1384,6 +1384,7 @@ export type MetadataProviderId =
   | 'mdblist'
   | 'listenbrainz'
   | 'deezer'
+  | 'applemusic'
   | 'wikidata'
   | 'wikipedia'
   | 'tvmaze'
@@ -1477,6 +1478,20 @@ export interface MusicChartProvider {
   chart(query: MusicChartQuery): Promise<ResourcePage<MusicChartItem>>
   /** One page of the newest albums Deezer's editors list. Throws likewise. */
   newReleases(input: { page: number; pageSize: number }): Promise<ResourcePage<MusicChartItem>>
+}
+
+export interface MusicCountryChartQuery {
+  /** The storefront's two-letter code, e.g. `cn`. */
+  country: string
+  kind: 'albums' | 'songs'
+  page: number
+  pageSize: number
+}
+
+/** Apple Music's most played albums and songs in one country. */
+export interface MusicCountryChartProvider {
+  /** One page of the country's chart. Throws MusicProviderError when Apple Music cannot be read. */
+  chart(query: MusicCountryChartQuery): Promise<ResourcePage<MusicChartItem>>
 }
 
 /** Artwork already looked for, kept by key; a record without an image says nothing matched. */

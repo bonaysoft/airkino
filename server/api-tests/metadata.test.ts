@@ -74,6 +74,7 @@ describe('Admin › Metadata', () => {
         },
         // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
         { id: 'deezer', ...unserved },
+        { id: 'applemusic', ...unserved },
         {
           id: 'listenbrainz',
           enabled: true,

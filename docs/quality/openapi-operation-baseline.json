@@ -3687,7 +3687,9 @@
                 "albums-top",
                 "songs-top",
                 "artists-top",
-                "albums-new"
+                "albums-new",
+                "albums-country",
+                "songs-country"
               ]
             }
           }
@@ -3782,7 +3784,9 @@
                 "albums-top",
                 "songs-top",
                 "artists-top",
-                "albums-new"
+                "albums-new",
+                "albums-country",
+                "songs-country"
               ]
             }
           },
@@ -3827,6 +3831,36 @@
                 153,
                 144,
                 173
+              ]
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cn",
+                "tw",
+                "hk",
+                "jp",
+                "kr",
+                "sg",
+                "th",
+                "us",
+                "gb",
+                "ca",
+                "au",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "nl",
+                "se",
+                "br",
+                "mx",
+                "in"
               ]
             }
           },
@@ -3915,7 +3949,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "description": "Choose chartId and period from listCharts. Charts marked genres take a Deezer genre id as genre (0 is every genre). Screen charts use pageSize=20. Unsupported periods and irrelevant filters return 422. Totals are omitted when the provider does not report exact counts."
+        "description": "Choose chartId and period from listCharts. Charts marked genres take a Deezer genre id as genre (0 is every genre); charts marked countries need a country. Screen charts use pageSize=20. Unsupported periods and irrelevant filters return 422. Totals are omitted when the provider does not report exact counts."
       }
     },
     "/library/items": {
@@ -24529,7 +24563,9 @@
               "albums-top",
               "songs-top",
               "artists-top",
-              "albums-new"
+              "albums-new",
+              "albums-country",
+              "songs-country"
             ]
           },
           "title": {
@@ -24554,13 +24590,18 @@
             "type": "boolean",
             "description": "The chart takes a Deezer genre id as genre."
           },
+          "countries": {
+            "type": "boolean",
+            "description": "The chart needs a country, by its two-letter storefront code."
+          },
           "source": {
             "type": "string",
             "enum": [
               "tmdb",
               "openlibrary",
               "listenbrainz",
-              "deezer"
+              "deezer",
+              "applemusic"
             ]
           },
           "links": {
@@ -24664,7 +24705,7 @@
       },
       "MusicChartItem": {
         "type": "object",
-        "description": "A Deezer chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.",
+        "description": "A Deezer or Apple Music chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.",
         "required": [
           "mediaKey",
           "provider",
@@ -24682,12 +24723,13 @@
         "properties": {
           "mediaKey": {
             "type": "string",
-            "pattern": "^deezer:(album|track|artist):\\d+$"
+            "pattern": "^(deezer:(album|track|artist)|applemusic:(album|track)):\\d+$"
           },
           "provider": {
             "type": "string",
             "enum": [
-              "deezer"
+              "deezer",
+              "applemusic"
             ]
           },
           "resourceType": {

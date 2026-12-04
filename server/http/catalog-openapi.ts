@@ -1,5 +1,5 @@
 import { chartDefinitions } from '@server/usecases/charts'
-import { MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
+import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }
@@ -96,6 +96,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
     return [
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
       query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
+      query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
       language,
       page,
       pageSize,
@@ -427,7 +428,8 @@ export function catalogSchemas() {
         periods: strings,
         defaultPeriod: string,
         genres: { type: 'boolean', description: 'The chart takes a Deezer genre id as genre.' },
-        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer'] },
+        countries: { type: 'boolean', description: 'The chart needs a country, by its two-letter storefront code.' },
+        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer', 'applemusic'] },
         links,
       },
     },
@@ -453,7 +455,7 @@ export function catalogSchemas() {
     MusicChartItem: {
       type: 'object',
       description:
-        'A Deezer chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.',
+        'A Deezer or Apple Music chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.',
       required: [
         'mediaKey',
         'provider',
@@ -469,8 +471,8 @@ export function catalogSchemas() {
         'links',
       ],
       properties: {
-        mediaKey: { type: 'string', pattern: '^deezer:(album|track|artist):\\d+$' },
-        provider: { type: 'string', enum: ['deezer'] },
+        mediaKey: { type: 'string', pattern: '^(deezer:(album|track|artist)|applemusic:(album|track)):\\d+$' },
+        provider: { type: 'string', enum: ['deezer', 'applemusic'] },
         resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
         title: string,
         artist: { type: ['string', 'null'] },

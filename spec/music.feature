@@ -174,11 +174,20 @@ Feature: Music
     Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
     And when AirMeta does not list Deezer, no chart is read from it
 
+  @music/charts-by-country @usecase
+  Scenario: A country's music chart comes from Apple Music through AirMeta
+    Given AirMeta lists Apple Music
+    When a member picks a country on Music Discover
+    Then the most played albums or songs in that country are read from Apple Music through AirMeta, with Apple's own artwork
+    And Apple Music is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And when AirMeta does not list Apple Music, no country chart is read from it
+
   @music/chart-opens-musicbrainz @web
   Scenario: A chart entry opens its MusicBrainz album or artist
-    Given a Deezer chart lists an album, a song and an artist
+    Given a chart lists an album, a song and an artist
     When a member opens each
     Then the album and the song open the MusicBrainz album with the same title by the same artist, and the artist opens the MusicBrainz artist of that name
+    And a song whose chart does not name its album opens the MusicBrainz album that files it by that artist, else a single of its name
     And when MusicBrainz has no match, the member is told it cannot be opened
 
   @music/pages-read-airmeta-at-once @usecase

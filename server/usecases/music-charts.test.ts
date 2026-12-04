@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readMusicChart, readNewMusicReleases } from './music-charts'
+import { readCountryMusicChart, readMusicChart, readNewMusicReleases } from './music-charts'
 import { MusicProviderError } from './ports'
 
 const PAGE = { results: [], page: 1, totalPages: 1, totalResults: 0 }
@@ -43,5 +43,40 @@ describe('music charts [spec: music/charts-from-deezer]', () => {
     const error = await readMusicChart(deps, query).catch((caught) => caught)
     expect(error).toBeInstanceOf(MusicProviderError)
     expect(error).toMatchObject({ status: 502, code: 'DEEZER_FAILED' })
+  })
+})
+
+describe('country music charts [spec: music/charts-by-country]', () => {
+  const country = { country: 'cn', kind: 'albums', page: 1, pageSize: 20 } as const
+  function countryDeps(listed: string[], chart = vi.fn(async () => PAGE)) {
+    return { chart, deps: { ...depsWith(listed).deps, musicCountryCharts: { chart } } }
+  }
+
+  it('reads Apple Music while AirMeta serves it', async () => {
+    const { deps, chart } = countryDeps(['applemusic'])
+    await expect(readCountryMusicChart(deps, country)).resolves.toBe(PAGE)
+    expect(chart).toHaveBeenCalledWith(country)
+  })
+
+  it('reads nothing when AirMeta does not serve Apple Music', async () => {
+    const { deps, chart } = countryDeps(['deezer'])
+    await expect(readCountryMusicChart(deps, country)).rejects.toMatchObject({
+      status: 503,
+      code: 'APPLE_MUSIC_UNAVAILABLE',
+    })
+    expect(chart).not.toHaveBeenCalled()
+  })
+
+  it('reports an unreachable AirMeta as a provider failure', async () => {
+    const { deps } = countryDeps(
+      ['applemusic'],
+      vi.fn(async () => {
+        throw new TypeError('fetch failed')
+      }),
+    )
+    await expect(readCountryMusicChart(deps, country)).rejects.toMatchObject({
+      status: 502,
+      code: 'APPLE_MUSIC_FAILED',
+    })
   })
 })

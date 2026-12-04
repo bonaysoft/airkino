@@ -628,8 +628,12 @@ function serveCharts() {
     http.get('/api/charts/:chart/entries', ({ params, request }) => {
       const url = new URL(request.url)
       asked.push(url)
-      const genre = url.searchParams.get('genre') ?? '0'
-      const kind = params.chart === 'songs-top' ? 'track' : params.chart === 'artists-top' ? 'artist' : 'album'
+      const genre = url.searchParams.get('country') ?? url.searchParams.get('genre') ?? '0'
+      const kind = String(params.chart).startsWith('songs-')
+        ? 'track'
+        : params.chart === 'artists-top'
+          ? 'artist'
+          : 'album'
       const items =
         params.chart === 'albums-top' && genre === '0'
           ? [chartItem('album', 1, 'OK Computer'), chartItem('album', 2, 'In Rainbows')]
@@ -646,6 +650,16 @@ function serveCharts() {
     }),
   )
   return asked
+}
+
+function songResult(title: string, artists: string[]) {
+  return {
+    mediaKey: `musicbrainz:recording:${title}-${artists[0]}`,
+    title,
+    artists,
+    durationMs: null,
+    disambiguation: null,
+  }
 }
 
 describe('Music → Discover', () => {
@@ -705,6 +719,30 @@ describe('Music → Discover', () => {
     expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
   })
 
+  it("shows a country's Apple Music chart once a country is chosen [spec: music/charts-by-country]", async () => {
+    serveLibrary()
+    const asked = serveCharts()
+    const { router } = renderApp('/music/discover?kind=songs', { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Country or region' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japan' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&region=jp'))
+    expect(await screen.findByText('songs-country jp')).toBeInTheDocument()
+    expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
+    expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
+
+    // A genre and a country do not combine: choosing one drops the other.
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Pop' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&genre=pop'))
+    expect(await screen.findByText('songs-top 132')).toBeInTheDocument()
+
+    // Apple has no chart of artists.
+    fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=pop'))
+    expect(screen.queryByRole('button', { name: 'Country or region' })).toBeNull()
+  })
+
   it('opens a charted album, song or artist at its MusicBrainz page [spec: music/chart-opens-musicbrainz]', async () => {
     serveLibrary()
     const searched: URL[] = []
@@ -721,6 +759,23 @@ describe('Music → Discover', () => {
               : []
         return HttpResponse.json({ items, pagination: { page: 1, pageSize: 10, totalPages: 1 } })
       }),
+      http.get('/api/catalog/songs', ({ request }) =>
+        HttpResponse.json({
+          items:
+            new URL(request.url).searchParams.get('q') === 'Reckoner'
+              ? [
+                  {
+                    ...songResult('Reckoner', ['Radiohead Tribute']),
+                    album: { mediaKey: blueKey, title: 'Blue', releaseYear: null },
+                  },
+                  {
+                    ...songResult('Reckoner', ['Radiohead']),
+                    album: { mediaKey: kidAKey, title: 'In Rainbows', releaseYear: null },
+                  },
+                ]
+              : [],
+        }),
+      ),
       http.get('/api/catalog/artists', () =>
         HttpResponse.json({
           items: [
@@ -748,6 +803,13 @@ describe('Music → Discover', () => {
         .filter((url) => url.searchParams.get('title') === 'Creep')
         .map((url) => url.searchParams.get('releaseType')),
     ).toEqual(['album', 'single'])
+
+    // A song whose chart does not name its album opens the album that files it by that artist,
+    // else a single of its name.
+    const filed = renderApp('/music/open?type=song&title=Reckoner&artist=Radiohead', { role: 'user' })
+    await waitFor(() => expect(filed.router.state.location.pathname).toBe(`/music/${encodeURIComponent(kidAKey)}`))
+    const single = renderApp('/music/open?type=song&title=Creep&artist=Radiohead', { role: 'user' })
+    await waitFor(() => expect(single.router.state.location.pathname).toBe(`/music/${encodeURIComponent(blueKey)}`))
 
     const artist = renderApp('/music/open?type=artist&name=Radiohead', { role: 'user' })
     await waitFor(() =>

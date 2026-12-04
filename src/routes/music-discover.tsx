@@ -1,4 +1,4 @@
-import { MUSIC_CHART_GENRES, type MusicChartGenreKey } from '@shared/music-charts'
+import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRES, type MusicChartGenreKey } from '@shared/music-charts'
 import { sameMusicName } from '@shared/music-names'
 import type { LibraryAlbum, MusicChartItem } from '@shared/types'
 import { useEffect, useRef } from 'react'
@@ -42,30 +42,44 @@ const RAIL_SIZE = 20
 const GRID_SIZE = 50
 const CARD_WIDTH = 'w-[168px] flex-none snap-start'
 
+/** Apple Music's country charts list albums and songs. */
+const COUNTRY_CHARTS: Partial<Record<ChartKind, MusicChartId>> = {
+  albums: 'albums-country',
+  songs: 'songs-country',
+}
+
 const genreId = (key: string) => MUSIC_CHART_GENRES.find((genre) => genre.key === key)?.id ?? 0
 
 /**
  * Music → Discover, laid out like Films & Series → Discover: Deezer's new releases and top albums,
- * songs and artists as rails, each genre's too; choosing a genre turns them into one grid. Every
- * filter lives in the URL. An entry opens its MusicBrainz match, the album the drive holds directly.
+ * songs and artists as rails, each genre's too; choosing a genre, or a country for Apple Music's
+ * chart there, turns them into one grid. Every filter lives in the URL. An entry opens its
+ * MusicBrainz match, the album the drive holds directly.
  */
 export function MusicDiscoverPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const kind = pick(params.get('kind'), DISCOVER_KINDS, 'all')
-  const genre = pick(params.get('genre'), [...GENRE_KEYS, ''] as const, '')
+  const gridKind: ChartKind = kind === 'all' ? 'albums' : kind
+  // Apple has no chart of artists; a country's chart has no genres.
+  const region = COUNTRY_CHARTS[gridKind] ? pick(params.get('region'), [...MUSIC_CHART_COUNTRIES, ''] as const, '') : ''
+  const genre = region ? '' : pick(params.get('genre'), [...GENRE_KEYS, ''] as const, '')
   const chart = pick(params.get('chart'), ['top', 'new', ''] as const, '')
-  // New releases are albums of every genre.
-  const fresh = chart === 'new' && !genre && (kind === 'all' || kind === 'albums')
-  const grid = Boolean(genre || chart)
+  // New releases are albums of every genre and country.
+  const fresh = chart === 'new' && !genre && !region && (kind === 'all' || kind === 'albums')
+  const grid = Boolean(genre || chart || region)
+  const regionName = new Intl.DisplayNames([i18n.language], { type: 'region' })
 
-  function update(key: 'kind' | 'genre', value: string) {
+  function update(key: 'kind' | 'genre' | 'region', value: string) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current)
         if (value && !(key === 'kind' && value === 'all')) next.set(key, value)
         else next.delete(key)
-        if (key === 'genre' && value) next.delete('chart')
+        // A genre and a country do not combine, and either replaces the chart's own grid.
+        if (key !== 'kind' && value) next.delete('chart')
+        if (key === 'genre' && value) next.delete('region')
+        if (key === 'region' && value) next.delete('genre')
         return next
       },
       { replace: true },
@@ -73,7 +87,7 @@ export function MusicDiscoverPage() {
   }
 
   const clearTo = kind === 'all' ? musicTabPaths.discover : `${musicTabPaths.discover}?kind=${kind}`
-  const gridKind: ChartKind = kind === 'all' ? 'albums' : kind
+  const countryChart = region ? COUNTRY_CHARTS[gridKind] : undefined
 
   return (
     <>
@@ -99,13 +113,26 @@ export function MusicDiscoverPage() {
             onChange={(value) => update('genre', value)}
           />
         )}
+        {fresh || !COUNTRY_CHARTS[gridKind] ? null : (
+          <FilterMenu
+            label={t('musicRegionFilter')}
+            anyLabel={t('musicRegionAny')}
+            value={region}
+            options={MUSIC_CHART_COUNTRIES.map((code) => ({
+              value: code,
+              label: regionName.of(code.toUpperCase()) ?? code,
+            }))}
+            onChange={(value) => update('region', value)}
+          />
+        )}
         {grid ? <ClearFilters to={clearTo} label={t('filmsClearFilters')} /> : null}
       </FilterBar>
       {grid ? (
         <ChartGrid
-          chartId={fresh ? 'albums-new' : TOP_CHARTS[gridKind]}
+          chartId={fresh ? 'albums-new' : (countryChart ?? TOP_CHARTS[gridKind])}
           kind={fresh ? 'albums' : gridKind}
-          genre={fresh ? undefined : genreId(genre)}
+          genre={fresh || countryChart ? undefined : genreId(genre)}
+          country={countryChart ? region : undefined}
         />
       ) : (
         <DiscoverRails kind={kind} />
@@ -234,10 +261,20 @@ function ChartRail({ chart }: { chart: Chart }) {
   )
 }
 
-function ChartGrid({ chartId, kind, genre }: { chartId: MusicChartId; kind: ChartKind; genre?: number }) {
+function ChartGrid({
+  chartId,
+  kind,
+  genre,
+  country,
+}: {
+  chartId: MusicChartId
+  kind: ChartKind
+  genre?: number
+  country?: string
+}) {
   const { t } = useTranslation()
   const marks = useHeldAlbums()
-  const query = useMusicChart(chartId, { genre, pageSize: GRID_SIZE })
+  const query = useMusicChart(chartId, { genre, country, pageSize: GRID_SIZE })
   const items = query.data?.pages.flatMap((page) => page.results) ?? []
   const sentinel = useRef<HTMLDivElement | null>(null)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query

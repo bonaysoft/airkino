@@ -53,6 +53,7 @@ import type {
   MusicChartProvider,
   MusicCollectionsRepo,
   MusicConnectorModule,
+  MusicCountryChartProvider,
   MusicDownloadKeysRepo,
   MusicLibraryRepo,
   MusicProvider,
@@ -172,6 +173,8 @@ export interface Deps {
   musicArtworkRepo?: MusicArtworkRepo
   /** Deezer's music charts, read through AirMeta. */
   musicCharts?: MusicChartProvider
+  /** Apple Music's country charts, read through AirMeta. */
+  musicCountryCharts?: MusicCountryChartProvider
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }

@@ -162,9 +162,9 @@ export type MusicReleaseType = 'album' | 'ep' | 'single'
  * artwork; the app opens it through its MusicBrainz match, which stays the catalogue (ADR 0016).
  */
 export interface MusicChartItem {
-  /** `deezer:album:<id>`, `deezer:track:<id>` or `deezer:artist:<id>`. */
+  /** `<provider>:album:<id>`, `<provider>:track:<id>`, or for Deezer `deezer:artist:<id>`. */
   mediaKey: string
-  provider: 'deezer'
+  provider: 'deezer' | 'applemusic'
   resourceType: 'album' | 'track' | 'artist'
   /** The album's or song's title, or the artist's name. */
   title: string
@@ -174,7 +174,7 @@ export interface MusicChartItem {
   albumTitle: string | null
   /** What kind of release the album is; null for a song or an artist. */
   releaseType: MusicReleaseType | null
-  /** YYYY-MM-DD, when Deezer says. */
+  /** YYYY-MM-DD, when the chart says. */
   releaseDate: string | null
   explicit: boolean
   imageUrl: string | null
@@ -1137,6 +1137,7 @@ export const METADATA_ADDON_IDS = [
   'mdblist',
   'bangumi',
   'deezer',
+  'applemusic',
   'listenbrainz',
   'wikipedia',
   'tvmaze',
@@ -1182,6 +1183,7 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'mdblist',
   'bangumi',
   'deezer',
+  'applemusic',
   'listenbrainz',
   'wikipedia',
   'tvmaze',

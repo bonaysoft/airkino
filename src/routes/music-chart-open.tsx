@@ -1,27 +1,32 @@
 import { musicSearchTitle, sameMusicName } from '@shared/music-names'
-import type { MusicAlbumSearchItem, MusicChartItem, MusicReleaseType } from '@shared/types'
+import type { MusicAlbumSearchItem, MusicChartItem, MusicReleaseType, MusicSongSearchItem } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { MusicHeader, musicTabPaths } from '@/components/music/music-chrome'
 import { albumPath, artistPath } from '@/components/music/music-format'
 import { EmptyList } from '@/components/title/films-chrome'
-import { searchMusicAlbums, searchMusicArtists } from '@/lib/api'
+import { searchMusicAlbums, searchMusicArtists, searchMusicSongs } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 const RELEASE_TYPES: readonly MusicReleaseType[] = ['album', 'single', 'ep']
 
-/** Where a Deezer chart entry opens: the page that finds its MusicBrainz album or artist. */
+/**
+ * Where a chart entry opens: the page that finds its MusicBrainz album or artist. A song opens its
+ * album; one whose chart does not name the album is looked up as a song.
+ */
 export function chartItemPath(item: MusicChartItem): string {
-  const query: Record<string, string> =
-    item.resourceType === 'artist'
-      ? { type: 'artist', name: item.title }
-      : {
-          type: 'album',
-          title: item.resourceType === 'track' ? (item.albumTitle ?? item.title) : item.title,
-          artist: item.artist ?? '',
-          ...(item.releaseType ? { release: item.releaseType } : {}),
-        }
+  const artist = item.artist ?? ''
+  let query: Record<string, string>
+  if (item.resourceType === 'artist') query = { type: 'artist', name: item.title }
+  else if (item.resourceType === 'track' && !item.albumTitle) query = { type: 'song', title: item.title, artist }
+  else
+    query = {
+      type: 'album',
+      title: item.albumTitle ?? item.title,
+      artist,
+      ...(item.releaseType ? { release: item.releaseType } : {}),
+    }
   return `/music/open?${new URLSearchParams(query)}`
 }
 
@@ -31,8 +36,30 @@ export function pickAlbum(found: MusicAlbumSearchItem[], title: string, artist: 
   return titled.find((album) => sameMusicName(album.artist, artist)) ?? (titled.length === 1 ? titled[0] : null) ?? null
 }
 
-/** The MusicBrainz page of an album or artist named on a chart: an album is looked for as each kind of release in turn. */
+/** The album that files this song by this artist. */
+export function pickSongAlbum(found: MusicSongSearchItem[], title: string, artist: string): string | null {
+  const song = found.find(
+    (candidate) =>
+      candidate.album &&
+      sameMusicName(candidate.title, title) &&
+      candidate.artists.some((name) => sameMusicName(name, artist)),
+  )
+  return song?.album?.mediaKey ?? null
+}
+
+/**
+ * The MusicBrainz page of an album, song or artist named on a chart: a song opens the album that
+ * files it, else a single of its name; an album is looked for as each kind of release in turn.
+ */
 async function findMatch(params: URLSearchParams): Promise<string | null> {
+  if (params.get('type') === 'song') {
+    const title = params.get('title') ?? ''
+    const artist = params.get('artist') ?? ''
+    if (!title || !artist) return null
+    const album = pickSongAlbum(await searchMusicSongs(musicSearchTitle(title)), title, artist)
+    if (album) return albumPath(album)
+    params.set('release', 'single')
+  }
   if (params.get('type') === 'artist') {
     const name = params.get('name') ?? ''
     const artists = name ? await searchMusicArtists(name) : []

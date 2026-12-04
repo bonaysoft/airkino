@@ -32,7 +32,7 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
 /** One page after another of a Deezer music chart. */
 export function useMusicChart(
   chartId: MusicChartId,
-  input: { genre?: number; pageSize: number },
+  input: { genre?: number; country?: string; pageSize: number },
   options?: { enabled?: boolean },
 ) {
   return useInfiniteQuery({
