@@ -296,6 +296,9 @@ export async function completeDownloadUpload(
   return { session: toSession(updatedUpload), created: true }
 }
 
+/** A download that ended is not completed by a late upload. */
+const ENDED_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['completed', 'canceled', 'failed']
+
 /** How often completing a download is tried again after the node's progress reports moved it on. */
 const COMPLETE_ATTEMPTS = 5
 
@@ -326,7 +329,7 @@ async function completeDownloadIfArchived(
   const archivedBytes = archived.reduce((sum, upload) => sum + upload.totalBytes, 0)
   for (let attempt = 0; attempt < COMPLETE_ATTEMPTS; attempt++) {
     const download = await deps.downloadsRepo.get(userId, downloadId)
-    if (!download || download.status === 'completed') return
+    if (!download || ENDED_STATUSES.includes(download.status)) return
     const completed = await deps.downloadsRepo.update(userId, download.id, download.updatedAt, {
       status: 'completed',
       stage: 'uploading',

@@ -285,6 +285,22 @@ describe('download upload usecases', () => {
     expect(getDownload().resultObjectId).toBe(plannedKey)
   })
 
+  it('leaves a download canceled while the storage finished its file canceled', async () => {
+    const { deps, storageGateway, getDownload, setDownload } = await createUploadDeps()
+    const created = await submitOne(deps)
+    storageGateway.completeMultipartUpload.mockImplementationOnce(async () => {
+      setDownload({ status: 'canceled', updatedAt: '2026-11-30T00:00:05.000Z' })
+      return { etag: '"final-etag"' }
+    })
+
+    await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
+      { partNumber: 1, etag: '"e1"' },
+      { partNumber: 2, etag: '"e2"' },
+    ])
+
+    expect(getDownload().status).toBe('canceled')
+  })
+
   it('leaves junk files out and stores each kept file at its planned path under the prefix', async () => {
     const { deps, storageGateway } = await createUploadDeps()
     const entries = await submitDownloadManifest(deps, SECRET, claims, {
