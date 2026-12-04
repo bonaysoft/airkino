@@ -1,6 +1,6 @@
-# ADR 0017: Web novels are a kind of their own, addressed by their origin platform and followed by chapter
+# ADR 0018: Web novels are a kind of their own, addressed by their origin platform and followed by chapter
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-04
 
 ## Context
@@ -32,6 +32,6 @@ Two other sources link novels across platforms:
 ## Consequences
 
 - Airkino stores no paid chapter and works around no protection: it neither buys, decrypts nor decodes text, and it never reads a page behind a challenge. A member reads a new chapter on its platform, which keeps the kind within what each platform allows.
-- Getting text (L2) is left for a later decision. The only lawful paths are a book's published edition, which Books already gets, and a free serial's chapters, which only Royal Road offers and its terms forbid copying. Fan-made TXT and EPUB packs on Chinese sites and the general book indexers carry most popular web novels, but as copies of paid text, so taking from them is the owner's call, as with indexers for films.
+- Getting text (L2) was the owner's call, because the only lawful paths are a book's published edition, which Books already gets, and a free serial's chapters, which only Royal Road offers and its terms forbid copying. Fan-made TXT and EPUB packs on Chinese sites and the general book indexers carry most popular web novels, but as copies of paid text. The owner decided on 2026-12-04 that a novel's text is got as films are: through the indexers the administrator configures. That is separate work, after L1.
 - Reading in Airkino (L3) follows from L2 and reuses the book reader on whatever text was got.
 - A platform's mirror breaks when its page shape changes. AirMeta's live checks catch it, and the source then shows as unavailable instead of serving stale chapters as current.
