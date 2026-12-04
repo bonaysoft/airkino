@@ -19,6 +19,8 @@ export function registerBackgroundTaskRoutes(routes: Hono<AppEnv>) {
         return c.json(result.run, 202)
       case 'missing':
         return problem(c, 404, 'not-found', 'Background task not found')
+      case 'automatic':
+        return problem(c, 409, 'background-task-automatic', 'This background task runs automatically')
       case 'busy':
         return problem(c, 409, 'background-task-busy', 'The background task is already queued or running')
       case 'unavailable':

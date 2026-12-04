@@ -1,71 +1,140 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { continueTrace, type TraceCarrier, type TraceContext } from '@server/observability/trace'
-import type { BackgroundTask, BackgroundTaskRun } from '@shared/background-tasks'
+import type { BackgroundTask, BackgroundTaskArea, BackgroundTaskRun } from '@shared/background-tasks'
 import type { BackgroundTaskQueue, BackgroundTasksRepo } from './ports'
 
 export const FREQUENT_CRON = '*/30 * * * *'
 // Longer than a Cloudflare Cron or Queue invocation. A killed worker cannot hold the task forever.
 const ACTIVE_TIMEOUT_MS = 30 * 60_000
 
-const taskGroups = {
-  frequent: [
-    'probe-indexers',
-    'fulfil-requests',
-    'rebuild-collections',
-    'search-subtitles',
-    'check-instance-health',
-    'deliver-notifications',
-    'cancel-paused-downloads',
-    'reroute-downloads',
-    'match-music',
-  ],
-  maintenance: [
-    'purge-removed-members',
-    'recover-connector-syncs',
-    'sync-connectors',
-    'sync-import-lists',
-    'recover-download-reconciliations',
-    'expire-torrent-snapshots',
-    'backfill-media-files',
-    'backfill-music-files',
-    'backfill-book-files',
-    'backfill-media-server-catalog',
-    'recover-storage-scans',
-    'refresh-zpan-sessions',
-    'refresh-library-metadata',
-    'rebuild-collections',
-    'sync-license',
-  ],
-} as const
+type Cadence = 'frequent' | 'maintenance'
+type TaskDefinition<Step extends string> = {
+  area: BackgroundTaskArea
+  canRunManually: boolean
+  frequent?: readonly Step[]
+  maintenance?: readonly Step[]
+  maintenanceRunKey?: string
+}
 
-type Cadence = keyof typeof taskGroups
-export type BackgroundTaskId = (typeof taskGroups)[Cadence][number]
+const tasks = {
+  'check-service-health': {
+    area: 'system',
+    canRunManually: true,
+    frequent: ['probe-indexers', 'check-instance-health'],
+  },
+  'fulfil-requests': {
+    area: 'discovery',
+    canRunManually: true,
+    frequent: ['fulfil-requests'],
+  },
+  'search-subtitles': {
+    area: 'discovery',
+    canRunManually: true,
+    frequent: ['search-subtitles'],
+  },
+  'deliver-notifications': {
+    area: 'system',
+    canRunManually: false,
+    frequent: ['deliver-notifications'],
+  },
+  'clean-expired-data': {
+    area: 'system',
+    canRunManually: false,
+    maintenance: ['purge-removed-members', 'expire-torrent-snapshots'],
+  },
+  'maintain-download-queue': {
+    area: 'system',
+    canRunManually: false,
+    frequent: ['cancel-paused-downloads', 'reroute-downloads'],
+    maintenance: ['recover-download-reconciliations'],
+    // At the six-hour boundary the recovery pass must run even if the frequent pass is busy.
+    maintenanceRunKey: 'maintain-download-queue:recovery',
+  },
+  'sync-external-libraries': {
+    area: 'library',
+    canRunManually: true,
+    maintenance: ['recover-connector-syncs', 'sync-connectors', 'sync-import-lists'],
+  },
+  'repair-library-index': {
+    area: 'library',
+    canRunManually: true,
+    maintenance: [
+      'backfill-media-files',
+      'backfill-music-files',
+      'backfill-book-files',
+      'backfill-media-server-catalog',
+      'recover-storage-scans',
+    ],
+  },
+  'refresh-library-metadata': {
+    area: 'library',
+    canRunManually: true,
+    maintenance: ['refresh-library-metadata'],
+  },
+  'rebuild-collections': {
+    area: 'library',
+    canRunManually: true,
+    frequent: ['rebuild-collections'],
+    maintenance: ['rebuild-collections'],
+  },
+  'match-music': {
+    area: 'library',
+    canRunManually: true,
+    frequent: ['match-music'],
+  },
+  'refresh-service-access': {
+    area: 'system',
+    canRunManually: false,
+    maintenance: ['refresh-zpan-sessions', 'sync-license'],
+  },
+} as const satisfies Record<string, TaskDefinition<string>>
+
+type StepsOf<T> = T extends TaskDefinition<infer Step> ? Step : never
+export type BackgroundTaskStep = StepsOf<(typeof tasks)[keyof typeof tasks]>
 export type BackgroundTaskMode = Cadence | 'manual'
-type TaskAction = (taskId: BackgroundTaskId, mode: BackgroundTaskMode, trace: TraceContext) => Promise<unknown>
+type TaskAction = (step: BackgroundTaskStep, mode: BackgroundTaskMode, trace: TraceContext) => Promise<unknown>
 
+const definitions = new Map<string, TaskDefinition<BackgroundTaskStep>>(Object.entries(tasks))
 const cadences = ['frequent', 'maintenance'] as const
 const intervals: Record<Cadence, number> = { frequent: 30, maintenance: 360 }
-const taskIds = new Set<string>(cadences.flatMap((cadence) => taskGroups[cadence]))
+// Runs queued by the previous release can still arrive with an individual step as their ID.
+const legacySteps = new Set<string>(
+  Array.from(definitions.values()).flatMap((task) => [...(task.frequent ?? []), ...(task.maintenance ?? [])]),
+)
 
-function isTaskId(id: string): id is BackgroundTaskId {
-  return taskIds.has(id)
+function isLegacyStep(id: string): id is BackgroundTaskStep {
+  return legacySteps.has(id)
 }
 
 export type BackgroundTaskMessage = TraceCarrier & { type: 'background_task'; taskId: string; runId: string }
 
 export async function listBackgroundTasks(repo: BackgroundTasksRepo, now = Date.now()): Promise<BackgroundTask[]> {
   const runs = new Map((await repo.list()).map(({ taskId, ...run }) => [taskId, run]))
-  return Array.from(taskIds, (id) => ({
+  return Array.from(definitions, ([id, task]) => ({
     id,
+    area: task.area,
+    canRunManually: task.canRunManually,
     schedules: cadences
-      .filter((cadence) => taskGroups[cadence].some((taskId) => taskId === id))
+      .filter((cadence) => task[cadence])
       .map((cadence) => {
         const intervalMinutes = intervals[cadence]
         const period = intervalMinutes * 60_000
         return { intervalMinutes, nextAt: (Math.floor(now / period) + 1) * period }
       }),
-    run: visibleRun(runs.get(id), now),
+    run: task.maintenanceRunKey
+      ? currentRun(runs.get(id), runs.get(task.maintenanceRunKey), now)
+      : visibleRun(runs.get(id), now),
   }))
+}
+
+function currentRun(first: BackgroundTaskRun | undefined, second: BackgroundTaskRun | undefined, now: number) {
+  const main = visibleRun(first, now)
+  const extra = visibleRun(second, now)
+  if (!main || !extra) return main ?? extra
+  // Keep a running pass visible while the other pass finishes.
+  if (main.status === 'running' && extra.status !== 'running') return main
+  if (extra.status === 'running' && main.status !== 'running') return extra
+  return main.queuedAt >= extra.queuedAt ? main : extra
 }
 
 function visibleRun(run: BackgroundTaskRun | undefined, now: number): BackgroundTaskRun | null {
@@ -90,7 +159,9 @@ function newRun(trigger: BackgroundTaskRun['trigger'], now: number): BackgroundT
 }
 
 export async function queueBackgroundTask(repo: BackgroundTasksRepo, queue: BackgroundTaskQueue, taskId: string) {
-  if (!isTaskId(taskId)) return { kind: 'missing' } as const
+  const task = definitions.get(taskId)
+  if (!task) return { kind: 'missing' } as const
+  if (!task.canRunManually) return { kind: 'automatic' } as const
   const now = Date.now()
   const run = newRun('manual', now)
   if (!(await repo.claim(taskId, run, now - ACTIVE_TIMEOUT_MS))) return { kind: 'busy' } as const
@@ -109,19 +180,24 @@ export async function runManualTask(
   { taskId, runId }: BackgroundTaskMessage,
   trace: TraceContext,
 ) {
-  if (!isTaskId(taskId)) return
+  const task = definitions.get(taskId)
+  const steps = task?.maintenance ?? task?.frequent ?? (isLegacyStep(taskId) ? [taskId] : undefined)
+  if (!steps) return
   const now = Date.now()
   if (!(await repo.start(taskId, runId, now, now - ACTIVE_TIMEOUT_MS))) return
-  await executeTask(repo, execute, taskId, runId, 'manual', trace)
+  await executeTask(repo, execute, taskId, runId, steps, 'manual', trace)
 }
 
 export async function runCronTasks(repo: BackgroundTasksRepo, execute: TaskAction, cadence: Cadence) {
-  for (const taskId of taskGroups[cadence]) {
+  for (const [taskId, task] of definitions) {
+    const steps = task[cadence]
+    if (!steps) continue
     const trace = continueTrace({})
     const now = Date.now()
     const run = newRun('scheduled', now)
-    if (await repo.claim(taskId, run, now - ACTIVE_TIMEOUT_MS)) {
-      await executeTask(repo, execute, taskId, run.id, cadence, trace)
+    const runKey = cadence === 'maintenance' ? (task.maintenanceRunKey ?? taskId) : taskId
+    if (await repo.claim(runKey, run, now - ACTIVE_TIMEOUT_MS)) {
+      await executeTask(repo, execute, taskId, run.id, steps, cadence, trace, runKey)
     }
   }
 }
@@ -129,26 +205,29 @@ export async function runCronTasks(repo: BackgroundTasksRepo, execute: TaskActio
 async function executeTask(
   repo: BackgroundTasksRepo,
   execute: TaskAction,
-  taskId: BackgroundTaskId,
+  taskId: string,
   runId: string,
+  steps: readonly BackgroundTaskStep[],
   mode: BackgroundTaskMode,
   trace: TraceContext,
+  runKey = taskId,
 ) {
-  let failure: BackgroundTaskRun['failure'] = null
-  let errorClass: string | undefined
-  try {
-    await execute(taskId, mode, trace)
-  } catch (error) {
-    failure = 'execution'
-    errorClass = error instanceof Error ? error.name : 'UnknownError'
+  const errors: { step: BackgroundTaskStep; errorClass: string }[] = []
+  for (const step of steps) {
+    try {
+      await execute(step, mode, trace)
+    } catch (error) {
+      errors.push({ step, errorClass: error instanceof Error ? error.name : 'UnknownError' })
+    }
   }
-  await repo.finish(taskId, runId, 'running', Date.now(), failure)
+  const failure = errors.length > 0 ? 'execution' : null
+  await repo.finish(runKey, runId, 'running', Date.now(), failure)
   const record = JSON.stringify({
     event: 'background_task.completed',
     taskId,
     runId,
     status: failure ? 'failed' : 'succeeded',
-    errorClass,
+    errors: failure ? errors : undefined,
     traceId: trace.traceId,
     spanId: trace.spanId,
   })

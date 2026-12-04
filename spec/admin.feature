@@ -267,7 +267,10 @@ Feature: Admin connectors
   @admin/background-tasks @api @e2e
   Scenario: Administrators monitor and run a scheduled task
     Given an administrator and a regular member
-    When the administrator opens Background tasks and runs a task
+    When the administrator opens Background tasks
+    Then tasks are described by what they accomplish
+    And automatic-only maintenance is visible and cannot be started by hand
+    When the administrator runs a task
     Then its latest result shows a manual run without moving its schedule
     And a task already waiting or running cannot be started again
     And a regular member cannot read or start background tasks

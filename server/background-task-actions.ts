@@ -1,7 +1,7 @@
 import { createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import type { TraceContext } from './observability/trace'
-import type { BackgroundTaskId, BackgroundTaskMode } from './usecases/background-tasks'
+import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
 import { backfillBookFiles } from './usecases/book-files'
 import { reconcileCollections } from './usecases/collections'
 import { recoverQueuedConnectorSyncJobs, syncEnabledConnectors } from './usecases/connectors'
@@ -25,7 +25,7 @@ import { refreshZpanSessions } from './usecases/zpan-authorization'
 
 type ActionContext = { deps: Deps; env: Env; storageSecret: () => string; mode: BackgroundTaskMode }
 
-const actions: Record<BackgroundTaskId, (context: ActionContext) => Promise<unknown>> = {
+const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<unknown>> = {
   'probe-indexers': ({ deps }) => probeEnabledIndexers(deps),
   'fulfil-requests': ({ deps, env }) => fulfilDueRequests(deps, env),
   'rebuild-collections': ({ deps, mode }) => reconcileCollections(deps, { onlyWhenChanged: mode === 'frequent' }),
@@ -52,6 +52,6 @@ const actions: Record<BackgroundTaskId, (context: ActionContext) => Promise<unkn
 }
 
 export function backgroundTaskAction(env: Env) {
-  return (taskId: BackgroundTaskId, mode: BackgroundTaskMode, trace: TraceContext) =>
-    actions[taskId]({ deps: createDeps(env, trace), env, storageSecret: () => storageCredentialsSecret(env), mode })
+  return (step: BackgroundTaskStep, mode: BackgroundTaskMode, trace: TraceContext) =>
+    actions[step]({ deps: createDeps(env, trace), env, storageSecret: () => storageCredentialsSecret(env), mode })
 }

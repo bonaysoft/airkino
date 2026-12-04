@@ -24674,6 +24674,17 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "area": {
+                  "type": "string",
+                  "enum": [
+                    "discovery",
+                    "library",
+                    "system"
+                  ]
+                },
+                "canRunManually": {
+                  "type": "boolean"
+                },
                 "schedules": {
                   "minItems": 1,
                   "type": "array",
@@ -24788,6 +24799,8 @@
               },
               "required": [
                 "id",
+                "area",
+                "canRunManually",
                 "schedules",
                 "run"
               ],

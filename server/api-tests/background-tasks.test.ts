@@ -26,22 +26,30 @@ it('authorizes, deduplicates, and records manual task runs [spec: admin/backgrou
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
   const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
   const path = '/api/background-tasks'
-  const taskId = 'probe-indexers'
+  const taskId = 'check-service-health'
   const runPath = `${path}/${taskId}/runs`
   const [admin, member] = await Promise.all([signIn('admin'), signIn('user')])
   const api = (path: string, cookie: string, method = 'GET') =>
     app.fetch(new Request(`https://airkino.test${path}`, { method, headers: { cookie } }), testEnv)
-  const readTask = async () => {
+  const readTasks = async () => {
     const response = await api(path, admin)
     expect(response.status).toBe(200)
-    return backgroundTaskCollectionSchema.parse(await response.json()).items.find((item) => item.id === taskId)
+    return backgroundTaskCollectionSchema.parse(await response.json()).items
   }
+  const readTask = async () => (await readTasks()).find((item) => item.id === taskId)
 
   expect((await api(path, member)).status).toBe(403)
   expect((await api(runPath, member, 'POST')).status).toBe(403)
   expect((await api(`${path}/unknown/runs`, admin, 'POST')).status).toBe(404)
-  const initial = await readTask()
-  expect(initial?.run).toBeNull()
+  const tasks = await readTasks()
+  expect(tasks).toHaveLength(12)
+  expect(tasks.find(({ id }) => id === 'clean-expired-data')).toMatchObject({ canRunManually: false, area: 'system' })
+  expect(tasks.some(({ id }) => id === 'purge-removed-members')).toBe(false)
+  expect((await api(`${path}/purge-removed-members/runs`, admin, 'POST')).status).toBe(404)
+  const automatic = await api(`${path}/clean-expired-data/runs`, admin, 'POST')
+  expect(automatic.status).toBe(409)
+  expect(await automatic.json()).toMatchObject({ type: 'https://airkino.test/problems/background-task-automatic' })
+  expect(tasks.find(({ id }) => id === taskId)).toMatchObject({ canRunManually: true, run: null })
 
   const attempts = await Promise.all([api(runPath, admin, 'POST'), api(runPath, admin, 'POST')])
   expect(attempts.map((response) => response.status).sort()).toEqual([202, 409])
@@ -67,7 +75,7 @@ it('reports a dispatch failure and allows another attempt', async () => {
   const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
   const run = () =>
     app.fetch(
-      new Request(`${path}/expire-torrent-snapshots/runs`, {
+      new Request(`${path}/search-subtitles/runs`, {
         method: 'POST',
         headers: { cookie: admin },
       }),
@@ -76,9 +84,7 @@ it('reports a dispatch failure and allows another attempt', async () => {
   expect((await run()).status).toBe(503)
   const response = await app.fetch(new Request(path, { headers: { cookie: admin } }), testEnv)
   expect(
-    backgroundTaskCollectionSchema
-      .parse(await response.json())
-      .items.find(({ id }) => id === 'expire-torrent-snapshots')?.run,
+    backgroundTaskCollectionSchema.parse(await response.json()).items.find(({ id }) => id === 'search-subtitles')?.run,
   ).toMatchObject({ status: 'failed', failure: 'dispatch' })
   expect((await run()).status).toBe(202)
 })
