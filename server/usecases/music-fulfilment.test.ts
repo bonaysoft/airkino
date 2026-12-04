@@ -324,6 +324,22 @@ describe('song requests [spec: music/song-from-source]', () => {
     ).rejects.toThrow('unsupported format')
   })
 
+  it('passes a source whose search fails and fetches the song from the next', async () => {
+    const f = await fixture({
+      sources: [
+        { id: 's-first', platform: 'netease', priority: 1 },
+        { id: 's-second', platform: 'qq', priority: 2 },
+      ],
+    })
+    f.searchSongs.mockRejectedValueOnce(new Error('NetEase is down.'))
+
+    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+
+    expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:${NOW}`] })
+    const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
+    expect(tried).toEqual(['s-second'])
+  })
+
   it('waits when no source has the song, or no source is set up', async () => {
     const none = await fixture({ search: async () => [neteaseSong('5', 'Another Song')] })
     expect(await fulfilSongRequest(none.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
