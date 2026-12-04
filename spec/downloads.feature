@@ -31,6 +31,7 @@ Feature: Download monitoring
     When their browser asks for the live connection with a WebSocket upgrade
     Then it is opened and answers the keep-alive ping with pong
     And the same request without a session is refused as unauthenticated
+    And only an administrator's connection hears that a node or a storage scan changed
 
   @downloads/live-progress-push @api
   Scenario: A node's progress and a download's state change reach connected browsers

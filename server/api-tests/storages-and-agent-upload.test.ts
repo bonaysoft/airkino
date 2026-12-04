@@ -1727,7 +1727,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
 
   it('pushes a node’s progress and a download’s state change to a signed-in browser, and refuses an anonymous one [spec: downloads/live-connection, downloads/live-progress-push]', async () => {
     installMockS3()
-    const { downloader, ws } = await configureSharedAgent()
+    const { admin, downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('live-user', 'user')
 
     const anonymous = await apiFetch('/api/live', { headers: { Upgrade: 'websocket' } })
@@ -1784,8 +1784,21 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       const changes = events().filter((event) => event.type === 'download.changed' && event.id === download.id)
       return changes.length >= 3 ? changes : null
     })
-    browser.close(1000, 'done')
+
+    // A node going away is for administrators only.
+    const adminOpened = await apiFetch('/api/live', { cookie: admin.cookie, headers: { Upgrade: 'websocket' } })
+    expect(adminOpened.status).toBe(101)
+    const adminBrowser = adminOpened.webSocket!
+    adminBrowser.accept()
+    const adminFrames: string[] = []
+    adminBrowser.addEventListener('message', (event) => {
+      adminFrames.push(String(event.data))
+    })
     ws.close(1000, 'done')
+    await waitFor(async () => (adminFrames.some((frame) => frame.includes('"downloader.changed"')) ? true : null))
+    expect(events().some((event) => event.type === 'downloader.changed')).toBe(false)
+    adminBrowser.close(1000, 'done')
+    browser.close(1000, 'done')
   })
 
   it('marks a download canceled with the reason of the task.abort its node sends [spec: nodes/cloud-usage-and-abort]', async () => {
