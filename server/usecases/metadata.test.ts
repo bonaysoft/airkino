@@ -149,6 +149,48 @@ const details = (overrides: Partial<MediaDetails> = {}): MediaDetails =>
   }) as MediaDetails
 
 describe('metadata add-ons', () => {
+  it('probes DaoSearch through the configured catalogue and keeps its source link', async () => {
+    const { deps } = createDeps()
+    const source = 'https://daosearch.io/qidian/book/1010868264/lord-of-mysteries'
+    await expect(readMetadataSample(deps, 'daosearch')).resolves.toMatchObject({ ok: false })
+    const managed = {
+      ...deps,
+      novelCatalogue: {
+        managed: async () => true,
+        novel: async () => ({
+          mediaKey: 'qidian:novel:1010868264',
+          platform: 'qidian' as const,
+          id: '1010868264',
+          title: 'Lord of Mysteries',
+          author: '',
+          coverUrl: null,
+          attributionUrl: source,
+          synopsis: '',
+          tags: [],
+          status: 'finished' as const,
+          words: null,
+          url: 'https://www.qidian.com/book/1010868264/',
+          chapterCount: null,
+          updatedAt: null,
+          latestChapter: null,
+        }),
+        genres: async () => [],
+        browse: async () => ({ items: [], page: 1, totalPages: 0 }),
+        search: async () => [],
+      },
+    }
+    expect((await listMetadataAddons(managed)).find((addon) => addon.id === 'daosearch')).toMatchObject({
+      enabled: true,
+      servedByAirMeta: true,
+      requiresKey: false,
+    })
+    await expect(readMetadataSample(managed, 'daosearch', 'en-US')).resolves.toMatchObject({
+      ok: true,
+      title: 'Lord of Mysteries',
+      attributionUrl: source,
+    })
+  })
+
   it('lists every add-on with a masked key, and refuses to turn a keyed one on without a key', async () => {
     const { deps } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
@@ -193,6 +235,7 @@ describe('metadata add-ons', () => {
       { id: 'anizip', ...unserved },
       { id: 'qidian', ...unserved },
       { id: 'jjwxc', ...unserved },
+      { id: 'daosearch', enabled: false, ...keyed, ...off },
     ])
     await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
       'Deezer is read only through AirMeta, which does not serve it now.',
@@ -238,6 +281,7 @@ describe('metadata add-ons', () => {
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'daosearch', enabled: false, requiresKey: true, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'fanart', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)

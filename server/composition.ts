@@ -26,6 +26,7 @@ import { aniZipEpisodes } from './adapters/providers/anizip'
 import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
+import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
 import { createDeezerCharts } from './adapters/providers/deezer-charts'
 import { doubanLibraryImporter } from './adapters/providers/douban'
@@ -243,7 +244,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
-    metadataSettingsRepo: createMetadataSettingsRepo(db),
+    metadataSettingsRepo: createMetadataSettingsRepo(db, env.connectorCredentialsSecret),
     metadataAddons: metadataAddonsProvider,
     metadataCloud,
     downloaderGateways,
@@ -262,6 +263,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicIds: createAirMetaMusicIds(metadataCloud),
     airTimes: tvmazeAirTimes,
     novelProvider: airMetaNovels,
+    novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),

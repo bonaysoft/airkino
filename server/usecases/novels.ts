@@ -1,14 +1,36 @@
 import { type NovelChartId, parseNovelMediaKey } from '@shared/novels'
 import {
   NOVEL_PLATFORMS,
+  type NovelCatalogueInput,
   type NovelChapter,
   type NovelDetails,
   type NovelPlatform,
   type NovelSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { addonSources } from './metadata-addon-state'
+import { addonRecords, addonSources } from './metadata-addon-state'
 import { NovelProviderError } from './ports'
+
+export async function novelCatalogueAccess(deps: Deps) {
+  const catalogue = deps.novelCatalogue
+  if (!catalogue) return null
+  const record = (await addonRecords(deps)).get('daosearch')
+  if (record?.enabled === false) return null
+  if (record?.apiKey) return { catalogue, key: record.apiKey }
+  return (await catalogue.managed()) ? { catalogue, key: null } : null
+}
+
+export async function listNovelGenres(deps: Deps, platform: NovelPlatform) {
+  const access = await novelCatalogueAccess(deps)
+  if (!access) return null
+  const genres = await access.catalogue.genres(platform, access.key)
+  return [...new Map(genres.filter((genre) => genre.zh).map((genre) => [genre.zh, genre])).values()]
+}
+
+export async function browseNovels(deps: Deps, input: NovelCatalogueInput, language?: string) {
+  const access = await novelCatalogueAccess(deps)
+  return access ? access.catalogue.browse(input, access.key, language) : null
+}
 
 const chartSources: Record<NovelChartId, { platform: NovelPlatform; name: string }> = {
   'qidian-monthly-tickets': { platform: 'qidian', name: 'yuepiao' },
@@ -38,7 +60,13 @@ async function novelSource(deps: Deps, mediaKey: string) {
   return { ...novel, baseUrl }
 }
 
-export async function getNovel(deps: Deps, mediaKey: string): Promise<NovelDetails> {
+export async function getNovel(deps: Deps, mediaKey: string, language?: string): Promise<NovelDetails> {
+  const identity = parseNovelMediaKey(mediaKey)
+  const access = identity && (await novelCatalogueAccess(deps))
+  if (identity && access) {
+    const details = await access.catalogue.novel(identity.platform, identity.id, access.key, language).catch(() => null)
+    if (details) return { ...details, mediaKey, id: identity.id, platform: identity.platform }
+  }
   const { baseUrl, platform, id } = await novelSource(deps, mediaKey)
   return deps.novelProvider.novel(baseUrl, platform, id)
 }
@@ -52,7 +80,12 @@ export async function listNovelChapters(deps: Deps, mediaKey: string): Promise<N
  * Searches every platform AirMeta serves at once, taking their matches in turn so that each
  * platform's best come first. A platform that cannot be read is left out; when none can, it fails.
  */
-export async function searchNovels(deps: Deps, query: string): Promise<NovelSearchItem[]> {
+export async function searchNovels(deps: Deps, query: string, language?: string): Promise<NovelSearchItem[]> {
+  const access = await novelCatalogueAccess(deps)
+  if (access) {
+    const results = await access.catalogue.search(query, access.key, language).catch(() => null)
+    if (results?.length) return results
+  }
   const bases = await Promise.all(
     NOVEL_PLATFORMS.map(async (platform) => [platform, await platformBase(deps, platform)] as const),
   )

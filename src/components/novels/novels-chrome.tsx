@@ -2,6 +2,7 @@ import { novelPath } from '@shared/novels'
 import type { NovelPlatform, NovelSearchItem, NovelStatus } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { BookPoster } from '@/components/books/books-chrome'
+import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { KindHeader } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNovel } from '@/hooks/use-novel-queries'
@@ -48,15 +49,18 @@ export function wordsLabel(words: number | null, language: string, t: Translate)
 export function NovelPoster({ novel }: { novel: NovelSearchItem }) {
   const { t } = useTranslation()
   return (
-    <BookPoster
-      to={novelPath(novel.mediaKey)}
-      mediaKey={novel.mediaKey}
-      kind="novel"
-      title={novel.title}
-      author={novel.author || null}
-      coverUrl={novel.coverUrl}
-      sub={[platformName(novel.platform, t), statusLabel(novel.status, t)].filter(Boolean).join(' · ')}
-    />
+    <div className="min-w-0">
+      <BookPoster
+        to={novelPath(novel.mediaKey)}
+        mediaKey={novel.mediaKey}
+        kind="novel"
+        title={novel.title}
+        author={novel.author || null}
+        coverUrl={novel.coverUrl}
+        sub={[platformName(novel.platform, t), statusLabel(novel.status, t)].filter(Boolean).join(' · ')}
+      />
+      {novel.attributionUrl ? <NovelAttribution href={novel.attributionUrl} /> : null}
+    </div>
   )
 }
 

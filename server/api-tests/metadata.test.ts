@@ -42,6 +42,46 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
 }
 
 describe('Admin › Metadata', () => {
+  it('encrypts the DaoSearch key and reads the catalogue with it from the server', async () => {
+    const cookie = await signIn('admin')
+    const apiKey = 'dao-test-5678'
+    const saved = await request('/api/metadata/addons/daosearch', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ enabled: true, apiKey }),
+    })
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toMatchObject({ keyHint: '5678', enabled: true })
+    const stored = await env.DB.prepare("SELECT api_key FROM metadata_addons WHERE id = 'daosearch'").first<string>(
+      'api_key',
+    )
+    expect(stored).toMatch(/^v1\./)
+    expect(stored).not.toContain(apiKey)
+    const outgoing = vi.fn(async (url, options) => {
+      if (String(url) === 'https://daosearch.io/api/v1/qidian/genres') {
+        expect(new Headers(options?.headers).get('Authorization')).toBe(`Bearer ${apiKey}`)
+        return Response.json({ data: [{ zh: '玄幻', en: 'Fantasy' }] })
+      }
+      return Response.json({ providers: [] })
+    })
+    vi.stubGlobal('fetch', outgoing)
+    const member = await signIn('user')
+    const genres = await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })
+    expect(genres.status).toBe(200)
+    expect(await genres.json()).toEqual({ available: true, items: [{ zh: '玄幻', en: 'Fantasy' }] })
+    expect((await request('/api/catalog/novel-genres?platform=qidian')).status).toBe(401)
+    await request('/api/metadata/addons/daosearch', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ enabled: false, apiKey: '' }),
+    })
+    expect(await (await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })).json()).toEqual({
+      available: false,
+      items: [],
+    })
+    await env.DB.prepare("DELETE FROM metadata_addons WHERE id = 'daosearch'").run()
+  })
+
   it('keeps the extra sources and preferences, and only administrators reach them', async () => {
     const member = await signIn('user')
     expect((await request('/api/metadata/addons', { cookie: member })).status).toBe(403)
@@ -90,6 +130,7 @@ describe('Admin › Metadata', () => {
         { id: 'anizip', ...unserved },
         { id: 'qidian', ...unserved },
         { id: 'jjwxc', ...unserved },
+        { id: 'daosearch', enabled: false, ...keyed, ...off },
       ],
     })
 

@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
+import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { quotaRefusal } from '@/components/requests/request-status'
 import {
   Command,
@@ -60,6 +61,7 @@ interface ResultRow {
   /** A poster is 2:3, an album cover square, a person's portrait round. */
   shape: 'poster' | 'square' | 'round'
   /** Whether the library holds it, for films and series. */
+  attributionUrl?: string
   held?: boolean
   /** What a chooser hands over; null for a result that cannot be requested, such as a person. */
   item: PickedItem | null
@@ -464,6 +466,8 @@ function ResultItem({
           >
             {t('titleGet')}
           </button>
+        ) : row.attributionUrl ? (
+          <NovelAttribution href={row.attributionUrl} />
         ) : row.held === undefined ? undefined : (
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[12px] text-ink-2">
             <i aria-hidden="true" className={cn('size-1.5 rounded-full', row.held ? 'bg-ready' : 'bg-ink-3')} />
@@ -603,6 +607,7 @@ function bookRow(item: BookSearchItem, t: Translate, navigate: Navigate): Result
 function novelRow(item: NovelSearchItem, t: Translate, navigate: Navigate): ResultRow {
   return {
     key: `novels:${item.mediaKey}`,
+    attributionUrl: item.attributionUrl,
     title: item.title,
     meta: joinMeta(t(`novelPlatform.${item.platform}`), item.author),
     imageUrl: item.coverUrl,

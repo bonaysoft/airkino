@@ -4,6 +4,7 @@ import { ChevronRight, ExternalLink, Lock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
 import { BookCover, BookMarkIcon } from '@/components/books/books-chrome'
+import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { platformName, statusLabel, wordsLabel } from '@/components/novels/novels-chrome'
 import { EmptyList } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -67,7 +68,8 @@ function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelCh
     .filter(Boolean)
     .join(' · ')
   // The list knows whether the latest chapter is paid, which decides where 晋江 serves it.
-  const latest = novel.latestChapter
+  const lastChapter = chapters?.at(-1)
+  const latest = novel.latestChapter ?? (novel.attributionUrl ? lastChapter : undefined)
   const latestUrl = chapters?.find((chapter) => chapter.id === latest?.id)?.url ?? latest?.url
   return (
     <div className="relative isolate grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-6 sm:grid-cols-[200px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] sm:pb-9 lg:grid-cols-[260px_1fr] lg:gap-11">
@@ -138,6 +140,11 @@ function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelCh
             <BookMarkIcon status={status} className="size-[22px]" />
           </ActionSibling>
         </div>
+        {novel.attributionUrl ? (
+          <div className="mt-3">
+            <NovelAttribution href={novel.attributionUrl} />
+          </div>
+        ) : null}
         {novel.synopsis ? (
           <p className="mt-[22px] max-w-[62ch] whitespace-pre-line text-[16px] text-ink-2 leading-[1.7]">
             {novel.synopsis}

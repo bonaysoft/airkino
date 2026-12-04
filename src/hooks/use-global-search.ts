@@ -72,8 +72,8 @@ export function useGlobalSearch(query: string, language: string): GlobalSearchRe
     enabled,
   })
   const novels = useQuery({
-    queryKey: queryKeys.globalSearch('novels', query),
-    queryFn: () => searchNovels(query),
+    queryKey: queryKeys.globalSearch('novels', query, language),
+    queryFn: () => searchNovels(query, language),
     enabled,
   })
   return {

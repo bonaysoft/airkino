@@ -7,6 +7,11 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 # Optional: unset, the site origin is the one saved in Admin -> Instance (or the first request's).
 PUBLIC_APP_ORIGIN = "https://airkino.tftt.cc"
 
+[[services]]
+binding = "AIRMETA_NOVELS"
+service = "airmeta"
+entrypoint = "DaoSearchCatalogue"
+
 # Cloudflare Email Service: password-reset and notification mail, sent from the address set in
 # Admin -> Instance once the sending domain is onboarded.
 [[send_email]]

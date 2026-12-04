@@ -82,7 +82,19 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('year', { type: 'integer', minimum: 1900, maximum: new Date().getUTCFullYear() + 2 }),
       query('ratingGte', { type: 'number', minimum: 0, maximum: 10 }),
     ]
-  if (operationId === 'listNovels') return [{ ...q, required: true }]
+  if (operationId === 'listNovels') return [{ ...q, required: true }, language]
+  if (operationId === 'getNovel') return [language]
+  if (operationId === 'listNovelGenres' || operationId === 'listNovelCatalogue') {
+    const platform = query('platform', { type: 'string', enum: NOVEL_PLATFORMS }, true)
+    if (operationId === 'listNovelGenres') return [platform]
+    return [
+      platform,
+      query('genre', { type: 'string', minLength: 1, maxLength: 100 }),
+      query('status', { type: 'string', enum: ['serializing', 'finished'] }),
+      query('page', { type: 'integer', minimum: 1, maximum: 50, default: 1 }),
+      language,
+    ]
+  }
   if (operationId === 'listPeople') return [{ ...q, required: true }, language]
   if (operationId === 'listMusicArtists' || operationId === 'listSongs') return [{ ...q, required: true }]
   if (operationId === 'listGenres')
@@ -265,10 +277,35 @@ export function catalogSchemas() {
         status: { type: ['string', 'null'], enum: ['serializing', 'finished', null] },
         words: { type: ['integer', 'null'], minimum: 0 },
         url: { type: 'string', format: 'uri', description: "The novel's page on its platform." },
+        attributionUrl: { type: 'string', format: 'uri', description: 'The metadata source page for this novel.' },
         links,
       },
     },
     NovelCollection: list('NovelSummary'),
+    NovelCataloguePage: {
+      type: 'object',
+      required: ['items', 'page', 'totalPages'],
+      properties: {
+        items: { type: 'array', items: ref('NovelSummary') },
+        page: { type: 'integer', minimum: 1 },
+        totalPages: { type: 'integer', minimum: 0 },
+      },
+    },
+    NovelGenreCollection: {
+      type: 'object',
+      required: ['available', 'items'],
+      properties: {
+        available: { type: 'boolean' },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['zh', 'en'],
+            properties: { zh: string, en: { type: ['string', 'null'] } },
+          },
+        },
+      },
+    },
     Novel: {
       allOf: [
         ref('NovelSummary'),

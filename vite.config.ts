@@ -26,7 +26,7 @@ function foliateWithoutPdf(): Plugin {
 const appPort = Number(process.env.E2E_APP_PORT ?? 7171)
 const e2eAppOrigin = `http://localhost:${appPort}`
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   const isVitest = process.env.VITEST === 'true'
   const isE2e = Boolean(process.env.E2E_PERSIST)
 
@@ -55,13 +55,16 @@ export default defineConfig(() => {
             ? {
                 persistState: { path: process.env.E2E_PERSIST as string },
                 config: {
+                  services: [],
                   vars: {
                     PUBLIC_APP_ORIGIN: e2eAppOrigin,
                     AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
                   },
                 },
               }
-            : undefined,
+            : command === 'serve'
+              ? { config: { services: [] } }
+              : undefined,
         ),
     ].filter(Boolean),
     resolve: {
