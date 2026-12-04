@@ -521,7 +521,8 @@ async function detailsFromRelease(
  * 503 with when to come back, and the read is tried again then.
  */
 async function fetchMusicBrainzJson(url: URL): Promise<unknown> {
-  if (url.hostname === MUSICBRAINZ_HOST) return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url)))
+  if (url.hostname === MUSICBRAINZ_HOST)
+    return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url)))
   for (let attempt = 0; ; attempt += 1) {
     const response = await sendMusicBrainz(url)
     const wait = retryAfterMs(response)
