@@ -18,13 +18,14 @@ import { hashSecret } from './identity'
 import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
+import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import {
   type ConnectorRecord,
   type ConnectorSyncJobRecord,
   type ImportedLibraryEntry,
   type ImportedMusicTrack,
-  type MusicConnectorModule,
-  type MusicConnectorSession,
+  type MusicPlatform,
+  type MusicPlatformSession,
   type MusicReleaseMetadata,
   type SourceTarget,
   StaleWriteError,
@@ -133,7 +134,7 @@ export async function syncConnector(
         ? await syncDoubanConnector(deps, env, connector)
         : connector.kind === 'trakt'
           ? await syncTraktConnector(deps, env, connector, connectorPolicy(connector) ?? 'save')
-          : await syncMusicConnector(deps, env, connector, trigger !== 'scheduled')
+          : await syncMusicPlaylists(deps, env, connector, trigger !== 'scheduled')
     await deps.connectorsRepo.markSynced(connector.id, result, null)
     return result
   } catch (error) {
@@ -350,7 +351,7 @@ async function replaceConnectorPlaylistSelection(
   selectedPlaylistIds: string[],
 ) {
   const connector = await deps.connectorsRepo.get(userId, connectorId)
-  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicConnectors.has(connector.kind)) {
+  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind)) {
     throw new ResourceNotFoundError('Music connector was not found.')
   }
   const collections = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
@@ -378,7 +379,7 @@ async function replaceConnectorPlaylistSelection(
 
 export async function getConnectorPlaylistSelection(deps: Deps, userId: string, connectorId: string) {
   const connector = await deps.connectorsRepo.get(userId, connectorId)
-  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicConnectors.has(connector.kind))
+  if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind))
     throw new ResourceNotFoundError('Music connector was not found.')
   const items = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
   return {
@@ -414,18 +415,18 @@ async function syncDoubanConnector(deps: Deps, env: Env, connector: ConnectorRec
   return importLibraryEntries(deps, env, connector, entries, tmdb)
 }
 
-async function syncMusicConnector(
+async function syncMusicPlaylists(
   deps: Deps,
   env: Env,
   connector: ConnectorRecord,
   forceRefresh: boolean,
 ): Promise<MusicPlaylistSyncResult> {
   if (!connector.credentialsEncrypted) throw new Error(`${connector.kind} connector has no credentials.`)
-  const module = getMusicConnector(deps, connector.kind)
-  const session = module.open(
+  const platform = getMusicPlatform(deps, connector.kind)
+  const session = platform.open(
     await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted),
   )
-  const remotePlaylists = await session.listPlaylists()
+  const remotePlaylists = await session.listPlaylists(connector.externalAccountId)
   const existing = await deps.musicCollectionsRepo.listForConnector(connector.userId, connector.id)
   const selectedCollections: Array<{ id: string; externalId: string; tracks: ImportedMusicTrack[] }> = []
   for (const playlist of remotePlaylists) {
@@ -453,7 +454,7 @@ async function syncMusicConnector(
   }
   const hydratedTracks = await hydrateReleaseMetadata(
     deps,
-    module,
+    platform,
     session,
     selectedCollections.flatMap((collection) => collection.tracks),
     forceRefresh,
@@ -486,8 +487,8 @@ async function syncMusicConnector(
 
 async function hydrateReleaseMetadata(
   deps: Deps,
-  module: MusicConnectorModule,
-  session: MusicConnectorSession,
+  platform: MusicPlatform,
+  session: MusicPlatformSession,
   tracks: ImportedMusicTrack[],
   force: boolean,
 ): Promise<ImportedMusicTrack[]> {
@@ -496,18 +497,18 @@ async function hydrateReleaseMetadata(
   const staleBefore = force
     ? new Date().toISOString()
     : new Date(Date.now() - MUSIC_RELEASE_METADATA_TTL_MS).toISOString()
-  const cached = await deps.musicCollectionsRepo.listReleaseMetadata(module.definition.kind, releaseIds, staleBefore)
+  const cached = await deps.musicCollectionsRepo.listReleaseMetadata(platform.id, releaseIds, staleBefore)
   const metadata = new Map(cached.map((release) => [release.externalId, release]))
   const missingIds = releaseIds.filter((id) => !metadata.has(id))
   const updatedAt = new Date().toISOString()
   const imported = await session.getReleases(missingIds)
   for (const release of imported) {
-    metadata.set(release.externalId, { provider: module.definition.kind, ...release, updatedAt })
+    metadata.set(release.externalId, { provider: platform.id, ...release, updatedAt })
   }
 
   const unresolvedIds = missingIds.filter((id) => !metadata.has(id))
   if (unresolvedIds.length > 0) {
-    throw new Error(`${module.definition.kind} did not return release metadata for ${unresolvedIds.join(', ')}.`)
+    throw new Error(`${platform.id} did not return release metadata for ${unresolvedIds.join(', ')}.`)
   }
   return tracks.map((track) => applyReleaseMetadata(track, metadata))
 }
@@ -538,7 +539,7 @@ function applyReleaseMetadata(
 async function refreshTrackAvailability(
   deps: Deps,
   connector: ConnectorRecord,
-  session: MusicConnectorSession,
+  session: MusicPlatformSession,
   force: boolean,
 ): Promise<void> {
   const now = new Date()
@@ -651,7 +652,7 @@ export function toConnectorSummary(
   const definition =
     record.kind === 'douban' || record.kind === 'trakt'
       ? CONNECTOR_DEFINITIONS[record.kind]
-      : getMusicConnector(deps, record.kind).definition
+      : musicPlatformConnectorDefinition(getMusicPlatform(deps, record.kind))
   return {
     id: record.id,
     kind: record.kind,
@@ -670,12 +671,6 @@ export function toConnectorSummary(
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }
-}
-
-function getMusicConnector(deps: Deps, kind: string): MusicConnectorModule {
-  const module = deps.musicConnectors.get(kind)
-  if (!module) throw new Error(`Unsupported music connector: ${kind}.`)
-  return module
 }
 
 function normalizeDoubanProfileId(value: string): string {

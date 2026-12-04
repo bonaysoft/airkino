@@ -18,7 +18,6 @@ import type {
   CalendarRange,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
-  ConnectorCapability,
   ConnectorKind,
   ConnectorStatus,
   ConnectorSyncJobStatus,
@@ -1738,31 +1737,41 @@ export type ConnectorAuthTransition =
       status: 'expired'
     }
 
-export interface MusicConnectorAuth {
+/** Signs an account in to a music platform, as a state machine of opaque states and public challenges. */
+export interface MusicPlatformAuth {
+  modes: readonly ConnectorAuthMode[]
   start(input: ConnectorAuthStartInput): Promise<ConnectorAuthTransition>
   continue(state: unknown, input: ConnectorAuthContinueInput): Promise<ConnectorAuthTransition>
 }
 
-export interface MusicConnectorSession {
-  listPlaylists(): Promise<ImportedMusicPlaylist[]>
+/** What a music platform can do: read public profiles and their playlists, and download songs with an account. */
+export type MusicPlatformCapability = 'profiles' | 'download'
+
+/** A public profile on a music platform. */
+export type MusicPlatformProfile = ConnectedMusicAccount
+
+export interface MusicPlatformSession {
+  /** Profiles a profile link, an id or a nickname names, best match first. Works without an account. */
+  findProfile(input: string): Promise<MusicPlatformProfile[]>
+  /** A profile's public playlists. Works without an account. */
+  listPlaylists(profileId: string): Promise<ImportedMusicPlaylist[]>
   listTracks(playlistId: string): Promise<ImportedMusicTrack[]>
   getReleases(releaseIds: string[]): Promise<ImportedMusicRelease[]>
-  checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
-  resolve(input: { trackId: string; quality: MusicDownloadQuality }): Promise<ResolvedMusicResource>
   /** Songs the service finds for a search such as "title artist", in its order of relevance. */
   searchSongs(query: string): Promise<ImportedMusicTrack[]>
+  /** Needs an account. */
+  checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
+  /** Needs an account. */
+  resolve(input: { trackId: string; quality: MusicDownloadQuality }): Promise<ResolvedMusicResource>
 }
 
-export interface MusicConnectorDefinition {
-  kind: string
-  authModes: readonly ConnectorAuthMode[]
-  capabilities: readonly ConnectorCapability[]
-}
-
-export interface MusicConnectorModule {
-  definition: MusicConnectorDefinition
-  auth: MusicConnectorAuth
-  open(credentials: unknown): MusicConnectorSession
+export interface MusicPlatform {
+  /** Also the connector kind stored for it, such as `netease`. */
+  id: string
+  capabilities: readonly MusicPlatformCapability[]
+  accountAuth?: MusicPlatformAuth
+  /** Opens a session with an account's credentials, or anonymously with null. */
+  open(account: unknown | null): MusicPlatformSession
 }
 
 export interface MusicTrackAvailabilityCheckResult {

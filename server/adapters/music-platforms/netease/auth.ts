@@ -2,10 +2,11 @@ import type {
   ConnectedMusicAccount,
   ConnectorAuthContinueInput,
   ConnectorAuthTransition,
-  MusicConnectorAuth,
+  MusicPlatformAuth,
 } from '@server/usecases/ports'
 import type { ConnectorAuthChallenge } from '@shared/types'
 import { eapiRequest, ensureAnonymousSession, mergeCookies, NETEASE_BASE, neteaseError, weapiRequest } from './client'
+import { toProfile } from './mapper'
 import type { NeteaseProfile, NeteaseRiskData } from './types'
 
 type NeteaseAuthState =
@@ -40,7 +41,8 @@ type NeteaseLoginResult =
       verification: { qrCode: string; qrUrl: string; expiresAt: string }
     }
 
-export const neteaseAuth: MusicConnectorAuth = {
+export const neteaseAuth: MusicPlatformAuth = {
+  modes: ['qr', 'sms'],
   async start({ method, input }) {
     if (method === 'qr') return startQrLogin()
     if (method === 'sms') return startSmsLogin(input)
@@ -401,14 +403,7 @@ async function createRiskVerification(data: NeteaseRiskData, cookies: string[]) 
 
 async function getAccount(cookies: string[]) {
   const response = await weapiRequest<{ profile?: NeteaseProfile }>('/weapi/w/nuser/account/get', {}, cookies)
-  const profile = response.body.profile
-  if (!profile?.userId || !profile.nickname) throw new Error('Netease account profile is unavailable.')
-  return {
-    cookies: mergeCookies(cookies, response.cookies),
-    profile: {
-      externalAccountId: String(profile.userId),
-      displayName: profile.nickname,
-      avatarUrl: profile.avatarUrl ?? null,
-    },
-  }
+  const profile = toProfile(response.body.profile)
+  if (!profile) throw new Error('Netease account profile is unavailable.')
+  return { cookies: mergeCookies(cookies, response.cookies), profile }
 }

@@ -11,19 +11,16 @@ import {
   submitConnectorChallengeResponse,
 } from './connector-auth'
 import type { Deps } from './deps'
-import type { ConnectorLoginAttemptRecord, ConnectorRecord, MusicConnectorModule } from './ports'
+import type { ConnectorLoginAttemptRecord, ConnectorRecord, MusicPlatform, MusicPlatformAuth } from './ports'
 
 const secret = 'test-connector-secret-with-32-chars!'
 const env = { connectorCredentialsSecret: secret } as Env
 
-function fakeModule(auth: MusicConnectorModule['auth']): MusicConnectorModule {
+function fakePlatform(auth: Omit<MusicPlatformAuth, 'modes'>): MusicPlatform {
   return {
-    definition: {
-      kind: 'fake-music',
-      authModes: ['device', 'sms'],
-      capabilities: ['music.playlists.read', 'music.tracks.download'],
-    },
-    auth,
+    id: 'fake-music',
+    capabilities: ['profiles', 'download'],
+    accountAuth: { modes: ['device', 'sms'], ...auth },
     open: () => {
       throw new Error('Not used by connector auth tests.')
     },
@@ -33,7 +30,7 @@ function fakeModule(auth: MusicConnectorModule['auth']): MusicConnectorModule {
 describe('connector authentication state machine', () => {
   it('defers a busy login lease and propagates provider failures', async () => {
     const f = loginFixture(
-      fakeModule({ start: async () => ({ status: 'expired' }), continue: async () => ({ status: 'expired' }) }),
+      fakePlatform({ start: async () => ({ status: 'expired' }), continue: async () => ({ status: 'expired' }) }),
     )
     f.deps.dispatchLanesRepo.acquire = async () => ({
       acquired: false,
@@ -48,7 +45,7 @@ describe('connector authentication state machine', () => {
   })
 
   it('rejects a form response after the attempt expires', async () => {
-    const f = loginFixture(fakeModule({ start: async () => ({ status: 'expired' }), continue: vi.fn() }))
+    const f = loginFixture(fakePlatform({ start: async () => ({ status: 'expired' }), continue: vi.fn() }))
     const created = await startConnectorLogin(f.deps, env, 'user-1', { kind: 'fake-music', method: 'sms', input: {} })
     await expect(
       submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '123456' }),
@@ -64,7 +61,7 @@ describe('connector authentication state machine', () => {
     }
     const continued = vi.fn(async () => ({ status: 'pending' as const, state: { privateState: 'next' }, challenge }))
     const f = loginFixture(
-      fakeModule({
+      fakePlatform({
         start: async () => ({ status: 'pending', state: { privateState: 'original' }, challenge }),
         continue: continued,
       }),
@@ -104,7 +101,7 @@ describe('connector authentication state machine', () => {
     }
     const continued = vi.fn(async () => ({ status: 'pending' as const, state: {}, challenge: qr }))
     const f = loginFixture(
-      fakeModule({ start: async () => ({ status: 'pending', state: {}, challenge }), continue: continued }),
+      fakePlatform({ start: async () => ({ status: 'pending', state: {}, challenge }), continue: continued }),
     )
     const created = await startConnectorLogin(f.deps, env, 'user-1', { kind: 'fake-music', method: 'sms', input: {} })
     const first = await submitConnectorChallengeResponse(f.deps, env, 'user-1', created.attempt.id, { code: '123456' })
@@ -122,11 +119,11 @@ describe('connector authentication state machine', () => {
   })
 
   it('lists provider authentication capabilities without provider-specific routes', () => {
-    const module = fakeModule({
+    const platform = fakePlatform({
       start: async () => ({ status: 'expired' }),
       continue: async () => ({ status: 'expired' }),
     })
-    const deps = { musicConnectors: new Map([['fake-music', module]]) } as never as Deps
+    const deps = { musicPlatforms: new Map([['fake-music', platform]]) } as never as Deps
 
     expect(listConnectorProviders(deps)).toEqual([
       {
@@ -150,7 +147,7 @@ describe('connector authentication state machine', () => {
       },
     }))
     const deps = {
-      musicConnectors: new Map([['fake-music', fakeModule({ start, continue: async () => ({ status: 'expired' }) })]]),
+      musicPlatforms: new Map([['fake-music', fakePlatform({ start, continue: async () => ({ status: 'expired' }) })]]),
       connectorLoginAttemptsRepo: {
         create: async (record: ConnectorLoginAttemptRecord) => {
           created.record = record
@@ -204,9 +201,9 @@ describe('connector authentication state machine', () => {
       credentials: { accessToken: 'opaque-provider-token' },
       account: { externalAccountId: 'account-1', displayName: 'Listener', avatarUrl: null },
     }))
-    const module = fakeModule({ start: async () => ({ status: 'expired' }), continue: continueAuth })
+    const platform = fakePlatform({ start: async () => ({ status: 'expired' }), continue: continueAuth })
     const deps = {
-      musicConnectors: new Map([['fake-music', module]]),
+      musicPlatforms: new Map([['fake-music', platform]]),
       connectorLoginAttemptsRepo: {
         get: async () => attempt,
         update: async (_userId: string, _id: string, patch: Partial<ConnectorLoginAttemptRecord>) => {
@@ -261,12 +258,12 @@ describe('connector authentication state machine', () => {
   })
 })
 
-function loginFixture(module: MusicConnectorModule) {
+function loginFixture(platform: MusicPlatform) {
   let current: ConnectorLoginAttemptRecord | null = null
   const enqueue = vi.fn(async () => undefined)
   const release = vi.fn(async () => undefined)
   const deps = {
-    musicConnectors: new Map([['fake-music', module]]),
+    musicPlatforms: new Map([['fake-music', platform]]),
     connectorLoginAttemptsRepo: {
       create: async (record: ConnectorLoginAttemptRecord) => {
         current = record

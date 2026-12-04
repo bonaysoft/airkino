@@ -78,17 +78,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function musicConnectors(resolve: (...args: never[]) => unknown) {
+function musicPlatforms(resolve: (...args: never[]) => unknown) {
   return new Map([
     [
       'netease',
       {
-        definition: {
-          kind: 'netease',
-          authModes: ['qr', 'sms'],
-          capabilities: ['music.playlists.read', 'music.tracks.download'],
-        },
-        auth: {},
+        id: 'netease',
+        capabilities: ['profiles', 'download'],
+        accountAuth: { modes: ['qr', 'sms'] },
         open: (credentials: unknown) => ({
           resolve: (input: unknown) => resolve(credentials as never, input as never),
         }),
@@ -115,7 +112,7 @@ describe('music downloads', () => {
       },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
       musicDownloadKeysRepo: { create: async (record: MusicDownloadKeyRecord) => keys.push(record) },
-      musicConnectors: musicConnectors(resolve as never),
+      musicPlatforms: musicPlatforms(resolve as never),
     } as never as Deps
 
     const download = await startSourceSongDownload(deps, { ...env, settings: { downloaderOrder: [] } } as never, {
@@ -154,7 +151,7 @@ describe('music downloads', () => {
       },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
       musicDownloadKeysRepo: { create: async () => undefined },
-      musicConnectors: musicConnectors(async () => ({
+      musicPlatforms: musicPlatforms(async () => ({
         url: 'https://m701.music.126.net/a.mp3',
         headers: {},
         quality: 'exhigh',
@@ -170,9 +167,9 @@ describe('music downloads', () => {
     const runEnv = { ...env, settings: { downloaderOrder: [] } } as never
     expect(await startSourceSongDownload(deps, runEnv, input)).toBe(raced)
 
-    deps.musicConnectors = musicConnectors(async () => {
+    deps.musicPlatforms = musicPlatforms(async () => {
       throw new MusicResourceUnavailableError('VIP only.')
-    }) as unknown as Deps['musicConnectors']
+    }) as unknown as Deps['musicPlatforms']
     lookups = 0
     await expect(startSourceSongDownload(deps, runEnv, input)).rejects.toBeInstanceOf(MusicResourceUnavailableError)
     expect(availability).toHaveBeenCalled()
@@ -190,7 +187,7 @@ describe('music downloads', () => {
       downloadsRepo: { findByIdempotency: async () => null, create: async () => true },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
       musicDownloadKeysRepo: { create: async () => undefined },
-      musicConnectors: musicConnectors(async () => ({
+      musicPlatforms: musicPlatforms(async () => ({
         url: 'https://m701.music.126.net/a.mp3',
         headers: {},
         quality: 'exhigh',
@@ -209,11 +206,11 @@ describe('music downloads', () => {
   it('rejects unsupported local providers and disconnected connectors before resolving audio', async () => {
     const deps = {
       musicCollectionsRepo: { getTrackByMediaKey: async () => track, getLibraryTrack: async () => track },
-      musicConnectors: new Map(),
+      musicPlatforms: new Map(),
       connectorsRepo: { findByKind: async () => null },
     } as unknown as Deps
     await expect(resolveLocalMusicDownload(deps, env, 'user-1', track.mediaKey)).rejects.toMatchObject({ status: 400 })
-    deps.musicConnectors = musicConnectors(vi.fn()) as unknown as Deps['musicConnectors']
+    deps.musicPlatforms = musicPlatforms(vi.fn()) as unknown as Deps['musicPlatforms']
     await expect(resolveLocalMusicDownload(deps, env, 'user-1', track.mediaKey)).rejects.toMatchObject({ status: 409 })
   })
 
@@ -227,7 +224,7 @@ describe('music downloads', () => {
         setTrackAvailabilities: availability,
       },
       connectorsRepo: { findByKind: async () => ({ ...connector, credentialsEncrypted: encrypted }) },
-      musicConnectors: musicConnectors(async () => {
+      musicPlatforms: musicPlatforms(async () => {
         throw new Error('Provider unavailable')
       }),
     } as unknown as Deps
@@ -264,7 +261,7 @@ describe('music downloads', () => {
       musicDownloadKeysRepo: { getByHash: async () => access },
       musicCollectionsRepo: { getTrack: async () => track },
       connectorsRepo: { get: getConnector },
-      musicConnectors: musicConnectors(resolve),
+      musicPlatforms: musicPlatforms(resolve),
     } as never as Deps
 
     await expect(resolveMusicTrackDownload(deps, env, 'track-1', 'temporary-key')).resolves.toEqual({

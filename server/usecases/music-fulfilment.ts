@@ -12,6 +12,7 @@ import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { startSourceSongDownload } from './music-downloads'
+import { musicPlatformCanDownload } from './music-platforms'
 import { askWhileBusy } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
 import {
@@ -273,8 +274,8 @@ async function startSongFromSources(
 ): Promise<DownloadRecord | null> {
   const recordingKey = buildMusicBrainzMediaKey('recording', song.recordingMbid)
   for (const connector of await sourceConnectors(deps, request.requestedByUserId)) {
-    const module = deps.musicConnectors.get(connector.kind)
-    if (!module || !connector.credentialsEncrypted) continue
+    const platform = deps.musicPlatforms.get(connector.kind)
+    if (!platform || !connector.credentialsEncrypted) continue
     let credentials: unknown
     try {
       credentials = await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted)
@@ -283,7 +284,7 @@ async function startSongFromSources(
       if (error instanceof ConnectorCredentialsUnreadableError) continue
       throw error
     }
-    const session = module.open(credentials)
+    const session = platform.open(credentials)
     const found = await session.searchSongs([song.title, song.artists[0]].filter(Boolean).join(' ')).catch(() => [])
     const match = matchSourceSong(
       { title: song.title, artists: song.artists, lengthMs: song.lengthMs, disambiguation: song.disambiguation },
@@ -335,7 +336,7 @@ async function sourceConnectors(deps: Deps, userId: string): Promise<ConnectorRe
     connector.enabled &&
     connector.status !== 'reauth_required' &&
     Boolean(connector.credentialsEncrypted) &&
-    Boolean(deps.musicConnectors.get(connector.kind)?.definition.capabilities.includes('music.tracks.download'))
+    musicPlatformCanDownload(deps.musicPlatforms.get(connector.kind))
   const all = (await deps.connectorsRepo.listEnabled()).filter(usable)
   return [...all.filter((connector) => connector.userId === userId), ...all.filter((c) => c.userId !== userId)]
 }

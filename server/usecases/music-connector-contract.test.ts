@@ -3,7 +3,7 @@ import type { Env } from '@server/env'
 import { describe, expect, it, vi } from 'vitest'
 import { syncConnector } from './connectors'
 import type { Deps } from './deps'
-import type { ConnectorRecord, MusicConnectorModule, MusicTrackInput } from './ports'
+import type { ConnectorRecord, MusicPlatform, MusicTrackInput } from './ports'
 
 describe('music connector contract', () => {
   it('synchronizes a second provider through the registry without provider-specific branches', async () => {
@@ -26,27 +26,27 @@ describe('music connector contract', () => {
       updatedAt: '2026-07-21T00:00:00.000Z',
     }
     const replaceTracks = vi.fn(async (_collectionId: string, _tracks: MusicTrackInput[]) => undefined)
-    const module = {
-      definition: {
-        kind: 'fake-music',
-        authModes: ['qr'],
-        capabilities: ['music.playlists.read', 'music.tracks.download'],
-      },
-      auth: {},
+    const platform = {
+      id: 'fake-music',
+      capabilities: ['profiles', 'download'],
+      accountAuth: { modes: ['qr'] },
       open: (credentials: unknown) => {
         expect(credentials).toEqual({ token: 'credential-1' })
         return {
-          listPlaylists: async () => [
-            {
-              externalId: 'playlist-1',
-              title: 'Playlist',
-              description: null,
-              coverUrl: null,
-              ownerName: null,
-              trackCount: 1,
-              remoteUpdatedAt: null,
-            },
-          ],
+          listPlaylists: async (profileId: string) => {
+            expect(profileId).toBe('account-1')
+            return [
+              {
+                externalId: 'playlist-1',
+                title: 'Playlist',
+                description: null,
+                coverUrl: null,
+                ownerName: null,
+                trackCount: 1,
+                remoteUpdatedAt: null,
+              },
+            ]
+          },
           listTracks: async () => [
             {
               provider: 'fake-music',
@@ -67,13 +67,13 @@ describe('music connector contract', () => {
           },
         }
       },
-    } as never as MusicConnectorModule
+    } as never as MusicPlatform
     const deps = {
       connectorsRepo: {
         get: async () => connector,
         markSynced: async () => undefined,
       },
-      musicConnectors: new Map([['fake-music', module]]),
+      musicPlatforms: new Map([['fake-music', platform]]),
       musicCollectionsRepo: {
         listForConnector: async () => [
           {

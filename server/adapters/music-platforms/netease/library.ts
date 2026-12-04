@@ -1,24 +1,86 @@
-import type { ImportedMusicPlaylist, ImportedMusicRelease, ImportedMusicTrack } from '@server/usecases/ports'
+import type {
+  ImportedMusicPlaylist,
+  ImportedMusicRelease,
+  ImportedMusicTrack,
+  MusicPlatformProfile,
+} from '@server/usecases/ports'
 import { eapiRequest, neteaseError, weapiRequest } from './client'
-import { toPlaylist, toRelease, toTrack } from './mapper'
+import { toPlaylist, toProfile, toRelease, toTrack } from './mapper'
 import type { NeteaseAlbum, NeteasePlaylist, NeteaseProfile, NeteaseSong } from './types'
 
 const RELEASE_REQUEST_INTERVAL_MS = 250
 
-export async function listPlaylists(credentials: string[]): Promise<ImportedMusicPlaylist[]> {
-  const accountResponse = await weapiRequest<{ profile?: NeteaseProfile }>(
-    '/weapi/w/nuser/account/get',
+/** How many profiles a nickname search returns. */
+const PROFILE_SEARCH_LIMIT = 10
+
+/**
+ * Profiles a NetEase profile link (web or mobile), a numeric user id, or a nickname names.
+ * A link or an id names one profile; a nickname is searched.
+ */
+export async function findProfile(credentials: string[], input: string): Promise<MusicPlatformProfile[]> {
+  const query = parseProfileQuery(input)
+  if (!query) return []
+  if (query.type === 'nickname') return searchProfiles(credentials, query.nickname)
+  const response = await weapiRequest<{ code?: number; profile?: NeteaseProfile }>(
+    `/weapi/v1/user/detail/${query.userId}`,
     {},
     credentials,
   )
-  const userId = accountResponse.body.profile?.userId
-  if (!userId) throw new Error('Netease session has expired.')
+  const profile = response.body.code === 200 ? toProfile(response.body.profile) : null
+  return profile ? [profile] : []
+}
 
+type ProfileQuery = { type: 'user'; userId: string } | { type: 'nickname'; nickname: string }
+
+const NETEASE_HOST = /^(?:[\w-]+\.)*music\.163\.com$/
+const PROFILE_PATHS = ['/user/home', '/m/user']
+
+export function parseProfileQuery(input: string): ProfileQuery | null {
+  const value = input.trim()
+  if (!value) return null
+  if (/^\d+$/.test(value)) return { type: 'user', userId: value }
+  const url = parseUrl(value)
+  if (!url) return { type: 'nickname', nickname: value }
+  if (!NETEASE_HOST.test(url.hostname)) return null
+  // The web player keeps its route after `#`, as in `https://music.163.com/#/user/home?id=1`.
+  const route = url.hash.startsWith('#/') ? new URL(url.hash.slice(1), url.origin) : url
+  const userId = route.searchParams.get('id')
+  return PROFILE_PATHS.includes(route.pathname) && userId && /^\d+$/.test(userId) ? { type: 'user', userId } : null
+}
+
+function parseUrl(value: string): URL | null {
+  if (!/^https?:\/\//i.test(value)) return null
+  try {
+    return new URL(value)
+  } catch {
+    return null
+  }
+}
+
+async function searchProfiles(credentials: string[], nickname: string): Promise<MusicPlatformProfile[]> {
+  const response = await eapiRequest<{
+    code?: number
+    message?: string
+    result?: { userprofiles?: NeteaseProfile[] }
+  }>(
+    '/api/cloudsearch/pc',
+    { s: nickname, type: 1002, limit: PROFILE_SEARCH_LIMIT, offset: 0, total: true },
+    credentials,
+  )
+  if (response.body.code !== undefined && response.body.code !== 200) {
+    throw new Error(neteaseError('Netease user search failed', response.body))
+  }
+  return (response.body.result?.userprofiles ?? []).map(toProfile).filter((item) => item !== null)
+}
+
+/** A profile's public playlists, its own and those it follows. */
+export async function listPlaylists(credentials: string[], profileId: string): Promise<ImportedMusicPlaylist[]> {
+  if (!/^\d+$/.test(profileId)) throw new Error('Netease profile id is invalid.')
   const playlists: ImportedMusicPlaylist[] = []
   for (let offset = 0; ; offset += 100) {
     const response = await weapiRequest<{ playlist?: NeteasePlaylist[]; more?: boolean }>(
       '/weapi/user/playlist',
-      { uid: userId, limit: 100, offset, includeVideo: true },
+      { uid: profileId, limit: 100, offset, includeVideo: true },
       credentials,
     )
     const page = (response.body.playlist ?? []).map(toPlaylist).filter((item) => item !== null)

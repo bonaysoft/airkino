@@ -190,11 +190,11 @@ async function fixture(
     },
     downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => options.downloads ?? []) },
     connectorsRepo: { listEnabled: vi.fn(async () => connectors) },
-    musicConnectors: new Map([
+    musicPlatforms: new Map([
       [
         'netease',
         {
-          definition: { capabilities: ['music.playlists.read', 'music.tracks.download'] },
+          capabilities: ['profiles', 'download'],
           open: () => ({ searchSongs }),
         },
       ],
