@@ -8,7 +8,7 @@ import type {
   FoliateTocItem,
   FoliateView,
 } from 'foliate-js/view.js'
-import { Highlighter, List, Search } from 'lucide-react'
+import { Headphones, Highlighter, List, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useBookAnnotations } from '@/hooks/use-book-queries'
 import { cn } from '@/lib/utils'
 import { bookStyles, keepBookScriptsOut } from './book-content'
+import { ReadAloud, type ReadAloudState, speechOf } from './read-aloud'
 import { PageButton, ReaderIconButton } from './reader-chrome'
 import { ReaderContents } from './reader-contents'
 import { ReaderFootnote } from './reader-footnote'
@@ -31,6 +32,7 @@ import {
   ReaderHighlights,
 } from './reader-highlights'
 import { type ReaderPrefs, useReaderPrefs } from './reader-prefs'
+import { ReaderReadAloud } from './reader-read-aloud'
 import { ReaderSearch, type SearchEvent } from './reader-search'
 import { ReaderSettings } from './reader-settings'
 
@@ -118,6 +120,9 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const chapterNow = useRef<string | null>(null)
   // The highlights drawn in the open book, by CFI, with the colour each was drawn in.
   const drawn = useRef(new Map<string, BookAnnotationColor>())
+  const [speech] = useState(() => speechOf())
+  const [voice, setVoice] = useState<ReadAloud | null>(null)
+  const [voiceState, setVoiceState] = useState<ReadAloudState>('idle')
   const [compareCfi, setCompareCfi] = useState<((a: string, b: string) => number) | null>(null)
   const fileName = fileNameOf(file)
   const startCfi = useRef(start?.location ?? null)
@@ -254,6 +259,20 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     if (reader.current) applyPrefs(reader.current, prefs)
   }, [prefs])
 
+  // The book is read aloud through one controller per opened book; leaving the book stops the voice.
+  useEffect(() => {
+    if (!view || !speech) return
+    const controller = new ReadAloud(view, speech, setVoiceState)
+    setVoice(controller)
+    return () => {
+      controller.stop()
+      setVoice(null)
+      setVoiceState('idle')
+    }
+  }, [view, speech])
+
+  useEffect(() => voice?.setRate(prefs.speechRate), [voice, prefs.speechRate])
+
   // The drawn highlights follow the saved ones: new ones and new colours are drawn, removed ones wiped.
   useEffect(() => {
     if (!view) return
@@ -365,6 +384,16 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
           <Highlighter className="size-[18px]" />
         </ReaderIconButton>
       )}
+      {fixedLayout || !speech ? null : (
+        <ReaderIconButton
+          label={t('bookReadAloud')}
+          pressed={voiceState !== 'idle'}
+          disabled={!voice}
+          onClick={() => (voiceState === 'idle' ? void voice?.play() : voice?.stop())}
+        >
+          <Headphones className="size-[18px]" />
+        </ReaderIconButton>
+      )}
       {fixedLayout ? null : <ReaderSettings prefs={prefs} onChange={updatePrefs} />}
     </>
   )
@@ -427,6 +456,17 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
         onClear={() => view?.clearSearch()}
         onPick={goTo}
       />
+      {voice && voiceState !== 'idle' ? (
+        <ReaderReadAloud
+          state={voiceState}
+          rate={prefs.speechRate}
+          onPlay={() => void voice.play()}
+          onPause={() => voice.pause()}
+          onSkip={(direction) => void voice.skip(direction)}
+          onRate={(speechRate) => updatePrefs({ speechRate })}
+          onClose={() => voice.stop()}
+        />
+      ) : null}
       <ReaderFootnote note={note} onClose={() => setNote(null)} />
       <ReaderHighlights
         open={panel === 'highlights'}

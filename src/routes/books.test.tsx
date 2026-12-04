@@ -60,6 +60,12 @@ vi.mock('foliate-js/view.js', () => {
     addAnnotation = foliate.addAnnotation
     deleteAnnotation = foliate.deleteAnnotation
     deselect = foliate.deselect
+    tts?: { start: () => string; resume: () => string; next: () => undefined; setMark: (mark: string) => void }
+    async initTTS() {
+      const speak =
+        '<speak xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en"><mark name="0"/>Wall-facer.</speak>'
+      this.tts = { start: () => speak, resume: () => speak, next: () => undefined, setMark: () => undefined }
+    }
     getCFI(index: number, range?: Range) {
       return range ? `epubcfi(/6/${index * 2 + 14}!/4/2,/1:4,/1:15)` : `epubcfi(/6/${index * 2 + 14})`
     }
@@ -519,6 +525,49 @@ describe('books', () => {
     expect(updated).toHaveTextContent('The cosmic sociology axioms')
     fireEvent.click(within(updated).getByRole('button', { name: /dark forest/ }))
     expect(foliate.goTo).toHaveBeenCalledWith('epubcfi(/6/14!/4/2,/1:4,/1:15)')
+  })
+
+  it('reads the book aloud with a bar to pause, change the pace and stop [spec: books/read-aloud]', async () => {
+    serveBook()
+    const spoken: Array<{ text: string; rate: number }> = []
+    const cancel = vi.fn()
+    class Utterance {
+      rate = 1
+      lang = ''
+      constructor(readonly text: string) {}
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+    vi.stubGlobal('speechSynthesis', {
+      speak: (utterance: Utterance) => spoken.push({ text: utterance.text, rate: utterance.rate }),
+      cancel,
+    })
+    try {
+      renderApp(`${path}/read`, { role: 'user' })
+      await waitFor(() => expect(foliate.opened).toHaveLength(1))
+      fireEvent.click(await screen.findByRole('button', { name: 'Read aloud' }))
+      const bar = await screen.findByRole('toolbar', { name: 'Read aloud' })
+      expect(spoken).toEqual([{ text: 'Wall-facer.', rate: 1 }])
+
+      fireEvent.click(within(bar).getByRole('button', { name: 'Pause reading aloud' }))
+      expect(cancel).toHaveBeenCalled()
+      fireEvent.click(within(bar).getByRole('button', { name: 'Speed 1×' }))
+      expect(JSON.parse(window.localStorage.getItem('airkino.reader') ?? '{}')).toMatchObject({ speechRate: 1.25 })
+      fireEvent.click(await within(bar).findByRole('button', { name: 'Resume reading aloud' }))
+      await waitFor(() => expect(spoken.at(-1)).toEqual({ text: 'Wall-facer.', rate: 1.25 }))
+
+      fireEvent.click(within(bar).getByRole('button', { name: 'Stop reading aloud' }))
+      await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Read aloud' })).not.toBeInTheDocument())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers no reading aloud in a browser without speech', async () => {
+    serveBook()
+    renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(foliate.opened).toHaveLength(1))
+    expect(await screen.findByRole('button', { name: 'Contents' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Read aloud' })).not.toBeInTheDocument()
   })
 
   it('offers the ebook as a download and the browser reader as the default', async () => {

@@ -8,12 +8,21 @@ export interface ReaderPrefs {
   lineHeight: number
   font: 'book' | 'serif' | 'sans'
   flow: 'paginated' | 'scrolled'
+  /** How fast the book is read aloud, 1 being the voice's own pace. */
+  speechRate: number
 }
 
 export const FONT_SIZES = [80, 90, 100, 115, 130, 150, 175] as const
 export const LINE_HEIGHTS = [1.3, 1.6, 1.9] as const
+export const SPEECH_RATES = [0.75, 1, 1.25, 1.5, 2] as const
 
-export const DEFAULT_READER_PREFS: ReaderPrefs = { fontSize: 100, lineHeight: 1.6, font: 'book', flow: 'paginated' }
+export const DEFAULT_READER_PREFS: ReaderPrefs = {
+  fontSize: 100,
+  lineHeight: 1.6,
+  font: 'book',
+  flow: 'paginated',
+  speechRate: 1,
+}
 
 const STORAGE_KEY = 'airkino.reader'
 const stored = z.object({
@@ -22,6 +31,11 @@ const stored = z.object({
   lineHeight: z.number().refine((value) => (LINE_HEIGHTS as readonly number[]).includes(value)),
   font: z.enum(['book', 'serif', 'sans']),
   flow: z.enum(['paginated', 'scrolled']),
+  // Saved before read-aloud came, so a saved choice without it still reads.
+  speechRate: z
+    .number()
+    .refine((value) => (SPEECH_RATES as readonly number[]).includes(value))
+    .default(1),
 })
 
 /** The saved preferences; the defaults when none were saved or what was saved no longer reads. */

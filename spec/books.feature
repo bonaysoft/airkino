@@ -57,6 +57,14 @@ Feature: Books
     When another member reads the same file
     Then they see none of those highlights and cannot change or remove them
 
+  @books/read-aloud @web
+  Scenario: A reader has the book read aloud by the browser's voice
+    Given a member reading an EPUB, MOBI, AZW3 or FB2 in a browser that can speak
+    When they ask for the book to be read aloud
+    Then it is read from the page they are on, sentence by sentence, each sentence marked and kept on screen
+    And it reads on into the next chapter
+    And they can pause, go back or forward a paragraph, change the pace and stop
+
   @books/book-scripts-blocked @web
   Scenario: A book's own scripts never run in the reader
     Given an EPUB from the library whose pages carry scripts

@@ -57,6 +57,27 @@ declare module 'foliate-js/view.js' {
   export interface FoliatePaginator extends HTMLElement {
     /** Only the reflowing renderer has it; a fixed-layout book (a comic) keeps its own look. */
     setStyles?(styles: string): void
+    /** Brings a passage on screen; `select` also selects it. */
+    scrollToAnchor?(anchor: Range, select?: boolean): Promise<void>
+    /** The sections on screen, each with its page. */
+    getContents?(): Array<{ doc: Document; index: number }>
+    nextSection?(): Promise<void>
+  }
+
+  /**
+   * Reads the page on screen block by block as SSML, with a `<mark name>` before each sentence;
+   * each call gives the next block, or nothing at the end of the section.
+   */
+  export interface FoliateTTS {
+    doc: Document
+    start(): string | undefined
+    resume(): string | undefined
+    next(paused?: boolean): string | undefined
+    prev(paused?: boolean): string | undefined
+    /** The block a passage is in, from the sentence it starts in. */
+    from(range: Range): string | undefined
+    /** The sentence being read now, which the reader then highlights. */
+    setMark(mark: string): void
   }
 
   /** A mark drawn over the text, keyed by the CFI range it covers. */
@@ -104,6 +125,11 @@ declare module 'foliate-js/view.js' {
     /** The CFI of a range in the section at `index`. */
     getCFI(index: number, range?: Range): string
     deselect(): void
+    /** Readies `tts` for the section on screen; `highlight` shows the sentence being read. */
+    initTTS(granularity?: 'word' | 'sentence', highlight?: (range: Range) => void): Promise<void>
+    tts?: FoliateTTS
+    /** Where the last relocate left the reader, with the range on screen. */
+    lastLocation?: { range?: Range | null } | null
     prev(): Promise<void>
     next(): Promise<void>
     goLeft(): Promise<void>
