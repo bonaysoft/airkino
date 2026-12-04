@@ -14,10 +14,10 @@ export function catalogItem<T extends CatalogSummary>(c: Context<AppEnv>, item: 
       ? parts.resourceType === 'movie'
         ? 'movies'
         : 'series'
-      : parts?.provider === 'openlibrary'
-        ? parts.resourceType === 'work'
-          ? 'books'
-          : 'book-editions'
+      : parts?.provider === 'openlibrary' || parts?.provider === 'doubanbook'
+        ? parts.resourceType === 'edition'
+          ? 'book-editions'
+          : 'books'
         : parts?.provider === 'musicbrainz'
           ? parts.resourceType === 'release-group'
             ? 'albums'
@@ -29,7 +29,8 @@ export function catalogItem<T extends CatalogSummary>(c: Context<AppEnv>, item: 
   const links: Record<string, string> = {}
   if (collection) {
     links.self = catalogHref(c, `/${collection}/${encodeURIComponent(id)}`)
-    if (collection === 'books' || collection === 'albums') links.editions = `${links.self}/editions`
+    if ((collection === 'books' && parts?.provider === 'openlibrary') || collection === 'albums')
+      links.editions = `${links.self}/editions`
     if (collection === 'series') links.seasons = `${links.self}/seasons`
     if (collection === 'movies' || collection === 'series') links.watchLinks = `${links.self}/watch-links`
   }

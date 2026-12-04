@@ -28,6 +28,8 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   bangumi: 'bangumi',
   qidian: 'qidian',
   jjwxc: 'jjwxc',
+  doubanbook: 'doubanbook',
+  googlebooks: 'googlebooks',
 }
 
 /**
@@ -51,6 +53,8 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   qidian: 'airmeta',
   jjwxc: 'airmeta',
   daosearch: 'key',
+  doubanbook: 'airmeta',
+  googlebooks: 'public',
 }
 
 export const ADDON_NAMES: Record<MetadataAddonId, string> = {
@@ -68,25 +72,35 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   qidian: 'Qidian',
   jjwxc: 'JJWXC',
   daosearch: 'DaoSearch',
+  doubanbook: 'Douban Book',
+  googlebooks: 'Google Books',
 }
 
 /** Add-ons that change the catalogue or its presentation wait for explicit opt-in. */
 const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'daosearch'])
 
 /**
+ * The add-ons that need no credentials but keep a switch because they change what titles show:
+ * Bangumi's names, and Douban Book's and Google Books' titles, scores and descriptions on books.
+ */
+const SWITCHABLE_WITHOUT_KEY: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'doubanbook', 'googlebooks'])
+
+/**
  * Whether the administrator can turn the add-on off. One that needs no credentials is always on
- * while it can be read; Bangumi keeps its switch because it changes the names titles show.
+ * while it can be read, unless it changes what titles show.
  */
 export function isSwitchable(id: MetadataAddonId): boolean {
-  return ADDON_ACCESS[id] === 'key' || OFF_UNTIL_TURNED_ON.has(id)
+  return ADDON_ACCESS[id] === 'key' || SWITCHABLE_WITHOUT_KEY.has(id)
 }
 
 export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
+export const GOOGLE_BOOKS_DIRECT_API_BASE = 'https://www.googleapis.com/books/v1'
 const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
 
 /** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
 const PUBLIC_ADDON_BASE: Partial<Record<MetadataAddonId, string>> = {
   listenbrainz: LISTENBRAINZ_DIRECT_API_BASE,
+  googlebooks: GOOGLE_BOOKS_DIRECT_API_BASE,
 }
 
 export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist'
@@ -208,15 +222,20 @@ export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' |
 
 /**
  * Where a keyless add-on's providers are read: AirMeta's mirror of each, or the public API of one
- * that has it. Null while it cannot be read. These have no switch, so the administrator's settings
- * are not consulted.
+ * that has it. Null while it cannot be read, or while the administrator has turned off one that has
+ * a switch (unless `evenIfOff`, for its sample on the Sources tab). The settings are read only for
+ * those, so the rest are read even while D1 cannot answer.
  */
 export async function addonSources(
   deps: AddonDeps,
   id: KeylessAddonId,
+  options: { evenIfOff?: boolean } = {},
 ): Promise<Partial<Record<MetadataProviderId, string>> | null> {
-  const airmeta = (await servedByAirMeta(deps)).has(id)
-  if (!isAvailable(id, airmeta)) return null
+  const [airmeta, records] = await Promise.all([
+    servedByAirMeta(deps).then((served) => served.has(id)),
+    isSwitchable(id) && !options.evenIfOff ? addonRecords(deps) : null,
+  ])
+  if (records ? !isOn(id, records.get(id), airmeta) : !isAvailable(id, airmeta)) return null
   const sources: Partial<Record<MetadataProviderId, string>> = {}
   for (const provider of addonProviders(id)) {
     const baseUrl = airmeta ? deps.metadataCloud?.baseUrl(provider) : PUBLIC_ADDON_BASE[id]

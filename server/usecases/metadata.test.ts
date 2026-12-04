@@ -238,6 +238,17 @@ describe('metadata add-ons', () => {
       { id: 'qidian', ...unserved },
       { id: 'jjwxc', ...unserved },
       { id: 'daosearch', enabled: false, ...keyed, ...off },
+      // Douban Book is read only through AirMeta; Google Books has a public API. Both keep a switch.
+      { id: 'doubanbook', ...unserved, switchable: true },
+      {
+        id: 'googlebooks',
+        enabled: true,
+        takesKey: false,
+        switchable: true,
+        available: true,
+        requiresKey: false,
+        ...off,
+      },
     ])
     await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
       'Deezer is read only through AirMeta, which does not serve it now.',
@@ -284,6 +295,8 @@ describe('metadata add-ons', () => {
       { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'daosearch', enabled: false, requiresKey: true, servedByAirMeta: false },
+      { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'googlebooks', enabled: true, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'fanart', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)

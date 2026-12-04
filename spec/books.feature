@@ -90,3 +90,17 @@ Feature: Books
     Given the drive holds no books
     When a member opens Books
     Then they are taken to the Discover tab
+
+  @books/edition-facts @usecase
+  Scenario: A book shows what Douban Book and Google Books know of its editions
+    Given a book whose editions' ISBNs Douban Book or Google Books know
+    When a member opens it
+    Then it shows a reader score with how many rated it, the page count, publisher, translators and series, and a description when Open Library has none
+    And a member reading in Chinese sees the Chinese title and Douban's description, from the edition in their script (simplified or traditional), found by title on Douban when Open Library lists no such edition
+
+  @books/search-in-chinese @usecase
+  Scenario: A book search in Chinese also searches Douban Book
+    Given a member searches books with Chinese, Japanese or Korean characters
+    When the results load
+    Then the books Douban Book finds are listed with their covers, each work once, alongside Open Library's
+    And a Douban book Open Library also has opens as Open Library's work

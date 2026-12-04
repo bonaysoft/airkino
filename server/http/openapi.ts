@@ -150,6 +150,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
     paths: {
       ...sessionPaths,
       '/music/tracks/{id}/content': musicContentPath(),
+      '/book-covers/douban': doubanCoverPath(),
       '/downloaders': {
         ...sessionPaths['/downloaders'],
         get: {
@@ -1303,6 +1304,29 @@ function managedSingletonPath(schema: 'DownloadSuspension' | 'DownloadCancellati
   }
   return path
 }
+function doubanCoverPath() {
+  return {
+    get: {
+      operationId: 'getDoubanBookCover',
+      summary: 'Read a Douban Book cover, which Douban serves only to its own pages, through Airkino',
+      tags: ['catalog'],
+      security: sessionSecurity,
+      parameters: [
+        ...parameters,
+        { name: 'url', in: 'query', required: true, schema: { type: 'string', format: 'uri', maxLength: 300 } },
+      ],
+      responses: {
+        '200': {
+          description: 'The cover image',
+          headers: headers(),
+          content: { 'image/*': { schema: { type: 'string', format: 'binary' } } },
+        },
+        ...errors,
+      },
+    },
+  }
+}
+
 function musicContentPath() {
   const parameters = [
     pathParameter('id'),
@@ -1875,7 +1899,7 @@ function schemas() {
         authors: { type: 'array', items: { type: 'string' } },
         languages: { type: 'array', items: { type: 'string' } },
         firstPublishYear: { type: ['integer', 'null'] },
-        coverUrl: { type: ['string', 'null'], format: 'uri' },
+        coverUrl: { type: ['string', 'null'], format: 'uri-reference' },
         isbnCandidates: { type: 'array', items: { type: 'string' } },
         editionKeys: { type: 'array', items: { type: 'string' } },
         aliases: { type: 'array', items: { type: 'string' } },
@@ -1884,6 +1908,28 @@ function schemas() {
         workKey: nullableString,
         editionKey: nullableString,
         editions: { type: 'array', items: { $ref: '#/components/schemas/BookEditionSummary' } },
+        originalTitle: nullableString,
+        rating: {
+          oneOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['source', 'value', 'scale', 'votes', 'url'],
+              properties: {
+                source: { type: 'string', enum: ['doubanbook', 'googlebooks'] },
+                value: { type: 'number', minimum: 0 },
+                scale: { type: 'number', enum: [5, 10] },
+                votes: { type: 'integer', minimum: 0 },
+                url: { type: ['string', 'null'], format: 'uri' },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
+        pageCount: { type: ['integer', 'null'], minimum: 1 },
+        publisher: nullableString,
+        translators: { type: 'array', items: { type: 'string' } },
+        series: nullableString,
       },
     },
     BookCover: {
@@ -1891,7 +1937,7 @@ function schemas() {
       additionalProperties: false,
       required: ['source', 'size', 'url'],
       properties: {
-        source: { type: 'string', const: 'openlibrary' },
+        source: { type: 'string', enum: ['openlibrary', 'doubanbook', 'googlebooks'] },
         size: { type: 'string', enum: ['small', 'medium', 'large'] },
         url: { type: 'string', format: 'uri' },
       },

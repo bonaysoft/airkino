@@ -135,6 +135,16 @@ describe('Admin › Metadata', () => {
         { id: 'qidian', ...unserved },
         { id: 'jjwxc', ...unserved },
         { id: 'daosearch', enabled: false, ...keyed, ...off },
+        { id: 'doubanbook', ...unserved, switchable: true },
+        {
+          id: 'googlebooks',
+          enabled: true,
+          takesKey: false,
+          switchable: true,
+          available: true,
+          requiresKey: false,
+          ...off,
+        },
       ],
     })
 

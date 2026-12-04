@@ -14,6 +14,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,
+  BookMarked,
   BookOpen,
   BookText,
   CalendarClock,
@@ -23,6 +24,7 @@ import {
   Film,
   Globe,
   Image as ImageIcon,
+  Library,
   ListOrdered,
   LoaderCircle,
   Music,
@@ -102,6 +104,8 @@ const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?
   qidian: { name: '起点中文网', icon: <ScrollText /> },
   jjwxc: { name: '晋江文学城', icon: <Feather /> },
   daosearch: { name: 'DaoSearch', icon: <BookOpen /> },
+  doubanbook: { name: 'Douban Book', icon: <BookMarked /> },
+  googlebooks: { name: 'Google Books', icon: <Library /> },
   omdb: { name: 'OMDb', icon: <Star />, last: true },
   mdblist: { name: 'MDBList', icon: <Award />, last: true },
 }

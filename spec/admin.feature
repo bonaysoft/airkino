@@ -74,7 +74,8 @@ Feature: Admin connectors
     Given an outside service Airkino reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources
     And one that takes a key has a switch and its key, and is read only while it is on
-    And one that needs no credentials is always on and cannot be turned off, and is not read while AirMeta does not serve one AirMeta alone serves
+    And one that needs no credentials is on and cannot be turned off, and is not read while AirMeta does not serve one AirMeta alone serves
+    And one that needs no credentials but changes what titles show (Bangumi, Douban Book, Google Books) has a switch, and is not read while it is off
 
   @admin/metadata-source-key-on-enable @web
   Scenario: Turning on a source that needs a key asks for the key first
