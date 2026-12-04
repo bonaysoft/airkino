@@ -117,7 +117,7 @@ Feature: Music
     When it downloads from Netease
     Then its file is filed under Music/Artist/Album (Year) of that album and placed on its MusicBrainz track
     And the album and the song are listed in Music → Library and play from the storage
-    And a song downloaded before it was matched is filed the same way once it is matched
+    And a song downloaded before it was matched is listed on its MusicBrainz album and track once it is matched, where its file already is
 
   @music/playlist-unmatched-shown @web
   Scenario: A playlist shows which songs are not matched to MusicBrainz
