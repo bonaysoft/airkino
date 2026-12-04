@@ -18,10 +18,12 @@ The candidates were Video.js 10, Vidstack, Media Chrome, Plyr, ArtPlayer, and hl
 3. **The keyboard stays Airkino's.** The keys are a scenario (`playback/keyboard`) and are handled for the whole window, so the player does not use Video.js `Hotkey`.
 4. **The download dialog uses the packaged `VideoSkin`**, coloured with Airkino's brand tokens through the skin's `--media-*` properties.
 5. **Video.js's labels follow the app's language.** Both players sit in its `I18nProvider` with the language set in i18next.
-6. **Sources stay progressive files.** Airkino serves no HLS or DASH today. When it does, the media component changes, for example to `HlsVideo`, and the controls stay as they are.
+6. **Pointer gestures are Video.js `Gesture`s**, and a double-tap seek is marked by its `SeekIndicator`. What each gesture does is in `spec/playback.feature`.
+7. **Sources stay progressive files.** Airkino serves no HLS or DASH today. When it does, the media component changes, for example to `HlsVideo`, and the controls stay as they are.
 
 ## Consequences
 
-- Text and audio tracks come from `textTrackList` and `audioTrackList`, and subtitles are switched with `selectSubtitlesTrack`. The chosen track is `showing`, and the browser's own drawing of its cues is hidden with `::cue`, so the player can draw the lines above its controls.
+- Text and audio tracks come from `textTrackList` and `audioTrackList`, and subtitles are switched with `selectSubtitlesTrack`. The chosen track is `showing`, and the browser's own drawing of its cues is hidden with `::cue` (and WebKit's cue backdrop), so the player can draw the lines above its controls. In picture in picture and the phone's own full screen, where the page is not on screen, the browser draws them.
 - Video.js 10 publishes a minor release every one to two weeks. Its version is pinned in `package.json` and upgraded like any other dependency.
 - The jsdom stand-in for the media element in `src/routes/watch.test.tsx` now behaves as browsers do: track lists fire events, a seek ends with `seeked`, and `error` and `buffered` exist. The store applies some updates after the event that caused them, so a few assertions in that file wait for the change to appear.
+- The Video.js skin's stylesheet declares cascade layers of its own. Tailwind must declare its layer order first, so `src/main.tsx` imports `globals.css` before anything else (`src/main.test.ts` holds it there). Otherwise Tailwind's `properties` layer outranks its utilities, and in WebKit every `translate`, `scale` and `rotate` utility does nothing.

@@ -1,11 +1,12 @@
 import type { ExternalSubtitle, PlaybackState } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
-import { Container, createPlayer, type MediaTextTrack, useActiveTextCues } from '@videojs/react'
+import { Container, createPlayer, Gesture, type MediaTextTrack, SeekIndicator, useActiveTextCues } from '@videojs/react'
 import { I18nProvider } from '@videojs/react/i18n'
 import { Video, videoFeatures } from '@videojs/react/video'
 import {
   ArrowLeft,
   Captions,
+  Cast,
   Check,
   ChevronsRight,
   Download,
@@ -16,8 +17,10 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RefreshCw,
   RotateCcw,
   RotateCw,
+  Settings,
   SkipForward,
   Volume1,
   Volume2,
@@ -26,6 +29,7 @@ import {
 import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -47,9 +51,20 @@ import {
   nextInCycle,
   nextUpStart,
   type PlayerCommand,
+  pictureBottomInset,
   REPORT_INTERVAL_MS,
+  rateLabel,
   SEEK_STEP_SECONDS,
+  stepRate,
 } from './player-model'
+import {
+  type PlayerPreferences,
+  readPlayerPreferences,
+  SUBTITLE_SIZES,
+  type SubtitleSize,
+  writePlayerPreferences,
+} from './player-preferences'
+import { useMediaSession } from './use-media-session'
 
 export interface NextEpisode {
   /** "Episode 4 · Who Is Alive?" */
@@ -84,7 +99,7 @@ interface WebPlayerProps {
   backHref: string
 }
 
-type Panel = 'tracks' | 'episodes' | null
+type Panel = 'tracks' | 'episodes' | 'settings' | null
 
 interface TrackChoice {
   /** "off", or the track's id in the player's text track list. */
@@ -101,6 +116,12 @@ interface AudioChoice {
 }
 
 const SUBTITLES_OFF = 'off'
+
+const SUBTITLE_SIZE_CLASSES: Record<SubtitleSize, string> = {
+  small: 'text-[clamp(14px,1.6vw,22px)]',
+  medium: 'text-[clamp(18px,2.2vw,30px)]',
+  large: 'text-[clamp(22px,3vw,42px)]',
+}
 
 // Video.js holds the media state (time, buffering, volume, tracks, full screen, picture in
 // picture, idle controls); this file draws Airkino's own controls over it.
@@ -142,6 +163,7 @@ function PlayerSurface({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const store = usePlayer()
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   const paused = usePlayer((state) => state.paused)
   const waiting = usePlayer((state) => state.waiting || (!state.canPlay && !state.error))
@@ -153,6 +175,12 @@ function PlayerSurface({
   const muted = usePlayer((state) => state.muted)
   const fullscreen = usePlayer((state) => state.isFullscreen)
   const pipAvailable = usePlayer((state) => state.pictureInPictureAvailability === 'available')
+  const inPictureInPicture = usePlayer((state) => state.isPictureInPicture)
+  const remoteAvailable = usePlayer((state) => state.remotePlaybackAvailability === 'available')
+  const remoteConnected = usePlayer((state) => state.remotePlaybackState !== 'disconnected')
+  const rate = usePlayer((state) => state.playbackRate)
+  const rates = usePlayer((state) => state.playbackRates)
+  const rateAvailable = usePlayer((state) => state.playbackRateAvailability === 'available')
   const userActive = usePlayer((state) => state.controlsVisible)
   const textTrackList = usePlayer((state) => state.textTrackList)
   const audioTrackList = usePlayer((state) => state.audioTrackList)
@@ -164,6 +192,39 @@ function PlayerSurface({
   const [countdown, setCountdown] = useState<number | null>(null)
   const resumed = useRef(false)
   const pickedSubtitle = useRef(false)
+
+  // ── Preferences ─────────────────────────────────────────────────────────
+  // Read once; restored when the store has the media (its actions throw before that), then saved
+  // whenever the member changes one.
+  const [preferences, setPreferences] = useState(readPlayerPreferences)
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    const restore = () => {
+      if (!store.target) return false
+      const saved = readPlayerPreferences()
+      store.setVolume(saved.volume)
+      // After setVolume, which unmutes above zero.
+      store.setMuted(saved.muted)
+      store.setPlaybackRate(saved.rate)
+      setRestored(true)
+      return true
+    }
+    if (restore()) return
+    const unsubscribe = store.subscribe(() => {
+      if (restore()) unsubscribe()
+    })
+    return unsubscribe
+  }, [store])
+  const updatePreferences = useCallback((change: Partial<PlayerPreferences>) => {
+    setPreferences((current) => {
+      const updated = { ...current, ...change }
+      writePlayerPreferences(updated)
+      return updated
+    })
+  }, [])
+  useEffect(() => {
+    if (restored) updatePreferences({ volume, muted, rate })
+  }, [restored, volume, muted, rate, updatePreferences])
 
   // ── Saving progress ─────────────────────────────────────────────────────
   // The last place and length seen, kept outside React so the report on closing still has them
@@ -241,23 +302,60 @@ function PlayerSurface({
     [store],
   )
 
-  // The stored subtitle the file marks as default, else one in the reader's language.
+  // A subtitle the member picks is remembered by its language, or as "off".
+  const chooseTextTrack = useCallback(
+    (key: string) => {
+      selectTextTrack(key)
+      const language = subtitleTracks.find((track) => track.id === key)?.language
+      if (key === SUBTITLES_OFF) updatePreferences({ subtitleLanguage: SUBTITLES_OFF })
+      else if (language && language !== 'und') updatePreferences({ subtitleLanguage: language })
+    },
+    [selectTextTrack, subtitleTracks, updatePreferences],
+  )
+
+  // The language the member last chose (or none, when they turned subtitles off); else the
+  // stored subtitle the file marks as default, else one in the reader's language.
   useEffect(() => {
     if (pickedSubtitle.current || subtitleTracks.length === 0) return
     pickedSubtitle.current = true
-    const preferred =
-      subtitles.find((candidate) => candidate.isDefault || candidate.isForced) ??
-      subtitles.find((candidate) => matchesLanguage(candidate.language, i18n.language))
-    if (preferred && subtitleTracks.some((track) => track.id === `subtitle-${preferred.id}`)) {
-      selectTextTrack(`subtitle-${preferred.id}`)
+    const chosen = preferences.subtitleLanguage
+    if (chosen === SUBTITLES_OFF) {
+      selectTextTrack(SUBTITLES_OFF)
+      return
     }
-  }, [subtitleTracks, subtitles, i18n.language, selectTextTrack])
+    const loaded = (candidate: ExternalSubtitle) =>
+      subtitleTracks.some((track) => track.id === `subtitle-${candidate.id}`)
+    const candidates = subtitles.filter(loaded)
+    const preferred =
+      (chosen ? candidates.find((candidate) => matchesLanguage(candidate.language, chosen)) : undefined) ??
+      candidates.find((candidate) => candidate.isDefault || candidate.isForced) ??
+      candidates.find((candidate) => matchesLanguage(candidate.language, i18n.language))
+    if (preferred) selectTextTrack(`subtitle-${preferred.id}`)
+  }, [subtitleTracks, subtitles, i18n.language, selectTextTrack, preferences.subtitleLanguage])
 
-  // The chosen subtitle's current lines, drawn above the control bar rather than under it; the
-  // browser's own rendering of the cues is hidden (see the video's class).
+  // The chosen subtitle's current lines, drawn above the control bar rather than under it. The
+  // browser's own rendering of the cues is hidden while the player's page is on screen, and shown
+  // where the page is not: picture in picture, and the phone's own full screen.
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  useEffect(() => {
+    const element = videoRef.current
+    if (!element) return
+    const begin = () => setNativeFullscreen(true)
+    const end = () => setNativeFullscreen(false)
+    element.addEventListener('webkitbeginfullscreen', begin)
+    element.addEventListener('webkitendfullscreen', end)
+    return () => {
+      element.removeEventListener('webkitbeginfullscreen', begin)
+      element.removeEventListener('webkitendfullscreen', end)
+    }
+  }, [])
+  const browserDrawsCues = inPictureInPicture || nativeFullscreen
   const showingFilter = useCallback((track: MediaTextTrack) => track.id === textTrack, [textTrack])
   const activeCues = useActiveTextCues(showingFilter)
   const cueLines = textTrack === SUBTITLES_OFF ? [] : activeCues.map((cue) => cue.text.replace(/<[^>]+>/g, ''))
+  // Lines sit just inside the picture's bottom edge, which on an upright phone is well above the
+  // screen's, and always clear of the control bar.
+  const pictureInset = usePictureBottomInset(videoRef)
 
   // ── Controls ────────────────────────────────────────────────────────────
   // An open panel or a failed title keeps the controls up.
@@ -333,7 +431,7 @@ function PlayerSurface({
           toggleFullscreen()
           break
         case 'cycle-subtitles':
-          selectTextTrack(
+          chooseTextTrack(
             nextInCycle(
               textTracks.map((choice) => choice.key),
               textTrack,
@@ -349,6 +447,20 @@ function PlayerSurface({
         case 'escape':
           if (panel) setPanel(null)
           break
+        case 'seek-to-share':
+          if (store.state.duration > 0) seekTo(store.state.duration * command.share)
+          break
+        case 'speed':
+          // The element's own rate: the store catches up a moment later, so quick presses would
+          // step from a stale speed.
+          store.setPlaybackRate(
+            stepRate(
+              store.state.playbackRates,
+              videoRef.current?.playbackRate ?? store.state.playbackRate,
+              command.direction,
+            ),
+          )
+          break
       }
       showControls()
     },
@@ -357,7 +469,7 @@ function PlayerSurface({
       togglePlay,
       seekTo,
       toggleFullscreen,
-      selectTextTrack,
+      chooseTextTrack,
       textTracks,
       textTrack,
       goNext,
@@ -395,6 +507,35 @@ function PlayerSurface({
     if (next && !nextDismissed) goNext()
   }
 
+  // Loads the stream again and goes on from the last place seen.
+  const retry = () => {
+    const element = videoRef.current
+    if (!element) return
+    const at = position.current.time
+    store.dismissError()
+    element.load()
+    if (at > 0) void store.seek(at)
+    void store.play().catch(() => undefined)
+  }
+
+  useMediaSession({
+    title,
+    subtitle,
+    artwork: poster,
+    playing,
+    time,
+    duration,
+    rate,
+    seekStep: SEEK_STEP_SECONDS,
+    controls: {
+      play: () => void store.play().catch(() => undefined),
+      pause: () => store.pause(),
+      seekBy: (seconds) => seekTo(store.state.currentTime + seconds),
+      seekTo,
+      next: next ? goNext : undefined,
+    },
+  })
+
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
   const currentSubtitle = textTracks.find((choice) => choice.key === textTrack && choice.key !== SUBTITLES_OFF)
   const chromeVisible = userActive || panel !== null || failed
@@ -407,15 +548,19 @@ function PlayerSurface({
       className={cn('fixed inset-0 z-50 overflow-hidden bg-shade text-ink', !chromeVisible && 'cursor-none')}
     >
       <Video
+        ref={videoRef}
         src={src}
         poster={poster ?? undefined}
         autoPlay
         playsInline
         preload="auto"
         aria-label={subtitle ? `${title} · ${subtitle}` : title}
-        className="absolute inset-0 size-full object-contain [&::cue]:bg-transparent [&::cue]:text-transparent"
-        onClick={togglePlay}
-        onDoubleClick={toggleFullscreen}
+        className={cn(
+          'absolute inset-0 size-full object-contain',
+          // WebKit also draws a dark box behind its own lines, which ::cue does not reach.
+          !browserDrawsCues &&
+            '[&::-webkit-media-text-track-display-backdrop]:bg-transparent [&::-webkit-media-text-track-display]:invisible [&::cue]:bg-transparent [&::cue]:text-transparent',
+        )}
         onPause={() => report(false)}
         onEnded={onEnded}
       >
@@ -430,6 +575,22 @@ function PlayerSurface({
           />
         ))}
       </Video>
+
+      {/* A click plays or pauses and a double click goes full screen; on a touch screen a tap
+          shows or hides the controls, and a double tap on either side seeks. Video.js leaves
+          alone what is marked data-interactive: the bars and panels, gaps between buttons included. */}
+      <Gesture type="tap" pointer="mouse" action="togglePaused" />
+      <Gesture type="tap" pointer="touch" action="toggleControls" />
+      <Gesture type="doubletap" pointer="mouse" action="toggleFullscreen" />
+      <Gesture type="doubletap" pointer="touch" region="left" action="seekStep" value={-SEEK_STEP_SECONDS} />
+      <Gesture type="doubletap" pointer="touch" region="right" action="seekStep" value={SEEK_STEP_SECONDS} />
+      <SeekIndicator.Root
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 z-10 flex size-24 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-full bg-shade/55 font-bold text-[15px] backdrop-blur-[10px] transition-opacity duration-200 data-[direction=backward]:left-[12%] data-[direction=forward]:right-[12%] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
+      >
+        <SeekIndicatorIcon />
+        <SeekIndicator.Value />
+      </SeekIndicator.Root>
 
       <div
         aria-hidden="true"
@@ -446,9 +607,21 @@ function PlayerSurface({
       ) : null}
       {failed ? (
         <div className="absolute inset-0 grid place-items-center p-6">
-          <p role="alert" className="max-w-md rounded-xl bg-ground-raise/92 px-5 py-4 text-center text-ink-2">
-            {t('playerFailed')}
-          </p>
+          <div
+            role="alert"
+            data-interactive
+            className="grid max-w-md justify-items-center gap-3 rounded-xl bg-ground-raise/92 px-5 py-4 text-center text-ink-2"
+          >
+            <p>{t('playerFailed')}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="inline-flex h-10 items-center gap-2 rounded-[9px] bg-brand px-4 font-bold text-[14px] text-brand-ink"
+            >
+              <RefreshCw className="size-4" aria-hidden="true" />
+              {t('playerRetry')}
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -457,14 +630,17 @@ function PlayerSurface({
           aria-live="off"
           className={cn(
             'pointer-events-none absolute inset-x-0 flex flex-col items-center gap-1 px-6 text-center transition-[bottom] duration-300',
-            chromeVisible ? 'bottom-[120px]' : 'bottom-12',
           )}
+          style={{ bottom: Math.max(pictureInset + 16, chromeVisible ? 120 : 48) }}
         >
           {cueLines.map((line, index) => (
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: a cue's lines have no identity of their own
               key={index}
-              className="whitespace-pre-line rounded-md bg-shade/55 px-3 py-1 font-semibold text-[clamp(18px,2.2vw,30px)] text-ink leading-snug [text-shadow:0_1px_3px_color-mix(in_srgb,var(--shade)_80%,transparent)]"
+              className={cn(
+                'whitespace-pre-line rounded-md bg-shade/55 px-3 py-1 font-semibold text-ink leading-snug [text-shadow:0_1px_3px_color-mix(in_srgb,var(--shade)_80%,transparent)]',
+                SUBTITLE_SIZE_CLASSES[preferences.subtitleSize],
+              )}
             >
               {line}
             </span>
@@ -474,7 +650,7 @@ function PlayerSurface({
 
       <div className={cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0')}>
         {/* Top bar */}
-        <div className="absolute inset-x-0 top-0 flex items-center gap-4 px-4 py-[22px] sm:px-7">
+        <div data-interactive className="absolute inset-x-0 top-0 flex items-center gap-4 px-4 py-[22px] sm:px-7">
           <Link to={backHref} replace aria-label={t('back')} className={ghostClassName}>
             <ArrowLeft className="size-5" strokeWidth={1.8} aria-hidden="true" />
           </Link>
@@ -492,8 +668,13 @@ function PlayerSurface({
           ) : null}
         </div>
 
-        {/* Center */}
-        <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-10 sm:gap-14">
+        {/* Center; a failed title shows its alert there instead, so Retry is never covered. */}
+        <div
+          className={cn(
+            'absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 items-center gap-8 sm:gap-14',
+            failed && 'hidden',
+          )}
+        >
           <button
             type="button"
             aria-label={t('playerBack10', { seconds: SEEK_STEP_SECONDS })}
@@ -525,7 +706,7 @@ function PlayerSurface({
         </div>
 
         {/* Bottom */}
-        <div className="absolute inset-x-0 bottom-0 px-4 pb-[22px] sm:px-7">
+        <div data-interactive className="absolute inset-x-0 bottom-0 px-4 pb-[22px] sm:px-7">
           <ScrubBar
             src={src}
             duration={duration}
@@ -591,9 +772,30 @@ function PlayerSurface({
                 <ListVideo aria-hidden="true" />
               </ControlButton>
             ) : null}
+            {rateAvailable ? (
+              <ControlButton
+                label={t('playerSettings')}
+                pressed={panel === 'settings'}
+                onClick={() => setPanel((open) => (open === 'settings' ? null : 'settings'))}
+              >
+                <Settings aria-hidden="true" />
+                {rate !== 1 ? <span className="tabular-nums">{rateLabel(rate)}</span> : null}
+              </ControlButton>
+            ) : null}
+            {remoteAvailable ? (
+              <ControlButton
+                label={t('playerRemotePlayback')}
+                pressed={remoteConnected}
+                onClick={() => void store.promptRemotePlayback().catch(() => undefined)}
+                className="max-sm:hidden"
+              >
+                <Cast aria-hidden="true" />
+              </ControlButton>
+            ) : null}
             {pipAvailable ? (
               <ControlButton
                 label={t('playerPictureInPicture')}
+                className="max-sm:hidden"
                 onClick={() =>
                   void (
                     store.state.isPictureInPicture ? store.exitPictureInPicture() : store.requestPictureInPicture()
@@ -630,13 +832,23 @@ function PlayerSurface({
           text={textTracks}
           selectedText={textTrack}
           onAudio={(id) => store.selectAudioTrack(id)}
-          onText={selectTextTrack}
+          onText={chooseTextTrack}
+        />
+      ) : null}
+      {panel === 'settings' ? (
+        <SettingsPanel
+          rate={rate}
+          rates={rates}
+          onRate={(value) => store.setPlaybackRate(value)}
+          subtitleSize={preferences.subtitleSize}
+          onSubtitleSize={(size) => updatePreferences({ subtitleSize: size })}
         />
       ) : null}
       {panel === 'episodes' && episodes ? <EpisodesPanel episodes={episodes} /> : null}
 
       {showNext && next ? (
         <section
+          data-interactive
           aria-label={t('playerNextEpisode')}
           className="absolute right-4 bottom-[110px] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
         >
@@ -690,12 +902,14 @@ function ControlButton({
   onClick,
   pressed,
   wide,
+  className,
   children,
 }: {
   label: string
   onClick: () => void
   pressed?: boolean
   wide?: boolean
+  className?: string
   children: ReactNode
 }) {
   return (
@@ -709,6 +923,7 @@ function ControlButton({
         'inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-[9px] px-2.5 font-semibold text-[14px] transition-colors hover:bg-ink/12 focus-visible:outline-2 focus-visible:outline-brand [&_svg]:size-5',
         pressed && 'bg-ink/14',
         wide && 'px-3',
+        className,
       )}
     >
       {children}
@@ -842,6 +1057,95 @@ function ScrubBar({
   )
 }
 
+/** Which way a double tap or key seek went, for the seek mark. */
+/** How far above the screen's bottom the fitted picture ends, kept current as either resizes. */
+function usePictureBottomInset(videoRef: RefObject<HTMLVideoElement | null>): number {
+  const [inset, setInset] = useState(0)
+  useEffect(() => {
+    const element = videoRef.current
+    if (!element) return
+    const measure = () =>
+      setInset(
+        pictureBottomInset(
+          { width: element.clientWidth, height: element.clientHeight },
+          { width: element.videoWidth, height: element.videoHeight },
+        ),
+      )
+    measure()
+    element.addEventListener('loadedmetadata', measure)
+    element.addEventListener('resize', measure)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(element)
+    return () => {
+      element.removeEventListener('loadedmetadata', measure)
+      element.removeEventListener('resize', measure)
+      observer?.disconnect()
+    }
+  }, [videoRef])
+  return inset
+}
+
+function SeekIndicatorIcon() {
+  return (
+    <>
+      <RotateCcw className="size-7 [[data-direction=forward]_&]:hidden" strokeWidth={1.8} aria-hidden="true" />
+      <RotateCw className="size-7 [[data-direction=backward]_&]:hidden" strokeWidth={1.8} aria-hidden="true" />
+    </>
+  )
+}
+
+function SettingsPanel({
+  rate,
+  rates,
+  onRate,
+  subtitleSize,
+  onSubtitleSize,
+}: {
+  rate: number
+  rates: readonly number[]
+  onRate: (rate: number) => void
+  subtitleSize: SubtitleSize
+  onSubtitleSize: (size: SubtitleSize) => void
+}) {
+  const { t } = useTranslation()
+  const sizeLabels: Record<SubtitleSize, string> = {
+    small: t('playerSubtitleSizeSmall'),
+    medium: t('playerSubtitleSizeMedium'),
+    large: t('playerSubtitleSizeLarge'),
+  }
+  return (
+    <div
+      data-interactive
+      className="absolute right-4 bottom-24 grid max-h-[60vh] w-[min(420px,calc(100vw-2rem))] grid-cols-2 overflow-y-auto rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
+    >
+      <section className="p-4" aria-label={t('playerSpeed')}>
+        <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerSpeed')}</h4>
+        {rates.map((value) => (
+          <TrackOption
+            key={value}
+            checked={value === rate}
+            label={value === 1 ? t('playerSpeedNormal') : rateLabel(value)}
+            note={null}
+            onSelect={() => onRate(value)}
+          />
+        ))}
+      </section>
+      <section className="border-line border-l p-4" aria-label={t('playerSubtitleSize')}>
+        <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerSubtitleSize')}</h4>
+        {SUBTITLE_SIZES.map((size) => (
+          <TrackOption
+            key={size}
+            checked={size === subtitleSize}
+            label={sizeLabels[size]}
+            note={null}
+            onSelect={() => onSubtitleSize(size)}
+          />
+        ))}
+      </section>
+    </div>
+  )
+}
+
 function TracksPanel({
   audio,
   text,
@@ -857,7 +1161,10 @@ function TracksPanel({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7">
+    <div
+      data-interactive
+      className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
+    >
       <section className="p-4" aria-label={t('playerAudio')}>
         <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerAudio')}</h4>
         {audio.length > 0 ? (
