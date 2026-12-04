@@ -8,6 +8,7 @@ import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { PageHeader } from '@/components/app-shell/page-header'
 import { PlayRequestLink } from '@/components/requests/request-actions'
 import { isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
+import { ScrollRow } from '@/components/scroll-row'
 import { EmptyList, TitlePosterById } from '@/components/title/films-chrome'
 import { Poster, titlePath } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -348,12 +349,9 @@ function HomeRow({
 }) {
   return (
     <HomeSection title={title} note={note} action={action}>
-      <ul
-        aria-label={label}
-        className="airkino-x-scroll -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 sm:-mx-[56px] sm:scroll-px-[56px] sm:px-[56px]"
-      >
+      <ScrollRow as="ul" label={label} className="gap-4">
         {children}
-      </ul>
+      </ScrollRow>
     </HomeSection>
   )
 }
@@ -366,7 +364,10 @@ function RowLink({ to, children }: { to: string; children: ReactNode }) {
   )
 }
 
-/** A landscape card that resumes in the player with one click. */
+/**
+ * A landscape card: the card opens the title's page, and its play button resumes in the player
+ * where the member stopped.
+ */
 function ContinueCard({ item }: { item: ContinueWatchingItem }) {
   const { i18n, t } = useTranslation()
   const details = useMediaDetails(item.kind === 'movie' ? 'movie' : 'tv', item.tmdbId, getTmdbLanguage(i18n.language))
@@ -375,11 +376,11 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
   const percent = watchedPercent(item)
   const line = continueWatchingLine(item, t)
   return (
-    <li className="w-[240px] flex-none snap-start sm:w-[300px]">
-      <Link to={continueWatchingPath(item)} className="group block focus-visible:outline-none">
+    <li className="group/item relative w-[240px] flex-none snap-start sm:w-[300px]">
+      <Link to={continueWatchingTitlePath(item)} className="group/card block focus-visible:outline-none">
         <div
           data-theme="dark"
-          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-[3px] group-focus-visible:outline-2 group-focus-visible:outline-brand"
+          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover/item:-translate-y-[3px] group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
         >
           {art ? <img src={art} alt="" loading="lazy" className="size-full object-cover" /> : null}
           <span
@@ -391,7 +392,7 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
               src={logo}
               alt=""
               loading="lazy"
-              className="absolute bottom-3.5 left-3.5 max-h-11 max-w-[60%] object-contain object-bottom-left"
+              className="absolute bottom-3.5 left-3.5 max-h-11 max-w-[55%] object-contain object-bottom-left"
             />
           ) : null}
           <span
@@ -407,6 +408,20 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{item.title}</b>
         {line ? <span className="mt-0.5 block truncate text-[13px] text-ink-3 tabular-nums">{line}</span> : null}
       </Link>
+      {/* Laid over the art, a sibling of the card's link (links do not nest); it lifts with the card. */}
+      <div
+        data-theme="dark"
+        className="pointer-events-none absolute inset-x-0 top-0 aspect-video transition-transform duration-400 ease-out-quint group-hover/item:-translate-y-[3px]"
+      >
+        <Link
+          to={continueWatchingPath(item)}
+          aria-label={t('homeResumeTitle', { title: item.title })}
+          title={t('playResume')}
+          className="pointer-events-auto absolute right-3 bottom-3.5 grid size-11 place-items-center rounded-full bg-ink/90 text-ground shadow-[0_6px_18px_color-mix(in_srgb,var(--shadow)_50%,transparent)] backdrop-blur-md transition hover:scale-105 hover:bg-brand hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2"
+        >
+          <Play className="ml-0.5 size-[18px] fill-current" aria-hidden="true" />
+        </Link>
+      </div>
     </li>
   )
 }

@@ -9,6 +9,14 @@ Feature: Navigation
     And only the administrator sees the Admin group (Overview, Request approvals, Storages, Downloads, Indexing, Metadata, Users, Notifications, License)
     And the item for the open page is highlighted, telling My requests and Request approvals apart
 
+  @navigation/media-rails @web
+  Scenario: A rail of posters scrolls sideways without a scrollbar, and arrows page it
+    Given a member on a page with a rail longer than the window, such as Home, Discover or a title page
+    When they look at the rail
+    Then it shows no scrollbar, and its posters run to the window's edges
+    And with a mouse, hovering it shows an arrow on each side that has more to see, and clicking one scrolls about a window's width
+    And on a touch screen it shows no arrows and is swiped
+
   @navigation/activity @web
   Scenario: The top bar shows activity only while something downloads
     Given a member with no running download

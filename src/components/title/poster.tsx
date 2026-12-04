@@ -3,6 +3,7 @@ import { Star } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { ScrollRow } from '@/components/scroll-row'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { cn } from '@/lib/utils'
 
@@ -66,9 +67,7 @@ export function Rail({ title, action, children }: { title: string; action?: Reac
         <h2 className="font-bold text-[20px] text-ink tracking-[-0.01em]">{title}</h2>
         {action}
       </div>
-      <div className="airkino-x-scroll -mx-4 flex snap-x scroll-px-4 gap-5 overflow-x-auto px-4 pb-4 sm:-mx-[56px] sm:scroll-px-[56px] sm:px-[56px]">
-        {children}
-      </div>
+      <ScrollRow className="gap-5">{children}</ScrollRow>
     </section>
   )
 }

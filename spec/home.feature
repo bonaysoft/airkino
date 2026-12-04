@@ -18,11 +18,12 @@ Feature: Home
     And a title with no logo in that language shows its original-language logo, and English only after that
 
   @home/continue-resumes @web
-  Scenario: A Continue watching card resumes in the player with one click
+  Scenario: A Continue watching card opens the title, and its play button resumes in the player
     Given a member stopped partway through a film and an episode
     When they open Home
     Then Continue watching shows both as landscape cards with their progress and the time left
-    And clicking a card opens the web player for that film or episode, which resumes where they stopped
+    And clicking a card opens that film's or series' page
+    And clicking the card's play button opens the web player for that film or episode, which resumes where they stopped
 
   @home/continue-watching @api
   Scenario: Continue watching reads the shared play state, one entry a series

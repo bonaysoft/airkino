@@ -170,19 +170,27 @@ describe('Home', () => {
     expect(within(stage).getByRole('link', { name: 'Details' })).toHaveAttribute('href', '/series/95396')
   })
 
-  it('resumes a Continue watching card in the player with one click [spec: home/continue-resumes]', async () => {
+  it('opens the title from a Continue watching card, and resumes from its play button [spec: home/continue-resumes]', async () => {
     serveHome({ continueWatching: [severanceEpisode, duneFilm] })
     const { router } = renderApp('/', { role: 'user' })
 
     const row = await screen.findByRole('region', { name: 'Continue watching' })
-    const cards = within(row).getAllByRole('link')
-    expect(cards.map((card) => card.textContent)).toEqual([
+    const items = within(row).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
       'SeveranceS1 · E3 · 23 min left',
       'Dune: Part Two1 h 18 min left',
     ])
-    expect(within(cards[1] as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '43')
+    expect(within(items[1] as HTMLElement).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '43')
+    expect(within(items[0] as HTMLElement).getByRole('link', { name: 'Resume Severance' })).toHaveAttribute(
+      'href',
+      '/watch/tv/95396/1/3',
+    )
+    expect(within(items[0] as HTMLElement).getByRole('link', { name: /S1 · E3/ })).toHaveAttribute(
+      'href',
+      '/series/95396',
+    )
 
-    fireEvent.click(cards[1] as HTMLElement)
+    fireEvent.click(within(items[1] as HTMLElement).getByRole('link', { name: 'Resume Dune: Part Two' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/watch/movie/693134'))
   })
 
