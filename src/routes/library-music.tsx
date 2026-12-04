@@ -95,7 +95,10 @@ export function MusicCollectionDetailPage() {
     onSuccess: async (item) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
       setSubscriptionDialogOpen(false)
-      toast.success(t('musicSubscriptionEnabled', { count: item.queued }))
+      toast.success(
+        t('musicSubscriptionEnabled', { count: item.queued }),
+        item.unmatched > 0 ? { description: t('musicSubscriptionUnmatched', { count: item.unmatched }) } : undefined,
+      )
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('musicSubscriptionEnableFailed')),
   })
@@ -193,7 +196,15 @@ export function MusicCollectionDetailPage() {
                 <div className="truncate font-medium text-sm">{track.title}</div>
                 <div className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
                   <span className="truncate">{track.artists.join(', ') || t('unknownArtist')}</span>
-                  {downloadableProviders.has(track.provider) && track.downloadStatus === 'unavailable' ? (
+                  {downloadableProviders.has(track.provider) && track.musicbrainz.status !== 'matched' ? (
+                    <span
+                      className={track.musicbrainz.status === 'not_found' ? 'shrink-0 text-destructive' : 'shrink-0'}
+                    >
+                      {track.musicbrainz.status === 'not_found'
+                        ? t('musicNotOnMusicBrainz')
+                        : t('musicMatchingMusicBrainz')}
+                    </span>
+                  ) : downloadableProviders.has(track.provider) && track.downloadStatus === 'unavailable' ? (
                     <span className="shrink-0 text-destructive">
                       {track.downloadReason
                         ? t(musicAvailabilityReasonKeys[track.downloadReason])
@@ -505,10 +516,13 @@ function MusicTrackDownloadButton({
   const { t } = useTranslation()
   const [submittingDownloaderId, setSubmittingDownloaderId] = useState<string | null>(null)
   const [redownloadTarget, setRedownloadTarget] = useState<DownloaderChoice | null>(null)
-  const available = supported && track.downloadStatus !== 'unavailable'
+  // Only a song matched to MusicBrainz is got, so whatever downloads is filed under its album.
+  const matched = track.musicbrainz.status === 'matched'
+  const available = supported && matched && track.downloadStatus !== 'unavailable'
   const submitting = submittingDownloaderId !== null
   const dispatching = ['queued', 'resolving', 'submitting'].includes(track.downloadRecord?.status ?? '')
-  const label = !available ? t('musicDownloadUnavailable') : t('downloadTo')
+  const label =
+    supported && !matched ? t('musicNotOnMusicBrainz') : !available ? t('musicDownloadUnavailable') : t('downloadTo')
 
   async function handleLocalDownload() {
     setSubmittingDownloaderId('local')

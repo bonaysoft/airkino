@@ -88,6 +88,7 @@ function musicTrackRecord(id: string, externalId: string): MusicTrackRecord {
     coverUrl: null,
     durationMs: null,
     isrcs: [],
+    musicbrainz: { status: 'pending', recordingKey: null, albumKey: null },
   }
 }
 

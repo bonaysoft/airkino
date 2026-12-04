@@ -65,6 +65,7 @@ function createDeps() {
                 release: item.release ? { ...item.release, id: `release-${index + 1}` } : null,
                 position: index + 1,
                 addedAt: item.addedAt ?? null,
+                musicbrainz: { status: 'matched', recordingKey: item.mediaKey, albumKey: null },
                 downloadStatus: 'unknown',
                 downloadReason: null,
                 downloadProviderCode: null,

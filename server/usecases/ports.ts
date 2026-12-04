@@ -3,6 +3,7 @@ import type { StreamLayout } from '@server/domain/download-stream'
 import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { AlbumTrack } from '@server/domain/music-file'
+import type { RecordingCandidate } from '@server/domain/music-match'
 import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
@@ -1148,6 +1149,7 @@ export interface MusicTrackInput
     | 'downloadCheckedAt'
     | 'downloadRecord'
     | 'release'
+    | 'musicbrainz'
   > {
   release: MusicReleaseInput | null
   addedAt?: string | null
@@ -1237,6 +1239,17 @@ export interface MusicCollectionsRepo {
   clearTrackAvailabilities(connectorId: string): Promise<void>
   deleteMissingConnectorCollections(connectorId: string, externalIds: string[]): Promise<void>
   delete(userId: string, id: string): Promise<boolean>
+  /**
+   * Connector songs in a member's library to look up on MusicBrainz: those never looked up, then
+   * those not found there and last looked up before `staleBefore`.
+   */
+  listTracksToMatch(staleBefore: string, limit: number): Promise<MusicTrackRecord[]>
+  setMusicBrainzMatch(
+    trackId: string,
+    match: { recordingKey: string | null; albumKey: string | null; checkedAt: string },
+  ): Promise<void>
+  /** The members' library collections that hold any of these songs. */
+  listCollectionsWithTracks(trackIds: string[]): Promise<Array<{ userId: string; collectionId: string }>>
 }
 
 export interface MusicDownloadKeyRecord {
@@ -1643,6 +1656,11 @@ export interface MusicProvider {
     pageSize: number,
   ): Promise<ResourcePage<MusicReleaseSummary>>
   recording(source: MusicSourceTargets, mediaKey: string): Promise<MusicRecordingDetails>
+  /** Recordings MusicBrainz finds by title and artist, most relevant first. */
+  findRecordings(
+    source: MusicSourceTargets,
+    input: { title: string; artist: string | null },
+  ): Promise<RecordingCandidate[]>
   /** Throws when MusicBrainz is unreachable through this target. */
   probe(target: SourceTarget): Promise<void>
 }

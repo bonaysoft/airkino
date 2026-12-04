@@ -1,3 +1,4 @@
+import type { RecordingCandidate } from '@server/domain/music-match'
 import { musicNameKey } from '@server/domain/music-names'
 import {
   type MusicArtistLookup,
@@ -72,6 +73,15 @@ interface MusicBrainzRelease {
   'release-group'?: MusicBrainzReleaseGroup
   media?: MusicBrainzMedium[]
   aliases?: MusicBrainzAlias[]
+}
+
+interface MusicBrainzRecordingSearchItem {
+  id?: string
+  title?: string
+  length?: number | null
+  disambiguation?: string
+  'artist-credit'?: MusicBrainzArtistCredit[]
+  releases?: MusicBrainzRelease[]
 }
 
 interface MusicBrainzArtistCredit {
@@ -160,6 +170,8 @@ interface ListenBrainzTopRecording {
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
+/** How many recordings a song's lookup reads; the right one is nearly always among the first. */
+const RECORDING_SEARCH_LIMIT = 25
 const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 let nextMusicBrainzRequestAt = 0
@@ -982,6 +994,25 @@ export const musicBrainzMusicProvider: MusicProvider = {
       ),
     }
   },
+  async findRecordings(targets, input): Promise<RecordingCandidate[]> {
+    const clauses = [`recording:"${escapeMusicBrainzQuery(input.title)}"`]
+    if (input.artist) clauses.push(`artist:"${escapeMusicBrainzQuery(input.artist)}"`)
+    const url = new URL(`${targets.musicbrainz.baseUrl}/recording`)
+    url.searchParams.set('fmt', 'json')
+    url.searchParams.set('limit', String(RECORDING_SEARCH_LIMIT))
+    url.searchParams.set('query', clauses.join(' AND '))
+    const payload = (await fetchMusicBrainzJson(url)) as { recordings?: MusicBrainzRecordingSearchItem[] }
+    if (!Array.isArray(payload.recordings)) {
+      throw new MusicProviderError(
+        'MusicBrainz recording search response is invalid.',
+        502,
+        'MUSICBRAINZ_REQUEST_FAILED',
+      )
+    }
+    return payload.recordings.flatMap((recording) =>
+      recording.id && recording.title ? [toRecordingCandidate(recording)] : [],
+    )
+  },
   async probe(target) {
     // A cheap read every MusicBrainz API answers: one release group of a well-known artist search.
     const url = new URL(`${target.baseUrl}/release-group`)
@@ -990,4 +1021,31 @@ export const musicBrainzMusicProvider: MusicProvider = {
     url.searchParams.set('query', 'releasegroup:"Kind of Blue"')
     await fetchMusicBrainzJson(url)
   },
+}
+
+function toRecordingCandidate(recording: MusicBrainzRecordingSearchItem): RecordingCandidate {
+  return {
+    mbid: recording.id ?? '',
+    title: recording.title ?? '',
+    disambiguation: recording.disambiguation || null,
+    artists: (recording['artist-credit'] ?? []).flatMap((credit) =>
+      [credit.name, credit.artist?.name].filter((name): name is string => Boolean(name)),
+    ),
+    lengthMs: typeof recording.length === 'number' ? recording.length : null,
+    releases: (recording.releases ?? []).flatMap((release) => {
+      const group = release['release-group']
+      return group?.id
+        ? [
+            {
+              releaseGroupMbid: group.id,
+              title: group.title ?? release.title ?? '',
+              primaryType: group['primary-type'] ?? null,
+              secondaryTypes: group['secondary-types'] ?? [],
+              status: release.status ?? null,
+              date: release.date || null,
+            },
+          ]
+        : []
+    }),
+  }
 }

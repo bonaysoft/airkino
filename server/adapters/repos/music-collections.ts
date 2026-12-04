@@ -13,8 +13,9 @@ import type {
   MusicReleaseMetadata,
   MusicTrackRecord,
 } from '@server/usecases/ports'
-import type { MusicCollectionDetails, MusicCollectionSummary, MusicLibraryTrack } from '@shared/types'
-import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { buildMusicBrainzMediaKey } from '@shared/media-key'
+import type { MusicBrainzMatch, MusicCollectionDetails, MusicCollectionSummary, MusicLibraryTrack } from '@shared/types'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 const D1_MAX_BOUND_PARAMETERS = 100
@@ -393,6 +394,58 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       return [...metadata.values()]
     },
 
+    async listTracksToMatch(staleBefore, limit) {
+      const rows = await db
+        .selectDistinct({ id: musicTracks.id, checkedAt: musicTracks.musicbrainzCheckedAt })
+        .from(musicTracks)
+        .innerJoin(musicCollectionTracks, eq(musicCollectionTracks.trackId, musicTracks.id))
+        .innerJoin(musicCollections, eq(musicCollectionTracks.collectionId, musicCollections.id))
+        .where(
+          and(
+            ne(musicTracks.provider, 'musicbrainz'),
+            isNotNull(musicCollections.libraryAddedAt),
+            or(
+              isNull(musicTracks.musicbrainzCheckedAt),
+              and(isNull(musicTracks.recordingKey), lte(musicTracks.musicbrainzCheckedAt, staleBefore)),
+            ),
+          ),
+        )
+        .orderBy(asc(musicTracks.musicbrainzCheckedAt), asc(musicTracks.id))
+        .limit(limit)
+      const tracks: MusicTrackRecord[] = []
+      for (const row of rows) {
+        const found = await db
+          .select({ track: musicTracks, release: musicReleases, releaseTrack: musicReleaseTracks })
+          .from(musicTracks)
+          .leftJoin(musicReleaseTracks, eq(musicReleaseTracks.trackId, musicTracks.id))
+          .leftJoin(musicReleases, eq(musicReleaseTracks.releaseId, musicReleases.id))
+          .where(eq(musicTracks.id, row.id))
+          .limit(1)
+        if (found[0]) tracks.push(toTrackRecord(found[0].track, found[0].release, found[0].releaseTrack))
+      }
+      return tracks
+    },
+
+    async setMusicBrainzMatch(trackId, match) {
+      await db
+        .update(musicTracks)
+        .set({ recordingKey: match.recordingKey, albumKey: match.albumKey, musicbrainzCheckedAt: match.checkedAt })
+        .where(eq(musicTracks.id, trackId))
+    },
+
+    async listCollectionsWithTracks(trackIds) {
+      const found = new Map<string, { userId: string; collectionId: string }>()
+      for (const ids of chunks(trackIds, D1_MAX_BOUND_PARAMETERS - 1)) {
+        const rows = await db
+          .selectDistinct({ userId: musicCollections.userId, collectionId: musicCollections.id })
+          .from(musicCollectionTracks)
+          .innerJoin(musicCollections, eq(musicCollectionTracks.collectionId, musicCollections.id))
+          .where(and(inArray(musicCollectionTracks.trackId, ids), isNotNull(musicCollections.libraryAddedAt)))
+        for (const row of rows) found.set(row.collectionId, row)
+      }
+      return [...found.values()]
+    },
+
     async listTracksForAvailabilityCheck(userId, connectorId, staleBefore, limit) {
       const rows = await db
         .selectDistinct({ track: musicTracks })
@@ -559,5 +612,24 @@ function toTrackRecord(
     coverUrl: row.coverUrl,
     durationMs: row.durationMs,
     isrcs: JSON.parse(row.isrcsJson) as string[],
+    musicbrainz: toMusicBrainzMatch(row, release),
   }
+}
+
+/** A song saved from a MusicBrainz album is its own match; a connector's song is matched by lookup. */
+function toMusicBrainzMatch(
+  row: typeof musicTracks.$inferSelect,
+  release: typeof musicReleases.$inferSelect | null,
+): MusicBrainzMatch {
+  if (row.provider === 'musicbrainz') {
+    return {
+      status: 'matched',
+      recordingKey: row.mediaKey,
+      albumKey: release ? buildMusicBrainzMediaKey('release-group', release.externalId) : null,
+    }
+  }
+  if (row.recordingKey && row.albumKey) {
+    return { status: 'matched', recordingKey: row.recordingKey, albumKey: row.albumKey }
+  }
+  return { status: row.musicbrainzCheckedAt ? 'not_found' : 'pending', recordingKey: null, albumKey: null }
 }

@@ -1,7 +1,10 @@
 import { env } from 'cloudflare:test'
+import { createMusicCollectionsRepo } from '@server/adapters/repos/music-collections'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { createDb } from '@server/db/client'
 import { backfillMusicFiles } from '@server/usecases/music-files'
+import { matchMusicTracks } from '@server/usecases/music-matching'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -15,6 +18,7 @@ const RELEASE_GROUP = 'b1392450-e666-3926-a536-22c65f834433'
 const RELEASE = '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29'
 const ARTIST = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const ALBUM_KEY = `musicbrainz:release-group:${RELEASE_GROUP}`
+const PARANOID_RECORDING = 'a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a11'
 
 const testEnv = {
   ...env,
@@ -80,7 +84,7 @@ const okComputer = {
           number: '2',
           title: 'Paranoid Android',
           length: 383000,
-          recording: { id: 'a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a11' },
+          recording: { id: PARANOID_RECORDING },
         },
         { position: 3, number: '3', title: 'Exit Music (For a Film)', length: 264000, recording: {} },
       ],
@@ -111,6 +115,28 @@ function stubUpstreams() {
         })
       }
       if (url.pathname.endsWith(`/release/${RELEASE}`)) return Response.json(okComputer)
+      if (url.pathname.endsWith('/recording') && url.searchParams.get('query')?.includes('Paranoid Android')) {
+        return Response.json({
+          recordings: [
+            {
+              id: PARANOID_RECORDING,
+              title: 'Paranoid Android',
+              length: 383000,
+              'artist-credit': okComputer['artist-credit'],
+              releases: [
+                {
+                  id: RELEASE,
+                  title: 'OK Computer',
+                  status: 'Official',
+                  date: '1997-05-21',
+                  'release-group': okComputer['release-group'],
+                },
+              ],
+            },
+          ],
+        })
+      }
+      if (url.pathname.endsWith('/recording')) return Response.json({ recordings: [] })
       return new Response('not found', { status: 404 })
     }
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
@@ -346,6 +372,98 @@ describe('music library', { timeout: 30_000 }, () => {
     expect((await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items).toContainEqual(
       expect.objectContaining({ title: 'Paranoid Android', format: 'mp3', trackNumber: 2 }),
     )
+    instance.ws.close(1000, 'done')
+  })
+
+  it('files a Netease song once it is matched to MusicBrainz, on its MusicBrainz track [spec: music/playlist-song-in-library, music/playlist-songs-matched]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    // A song the downloader fetched from Netease and archived, named the way Netease names it.
+    const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])
+    const songKey = `netease:track:${crypto.randomUUID()}`
+    await env.DB.prepare(
+      `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'airkino:music') WHERE id = ?`,
+    )
+      .bind(songKey, archived.downloadId)
+      .run()
+    await env.DB.prepare('DELETE FROM music_library_files WHERE download_id = ?').bind(archived.downloadId).run()
+
+    const member = await signIn('netease-listener', 'user')
+    const collections = createMusicCollectionsRepo(createDb(env))
+    const playlist = await collections.upsert(member.userId, {
+      connectorId: null,
+      kind: 'playlist',
+      provider: 'netease',
+      externalId: crypto.randomUUID(),
+      title: 'Road Trip',
+      description: null,
+      coverUrl: null,
+      ownerName: 'Listener',
+      trackCount: 2,
+      libraryAddedAt: new Date().toISOString(),
+      remoteUpdatedAt: null,
+      lastSyncedAt: null,
+    })
+    const unknownKey = `netease:track:${crypto.randomUUID()}`
+    await collections.replaceTracks(playlist.id, [
+      {
+        provider: 'netease',
+        externalId: songKey.slice('netease:track:'.length),
+        mediaKey: songKey,
+        title: 'Paranoid Android',
+        artists: ['Radiohead'],
+        release: null,
+        coverUrl: null,
+        durationMs: 383_400,
+        isrcs: [],
+      },
+      {
+        provider: 'netease',
+        externalId: unknownKey.slice('netease:track:'.length),
+        mediaKey: unknownKey,
+        title: '无人知晓',
+        artists: ['Nobody'],
+        release: null,
+        coverUrl: null,
+        durationMs: 200_000,
+        isrcs: [],
+      },
+    ])
+
+    // Not matched yet: the archived song is not in the library.
+    const deps = createDeps(testEnv)
+    await backfillMusicFiles(deps)
+    const before = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
+    expect(before.items.filter((track) => track.title === 'Paranoid Android' && track.format === 'flac')).toEqual([])
+
+    expect(await matchMusicTracks(deps, new Date(), 500)).toMatchObject({ matched: 1 })
+    const details = await collections.getDetails(member.userId, playlist.id)
+    expect(details?.tracks.map((track) => [track.title, track.musicbrainz])).toEqual([
+      [
+        'Paranoid Android',
+        {
+          status: 'matched',
+          recordingKey: `musicbrainz:recording:${PARANOID_RECORDING}`,
+          albumKey: ALBUM_KEY,
+        },
+      ],
+      ['无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }],
+    ])
+    // A song not found is not looked up again within the week.
+    expect(await matchMusicTracks(deps, new Date(), 500)).toEqual({ matched: 0, notFound: 0 })
+
+    await backfillMusicFiles(deps)
+    const songs = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
+    const filed = songs.items.find((track) => track.title === 'Paranoid Android' && track.format === 'flac')
+    expect(filed).toMatchObject({
+      albumKey: ALBUM_KEY,
+      albumTitle: 'OK Computer',
+      trackNumber: 2,
+      recordingKey: `musicbrainz:recording:${PARANOID_RECORDING}`,
+    })
+    const stream = await apiFetch(`/api/music-library/tracks/${filed?.id}/stream`, { cookie: member.cookie })
+    expect(stream.status).toBe(302)
+    expect(stream.headers.get('location')).toContain(MOCK_S3_ORIGIN)
     instance.ws.close(1000, 'done')
   })
 })

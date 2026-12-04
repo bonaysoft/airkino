@@ -74,6 +74,10 @@ export async function createDownload(
   }
   const track = musicKey ? await deps.musicCollectionsRepo.getTrackByMediaKey(musicKey) : null
   if (musicKey && !track) throw new ResourceNotFoundError('Music track not found.')
+  if (track && track.musicbrainz.status !== 'matched') {
+    // Only a song matched to MusicBrainz is got, so whatever downloads is filed under its album.
+    throw new ResourceConflictError('This song is not matched to MusicBrainz, so it cannot be downloaded.')
+  }
   const unresolvedSpec = release
     ? {
         sourceType: release.sourceType,

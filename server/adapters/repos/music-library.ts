@@ -6,6 +6,7 @@ import {
   type MusicLibraryFileRow,
   musicLibraryAlbums,
   musicLibraryFiles,
+  musicTracks,
   storages,
 } from '@server/db/schema'
 import type { ArchivedFile } from '@server/domain/media-file'
@@ -16,7 +17,7 @@ import type {
   MusicLibraryRepo,
   MusicLibraryTrackRow,
 } from '@server/usecases/ports'
-import { and, asc, desc, eq, isNull, like } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, like, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -102,12 +103,16 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
             isNull(musicLibraryFiles.deletedAt),
           ),
         )
+        // A connector song is listed once it is matched to a MusicBrainz album.
+        .leftJoin(musicTracks, eq(musicTracks.mediaKey, downloads.resourceKey))
         .where(
           and(
             eq(downloadUploads.status, 'completed'),
             isNull(downloadUploads.deletedAt),
-            eq(downloads.resourceKind, 'release'),
-            like(downloads.resourceKey, 'musicbrainz:release%'),
+            or(
+              and(eq(downloads.resourceKind, 'release'), like(downloads.resourceKey, 'musicbrainz:release%')),
+              and(eq(downloads.resourceKind, 'music_track'), isNotNull(musicTracks.albumKey)),
+            ),
             isNull(musicLibraryFiles.id),
           ),
         )

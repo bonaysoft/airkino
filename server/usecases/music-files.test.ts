@@ -1,5 +1,5 @@
 import type { ArchivedFile } from '@server/domain/media-file'
-import type { MusicAlbumDetails } from '@shared/types'
+import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -10,6 +10,7 @@ import {
   listLibraryAlbums,
   listLibraryArtists,
   listLibraryTracks,
+  musicTrackAlbumKey,
   openLibraryTrack,
 } from './music-files'
 import type { MusicLibraryAlbumRecord, MusicLibraryFileRecord, MusicLibraryRepo, MusicLibraryTrackRow } from './ports'
@@ -116,8 +117,15 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
     },
   }
   const detailsSpy = vi.fn(details)
+  const songs = new Map<string, MusicBrainzMatch>()
   const deps = {
     musicLibraryRepo: repo,
+    musicCollectionsRepo: {
+      async getTrackByMediaKey(mediaKey: string) {
+        const musicbrainz = songs.get(mediaKey)
+        return musicbrainz ? { mediaKey, musicbrainz } : null
+      },
+    },
     musicProvider: { details: (_targets: unknown, key: string) => detailsSpy(key) },
     mediaSourcesRepo: {
       async list() {
@@ -133,7 +141,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
       },
     },
   } as unknown as Deps
-  return { deps, albums, files, unindexed, detailsSpy }
+  return { deps, albums, files, unindexed, detailsSpy, songs }
 }
 
 vi.mock('./media-sources', () => ({
@@ -153,6 +161,54 @@ describe('music index', () => {
       [2, 'Paranoid Android', 'flac', 2000],
       [1, 'Airbag', 'mp3', 1000],
     ])
+  })
+
+  it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlist-song-in-library]', async () => {
+    const RECORDING = 'musicbrainz:recording:paranoid'
+    const { deps, files, songs } = fakeDeps(async () =>
+      album({
+        media: [
+          {
+            position: 1,
+            format: 'CD',
+            title: null,
+            trackCount: 2,
+            tracks: [
+              { position: 1, number: '1', title: 'Airbag', lengthMs: 1000, recordingMediaKey: null, isrcs: [] },
+              {
+                position: 2,
+                number: '2',
+                title: 'Paranoid Android',
+                lengthMs: 2000,
+                recordingMediaKey: RECORDING,
+                isrcs: [],
+              },
+            ],
+          },
+        ] as unknown as MusicAlbumDetails['media'],
+      }),
+    )
+    songs.set('netease:track:1', { status: 'matched', recordingKey: RECORDING, albumKey: ALBUM_KEY })
+    songs.set('netease:track:2', { status: 'not_found', recordingKey: null, albumKey: null })
+    // The connector names the file its own way; the match, not the name, places it.
+    const song = archived({
+      mediaKey: 'netease:track:1',
+      objectKey: 'Music/Radiohead/OK Computer (1997)/07 偏执的安卓.flac',
+      fileName: '07 偏执的安卓.flac',
+      category: 'airkino:music',
+    })
+    expect(await musicTrackAlbumKey(deps, { resourceKind: 'music_track', resourceKey: 'netease:track:1' })).toBe(
+      ALBUM_KEY,
+    )
+    expect(await musicTrackAlbumKey(deps, { resourceKind: 'music_track', resourceKey: 'netease:track:2' })).toBeNull()
+    expect(await indexArchivedMusicFile(deps, song)).toBe(true)
+    expect(files.map((file) => [file.trackNumber, file.title, file.recordingKey, file.format])).toEqual([
+      [2, 'Paranoid Android', RECORDING, 'flac'],
+    ])
+    expect(
+      await indexArchivedMusicFile(deps, { ...song, mediaKey: 'netease:track:2', objectKey: 'Music/x/a.flac' }),
+    ).toBe(false)
+    expect(files).toHaveLength(1)
   })
 
   it("keeps the resolution a lossless file's release names", async () => {

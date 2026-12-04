@@ -3,6 +3,9 @@ Feature: Music
   MusicBrainz and ListenBrainz catalogue) and Saved (the member's liked albums and songs, and the
   playlists synced from their music connectors). An album is got the way a film is: Get it makes a
   request, which fulfils itself, and the album is filed in the library once it downloads (IA D5).
+  MusicBrainz is the only catalogue: a music connector such as Netease brings in the member's
+  playlists and downloads their songs, and each song is matched to MusicBrainz before it is got,
+  so whatever is downloaded is filed in the library under its MusicBrainz album.
   A persistent mini player plays the library's songs while the member moves around the app.
 
   @music/library-browse @web
@@ -86,6 +89,41 @@ Feature: Music
     Given a member whose Netease playlists are synced
     When they open Saved → Playlists
     Then each playlist is listed with its song count and owner, and opens its track list
+
+  @music/playlist-songs-matched @usecase
+  Scenario: Songs of a synced playlist are matched to MusicBrainz
+    Given a member whose Netease playlists are synced
+    When their songs are matched
+    Then each song MusicBrainz knows, by title, artist and length, is tied to its MusicBrainz recording and album
+    And a live, instrumental or remixed version is only tied to the same kind of version
+    And a song MusicBrainz does not know is marked as not found, and is looked up again a week later
+
+  @music/playlist-auto-download-matched @usecase
+  Scenario: Automatic download of a playlist gets only the songs matched to MusicBrainz
+    Given a synced playlist with songs that are matched and songs that are not
+    When the member turns on automatic download
+    Then the matched songs are queued, and the others are counted as not matched and are not downloaded
+    And a song that is matched later is queued the next time the playlist is checked
+
+  @music/playlist-song-download-matched @usecase
+  Scenario: A single song is downloaded only when it is matched to MusicBrainz
+    Given a synced playlist song that is not matched to MusicBrainz
+    When a member asks to download it
+    Then the download is refused, saying the song is not matched to MusicBrainz
+
+  @music/playlist-song-in-library @api
+  Scenario: A downloaded playlist song is filed in the library on its MusicBrainz album
+    Given a synced playlist song matched to a MusicBrainz album
+    When it downloads from Netease
+    Then its file is filed under Music/Artist/Album (Year) of that album and placed on its MusicBrainz track
+    And the album and the song are listed in Music → Library and play from the storage
+    And a song downloaded before it was matched is listed on its MusicBrainz album and track once it is matched, where its file already is
+
+  @music/playlist-unmatched-shown @web
+  Scenario: A playlist shows which songs are not matched to MusicBrainz
+    Given a synced playlist with a song MusicBrainz does not know
+    When a member opens the playlist
+    Then that song is marked as not on MusicBrainz and offers no download
 
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead

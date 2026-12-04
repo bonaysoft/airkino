@@ -1,8 +1,15 @@
 // The music index (R16, IA D5 and G7): albums the drive holds, filled as the files of an
-// album request's download are archived, and listed as Music → Library.
+// album request's download, or a connector song matched to MusicBrainz, are archived, and listed
+// as Music → Library.
 
 import type { ArchivedFile } from '@server/domain/media-file'
-import { type AlbumTrack, isAudioFile, placeAudioFile, readAudioResolution } from '@server/domain/music-file'
+import {
+  type AlbumTrack,
+  audioFormat,
+  isAudioFile,
+  placeAudioFile,
+  readAudioResolution,
+} from '@server/domain/music-file'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
@@ -37,14 +44,40 @@ export async function albumArchiveFolder(deps: Deps, mediaKey: string): Promise<
 }
 
 /**
- * Adds an archived audio file of an album download to the music index, placed on the album's
- * track list. Returns false for a file the index does not hold (not audio, or not an album);
- * indexing a file that is already indexed changes nothing.
+ * The MusicBrainz album a connector song's download is filed under, or null when the download is
+ * not a connector song or the song is not matched to MusicBrainz.
+ */
+export async function musicTrackAlbumKey(
+  deps: Deps,
+  download: { resourceKind: string; resourceKey: string },
+): Promise<string | null> {
+  if (download.resourceKind !== 'music_track') return null
+  const track = await deps.musicCollectionsRepo.getTrackByMediaKey(download.resourceKey)
+  return track?.musicbrainz.status === 'matched' ? track.musicbrainz.albumKey : null
+}
+
+/**
+ * Adds an archived audio file to the music index, placed on its album's track list: an album
+ * download's file by its name, and a connector song's file on the MusicBrainz recording it was
+ * matched to. Returns false for a file the index does not hold (not audio, or neither an album
+ * nor a matched song); indexing a file that is already indexed changes nothing.
  */
 export async function indexArchivedMusicFile(deps: Deps, file: ArchivedFile, now = Date.now()): Promise<boolean> {
-  if (!isAlbumKey(file.mediaKey) || !isAudioFile(file.fileName, file.contentType)) return false
-  const album = await indexedAlbum(deps, file.mediaKey, now)
-  const placement = placeAudioFile(file.objectKey, album.tracks)
+  if (!isAudioFile(file.fileName, file.contentType)) return false
+  const target = await musicFileTarget(deps, file.mediaKey)
+  if (!target) return false
+  const album = await indexedAlbum(deps, target.albumKey, now)
+  const listed = target.recordingKey ? album.tracks.find((track) => track.recordingKey === target.recordingKey) : null
+  const placement = listed
+    ? {
+        discNumber: listed.discNumber,
+        trackNumber: listed.trackNumber,
+        title: listed.title,
+        recordingKey: listed.recordingKey,
+        durationMs: listed.durationMs,
+        format: audioFormat(file.fileName),
+      }
+    : placeAudioFile(file.objectKey, album.tracks)
   await deps.musicLibraryRepo.createFile({
     id: crypto.randomUUID(),
     albumId: album.id,
@@ -58,6 +91,17 @@ export async function indexArchivedMusicFile(deps: Deps, file: ArchivedFile, now
     createdAt: now,
   })
   return true
+}
+
+/** The album a download's file goes on, and for a connector song the recording it is. */
+async function musicFileTarget(
+  deps: Deps,
+  mediaKey: string,
+): Promise<{ albumKey: string; recordingKey: string | null } | null> {
+  if (isAlbumKey(mediaKey)) return { albumKey: mediaKey, recordingKey: null }
+  const track = await deps.musicCollectionsRepo.getTrackByMediaKey(mediaKey)
+  if (track?.musicbrainz.status !== 'matched' || !track.musicbrainz.albumKey) return null
+  return { albumKey: track.musicbrainz.albumKey, recordingKey: track.musicbrainz.recordingKey }
 }
 
 /** Indexes album uploads that have no music index entry yet, such as those MusicBrainz failed for. */

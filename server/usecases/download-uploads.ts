@@ -11,7 +11,7 @@ import { releaseDownloadStream } from './download-streams'
 import { hashSecret } from './identity'
 import { getMediaDetails } from './media'
 import { indexCompletedUpload } from './media-files'
-import { albumArchiveFolder, isAlbumKey } from './music-files'
+import { albumArchiveFolder, isAlbumKey, musicTrackAlbumKey } from './music-files'
 import {
   type DownloadRecord,
   type DownloadUploadPartRecord,
@@ -181,6 +181,12 @@ async function archiveSubject(deps: Deps, download: DownloadRecord): Promise<Arc
     // An album request: `Music/Artist/Album (Year)/…`, keeping the release's own disc folders.
     const folder = await albumArchiveFolder(deps, download.resourceKey)
     return { kind: 'files', folder: folder ?? `Music/${fallbackTitle}`, accept: ['audio'] }
+  }
+  const songAlbumKey = await musicTrackAlbumKey(deps, download)
+  if (songAlbumKey) {
+    // A song from a music connector: filed under the MusicBrainz album it was matched to.
+    const folder = await albumArchiveFolder(deps, songAlbumKey)
+    if (folder) return { kind: 'files', folder, accept: ['audio'] }
   }
   if (isBookKey(download.resourceKey)) {
     // A book request: `Ebooks/Author/Title (Year)/…` or `Audiobooks/…`, keeping only the asked-for kind.

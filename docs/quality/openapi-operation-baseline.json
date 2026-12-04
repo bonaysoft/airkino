@@ -25699,6 +25699,7 @@
           "coverUrl",
           "durationMs",
           "isrcs",
+          "musicbrainz",
           "downloadStatus",
           "downloadReason",
           "downloadProviderCode",
@@ -25757,6 +25758,38 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "musicbrainz": {
+            "description": "Whether the song is tied to MusicBrainz. Only a matched song is downloaded, and it is filed under the album named here.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "recordingKey",
+              "albumKey"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "matched",
+                  "not_found",
+                  "pending"
+                ]
+              },
+              "recordingKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "albumKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           },
           "downloadStatus": {
@@ -25970,7 +26003,8 @@
           "queued",
           "waiting",
           "skipped",
-          "canceled"
+          "canceled",
+          "unmatched"
         ],
         "properties": {
           "subscription": {
@@ -25987,6 +26021,10 @@
           },
           "canceled": {
             "type": "integer"
+          },
+          "unmatched": {
+            "type": "integer",
+            "description": "Songs not matched to MusicBrainz, which are not downloaded."
           }
         }
       },

@@ -417,6 +417,60 @@ describe('download upload usecases', () => {
     }
   })
 
+  it('files a Netease song under the MusicBrainz album it was matched to, and an unmatched one where the connector put it [spec: music/playlist-song-in-library]', async () => {
+    const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
+    for (const [musicbrainz, objectKey] of [
+      [
+        { status: 'matched', recordingKey: 'musicbrainz:recording:r', albumKey },
+        'airkino/Music/Radiohead/OK Computer (1997)/02 Paranoid Android.flac',
+      ],
+      [
+        { status: 'not_found', recordingKey: null, albumKey: null },
+        'airkino/Music/Radiohead/OK Computer/02 Paranoid Android.flac',
+      ],
+    ] as const) {
+      const { deps, setDownload, getDownload } = await createUploadDeps()
+      Object.assign(deps, {
+        mediaSourcesRepo: { findEnabled: async () => null },
+        metadataCloud: {
+          baseUrl: () => 'https://mb.example.test',
+          providers: async () => ['musicbrainz', 'coverartarchive'],
+        },
+        musicCollectionsRepo: { getTrackByMediaKey: async () => ({ musicbrainz }) },
+        musicLibraryRepo: {
+          findAlbum: async () => null,
+          upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
+        },
+        musicProvider: {
+          details: async () => ({
+            title: 'OK Computer',
+            artist: 'Radiohead',
+            artists: [],
+            releaseYear: '1997',
+            releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+            coverArt: { frontUrl: null, frontThumbnailUrl: null },
+            media: [],
+          }),
+        },
+      })
+      setDownload({
+        resourceKind: 'music_track',
+        resourceKey: 'netease:track:1',
+        spec: {
+          ...getDownload().spec,
+          title: '02 Paranoid Android.flac',
+          category: 'airkino:music',
+          targetSubdirectory: 'Radiohead/OK Computer',
+        },
+      })
+      const entries = await submitDownloadManifest(deps, SECRET, claims, {
+        downloadId: 'download-1',
+        files: [{ path: '02 Paranoid Android.flac', sizeBytes: 100, fileIdx: 0 }],
+      })
+      expect(entries.map((entry) => entry.upload.objectKey)).toEqual([objectKey])
+    }
+  })
+
   it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-audiobook]', async () => {
     const bookKey = 'openlibrary:work:OL82563W'
     const book = { id: 'b', bookKey, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }

@@ -651,6 +651,17 @@ export interface MusicLibraryRelease {
   trackNumber: number | null
 }
 
+/** Whether a connector's song is tied to MusicBrainz: matched, not found there, or not looked up yet. */
+export type MusicBrainzMatchStatus = 'matched' | 'not_found' | 'pending'
+
+export interface MusicBrainzMatch {
+  status: MusicBrainzMatchStatus
+  /** `musicbrainz:recording:<mbid>` once matched. */
+  recordingKey: string | null
+  /** `musicbrainz:release-group:<mbid>`, the album the song is filed under, once matched. */
+  albumKey: string | null
+}
+
 export interface MusicLibraryTrack {
   id: string
   provider: string
@@ -662,6 +673,7 @@ export interface MusicLibraryTrack {
   coverUrl: string | null
   durationMs: number | null
   isrcs: string[]
+  musicbrainz: MusicBrainzMatch
   downloadStatus: MusicDownloadStatus
   downloadReason: MusicAvailabilityReason | null
   downloadProviderCode: string | null
@@ -681,6 +693,7 @@ export type MusicFavoriteTrackInput = Omit<
   | 'downloadProviderCode'
   | 'downloadCheckedAt'
   | 'downloadRecord'
+  | 'musicbrainz'
 >
 
 export interface MusicCollectionDetails extends MusicCollectionSummary {
@@ -707,6 +720,8 @@ export interface MusicSubscriptionMutationResult {
   waiting: number
   skipped: number
   canceled: number
+  /** Songs not matched to MusicBrainz, which are not downloaded. */
+  unmatched: number
 }
 
 export interface MediaCredit {
