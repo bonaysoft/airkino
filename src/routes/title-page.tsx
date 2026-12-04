@@ -47,6 +47,7 @@ import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { desktopContext } from '@/lib/jellyfin-desktop'
 import { techLabel } from '@/lib/playability'
 import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
 import {
@@ -560,7 +561,7 @@ function VersionChips({
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel className="px-3 pt-2.5 pb-1.5 font-semibold text-[12px] text-ink-3">
-              {t('titleVersionsHeading', { count: versions.length })}
+              {t('titleVersionsHeading', { count: versions.length, context: desktopContext() })}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup value={selected.id} onValueChange={(value) => onSelect(String(value))}>
               {versions.map((version) => (
@@ -599,7 +600,7 @@ function VersionRow({ version }: { version: MediaVersion }) {
           web ? 'bg-ready/12 text-ready' : 'bg-glass text-ink-2',
         )}
       >
-        {web ? t('titleVersionBrowser') : t('titleVersionExternal')}
+        {web ? t('titleVersionBrowser', { context: desktopContext() }) : t('titleVersionExternal')}
       </span>
       <span className="truncate text-[13px] text-ink-2">{tech || version.fileName}</span>
       <span className="text-right text-[13px] text-ink-3 tabular-nums">{formatBytes(version.sizeBytes)}</span>

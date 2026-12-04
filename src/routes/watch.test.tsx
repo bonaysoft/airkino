@@ -298,6 +298,9 @@ describe('web player', () => {
         'https://airkino.test/api/play/t/Dune.mkv',
         { startMilliseconds: 0, autoplay: true },
         expect.objectContaining({ type: 'video' }),
+        // Left out, Jellyfin Desktop plays the file with no audio.
+        1,
+        -1,
       ),
     )
     expect(mpv.setVideoRectangle).toHaveBeenCalledWith(0, 0, 0, 0)

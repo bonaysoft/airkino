@@ -3,6 +3,8 @@ import { createTimeRange, HTMLVideoAdapter } from '@videojs/media/dom'
 import { type DesktopPlayer, desktopPlayer } from '@/lib/jellyfin-desktop'
 
 const STREAM_DATA = { type: 'video', headers: {}, metadata: {}, media: {} } as const
+const FIRST_AUDIO_TRACK = 1
+const NO_SUBTITLE = -1
 
 /** A playback failure as `HTMLMediaElement.error` reports one. */
 class MpvError {
@@ -168,7 +170,14 @@ export class MpvMedia extends HTMLVideoAdapter {
   #load(): void {
     const player = this.#player
     if (!player) return
-    player.load(this.#src, { startMilliseconds: Math.round(this.#startAt * 1000), autoplay: true }, STREAM_DATA)
+    // The file's first audio track, and none of its subtitles: the page draws the stored ones.
+    player.load(
+      this.#src,
+      { startMilliseconds: Math.round(this.#startAt * 1000), autoplay: true },
+      STREAM_DATA,
+      FIRST_AUDIO_TRACK,
+      NO_SUBTITLE,
+    )
     this.#time = this.#startAt
     this.#startAt = 0
     player.setVolume(Math.round(this.#volume * 100))

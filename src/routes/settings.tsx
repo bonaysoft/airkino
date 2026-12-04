@@ -30,6 +30,7 @@ import {
   listAppPasswords,
   resetStremioAddonToken,
 } from '@/lib/api'
+import { desktopContext } from '@/lib/jellyfin-desktop'
 import { PLAYER_NAMES, PLAYERS } from '@/lib/players'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -384,13 +385,13 @@ function DefaultPlayerRow() {
                 onChange={() => setDefault.mutate(player)}
                 className="sr-only"
               />
-              {player === 'web' ? t('settingsPlayerBrowser') : PLAYER_NAMES[player]}
+              {player === 'web' ? t('settingsPlayerBrowser', { context: desktopContext() }) : PLAYER_NAMES[player]}
             </label>
           ))}
         </fieldset>
       }
     >
-      {t('settingsDefaultPlayerHint')}
+      {t('settingsDefaultPlayerHint', { context: desktopContext() })}
     </Row>
   )
 }
