@@ -643,6 +643,8 @@ export interface InstanceRegistrationRecord {
   account: CloudAccount | null
   /** The cloud services the account may use, as the last sync returned them. */
   services: CloudService[]
+  /** The cloud's pages for this instance, as the last sync returned them. */
+  links: CloudLinks | null
   /** Why the cloud last refused the hosted-download attachment; null once it attaches. */
   hostedRefusal: HostedRefusal | null
   syncedAt: number | null
@@ -703,7 +705,19 @@ export interface CloudSync {
   instanceId: string
   account: CloudAccount | null
   services: CloudService[]
+  /** The cloud's pages for this instance; null when the cloud sent none. */
+  links: CloudLinks | null
   license: CloudLicense | null
+}
+
+/**
+ * The cloud's dashboard pages for this instance, named by stable keys: where its account
+ * manages instances, where to buy each edition of Airkino for it, and each cloud service's page.
+ */
+export interface CloudLinks {
+  manage: string
+  editions: Record<string, string>
+  services: Record<string, string>
 }
 
 /** The cloud account an instance belongs to. */
@@ -796,12 +810,6 @@ export interface Licensing {
   /** This instance's public origin, the `instanceUrl` the cloud registers it with. */
   instanceUrl: string
   version: string
-  /** The cloud's page where an account holder manages their instances. */
-  manageUrl: string
-  /** The cloud's page where an account holder buys Pro for an instance. */
-  proPurchaseUrl: string
-  /** The cloud's page where an account holder buys a hosted-download plan. */
-  hostedPurchaseUrl: string
 }
 
 /** Why the cloud refuses a claim or an attachment (ADR 0011). */

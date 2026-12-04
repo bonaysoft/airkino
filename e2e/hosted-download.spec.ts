@@ -64,7 +64,7 @@ test('an administrator connects a cloud account, hosted download arrives on the 
     await expect.poll(async () => (await cloudStatus())?.healthStatus, { timeout: 60_000 }).toBe('online')
     await page.goto('/admin/downloaders')
     await expect(hosted.getByText('Online')).toBeVisible()
-    await expect(hosted.getByText(/E2E household · 107 GB a month · 2 tasks at once/u)).toBeVisible()
+    await expect(hosted.getByText(/E2E household · 100 GiB a month · 2 tasks at once/u)).toBeVisible()
     await expect(hosted.getByText(/managed through your cloud account/u)).toBeVisible()
     // Only the sync changes it: no edit or remove.
     await expect(hosted.getByRole('button', { name: /Edit|Remove node/u })).toHaveCount(0)

@@ -60,15 +60,17 @@ function setup(
       cloud: {},
       instanceUrl: 'https://a.test',
       version: '1',
-      manageUrl: 'https://cloud.test/instances',
-      proPurchaseUrl: 'https://cloud.test/billing',
-      hostedPurchaseUrl: 'https://cloud.test/billing',
     },
     instanceRegistrationsRepo: {
       get: async () => ({
         license: options.license ?? null,
         account: options.account ?? null,
         services: options.services ?? [],
+        links: {
+          manage: 'https://cloud.test/instances',
+          editions: { plus: 'https://cloud.test/buy-plus', pro: 'https://cloud.test/buy-pro' },
+          services: { hosted_download: 'https://cloud.test/hosted' },
+        },
         hostedRefusal: options.hostedRefusal ?? null,
         syncedAt: NOW,
       }),
@@ -254,8 +256,8 @@ describe('edition summary [spec: editions/license-page]', () => {
     expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
     expect(summary.account).toEqual(ACCOUNT)
     expect(summary.manageUrl).toBe('https://cloud.test/instances')
-    expect(summary.proPurchaseUrl).toBe('https://cloud.test/billing')
-    expect(summary.hostedPurchaseUrl).toBe('https://cloud.test/billing')
+    expect(summary.proPurchaseUrl).toBe('https://cloud.test/buy-pro')
+    expect(summary.hostedPurchaseUrl).toBe('https://cloud.test/hosted')
   })
 
   it('has no licence details or account on an unconnected Community instance', async () => {

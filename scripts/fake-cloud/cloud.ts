@@ -203,7 +203,20 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
       instanceId: instance.instanceId,
       account: instance.account,
       services: servicesOf(instance),
+      links: linksOf(instance),
       license: await licenseOf(instance),
+    }
+  }
+
+  /** The dashboard pages the cloud names for an instance, as Keel builds them. */
+  function linksOf(instance: Instance) {
+    return {
+      manage: `${origin}/instances`,
+      editions: {
+        plus: `${origin}/products/airkino?edition=plus&instance=${instance.instanceId}#editions`,
+        pro: `${origin}/products/airkino?edition=pro&instance=${instance.instanceId}#editions`,
+      },
+      services: { hosted_download: `${origin}/products/airkino?instance=${instance.instanceId}#service-hosted_download` },
     }
   }
 

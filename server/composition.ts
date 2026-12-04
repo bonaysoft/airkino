@@ -1,7 +1,7 @@
 import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
-import { CLOUD_ORIGIN, cloudPages, createCloud } from './adapters/gateways/cloud'
+import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
@@ -202,7 +202,6 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       cloud: createCloud(cloudOrigin),
       instanceUrl: config.appOrigin,
       version,
-      ...cloudPages(cloudOrigin),
     },
     storagesRepo: createStoragesRepo(db),
     downloadUploadsRepo: createDownloadUploadsRepo(db),

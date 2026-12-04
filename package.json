@@ -6,7 +6,9 @@
   "type": "module",
   "packageManager": "pnpm@10.30.2",
   "scripts": {
+    "predev": "pnpm db:migrate:local && pnpm dev:admin",
     "dev": "vite dev",
+    "dev:admin": "tsx --env-file-if-exists=.dev.vars scripts/dev-admin.ts",
     "build": "vite build",
     "deploy": "pnpm run build && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply airkino --local",

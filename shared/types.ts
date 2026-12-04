@@ -1444,8 +1444,8 @@ export interface InstanceLicense {
   }
   /** Why the cloud last refused to attach the hosted node; absent once it attaches. */
   hostedRefusal?: HostedRefusal
-  /** Where the administrator manages the account and its instances in the cloud. */
-  manageUrl: string
+  /** Where the administrator manages the account and its instances in the cloud; null until a sync names it. */
+  manageUrl: string | null
   syncedAt?: string
 }
 

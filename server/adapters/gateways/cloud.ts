@@ -16,15 +16,6 @@ const PRODUCT_LINE = 'airkino'
 /** The cloud every instance registers with (ADR 0012); tests stand one in with CLOUD_ORIGIN. */
 export const CLOUD_ORIGIN = 'https://cloud.tftt.cc'
 
-/** The cloud's dashboard pages an administrator is sent to, under its origin. */
-export function cloudPages(origin: string) {
-  return {
-    manageUrl: `${origin}/instances`,
-    proPurchaseUrl: `${origin}/billing`,
-    hostedPurchaseUrl: `${origin}/billing`,
-  }
-}
-
 const licenseSchema = z.object({
   id: z.string().min(1),
   edition: z.string().min(1),
@@ -43,6 +34,13 @@ const serviceSchema = z.object({
   limits: z.record(z.string(), z.number()).default({}),
 })
 
+const httpsUrl = z.string().url()
+const linksSchema = z.object({
+  manage: httpsUrl,
+  editions: z.record(z.string(), httpsUrl).default({}),
+  services: z.record(z.string(), httpsUrl).default({}),
+})
+
 const syncSchema = z.object({
   instanceId: z.string().min(1),
   account: z
@@ -54,6 +52,11 @@ const syncSchema = z.object({
     .array(z.unknown())
     .default([])
     .transform((items) => items.flatMap((item) => serviceSchema.safeParse(item).data ?? [])),
+  // The cloud owns its pages; links it sends in a shape this instance cannot read are dropped.
+  links: z
+    .unknown()
+    .optional()
+    .transform((value) => linksSchema.safeParse(value).data ?? null),
   license: licenseSchema.nullable(),
 })
 

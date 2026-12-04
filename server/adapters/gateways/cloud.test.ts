@@ -1,7 +1,7 @@
 import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from '@server/usecases/ports'
 import { describe, expect, it } from 'vitest'
 import { createFakeCloud, FREE_HOSTED_LIMITS } from '../../../scripts/fake-cloud/cloud'
-import { CLOUD_ORIGIN, cloudPages, createCloud } from './cloud'
+import { CLOUD_ORIGIN, createCloud } from './cloud'
 
 const ORIGIN = 'https://cloud.test'
 const INPUT = { instanceUrl: 'https://airkino.test', version: '1.0.0' }
@@ -22,7 +22,13 @@ describe('The cloud gateway', () => {
     const { instanceId } = await cloud.register(key, INPUT)
     expect(fake.instances.get(instanceId)).toMatchObject({ keyThumbprint: key.thumbprint, productLine: 'airkino' })
     expect(await cloud.register(key, INPUT)).toEqual({ instanceId })
-    expect(await cloud.sync(key, INPUT)).toEqual({ instanceId, account: null, services: [], license: null })
+    expect(await cloud.sync(key, INPUT)).toEqual({
+      instanceId,
+      account: null,
+      services: [],
+      links: expect.objectContaining({ manage: `${ORIGIN}/instances` }),
+      license: null,
+    })
 
     const claim = await cloud.claim(key)
     expect(claim).toEqual({
@@ -36,6 +42,7 @@ describe('The cloud gateway', () => {
       instanceId,
       account: ACCOUNT,
       services: [{ key: 'hosted_download', endpoint: fake.serviceEndpoint, limits: FREE_HOSTED_LIMITS }],
+      links: expect.objectContaining({ manage: `${ORIGIN}/instances` }),
       license: null,
     })
     const claimed = cloud.claim(key)
@@ -181,12 +188,26 @@ describe('The cloud gateway', () => {
     expect((await mixed.sync(key, INPUT)).services).toEqual([hosted])
   })
 
-  it('is built in at cloud.tftt.cc, with its account and purchase pages under it [spec: hosted/built-in-cloud]', () => {
+  it('is built in at cloud.tftt.cc [spec: hosted/built-in-cloud]', () => {
     expect(CLOUD_ORIGIN).toBe('https://cloud.tftt.cc')
-    expect(cloudPages(CLOUD_ORIGIN)).toEqual({
-      manageUrl: 'https://cloud.tftt.cc/instances',
-      proPurchaseUrl: 'https://cloud.tftt.cc/billing',
-      hostedPurchaseUrl: 'https://cloud.tftt.cc/billing',
+  })
+
+  it('keeps the pages the cloud names for the instance, and drops links it cannot read', async () => {
+    const { cloud } = setup()
+    const key = await cloud.generateKey()
+    const { instanceId } = await cloud.register(key, INPUT)
+    expect((await cloud.sync(key, INPUT)).links).toEqual({
+      manage: `${ORIGIN}/instances`,
+      editions: {
+        plus: `${ORIGIN}/products/airkino?edition=plus&instance=${instanceId}#editions`,
+        pro: `${ORIGIN}/products/airkino?edition=pro&instance=${instanceId}#editions`,
+      },
+      services: { hosted_download: `${ORIGIN}/products/airkino?instance=${instanceId}#service-hosted_download` },
     })
+
+    const odd = createCloud(ORIGIN, async () =>
+      Response.json({ instanceId: 'ins_1', account: null, services: [], links: { manage: 'nope' }, license: null }),
+    )
+    expect((await odd.sync(key, INPUT)).links).toBeNull()
   })
 })

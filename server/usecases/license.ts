@@ -25,7 +25,7 @@ const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
 /** The license, account and services as last synced, without calling the cloud. */
 export async function getLicense(deps: Deps): Promise<InstanceLicense> {
-  return toInstanceLicense(deps.licensing, await deps.instanceRegistrationsRepo.get())
+  return toInstanceLicense(await deps.instanceRegistrationsRepo.get())
 }
 
 /**
@@ -202,10 +202,10 @@ async function endHostedDownload(deps: Deps, now: number) {
   for (const download of failed) await deps.streamBuffer.deleteDownload(download.id)
 }
 
-function toInstanceLicense(licensing: Licensing, registration: InstanceRegistrationRecord | null): InstanceLicense {
+function toInstanceLicense(registration: InstanceRegistrationRecord | null): InstanceLicense {
   const license = registration?.license
   return {
-    manageUrl: licensing.manageUrl,
+    manageUrl: registration?.links?.manage ?? null,
     ...(registration?.instanceId ? { instanceId: registration.instanceId } : {}),
     ...(registration?.account ? { account: { id: registration.account.id, name: registration.account.name } } : {}),
     services: (registration?.services ?? []).map(({ key, limits }) => ({ key, limits })),

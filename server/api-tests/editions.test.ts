@@ -83,7 +83,11 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 5_000): Pro
 async function sync(testEnv: Cloudflare.Env, cookie: string) {
   const response = await apiFetch(testEnv, '/api/license/syncs', { method: 'POST', cookie })
   expect(response.status).toBe(200)
-  return (await response.json()) as { instanceId: string; account?: { id: string; name: string } }
+  return (await response.json()) as {
+    instanceId: string
+    account?: { id: string; name: string }
+    manageUrl: string | null
+  }
 }
 
 /** Connects the instance to an account as an administrator does: starts a claim here, approves it in the cloud, syncs. */
@@ -141,10 +145,13 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     expect(h.cloud.instances.size).toBe(1)
     const before = (await (await apiFetch(h.env, '/api/license', { cookie })).json()) as Record<string, unknown>
     expect(before.account).toBeUndefined()
-    expect(before.manageUrl).toBe(`${CLOUD}/instances`)
+    // The cloud names its pages for the instance in a sync, so none show before one.
+    expect(before.manageUrl).toBeNull()
 
     h.cloud.approveClaim(claim.userCode as string, ACCOUNT)
-    expect((await sync(h.env, cookie)).account).toEqual(ACCOUNT)
+    const synced = await sync(h.env, cookie)
+    expect(synced.account).toEqual(ACCOUNT)
+    expect(synced.manageUrl).toBe(`${CLOUD}/instances`)
     expect(await (await apiFetch(h.env, '/api/edition', { cookie })).json()).toMatchObject({ account: ACCOUNT })
 
     const again = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })

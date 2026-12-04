@@ -14,6 +14,8 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const GB = 1000 ** 3
+/** Traffic reads in binary units, as the cloud sells it. */
+const GIB = 1024 ** 3
 const MB = 1000 ** 2
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
@@ -48,7 +50,7 @@ const nas = downloader({
     platform: 'linux/amd64',
     lastSeenAt: hoursAgo(1),
   },
-  activity: { activeCount: 1, unfinishedCount: 1, downloadBps: 18.4 * MB, weekBytes: 41 * GB },
+  activity: { activeCount: 1, unfinishedCount: 1, downloadBps: 18.4 * MB, weekBytes: 41 * GIB },
 })
 
 const office = downloader({
@@ -63,7 +65,7 @@ const office = downloader({
     platform: 'linux/amd64',
     lastSeenAt: hoursAgo(72),
   },
-  activity: { activeCount: 0, unfinishedCount: 2, downloadBps: 0, weekBytes: 9 * GB },
+  activity: { activeCount: 0, unfinishedCount: 2, downloadBps: 0, weekBytes: 9 * GIB },
 })
 
 const hosted = downloader({
@@ -160,11 +162,11 @@ describe('Admin › Downloads › Nodes', () => {
     const hostedDownload = {
       period: '2026-12',
       resetsAt: '2027-01-01T12:00:00.000Z',
-      downloadedBytes: 100 * GB,
-      uploadedBytes: 86 * GB,
-      usedBytes: 186 * GB,
+      downloadedBytes: 100 * GIB,
+      uploadedBytes: 86 * GIB,
+      usedBytes: 186 * GIB,
       available: true,
-      allowanceBytes: 300 * GB,
+      allowanceBytes: 300 * GIB,
       concurrentTasks: 3,
       refusal: null,
     }
@@ -182,9 +184,9 @@ describe('Admin › Downloads › Nodes', () => {
       ),
     )
     const { queryClient } = renderApp('/admin/downloaders')
-    expect(await screen.findByText('This instance used 186 GB this month')).toBeInTheDocument()
-    expect(screen.getByText('of 300 GB a month')).toBeInTheDocument()
-    expect(screen.getByText('Saltbo · 300 GB a month · 3 tasks at once')).toBeInTheDocument()
+    expect(await screen.findByText('This instance used 186 GiB this month')).toBeInTheDocument()
+    expect(screen.getByText('of 300 GiB a month')).toBeInTheDocument()
+    expect(screen.getByText('Saltbo · 300 GiB a month · 3 tasks at once')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Buy traffic' })).toHaveAttribute('href', 'https://cloud.test/billing')
     expect(screen.getByText(/The monthly allowance resets on Jan 1 and is shared/u)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
@@ -219,9 +221,25 @@ describe('Admin › Downloads › Nodes', () => {
     await waitFor(() => expect(screen.queryByText(/has not assigned a node/u)).not.toBeInTheDocument())
   })
 
+  it('offers only connecting a cloud account until one is connected', async () => {
+    serveNodes([nas], [])
+    server.use(
+      http.get('/api/license', () => HttpResponse.json({ manageUrl: null, services: [] })),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))),
+    )
+    renderApp('/admin/downloaders')
+    expect(await screen.findByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/site')
+    expect(screen.queryByRole('button', { name: 'Get started' })).not.toBeInTheDocument()
+  })
+
   it('explains how to start hosted download from the offer', async () => {
     serveNodes([nas], [])
-    server.use(http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))))
+    server.use(
+      http.get('/api/license', () =>
+        HttpResponse.json({ manageUrl: null, account: { id: 'acc_1', name: 'Saltbo' }, services: [] }),
+      ),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { downloadNodes: 1 } }))),
+    )
     renderApp('/admin/downloaders')
     fireEvent.click(await screen.findByRole('button', { name: 'Get started' }))
     const dialog = await screen.findByRole('dialog', { name: 'Start hosted download' })
@@ -256,7 +274,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(nasCard).getByText('Linux · amd64 · v0.9.2')).toBeInTheDocument()
     expect(within(nasCard).getByText('Online')).toBeInTheDocument()
     expect(within(nasCard).getByText('18.4 MB/s')).toBeInTheDocument()
-    expect(within(nasCard).getByText('41 GB')).toBeInTheDocument()
+    expect(within(nasCard).getByText('41 GiB')).toBeInTheDocument()
     expect(await within(nasCard).findByText('Oppenheimer · 1080p WEB-DL · 6.1 GB')).toBeInTheDocument()
     expect(within(nasCard).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '62')
     expect(within(nasCard).getByText(/12.1 MB\/s/)).toBeInTheDocument()

@@ -9,6 +9,9 @@ import type { HostedRefusal } from './types'
 /** The entitlement a cloud license carries for Airkino Pro. */
 export const PRO_ENTITLEMENT = 'pro'
 
+/** The key of the cloud's Pro edition of Airkino, which names the page that sells it. */
+export const PRO_EDITION = 'pro'
+
 /** What Community counts, each against a fixed limit. */
 export const EDITION_LIMITS = [
   'storages',
@@ -81,12 +84,12 @@ export interface EditionSummary {
   usage: EditionUsageItem[]
   /** The cloud account the instance belongs to; null while it is not connected. */
   account: { id: string; name: string } | null
-  /** Where the account holder manages their instances in the cloud. */
-  manageUrl: string
-  /** Where to buy Pro in the cloud. */
-  proPurchaseUrl: string
-  /** Where to buy hosted download in the cloud. */
-  hostedPurchaseUrl: string
+  /** Where the account holder manages their instances in the cloud; null until a sync names it. */
+  manageUrl: string | null
+  /** Where to buy Pro for this instance in the cloud; null until a sync names it. */
+  proPurchaseUrl: string | null
+  /** Where to buy hosted download in the cloud; null until a sync names it. */
+  hostedPurchaseUrl: string | null
   /** The license's details, on Pro. */
   license: {
     id: string

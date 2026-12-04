@@ -15,8 +15,8 @@ import {
   adminButtonLightClass,
   adminCardClass,
   DotLabel,
-  formatSize,
   formatSpeed,
+  formatTraffic,
   fromNow,
 } from '@/components/admin/admin-ui'
 import {
@@ -174,7 +174,9 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
   const terms = usage
     ? [
         account?.name ?? null,
-        usage.allowanceBytes !== null ? t('hostedMonthlyAllowance', { size: formatSize(usage.allowanceBytes) }) : null,
+        usage.allowanceBytes !== null
+          ? t('hostedMonthlyAllowance', { size: formatTraffic(usage.allowanceBytes) })
+          : null,
         usage.concurrentTasks !== null ? t('hostedConcurrentTasks', { count: usage.concurrentTasks }) : null,
       ].filter(Boolean)
     : []
@@ -246,9 +248,9 @@ function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
   return (
     <div className="mt-[18px]">
       <div className="flex flex-wrap justify-between gap-2 text-[13px] text-ink-2">
-        <span>{t('hostedUsedThisMonth', { size: formatSize(usage.usedBytes) })}</span>
+        <span>{t('hostedUsedThisMonth', { size: formatTraffic(usage.usedBytes) })}</span>
         {allowance !== null ? (
-          <span className="tabular-nums">{t('hostedAllowanceOf', { size: formatSize(allowance) })}</span>
+          <span className="tabular-nums">{t('hostedAllowanceOf', { size: formatTraffic(allowance) })}</span>
         ) : null}
       </div>
       {allowance !== null ? (
@@ -316,17 +318,20 @@ function HostedPlan() {
       </div>
       <div className="flex flex-wrap gap-2">
         {!license.data ? null : connected ? (
-          <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
-            {t('hostedPlanSync')}
-          </button>
+          <>
+            <button type="button" className={adminButtonClass} disabled={sync.isPending} onClick={() => sync.mutate()}>
+              {t('hostedPlanSync')}
+            </button>
+            <button type="button" className={adminButtonLightClass} onClick={() => setOffering(true)}>
+              {t('hostedPlanStart')}
+            </button>
+          </>
         ) : (
+          // Without a cloud account there is nothing to start yet: connecting is the one step.
           <Link to="/admin/site" className={adminButtonClass}>
             {t('cloudAccountConnect')}
           </Link>
         )}
-        <button type="button" className={adminButtonLightClass} onClick={() => setOffering(true)}>
-          {t('hostedPlanStart')}
-        </button>
       </div>
       <HostedOfferDialog open={offering} onClose={() => setOffering(false)} />
     </div>
@@ -437,7 +442,7 @@ function NodeCard({
         <dl className="mt-4 mb-1 flex gap-7">
           <Figure label={t('nodeFigureSpeed')} value={online ? formatSpeed(activity?.downloadBps ?? 0) : '—'} />
           <Figure label={t('nodeFigureTasks')} value={String(activity?.activeCount ?? 0)} />
-          <Figure label={t('nodeFigureWeek')} value={formatSize(activity?.weekBytes ?? 0)} />
+          <Figure label={t('nodeFigureWeek')} value={formatTraffic(activity?.weekBytes ?? 0)} />
         </dl>
       ) : null}
       {!joined ? (

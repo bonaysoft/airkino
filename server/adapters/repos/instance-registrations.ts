@@ -3,6 +3,7 @@ import { type InstanceRegistrationRow, instanceRegistrations } from '@server/db/
 import type {
   CloudAccount,
   CloudLicense,
+  CloudLinks,
   CloudService,
   InstanceRegistrationRecord,
   InstanceRegistrationsRepo,
@@ -34,6 +35,7 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
         licenseJson: null,
         accountJson: null,
         servicesJson: null,
+        linksJson: null,
         hostedRefusal: null,
         syncedAt: null,
         createdAt: now,
@@ -49,7 +51,7 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
       await db.update(instanceRegistrations).set({ instanceId, updatedAt: now }).where(eq(instanceRegistrations.id, id))
     },
 
-    async saveSync(id, { instanceId, account, services, license, now }) {
+    async saveSync(id, { instanceId, account, services, links, license, now }) {
       await db
         .update(instanceRegistrations)
         .set({
@@ -57,6 +59,7 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
           licenseJson: license ? JSON.stringify(license) : null,
           accountJson: account ? JSON.stringify(account) : null,
           servicesJson: JSON.stringify(services),
+          linksJson: links ? JSON.stringify(links) : null,
           syncedAt: now,
           updatedAt: now,
         })
@@ -81,6 +84,7 @@ function toRecord(row: InstanceRegistrationRow): InstanceRegistrationRecord {
     license: row.licenseJson ? (JSON.parse(row.licenseJson) as CloudLicense) : null,
     account: row.accountJson ? (JSON.parse(row.accountJson) as CloudAccount) : null,
     services: row.servicesJson ? (JSON.parse(row.servicesJson) as CloudService[]) : [],
+    links: row.linksJson ? (JSON.parse(row.linksJson) as CloudLinks) : null,
     hostedRefusal: row.hostedRefusal,
     syncedAt: row.syncedAt,
   }
