@@ -6,6 +6,7 @@ import type { AlbumTrack } from '@server/domain/music-file'
 import type { RecordingCandidate } from '@server/domain/music-match'
 import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
+import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
   ArtistFollowScope,
@@ -3329,4 +3330,21 @@ export interface TraktGateway {
   /** The account's username and display name. */
   account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
   library(accessToken: string): Promise<TraktLibrary>
+}
+
+export interface BackgroundTasksRepo {
+  list(): Promise<(BackgroundTaskRun & { taskId: string })[]>
+  claim(taskId: string, run: BackgroundTaskRun, staleBefore: number): Promise<boolean>
+  start(taskId: string, runId: string, now: number, staleBefore: number): Promise<boolean>
+  finish(
+    taskId: string,
+    runId: string,
+    expected: 'queued' | 'running',
+    finishedAt: number,
+    failure: BackgroundTaskRun['failure'],
+  ): Promise<void>
+}
+
+export interface BackgroundTaskQueue {
+  enqueue(taskId: string, runId: string): Promise<void>
 }

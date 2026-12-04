@@ -6,6 +6,8 @@ import type {
   AnimeEpisodeProvider,
   AppPasswordsRepo,
   ArtistProfileProvider,
+  BackgroundTaskQueue,
+  BackgroundTasksRepo,
   BookAnnotationsRepo,
   BookLibraryRepo,
   BookProvider,
@@ -92,6 +94,8 @@ import type {
 } from './ports'
 
 export interface Deps {
+  backgroundTasksRepo: BackgroundTasksRepo
+  backgroundTaskQueue: BackgroundTaskQueue
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
   accounts: Accounts

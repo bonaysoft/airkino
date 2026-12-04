@@ -554,6 +554,13 @@
       "when": 1796422794924,
       "tag": "20261204221954_daosearch_addon",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1796424294436,
+      "tag": "20261204224454_warm_nitro",
+      "breakpoints": true
     }
   ]
 }

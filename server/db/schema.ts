@@ -1,3 +1,4 @@
+import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import {
   ARTIST_FOLLOW_SCOPES,
   BOOK_ANNOTATION_COLORS,
@@ -1762,3 +1763,34 @@ export type BookLibraryBookRow = typeof bookLibraryBooks.$inferSelect
 export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
 export type BookLibraryFileRow = typeof bookLibraryFiles.$inferSelect
 export type BookProgressRow = typeof bookProgress.$inferSelect
+
+export const backgroundTasks = sqliteTable(
+  'background_tasks',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id').notNull(),
+    status: text('status', { enum: BACKGROUND_TASK_STATUSES }).notNull(),
+    trigger: text('trigger', { enum: BACKGROUND_TASK_TRIGGERS }).notNull(),
+    failure: text('failure', { enum: BACKGROUND_TASK_FAILURES }),
+    queuedAt: integer('queued_at').notNull(),
+    startedAt: integer('started_at'),
+    finishedAt: integer('finished_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check(
+      'background_task_status',
+      sql`${table.status} in (${sql.raw(BACKGROUND_TASK_STATUSES.map((value) => `'${value}'`).join(', '))})`,
+    ),
+    check(
+      'background_task_trigger',
+      sql`${table.trigger} in (${sql.raw(BACKGROUND_TASK_TRIGGERS.map((value) => `'${value}'`).join(', '))})`,
+    ),
+    check(
+      'background_task_failure',
+      sql`${table.failure} in (${sql.raw(BACKGROUND_TASK_FAILURES.map((value) => `'${value}'`).join(', '))})`,
+    ),
+  ],
+)
