@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { withoutScripts } from './book-content'
+import { describe, expect, it, vi } from 'vitest'
+import { keepBookScriptsOut, withoutScripts } from './book-content'
 
 const XHTML = `<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title><script src="x.js"></script></head>
@@ -29,5 +29,42 @@ describe('withoutScripts', () => {
     expect(out).not.toContain('script')
     expect(out).not.toContain('onload')
     expect(out).toContain('<rect')
+  })
+})
+
+describe('keepBookScriptsOut', () => {
+  it('shows a MOBI, AZW3 or FB2 page only once its scripts are out [spec: books/book-scripts-blocked]', async () => {
+    const pages = new Map<string, Blob>()
+    let made = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      const url = `blob:page-${++made}`
+      pages.set(url, blob as Blob)
+      return url
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    // A blob: address answers with the blob's bytes and its type, as a browser does.
+    vi.stubGlobal('fetch', async (url: string) => {
+      const blob = pages.get(url)
+      return new Response(await blob?.text(), { headers: { 'content-type': blob?.type ?? '' } })
+    })
+    const original = URL.createObjectURL(
+      new Blob(['<html xmlns="http://www.w3.org/1999/xhtml"><body onload="steal()"><p>Text</p></body></html>'], {
+        type: 'application/xhtml+xml',
+      }),
+    )
+    const unload = vi.fn()
+    const section = { load: async () => original, unload }
+    keepBookScriptsOut({ sections: [section] })
+
+    const shown = await section.load()
+    expect(shown).not.toBe(original)
+    const page = await pages.get(shown ?? '')?.text()
+    expect(page).toContain("script-src 'none'")
+    expect(page).not.toContain('onload')
+    expect(page).toContain('<p>Text</p>')
+    section.unload()
+    expect(unload).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 })

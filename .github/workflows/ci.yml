@@ -204,8 +204,10 @@ jobs:
             only: stream-while-downloading,z-download-live
           - group: library
             only: download-nodes,music-album
+          - group: books
+            only: book-reader
           - group: rest
-            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album
+            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album,book-reader
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       E2E_ONLY: ${{ matrix.only }}
