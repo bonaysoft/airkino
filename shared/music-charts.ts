@@ -1,0 +1,28 @@
+/**
+ * The Deezer genres Music → Discover browses, by Deezer's genre id. The key names the genre in
+ * the app's copy; 0 is every genre.
+ */
+export const MUSIC_CHART_GENRES = [
+  { id: 132, key: 'pop' },
+  { id: 116, key: 'hip-hop' },
+  { id: 152, key: 'rock' },
+  { id: 165, key: 'rnb' },
+  { id: 106, key: 'electro' },
+  { id: 113, key: 'dance' },
+  { id: 85, key: 'alternative' },
+  { id: 16, key: 'asian' },
+  { id: 129, key: 'jazz' },
+  { id: 98, key: 'classical' },
+  { id: 464, key: 'metal' },
+  { id: 169, key: 'soul' },
+  { id: 466, key: 'folk' },
+  { id: 84, key: 'country' },
+  { id: 197, key: 'latin' },
+  { id: 153, key: 'blues' },
+  { id: 144, key: 'reggae' },
+  { id: 173, key: 'soundtrack' },
+] as const
+
+export type MusicChartGenreKey = (typeof MUSIC_CHART_GENRES)[number]['key']
+
+export const MUSIC_CHART_GENRE_IDS: readonly number[] = MUSIC_CHART_GENRES.map((genre) => genre.id)

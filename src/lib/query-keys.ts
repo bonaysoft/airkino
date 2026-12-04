@@ -1,11 +1,4 @@
-import type {
-  BookDiscoveryInput,
-  CalendarRange,
-  LibraryPageInput,
-  MediaDiscoverInput,
-  MediaKind,
-  MusicDiscoveryInput,
-} from '@shared/types'
+import type { BookDiscoveryInput, CalendarRange, LibraryPageInput, MediaDiscoverInput, MediaKind } from '@shared/types'
 
 export const queryKeys = {
   library: {
@@ -119,7 +112,9 @@ export const queryKeys = {
     },
   },
   music: {
-    discover: (input: Omit<MusicDiscoveryInput, 'page'>) => ['music', 'discover', input] as const,
+    chart: (chartId: string, input: { genre?: number; pageSize: number }) =>
+      ['music', 'chart', chartId, input] as const,
+    chartMatch: (search: string) => ['music', 'chart-match', search] as const,
     details: (mediaKey: string) => ['music', 'details', mediaKey] as const,
     library: (kind: 'playlist' | 'album') => ['music', 'library', kind] as const,
     collection: (id: string) => ['music', 'library', 'collection', id] as const,

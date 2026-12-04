@@ -157,6 +157,30 @@ export type MusicChartType = 'albums' | 'tracks'
 export type MusicGenre = 'rock' | 'jazz' | 'electronic' | 'hip-hop' | 'classical' | 'pop' | 'metal'
 export type MusicReleaseType = 'album' | 'ep' | 'single'
 
+/**
+ * An entry of Deezer's music charts: an album, a song or an artist. It carries Deezer's own
+ * artwork; the app opens it through its MusicBrainz match, which stays the catalogue (ADR 0016).
+ */
+export interface MusicChartItem {
+  /** `deezer:album:<id>`, `deezer:track:<id>` or `deezer:artist:<id>`. */
+  mediaKey: string
+  provider: 'deezer'
+  resourceType: 'album' | 'track' | 'artist'
+  /** The album's or song's title, or the artist's name. */
+  title: string
+  /** Who made the album or song; null for an artist. */
+  artist: string | null
+  /** The song's album; null for an album or an artist. */
+  albumTitle: string | null
+  /** What kind of release the album is; null for a song or an artist. */
+  releaseType: MusicReleaseType | null
+  /** YYYY-MM-DD, when Deezer says. */
+  releaseDate: string | null
+  explicit: boolean
+  imageUrl: string | null
+  thumbnailUrl: string | null
+}
+
 export interface MusicDiscoveryInput {
   mode: MusicDiscoveryMode
   range: MusicDiscoveryRange

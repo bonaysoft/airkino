@@ -1,5 +1,4 @@
 import { pickAlbum, type RecordingCandidate } from '@server/domain/music-match'
-import { musicNameKey } from '@server/domain/music-names'
 import {
   type MusicArtistLookup,
   type MusicProvider,
@@ -8,6 +7,7 @@ import {
   type SourceTarget,
 } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { musicNameKey } from '@shared/music-names'
 import type {
   MusicAlbumDetails,
   MusicAlbumSearchItem,

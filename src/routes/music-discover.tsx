@@ -1,83 +1,79 @@
-import type { MusicDiscoveryInput, MusicDiscoveryRange, MusicGenre, MusicSearchItem } from '@shared/types'
+import { MUSIC_CHART_GENRES, type MusicChartGenreKey } from '@shared/music-charts'
+import { sameMusicName } from '@shared/music-names'
+import type { LibraryAlbum, MusicChartItem } from '@shared/types'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { AlbumCard, AlbumGrid, AlbumGridSkeleton, MusicHeader, musicTabPaths } from '@/components/music/music-chrome'
+import {
+  AlbumCard,
+  AlbumGrid,
+  AlbumGridSkeleton,
+  ArtistCard,
+  MusicHeader,
+  musicTabPaths,
+} from '@/components/music/music-chrome'
 import { albumPath } from '@/components/music/music-format'
 import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLibraryAlbums, useSavedAlbums } from '@/hooks/use-music-queries'
-import { useMusicDiscovery } from '@/hooks/use-resource-queries'
+import { useLibraryAlbums } from '@/hooks/use-music-queries'
+import { useMusicChart } from '@/hooks/use-resource-queries'
+import type { MusicChartId } from '@/lib/api'
 import { usePlayAlbum } from '@/routes/music'
+import { chartItemPath } from '@/routes/music-chart-open'
 
-const DISCOVER_KINDS = ['all', 'albums', 'songs'] as const
+const DISCOVER_KINDS = ['all', 'albums', 'songs', 'artists'] as const
 type DiscoverKind = (typeof DISCOVER_KINDS)[number]
-const PERIODS = ['week', 'month', 'year', 'all_time'] as const satisfies readonly MusicDiscoveryRange[]
-const PERIOD_LABELS = { week: 'thisWeek', month: 'thisMonth', year: 'thisYear', all_time: 'allTime' } as const
-const GENRES = [
-  'rock',
-  'pop',
-  'electronic',
-  'hip-hop',
-  'jazz',
-  'classical',
-  'metal',
-] as const satisfies readonly MusicGenre[]
-/** The genres that get a rail of their own on the opening page. */
-const RAIL_GENRES = ['rock', 'electronic', 'hip-hop'] as const satisfies readonly MusicGenre[]
-const FIRST_YEAR = 1950
+type ChartKind = Exclude<DiscoverKind, 'all'>
+const TOP_CHARTS: Record<ChartKind, MusicChartId> = {
+  albums: 'albums-top',
+  songs: 'songs-top',
+  artists: 'artists-top',
+}
+const GENRE_KEYS = MUSIC_CHART_GENRES.map((genre) => genre.key)
+/** The genres each view shows a rail of. */
+const RAIL_GENRES: Record<DiscoverKind, MusicChartGenreKey[]> = {
+  all: ['pop', 'hip-hop', 'rock', 'rnb'],
+  albums: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian', 'jazz', 'classical'],
+  songs: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'dance'],
+  artists: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian'],
+}
 const RAIL_SIZE = 20
-const GRID_SIZE = 24
+const GRID_SIZE = 50
+const CARD_WIDTH = 'w-[168px] flex-none snap-start'
 
-type Discovery = Omit<MusicDiscoveryInput, 'page' | 'pageSize'>
+const genreId = (key: string) => MUSIC_CHART_GENRES.find((genre) => genre.key === key)?.id ?? 0
 
 /**
- * Music → Discover, laid out like Films & Series → Discover: ListenBrainz charts and MusicBrainz
- * albums as rails; choosing any filter turns them into one grid. Every filter lives in the URL.
+ * Music → Discover, laid out like Films & Series → Discover: Deezer's new releases and top albums,
+ * songs and artists as rails, each genre's too; choosing a genre turns them into one grid. Every
+ * filter lives in the URL. An entry opens its MusicBrainz match, the album the drive holds directly.
  */
 export function MusicDiscoverPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const kind = pick(params.get('kind'), DISCOVER_KINDS, 'all')
-  const songs = kind === 'songs'
-  // The catalogue lists albums only, so songs browse the charts alone.
-  const genre = songs ? '' : pick(params.get('genre'), [...GENRES, ''] as const, '')
-  const year = songs ? '' : /^(19|20)\d{2}$/.test(params.get('year') ?? '') ? (params.get('year') ?? '') : ''
-  const period = pick(params.get('period'), [...PERIODS, ''] as const, '')
-  const catalogue = Boolean(genre || year)
-  const grid = Boolean(catalogue || period)
+  const genre = pick(params.get('genre'), [...GENRE_KEYS, ''] as const, '')
+  const chart = pick(params.get('chart'), ['top', 'new', ''] as const, '')
+  // New releases are albums of every genre.
+  const fresh = chart === 'new' && !genre && (kind === 'all' || kind === 'albums')
+  const grid = Boolean(genre || chart)
 
-  function update(key: string, value: string) {
+  function update(key: 'kind' | 'genre', value: string) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current)
         if (value && !(key === 'kind' && value === 'all')) next.set(key, value)
         else next.delete(key)
-        if (key === 'kind' && value === 'songs') {
-          next.delete('genre')
-          next.delete('year')
-        }
-        // The catalogue has no periods.
-        if ((key === 'genre' || key === 'year') && value) next.delete('period')
+        if (key === 'genre' && value) next.delete('chart')
         return next
       },
       { replace: true },
     )
   }
 
-  const thisYear = new Date().getFullYear()
   const clearTo = kind === 'all' ? musicTabPaths.discover : `${musicTabPaths.discover}?kind=${kind}`
-  const discovery: Discovery = catalogue
-    ? {
-        mode: 'genre',
-        range: 'week',
-        chartType: 'albums',
-        genre: genre || undefined,
-        year: year || undefined,
-        releaseType: 'album',
-      }
-    : { mode: 'popular', range: period || 'week', chartType: songs ? 'tracks' : 'albums', releaseType: 'album' }
+  const gridKind: ChartKind = kind === 'all' ? 'albums' : kind
 
   return (
     <>
@@ -90,43 +86,30 @@ export function MusicDiscoverPage() {
             { value: 'all', label: t('all') },
             { value: 'albums', label: t('musicViewAlbums') },
             { value: 'songs', label: t('musicViewSongs') },
+            { value: 'artists', label: t('musicViewArtists') },
           ]}
           onChange={(value) => update('kind', value)}
         />
-        {songs ? null : (
+        {fresh ? null : (
           <FilterMenu
             label={t('musicGenreFilter')}
             anyLabel={t('all')}
             value={genre}
-            options={GENRES.map((value) => ({ value, label: t(`musicGenre.${value}`) }))}
+            options={MUSIC_CHART_GENRES.map(({ key }) => ({ value: key, label: t(`musicChartGenre.${key}`) }))}
             onChange={(value) => update('genre', value)}
-          />
-        )}
-        {songs ? null : (
-          <FilterMenu
-            label={t('year')}
-            anyLabel={t('all')}
-            value={year}
-            options={Array.from({ length: thisYear - FIRST_YEAR + 1 }, (_, index) => {
-              const value = String(thisYear - index)
-              return { value, label: value }
-            })}
-            onChange={(value) => update('year', value)}
-            className="max-sm:hidden"
-          />
-        )}
-        {catalogue ? null : (
-          <FilterMenu
-            label={t('musicPeriod')}
-            anyLabel={t('filmsSortDefault')}
-            value={period}
-            options={PERIODS.map((value) => ({ value, label: t(PERIOD_LABELS[value]) }))}
-            onChange={(value) => update('period', value)}
           />
         )}
         {grid ? <ClearFilters to={clearTo} label={t('filmsClearFilters')} /> : null}
       </FilterBar>
-      {grid ? <DiscoverGrid discovery={discovery} /> : <DiscoverRails kind={kind} thisYear={String(thisYear)} />}
+      {grid ? (
+        <ChartGrid
+          chartId={fresh ? 'albums-new' : TOP_CHARTS[gridKind]}
+          kind={fresh ? 'albums' : gridKind}
+          genre={fresh ? undefined : genreId(genre)}
+        />
+      ) : (
+        <DiscoverRails kind={kind} />
+      )}
     </>
   )
 }
@@ -136,54 +119,95 @@ interface Chart {
   title: string
   /** Where "All" goes: the same chart as a grid. */
   more: string
-  discovery: Discovery
+  chartId: MusicChartId
+  kind: ChartKind
+  genre?: number
 }
 
-function chartsFor(kind: DiscoverKind, thisYear: string, t: (key: string) => string): Chart[] {
+function chartsFor(kind: DiscoverKind, t: (key: string) => string): Chart[] {
   const more = (query: Record<string, string>) => `${musicTabPaths.discover}?${new URLSearchParams(query)}`
-  const popular = (chartType: 'albums' | 'tracks', range: MusicDiscoveryRange): Chart => ({
-    key: `${chartType}-${range}`,
-    title: t(`${chartType === 'tracks' ? 'musicChartSongs' : 'musicChartAlbums'}.${range}`),
-    more: more({ kind: chartType === 'tracks' ? 'songs' : 'albums', period: range }),
-    discovery: { mode: 'popular', range, chartType, releaseType: 'album' },
+  const top = (of: ChartKind, title: string): Chart => ({
+    key: `top-${of}`,
+    title,
+    more: more({ kind: of, chart: 'top' }),
+    chartId: TOP_CHARTS[of],
+    kind: of,
   })
-  const newThisYear: Chart = {
-    key: `year-${thisYear}`,
-    title: t('musicNewThisYear'),
-    more: more({ year: thisYear }),
-    discovery: { mode: 'genre', range: 'week', chartType: 'albums', year: thisYear, releaseType: 'album' },
+  const fresh: Chart = {
+    key: 'new',
+    title: t('musicNewReleases'),
+    more: more({ chart: 'new' }),
+    chartId: 'albums-new',
+    kind: 'albums',
   }
-  const ofGenre = (genre: MusicGenre): Chart => ({
-    key: `genre-${genre}`,
-    title: t(`musicGenre.${genre}`),
-    more: more({ genre }),
-    discovery: { mode: 'genre', range: 'week', chartType: 'albums', genre, releaseType: 'album' },
-  })
+  const of = kind === 'all' ? 'albums' : kind
+  const genres = RAIL_GENRES[kind].map(
+    (key): Chart => ({
+      key: `genre-${key}`,
+      title: t(`musicChartGenre.${key}`),
+      more: more({ kind: of, genre: key }),
+      chartId: TOP_CHARTS[of],
+      kind: of,
+      genre: genreId(key),
+    }),
+  )
   switch (kind) {
     case 'albums':
-      return [...PERIODS.map((range) => popular('albums', range)), newThisYear]
+      return [fresh, top('albums', t('musicTopAlbums')), ...genres]
     case 'songs':
-      return PERIODS.map((range) => popular('tracks', range))
+      return [top('songs', t('musicTopSongs')), ...genres]
+    case 'artists':
+      return [top('artists', t('musicTopArtists')), ...genres]
     default:
-      return [popular('albums', 'week'), popular('tracks', 'week'), newThisYear, ...RAIL_GENRES.map(ofGenre)]
+      return [
+        fresh,
+        top('albums', t('musicTopAlbums')),
+        top('songs', t('musicTopSongs')),
+        top('artists', t('musicTopArtists')),
+        ...genres,
+      ]
   }
 }
 
-function DiscoverRails({ kind, thisYear }: { kind: DiscoverKind; thisYear: string }) {
+function DiscoverRails({ kind }: { kind: DiscoverKind }) {
   const { t } = useTranslation()
-  const marks = useDiscoverMarks()
+  const charts = chartsFor(kind, t)
+  // The genre tiles follow the top charts on the opening view.
+  const tilesAt = kind === 'all' ? 4 : -1
   return (
     <div className="pb-14">
-      {chartsFor(kind, thisYear, t).map((chart) => (
-        <ChartRail key={chart.key} chart={chart} marks={marks} />
+      {charts.map((chart, index) => (
+        <div key={chart.key}>
+          {index === tilesAt ? <GenreTiles /> : null}
+          <ChartRail chart={chart} />
+        </div>
       ))}
     </div>
   )
 }
 
-function ChartRail({ chart, marks }: { chart: Chart; marks: DiscoverMarks }) {
+/** Every genre as a tile that opens its albums. */
+function GenreTiles() {
   const { t } = useTranslation()
-  const query = useMusicDiscovery({ ...chart.discovery, pageSize: RAIL_SIZE })
+  return (
+    <Rail title={t('musicBrowseGenres')}>
+      {MUSIC_CHART_GENRES.map(({ key }) => (
+        <Link
+          key={key}
+          to={`${musicTabPaths.discover}?${new URLSearchParams({ genre: key })}`}
+          className="flex h-[88px] w-[168px] flex-none snap-start items-end rounded-[10px] bg-glass p-4 font-bold text-[17px] text-ink transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          {t(`musicChartGenre.${key}`)}
+        </Link>
+      ))}
+    </Rail>
+  )
+}
+
+function ChartRail({ chart }: { chart: Chart }) {
+  const { t } = useTranslation()
+  const marks = useHeldAlbums()
+  const query = useMusicChart(chart.chartId, { genre: chart.genre, pageSize: RAIL_SIZE })
   const items = query.data?.pages[0]?.results ?? []
   if (!query.isLoading && items.length === 0) return null
   return (
@@ -199,21 +223,21 @@ function ChartRail({ chart, marks }: { chart: Chart; marks: DiscoverMarks }) {
         ? Array.from({ length: 8 }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
             <div key={index} className="w-[168px] flex-none">
-              <Skeleton className="aspect-square w-full rounded-[10px] bg-glass" />
+              <Skeleton
+                className={`aspect-square w-full bg-glass ${chart.kind === 'artists' ? 'rounded-full' : 'rounded-[10px]'}`}
+              />
               <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
             </div>
           ))
-        : items.map((item) => (
-            <DiscoverCard key={item.mediaKey} item={item} marks={marks} className="w-[168px] flex-none snap-start" />
-          ))}
+        : items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)}
     </Rail>
   )
 }
 
-function DiscoverGrid({ discovery }: { discovery: Discovery }) {
+function ChartGrid({ chartId, kind, genre }: { chartId: MusicChartId; kind: ChartKind; genre?: number }) {
   const { t } = useTranslation()
-  const marks = useDiscoverMarks()
-  const query = useMusicDiscovery({ ...discovery, pageSize: GRID_SIZE })
+  const marks = useHeldAlbums()
+  const query = useMusicChart(chartId, { genre, pageSize: GRID_SIZE })
   const items = query.data?.pages.flatMap((page) => page.results) ?? []
   const sentinel = useRef<HTMLDivElement | null>(null)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
@@ -236,9 +260,9 @@ function DiscoverGrid({ discovery }: { discovery: Discovery }) {
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
     <>
-      <AlbumGrid label={t('filmsTabDiscover')}>
+      <AlbumGrid label={t(kind === 'artists' ? 'musicViewArtists' : 'filmsTabDiscover')}>
         {items.map((item) => (
-          <DiscoverCard key={item.mediaKey} item={item} marks={marks} />
+          <ChartCard key={item.mediaKey} item={item} marks={marks} />
         ))}
       </AlbumGrid>
       <div ref={sentinel} className="flex min-h-10 items-center justify-center pb-10 text-[13px] text-ink-3">
@@ -248,40 +272,47 @@ function DiscoverGrid({ discovery }: { discovery: Discovery }) {
   )
 }
 
-interface DiscoverMarks {
-  held: Set<string>
-  saved: ReturnType<typeof useSavedAlbums>
-  playAlbum: ReturnType<typeof usePlayAlbum>
+interface HeldAlbums {
+  find: (item: MusicChartItem) => LibraryAlbum | undefined
+  play: ReturnType<typeof usePlayAlbum>
 }
 
-/** What a card marks: whether the drive holds the album, and whether the member likes it. */
-function useDiscoverMarks(): DiscoverMarks {
+/** The drive's albums, to open and play a charted album the drive holds without asking MusicBrainz. */
+function useHeldAlbums(): HeldAlbums {
   const library = useLibraryAlbums()
+  const play = usePlayAlbum()
+  const albums = library.data ?? []
   return {
-    held: new Set((library.data ?? []).map((album) => album.mediaKey)),
-    saved: useSavedAlbums(),
-    playAlbum: usePlayAlbum(),
+    find: (item) =>
+      item.resourceType === 'album'
+        ? albums.find((album) => sameMusicName(album.title, item.title) && sameMusicName(album.artist, item.artist))
+        : undefined,
+    play,
   }
 }
 
-/** An album, or a song shown by its album's cover and linking to that album. */
-function DiscoverCard({ item, marks, className }: { item: MusicSearchItem; marks: DiscoverMarks; className?: string }) {
+function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: HeldAlbums; className?: string }) {
   const { t } = useTranslation()
-  const isTrack = item.resourceType === 'recording'
-  const albumKey = isTrack ? item.releaseMediaKey : `musicbrainz:release-group:${item.releaseGroupMbid}`
-  const held = !isTrack && marks.held.has(albumKey)
-  const caption = [item.artist, isTrack ? null : item.releaseYear, held ? t('musicInLibrary') : null]
-    .filter(Boolean)
-    .join(' · ')
+  if (item.resourceType === 'artist') {
+    return (
+      <ArtistCard
+        to={chartItemPath(item)}
+        name={item.title}
+        subtitle={null}
+        coverUrl={item.thumbnailUrl}
+        className={className}
+      />
+    )
+  }
+  const held = marks.find(item)
+  const caption = [item.artist, held ? t('musicInLibrary') : null].filter(Boolean).join(' · ')
   return (
     <AlbumCard
-      to={albumPath(isTrack ? item.releaseMediaKey : item.mediaKey)}
+      to={held ? albumPath(held.mediaKey) : chartItemPath(item)}
       title={item.title}
       subtitle={caption || null}
-      coverUrl={item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl}
-      liked={isTrack ? undefined : marks.saved.has(item.mediaKey)}
-      onLike={isTrack ? undefined : () => marks.saved.toggle(item.mediaKey)}
-      onPlay={held ? () => void marks.playAlbum(albumKey) : undefined}
+      coverUrl={item.thumbnailUrl}
+      onPlay={held ? () => void marks.play(held.mediaKey) : undefined}
       className={className}
     />
   )

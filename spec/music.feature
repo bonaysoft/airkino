@@ -159,13 +159,27 @@ Feature: Music
     And a matched song offers Get it, or shows where its request stands
 
   @music/discover-charts-and-grid @web
-  Scenario: Discover shows music charts, and becomes a grid once filtered
+  Scenario: Discover shows Deezer's charts as rails, and becomes a grid once a genre is chosen
     Given a member on the Music Discover tab
     When it opens
-    Then it shows ListenBrainz charts and MusicBrainz albums as rails, each with a link to see all of it
-    And Albums and Songs each show their own charts, and songs offer no genre or year
-    And choosing a genre, a year or a period replaces the rails with one grid, kept in the address
+    Then it shows new releases, top albums, top songs and top artists as rails with Deezer's covers and photos, each with a link to see all of it
+    And Albums, Songs and Artists each show their own charts by genre
+    And choosing a genre replaces the rails with one grid of that genre, kept in the address
     And clearing the filters brings the rails back
+
+  @music/charts-from-deezer @usecase
+  Scenario: Music charts come from Deezer through AirMeta
+    Given AirMeta lists Deezer
+    When a member opens a music chart
+    Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
+    And when AirMeta does not list Deezer, no chart is read from it
+
+  @music/chart-opens-musicbrainz @web
+  Scenario: A chart entry opens its MusicBrainz album or artist
+    Given a Deezer chart lists an album, a song and an artist
+    When a member opens each
+    Then the album and the song open the MusicBrainz album with the same title by the same artist, and the artist opens the MusicBrainz artist of that name
+    And when MusicBrainz has no match, the member is told it cannot be opened
 
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead

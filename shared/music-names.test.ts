@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { musicNameKey, sameMusicName } from './music-names'
+import { musicNameKey, musicSearchTitle, sameMusicName } from './music-names'
 
 describe('music names', () => {
   it('ignores case, width, punctuation, an edition in brackets, and reads & as and', () => {
@@ -16,5 +16,11 @@ describe('music names', () => {
     expect(sameMusicName('', '')).toBe(false)
     expect(sameMusicName('(Live)', '[Live]')).toBe(false)
     expect(sameMusicName(null, 'Radiohead')).toBe(false)
+  })
+
+  it('searches by a title without its bracketed additions', () => {
+    expect(musicSearchTitle('Dracula (with JENNIE)')).toBe('Dracula')
+    expect(musicSearchTitle('Kid A [Deluxe]')).toBe('Kid A')
+    expect(musicSearchTitle('(What’s the Story)')).toBe('(What’s the Story)')
   })
 })

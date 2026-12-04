@@ -2,8 +2,10 @@ import { zValidator } from '@hono/zod-validator'
 import { discoverBooks } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
+import { readMusicChart, readNewMusicReleases } from '@server/usecases/music-charts'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
-import type { BookSearchItem, MediaSearchItem, MusicSearchItem, ResourcePage } from '@shared/types'
+import { MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
+import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogItem } from './catalog-representations'
@@ -14,6 +16,11 @@ const entriesQuery = z
   .object({
     period: z.enum(['day', 'week', 'month', 'year', 'all']).optional(),
     language: z.string().trim().min(2).max(35).optional(),
+    genre: z.coerce
+      .number()
+      .int()
+      .refine((id) => id === 0 || MUSIC_CHART_GENRE_IDS.includes(id), 'Unknown genre')
+      .optional(),
     page: z.coerce.number().int().positive().default(1),
     pageSize: z.coerce.number().int().min(1).max(60).default(20),
   })
@@ -33,10 +40,13 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     if (period && !(chart.periods as readonly string[]).includes(period)) {
       return problem(c, 422, 'validation-error', 'The requested period is not supported by this chart')
     }
+    if (input.genre !== undefined && !('genres' in chart)) {
+      return problem(c, 422, 'validation-error', 'This chart has no genres')
+    }
     if (chart.source === 'tmdb' && input.pageSize !== 20) {
       return problem(c, 422, 'validation-error', 'Screen charts use a page size of 20')
     }
-    let result: ResourcePage<MediaSearchItem | BookSearchItem | MusicSearchItem>
+    let result: ResourcePage<MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem>
     let ranks: number[] | undefined
     try {
       const deps = c.get('deps')
@@ -58,6 +68,16 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
           page: input.page,
           pageSize: input.pageSize,
         })
+      } else if (chart.source === 'deezer') {
+        const paging = { page: input.page, pageSize: input.pageSize }
+        result =
+          chart.id === 'albums-new'
+            ? await readNewMusicReleases(deps, paging)
+            : await readMusicChart(deps, {
+                kind: chart.id === 'songs-top' ? 'tracks' : chart.id === 'artists-top' ? 'artists' : 'albums',
+                genreId: input.genre ?? 0,
+                ...paging,
+              })
       } else {
         result = await deps.musicProvider.discover(await resolveMusicTargets(deps), {
           mode: 'popular',
@@ -79,7 +99,8 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       item: catalogItem(c, item),
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
-    if (chart.source !== 'tmdb' || chart.id === 'screen-trending')
+    // ListenBrainz and Open Library do not report exact totals.
+    if ((chart.source !== 'tmdb' && chart.source !== 'deezer') || chart.id === 'screen-trending')
       return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })
     return c.json({
       items,

@@ -591,30 +591,26 @@ describe('Music', () => {
   })
 })
 
-function chartAlbum(mbid: string, title: string, year = '2026') {
+function chartItem(
+  resourceType: 'album' | 'track' | 'artist',
+  id: number,
+  title: string,
+  extra: Record<string, unknown> = {},
+) {
   return {
-    mediaKey: `musicbrainz:release-group:${mbid}`,
-    provider: 'musicbrainz',
-    resourceType: 'release-group',
-    mbid,
-    releaseGroupMbid: mbid,
+    mediaKey: `deezer:${resourceType}:${id}`,
+    provider: 'deezer',
+    resourceType,
     title,
-    artist: 'Radiohead',
-    releaseYear: year,
-    coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
-  }
-}
-
-function chartSong(mbid: string, title: string) {
-  return {
-    mediaKey: `musicbrainz:recording:${mbid}`,
-    provider: 'musicbrainz',
-    resourceType: 'recording',
-    mbid,
-    title,
-    artist: 'Radiohead',
-    releaseMediaKey: `musicbrainz:release:${mbid}`,
-    coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+    artist: resourceType === 'artist' ? null : 'Radiohead',
+    albumTitle: null,
+    releaseType: resourceType === 'album' ? 'album' : null,
+    releaseDate: null,
+    explicit: false,
+    imageUrl: `https://cdn/${id}-1000.jpg`,
+    thumbnailUrl: `https://cdn/${id}-500.jpg`,
+    links: {},
+    ...extra,
   }
 }
 
@@ -625,70 +621,140 @@ function cardTitles(region: HTMLElement): string[] {
     .filter(Boolean)
 }
 
+/** Deezer charts: each entry is named after its chart and genre; OK Computer tops the albums. */
+function serveCharts() {
+  const asked: URL[] = []
+  server.use(
+    http.get('/api/charts/:chart/entries', ({ params, request }) => {
+      const url = new URL(request.url)
+      asked.push(url)
+      const genre = url.searchParams.get('genre') ?? '0'
+      const kind = params.chart === 'songs-top' ? 'track' : params.chart === 'artists-top' ? 'artist' : 'album'
+      const items =
+        params.chart === 'albums-top' && genre === '0'
+          ? [chartItem('album', 1, 'OK Computer'), chartItem('album', 2, 'In Rainbows')]
+          : [chartItem(kind, 3, `${params.chart} ${genre}`)]
+      return HttpResponse.json({
+        items: items.map((item, index) => ({ rank: index + 1, item })),
+        pagination: {
+          page: 1,
+          pageSize: Number(url.searchParams.get('pageSize')),
+          totalItems: items.length,
+          totalPages: 1,
+        },
+      })
+    }),
+  )
+  return asked
+}
+
 describe('Music → Discover', () => {
-  it('shows charts as rails, turns into a grid once filtered, and clears back [spec: music/discover-charts-and-grid]', async () => {
+  it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover-charts-and-grid]', async () => {
     serveLibrary()
-    const asked: URL[] = []
-    server.use(
-      http.get('/api/charts/:chart/entries', ({ params, request }) => {
-        const period = new URL(request.url).searchParams.get('period')
-        const item =
-          params.chart === 'recordings-popular'
-            ? chartSong('11111111-1111-1111-1111-111111111111', `Song ${period}`)
-            : chartAlbum('22222222-2222-2222-2222-222222222222', `Album ${period}`)
-        return HttpResponse.json({ items: [{ rank: 1, item }], pagination: { page: 1, pageSize: 20 } })
-      }),
-      http.get('/api/catalog/albums', ({ request }) => {
-        const url = new URL(request.url)
-        asked.push(url)
-        const name = url.searchParams.get('genre') ?? `Year ${url.searchParams.get('year')}`
-        return HttpResponse.json({
-          items: [chartAlbum('33333333-3333-3333-3333-333333333333', `Catalogue ${name}`)],
-          pagination: { page: 1, pageSize: Number(url.searchParams.get('pageSize')), totalPages: 1 },
-        })
-      }),
-    )
-    const thisYear = String(new Date().getFullYear())
+    const asked = serveCharts()
     const { router } = renderApp('/music/discover', { role: 'user' })
 
-    for (const heading of ['Popular albums this week', 'Popular songs this week', 'New this year', 'Rock']) {
+    for (const heading of ['New releases', 'Top albums', 'Top songs', 'Top artists', 'Browse by genre', 'Pop']) {
       expect(await screen.findByRole('region', { name: heading })).toBeInTheDocument()
     }
-    await waitFor(() =>
-      expect(cardTitles(screen.getByRole('region', { name: 'Popular songs this week' }))).toEqual(['Song week']),
-    )
-    await waitFor(() =>
-      expect(cardTitles(screen.getByRole('region', { name: 'New this year' }))).toEqual([`Catalogue Year ${thisYear}`]),
-    )
-    expect(
-      within(screen.getByRole('region', { name: 'Popular albums this week' })).getByRole('link', { name: 'All' }),
-    ).toHaveAttribute('href', '/music/discover?kind=albums&period=week')
-    expect(within(screen.getByRole('region', { name: 'Rock' })).getByRole('link', { name: 'All' })).toHaveAttribute(
+    expect(screen.getByText('From Deezer')).toBeInTheDocument()
+    const top = screen.getByRole('region', { name: 'Top albums' })
+    await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
+    // The drive holds OK Computer: it opens directly and says so; In Rainbows opens its match.
+    expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute(
       'href',
-      '/music/discover?genre=rock',
+      `/music/${encodeURIComponent(okKey)}`,
+    )
+    expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
+    expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute(
+      'href',
+      '/music/open?type=album&title=In+Rainbows&artist=Radiohead&release=album',
+    )
+    expect(within(top).getByRole('link', { name: 'All' })).toHaveAttribute(
+      'href',
+      '/music/discover?kind=albums&chart=top',
+    )
+    expect(within(screen.getByRole('region', { name: 'Pop' })).getByRole('link', { name: 'All' })).toHaveAttribute(
+      'href',
+      '/music/discover?kind=albums&genre=pop',
+    )
+    await waitFor(() =>
+      expect(
+        asked.some(
+          (url) => url.pathname === '/api/charts/albums-top/entries' && url.searchParams.get('genre') === '132',
+        ),
+      ).toBe(true),
     )
 
-    // Songs browse the charts alone.
-    fireEvent.click(screen.getByRole('button', { name: 'Songs' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs'))
-    expect(await screen.findByRole('region', { name: 'Most played songs of all time' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Genre' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Year' })).toBeNull()
+    // Each kind shows its own charts by genre.
+    fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
+    expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Top albums' })).toBeNull()
+    await waitFor(() => expect(cardTitles(screen.getByRole('region', { name: 'Rock' }))).toEqual(['artists-top 152']))
 
-    fireEvent.click(screen.getByRole('button', { name: 'All' }))
-    await waitFor(() => expect(router.state.location.search).toBe(''))
     fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Jazz' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?genre=jazz'))
-    const grid = await screen.findByRole('region', { name: 'Discover' })
-    await waitFor(() => expect(cardTitles(grid)).toEqual(['Catalogue jazz']))
-    expect(screen.queryByRole('region', { name: 'Popular albums this week' })).toBeNull()
-    // The catalogue has no periods.
-    expect(screen.queryByRole('button', { name: 'Period' })).toBeNull()
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=jazz'))
+    const grid = await screen.findByRole('region', { name: 'Artists' })
+    await waitFor(() => expect(cardTitles(grid)).toEqual(['artists-top 129']))
+    expect(screen.queryByRole('region', { name: 'Top artists' })).toBeNull()
 
     fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
-    await waitFor(() => expect(router.state.location.search).toBe(''))
-    expect(await screen.findByRole('region', { name: 'Popular albums this week' })).toBeInTheDocument()
-    expect(asked.some((url) => url.searchParams.get('genre') === 'jazz')).toBe(true)
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
+    expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
+  })
+
+  it('opens a charted album, song or artist at its MusicBrainz page [spec: music/chart-opens-musicbrainz]', async () => {
+    serveLibrary()
+    const searched: URL[] = []
+    server.use(
+      http.get('/api/catalog/albums', ({ request }) => {
+        const url = new URL(request.url)
+        searched.push(url)
+        const single = url.searchParams.get('releaseType') === 'single'
+        const items =
+          url.searchParams.get('title') === 'Creep' && single
+            ? [{ ...catalogAlbum(BLUE, 'Creep', []), artist: 'Radiohead' }]
+            : url.searchParams.get('title') === 'Kid A'
+              ? [{ ...catalogAlbum(KID_A, 'Kid A', []), artist: 'Radiohead' }]
+              : []
+        return HttpResponse.json({ items, pagination: { page: 1, pageSize: 10, totalPages: 1 } })
+      }),
+      http.get('/api/catalog/artists', () =>
+        HttpResponse.json({
+          items: [
+            {
+              mediaKey: 'musicbrainz:artist:other',
+              name: 'Radiohead Tribute',
+              type: null,
+              country: null,
+              disambiguation: null,
+            },
+            { mediaKey: RADIOHEAD, name: 'Radiohead', type: 'Group', country: 'GB', disambiguation: null },
+          ],
+        }),
+      ),
+    )
+
+    const album = renderApp('/music/open?type=album&title=Kid+A&artist=Radiohead&release=album', { role: 'user' })
+    await waitFor(() => expect(album.router.state.location.pathname).toBe(`/music/${encodeURIComponent(kidAKey)}`))
+
+    // A song opens its album, looked for as each kind of release in turn.
+    const song = renderApp('/music/open?type=album&title=Creep&artist=Radiohead', { role: 'user' })
+    await waitFor(() => expect(song.router.state.location.pathname).toBe(`/music/${encodeURIComponent(blueKey)}`))
+    expect(
+      searched
+        .filter((url) => url.searchParams.get('title') === 'Creep')
+        .map((url) => url.searchParams.get('releaseType')),
+    ).toEqual(['album', 'single'])
+
+    const artist = renderApp('/music/open?type=artist&name=Radiohead', { role: 'user' })
+    await waitFor(() =>
+      expect(artist.router.state.location.pathname).toBe(`/music/artists/${encodeURIComponent(RADIOHEAD)}`),
+    )
+
+    renderApp('/music/open?type=album&title=Nothing&artist=Nobody', { role: 'user' })
+    expect(await screen.findByText("MusicBrainz doesn't have this yet, so it can't be opened.")).toBeInTheDocument()
   })
 })

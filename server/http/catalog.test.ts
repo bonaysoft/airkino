@@ -174,6 +174,20 @@ function fixture() {
         totalPages: 50,
       })),
     },
+    musicCharts: {
+      chart: vi.fn(async () => ({
+        results: [deezerAlbum],
+        page: 1,
+        totalResults: 93,
+        totalPages: 5,
+      })),
+      newReleases: vi.fn(async () => ({ results: [deezerAlbum], page: 1, totalResults: 1, totalPages: 1 })),
+    },
+    metadataCloud: {
+      baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      providers: async () => ['deezer'],
+      batch: async () => [],
+    },
   }
   const app = new Hono<AppEnv>()
   app.use('*', requestBoundaryMiddleware)
@@ -193,6 +207,20 @@ function fixture() {
   const request = (path: string) =>
     app.fetch(new Request(`https://airkino.test${path}`), { PUBLIC_APP_ORIGIN: 'https://airkino.test' } as Env)
   return { deps, request }
+}
+
+const deezerAlbum = {
+  mediaKey: 'deezer:album:302127',
+  provider: 'deezer',
+  resourceType: 'album',
+  title: 'Discovery',
+  artist: 'Daft Punk',
+  albumTitle: null,
+  releaseType: 'album',
+  releaseDate: null,
+  explicit: false,
+  imageUrl: 'https://cdn/disc-1000.jpg',
+  thumbnailUrl: 'https://cdn/disc-500.jpg',
 }
 
 describe('catalog resources and parent relationships', () => {
@@ -382,5 +410,29 @@ describe('catalog resources and parent relationships', () => {
       pagination: { page: 1, pageSize: 20 },
     })
     expect(entries).not.toHaveProperty('pagination.totalItems')
+  })
+
+  it('serves Deezer charts by genre, with their totals [spec: music/charts-from-deezer]', async () => {
+    const { request, deps } = fixture()
+    expect(await (await request('/charts/albums-top')).json()).toMatchObject({
+      id: 'albums-top',
+      genres: true,
+      source: 'deezer',
+    })
+    const response = await request('/charts/albums-top/entries?genre=152&pageSize=24')
+    expect(response.status).toBe(200)
+    expect(deps.musicCharts.chart).toHaveBeenCalledWith({ kind: 'albums', genreId: 152, page: 1, pageSize: 24 })
+    expect(await response.json()).toMatchObject({
+      items: [{ rank: 1, item: { mediaKey: 'deezer:album:302127', title: 'Discovery', links: {} } }],
+      pagination: { page: 1, pageSize: 24, totalItems: 93, totalPages: 5 },
+    })
+    await request('/charts/artists-top/entries')
+    expect(deps.musicCharts.chart).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'artists', genreId: 0 }))
+    expect((await request('/charts/albums-new/entries')).status).toBe(200)
+    expect(deps.musicCharts.newReleases).toHaveBeenCalledWith({ page: 1, pageSize: 20 })
+
+    expect((await request('/charts/albums-top/entries?genre=999')).status).toBe(422)
+    expect((await request('/charts/albums-new/entries?genre=152')).status).toBe(422)
+    expect((await request('/charts/album-editions-popular/entries?genre=152')).status).toBe(422)
   })
 })

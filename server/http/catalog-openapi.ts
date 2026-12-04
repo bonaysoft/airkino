@@ -1,4 +1,5 @@
 import { chartDefinitions } from '@server/usecases/charts'
+import { MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }
@@ -94,6 +95,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
   if (operationId === 'listChartEntries')
     return [
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
+      query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
       language,
       page,
       pageSize,
@@ -424,7 +426,8 @@ export function catalogSchemas() {
         itemTypes: strings,
         periods: strings,
         defaultPeriod: string,
-        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz'] },
+        genres: { type: 'boolean', description: 'The chart takes a Deezer genre id as genre.' },
+        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer'] },
         links,
       },
     },
@@ -441,10 +444,44 @@ export function catalogSchemas() {
             ref('BookSummary'),
             ref('AlbumEditionSummary'),
             ref('RecordingSummary'),
+            ref('MusicChartItem'),
           ],
         },
       },
     },
     ChartEntryPage: paginated('ChartEntry'),
+    MusicChartItem: {
+      type: 'object',
+      description:
+        'A Deezer chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.',
+      required: [
+        'mediaKey',
+        'provider',
+        'resourceType',
+        'title',
+        'artist',
+        'albumTitle',
+        'releaseType',
+        'releaseDate',
+        'explicit',
+        'imageUrl',
+        'thumbnailUrl',
+        'links',
+      ],
+      properties: {
+        mediaKey: { type: 'string', pattern: '^deezer:(album|track|artist):\\d+$' },
+        provider: { type: 'string', enum: ['deezer'] },
+        resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
+        title: string,
+        artist: { type: ['string', 'null'] },
+        albumTitle: { type: ['string', 'null'] },
+        releaseType: { type: ['string', 'null'], enum: ['album', 'ep', 'single', null] },
+        releaseDate: { type: ['string', 'null'], format: 'date' },
+        explicit: { type: 'boolean' },
+        imageUrl: { type: ['string', 'null'], format: 'uri' },
+        thumbnailUrl: { type: ['string', 'null'], format: 'uri' },
+        links,
+      },
+    },
   }
 }

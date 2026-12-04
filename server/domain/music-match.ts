@@ -1,4 +1,4 @@
-import { musicNameKey, sameMusicName } from './music-names'
+import { musicNameKey, sameMusicName } from '@shared/music-names'
 
 /** A song from a music connector, as it is looked up on MusicBrainz. */
 export interface SongToMatch {

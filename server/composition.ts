@@ -25,6 +25,7 @@ import { aniZipEpisodes } from './adapters/providers/anizip'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
+import { createDeezerCharts } from './adapters/providers/deezer-charts'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
@@ -253,6 +254,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     artistProfile: artistProfileProvider,
     musicArtwork,
     musicArtworkRepo,
+    musicCharts: createDeezerCharts(metadataCloud),
     airTimes: tvmazeAirTimes,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },
