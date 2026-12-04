@@ -383,6 +383,20 @@ describe('requests', () => {
     ).rejects.toThrow('Only an artist takes a follow scope.')
   })
 
+  it('shows a song as its caller knows it without asking MusicBrainz again [spec: music/playlist-auto-download-matched]', async () => {
+    const { deps, musicProvider } = createDeps()
+    musicProvider.recording.mockClear()
+    const song = await createRequest(
+      deps,
+      alice,
+      { mediaKey: 'musicbrainz:recording:22222222-2222-4222-8222-222222222222' },
+      undefined,
+      { title: 'No Surprises · Radiohead', year: null, imageUrl: null },
+    )
+    expect(song.display).toEqual({ title: 'No Surprises · Radiohead', year: null, imageUrl: null })
+    expect(musicProvider.recording).not.toHaveBeenCalled()
+  })
+
   it('lets a missing catalog item fail the request', async () => {
     const { deps, bookProvider } = createDeps()
     bookProvider.details.mockRejectedValueOnce(new BookProviderError('Not found', 404))

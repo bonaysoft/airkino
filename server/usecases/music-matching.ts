@@ -3,20 +3,12 @@ import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
-import { MusicProviderError } from './ports'
+import { askWhileBusy, sleep } from './musicbrainz-busy'
 
 /** How many songs one run looks up; MusicBrainz answers about one a second. */
 const MATCH_BATCH = 50
 /** How long a song MusicBrainz did not know waits before it is looked up again. */
 const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000
-/**
- * How long to wait before asking again after MusicBrainz says it is busy, which it does every few
- * requests even at its one-a-second rate. A song still unanswered after these ends the run.
- */
-const BUSY_BACKOFF_MS = [2_000, 5_000]
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 type Candidates = Awaited<ReturnType<Deps['musicProvider']['findRecordings']>>
 
 /** Looks a song up, waiting and asking again while MusicBrainz is busy; null when it stays unreachable. */
@@ -26,19 +18,10 @@ async function findCandidates(
   track: { title: string; artists: string[] },
   pause: (ms: number) => Promise<void>,
 ): Promise<Candidates | null> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await deps.musicProvider.findRecordings(targets, {
-        title: track.title,
-        artist: track.artists[0] ?? null,
-      })
-    } catch (error) {
-      if (!(error instanceof MusicProviderError)) throw error
-      const wait = BUSY_BACKOFF_MS[attempt]
-      if (wait === undefined) return null
-      await pause(wait)
-    }
-  }
+  return askWhileBusy(
+    () => deps.musicProvider.findRecordings(targets, { title: track.title, artist: track.artists[0] ?? null }),
+    pause,
+  )
 }
 
 /**

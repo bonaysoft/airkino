@@ -140,10 +140,13 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     const result = await enableMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')
 
     expect(result).toMatchObject({ requested: 2, unmatched: 1, subscription: { enabled: true } })
+    // The song is shown as the playlist has it, so MusicBrainz is not asked again.
     expect(createRequest).toHaveBeenCalledWith(
       f.deps,
       { userId: 'user-1', isAdmin: false },
       { mediaKey: 'musicbrainz:recording:rec-1' },
+      undefined,
+      { title: 't1 · Artist', year: null, imageUrl: null },
     )
     expect(createRequest).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), {
       mediaKey: expect.stringContaining('t2'),
@@ -164,9 +167,13 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     await evaluateMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')
 
     expect(createRequest).toHaveBeenCalledTimes(1)
-    expect(createRequest).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      mediaKey: 'musicbrainz:recording:rec-3',
-    })
+    expect(createRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { mediaKey: 'musicbrainz:recording:rec-3' },
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('requests a batch per check, so a long playlist is requested over several checks', async () => {
