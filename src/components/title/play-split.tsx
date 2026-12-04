@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { usePlayAddress } from '@/hooks/use-availability-queries'
 import { usePlayerPreferences, useSetDefaultPlayer } from '@/hooks/use-playback-queries'
+import { desktopContext } from '@/lib/jellyfin-desktop'
 import {
   canResume,
   effectivePlayer,
@@ -166,7 +167,9 @@ export function PlaySplit({
                     ) : (
                       <ExternalLink className="size-4" strokeWidth={1.8} aria-hidden="true" />
                     )}
-                    {kind === 'web' ? t('playerWeb') : t('titlePlayIn', { player: PLAYER_NAMES[kind] })}
+                    {kind === 'web'
+                      ? t('playerWeb', { context: desktopContext() })
+                      : t('titlePlayIn', { player: PLAYER_NAMES[kind] })}
                     {disabled ? (
                       <small className="ml-auto text-[12px] text-ink-3">{t('playerWebUnsupported')}</small>
                     ) : null}

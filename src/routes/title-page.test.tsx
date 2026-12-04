@@ -11,7 +11,7 @@ import type {
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
@@ -169,6 +169,40 @@ describe('title page', () => {
     expect(browser).toHaveTextContent('Not for this version')
     expect(browser).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('menuitemradio', { name: 'Play in IINA' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('offers Play for every version in Jellyfin Desktop, and names it instead of the browser', async () => {
+    browserPlaysMp4()
+    const desktop = window as { NativeShell?: unknown; apiPromise?: unknown }
+    desktop.NativeShell = {}
+    desktop.apiPromise = new Promise(() => {})
+    onTestFinished(() => {
+      delete desktop.NativeShell
+      delete desktop.apiPromise
+    })
+    serveTitle(details(), {
+      ...noAvailability(`tmdb:movie:${DUNE}`),
+      state: 'available',
+      versions: [
+        version('f-4k', '2160p', 'remux', 62_600_000_000, remux),
+        version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4),
+      ],
+    })
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    // mpv plays the 4K REMUX the browser cannot.
+    const play = await screen.findByRole('link', { name: 'Play' })
+    expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-4k`)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a version' }))
+    expect(await screen.findByText('2 versions · the highest quality is the default')).toBeInTheDocument()
+    for (const row of screen.getAllByRole('menuitemradio')) expect(row).toHaveTextContent('Plays here')
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a player' }))
+    expect(await screen.findByRole('menuitemradio', { name: 'Play in Jellyfin Desktop' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.queryByText(/browser/i)).toBeNull()
   })
 
   it('offers Resume with the time left for a film watched part way [spec: playback/resume]', async () => {

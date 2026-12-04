@@ -15,7 +15,8 @@ Feature: Playing
   Scenario: In Jellyfin Desktop the web player plays every format through mpv
     Given Airkino opened in Jellyfin Desktop, and a film whose version a browser cannot play, with a stored subtitle
     When a member plays it
-    Then Jellyfin Desktop's mpv plays the file under the page, behind the same controls, with no external player needed
+    Then Jellyfin Desktop's mpv plays the file under the page, with its first audio track, behind the same controls, with no external player needed
+    And the title page offers Play for every version, and names Jellyfin Desktop where it would name the browser
     And the controls, keys and saved place work as in a browser, and the stored subtitle is drawn by the page
     And there is no picture in picture or casting, and leaving stops mpv
 

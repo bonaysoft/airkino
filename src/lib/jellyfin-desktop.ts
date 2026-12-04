@@ -14,7 +14,17 @@ export interface DesktopSignal<Args extends unknown[]> {
 
 /** The part of Jellyfin Desktop's `api.player` Airkino uses. Times are in milliseconds. */
 export interface DesktopPlayer {
-  load(url: string, options: { startMilliseconds: number; autoplay: boolean }, streamdata: DesktopStreamData): void
+  /**
+   * Plays `url`. `audioStream` and `subtitleStream` pick the file's tracks by mpv's 1-based id;
+   * left out, mpv plays no audio and shows no subtitle.
+   */
+  load(
+    url: string,
+    options: { startMilliseconds: number; autoplay: boolean },
+    streamdata: DesktopStreamData,
+    audioStream: number,
+    subtitleStream: number,
+  ): void
   play(): void
   pause(): void
   stop(): void
@@ -53,6 +63,14 @@ export function inJellyfinDesktop(): boolean {
   if (typeof window === 'undefined') return false
   const desktop = window as DesktopWindow
   return typeof desktop.NativeShell === 'object' && desktop.apiPromise instanceof Promise
+}
+
+/**
+ * The translation context for copy that names where a video plays: in Jellyfin Desktop the web
+ * player plays through mpv, not the browser, so copy that says "browser" has a `_desktop` form.
+ */
+export function desktopContext(): 'desktop' | undefined {
+  return inJellyfinDesktop() ? 'desktop' : undefined
 }
 
 /** Jellyfin Desktop's player, once its WebChannel connects. */
