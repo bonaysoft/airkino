@@ -22,8 +22,10 @@ import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
 import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
-import { MusicDiscoverPage, MusicLibraryPage, MusicSavedPage } from '@/routes/music'
+import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
 import { MusicAlbumPage, MusicArtistPage } from '@/routes/music-album'
+import { MusicChartOpenPage } from '@/routes/music-chart-open'
+import { MusicDiscoverPage } from '@/routes/music-discover'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
@@ -111,6 +113,11 @@ export const appRoutes: RouteObject[] = [
             path: 'music/saved',
             handle: pageHeaderRoute,
             element: <MusicSavedPage />,
+          },
+          {
+            path: 'music/open',
+            handle: pageHeaderRoute,
+            element: <MusicChartOpenPage />,
           },
           {
             path: 'music/artists/:key',

@@ -14,6 +14,8 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'mdblist',
   'listenbrainz',
   'deezer',
+  'applemusic',
+  'kworb',
   'wikidata',
   'wikipedia',
   'tvmaze',

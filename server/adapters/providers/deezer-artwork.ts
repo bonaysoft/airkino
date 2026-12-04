@@ -1,4 +1,3 @@
-import { sameMusicName } from '@server/domain/music-names'
 import type {
   AlbumArtworkQuery,
   ArtistArtworkQuery,
@@ -8,6 +7,7 @@ import type {
   MusicArtwork,
   MusicArtworkProvider,
 } from '@server/usecases/ports'
+import { sameMusicName } from '@shared/music-names'
 
 // Deezer's own artist matches, of which the best known is the photo.
 const MAX_DEEZER_CANDIDATES = 3

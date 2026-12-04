@@ -177,6 +177,8 @@ describe('metadata add-ons', () => {
       { id: 'mdblist', enabled: false, ...keyed, ...off },
       { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
       { id: 'deezer', ...unserved },
+      { id: 'applemusic', ...unserved },
+      { id: 'kworb', ...unserved },
       {
         id: 'listenbrainz',
         enabled: true,
@@ -226,6 +228,8 @@ describe('metadata add-ons', () => {
       { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'deezer', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'applemusic', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'kworb', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'listenbrainz', enabled: true, requiresKey: false, servedByAirMeta: false },
       { id: 'wikipedia', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
@@ -425,6 +429,8 @@ describe('readMetadataSample', () => {
     const { deps: base } = createDeps([], {}, [
       ...MEDIA_PROVIDERS,
       'deezer',
+      'applemusic',
+      'kworb',
       'listenbrainz',
       'wikidata',
       'wikipedia',
@@ -441,6 +447,16 @@ describe('readMetadataSample', () => {
       musicArtwork: {
         albumCovers: async () => [{ imageUrl: 'https://dz/1000.jpg', thumbnailUrl: 'https://dz/500.jpg' }],
       },
+      musicCountryCharts: {
+        chart: vi.fn(async () => ({
+          results: [{ title: 'OK Computer', artist: 'Radiohead', thumbnailUrl: 'https://mzstatic/400.jpg' }],
+        })),
+      },
+      spotifyCharts: {
+        chart: vi.fn(async () => ({
+          results: [{ title: '結び', artist: 'Ayumu Imazu', thumbnailUrl: 'https://dz/500.jpg' }],
+        })),
+      },
       musicProvider: { discover },
       artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
@@ -449,6 +465,16 @@ describe('readMetadataSample', () => {
     await expect(readMetadataSample(deps, 'deezer')).resolves.toMatchObject({
       ok: true,
       imageUrl: 'https://dz/500.jpg',
+    })
+    await expect(readMetadataSample(deps, 'applemusic')).resolves.toMatchObject({
+      ok: true,
+      title: 'OK Computer',
+      imageUrl: 'https://mzstatic/400.jpg',
+    })
+    await expect(readMetadataSample(deps, 'kworb')).resolves.toMatchObject({
+      ok: true,
+      title: '結び',
+      subtitle: 'Ayumu Imazu',
     })
     await expect(readMetadataSample(deps, 'listenbrainz')).resolves.toMatchObject({
       ok: true,
@@ -470,6 +496,24 @@ describe('readMetadataSample', () => {
       ok: false,
       message: 'AirMeta does not serve TVmaze now.',
     })
+    await expect(
+      readMetadataSample(
+        {
+          ...(deps as never as Record<string, unknown>),
+          musicCountryCharts: { chart: async () => ({ results: [] }) },
+        } as never,
+        'applemusic',
+      ),
+    ).resolves.toMatchObject({ ok: false, message: 'Apple Music has no chart for the United States.' })
+    await expect(
+      readMetadataSample(
+        {
+          ...(deps as never as Record<string, unknown>),
+          spotifyCharts: { chart: async () => ({ results: [] }) },
+        } as never,
+        'kworb',
+      ),
+    ).resolves.toMatchObject({ ok: false, message: 'kworb.net has no Spotify chart for Japan.' })
   })
 
   it('shows the original title when the display language is each title’s own', async () => {

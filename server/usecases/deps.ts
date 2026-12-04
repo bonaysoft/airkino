@@ -50,8 +50,10 @@ import type {
   MetadataSettingsRepo,
   MusicArtworkProvider,
   MusicArtworkRepo,
+  MusicChartProvider,
   MusicCollectionsRepo,
   MusicConnectorModule,
+  MusicCountryChartProvider,
   MusicDownloadKeysRepo,
   MusicLibraryRepo,
   MusicProvider,
@@ -67,6 +69,7 @@ import type {
   RequestPoliciesRepo,
   RequestsRepo,
   SecretSealer,
+  SpotifyChartProvider,
   StorageGateway,
   StorageScanFilesRepo,
   StorageScanQueue,
@@ -169,6 +172,12 @@ export interface Deps {
   /** Deezer's album covers and artist photos, read through AirMeta. */
   musicArtwork?: MusicArtworkProvider
   musicArtworkRepo?: MusicArtworkRepo
+  /** Deezer's music charts, read through AirMeta. */
+  musicCharts?: MusicChartProvider
+  /** Apple Music's country charts, read through AirMeta. */
+  musicCountryCharts?: MusicCountryChartProvider
+  /** Spotify's country song charts from kworb.net, read through AirMeta. */
+  spotifyCharts?: SpotifyChartProvider
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }

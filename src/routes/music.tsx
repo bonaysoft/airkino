@@ -1,6 +1,6 @@
-import type { LibraryAlbum, LibraryTrack, MusicDiscoveryInput, MusicSearchItem } from '@shared/types'
+import type { LibraryAlbum, LibraryTrack } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import {
@@ -26,7 +26,6 @@ import {
   useLibraryTracks,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
-import { useMusicSearch } from '@/hooks/use-resource-queries'
 import { getLibraryAlbum } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -225,144 +224,6 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
       ))}
     </div>
   )
-}
-
-// ─── Discover ───────────────────────────────────────────────────────────────
-
-const DISCOVER_RANGES = ['week', 'month', 'year', 'all_time'] as const
-const RANGE_LABELS = { week: 'thisWeek', month: 'thisMonth', year: 'thisYear', all_time: 'allTime' } as const
-const DISCOVER_GENRES = ['rock', 'jazz', 'electronic', 'hip-hop', 'classical', 'pop', 'metal'] as const
-
-/**
- * Music → Discover: the MusicBrainz and ListenBrainz catalogue as album covers, popular albums
- * by period or albums of a genre. Search is the ⌘K palette.
- */
-export function MusicDiscoverPage() {
-  const { t } = useTranslation()
-  const [params, setParams] = useSearchParams()
-  const query = params.get('q')?.trim() ?? ''
-  const genre = pick(params.get('genre'), [...DISCOVER_GENRES, ''] as const, '')
-  const range = pick(params.get('range'), DISCOVER_RANGES, 'week')
-  const discovery = useMemo(
-    (): Omit<MusicDiscoveryInput, 'page'> => ({
-      mode: genre ? 'genre' : 'popular',
-      range,
-      chartType: 'albums',
-      genre: genre || undefined,
-      releaseType: 'album',
-      pageSize: 24,
-    }),
-    [genre, range],
-  )
-  const search = useMusicSearch(query, discovery)
-  const items = search.data?.pages.flatMap((page) => page.results) ?? []
-  const library = useLibraryAlbums()
-  const held = new Set((library.data ?? []).map((album) => album.mediaKey))
-  const saved = useSavedAlbums()
-  const sentinel = useRef<HTMLDivElement | null>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = search
-
-  useEffect(() => {
-    const node = sentinel.current
-    if (!node || !hasNextPage) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage()
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
-
-  function update(key: string, value: string, fallback: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (value && value !== fallback) next.set(key, value)
-        else next.delete(key)
-        return next
-      },
-      { replace: true },
-    )
-  }
-
-  return (
-    <>
-      <MusicHeader tab="discover" />
-      {query ? (
-        <FilterBar>
-          <span className="font-semibold text-[15px] text-ink">{t('musicSearchResults', { query })}</span>
-        </FilterBar>
-      ) : (
-        <FilterBar>
-          <FilterMenu
-            label={t('musicGenreFilter')}
-            anyLabel={t('musicPopular')}
-            value={genre}
-            options={DISCOVER_GENRES.map((value) => ({ value, label: t(`musicGenre.${value}`) }))}
-            onChange={(value) => update('genre', value, '')}
-          />
-          {genre ? null : (
-            <FilterMenu
-              label={t('musicPeriod')}
-              value={range}
-              options={DISCOVER_RANGES.map((value) => ({ value, label: t(RANGE_LABELS[value]) }))}
-              onChange={(value) => update('range', value, 'week')}
-            />
-          )}
-        </FilterBar>
-      )}
-      {search.isPending ? <AlbumGridSkeleton /> : null}
-      {search.error ? <EmptyList>{t('musicDiscoverFailed')}</EmptyList> : null}
-      {search.data && items.length === 0 ? <EmptyList>{t('musicDiscoverEmpty')}</EmptyList> : null}
-      {items.length > 0 ? (
-        <AlbumGrid label={t('filmsTabDiscover')}>
-          {items.map((item) => (
-            <DiscoverCard
-              key={item.mediaKey}
-              item={item}
-              held={held.has(albumKeyOfItem(item))}
-              liked={saved.has(item.mediaKey)}
-              onLike={() => saved.toggle(item.mediaKey)}
-            />
-          ))}
-        </AlbumGrid>
-      ) : null}
-      <div ref={sentinel} aria-hidden="true" className="h-px" />
-    </>
-  )
-}
-
-function DiscoverCard({
-  item,
-  held,
-  liked,
-  onLike,
-}: {
-  item: MusicSearchItem
-  held: boolean
-  liked: boolean
-  onLike: () => void
-}) {
-  const { t } = useTranslation()
-  const playAlbum = usePlayAlbum()
-  const isTrack = item.resourceType === 'recording'
-  const to = albumPath(isTrack ? item.releaseMediaKey : item.mediaKey)
-  const year = isTrack ? null : item.releaseYear
-  const caption = [item.artist, year, held ? t('musicInLibrary') : null].filter(Boolean).join(' · ')
-  return (
-    <AlbumCard
-      to={to}
-      title={item.title}
-      subtitle={caption || null}
-      coverUrl={item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl}
-      liked={isTrack ? undefined : liked}
-      onLike={isTrack ? undefined : onLike}
-      onPlay={held && !isTrack ? () => void playAlbum(albumKeyOfItem(item)) : undefined}
-    />
-  )
-}
-
-function albumKeyOfItem(item: MusicSearchItem): string {
-  return item.resourceType === 'recording' ? '' : `musicbrainz:release-group:${item.releaseGroupMbid}`
 }
 
 // ─── Saved ──────────────────────────────────────────────────────────────────

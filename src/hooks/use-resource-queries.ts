@@ -1,12 +1,12 @@
-import type { BookDiscoveryInput, MusicDiscoveryInput } from '@shared/types'
+import type { BookDiscoveryInput } from '@shared/types'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   discoverBooks,
-  discoverMusicAlbums,
   getBookDetails,
   getMusicAlbumDetails,
+  type MusicChartId,
+  readMusicChart,
   searchBooks,
-  searchMusicAlbums,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -29,13 +29,18 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
   })
 }
 
-export function useMusicSearch(query: string, discovery: Omit<MusicDiscoveryInput, 'page'>) {
+/** One page after another of a Deezer music chart. */
+export function useMusicChart(
+  chartId: MusicChartId,
+  input: { genre?: number; country?: string; pageSize: number },
+  options?: { enabled?: boolean },
+) {
   return useInfiniteQuery({
-    queryKey: query ? queryKeys.music.search(query) : queryKeys.music.discover(discovery),
-    queryFn: async ({ pageParam }) =>
-      query ? searchMusicAlbums({ query, page: pageParam }) : discoverMusicAlbums({ ...discovery, page: pageParam }),
+    queryKey: queryKeys.music.chart(chartId, input),
+    queryFn: async ({ pageParam }) => readMusicChart(chartId, { ...input, page: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
+    enabled: options?.enabled !== false,
   })
 }
 

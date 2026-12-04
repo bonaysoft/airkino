@@ -158,6 +158,58 @@ Feature: Music
     Then that song is marked as not on MusicBrainz and cannot be requested
     And a matched song offers Get it, or shows where its request stands
 
+  @music/discover-charts-and-grid @web
+  Scenario: Discover shows Deezer's charts as rails, and becomes a grid once a genre is chosen
+    Given a member on the Music Discover tab
+    When it opens
+    Then it shows new releases, top albums, top songs and top artists as rails with Deezer's covers and photos, each with a link to see all of it
+    And Albums, Songs and Artists each show their own charts by genre
+    And choosing a genre replaces the rails with one grid of that genre, kept in the address
+    And clearing the filters brings the rails back
+
+  @music/charts-from-deezer @usecase
+  Scenario: Music charts come from Deezer through AirMeta
+    Given AirMeta lists Deezer
+    When a member opens a music chart
+    Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
+    And when AirMeta does not list Deezer, no chart is read from it
+
+  @music/charts-by-country @usecase
+  Scenario: A country's music chart comes from Apple Music through AirMeta
+    Given AirMeta lists Apple Music
+    When a member picks a country on Music Discover
+    Then the most played albums or songs in that country are read from Apple Music through AirMeta, with Apple's own artwork
+    And Apple Music is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And when AirMeta does not list Apple Music, no country chart is read from it
+
+  @music/charts-spotify-by-country @usecase
+  Scenario: A country's song chart is Spotify's daily chart from kworb.net, with how songs move
+    Given AirMeta lists kworb.net
+    When a member picks a country Spotify charts and looks at songs
+    Then Spotify's daily songs there are read from kworb.net through AirMeta, each with its move since the day before, or new or back on the chart
+    And each song gets its cover from the country's Apple Music chart or from Deezer, and its album from Deezer when Deezer has the very song, as far as each can be read
+    And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And Discover names the chart it shows: Spotify, or Apple Music when Spotify's cannot be read
+    And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
+    And Discover's opening and Songs views start with a rail of the songs most played in the country of the browser's language, named with its source, whose All opens that country's chart
+
+  @music/chart-opens-musicbrainz @web
+  Scenario: A chart entry opens its MusicBrainz album or artist
+    Given a chart lists an album, a song and an artist
+    When a member opens each
+    Then the album and the song open the MusicBrainz album with the same title by the same artist, and the artist opens the MusicBrainz artist of that name
+    And a song whose chart does not name its album opens the MusicBrainz album that files it by that artist, else a single of its name
+    And when MusicBrainz has no match, the member is told it cannot be opened
+
+  @music/pages-read-airmeta-at-once @usecase
+  Scenario: Album and artist pages read MusicBrainz through AirMeta without waiting their turn
+    Given MusicBrainz is read through AirMeta, which keeps MusicBrainz's pace for every instance
+    When a member opens an album or an artist page
+    Then its MusicBrainz reads go out at once, the artist and their albums together
+    And when AirMeta says it is busy, the read is tried again when it asks, if that is soon
+    And MusicBrainz read directly is still asked at most once a second
+    And album search and album pages give covers by their Cover Art Archive address, from what MusicBrainz says the archive holds, without asking the archive first
+
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead
     Given the drive holds no music

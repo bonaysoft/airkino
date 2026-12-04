@@ -5,9 +5,9 @@ import type {
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
-  MusicDiscoveryInput,
+  MusicChartItem,
   MusicReleaseSummary,
-  MusicSearchItem,
+  MusicReleaseType,
   MusicSongSearchItem,
 } from '@shared/types'
 import { readChartEntries } from './charts'
@@ -17,6 +17,7 @@ export async function searchMusicAlbums(input: {
   query?: string
   artist?: string
   title?: string
+  releaseType?: MusicReleaseType
   page: number
   pageSize?: number
 }) {
@@ -25,6 +26,7 @@ export async function searchMusicAlbums(input: {
       q: input.query,
       artist: input.artist,
       title: input.title,
+      releaseType: input.releaseType,
       page: input.page,
       pageSize: input.pageSize,
     })}`,
@@ -32,26 +34,21 @@ export async function searchMusicAlbums(input: {
   )
 }
 
-export async function discoverMusicAlbums(input: MusicDiscoveryInput) {
-  if (input.mode === 'popular')
-    return readChartEntries<MusicSearchItem>(
-      input.chartType === 'tracks' ? 'recordings-popular' : 'album-editions-popular',
-      {
-        period: input.range === 'all_time' ? 'all' : input.range,
-        page: input.page,
-        pageSize: input.pageSize,
-      },
-    )
-  return apiResourcePage<MusicSearchItem>(
-    `/api/catalog/albums${query({
-      genre: input.genre,
-      releaseType: input.releaseType,
-      year: /^(19|20)\d{2}$/.test(input.year ?? '') ? input.year : undefined,
-      page: input.page,
-      pageSize: input.pageSize,
-    })}`,
-    'Failed to load music.',
-  )
+/** The Deezer music charts: top albums, songs and artists by genre (0 is every genre), and new releases. */
+export type MusicChartId =
+  | 'albums-top'
+  | 'songs-top'
+  | 'artists-top'
+  | 'albums-new'
+  | 'albums-country'
+  | 'songs-country'
+  | 'songs-spotify'
+
+export async function readMusicChart(
+  chartId: MusicChartId,
+  input: { genre?: number; country?: string; page: number; pageSize: number },
+) {
+  return readChartEntries<MusicChartItem>(chartId, input)
 }
 
 export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbumDetails> {

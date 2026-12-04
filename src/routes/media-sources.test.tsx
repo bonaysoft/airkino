@@ -331,6 +331,8 @@ describe('MediaSourcesPage', () => {
       'Bangumi',
       'fanart.tv',
       'Deezer',
+      'Apple Music',
+      'kworb.net',
       'ListenBrainz',
       'Wikipedia',
       'TVmaze',

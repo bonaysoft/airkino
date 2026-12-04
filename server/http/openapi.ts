@@ -820,7 +820,7 @@ function sessionApiPaths() {
       operation.description = 'Provide exactly one of q, subject or author. Returns book works, not ISBN editions.'
     if (operationId === 'listChartEntries')
       operation.description =
-        'Choose chartId and period from listCharts. Screen charts use pageSize=20. Unsupported periods and irrelevant filters return 422. Totals are omitted when the provider does not report exact counts.'
+        'Choose chartId and period from listCharts. Charts marked genres take a Deezer genre id as genre (0 is every genre); charts marked countries need a country. Screen charts use pageSize=20. Unsupported periods and irrelevant filters return 422. Totals are omitted when the provider does not report exact counts.'
     if (operationId === 'listMovies' || operationId === 'listSeries')
       operation.description =
         'Keyword search and browse filters are separate query modes; combining q with orderBy, genreId, originCountry, year, or ratingGte returns 422. Page size is 20.'

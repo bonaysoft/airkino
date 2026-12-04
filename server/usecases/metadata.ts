@@ -31,6 +31,7 @@ import {
   servedByAirMeta,
   toAddon,
 } from './metadata-addon-state'
+import { readCountryMusicChart, readSpotifyChart } from './music-charts'
 import type { AddonTarget, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
 
@@ -283,6 +284,20 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       ])) ?? [undefined]
       if (!cover) throw new Error('Deezer has no cover for the sample album.')
       return plainSample('OK Computer', 'Radiohead', cover.thumbnailUrl, 'square')
+    }
+    case 'applemusic': {
+      await keylessSample(deps, 'applemusic')
+      const page = await readCountryMusicChart(deps, { country: 'us', kind: 'albums', page: 1, pageSize: 1 })
+      const top = page.results[0]
+      if (!top) throw new Error('Apple Music has no chart for the United States.')
+      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
+    }
+    case 'kworb': {
+      await keylessSample(deps, 'kworb')
+      const page = await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 1 })
+      const top = page.results[0]
+      if (!top) throw new Error('kworb.net has no Spotify chart for Japan.')
+      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }
     case 'listenbrainz': {
       const sources = await keylessSample(deps, 'listenbrainz')

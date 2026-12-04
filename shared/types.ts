@@ -157,6 +157,49 @@ export type MusicChartType = 'albums' | 'tracks'
 export type MusicGenre = 'rock' | 'jazz' | 'electronic' | 'hip-hop' | 'classical' | 'pop' | 'metal'
 export type MusicReleaseType = 'album' | 'ep' | 'single'
 
+/**
+ * An entry of Deezer's music charts: an album, a song or an artist. It carries Deezer's own
+ * artwork; the app opens it through its MusicBrainz match, which stays the catalogue (ADR 0016).
+ */
+export interface MusicChartItem {
+  /**
+   * `<provider>:album:<id>`, `<provider>:track:<id>`, or for Deezer `deezer:artist:<id>`. A kworb.net
+   * song is keyed by its Spotify track id.
+   */
+  mediaKey: string
+  provider: 'deezer' | 'applemusic' | 'kworb'
+  resourceType: 'album' | 'track' | 'artist'
+  /** The album's or song's title, or the artist's name. */
+  title: string
+  /** Who made the album or song; null for an artist. */
+  artist: string | null
+  /** The song's album; null for an album or an artist. */
+  albumTitle: string | null
+  /** What kind of release the album is; null for a song or an artist. */
+  releaseType: MusicReleaseType | null
+  /** YYYY-MM-DD, when the chart says. */
+  releaseDate: string | null
+  explicit: boolean
+  imageUrl: string | null
+  thumbnailUrl: string | null
+  /** How the song is moving on a chart that says so (Spotify's, through kworb.net); else null. */
+  standing: MusicChartStanding | null
+}
+
+/** A song's place on a daily chart, against the day before. */
+export interface MusicChartStanding {
+  /** Places up (positive) or down; 0 for no move, null for a new or returning song. */
+  move: number | null
+  /** `new` the first time on the chart, `returning` back after dropping off, else null. */
+  entry: 'new' | 'returning' | null
+  /** Days on the chart. */
+  days: number
+  /** The best rank it has reached. */
+  peak: number
+  /** Plays that day, when known. */
+  streams: number | null
+}
+
 export interface MusicDiscoveryInput {
   mode: MusicDiscoveryMode
   range: MusicDiscoveryRange
@@ -1113,6 +1156,8 @@ export const METADATA_ADDON_IDS = [
   'mdblist',
   'bangumi',
   'deezer',
+  'applemusic',
+  'kworb',
   'listenbrainz',
   'wikipedia',
   'tvmaze',
@@ -1158,6 +1203,8 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'mdblist',
   'bangumi',
   'deezer',
+  'applemusic',
+  'kworb',
   'listenbrainz',
   'wikipedia',
   'tvmaze',

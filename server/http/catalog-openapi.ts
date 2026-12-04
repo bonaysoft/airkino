@@ -1,4 +1,5 @@
 import { chartDefinitions } from '@server/usecases/charts'
+import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }
@@ -94,6 +95,8 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
   if (operationId === 'listChartEntries')
     return [
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
+      query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
+      query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
       language,
       page,
       pageSize,
@@ -424,7 +427,9 @@ export function catalogSchemas() {
         itemTypes: strings,
         periods: strings,
         defaultPeriod: string,
-        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz'] },
+        genres: { type: 'boolean', description: 'The chart takes a Deezer genre id as genre.' },
+        countries: { type: 'boolean', description: 'The chart needs a country, by its two-letter storefront code.' },
+        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer', 'applemusic', 'kworb'] },
         links,
       },
     },
@@ -441,10 +446,63 @@ export function catalogSchemas() {
             ref('BookSummary'),
             ref('AlbumEditionSummary'),
             ref('RecordingSummary'),
+            ref('MusicChartItem'),
           ],
         },
       },
     },
     ChartEntryPage: paginated('ChartEntry'),
+    MusicChartItem: {
+      type: 'object',
+      description:
+        'A Deezer, Apple Music or Spotify (kworb.net) chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.',
+      required: [
+        'mediaKey',
+        'provider',
+        'resourceType',
+        'title',
+        'artist',
+        'albumTitle',
+        'releaseType',
+        'releaseDate',
+        'explicit',
+        'imageUrl',
+        'thumbnailUrl',
+        'standing',
+        'links',
+      ],
+      properties: {
+        mediaKey: {
+          type: 'string',
+          pattern: '^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+)$',
+        },
+        provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb'] },
+        resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
+        title: string,
+        artist: { type: ['string', 'null'] },
+        albumTitle: { type: ['string', 'null'] },
+        releaseType: { type: ['string', 'null'], enum: ['album', 'ep', 'single', null] },
+        releaseDate: { type: ['string', 'null'], format: 'date' },
+        explicit: { type: 'boolean' },
+        imageUrl: { type: ['string', 'null'], format: 'uri' },
+        thumbnailUrl: { type: ['string', 'null'], format: 'uri' },
+        standing: {
+          type: ['object', 'null'],
+          description: 'How the song is moving on a chart that says so (Spotify, through kworb.net); null otherwise.',
+          required: ['move', 'entry', 'days', 'peak', 'streams'],
+          properties: {
+            move: {
+              type: ['integer', 'null'],
+              description: 'Places up (positive) or down; null for a new or returning song.',
+            },
+            entry: { type: ['string', 'null'], enum: ['new', 'returning', null] },
+            days: { type: 'integer', minimum: 1 },
+            peak: { type: 'integer', minimum: 1 },
+            streams: { type: ['integer', 'null'], minimum: 0 },
+          },
+        },
+        links,
+      },
+    },
   }
 }

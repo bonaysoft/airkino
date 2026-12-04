@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDownload,
   discoverBooks,
-  discoverMusicAlbums,
   getBookDetails,
   getMusicAlbumDetails,
   getSeasonAvailability,
   getTitleAvailability,
+  readMusicChart,
   removeLibraryResource,
   saveLibraryResource,
   searchBooks,
@@ -46,16 +46,7 @@ describe('resource api client', () => {
     const fetch = stubJsonFetch({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } })
 
     await discoverBooks({ mode: 'subject', period: 'daily', subject: 'fantasy', page: 3, pageSize: 30 })
-    await discoverMusicAlbums({
-      mode: 'genre',
-      range: 'week',
-      chartType: 'tracks',
-      genre: 'jazz',
-      releaseType: 'ep',
-      year: '2024',
-      page: 2,
-      pageSize: 30,
-    })
+    await readMusicChart('albums-top', { genre: 152, page: 2, pageSize: 30 })
 
     expect(fetch).toHaveBeenNthCalledWith(
       1,
@@ -64,27 +55,7 @@ describe('resource api client', () => {
     )
     expect(fetch).toHaveBeenNthCalledWith(
       2,
-      '/api/catalog/albums?genre=jazz&releaseType=ep&year=2024&page=2&pageSize=30',
-      expect.objectContaining({ credentials: 'include' }),
-    )
-  })
-
-  it('omits incomplete music discovery years from API requests', async () => {
-    const fetch = stubJsonFetch({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } })
-
-    await discoverMusicAlbums({
-      mode: 'genre',
-      range: 'week',
-      chartType: 'albums',
-      genre: 'jazz',
-      releaseType: 'album',
-      year: '202',
-      page: 1,
-      pageSize: 30,
-    })
-
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/catalog/albums?genre=jazz&releaseType=album&page=1&pageSize=30',
+      '/api/charts/albums-top/entries?genre=152&page=2&pageSize=30',
       expect.objectContaining({ credentials: 'include' }),
     )
   })

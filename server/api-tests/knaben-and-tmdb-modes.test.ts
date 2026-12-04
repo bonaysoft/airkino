@@ -368,7 +368,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('reads MusicBrainz and covers through the cloud in the official mode and directly in the custom mode [spec: admin/metadata-source-modes]', async () => {
+  it('reads MusicBrainz through the cloud in the official mode and directly in the custom mode [spec: admin/metadata-source-modes]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -385,11 +385,6 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
         }
         if (url.pathname.endsWith('/release-group')) {
           return Response.json({ 'release-groups': [{ id: releaseGroup, title: 'Kind of Blue', releases: [] }] })
-        }
-        if (url.pathname.includes(`/release-group/${releaseGroup}`)) {
-          return Response.json({
-            images: [{ front: true, image: 'https://coverartarchive.org/x.jpg', thumbnails: {} }],
-          })
         }
         return new Response('not found', { status: 404 })
       }),
@@ -414,9 +409,8 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(officialReads.map((url) => url.origin)).toEqual(
       officialReads.map(() => 'https://metadata-music.airkino.test'),
     )
-    expect(officialReads.map((url) => url.pathname)).toEqual(
-      expect.arrayContaining(['/v1/musicbrainz/release-group', `/v1/coverartarchive/release-group/${releaseGroup}`]),
-    )
+    // Search covers load in the browser by their Cover Art Archive address: the server asks only MusicBrainz.
+    expect(officialReads.map((url) => url.pathname)).toEqual(['/v1/musicbrainz/release-group'])
 
     const switched = await request(`/api/media-sources/${source.id}`, {
       method: 'PATCH',
@@ -430,7 +424,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     const own = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
     expect(own.status).toBe(200)
     const hosts = new Set(upstream.map((url) => url.hostname))
-    expect(hosts).toEqual(new Set(['musicbrainz.org', 'coverartarchive.org']))
+    expect(hosts).toEqual(new Set(['musicbrainz.org']))
   })
 
   it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-modes]', async () => {

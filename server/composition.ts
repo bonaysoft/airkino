@@ -22,11 +22,14 @@ import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
+import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
+import { createDeezerCharts } from './adapters/providers/deezer-charts'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
+import { createKworbCharts } from './adapters/providers/kworb-charts'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { tmdbMediaProvider } from './adapters/providers/tmdb'
@@ -253,6 +256,9 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     artistProfile: artistProfileProvider,
     musicArtwork,
     musicArtworkRepo,
+    musicCharts: createDeezerCharts(metadataCloud),
+    musicCountryCharts: createAppleMusicCharts(metadataCloud),
+    spotifyCharts: createKworbCharts(metadataCloud),
     airTimes: tvmazeAirTimes,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },

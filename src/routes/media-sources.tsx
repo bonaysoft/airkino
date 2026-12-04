@@ -20,6 +20,7 @@ import {
   ChartNoAxesColumn,
   Disc3,
   Film,
+  Globe,
   Image as ImageIcon,
   ListOrdered,
   LoaderCircle,
@@ -27,6 +28,7 @@ import {
   RefreshCw,
   Sparkles,
   Star,
+  TrendingUp,
   TriangleAlert,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -89,6 +91,8 @@ const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?
   bangumi: { name: 'Bangumi', icon: <Sparkles /> },
   fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
   deezer: { name: 'Deezer', icon: <Disc3 /> },
+  applemusic: { name: 'Apple Music', icon: <Globe /> },
+  kworb: { name: 'kworb.net', icon: <TrendingUp /> },
   listenbrainz: { name: 'ListenBrainz', icon: <ChartNoAxesColumn /> },
   wikipedia: { name: 'Wikipedia', icon: <BookText /> },
   tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },

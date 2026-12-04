@@ -68,6 +68,7 @@ import type {
   MusicArtistDetails,
   MusicArtistSearchItem,
   MusicAvailabilityReason,
+  MusicChartItem,
   MusicCollectionDetails,
   MusicCollectionKind,
   MusicCollectionProvider,
@@ -1383,6 +1384,8 @@ export type MetadataProviderId =
   | 'mdblist'
   | 'listenbrainz'
   | 'deezer'
+  | 'applemusic'
+  | 'kworb'
   | 'wikidata'
   | 'wikipedia'
   | 'tvmaze'
@@ -1460,6 +1463,53 @@ export interface MusicArtworkProvider {
   albumCovers(albums: AlbumArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
   /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
   artistPhotos(artists: ArtistArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
+}
+
+/** Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. */
+export interface MusicChartQuery {
+  kind: 'albums' | 'tracks' | 'artists'
+  genreId: number
+  page: number
+  pageSize: number
+}
+
+/** Deezer's music charts and newest releases. */
+export interface MusicChartProvider {
+  /** One page of a chart. Throws MusicProviderError when Deezer cannot be read. */
+  chart(query: MusicChartQuery): Promise<ResourcePage<MusicChartItem>>
+  /** One page of the newest albums Deezer's editors list. Throws likewise. */
+  newReleases(input: { page: number; pageSize: number }): Promise<ResourcePage<MusicChartItem>>
+}
+
+export interface MusicCountryChartQuery {
+  /** The storefront's two-letter code, e.g. `cn`. */
+  country: string
+  kind: 'albums' | 'songs'
+  page: number
+  pageSize: number
+}
+
+/** Apple Music's most played albums and songs in one country. */
+export interface MusicCountryChartProvider {
+  /** One page of the country's chart. Throws MusicProviderError when Apple Music cannot be read. */
+  chart(query: MusicCountryChartQuery): Promise<ResourcePage<MusicChartItem>>
+}
+
+export interface SpotifyChartQuery {
+  /** The country's two-letter code, e.g. `jp`. */
+  country: string
+  page: number
+  pageSize: number
+  /** Whether Deezer may be read to give each song its album and cover. */
+  withDeezer: boolean
+  /** Whether the country's Apple Music chart may be read to give songs their cover. */
+  withAppleMusic: boolean
+}
+
+/** Spotify's daily song chart of a country, read from kworb.net. */
+export interface SpotifyChartProvider {
+  /** One page of the chart. Throws MusicProviderError when kworb.net cannot be read. */
+  chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
 }
 
 /** Artwork already looked for, kept by key; a record without an image says nothing matched. */

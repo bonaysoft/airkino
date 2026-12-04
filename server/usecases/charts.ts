@@ -33,6 +33,34 @@ export const chartDefinitions = [
     defaultPeriod: 'all',
     source: 'listenbrainz',
   },
+  { id: 'albums-top', title: 'Top albums', itemTypes: ['album'], periods: [], genres: true, source: 'deezer' },
+  { id: 'songs-top', title: 'Top songs', itemTypes: ['song'], periods: [], genres: true, source: 'deezer' },
+  { id: 'artists-top', title: 'Top artists', itemTypes: ['artist'], periods: [], genres: true, source: 'deezer' },
+  { id: 'albums-new', title: 'New releases', itemTypes: ['album'], periods: [], source: 'deezer' },
+  {
+    id: 'albums-country',
+    title: 'Top albums in a country',
+    itemTypes: ['album'],
+    periods: [],
+    countries: true,
+    source: 'applemusic',
+  },
+  {
+    id: 'songs-country',
+    title: 'Top songs in a country',
+    itemTypes: ['song'],
+    periods: [],
+    countries: true,
+    source: 'applemusic',
+  },
+  {
+    id: 'songs-spotify',
+    title: "Spotify's daily songs in a country",
+    itemTypes: ['song'],
+    periods: [],
+    countries: true,
+    source: 'kworb',
+  },
 ] as const
 
 export type ChartId = (typeof chartDefinitions)[number]['id']

@@ -74,6 +74,8 @@ export default defineConfig(() => {
     server: {
       port: appPort,
       allowedHosts: process.env.E2E_BASE_URL ? true : undefined,
+      // Test reports are written while `pnpm dev` runs; reloading the page for each one is noise.
+      watch: { ignored: ['**/coverage/**', '**/playwright-report/**', '**/test-results/**'] },
     },
   }
 })

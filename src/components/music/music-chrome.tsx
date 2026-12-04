@@ -295,11 +295,13 @@ export function ArtistCard({
   name,
   subtitle,
   coverUrl,
+  className,
 }: {
   to: string | null
   name: string
-  subtitle: string
+  subtitle: string | null
   coverUrl: string | null
+  className?: string
 }) {
   const body = (
     <>
@@ -307,14 +309,14 @@ export function ArtistCard({
         <AlbumCover url={coverUrl} className="size-full" />
       </span>
       <b className="mt-2.5 block truncate text-center font-semibold text-[14px] text-ink">{name}</b>
-      <span className="mt-0.5 block truncate text-center text-[13px] text-ink-3">{subtitle}</span>
+      {subtitle ? <span className="mt-0.5 block truncate text-center text-[13px] text-ink-3">{subtitle}</span> : null}
     </>
   )
   return to ? (
-    <Link to={to} className="group/artist block min-w-0">
+    <Link to={to} className={cn('group/artist block min-w-0', className)}>
       {body}
     </Link>
   ) : (
-    <div className="group/artist min-w-0">{body}</div>
+    <div className={cn('group/artist min-w-0', className)}>{body}</div>
   )
 }

@@ -1,10 +1,10 @@
 import { buildTmdbMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookSearchItem, MediaSearchItem, MusicSearchItem, ResourcePage } from '@shared/types'
+import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context } from 'hono'
 import type { AppEnv } from './context'
 import { pageRepresentation, setPageLinks } from './protocol'
 
-type CatalogSummary = MediaSearchItem | BookSearchItem | MusicSearchItem
+type CatalogSummary = MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem
 
 export function catalogItem<T extends CatalogSummary>(c: Context<AppEnv>, item: T) {
   const mediaKey = 'mediaKey' in item ? item.mediaKey : buildTmdbMediaKey(item.kind, item.id)
