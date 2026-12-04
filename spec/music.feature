@@ -219,19 +219,18 @@ Feature: Music
     Given AirMeta lists kworb.net
     When a member picks a country Spotify charts and looks at songs
     Then Spotify's daily songs there are read from kworb.net through AirMeta, each with its move since the day before, or new or back on the chart
-    And each song gets its cover from the country's Apple Music chart or from Deezer, and its album from Deezer when Deezer has the very song, as far as each can be read
+    And each song shows the cover of the album MusicBrainz files it under, else of the very song on the country's Apple Music chart or on Deezer
     And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
     And Discover names the chart it shows: Spotify, or Apple Music when Spotify's cannot be read
     And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
     And Discover's opening and Songs views start with a rail of the songs most played in the country of the browser's language, named with its source, whose All opens that country's chart
 
-  @music/chart-opens-musicbrainz @web
-  Scenario: A chart entry opens its MusicBrainz album or artist
-    Given a chart lists an album, a song and an artist
-    When a member opens each
-    Then the album and the song open the MusicBrainz album with the same title by the same artist, and the artist opens the MusicBrainz artist of that name
-    And a song whose chart does not name its album opens the MusicBrainz album that files it by that artist, else a single of its name
-    And when MusicBrainz has no match, the member is told it cannot be opened
+  @music/chart-links-by-id @web
+  Scenario: A chart entry links straight to its page
+    Given a chart lists songs, albums and artists AirMeta has matched to MusicBrainz
+    When the chart is shown
+    Then each entry links to its song, album or artist page by its MusicBrainz id, with nothing looked up when it is opened
+    And an entry AirMeta has not matched links to its address by its source's id
 
   @music/pages-read-airmeta-at-once @usecase
   Scenario: Album and artist pages read MusicBrainz through AirMeta without waiting their turn

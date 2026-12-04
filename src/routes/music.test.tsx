@@ -706,6 +706,7 @@ function chartItem(
     mediaKey: `deezer:${resourceType}:${id}`,
     provider: 'deezer',
     resourceType,
+    pageKey: `deezer:${resourceType}:${id}`,
     title,
     artist: resourceType === 'artist' ? null : 'Radiohead',
     albumTitle: null,
@@ -773,16 +774,6 @@ function serveCharts() {
   return asked
 }
 
-function songResult(title: string, artists: string[]) {
-  return {
-    mediaKey: `musicbrainz:recording:${title}-${artists[0]}`,
-    title,
-    artists,
-    durationMs: null,
-    disambiguation: null,
-  }
-}
-
 describe('Music → Discover', () => {
   it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover-charts-and-grid]', async () => {
     serveLibrary()
@@ -795,13 +786,10 @@ describe('Music → Discover', () => {
     expect(screen.getByText('From Deezer')).toBeInTheDocument()
     const top = screen.getByRole('region', { name: 'Top albums' })
     await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
-    // The drive holds OK Computer: it opens directly and says so; In Rainbows opens its match.
+    // The drive holds OK Computer: it opens directly and says so; In Rainbows opens by its Deezer id.
     expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
     expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
-    expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute(
-      'href',
-      '/music/open?type=album&title=In+Rainbows&artist=Radiohead&release=album',
-    )
+    expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute('href', '/music/albums/deezer-2')
     expect(within(top).getByRole('link', { name: 'All' })).toHaveAttribute(
       'href',
       '/music/discover?kind=albums&chart=top',
@@ -919,81 +907,6 @@ describe('Music → Discover', () => {
     expect(localChartCountry(['not a tag!', 'eo', 'en-GB'])).toBe('gb')
     expect(localChartCountry(['eo'])).toBeNull()
   })
-
-  it('opens a charted album, song or artist at its MusicBrainz page [spec: music/chart-opens-musicbrainz]', async () => {
-    serveLibrary()
-    const searched: URL[] = []
-    server.use(
-      http.get('/api/catalog/albums', ({ request }) => {
-        const url = new URL(request.url)
-        searched.push(url)
-        const single = url.searchParams.get('releaseType') === 'single'
-        const items =
-          url.searchParams.get('title') === 'Creep' && single
-            ? [{ ...catalogAlbum(BLUE, 'Creep', []), artist: 'Radiohead' }]
-            : url.searchParams.get('title') === 'Kid A'
-              ? [{ ...catalogAlbum(KID_A, 'Kid A', []), artist: 'Radiohead' }]
-              : []
-        return HttpResponse.json({ items, pagination: { page: 1, pageSize: 10, totalPages: 1 } })
-      }),
-      http.get('/api/catalog/songs', ({ request }) =>
-        HttpResponse.json({
-          items:
-            new URL(request.url).searchParams.get('q') === 'Reckoner'
-              ? [
-                  {
-                    ...songResult('Reckoner', ['Radiohead Tribute']),
-                    album: { mediaKey: blueKey, title: 'Blue', releaseYear: null },
-                  },
-                  {
-                    ...songResult('Reckoner', ['Radiohead']),
-                    album: { mediaKey: kidAKey, title: 'In Rainbows', releaseYear: null },
-                  },
-                ]
-              : [],
-        }),
-      ),
-      http.get('/api/catalog/artists', () =>
-        HttpResponse.json({
-          items: [
-            {
-              mediaKey: 'musicbrainz:artist:other',
-              name: 'Radiohead Tribute',
-              type: null,
-              country: null,
-              disambiguation: null,
-            },
-            { mediaKey: RADIOHEAD, name: 'Radiohead', type: 'Group', country: 'GB', disambiguation: null },
-          ],
-        }),
-      ),
-    )
-
-    const album = renderApp('/music/open?type=album&title=Kid+A&artist=Radiohead&release=album', { role: 'user' })
-    await waitFor(() => expect(album.router.state.location.pathname).toBe(`/music/albums/${KID_A}`))
-
-    // A song opens its album, looked for as each kind of release in turn.
-    const song = renderApp('/music/open?type=album&title=Creep&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(song.router.state.location.pathname).toBe(`/music/albums/${BLUE}`))
-    expect(
-      searched
-        .filter((url) => url.searchParams.get('title') === 'Creep')
-        .map((url) => url.searchParams.get('releaseType')),
-    ).toEqual(['album', 'single'])
-
-    // A song whose chart does not name its album opens the album that files it by that artist,
-    // else a single of its name.
-    const filed = renderApp('/music/open?type=song&title=Reckoner&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(filed.router.state.location.pathname).toBe(`/music/albums/${KID_A}`))
-    const single = renderApp('/music/open?type=song&title=Creep&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(single.router.state.location.pathname).toBe(`/music/albums/${BLUE}`))
-
-    const artist = renderApp('/music/open?type=artist&name=Radiohead', { role: 'user' })
-    await waitFor(() => expect(artist.router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
-
-    renderApp('/music/open?type=album&title=Nothing&artist=Nobody', { role: 'user' })
-    expect(await screen.findByText("MusicBrainz doesn't have this yet, so it can't be opened.")).toBeInTheDocument()
-  })
 })
 
 describe('Music addresses', () => {
@@ -1057,6 +970,65 @@ describe('Music addresses', () => {
     )
     return { asked }
   }
+
+  it('links each chart entry straight to its page by its MusicBrainz id, else by its source id [spec: music/chart-links-by-id]', async () => {
+    serveLibrary()
+    serveSongs()
+    const SONG_ID = '4GvJskA0Jn4NorP2YWxuaf'
+    const entries = [
+      chartItem('track', 1, 'Paranoid Android', { pageKey: paranoidKey }),
+      chartItem('track', 2, 'Lucky', { provider: 'applemusic', mediaKey: 'applemusic:track:2', pageKey: luckyKey }),
+      chartItem('track', 3, 'Creep', {
+        provider: 'kworb',
+        mediaKey: 'kworb:track:3',
+        pageKey: `musicbrainz:recording:${EDITION}`,
+      }),
+      chartItem('track', 4, 'Unmatched', {
+        provider: 'kworb',
+        mediaKey: `kworb:track:${SONG_ID}`,
+        pageKey: `spotify:track:${SONG_ID}`,
+      }),
+      chartItem('album', 5, 'OK Computer', { pageKey: okKey, artist: 'Someone Else' }),
+      chartItem('artist', 6, 'Radiohead', { pageKey: RADIOHEAD }),
+    ]
+    const requested: URL[] = []
+    const record = ({ request }: { request: Request }) => {
+      requested.push(new URL(request.url))
+    }
+    server.events.on('request:start', record)
+    server.use(
+      http.get('/api/charts/:chart/entries', () =>
+        HttpResponse.json({
+          items: entries.map((item, index) => ({ rank: index + 1, item })),
+          pagination: { page: 1, pageSize: 50, totalItems: entries.length, totalPages: 1 },
+        }),
+      ),
+    )
+    const { router } = renderApp('/music/discover?kind=songs&genre=pop', { role: 'user' })
+    const grid = await screen.findByRole('region', { name: 'Discover' })
+    const href = (name: string) => within(grid).getByRole('link', { name }).getAttribute('href')
+    await waitFor(() => expect(href('Paranoid Android')).toBe(`/music/songs/${PARANOID}`))
+    expect(href('Lucky')).toBe(`/music/songs/${LUCKY}`)
+    expect(href('Creep')).toBe(`/music/songs/${EDITION}`)
+    expect(href('Unmatched')).toBe(`/music/songs/spotify-${SONG_ID}`)
+    expect(href('OK Computer')).toBe(`/music/albums/${OK}`)
+    expect(href('Radiohead')).toBe(`/music/artists/${RADIOHEAD_ID}`)
+
+    // Opening a song reads its page and looks nothing up by name.
+    requested.length = 0
+    fireEvent.click(within(grid).getByRole('link', { name: 'Paranoid Android' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${PARANOID}`))
+    expect(await screen.findByRole('heading', { name: 'Paranoid Android' })).toBeInTheDocument()
+    server.events.removeListener('request:start', record)
+    const searches = requested.filter(
+      (url) =>
+        /^\/api\/catalog\/(songs|albums|artists)$/.test(url.pathname) || url.pathname.includes('music-source-items'),
+    )
+    expect(searches).toEqual([])
+    expect(requested.some((url) => url.pathname === `/api/catalog/recordings/${encodeURIComponent(paranoidKey)}`)).toBe(
+      true,
+    )
+  })
 
   it('opens albums, songs and artists at their MusicBrainz id, and older addresses at the new one [spec: music/pages-by-musicbrainz-id]', async () => {
     serveLibrary()

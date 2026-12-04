@@ -219,8 +219,9 @@ export type MusicGenre = 'rock' | 'jazz' | 'electronic' | 'hip-hop' | 'classical
 export type MusicReleaseType = 'album' | 'ep' | 'single'
 
 /**
- * An entry of Deezer's music charts: an album, a song or an artist. It carries Deezer's own
- * artwork; the app opens it through its MusicBrainz match, which stays the catalogue (ADR 0016).
+ * An entry of a music chart (Deezer, Apple Music, or Spotify's through kworb.net): an album, a song
+ * or an artist. It carries the chart's own artwork, and opens at its MusicBrainz page by the match
+ * AirMeta keeps, which stays the catalogue (ADR 0016).
  */
 export interface MusicChartItem {
   /**
@@ -230,6 +231,12 @@ export interface MusicChartItem {
   mediaKey: string
   provider: 'deezer' | 'applemusic' | 'kworb'
   resourceType: 'album' | 'track' | 'artist'
+  /**
+   * The key of the page it opens: the MusicBrainz key of what it is (`musicbrainz:recording:<mbid>`
+   * for a song, `musicbrainz:release-group:<mbid>` for an album, `musicbrainz:artist:<mbid>` for an
+   * artist) when AirMeta has matched it, else its source's key (`deezer|applemusic|spotify:<type>:<id>`).
+   */
+  pageKey: string
   /** The album's or song's title, or the artist's name. */
   title: string
   /** Who made the album or song; null for an artist. */

@@ -649,11 +649,12 @@ export function catalogSchemas() {
     MusicChartItem: {
       type: 'object',
       description:
-        'A Deezer, Apple Music or Spotify (kworb.net) chart entry. Open it through its MusicBrainz match: search albums by artist and title, or artists by name.',
+        'A Deezer, Apple Music or Spotify (kworb.net) chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).',
       required: [
         'mediaKey',
         'provider',
         'resourceType',
+        'pageKey',
         'title',
         'artist',
         'albumTitle',
@@ -672,6 +673,13 @@ export function catalogSchemas() {
         },
         provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb'] },
         resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
+        pageKey: {
+          type: 'string',
+          description:
+            'The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it.',
+          pattern:
+            '^(musicbrainz:(recording|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$',
+        },
         title: string,
         artist: { type: ['string', 'null'] },
         albumTitle: { type: ['string', 'null'] },

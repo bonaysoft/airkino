@@ -39,6 +39,7 @@ describe('Deezer charts [spec: music/charts-from-deezer]', () => {
         mediaKey: 'deezer:album:302127',
         provider: 'deezer',
         resourceType: 'album',
+        pageKey: 'deezer:album:302127',
         title: 'Discovery',
         artist: 'Daft Punk',
         albumTitle: null,

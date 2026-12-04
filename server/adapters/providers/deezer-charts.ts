@@ -50,6 +50,7 @@ export function toMusicChartItem(entry: DeezerEntry): MusicChartItem | null {
     mediaKey: `deezer:${kind}:${entry.id}`,
     provider: 'deezer',
     resourceType: kind,
+    pageKey: `deezer:${kind}:${entry.id}`,
     title,
     artist: kind === 'artist' ? null : (entry.artist?.name ?? null),
     albumTitle: kind === 'track' ? (entry.album?.title ?? null) : null,

@@ -208,7 +208,14 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     },
     musicCountryCharts: {
       chart: vi.fn(async () => ({
-        results: [{ ...deezerAlbum, mediaKey: 'applemusic:album:1440857781', provider: 'applemusic' as const }],
+        results: [
+          {
+            ...deezerAlbum,
+            mediaKey: 'applemusic:album:1440857781',
+            provider: 'applemusic' as const,
+            pageKey: 'applemusic:album:1440857781',
+          },
+        ],
         page: 1,
         totalResults: 100,
         totalPages: 5,
@@ -217,12 +224,19 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     spotifyCharts: {
       chart: vi.fn(async () => ({
         results: [
-          { ...deezerAlbum, mediaKey: 'kworb:track:t1', provider: 'kworb' as const, resourceType: 'track' as const },
+          {
+            ...deezerAlbum,
+            mediaKey: 'kworb:track:t1',
+            provider: 'kworb' as const,
+            resourceType: 'track' as const,
+            pageKey: 'spotify:track:t1',
+          },
         ],
         page: 1,
         totalResults: 199,
         totalPages: 10,
       })),
+      covers: vi.fn(async ({ songs }: { songs: { item: unknown }[] }) => songs.map((song) => song.item)),
     },
     musicIds: {
       match: vi.fn(async (queries: Array<{ source: string; type: string; id: string }>) =>
@@ -303,6 +317,7 @@ const deezerAlbum = {
   mediaKey: 'deezer:album:302127',
   provider: 'deezer',
   resourceType: 'album',
+  pageKey: 'deezer:album:302127',
   title: 'Discovery',
   artist: 'Daft Punk',
   albumTitle: null,
@@ -642,13 +657,10 @@ describe('catalog resources and parent relationships', () => {
     const { request, deps } = fixture()
     const response = await request('/charts/songs-spotify/entries?country=jp&pageSize=20')
     expect(response.status).toBe(200)
-    expect(deps.spotifyCharts.chart).toHaveBeenCalledWith({
-      country: 'jp',
-      page: 1,
-      pageSize: 20,
-      withDeezer: true,
-      withAppleMusic: true,
-    })
+    expect(deps.spotifyCharts.chart).toHaveBeenCalledWith({ country: 'jp', page: 1, pageSize: 20 })
+    expect(deps.spotifyCharts.covers).toHaveBeenCalledWith(
+      expect.objectContaining({ country: 'jp', withDeezer: true, withAppleMusic: true }),
+    )
     expect(await response.json()).toMatchObject({
       items: [{ rank: 1, item: { mediaKey: 'kworb:track:t1', provider: 'kworb' } }],
       pagination: { totalItems: 199, totalPages: 10 },

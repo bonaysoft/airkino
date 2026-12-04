@@ -4,6 +4,7 @@ import type {
   MetadataReadResult,
   SpotifyChartProvider,
   SpotifyChartQuery,
+  SpotifySongCoverQuery,
 } from '@server/usecases/ports'
 import { MusicProviderError } from '@server/usecases/ports'
 import { musicSearchTitle, sameMusicName } from '@shared/music-names'
@@ -43,6 +44,7 @@ export function toKworbChartItem(entry: KworbEntry): MusicChartItem | null {
     mediaKey: `kworb:track:${entry.trackId}`,
     provider: 'kworb',
     resourceType: 'track',
+    pageKey: `spotify:track:${entry.trackId}`,
     title: entry.title,
     artist,
     albumTitle: null,
@@ -73,9 +75,6 @@ function toEntries(result: MetadataReadResult | undefined): KworbEntry[] {
   return entries as KworbEntry[]
 }
 
-/** A version of a song other than the song itself, which a loose match passes over. */
-const OTHER_VERSION = /\b(remix|slowed|sped up|reverb|karaoke|instrumental|cover|acoustic|live|inst\.?)\b|カラオケ/i
-
 function trackSearch(q: string): MetadataRead {
   return { provider: 'deezer', path: `search/track?${new URLSearchParams({ q, limit: '5' })}` }
 }
@@ -83,9 +82,6 @@ function trackSearch(q: string): MetadataRead {
 /** An exact search on the song's artist and title. */
 const exactSearch = (item: MusicChartItem) =>
   trackSearch(`artist:${quoted(item.artist ?? '')} track:${quoted(musicSearchTitle(item.title))}`)
-
-/** A plain search on the artist and title, for a song Deezer names in another script or language. */
-const looseSearch = (item: MusicChartItem) => trackSearch(`${item.artist} ${musicSearchTitle(item.title)}`)
 
 function tracksIn(result: MetadataReadResult | undefined): DeezerTrack[] {
   const found = result?.status === 200 ? (result.body as { data?: unknown } | null)?.data : undefined
@@ -95,10 +91,6 @@ function tracksIn(result: MetadataReadResult | undefined): DeezerTrack[] {
 /** The same song by the same artist among Deezer's tracks. */
 const exactMatch = (item: MusicChartItem, tracks: DeezerTrack[]) =>
   tracks.find((track) => sameMusicName(track.title, item.title) && sameMusicName(track.artist?.name, item.artist))
-
-/** Deezer's best guess by the same artist that is not another version of a song. */
-const looseMatch = (item: MusicChartItem, tracks: DeezerTrack[]) =>
-  tracks.find((track) => sameMusicName(track.artist?.name, item.artist) && !OTHER_VERSION.test(track.title ?? ''))
 
 interface AppleSong {
   name?: string
@@ -117,13 +109,9 @@ function appleSongsIn(result: MetadataReadResult | undefined): AppleSong[] {
   return Array.isArray(found) ? (found as AppleSong[]) : []
 }
 
-/** The song on Apple's chart with the same title, by the same artist or the only one of that title. */
-function appleMatch(item: MusicChartItem, songs: AppleSong[]): AppleSong | undefined {
-  const titled = songs.filter((song) => sameMusicName(song.name, item.title))
-  return (
-    titled.find((song) => sameMusicName(song.artistName, item.artist)) ?? (titled.length === 1 ? titled[0] : undefined)
-  )
-}
+/** The song on Apple's chart with the same title by the same artist. */
+const appleMatch = (item: MusicChartItem, songs: AppleSong[]) =>
+  songs.find((song) => sameMusicName(song.name, item.title) && sameMusicName(song.artistName, item.artist))
 
 interface Art {
   albumTitle?: string | null
@@ -142,15 +130,10 @@ function withArt(item: MusicChartItem, art: Art | null): MusicChartItem {
   }
 }
 
-function deezerArt(track: DeezerTrack | undefined, exact: boolean): Art | null {
+function deezerArt(track: DeezerTrack | undefined): Art | null {
   if (!track?.album) return null
   const imageUrl = realImage(track.album.cover_xl) ?? realImage(track.album.cover_big)
-  // A song found only by a looser search may sit on another album, so it gives no album title.
-  return {
-    albumTitle: exact ? (track.album.title ?? null) : null,
-    imageUrl,
-    thumbnailUrl: realImage(track.album.cover_big) ?? imageUrl,
-  }
+  return { albumTitle: track.album.title ?? null, imageUrl, thumbnailUrl: realImage(track.album.cover_big) ?? imageUrl }
 }
 
 function appleArt(song: AppleSong | undefined): Art | null {
@@ -158,59 +141,70 @@ function appleArt(song: AppleSong | undefined): Art | null {
   return imageUrl ? { imageUrl, thumbnailUrl: artworkAt(song?.artworkUrl100, 400) } : null
 }
 
-/**
- * Each song with its cover and, when Deezer has the very song, its album: the cover of the same
- * song on the country's Apple Music chart first, then Deezer's by an exact search on the artist
- * and title, then by a plain one for songs Deezer names in another script or language.
- */
-async function withArtwork(
-  cloud: Pick<MetadataCloud, 'batch'>,
-  items: MusicChartItem[],
-  apple: AppleSong[],
-): Promise<MusicChartItem[]> {
-  const exact = await cloud.batch(items.map(exactSearch)).catch(() => [])
-  let found = items.map((item, index) =>
-    withArt(
-      withArt(item, appleArt(appleMatch(item, apple))),
-      deezerArt(exactMatch(item, tracksIn(exact[index])), true),
-    ),
+/** The Cover Art Archive's front of a release group, which the archive answers with a redirect to the image. */
+const ARCHIVE = 'https://coverartarchive.org/release-group'
+const archiveIndex = (releaseGroup: string): MetadataRead => ({
+  provider: 'coverartarchive',
+  path: `release-group/${releaseGroup}`,
+})
+
+function archiveArt(releaseGroup: string): Art {
+  return { imageUrl: `${ARCHIVE}/${releaseGroup}/front`, thumbnailUrl: `${ARCHIVE}/${releaseGroup}/front-500` }
+}
+
+/** Whether the archive holds art for each release group: it redirects to the index when it does. */
+async function archived(cloud: Pick<MetadataCloud, 'batch'>, releaseGroups: string[]): Promise<Set<string>> {
+  if (releaseGroups.length === 0) return new Set()
+  const results = await cloud.batch(releaseGroups.map(archiveIndex)).catch(() => [])
+  return new Set(
+    releaseGroups.filter((_, index) => {
+      const status = results[index]?.status ?? 0
+      return status === 200 || (status >= 300 && status < 400)
+    }),
   )
-  const bare = found.filter((item) => !item.thumbnailUrl)
-  if (bare.length === 0) return found
-  const loose = await cloud.batch(bare.map(looseSearch)).catch(() => [])
-  found = found.map((item) => {
-    const index = bare.indexOf(item)
-    return index < 0 ? item : withArt(item, deezerArt(looseMatch(item, tracksIn(loose[index])), false))
-  })
-  return found
 }
 
 /**
  * Spotify's daily song chart of a country from kworb.net, read through AirMeta's batch endpoint. The
- * chart names no albums and has no art, so each song on the page is looked up on Apple Music's chart
- * of the country and on Deezer, as far as each may be read.
+ * chart names no albums and has no art, so a song's cover is its MusicBrainz album's on the Cover
+ * Art Archive, else the very song's on the country's Apple Music chart, else on Deezer by an exact
+ * search on its artist and title, as far as each may be read.
  */
 export function createKworbCharts(cloud: Pick<MetadataCloud, 'batch'>): SpotifyChartProvider {
   return {
-    async chart({ country, page, pageSize, withDeezer, withAppleMusic }: SpotifyChartQuery) {
-      // Apple builds a chart slowly the first time it is asked for: read it apart, so it never holds the chart up.
-      const [[result], [apple]] = await Promise.all([
-        cloud.batch([{ provider: 'kworb', path: `spotify/country/${country}_daily.html` }]),
-        withAppleMusic ? cloud.batch([appleSongs(country)]).catch(() => []) : Promise.resolve([]),
-      ])
+    async chart({ country, page, pageSize }: SpotifyChartQuery) {
+      const [result] = await cloud.batch([{ provider: 'kworb', path: `spotify/country/${country}_daily.html` }])
       const items = toEntries(result)
         .map(toKworbChartItem)
         .filter((item): item is MusicChartItem => item !== null)
-      let results = items.slice((page - 1) * pageSize, page * pageSize)
-      const songs = appleSongsIn(apple)
-      if (withDeezer && results.length > 0) results = await withArtwork(cloud, results, songs)
-      else results = results.map((item) => withArt(item, appleArt(appleMatch(item, songs))))
       return {
-        results,
+        results: items.slice((page - 1) * pageSize, page * pageSize),
         page,
         totalPages: Math.max(1, Math.ceil(items.length / pageSize)),
         totalResults: items.length,
       }
+    },
+
+    async covers({ country, songs, withDeezer, withAppleMusic }: SpotifySongCoverQuery) {
+      const groups = [...new Set(songs.flatMap((song) => (song.releaseGroup ? [song.releaseGroup] : [])))]
+      const [held, [apple]] = await Promise.all([
+        archived(cloud, groups),
+        withAppleMusic ? cloud.batch([appleSongs(country)]).catch(() => []) : Promise.resolve([]),
+      ])
+      const charted = appleSongsIn(apple)
+      let found = songs.map(({ item, releaseGroup }) =>
+        releaseGroup && held.has(releaseGroup)
+          ? withArt(item, archiveArt(releaseGroup))
+          : withArt(item, appleArt(appleMatch(item, charted))),
+      )
+      const bare = found.filter((item) => !item.thumbnailUrl)
+      if (!withDeezer || bare.length === 0) return found
+      const exact = await cloud.batch(bare.map(exactSearch)).catch(() => [])
+      found = found.map((item) => {
+        const index = bare.indexOf(item)
+        return index < 0 ? item : withArt(item, deezerArt(exactMatch(item, tracksIn(exact[index]))))
+      })
+      return found
     },
   }
 }

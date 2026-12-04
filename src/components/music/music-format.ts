@@ -1,4 +1,5 @@
 import { isMusicBrainzId, parseMediaKey } from '@shared/media-key'
+import type { MusicChartItem } from '@shared/types'
 
 /** The MusicBrainz id of a `musicbrainz:<type>:<mbid>` key, or a bare MusicBrainz id; null for anything else. */
 function mbidOf(key: string, type: string): string | null {
@@ -27,6 +28,19 @@ export function songPath(recordingKey: string | null | undefined): string | null
 /** An artist's page, `/music/artists/<mbid>`, from their key (`musicbrainz:artist:<mbid>`) or id. */
 export function artistPath(artistKey: string): string {
   return `/music/artists/${mbidOf(artistKey, 'artist') ?? encodeURIComponent(artistKey)}`
+}
+
+const CHART_PAGES = { track: 'songs', album: 'albums', artist: 'artists' } as const
+
+/**
+ * Where a chart entry opens: its song, album or artist page by the MusicBrainz id AirMeta matched it
+ * to, else by its id on its source (`/music/songs/spotify-<id>`), which says what it is.
+ */
+export function chartItemPath(item: Pick<MusicChartItem, 'resourceType' | 'pageKey'>): string {
+  const parts = parseMediaKey(item.pageKey)
+  const section = CHART_PAGES[item.resourceType]
+  if (parts?.provider === 'musicbrainz' && isMusicBrainzId(parts.id)) return `/music/${section}/${parts.id}`
+  return `/music/${section}/${parts ? `${parts.provider}-${encodeURIComponent(parts.id)}` : encodeURIComponent(item.pageKey)}`
 }
 
 /** A track's length as `m:ss`. */

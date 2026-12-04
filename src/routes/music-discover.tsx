@@ -19,7 +19,7 @@ import {
   MusicHeader,
   musicTabPaths,
 } from '@/components/music/music-chrome'
-import { albumPath } from '@/components/music/music-format'
+import { albumPath, chartItemPath } from '@/components/music/music-format'
 import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,7 +27,6 @@ import { useLibraryAlbums } from '@/hooks/use-music-queries'
 import { useMusicChart } from '@/hooks/use-resource-queries'
 import type { MusicChartId } from '@/lib/api'
 import { usePlayAlbum } from '@/routes/music'
-import { chartItemPath } from '@/routes/music-chart-open'
 
 const DISCOVER_KINDS = ['all', 'albums', 'songs', 'artists'] as const
 type DiscoverKind = (typeof DISCOVER_KINDS)[number]

@@ -44,6 +44,7 @@ describe('Apple Music charts [spec: music/charts-by-country]', () => {
       mediaKey: 'applemusic:album:1440857781',
       provider: 'applemusic',
       resourceType: 'album',
+      pageKey: 'applemusic:album:1440857781',
       title: 'OK Computer',
       artist: 'Radiohead',
       albumTitle: null,
