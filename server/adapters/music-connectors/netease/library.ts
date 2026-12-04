@@ -1,5 +1,5 @@
 import type { ImportedMusicPlaylist, ImportedMusicRelease, ImportedMusicTrack } from '@server/usecases/ports'
-import { neteaseError, weapiRequest } from './client'
+import { eapiRequest, neteaseError, weapiRequest } from './client'
 import { toPlaylist, toRelease, toTrack } from './mapper'
 import type { NeteaseAlbum, NeteasePlaylist, NeteaseProfile, NeteaseSong } from './types'
 
@@ -46,6 +46,22 @@ export async function listTracks(credentials: string[], playlistId: string): Pro
     tracks.push(...(response.body.songs ?? []).map(toTrack).filter((item) => item !== null))
   }
   return tracks
+}
+
+/** How many songs a search reads; the song asked for is nearly always among the first. */
+const SONG_SEARCH_LIMIT = 30
+
+/** Netease's song search (`type` 1), in Netease's order of relevance. */
+export async function searchSongs(credentials: string[], query: string): Promise<ImportedMusicTrack[]> {
+  const response = await eapiRequest<{ code?: number; message?: string; result?: { songs?: NeteaseSong[] } }>(
+    '/api/cloudsearch/pc',
+    { s: query, type: 1, limit: SONG_SEARCH_LIMIT, offset: 0, total: true },
+    credentials,
+  )
+  if (response.body.code !== undefined && response.body.code !== 200) {
+    throw new Error(neteaseError('Netease search failed', response.body))
+  }
+  return (response.body.result?.songs ?? []).map(toTrack).filter((item) => item !== null)
 }
 
 export async function getReleases(credentials: string[], releaseIds: string[]): Promise<ImportedMusicRelease[]> {

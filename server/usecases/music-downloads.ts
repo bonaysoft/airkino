@@ -7,14 +7,13 @@ import {
   DEFAULT_MUSIC_DOWNLOAD_QUALITY,
   getAirkinoDownloadResourceDirectory,
 } from '@shared/download-metadata'
-import type { CreateDownloadResult, MusicDownloadQuality, MusicTrackDownloadInput } from '@shared/types'
+import type { MusicDownloadQuality } from '@shared/types'
+import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
-import { submitDownload } from './downloaders'
-import { musicLaneKey } from './media-subscriptions'
+import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import {
   type ConnectorRecord,
   type DownloadRecord,
-  type DownloadRecordRecord,
   MusicResourceUnavailableError,
   type MusicTrackAvailabilityResult,
   type MusicTrackRecord,
@@ -63,239 +62,72 @@ export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: st
   }
 }
 
-export async function submitMusicTrackDownload(
-  deps: Deps,
-  userId: string,
-  trackId: string,
-  input: MusicTrackDownloadInput,
-  downloadId?: string,
-): Promise<CreateDownloadResult> {
-  const track = await deps.musicCollectionsRepo.getLibraryTrack(userId, trackId, input.releaseId)
-  if (!track) throw new MusicDownloadError('Music track was not found in the library.', 404)
-  const module = deps.musicConnectors.get(track.provider)
-  if (!module?.definition.capabilities.includes('music.tracks.download')) {
-    throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
-  }
-
-  const connector = await deps.connectorsRepo.findByKind(userId, track.provider)
-  if (!connector?.enabled || connector.status !== 'connected' || !connector.credentialsEncrypted) {
-    throw new MusicDownloadError(`The ${track.provider} connector is not available.`, 409)
-  }
-  const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
-  if (!downloader) throw new MusicDownloadError('Downloader is not available.', 404)
-  if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes('http')) {
-    throw new MusicDownloadError(`${downloader.kind} does not support HTTP file downloads.`, 400)
-  }
-
-  const now = new Date().toISOString()
-  const laneKey = musicLaneKey(connector.id)
-  const quality = input.quality ?? DEFAULT_MUSIC_DOWNLOAD_QUALITY
-  let current = downloadId
-    ? undefined
-    : (await deps.downloadRecordsRepo.listByResourceKeys(userId, 'music_track', [track.mediaKey]))[0]
-  let downloadRecordId: string | null = null
-
-  if (!current) {
-    const record: DownloadRecordRecord = {
-      id: crypto.randomUUID(),
-      userId,
-      resourceKind: 'music_track',
-      resourceKey: track.mediaKey,
-      laneKey,
-      generation: 1,
-      downloaderId: input.downloaderId,
-      config: { preferredQuality: quality, resolvedQuality: null, releaseId: track.release?.id ?? null, downloadId },
-      status: 'queued',
-      attemptCount: 0,
-      externalTaskId: null,
-      firstAcceptedAt: null,
-      lastAcceptedAt: null,
-      manualRequestedAt: now,
-      errorMessage: null,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const created = await deps.downloadRecordsRepo.create(record)
-    if (created) {
-      downloadRecordId = record.id
-    } else {
-      current = (await deps.downloadRecordsRepo.listByResourceKeys(userId, 'music_track', [track.mediaKey]))[0]
-      if (!current) throw new MusicDownloadError('Music download record disappeared while it was queued.', 409)
-    }
-  }
-
-  if (current) {
-    if (current.status === 'accepted' && !input.force) {
-      throw new MusicDownloadError('This music track was already submitted. Choose download again to continue.', 409)
-    }
-    if (current.status === 'queued' || current.status === 'resolving' || current.status === 'submitting') {
-      if (!current.manualRequestedAt) {
-        await deps.downloadRecordsRepo.update(current.id, current.generation, {
-          manualRequestedAt: now,
-          updatedAt: now,
-        })
-      }
-      downloadRecordId = current.id
-    } else {
-      const updated = await deps.downloadRecordsRepo.update(current.id, current.generation, {
-        laneKey,
-        generation: current.generation + 1,
-        downloaderId: input.downloaderId,
-        config: { preferredQuality: quality, resolvedQuality: null, releaseId: track.release?.id ?? null },
-        status: 'queued',
-        attemptCount: 0,
-        externalTaskId: null,
-        manualRequestedAt: now,
-        errorMessage: null,
-        updatedAt: now,
-      })
-      if (!updated) throw new MusicDownloadError('Music download record changed while it was queued.', 409)
-      downloadRecordId = updated.id
-    }
-  }
-
-  if (!downloadRecordId) throw new Error('Music download record was not queued.')
-  await deps.downloadDispatchQueue.wake(laneKey)
-  return { downloaderId: input.downloaderId, downloadRecordId, status: 'queued' }
-}
-
-export async function dispatchMusicDownloadRecord(
+/**
+ * Starts downloading a connector's song for a request (ADR 0016): the song's best quality the
+ * connector serves is resolved first, so a song it cannot serve is refused here, then the
+ * download goes to the first online downloader in the administrator's order and fetches the song
+ * from Airkino with a one-day key. The same idempotency key returns the same download.
+ */
+export async function startSourceSongDownload(
   deps: Deps,
   env: Env,
-  record: DownloadRecordRecord,
-  connectorId: string,
-): Promise<void> {
-  const track = await deps.musicCollectionsRepo.getTrackByMediaKey(record.resourceKey, record.config.releaseId)
-  if (!track) throw new MusicDownloadError('Music track was not found.', 404)
-  if (!record.downloaderId) throw new MusicDownloadError('Downloader is not available.', 404)
-  const canonicalDownload = await ensureCanonicalDownload(deps, record, track)
-  const connector = await deps.connectorsRepo.get(record.userId, connectorId)
-  if (!connector?.enabled || connector.status !== 'connected' || !connector.credentialsEncrypted) {
-    throw new MusicDownloadError(`The ${track.provider} connector is not available.`, 409)
-  }
-
+  input: { userId: string; connector: ConnectorRecord; track: MusicTrackRecord; idempotencyKey: string },
+): Promise<DownloadRecord> {
+  const { userId, connector, track, idempotencyKey } = input
+  const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
+  if (existing) return existing
   let resource: ResolvedMusicResource
   try {
-    resource = await resolvePreferredTrackResource(deps, env, track, connector, record.config.preferredQuality, 2_000)
-    await setTrackAvailability(deps, record.userId, connector.id, track.id, availableResult())
+    resource = await resolvePreferredTrackResource(deps, env, track, connector, DEFAULT_MUSIC_DOWNLOAD_QUALITY)
+    await setTrackAvailability(deps, connector.userId, connector.id, track.id, availableResult())
   } catch (error) {
-    await setTrackAvailability(deps, record.userId, connector.id, track.id, availabilityFromError(error))
+    await setTrackAvailability(deps, connector.userId, connector.id, track.id, availabilityFromError(error))
     throw error
   }
-
-  if (!(await deps.downloadRecordsRepo.isWanted(record.id))) {
-    await deps.downloadRecordsRepo.update(record.id, record.generation, {
-      status: 'canceled',
-      errorMessage: null,
-      updatedAt: new Date().toISOString(),
-    })
-    await deps.downloadsRepo.update(canonicalDownload.userId, canonicalDownload.id, canonicalDownload.updatedAt, {
-      status: 'canceled',
-      completedAt: new Date().toISOString(),
-    })
-    return
-  }
-
+  const downloader = await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
+  const storage = await deps.storagesRepo?.getDefault()
+  if (!storage) throw new MusicDownloadError('An enabled storage is required for downloads.', 409)
   const key = createAccessKey()
   const now = new Date()
-  const filename = buildMusicDownloadFilename(track, resource.extension)
-  const access = {
+  await deps.musicDownloadKeysRepo.create({
     id: crypto.randomUUID(),
     keyHash: await hashAccessKey(key),
-    userId: record.userId,
+    userId: connector.userId,
     connectorId: connector.id,
     trackId: track.id,
-    downloaderId: record.downloaderId,
+    downloaderId: downloader.id,
     quality: resource.quality,
     resourceEncrypted: null,
     expiresAt: new Date(now.getTime() + MUSIC_DOWNLOAD_KEY_TTL_MS).toISOString(),
     revokedAt: null,
     createdAt: now.toISOString(),
-  }
-  await deps.musicDownloadKeysRepo.create(access)
-  await deps.downloadRecordsRepo.update(record.id, record.generation, {
-    config: { ...record.config, resolvedQuality: resource.quality },
-    status: 'submitting',
-    updatedAt: now.toISOString(),
   })
-
   const downloadUrl = new URL(`/api/music/tracks/${encodeURIComponent(track.id)}/content`, env.PUBLIC_APP_ORIGIN)
   downloadUrl.searchParams.set('key', key)
   const targetSubdirectory = buildMusicDownloadSubdirectory(track)
-  try {
-    const result = await submitDownload(deps, {
-      downloaderId: record.downloaderId,
-      sourceType: 'http',
-      uri: downloadUrl.toString(),
-      title: filename,
-      category: 'airkino:music',
-      targetSubdirectory,
-      tags: emptyDownloadTags(),
-    })
-    const acceptedAt = new Date().toISOString()
-    await deps.downloadRecordsRepo.update(record.id, record.generation, {
-      status: 'accepted',
-      externalTaskId: result.externalTaskId ?? null,
-      firstAcceptedAt: record.firstAcceptedAt ?? acceptedAt,
-      lastAcceptedAt: acceptedAt,
-      errorMessage: null,
-      updatedAt: acceptedAt,
-    })
-    const download = await deps.downloadsRepo.get(canonicalDownload.userId, canonicalDownload.id)
-    if (download) {
-      const updated = await deps.downloadsRepo.update(download.userId, download.id, download.updatedAt, {
-        status: 'submitted',
-        externalTaskId: result.externalTaskId ?? null,
-        spec: {
-          sourceType: 'http',
-          uri: downloadUrl.toString(),
-          title: filename,
-          category: 'airkino:music',
-          targetSubdirectory,
-          targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
-            .filter(Boolean)
-            .join('/'),
-          tags: emptyDownloadTags(),
-        },
-      })
-      if (updated?.externalTaskId) {
-        await deps.downloadReconciliationQueue?.enqueue({ userId: updated.userId, downloadId: updated.id }, 5)
-      }
-    }
-  } catch (error) {
-    await deps.musicDownloadKeysRepo.revoke(access.id, new Date().toISOString())
-    throw error
-  }
-}
-
-async function ensureCanonicalDownload(
-  deps: Deps,
-  record: DownloadRecordRecord,
-  track: MusicTrackRecord,
-): Promise<DownloadRecord> {
-  const id = record.config.downloadId ?? record.id
-  const existing = await deps.downloadsRepo.get(record.userId, id)
-  if (existing) return existing
-  if (!record.downloaderId) throw new MusicDownloadError('Downloader is not available.', 404)
-  const download: DownloadRecord = {
-    id,
-    userId: record.userId,
-    idempotencyKey: `dispatch:${record.id}`,
-    requestHash: `dispatch:${record.id}`,
+  const record: DownloadRecord = {
+    id: crypto.randomUUID(),
+    userId,
+    idempotencyKey,
+    requestHash: idempotencyKey,
     resourceRef: `music-track:${track.mediaKey}`,
     resourceKind: 'music_track',
     resourceKey: track.mediaKey,
-    downloaderId: record.downloaderId,
-    storageId: null,
+    downloaderId: downloader.id,
+    storageId: storage.id,
     infoHash: null,
     spec: {
       sourceType: 'http',
-      uri: `internal:music-track:${track.id}`,
-      title: track.title,
+      uri: downloadUrl.toString(),
+      title: buildMusicDownloadFilename(track, resource.extension),
       category: 'airkino:music',
+      targetSubdirectory,
+      targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
+        .filter(Boolean)
+        .join('/'),
       tags: emptyDownloadTags(),
     },
-    status: 'resolving',
+    status: 'submitting',
     stage: null,
     externalTaskId: null,
     downstreamStatus: null,
@@ -311,20 +143,23 @@ async function ensureCanonicalDownload(
     error: null,
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
-    legacyDownloadRecordId: record.id,
+    legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
-    autoRouted: false,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
+    autoRouted: true,
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
     completedAt: null,
   }
-  if (!(await deps.downloadsRepo.create(download))) {
-    const raced = await deps.downloadsRepo.get(record.userId, id)
+  if (!(await deps.downloadsRepo.create(record))) {
+    const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
     if (raced) return raced
-    throw new Error('Canonical download disappeared while it was created.')
+    throw new Error('The song download disappeared while it was created.')
   }
-  return download
+  const started = await startDownloadTask(deps, env, record, { downloader })
+  if (started.status !== 'queued') return started
+  const [moved] = await rerouteQueuedDownloads(deps, env, started.id)
+  return moved ?? started
 }
 
 export async function resolveMusicTrackDownload(

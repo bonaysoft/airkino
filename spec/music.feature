@@ -1,11 +1,11 @@
 Feature: Music
   Music has the same three tabs as Films & Series: Library (what the drive holds), Discover (the
   MusicBrainz and ListenBrainz catalogue) and Saved (the member's liked albums and songs, and the
-  playlists synced from their music connectors). An album is got the way a film is: Get it makes a
-  request, which fulfils itself, and the album is filed in the library once it downloads (IA D5).
-  MusicBrainz is the only catalogue: a music connector such as Netease brings in the member's
-  playlists and downloads their songs, and each song is matched to MusicBrainz before it is got,
-  so whatever is downloaded is filed in the library under its MusicBrainz album.
+  playlists synced from their music connectors). MusicBrainz is the only catalogue (ADR 0016): a
+  member gets an album, a song or an artist's albums by requesting it, the way a film is got, and
+  the request fulfils itself from the indexers and the music connectors. A music connector such as
+  Netease only imports the member's playlists and serves songs as a source; whatever is downloaded
+  is filed in the library under its MusicBrainz album (IA D5).
   A persistent mini player plays the library's songs while the member moves around the app.
 
   @music/library-browse @web
@@ -99,21 +99,53 @@ Feature: Music
     And a song MusicBrainz does not know is marked as not found, and is looked up again a week later
 
   @music/playlist-auto-download-matched @usecase
-  Scenario: Automatic download of a playlist gets only the songs matched to MusicBrainz
+  Scenario: Automatic requests of a playlist request only the songs matched to MusicBrainz
     Given a synced playlist with songs that are matched and songs that are not
-    When the member turns on automatic download
-    Then the matched songs are queued, and the others are counted as not matched and are not downloaded
-    And a song that is matched later is queued the next time the playlist is checked
+    When the member turns on automatic requests
+    Then each matched song is requested as the member, under their approval and weekly quota
+    And the others are counted as not matched and are not requested
+    And a song that is matched later is requested the next time the playlist is checked
 
-  @music/playlist-song-download-matched @usecase
-  Scenario: A single song is downloaded only when it is matched to MusicBrainz
-    Given a synced playlist song that is not matched to MusicBrainz
-    When a member asks to download it
-    Then the download is refused, saying the song is not matched to MusicBrainz
+  @music/song-requested @usecase
+  Scenario: A song is got by requesting its MusicBrainz recording
+    Given a song on MusicBrainz, found by search, on an album page or in a synced playlist
+    When a member chooses Get it
+    Then a request for the song's MusicBrainz recording is made
+    And a connector's song is never downloaded directly, outside a request
+
+  @music/song-from-connector @usecase
+  Scenario: A song request is fetched from a music connector
+    Given an approved request for a song
+    When it is fulfilled
+    Then the music connectors are searched for the song, the requester's first, and the first song with the same title, artist, length and version that a connector serves in full is downloaded
+    And the song is filed under its MusicBrainz album, and its download completes the request
+    And a song the library holds completes the request at once, and one no connector has waits and is searched again
+
+  @music/album-from-connector @usecase
+  Scenario: An album no indexer has is fetched song by song from the music connectors
+    Given an approved request for an album that no indexer lists
+    When it is fulfilled
+    Then each song of the album the library does not hold is fetched from the music connectors, a few at a time
+    And the request is completed once the library holds every song of the album
+
+  @music/artist-follow @usecase
+  Scenario: Following an artist gets their albums
+    Given a member follows an artist, by requesting them
+    When the follow is checked, once a day
+    Then each album and EP of theirs released from the day of the follow becomes an approved album request of the member
+    And with every album asked for, their earlier albums are requested as well
+    And an album the member already requested or the library holds is not requested again
+
+  @music/search-artists-songs @web
+  Scenario: Music search finds artists and songs, to follow and to get
+    Given MusicBrainz knows an artist and their songs
+    When a member searches Music
+    Then the results list albums, artists and songs
+    And an artist page offers Follow, and a song offers Get it
 
   @music/playlist-song-in-library @api
-  Scenario: A downloaded playlist song is filed in the library on its MusicBrainz album
-    Given a synced playlist song matched to a MusicBrainz album
+  Scenario: A song downloaded from a connector is filed in the library on its MusicBrainz album
+    Given a connector song tied to a MusicBrainz recording and album
     When it downloads from Netease
     Then its file is filed under Music/Artist/Album (Year) of that album and placed on its MusicBrainz track
     And the album and the song are listed in Music → Library and play from the storage
@@ -123,7 +155,8 @@ Feature: Music
   Scenario: A playlist shows which songs are not matched to MusicBrainz
     Given a synced playlist with a song MusicBrainz does not know
     When a member opens the playlist
-    Then that song is marked as not on MusicBrainz and offers no download
+    Then that song is marked as not on MusicBrainz and cannot be requested
+    And a matched song offers Get it, or shows where its request stands
 
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead

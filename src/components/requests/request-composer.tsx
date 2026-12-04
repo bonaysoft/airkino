@@ -1,4 +1,4 @@
-import type { BookFormat, RequestKind } from '@shared/types'
+import type { ArtistFollowScope, BookFormat, RequestKind } from '@shared/types'
 import { Inbox, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
@@ -20,6 +20,9 @@ export interface RequestTarget {
   seasonNumber?: number
   /** A book: the format to get (an ebook when left out). */
   bookFormat?: BookFormat
+  /** An artist: follow them, from the follow day on (`new`) or with every album too (`all`). */
+  follow?: boolean
+  followScope?: ArtistFollowScope
 }
 
 interface RequestComposerValue {
@@ -27,7 +30,7 @@ interface RequestComposerValue {
    * Requests a target. With `inline`, a refusal for the member's weekly quota is kept for the
    * control that made it to show (see `refusalFor`) instead of a toast.
    */
-  requestItem: (target: RequestTarget, options?: { inline?: boolean }) => void
+  requestItem: (target: RequestTarget, options?: { inline?: boolean; onSuccess?: () => void }) => void
   /** Why the last inline request for this target was refused for the weekly quota, if it was. */
   refusalFor: (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber' | 'bookFormat'>) => string | null
   /** Opens the search palette to pick what to request. */
@@ -45,12 +48,21 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
   const [refusal, setRefusal] = useState<{ key: string; message: string } | null>(null)
 
   const submit = useCallback(
-    (target: RequestTarget, inline: boolean) => {
+    (target: RequestTarget, inline: boolean, onSuccess?: () => void) => {
       setRefusal(null)
       create.mutate(
-        { mediaKey: target.mediaKey, seasonNumber: target.seasonNumber, bookFormat: target.bookFormat },
         {
-          onSuccess: () => toast.success(t('requestSubmitted', { title: target.title })),
+          mediaKey: target.mediaKey,
+          seasonNumber: target.seasonNumber,
+          bookFormat: target.bookFormat,
+          follow: target.follow,
+          followScope: target.followScope,
+        },
+        {
+          onSuccess: () => {
+            toast.success(t('requestSubmitted', { title: target.title }))
+            onSuccess?.()
+          },
           onError: (error) => {
             const quota = quotaRefusal(error, t, i18n.language)
             if (quota && inline) {
@@ -73,12 +85,12 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
   )
 
   const requestItem = useCallback(
-    (target: RequestTarget, options?: { inline?: boolean }) => {
+    (target: RequestTarget, options?: { inline?: boolean; onSuccess?: () => void }) => {
       if (target.kind === 'tv' && target.seasonNumber === undefined) {
         setSeriesTarget(target)
         return
       }
-      submit(target, Boolean(options?.inline))
+      submit(target, Boolean(options?.inline), options?.onSuccess)
     },
     [submit],
   )

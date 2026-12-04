@@ -124,6 +124,7 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     kind: 'movie',
     seasonNumber: null,
     bookFormat: null,
+    followScope: null,
     title: 'A film',
     year: '2026',
     imageUrl: null,

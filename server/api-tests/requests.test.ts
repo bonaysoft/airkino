@@ -288,6 +288,31 @@ describe('requests API', () => {
     expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(204)
   })
 
+  it("a playlist's songs are looked up among a member's requests in batches D1 accepts, withdrawn ones only when asked [spec: music/playlist-auto-download-matched]", async () => {
+    const member = await signIn('Playlist Fan', 'user')
+    const repo = createDeps(testEnv).requestsRepo
+    const keys = Array.from({ length: 230 }, (_, index) => `musicbrainz:recording:${crypto.randomUUID()}-${index}`)
+    const now = Date.now()
+    for (const [index, mediaKey] of keys.entries()) {
+      if (index % 50 !== 0) continue
+      await repo.create({
+        id: crypto.randomUUID(),
+        requestedByUserId: member.userId,
+        mediaKey,
+        seasonNumber: null,
+        display: { title: mediaKey, year: null, imageUrl: null },
+        createdAt: now + index,
+        status: 'approved',
+      })
+    }
+    const found = await repo.listForRequester(member.userId, keys)
+    expect(found.map((item) => item.mediaKey)).toEqual([keys[200], keys[150], keys[100], keys[50], keys[0]])
+
+    expect(await repo.withdraw(found[0].id, member.userId, now, ['approved'])).toBe(true)
+    expect(await repo.listForRequester(member.userId, keys)).toHaveLength(4)
+    expect(await repo.listForRequester(member.userId, keys, { includeWithdrawn: true })).toHaveLength(5)
+  })
+
   it('a download started from an approved request completes it [spec: requests/fulfil]', async () => {
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9001' })).json()) as RequestBody
     const { downloaderId } = await configureDownloads(admin)

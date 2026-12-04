@@ -37,7 +37,7 @@ import {
 } from '@server/usecases/requests'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
-import { BOOK_FORMATS, REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
+import { ARTIST_FOLLOW_SCOPES, BOOK_FORMATS, REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -59,6 +59,7 @@ const createSchema = z
     mediaKey: z.string().trim().min(1).max(300),
     seasonNumber: z.number().int().min(0).max(1000).optional(),
     follow: z.boolean().optional(),
+    followScope: z.enum(ARTIST_FOLLOW_SCOPES).optional(),
     bookFormat: z.enum(BOOK_FORMATS).optional(),
   })
   .strict()
@@ -284,6 +285,7 @@ function representation(c: Context<AppEnv>, item: RequestRecord, includeDownload
     requester: { id: item.requestedByUserId, name: item.requesterName },
     ...(includeDownload ? { download: item.download } : {}),
     follow: item.follow,
+    followScope: item.followScope,
     fulfilmentMessage: item.fulfilmentMessage,
     fulfilmentDetail: item.fulfilmentDetail,
     nextSearchAt: item.nextSearchAt === null ? null : new Date(item.nextSearchAt).toISOString(),

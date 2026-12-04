@@ -41,7 +41,31 @@ const editionParams = z.object({ mediaKey: keySchema('release') })
 const discParams = editionParams.extend({ discNumber: z.coerce.number().int().positive() })
 const trackParams = discParams.extend({ trackNumber: z.coerce.number().int().positive() })
 
+const nameQuery = z.object({ q: z.string().trim().min(1).max(200) })
+
 export function registerMusicRoutes(routes: Hono<AppEnv>) {
+  routes.get('/artists', zValidator('query', nameQuery), async (c) => {
+    try {
+      const deps = c.get('deps')
+      return c.json({
+        items: await deps.musicProvider.searchArtists(await resolveMusicTargets(deps), c.req.valid('query').q),
+      })
+    } catch (error) {
+      return musicProviderErrorResponse(c, error)
+    }
+  })
+
+  routes.get('/songs', zValidator('query', nameQuery), async (c) => {
+    try {
+      const deps = c.get('deps')
+      return c.json({
+        items: await deps.musicProvider.searchSongs(await resolveMusicTargets(deps), c.req.valid('query').q),
+      })
+    } catch (error) {
+      return musicProviderErrorResponse(c, error)
+    }
+  })
+
   routes.get('/albums', zValidator('query', albumQuery), async (c) => {
     try {
       const input = c.req.valid('query')

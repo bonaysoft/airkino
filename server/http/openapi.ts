@@ -1836,37 +1836,6 @@ function schemas() {
         scoreLabel: nullableString,
       },
     },
-    MusicDownloadRecord: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'id',
-        'generation',
-        'downloaderId',
-        'preferredQuality',
-        'resolvedQuality',
-        'status',
-        'firstAcceptedAt',
-        'lastAcceptedAt',
-        'errorMessage',
-        'updatedAt',
-      ],
-      properties: {
-        id: { type: 'string' },
-        generation: { type: 'integer', minimum: 1 },
-        downloaderId: nullableString,
-        preferredQuality: { type: 'string', enum: ['standard', 'exhigh', 'lossless', 'hires'] },
-        resolvedQuality: { type: ['string', 'null'], enum: ['standard', 'exhigh', 'lossless', 'hires', null] },
-        status: {
-          type: 'string',
-          enum: ['queued', 'resolving', 'waiting_source', 'submitting', 'accepted', 'failed', 'canceled'],
-        },
-        firstAcceptedAt: nullableDateTime,
-        lastAcceptedAt: nullableDateTime,
-        errorMessage: nullableString,
-        updatedAt: dateTime,
-      },
-    },
     LibraryResourceStateInput: {
       type: 'object',
       additionalProperties: false,
@@ -2033,7 +2002,7 @@ function schemas() {
         'downloadCheckedAt',
         'position',
         'addedAt',
-        'downloadRecord',
+        'request',
       ],
       properties: {
         id: { type: 'string' },
@@ -2048,7 +2017,7 @@ function schemas() {
         isrcs: { type: 'array', items: { type: 'string' } },
         musicbrainz: {
           description:
-            'Whether the song is tied to MusicBrainz. Only a matched song is downloaded, and it is filed under the album named here.',
+            'Whether the song is tied to MusicBrainz. Only a matched song is requested, and it is filed under the album named here.',
           type: 'object',
           additionalProperties: false,
           required: ['status', 'recordingKey', 'albumKey'],
@@ -2064,7 +2033,18 @@ function schemas() {
         downloadCheckedAt: nullableDateTime,
         position: { type: 'integer', minimum: 0 },
         addedAt: nullableDateTime,
-        downloadRecord: { anyOf: [{ $ref: '#/components/schemas/MusicDownloadRecord' }, { type: 'null' }] },
+        request: {
+          description: "The member's request for the song's MusicBrainz recording, and where it stands.",
+          anyOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'stage'],
+              properties: { id: { type: 'string' }, stage: { type: 'string' } },
+            },
+            { type: 'null' },
+          ],
+        },
       },
     },
     MusicLibraryRelease: {
@@ -2103,11 +2083,10 @@ function schemas() {
     MusicSubscription: {
       type: 'object',
       additionalProperties: false,
-      required: ['id', 'enabled', 'downloaderId', 'lastEvaluatedAt', 'createdAt', 'updatedAt'],
+      required: ['id', 'enabled', 'lastEvaluatedAt', 'createdAt', 'updatedAt'],
       properties: {
         id: { type: 'string' },
         enabled: { type: 'boolean' },
-        downloaderId: nullableString,
         lastEvaluatedAt: nullableDateTime,
         createdAt: dateTime,
         updatedAt: dateTime,
@@ -2115,22 +2094,19 @@ function schemas() {
     },
     MusicCollectionCollection: items('#/components/schemas/MusicCollection'),
     MusicSubscriptionInput: {
+      description: 'Automatic requests take no settings: each matched song is requested as the member.',
       type: 'object',
       additionalProperties: false,
-      required: ['downloaderId'],
-      properties: { downloaderId: { type: 'string', minLength: 1 } },
+      properties: {},
     },
     MusicSubscriptionUpdate: {
       type: 'object',
       additionalProperties: false,
-      required: ['subscription', 'queued', 'waiting', 'skipped', 'canceled', 'unmatched'],
+      required: ['subscription', 'requested', 'unmatched'],
       properties: {
         subscription: { $ref: '#/components/schemas/MusicSubscription' },
-        queued: { type: 'integer' },
-        waiting: { type: 'integer' },
-        skipped: { type: 'integer' },
-        canceled: { type: 'integer' },
-        unmatched: { type: 'integer', description: 'Songs not matched to MusicBrainz, which are not downloaded.' },
+        requested: { type: 'integer', description: 'Songs requested now.' },
+        unmatched: { type: 'integer', description: 'Songs not matched to MusicBrainz, which are not requested.' },
       },
     },
     MusicAlbumInput: {
@@ -5367,6 +5343,7 @@ function schemas() {
         'rejectionReason',
         'requester',
         'follow',
+        'followScope',
         'fulfilmentMessage',
         'fulfilmentDetail',
         'nextSearchAt',
@@ -5397,7 +5374,15 @@ function schemas() {
           required: ['id', 'name'],
           properties: { id: { type: 'string' }, name: { type: 'string' } },
         },
-        follow: { type: 'boolean' },
+        follow: {
+          type: 'boolean',
+          description: 'A followed season gets its episodes; a followed artist gets their albums.',
+        },
+        followScope: {
+          type: ['string', 'null'],
+          enum: ['new', 'all', null],
+          description: 'A followed artist: their albums from the day of the follow (`new`), or every one (`all`).',
+        },
         fulfilmentMessage: { type: ['string', 'null'], enum: [...FULFILMENT_MESSAGES, null] },
         fulfilmentDetail: {
           description:
@@ -5449,7 +5434,15 @@ function schemas() {
           maximum: 1000,
           description: 'Required for a series and not allowed otherwise.',
         },
-        follow: { type: 'boolean', description: 'A series season only: fetch its episodes as they air.' },
+        follow: {
+          type: 'boolean',
+          description: 'A series season only: fetch its episodes as they air. An artist is always followed.',
+        },
+        followScope: {
+          type: 'string',
+          enum: ['new', 'all'],
+          description: 'An artist only: get their albums released from now on (the default), or every one.',
+        },
         bookFormat: {
           type: 'string',
           enum: ['ebook', 'audiobook'],

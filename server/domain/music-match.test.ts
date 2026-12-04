@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchRecording, type RecordingCandidate, type SongToMatch } from './music-match'
+import { matchRecording, matchSourceSong, type RecordingCandidate, type SongToMatch } from './music-match'
 
 function song(overrides: Partial<SongToMatch> = {}): SongToMatch {
   return { title: '晴天', artists: ['周杰伦'], durationMs: 269_000, albumTitle: '叶惠美', ...overrides }
@@ -98,5 +98,34 @@ describe('matchRecording [spec: music/playlist-songs-matched]', () => {
         }),
       ]),
     ).toEqual({ recordingMbid: 'rec-studio', releaseGroupMbid: 'rg-first' })
+  })
+})
+
+describe('matchSourceSong [spec: music/song-from-connector]', () => {
+  const recording = { title: '晴天', artists: ['周杰伦'], lengthMs: 269_000 }
+  const offered = (title: string, overrides: Partial<{ artists: string[]; durationMs: number | null }> = {}) => ({
+    id: title,
+    title,
+    artists: ['周杰伦'],
+    durationMs: 269_400,
+    ...overrides,
+  })
+
+  it('takes the first connector song with the same title, artist, length and version', () => {
+    expect(
+      matchSourceSong(recording, [
+        offered('晴天 (Live)'),
+        offered('晴天', { artists: ['翻唱歌手'] }),
+        offered('晴天', { durationMs: 300_000 }),
+        offered('晴天'),
+      ])?.id,
+    ).toBe('晴天')
+  })
+
+  it('takes a live recording only from a live song, and finds nothing when none fits', () => {
+    expect(
+      matchSourceSong({ ...recording, disambiguation: 'live' }, [offered('晴天'), offered('晴天 (Live)')])?.id,
+    ).toBe('晴天 (Live)')
+    expect(matchSourceSong(recording, [offered('雨天')])).toBeNull()
   })
 })

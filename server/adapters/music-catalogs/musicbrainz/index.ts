@@ -1,4 +1,4 @@
-import type { RecordingCandidate } from '@server/domain/music-match'
+import { pickAlbum, type RecordingCandidate } from '@server/domain/music-match'
 import { musicNameKey } from '@server/domain/music-names'
 import {
   type MusicArtistLookup,
@@ -13,12 +13,14 @@ import type {
   MusicAlbumSearchItem,
   MusicAlias,
   MusicArtistCredit,
+  MusicArtistSearchItem,
   MusicCoverArt,
   MusicDiscoveryInput,
   MusicMedium,
   MusicRecordingDetails,
   MusicReleaseSummary,
   MusicSearchItem,
+  MusicSongSearchItem,
   MusicTrack,
   MusicTrackSearchItem,
   ResourcePage,
@@ -172,6 +174,8 @@ const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airk
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
 /** How many recordings a song's lookup reads; the right one is nearly always among the first. */
 const RECORDING_SEARCH_LIMIT = 25
+/** How many artists or songs a member's search lists. */
+const CATALOG_SEARCH_LIMIT = 20
 const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 let nextMusicBrainzRequestAt = 0
@@ -1012,6 +1016,59 @@ export const musicBrainzMusicProvider: MusicProvider = {
     return payload.recordings.flatMap((recording) =>
       recording.id && recording.title ? [toRecordingCandidate(recording)] : [],
     )
+  },
+  async searchArtists(targets, query): Promise<MusicArtistSearchItem[]> {
+    const url = new URL(`${targets.musicbrainz.baseUrl}/artist`)
+    url.searchParams.set('fmt', 'json')
+    url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
+    url.searchParams.set(
+      'query',
+      `artist:"${escapeMusicBrainzQuery(query)}" OR alias:"${escapeMusicBrainzQuery(query)}"`,
+    )
+    const payload = (await fetchMusicBrainzJson(url)) as { artists?: MusicBrainzArtist[] }
+    return (payload.artists ?? []).flatMap((artist) =>
+      artist.id && artist.name
+        ? [
+            {
+              mediaKey: `musicbrainz:artist:${artist.id}`,
+              name: artist.name,
+              type: artist.type ?? null,
+              country: artist.country ?? null,
+              disambiguation: artist.disambiguation || null,
+            },
+          ]
+        : [],
+    )
+  },
+  async searchSongs(targets, query): Promise<MusicSongSearchItem[]> {
+    const url = new URL(`${targets.musicbrainz.baseUrl}/recording`)
+    url.searchParams.set('fmt', 'json')
+    url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
+    url.searchParams.set('query', escapeMusicBrainzQuery(query))
+    const payload = (await fetchMusicBrainzJson(url)) as { recordings?: MusicBrainzRecordingSearchItem[] }
+    return (payload.recordings ?? []).flatMap((recording) => {
+      if (!recording.id || !recording.title) return []
+      const candidate = toRecordingCandidate(recording)
+      const albumMbid = pickAlbum(candidate, null)
+      const album = candidate.releases.find((release) => release.releaseGroupMbid === albumMbid)
+      return [
+        {
+          mediaKey: buildMusicBrainzMediaKey('recording', recording.id),
+          title: recording.title,
+          artists: (recording['artist-credit'] ?? []).flatMap((credit) => (credit.name ? [credit.name] : [])),
+          durationMs: candidate.lengthMs,
+          disambiguation: candidate.disambiguation,
+          album:
+            album && albumMbid
+              ? {
+                  mediaKey: buildMusicBrainzMediaKey('release-group', albumMbid),
+                  title: album.title,
+                  releaseYear: album.date?.slice(0, 4) || null,
+                }
+              : null,
+        },
+      ]
+    })
   },
   async probe(target) {
     // A cheap read every MusicBrainz API answers: one release group of a well-known artist search.

@@ -22,7 +22,6 @@ function fakeModule(auth: MusicConnectorModule['auth']): MusicConnectorModule {
       kind: 'fake-music',
       authModes: ['device', 'sms'],
       capabilities: ['music.playlists.read', 'music.tracks.download'],
-      dispatchIntervalSeconds: 3,
     },
     auth,
     open: () => {

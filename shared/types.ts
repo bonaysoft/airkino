@@ -196,6 +196,28 @@ export interface MusicTrack {
   isrcs: string[]
 }
 
+/** A MusicBrainz artist a search found, to open or follow. */
+export interface MusicArtistSearchItem {
+  /** `musicbrainz:artist:<mbid>`. */
+  mediaKey: string
+  name: string
+  type: string | null
+  country: string | null
+  disambiguation: string | null
+}
+
+/** A MusicBrainz recording a search found, to request as a song. */
+export interface MusicSongSearchItem {
+  /** `musicbrainz:recording:<mbid>`. */
+  mediaKey: string
+  title: string
+  artists: string[]
+  durationMs: number | null
+  disambiguation: string | null
+  /** The album the song is filed under when it is got. */
+  album: { mediaKey: string; title: string; releaseYear: string | null } | null
+}
+
 export interface MusicRecordingDetails {
   mediaKey: string
   title: string
@@ -589,32 +611,15 @@ export type MusicAvailabilityReason =
   | 'provider_unavailable'
   | 'provider_error'
   | 'malformed_response'
-export type DownloadRecordStatus =
-  | 'queued'
-  | 'resolving'
-  | 'waiting_source'
-  | 'submitting'
-  | 'accepted'
-  | 'failed'
-  | 'canceled'
-
-export interface MusicDownloadRecordSummary {
+/** A member's request for a playlist song's MusicBrainz recording, and where it stands. */
+export interface MusicTrackRequest {
   id: string
-  generation: number
-  downloaderId: string | null
-  preferredQuality: MusicDownloadQuality
-  resolvedQuality: MusicDownloadQuality | null
-  status: DownloadRecordStatus
-  firstAcceptedAt: string | null
-  lastAcceptedAt: string | null
-  errorMessage: string | null
-  updatedAt: string
+  stage: RequestStage
 }
 
 export interface MusicSubscriptionSummary {
   id: string
   enabled: boolean
-  downloaderId: string | null
   lastEvaluatedAt: string | null
   createdAt: string
   updatedAt: string
@@ -680,7 +685,8 @@ export interface MusicLibraryTrack {
   downloadCheckedAt: string | null
   position: number
   addedAt: string | null
-  downloadRecord: MusicDownloadRecordSummary | null
+  /** The member's request for the song's MusicBrainz recording, once it is matched and requested. */
+  request: MusicTrackRequest | null
 }
 
 export type MusicFavoriteTrackInput = Omit<
@@ -692,7 +698,7 @@ export type MusicFavoriteTrackInput = Omit<
   | 'downloadReason'
   | 'downloadProviderCode'
   | 'downloadCheckedAt'
-  | 'downloadRecord'
+  | 'request'
   | 'musicbrainz'
 >
 
@@ -703,24 +709,11 @@ export interface MusicCollectionDetails extends MusicCollectionSummary {
 
 export type MusicDownloadQuality = 'standard' | 'exhigh' | 'lossless' | 'hires'
 
-export interface MusicTrackDownloadInput {
-  downloaderId: string
-  releaseId?: string
-  quality?: MusicDownloadQuality
-  force?: boolean
-}
-
-export interface MusicSubscriptionInput {
-  downloaderId: string
-}
-
 export interface MusicSubscriptionMutationResult {
   subscription: MusicSubscriptionSummary
-  queued: number
-  waiting: number
-  skipped: number
-  canceled: number
-  /** Songs not matched to MusicBrainz, which are not downloaded. */
+  /** Songs requested now. */
+  requested: number
+  /** Songs not matched to MusicBrainz, which are not requested. */
   unmatched: number
 }
 
@@ -1733,6 +1726,9 @@ export interface NeverGetEntry {
 
 /** Why an approved request has no download yet: no release passes the rules, or one could not start. */
 export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
+/** Which albums following an artist gets: those released from the day of the follow, or every one. */
+export const ARTIST_FOLLOW_SCOPES = ['new', 'all'] as const
+export type ArtistFollowScope = (typeof ARTIST_FOLLOW_SCOPES)[number]
 export type RequestFulfilmentState = (typeof REQUEST_FULFILMENT_STATES)[number]
 
 /** Why automatic fulfilment has not started a download, as a code the web translates. */
@@ -1806,8 +1802,10 @@ export interface RequestSummary {
   rejectionReason: string | null
   requester: { id: string; name: string }
   download: RequestDownload | null
-  /** A followed season fetches its episodes as they air. */
+  /** A followed season fetches its episodes as they air; a followed artist gets their albums. */
   follow: boolean
+  /** A followed artist: their albums from the day of the follow (`new`), or every one (`all`). */
+  followScope: ArtistFollowScope | null
   /** Why automatic fulfilment has not started a download yet. */
   fulfilmentMessage: FulfilmentMessage | null
   /**

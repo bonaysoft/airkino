@@ -132,7 +132,7 @@ export const queryKeys = {
     },
     artist: (artistKey: string) => ['music', 'artist', artistKey] as const,
   },
-  globalSearch: (scope: 'people' | 'music' | 'books', query: string, language?: string) =>
+  globalSearch: (scope: 'people' | 'music' | 'artists' | 'songs' | 'books', query: string, language?: string) =>
     ['global-search', scope, query, language ?? null] as const,
   media: {
     trending: (language: string) => ['media', 'trending', language] as const,

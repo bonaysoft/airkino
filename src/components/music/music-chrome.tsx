@@ -194,7 +194,8 @@ export function TrackRow({
   title: string
   subtitle?: ReactNode
   album?: ReactNode
-  quality: string | null
+  /** The file's format, or for a song the drive lacks, its Get it. */
+  quality: ReactNode
   durationMs: number | null
   playing?: boolean
   current?: boolean

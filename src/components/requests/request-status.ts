@@ -18,7 +18,11 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
     return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}?s=${request.seasonNumber}`
   }
   const key = encodeURIComponent(request.mediaKey)
-  return request.kind === 'book' ? `/books/${key}` : `/music/${key}`
+  if (request.kind === 'book') return `/books/${key}`
+  // An artist has a page; a song has none of its own, so it opens the music library.
+  if (request.mediaKey.startsWith('musicbrainz:artist:')) return `/music/artists/${key}`
+  if (request.mediaKey.startsWith('musicbrainz:recording:')) return '/music'
+  return `/music/${key}`
 }
 
 /** Where Play goes: the web player for a film, otherwise the item's page where its episodes or tracks play. */
@@ -83,6 +87,8 @@ export function requestLine(request: RequestSummary, t: Translate, language: str
 /** The status line of a followed season: its next episode, or that it has not aired yet. */
 export function followLine(request: RequestSummary, t: Translate, language: string): string {
   if (request.stage === 'downloading') return requestLine(request, t, language)
+  if (request.followScope)
+    return t(request.followScope === 'all' ? 'requestLineFollowingAll' : 'requestLineFollowingNew')
   if (request.nextAirDate) return t('requestLineNextEpisode', { day: shortDay(request.nextAirDate, language, t) })
   if (request.fulfilmentMessage === 'not-aired') return t('requestLineNotAired')
   return t('requestLineFollowing')

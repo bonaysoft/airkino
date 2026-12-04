@@ -565,6 +565,7 @@ function requestSummary(seasonNumber: number): RequestSummary {
     id: `r-${seasonNumber}`,
     mediaKey: KEY,
     bookFormat: null,
+    followScope: null,
     kind: 'tv',
     seasonNumber,
     title: 'Severance',

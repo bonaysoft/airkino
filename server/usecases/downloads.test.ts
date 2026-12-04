@@ -188,10 +188,10 @@ describe('unified download management', () => {
         resourceRef: 'music-track:musicbrainz:recording:b1392450-e666-3926-a536-22c65f834433',
         requestId: request.id,
       }),
-    ).rejects.toThrow('fulfilled with a release download')
+    ).rejects.toThrow('resourceRef type is unsupported')
   })
 
-  it('refuses to download a song not matched to MusicBrainz [spec: music/playlist-song-download-matched]', async () => {
+  it('refuses to download a connector song directly, as a song is got by request [spec: music/song-requested]', async () => {
     const create = vi.fn(async () => true)
     const deps = {
       ...agentDeps(),
@@ -210,7 +210,7 @@ describe('unified download management', () => {
         downloaderId: 'downloader-1',
         resourceRef: 'music-track:netease:track:1',
       }),
-    ).rejects.toThrow('not matched to MusicBrainz')
+    ).rejects.toThrow('resourceRef type is unsupported')
     expect(create).not.toHaveBeenCalled()
   })
 

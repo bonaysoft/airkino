@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { listIndexerActivity, probeEnabledIndexers } from './indexers'
+import { fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
 import { IndexerNotConfiguredError, type IndexerRecord, type RequestRecord } from './ports'
 import {
   fulfilDueRequests,
@@ -33,6 +34,13 @@ vi.mock('./media-sources', () => ({
 vi.mock('./download-streams', async (original) => ({
   ...(await original<typeof import('./download-streams')>()),
   startStreamingDownload: vi.fn(),
+}))
+
+vi.mock('./music-fulfilment', () => ({
+  fillingSongBySong: vi.fn(async () => false),
+  fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
+  fulfilFollowedArtist: vi.fn(async () => [] as string[]),
+  fulfilSongRequest: vi.fn(async () => ({ kind: 'started', downloadIds: ['song-download'] })),
 }))
 
 const env = {} as Env
@@ -103,6 +111,7 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
     downloadOwnerId: null,
     display: { title: 'The Zone of Interest', year: '2023', imageUrl: null },
     follow: false,
+    followScope: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -641,12 +650,63 @@ describe('indexer activity [spec: indexing/indexer-activity]', () => {
   })
 
   it('reports no indexer for the kind', async () => {
-    const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
-    rows.set(
-      'album',
-      requestRecord({ id: 'album', mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433' }),
-    )
-    expect(await fulfilRequest(deps, env, 'album')).toEqual({ kind: 'failed', message: 'no-indexer' })
+    const { deps, rows } = createDeps({ indexers: [indexer('music-only', { mediaKinds: ['music'] })] })
+    rows.set('film', requestRecord({ id: 'film', mediaKey: 'tmdb:movie:603' }))
+    expect(await fulfilRequest(deps, env, 'film')).toEqual({ kind: 'failed', message: 'no-indexer' })
     expect(new IndexerNotConfiguredError()).toBeInstanceOf(Error)
+  })
+})
+
+describe('music requests filled by sources [spec: music/album-from-connector]', () => {
+  const ALBUM = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
+
+  it('fetches an album no indexer has from the music connectors, and a song from them alone', async () => {
+    vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
+    const { deps, rows, searches } = createDeps({ releases: {} })
+    rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
+
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
+    expect(searches.length).toBeGreaterThan(0)
+
+    rows.set(
+      'request-2',
+      requestRecord({ id: 'request-2', mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111' }),
+    )
+    searches.length = 0
+    expect(await fulfilRequest(deps, env, 'request-2')).toEqual({ kind: 'started', downloadIds: ['song-download'] })
+    expect(fulfilSongRequest).toHaveBeenCalledOnce()
+    // A song is never searched on the indexers.
+    expect(searches).toEqual([])
+  })
+
+  it('fetches an album from the music connectors when the instance has no music indexer', async () => {
+    vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
+    const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
+    rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
+  })
+
+  it('leaves the albums a followed artist brings to the next scheduled runs', async () => {
+    vi.mocked(fulfilFollowedArtist).mockResolvedValueOnce(['album-request'])
+    vi.mocked(fulfilAlbumFromSources).mockClear()
+    const { deps, rows } = createDeps({ releases: {} })
+    rows.set(
+      'request-1',
+      requestRecord({
+        mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        follow: true,
+        followScope: 'new',
+      }),
+    )
+    rows.set('album-request', requestRecord({ id: 'album-request', mediaKey: ALBUM }))
+
+    await fulfilRequest(deps, env, 'request-1')
+
+    expect(fulfilFollowedArtist).toHaveBeenCalledWith(
+      deps,
+      expect.objectContaining({ id: 'request-1' }),
+      expect.any(Number),
+    )
+    expect(fulfilAlbumFromSources).not.toHaveBeenCalled()
   })
 })

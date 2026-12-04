@@ -44,8 +44,8 @@ async function findCandidates(
 /**
  * Ties the connector songs in members' libraries to MusicBrainz: each song MusicBrainz knows gets
  * its recording and the album it is filed under, and one it does not know is marked as not found
- * until it is looked up again a week later. A playlist with automatic download is checked again
- * when any of its songs is newly matched, so those songs are queued.
+ * until it is looked up again a week later. Each playlist with automatic
+ * requests then requests its newly matched songs.
  */
 export async function matchMusicTracks(
   deps: Deps,
@@ -57,7 +57,10 @@ export async function matchMusicTracks(
     new Date(now.getTime() - RECHECK_AFTER_MS).toISOString(),
     limit,
   )
-  if (tracks.length === 0) return { matched: 0, notFound: 0 }
+  if (tracks.length === 0) {
+    await requestPlaylistSongs(deps)
+    return { matched: 0, notFound: 0 }
+  }
   const targets = await resolveMusicTargets(deps)
   const matchedIds: string[] = []
   let notFound = 0
@@ -82,10 +85,26 @@ export async function matchMusicTracks(
     if (match) matchedIds.push(track.id)
     else notFound += 1
   }
-  if (matchedIds.length > 0) {
-    for (const { userId, collectionId } of await deps.musicCollectionsRepo.listCollectionsWithTracks(matchedIds)) {
-      await evaluateMusicCollectionSubscription(deps, userId, collectionId)
+  await requestPlaylistSongs(deps)
+  return { matched: matchedIds.length, notFound }
+}
+
+/**
+ * Each playlist with automatic requests requests its songs matched since, and those a previous
+ * check left for later: one check requests a batch, so a long playlist is requested run by run.
+ */
+async function requestPlaylistSongs(deps: Deps): Promise<void> {
+  for (const subscription of await deps.mediaSubscriptionsRepo.listEnabledMusicCollections()) {
+    try {
+      await evaluateMusicCollectionSubscription(deps, subscription.userId, subscription.subjectKey)
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          event: 'music.playlist.requests.failed',
+          subscriptionId: subscription.id,
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
     }
   }
-  return { matched: matchedIds.length, notFound }
 }

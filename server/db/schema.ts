@@ -1,4 +1,5 @@
 import {
+  ARTIST_FOLLOW_SCOPES,
   BOOK_FORMATS,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
@@ -945,7 +946,6 @@ export const mediaSubscriptions = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     subjectType: text('subject_type', { enum: ['music_collection', 'movie', 'tv'] }).notNull(),
     subjectKey: text('subject_key').notNull(),
-    downloaderId: text('downloader_id').references(() => downloaders.id, { onDelete: 'set null' }),
     configJson: text('config_json').notNull().default('{}'),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     lastEvaluatedAt: text('last_evaluated_at'),
@@ -957,56 +957,7 @@ export const mediaSubscriptions = sqliteTable(
   ],
 )
 
-export const downloadDispatchRecords = sqliteTable(
-  'download_dispatch_records',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    resourceKind: text('resource_kind', { enum: ['music_track', 'movie', 'tv_episode'] }).notNull(),
-    resourceKey: text('resource_key').notNull(),
-    laneKey: text('lane_key').notNull(),
-    generation: integer('generation').notNull().default(1),
-    downloaderId: text('downloader_id').references(() => downloaders.id, { onDelete: 'set null' }),
-    configJson: text('config_json').notNull().default('{}'),
-    status: text('status', {
-      enum: ['queued', 'resolving', 'waiting_source', 'submitting', 'accepted', 'failed', 'canceled'],
-    })
-      .notNull()
-      .default('queued'),
-    attemptCount: integer('attempt_count').notNull().default(0),
-    externalTaskId: text('external_task_id'),
-    firstAcceptedAt: text('first_accepted_at'),
-    lastAcceptedAt: text('last_accepted_at'),
-    manualRequestedAt: text('manual_requested_at'),
-    errorMessage: text('error_message'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    index('download_dispatch_records_user_resource_idx').on(table.userId, table.resourceKind, table.resourceKey),
-    index('download_records_status_idx').on(table.status, table.updatedAt),
-  ],
-)
-
-export const subscriptionDownloadRecords = sqliteTable(
-  'subscription_download_records',
-  {
-    subscriptionId: text('subscription_id')
-      .notNull()
-      .references(() => mediaSubscriptions.id, { onDelete: 'cascade' }),
-    downloadRecordId: text('download_record_id')
-      .notNull()
-      .references(() => downloadDispatchRecords.id, { onDelete: 'cascade' }),
-    createdAt: text('created_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('subscription_download_records_pair_idx').on(table.subscriptionId, table.downloadRecordId),
-    index('subscription_download_records_record_idx').on(table.downloadRecordId),
-  ],
-)
-
+// Short leases that keep one worker at a time on a connector login, a sync or a token refresh.
 export const dispatchLanes = sqliteTable('dispatch_lanes', {
   key: text('key').primaryKey(),
   leaseOwner: text('lease_owner'),
@@ -1110,6 +1061,8 @@ export const requests = sqliteTable(
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
     // A followed season: newly aired episodes are fetched as they appear.
     follow: integer('follow', { mode: 'boolean' }).notNull().default(false),
+    // A followed artist: `new` gets their albums released from the day of the follow, `all` every one.
+    followScope: text('follow_scope', { enum: ARTIST_FOLLOW_SCOPES }),
     // Automatic fulfilment of an approved request: `waiting` when no release passes the rules,
     // `failed` when one was chosen but its download could not start. Both are searched again.
     fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),
@@ -1502,7 +1455,6 @@ export type MusicReleaseRow = typeof musicReleases.$inferSelect
 export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
 export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
 export type MediaSubscription = typeof mediaSubscriptions.$inferSelect
-export type DownloadDispatchRecord = typeof downloadDispatchRecords.$inferSelect
 export type DispatchLane = typeof dispatchLanes.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
 

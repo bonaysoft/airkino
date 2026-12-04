@@ -66,6 +66,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('ratingGte', { type: 'number', minimum: 0, maximum: 10 }),
     ]
   if (operationId === 'listPeople') return [{ ...q, required: true }, language]
+  if (operationId === 'listMusicArtists' || operationId === 'listSongs') return [{ ...q, required: true }]
   if (operationId === 'listGenres')
     return [query('mediaType', { type: 'string', enum: ['movie', 'series'] }, true), language]
   if (operationId === 'listBooks')
@@ -308,6 +309,48 @@ export function catalogSchemas() {
     },
     AlbumDiscCollection: list('MusicMedium'),
     AlbumTrackCollection: list('MusicTrack'),
+    MusicArtistSearchCollection: list('MusicArtistSearchItem'),
+    MusicArtistSearchItem: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mediaKey', 'name', 'type', 'country', 'disambiguation'],
+      properties: {
+        mediaKey: { type: 'string', description: '`musicbrainz:artist:<mbid>`; request it to follow the artist.' },
+        name: { type: 'string' },
+        type: { type: ['string', 'null'] },
+        country: { type: ['string', 'null'] },
+        disambiguation: { type: ['string', 'null'] },
+      },
+    },
+    SongSearchCollection: list('SongSearchItem'),
+    SongSearchItem: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mediaKey', 'title', 'artists', 'durationMs', 'disambiguation', 'album'],
+      properties: {
+        mediaKey: { type: 'string', description: '`musicbrainz:recording:<mbid>`; request it to get the song.' },
+        title: { type: 'string' },
+        artists: { type: 'array', items: { type: 'string' } },
+        durationMs: { type: ['integer', 'null'], minimum: 0 },
+        disambiguation: { type: ['string', 'null'] },
+        album: {
+          description: 'The album the song is filed under when it is got.',
+          anyOf: [
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['mediaKey', 'title', 'releaseYear'],
+              properties: {
+                mediaKey: { type: 'string' },
+                title: { type: 'string' },
+                releaseYear: { type: ['string', 'null'] },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
+      },
+    },
     MusicArtist: {
       type: 'object',
       required: [

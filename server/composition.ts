@@ -39,6 +39,7 @@ import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
 import { createConnectorsRepo } from './adapters/repos/connectors'
+import { createDispatchLanesRepo } from './adapters/repos/dispatch-lanes'
 import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
@@ -56,15 +57,11 @@ import { createIndexersRepo } from './adapters/repos/indexers'
 import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
 import { createInstanceSettingsRepo } from './adapters/repos/instance-settings'
 import { createLibraryRepo } from './adapters/repos/library'
-import {
-  createDispatchLanesRepo,
-  createDownloadRecordsRepo,
-  createMediaSubscriptionsRepo,
-} from './adapters/repos/media-downloads'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
+import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptions'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
@@ -163,7 +160,6 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicCollectionsRepo: createMusicCollectionsRepo(db),
     musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
     mediaSubscriptionsRepo: createMediaSubscriptionsRepo(db),
-    downloadRecordsRepo: createDownloadRecordsRepo(db),
     downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
     requestsRepo: withLiveRequests(createRequestsRepo(db), live),
     requestPoliciesRepo: createRequestPoliciesRepo(db),
@@ -189,14 +185,6 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     dispatchLanesRepo: createDispatchLanesRepo(db),
-    downloadDispatchQueue: {
-      async wake(laneKey, delaySeconds) {
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(
-          { laneKey, ...traceCarrier(trace) },
-          delaySeconds ? { delaySeconds } : undefined,
-        )
-      },
-    },
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
     instanceSettingsRepo: createInstanceSettingsRepo(db),

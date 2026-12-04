@@ -3,6 +3,8 @@ import type {
   BookSearchItem,
   MediaSearchItem,
   MusicAlbumSearchItem,
+  MusicArtistSearchItem,
+  MusicSongSearchItem,
   PersonSearchItem,
   RequestKind,
   TitleAvailability,
@@ -13,7 +15,9 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
+import { quotaRefusal } from '@/components/requests/request-status'
 import {
   Command,
   CommandDialog,
@@ -26,17 +30,19 @@ import { Kbd } from '@/components/ui/kbd'
 import { useAuth } from '@/contexts/auth'
 import { useTitlesAvailability } from '@/hooks/use-availability-queries'
 import { useGlobalSearch } from '@/hooks/use-global-search'
+import { useCreateRequest } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { ApiError } from '@/lib/api'
 import { departmentLabel } from '@/lib/people'
 import { readRecentSearches, rememberRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
-type ResultGroup = 'media' | 'people' | 'music' | 'books'
+type ResultGroup = 'media' | 'people' | 'music' | 'artists' | 'songs' | 'books'
 type Scope = 'all' | ResultGroup
 
-const RESULT_GROUPS: ResultGroup[] = ['media', 'people', 'music', 'books']
-/** A chooser picks catalog items to request, so it leaves people out. */
-const PICK_GROUPS: ResultGroup[] = ['media', 'music', 'books']
+const RESULT_GROUPS: ResultGroup[] = ['media', 'people', 'music', 'artists', 'songs', 'books']
+/** A chooser picks catalog items to request, so it leaves people and artists (to follow, on their page) out. */
+const PICK_GROUPS: ResultGroup[] = ['media', 'music', 'songs', 'books']
 const PREVIEW_LIMIT = 4
 const QUERY_DELAY_MS = 250
 
@@ -52,6 +58,8 @@ interface ResultRow {
   /** What a chooser hands over; null for a result that cannot be requested, such as a person. */
   item: PickedItem | null
   open: () => void
+  /** A one-click Get it beside the row, for a song. */
+  get?: PickedItem
 }
 
 /** A catalog item chosen in the palette's pick mode. */
@@ -105,6 +113,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const groups = pick ? PICK_GROUPS : RESULT_GROUPS
   const scopes: Scope[] = ['all', ...groups]
   const [recent, setRecent] = useState(readRecentSearches)
+  const create = useCreateRequest()
   const typed = value.trim()
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
   // Results show only once they answer what is typed, so Enter never opens a stale row.
@@ -122,6 +131,26 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   function chooseRow(row: ResultRow) {
     const picked = row.item
     openAndRemember(pick && picked ? () => pick.onPick(picked) : row.open)
+  }
+
+  function getRow(item: PickedItem) {
+    openAndRemember(() =>
+      create.mutate(
+        { mediaKey: item.mediaKey },
+        {
+          onSuccess: () => toast.success(t('requestSubmitted', { title: item.title })),
+          onError: (error) =>
+            toast.error(
+              quotaRefusal(error, t, i18n.language) ??
+                (error instanceof ApiError && error.status === 409
+                  ? t('requestAlreadyOpen')
+                  : error instanceof Error
+                    ? error.message
+                    : t('requestSubmitFailed')),
+            ),
+        },
+      ),
+    )
   }
 
   function changeQuery(next: string) {
@@ -151,14 +180,18 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         media: mediaItems.map((item) => mediaRow(item, t, navigate, pick ? undefined : held.data)),
         people: pick ? [] : results.people.items.map((item) => personRow(item, t, navigate)),
         music: results.music.items.map((item) => musicRow(item, t, navigate)),
+        artists: pick ? [] : results.artists.items.map((item) => artistRow(item, t, navigate)),
+        songs: results.songs.items.map((item) => songRow(item, navigate)),
         books: results.books.items.map((item) => bookRow(item, t, navigate)),
       }
-    : { media: [], people: [], music: [], books: [] }
+    : { media: [], people: [], music: [], artists: [], songs: [], books: [] }
   const counts = {
     all: groups.reduce((total, group) => total + rows[group].length, 0),
     media: rows.media.length,
     people: rows.people.length,
     music: rows.music.length,
+    artists: rows.artists.length,
+    songs: rows.songs.length,
     books: rows.books.length,
   }
   const matchedPages =
@@ -184,6 +217,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     media: t('filmAndTv'),
     people: t('searchPeople'),
     music: t('music'),
+    artists: t('musicViewArtists'),
+    songs: t('musicViewSongs'),
     books: t('books'),
   }
   const scopeLabels: Record<Scope, string> = { all: t('all'), ...groupLabels }
@@ -274,7 +309,13 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
                     <p className="px-2.5 py-2 text-muted-foreground text-sm">{t('searchGroupFailed')}</p>
                   ) : (
                     items.map((row) => (
-                      <ResultItem key={row.key} row={row} actionLabel={actionLabel} onOpen={() => chooseRow(row)} />
+                      <ResultItem
+                        key={row.key}
+                        row={row}
+                        actionLabel={actionLabel}
+                        onOpen={() => chooseRow(row)}
+                        onGet={pick ? undefined : (item) => getRow(item)}
+                      />
                     ))
                   )}
                 </CommandGroup>
@@ -366,7 +407,17 @@ function PageItem({ page, actionLabel, onOpen }: { page: NavigationItem; actionL
   )
 }
 
-function ResultItem({ row, actionLabel, onOpen }: { row: ResultRow; actionLabel: string; onOpen: () => void }) {
+function ResultItem({
+  row,
+  actionLabel,
+  onOpen,
+  onGet,
+}: {
+  row: ResultRow
+  actionLabel: string
+  onOpen: () => void
+  onGet?: (item: PickedItem) => void
+}) {
   const { t } = useTranslation()
   return (
     <PaletteItem
@@ -388,7 +439,19 @@ function ResultItem({ row, actionLabel, onOpen }: { row: ResultRow; actionLabel:
       title={row.title}
       meta={row.meta}
       state={
-        row.held === undefined ? undefined : (
+        row.get && onGet ? (
+          <button
+            type="button"
+            aria-label={t('musicGetSong', { title: row.get.title })}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (row.get) onGet(row.get)
+            }}
+            className="shrink-0 rounded-full border border-line px-2.5 py-0.5 font-semibold text-[12px] text-ink-2 hover:bg-glass hover:text-ink"
+          >
+            {t('titleGet')}
+          </button>
+        ) : row.held === undefined ? undefined : (
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[12px] text-ink-2">
             <i aria-hidden="true" className={cn('size-1.5 rounded-full', row.held ? 'bg-ready' : 'bg-ink-3')} />
             {row.held ? t('searchInLibrary') : t('searchNotInLibrary')}
@@ -483,6 +546,32 @@ function musicRow(item: MusicAlbumSearchItem, t: Translate, navigate: Navigate):
     shape: 'square',
     item: { mediaKey: item.mediaKey, kind: 'music', title: item.title },
     open: () => navigate(`/music/${encodeURIComponent(item.mediaKey)}`),
+  }
+}
+
+function artistRow(item: MusicArtistSearchItem, t: Translate, navigate: Navigate): ResultRow {
+  return {
+    key: `artists:${item.mediaKey}`,
+    title: item.name,
+    meta: joinMeta(t('musicArtist'), item.disambiguation ?? item.type, item.country),
+    imageUrl: null,
+    shape: 'round',
+    item: null,
+    open: () => navigate(`/music/artists/${encodeURIComponent(item.mediaKey)}`),
+  }
+}
+
+function songRow(item: MusicSongSearchItem, navigate: Navigate): ResultRow {
+  const picked: PickedItem = { mediaKey: item.mediaKey, kind: 'music', title: item.title }
+  return {
+    key: `songs:${item.mediaKey}`,
+    title: item.title,
+    meta: joinMeta(item.artists.join(', '), item.album?.title),
+    imageUrl: null,
+    shape: 'square',
+    item: picked,
+    get: picked,
+    open: () => (item.album ? navigate(`/music/${encodeURIComponent(item.album.mediaKey)}`) : undefined),
   }
 }
 

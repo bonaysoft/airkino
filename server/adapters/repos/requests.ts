@@ -5,6 +5,7 @@ import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
+const MEDIA_KEY_CHUNK = 90
 
 export function createRequestsRepo(db: Db): RequestsRepo {
   const selectRequests = () =>
@@ -43,6 +44,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           bookFormat: input.bookFormat ?? null,
           status: input.status ?? 'pending',
           follow: input.follow ?? false,
+          followScope: input.followScope ?? null,
           displayJson: JSON.stringify(input.display),
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
@@ -209,18 +211,22 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         )
     },
 
-    async listForRequester(requestedByUserId, mediaKeys) {
+    async listForRequester(requestedByUserId, mediaKeys, options = {}) {
       if (mediaKeys.length === 0) return []
-      const rows = await selectRequests()
-        .where(
+      // D1 binds at most 100 parameters, and a synced playlist can hold hundreds of songs.
+      const found: RequestRecord[] = []
+      const keys = [...new Set(mediaKeys)]
+      for (let start = 0; start < keys.length; start += MEDIA_KEY_CHUNK) {
+        const rows = await selectRequests().where(
           and(
             eq(requests.requestedByUserId, requestedByUserId),
-            inArray(requests.mediaKey, [...mediaKeys]),
-            isNull(requests.deletedAt),
+            inArray(requests.mediaKey, keys.slice(start, start + MEDIA_KEY_CHUNK)),
+            options.includeWithdrawn ? undefined : isNull(requests.deletedAt),
           ),
         )
-        .orderBy(desc(requests.createdAt), desc(requests.id))
-      return rows.map(toRecord)
+        found.push(...rows.map(toRecord))
+      }
+      return found.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
     },
 
     async listByDownloads(downloadIds) {
@@ -283,6 +289,7 @@ function toRecord(row: {
     downloadOwnerId: download?.id ? download.userId : null,
     display: JSON.parse(request.displayJson) as RequestDisplay,
     follow: request.follow,
+    followScope: request.followScope,
     fulfilment: request.fulfilment,
     fulfilmentMessage: request.fulfilmentMessage,
     fulfilmentDetail:

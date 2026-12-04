@@ -23,7 +23,7 @@ export function buildTmdbMediaKey(kind: MediaKind, tmdbId: number): string {
 }
 
 export function buildMusicBrainzMediaKey(
-  resourceType: 'release-group' | 'release' | 'recording',
+  resourceType: 'release-group' | 'release' | 'recording' | 'artist',
   mbid: string,
 ): string {
   return buildMediaKey({ provider: 'musicbrainz', resourceType, id: mbid })
@@ -66,6 +66,15 @@ export function parseTmdbMediaKey(value: string): { kind: MediaKind; tmdbId: num
   if (!Number.isInteger(tmdbId) || tmdbId <= 0 || String(tmdbId) !== parts.id) return null
 
   return { kind: parts.resourceType, tmdbId }
+}
+
+/** What a music request asks for: an album, a song or an artist to follow; null for anything else. */
+export function musicRequestTarget(value: string): 'album' | 'song' | 'artist' | null {
+  const musicBrainz = parseMusicBrainzMediaKey(value)
+  if (musicBrainz?.resourceType === 'release-group' || musicBrainz?.resourceType === 'release') return 'album'
+  if (musicBrainz?.resourceType === 'recording') return 'song'
+  if (parseMusicBrainzArtistKey(value)) return 'artist'
+  return null
 }
 
 export function getMediaKeyLibraryKind(value: string): LibraryKind | null {

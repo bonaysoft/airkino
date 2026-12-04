@@ -14,11 +14,6 @@ import {
   recoverQueuedConnectorSyncJobs,
   syncEnabledConnectors,
 } from '@server/usecases/connectors'
-import {
-  type DownloadDispatchMessage,
-  processDownloadDispatch,
-  recoverDownloadDispatches,
-} from '@server/usecases/download-dispatch'
 import { rerouteQueuedDownloads } from '@server/usecases/download-routing'
 import {
   cancelLongPausedDownloads,
@@ -49,7 +44,6 @@ import { refreshZpanSessions } from '@server/usecases/zpan-authorization'
 export { DownloaderHub, LiveHub }
 
 type QueueMessage =
-  | DownloadDispatchMessage
   | ConnectorSyncMessage
   | DownloadReconciliationMessage
   | ConnectorLoginPollMessage
@@ -228,22 +222,8 @@ export default {
         }
         continue
       }
-      try {
-        const result = await processDownloadDispatch(tracedDeps, env, message.body)
-        if (result.retryAfterSeconds) message.retry({ delaySeconds: result.retryAfterSeconds })
-        else message.ack()
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            event: 'download.dispatch.failed',
-            laneKey: message.body.laneKey,
-            message: error instanceof Error ? error.message : 'Download dispatch failed.',
-            traceId: trace.traceId,
-            spanId: trace.spanId,
-          }),
-        )
-        message.retry({ delaySeconds: 60 })
-      }
+      // A wake-up of a music download lane, which ADR 0016 removed, has nothing left to do.
+      message.ack()
     }
   },
 }
@@ -273,7 +253,6 @@ async function runScheduled(env: Env): Promise<void> {
       }),
     )
   })
-  await recoverDownloadDispatches(deps)
   await recoverDownloadReconciliations(deps)
   await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
   await backfillMediaFiles(deps)

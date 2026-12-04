@@ -409,9 +409,14 @@ describe('Music', () => {
     )
   })
 
-  it('marks a playlist song that is not on MusicBrainz and offers it no download [spec: music/playlist-unmatched-shown]', async () => {
+  it('marks a playlist song that is not on MusicBrainz, offers a matched one Get it and shows where a request stands [spec: music/playlist-unmatched-shown]', async () => {
     serveLibrary()
-    const song = (id: string, title: string, musicbrainz: MusicLibraryTrack['musicbrainz']): MusicLibraryTrack => ({
+    const song = (
+      id: string,
+      title: string,
+      musicbrainz: MusicLibraryTrack['musicbrainz'],
+      request: MusicLibraryTrack['request'] = null,
+    ): MusicLibraryTrack => ({
       id,
       provider: 'netease',
       externalId: id,
@@ -429,21 +434,24 @@ describe('Music', () => {
       downloadCheckedAt: null,
       position: Number(id),
       addedAt: null,
-      downloadRecord: null,
+      request,
     })
+    const matched = (mbid: string) => ({
+      status: 'matched' as const,
+      recordingKey: `musicbrainz:recording:${mbid}`,
+      albumKey: 'musicbrainz:release-group:g',
+    })
+    const asked: unknown[] = []
     renderApp('/library/music/playlists/np-1', { role: 'user' })
     server.use(
       http.get('/api/library/music/collections/np-1', () =>
         HttpResponse.json({
-          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 2 }),
+          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 3 }),
           subscription: null,
           tracks: [
-            song('1', 'Paranoid Android', {
-              status: 'matched',
-              recordingKey: 'musicbrainz:recording:r',
-              albumKey: 'musicbrainz:release-group:g',
-            }),
+            song('1', 'Paranoid Android', matched('r1')),
             song('2', '无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }),
+            song('3', 'Airbag', matched('r3'), { id: 'req-3', stage: 'downloading' }),
           ],
         }),
       ),
@@ -454,11 +462,19 @@ describe('Music', () => {
           ],
         }),
       ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
     )
 
     expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Not on MusicBrainz' })).toBeDisabled()
-    expect(screen.getAllByRole('button', { name: 'Download' })[0]).toBeEnabled()
+    // Only the matched, not yet requested song offers Get it; the requested one shows its stage.
+    const getButtons = screen.getAllByRole('button', { name: 'Get it' })
+    expect(getButtons).toHaveLength(1)
+    expect(screen.getByText('Arriving')).toBeInTheDocument()
+    fireEvent.click(getButtons[0])
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: 'musicbrainz:recording:r1' }]))
   })
 
   it('says how far the request for an album has come', async () => {
@@ -482,6 +498,84 @@ describe('Music', () => {
 
     expect(await screen.findByText('Arriving · 40%')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
+  })
+
+  it('finds artists and songs in search, to follow and to get [spec: music/search-artists-songs]', async () => {
+    serveLibrary()
+    const asked: unknown[] = []
+    const recording = 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000001'
+    server.use(
+      http.get('/api/catalog/artists', () =>
+        HttpResponse.json({
+          items: [{ mediaKey: RADIOHEAD, name: 'Radiohead', type: 'Group', country: 'GB', disambiguation: null }],
+        }),
+      ),
+      http.get('/api/catalog/songs', () =>
+        HttpResponse.json({
+          items: [
+            {
+              mediaKey: recording,
+              title: 'Karma Police',
+              artists: ['Radiohead'],
+              durationMs: 264000,
+              disambiguation: null,
+              album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
+            },
+          ],
+        }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
+    )
+    const { router } = renderApp('/music', { role: 'user' })
+
+    await screen.findByRole('heading', { level: 1 })
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'radiohead' } })
+    const artist = await screen.findByText('Artist · Group · GB', {}, { timeout: 3000 })
+    expect(artist).toBeInTheDocument()
+    expect(await screen.findByText('Karma Police')).toBeInTheDocument()
+    expect(screen.getByText('Radiohead · OK Computer')).toBeInTheDocument()
+
+    // A song's Get it requests its recording.
+    fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: recording }]))
+
+    // The artist page offers Follow, with a choice of what to get.
+    await act(() => router.navigate(`/music/artists/${encodeURIComponent(RADIOHEAD)}`))
+    const follow = await screen.findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect(follow).toBeEnabled())
+    fireEvent.click(follow)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All albums' }))
+    await waitFor(() => expect(asked.at(-1)).toEqual({ mediaKey: RADIOHEAD, follow: true, followScope: 'all' }))
+  })
+
+  it('shows an artist the member follows and lets them stop [spec: music/search-artists-songs]', async () => {
+    serveLibrary()
+    const withdrawn: string[] = []
+    const following: Partial<RequestSummary> = {
+      id: 'r-follow',
+      mediaKey: RADIOHEAD,
+      kind: 'music',
+      stage: 'searching',
+      status: 'approved',
+      followScope: 'new',
+    }
+    server.use(
+      http.get('/api/requests', () =>
+        HttpResponse.json({ items: [following], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.delete('/api/requests/:id', ({ params }) => {
+        withdrawn.push(String(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp(`/music/artists/${encodeURIComponent(RADIOHEAD)}`, { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Following' }))
+    await waitFor(() => expect(withdrawn).toEqual(['r-follow']))
   })
 
   it('redirects to Discover when the music library is empty [spec: music/empty-library-discover]', async () => {

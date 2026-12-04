@@ -19,14 +19,15 @@ import {
   summarizeRejections,
   type VideoTier,
 } from '@shared/fulfilment-rules'
-import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
+import { buildTmdbMediaKey, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { assertProFeature, isPro } from './editions'
-import { searchIndexersInPriority } from './indexers'
+import { type FulfilmentSearchOutcome, searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
+import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
 import { notifyRequest } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
@@ -242,16 +243,45 @@ export async function fulfilRequest(
     if (request.follow && requestKind(request.mediaKey) === 'tv') {
       return await fulfilFollowedSeason(deps, env, request, rules, now)
     }
+    const music = musicRequestTarget(request.mediaKey)
+    if (music === 'artist') {
+      if (request.status !== 'approved') return { kind: 'skipped' }
+      // The album requests it makes are searched by the next scheduled runs, not here.
+      await fulfilFollowedArtist(deps, request, now)
+      return { kind: 'skipped' }
+    }
+    if (music && request.status === 'completed') return { kind: 'skipped' }
     if (request.status === 'completed') {
       // Upgrades run only on Pro, even when they were turned on before the licence ended.
       if (!(await isPro(deps))) return { kind: 'skipped' }
       return await upgradeRequest(deps, env, request, rules, now)
     }
     if (request.download && ACTIVE_DOWNLOAD.has(request.download.status)) return { kind: 'skipped' }
+    // A song comes from the music connectors, and an album that is coming song by song keeps doing so (ADR 0016).
+    if (music === 'song') return await fulfilSongRequest(deps, env, request, now, interval)
+    if (music === 'album' && (await fillingSongBySong(deps, request))) {
+      return await fulfilAlbumFromSources(deps, env, request, now, interval)
+    }
     const plan = await searchPlan(deps, request)
-    const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
-      pickRelease(rules, plan.target, releases),
-    )
+    let outcome: FulfilmentSearchOutcome<NonNullable<ReturnType<typeof pickRelease>>>
+    try {
+      outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
+        pickRelease(rules, plan.target, releases),
+      )
+    } catch (error) {
+      // An instance with no music indexer gets its albums from the music connectors alone.
+      if (music === 'album' && error instanceof IndexerNotConfiguredError) {
+        return await fulfilAlbumFromSources(deps, env, request, now, interval)
+      }
+      throw error
+    }
+    // Only when the indexers answered and none has the album are its songs fetched from the
+    // music connectors: an indexer that is down may have it once it is back.
+    if (!outcome.choice && outcome.answered && music === 'album') {
+      // No indexer has the album: its songs are fetched from the music connectors instead.
+      const fromSources = await fulfilAlbumFromSources(deps, env, request, now, interval)
+      if (fromSources.kind !== 'waiting') return fromSources
+    }
     if (!outcome.choice) {
       const message: FulfilmentMessage = !outcome.answered
         ? 'indexers-unreachable'
