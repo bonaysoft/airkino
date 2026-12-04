@@ -29,8 +29,9 @@ test.describe('mobile search regressions', () => {
         await expect(page.getByRole('navigation', { name: 'Music', exact: true })).toBeVisible()
         if (viewport.width < 768) await expectNoHorizontalOverflow(page)
 
-        const trigger = await visibleLocator(page.getByRole('button', { name: SEARCH_TRIGGER }))
-        if (!trigger) throw new Error('Expected a visible global search button.')
+        // The top bar can render after its navigation, so wait for a visible trigger instead of checking once.
+        const trigger = page.getByRole('button', { name: SEARCH_TRIGGER }).filter({ visible: true }).first()
+        await expect(trigger).toBeVisible()
         await trigger.click()
         const palette = page.getByRole('dialog', { name: 'Search' })
         await palette.getByRole('combobox').fill('Kind of Blue')
