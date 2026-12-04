@@ -5,13 +5,21 @@ import {
   continueConnectorLogin,
   getConnectorChallengeResponse,
   getConnectorLoginAttempt,
+  getMusicSourceSignIn,
   listConnectorProviders,
   processConnectorLoginPoll,
   startConnectorLogin,
+  startMusicSourceSignIn,
   submitConnectorChallengeResponse,
 } from './connector-auth'
 import type { Deps } from './deps'
-import type { ConnectorLoginAttemptRecord, ConnectorRecord, MusicPlatform, MusicPlatformAuth } from './ports'
+import type {
+  ConnectorLoginAttemptRecord,
+  ConnectorRecord,
+  MusicPlatform,
+  MusicPlatformAuth,
+  MusicSourceRecord,
+} from './ports'
 
 const secret = 'test-connector-secret-with-32-chars!'
 const env = { connectorCredentialsSecret: secret } as Env
@@ -26,6 +34,70 @@ function fakePlatform(auth: Omit<MusicPlatformAuth, 'modes'>): MusicPlatform {
     },
   }
 }
+
+describe('music source sign-in [spec: music/sources-admin]', () => {
+  const qr = {
+    type: 'qr' as const,
+    url: 'https://fake.test/qr',
+    purpose: 'login' as const,
+    progress: 'waiting_scan' as const,
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  }
+  const connected = {
+    status: 'connected' as const,
+    credentials: ['MUSIC_U=paid-account'],
+    account: { externalAccountId: '7', displayName: 'Household VIP', avatarUrl: 'https://img.test/a.jpg' },
+  }
+
+  it('saves the administrator account as the instance music source, never as a connector', async () => {
+    const f = loginFixture(
+      fakePlatform({
+        start: async () => ({ status: 'pending', state: { key: 'qr-key' }, challenge: qr }),
+        continue: async () => connected,
+      }),
+    )
+    const started = await startMusicSourceSignIn(f.deps, env, 'admin-1', {
+      platform: 'fake-music',
+      method: 'device',
+      input: {},
+    })
+    expect(started).toMatchObject({ attempt: { status: 'pending', challenge: qr }, source: null })
+    expect(f.record()?.purpose).toBe('music_source')
+    expect(f.enqueue).toHaveBeenCalledWith({ userId: 'admin-1', attemptId: started.attempt.id }, 2)
+
+    // The server's poll finishes the sign-in, as it does for a member's QR sign-in.
+    await processConnectorLoginPoll(f.deps, env, {
+      type: 'connector_login_poll',
+      userId: 'admin-1',
+      attemptId: started.attempt.id,
+    })
+    expect(f.saveConnector).not.toHaveBeenCalled()
+    expect(f.saveSource).toHaveBeenCalledWith(
+      expect.objectContaining({ platform: 'fake-music', externalAccountId: '7', displayName: 'Household VIP' }),
+    )
+    const saved = f.saveSource.mock.calls[0]?.[0] as { credentialsEncrypted: string }
+    expect(saved.credentialsEncrypted).not.toContain('paid-account')
+    await expect(decryptConnectorPayload(secret, saved.credentialsEncrypted)).resolves.toEqual(['MUSIC_U=paid-account'])
+
+    const read = await getMusicSourceSignIn(f.deps, 'admin-1', started.attempt.id)
+    expect(read).toMatchObject({
+      attempt: { status: 'connected' },
+      source: { platform: 'fake-music', displayName: 'Household VIP', status: 'connected', enabled: true },
+    })
+    // A member's connector sign-in routes do not see an administrator's music source sign-in.
+    await expect(getConnectorLoginAttempt(f.deps, 'admin-1', started.attempt.id)).rejects.toThrow('not found')
+  })
+
+  it('refuses a service that cannot download songs', async () => {
+    const f = loginFixture({
+      ...fakePlatform({ start: vi.fn(), continue: vi.fn() }),
+      capabilities: ['profiles'],
+    })
+    await expect(
+      startMusicSourceSignIn(f.deps, env, 'admin-1', { platform: 'fake-music', method: 'device', input: {} }),
+    ).rejects.toThrow('cannot serve as a music source')
+  })
+})
 
 describe('connector authentication state machine', () => {
   it('defers a busy login lease and propagates provider failures', async () => {
@@ -180,6 +252,7 @@ describe('connector authentication state machine', () => {
       id: 'attempt-1',
       userId: 'user-1',
       kind: 'fake-music',
+      purpose: 'connector',
       method: 'device',
       stateEncrypted: await encryptConnectorPayload(secret, { deviceCode: 'device-1' }),
       challenge: {
@@ -260,9 +333,26 @@ describe('connector authentication state machine', () => {
 
 function loginFixture(platform: MusicPlatform) {
   let current: ConnectorLoginAttemptRecord | null = null
+  let source: MusicSourceRecord | null = null
   const enqueue = vi.fn(async () => undefined)
   const release = vi.fn(async () => undefined)
+  const saveConnector = vi.fn()
+  const saveSource = vi.fn(async (input: Parameters<Deps['musicSourcesRepo']['save']>[0]) => {
+    source = {
+      ...input,
+      status: 'connected',
+      enabled: true,
+      priority: 1,
+      healthMessage: null,
+      healthCheckedAt: input.now,
+      createdAt: input.now,
+      updatedAt: input.now,
+    }
+    return source
+  })
   const deps = {
+    connectorsRepo: { save: saveConnector },
+    musicSourcesRepo: { save: saveSource, findByPlatform: async () => source },
     musicPlatforms: new Map([['fake-music', platform]]),
     connectorLoginAttemptsRepo: {
       create: async (record: ConnectorLoginAttemptRecord) => {
@@ -277,5 +367,5 @@ function loginFixture(platform: MusicPlatform) {
     connectorLoginQueue: { enqueue },
     dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release },
   } as unknown as Deps
-  return { deps, enqueue, release, record: () => current }
+  return { deps, enqueue, release, saveConnector, saveSource, record: () => current }
 }

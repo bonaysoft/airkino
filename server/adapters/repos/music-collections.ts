@@ -4,6 +4,7 @@ import {
   musicCollectionTracks,
   musicReleases,
   musicReleaseTracks,
+  musicSources,
   musicTrackAvailability,
   musicTracks,
 } from '@server/db/schema'
@@ -20,7 +21,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from '
 type Db = ReturnType<typeof createDb>
 const D1_MAX_BOUND_PARAMETERS = 100
 const MUSIC_COLLECTION_TRACK_PARAMETERS = 5
-const MUSIC_TRACK_AVAILABILITY_PARAMETERS = 9
+const MUSIC_TRACK_AVAILABILITY_PARAMETERS = 8
 
 export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
   async function find(
@@ -84,6 +85,12 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .limit(1)
       const collection = collectionRows[0]
       if (!collection) return null
+      // Whether a song can be fetched is the answer of the music source of the playlist's service.
+      const sourceRows = await db
+        .select({ id: musicSources.id })
+        .from(musicSources)
+        .where(and(eq(musicSources.platform, collection.provider), isNull(musicSources.deletedAt)))
+        .limit(1)
 
       const rows = await db
         .select({
@@ -100,8 +107,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .leftJoin(
           musicTrackAvailability,
           and(
-            eq(musicTrackAvailability.userId, userId),
-            eq(musicTrackAvailability.connectorId, collection.connectorId ?? ''),
+            eq(musicTrackAvailability.musicSourceId, sourceRows[0]?.id ?? ''),
             eq(musicTrackAvailability.trackId, musicTracks.id),
           ),
         )
@@ -468,7 +474,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       return toTrackRecord(rows[0].track, rows[0].release, rows[0].releaseTrack)
     },
 
-    async listTracksForAvailabilityCheck(userId, connectorId, staleBefore, limit) {
+    async listTracksForAvailabilityCheck(musicSourceId, platform, staleBefore, limit) {
       const rows = await db
         .selectDistinct({ track: musicTracks })
         .from(musicCollectionTracks)
@@ -477,15 +483,13 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .leftJoin(
           musicTrackAvailability,
           and(
-            eq(musicTrackAvailability.userId, userId),
-            eq(musicTrackAvailability.connectorId, connectorId),
+            eq(musicTrackAvailability.musicSourceId, musicSourceId),
             eq(musicTrackAvailability.trackId, musicTracks.id),
           ),
         )
         .where(
           and(
-            eq(musicCollections.userId, userId),
-            eq(musicCollections.connectorId, connectorId),
+            eq(musicTracks.provider, platform),
             isNotNull(musicCollections.libraryAddedAt),
             or(
               isNull(musicTrackAvailability.trackId),
@@ -498,11 +502,10 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       return rows.map(({ track }) => toTrackRecord(track, null, null))
     },
 
-    async setTrackAvailabilities(userId, connectorId, updates) {
+    async setTrackAvailabilities(musicSourceId, updates) {
       const now = new Date().toISOString()
       const rows = updates.map(({ providerDetails, ...update }) => ({
-        userId,
-        connectorId,
+        musicSourceId,
         ...update,
         providerDetailsJson: JSON.stringify(providerDetails),
         updatedAt: now,
@@ -512,7 +515,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
           .insert(musicTrackAvailability)
           .values(values)
           .onConflictDoUpdate({
-            target: [musicTrackAvailability.connectorId, musicTrackAvailability.trackId],
+            target: [musicTrackAvailability.musicSourceId, musicTrackAvailability.trackId],
             set: {
               status: sql`excluded.status`,
               reason: sql`excluded.reason`,
@@ -525,8 +528,8 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       }
     },
 
-    async clearTrackAvailabilities(connectorId) {
-      await db.delete(musicTrackAvailability).where(eq(musicTrackAvailability.connectorId, connectorId))
+    async clearTrackAvailabilities(musicSourceId) {
+      await db.delete(musicTrackAvailability).where(eq(musicTrackAvailability.musicSourceId, musicSourceId))
     },
 
     async deleteMissingConnectorCollections(connectorId, externalIds) {

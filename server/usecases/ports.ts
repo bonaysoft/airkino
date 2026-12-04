@@ -19,6 +19,7 @@ import type {
   ConnectorAuthChallenge,
   ConnectorAuthMode,
   ConnectorKind,
+  ConnectorLoginPurpose,
   ConnectorStatus,
   ConnectorSyncJobStatus,
   ConnectorSyncResult,
@@ -82,6 +83,7 @@ import type {
   MusicReleaseSummary,
   MusicSearchItem,
   MusicSongSearchItem,
+  MusicSourceStatus,
   NodePublicKey,
   NotificationChannelConfig,
   NotificationChannelKind,
@@ -1094,6 +1096,7 @@ export interface ConnectorLoginAttemptRecord {
   id: string
   userId: string
   kind: string
+  purpose: ConnectorLoginPurpose
   method: string
   stateEncrypted: string | null
   challenge: ConnectorAuthChallenge | null
@@ -1118,6 +1121,47 @@ export interface ConnectorLoginAttemptsRepo {
       >
     >,
   ): Promise<ConnectorLoginAttemptRecord | null>
+}
+
+/** An instance music source, with its encrypted sign-in. Instants are epoch milliseconds. */
+export interface MusicSourceRecord {
+  id: string
+  platform: string
+  externalAccountId: string
+  displayName: string
+  avatarUrl: string | null
+  credentialsEncrypted: string
+  status: MusicSourceStatus
+  enabled: boolean
+  priority: number
+  healthMessage: string | null
+  healthCheckedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface MusicSourcesRepo {
+  /** Live sources, in priority order. */
+  list(): Promise<MusicSourceRecord[]>
+  get(id: string): Promise<MusicSourceRecord | null>
+  findByPlatform(platform: string): Promise<MusicSourceRecord | null>
+  /** Signs a platform's account in: the live source of the platform takes the new account, or a new one is made. */
+  save(input: {
+    id: string
+    platform: string
+    externalAccountId: string
+    displayName: string
+    avatarUrl: string | null
+    credentialsEncrypted: string
+    now: number
+  }): Promise<MusicSourceRecord>
+  update(
+    id: string,
+    patch: Partial<Pick<MusicSourceRecord, 'enabled' | 'priority' | 'status' | 'healthMessage' | 'healthCheckedAt'>>,
+    now: number,
+  ): Promise<MusicSourceRecord | null>
+  /** Soft delete. */
+  delete(id: string, now: number): Promise<boolean>
 }
 
 export interface ConnectorSyncJobRecord {
@@ -1250,14 +1294,15 @@ export interface MusicCollectionsRepo {
   ): Promise<MusicCollectionRecord | null>
   replaceTracks(collectionId: string, tracks: MusicTrackInput[]): Promise<void>
   listReleaseMetadata(provider: string, externalIds: string[], staleBefore: string): Promise<MusicReleaseMetadata[]>
+  /** Songs of synced playlists from a platform the source has not checked since `staleBefore`. */
   listTracksForAvailabilityCheck(
-    userId: string,
-    connectorId: string,
+    musicSourceId: string,
+    platform: string,
     staleBefore: string,
     limit: number,
   ): Promise<MusicTrackRecord[]>
-  setTrackAvailabilities(userId: string, connectorId: string, updates: MusicTrackAvailabilityUpdate[]): Promise<void>
-  clearTrackAvailabilities(connectorId: string): Promise<void>
+  setTrackAvailabilities(musicSourceId: string, updates: MusicTrackAvailabilityUpdate[]): Promise<void>
+  clearTrackAvailabilities(musicSourceId: string): Promise<void>
   deleteMissingConnectorCollections(connectorId: string, externalIds: string[]): Promise<void>
   delete(userId: string, id: string): Promise<boolean>
   /**
@@ -1283,7 +1328,8 @@ export interface MusicDownloadKeyRecord {
   id: string
   keyHash: string
   userId: string
-  connectorId: string
+  /** Null only on keys that expired before music sources existed. */
+  musicSourceId: string | null
   trackId: string
   downloaderId: string
   quality: MusicDownloadQuality
@@ -1759,6 +1805,8 @@ export interface MusicPlatformSession {
   getReleases(releaseIds: string[]): Promise<ImportedMusicRelease[]>
   /** Songs the service finds for a search such as "title artist", in its order of relevance. */
   searchSongs(query: string): Promise<ImportedMusicTrack[]>
+  /** The signed-in account, or null when its sign-in no longer works. Needs an account. */
+  account(): Promise<MusicPlatformProfile | null>
   /** Needs an account. */
   checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
   /** Needs an account. */

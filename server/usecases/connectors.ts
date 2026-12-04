@@ -19,6 +19,7 @@ import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
+import { refreshMusicSourceAvailability } from './music-sources'
 import {
   type ConnectorRecord,
   type ConnectorSyncJobRecord,
@@ -47,8 +48,6 @@ export function connectorPolicy(record: Pick<ConnectorRecord, 'kind' | 'settings
   const value = record.settings.requestPolicy
   return (IMPORT_POLICIES as readonly string[]).includes(value ?? '') ? (value as ImportPolicy) : 'save'
 }
-const MUSIC_AVAILABILITY_TTL_MS = 6 * 60 * 60 * 1000
-const MUSIC_AVAILABILITY_CHECK_PAGE_SIZE = 500
 const MUSIC_RELEASE_METADATA_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const CONNECTOR_SYNC_LEASE_MS = 5 * 60_000
 const CONNECTOR_SYNC_HEARTBEAT_MS = 60_000
@@ -473,7 +472,8 @@ async function syncMusicPlaylists(
     connector.id,
     remotePlaylists.map((item) => item.externalId),
   )
-  await refreshTrackAvailability(deps, connector, session, forceRefresh)
+  // Whether each song can be fetched is checked with the music source of the service, once for every member.
+  await refreshMusicSourceAvailability(deps, env, platform.id)
   for (const collection of selectedCollections) {
     await evaluateMusicCollectionSubscription(deps, connector.userId, collection.id)
   }
@@ -533,59 +533,6 @@ function applyReleaseMetadata(
       metadataUpdatedAt: release.updatedAt,
     },
     coverUrl: release.coverUrl ?? track.coverUrl,
-  }
-}
-
-async function refreshTrackAvailability(
-  deps: Deps,
-  connector: ConnectorRecord,
-  session: MusicPlatformSession,
-  force: boolean,
-): Promise<void> {
-  const now = new Date()
-  if (force) await deps.musicCollectionsRepo.clearTrackAvailabilities(connector.id)
-  const staleBefore = new Date(now.getTime() - MUSIC_AVAILABILITY_TTL_MS).toISOString()
-  let checkedTracks = 0
-
-  while (true) {
-    const candidates = await deps.musicCollectionsRepo.listTracksForAvailabilityCheck(
-      connector.userId,
-      connector.id,
-      staleBefore,
-      MUSIC_AVAILABILITY_CHECK_PAGE_SIZE,
-    )
-    if (candidates.length === 0) return
-
-    const result = await session.checkTrackAvailability(candidates.map((track) => track.externalId))
-    const checkedAt = new Date().toISOString()
-    await deps.musicCollectionsRepo.setTrackAvailabilities(
-      connector.userId,
-      connector.id,
-      candidates.map((track) => {
-        const availability = result.results.get(track.externalId) ?? {
-          status: 'unknown' as const,
-          reason: result.interrupted?.reason ?? 'malformed_response',
-          providerCode: result.interrupted?.providerCode ?? null,
-          providerDetails: {},
-        }
-        return { trackId: track.id, ...availability, checkedAt }
-      }),
-    )
-    checkedTracks += result.results.size
-    if (result.interrupted) {
-      console.warn(
-        JSON.stringify({
-          event: 'connector.music_availability.interrupted',
-          connectorId: connector.id,
-          checkedTracks,
-          pendingTracks: candidates.length - result.results.size,
-          reason: result.interrupted.reason,
-          providerCode: result.interrupted.providerCode,
-          message: result.interrupted.message,
-        }),
-      )
-      return
-    }
   }
 }
 

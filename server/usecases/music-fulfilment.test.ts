@@ -6,10 +6,10 @@ import type { Deps } from './deps'
 import { startSourceSongDownload } from './music-downloads'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
 import {
-  type ConnectorRecord,
   type ImportedMusicTrack,
   MusicProviderError,
   MusicResourceUnavailableError,
+  type MusicSourceRecord,
   type RequestRecord,
 } from './ports'
 
@@ -99,19 +99,25 @@ async function fixture(
     search?: (query: string) => Promise<ImportedMusicTrack[]>
     held?: string[]
     downloads?: Array<{ idempotencyKey: string; status: string }>
-    connectors?: Array<Partial<ConnectorRecord>>
+    sources?: Array<Partial<MusicSourceRecord>>
     known?: { recordingKey: string | null }
   } = {},
 ) {
   const credentialsEncrypted = await encryptConnectorCredentials(SECRET, ['MUSIC_U=x'])
   const searchSongs = vi.fn(options.search ?? (async () => [neteaseSong('1', 'Paranoid Android')]))
-  const connectors = (options.connectors ?? [{ id: 'c-own', userId: 'member-1' }]).map((item) => ({
-    kind: 'netease',
-    enabled: true,
-    status: 'connected',
-    credentialsEncrypted,
-    ...item,
-  }))
+  // The repository lists live sources in their order.
+  const sources = (options.sources ?? [{ id: 's-netease' }])
+    .map((item) => ({
+      platform: 'netease',
+      enabled: true,
+      status: 'connected',
+      priority: 1,
+      credentialsEncrypted,
+      ...item,
+    }))
+    .sort((a, b) => a.priority - b.priority)
+  const open = vi.fn((credentials: unknown) => ({ searchSongs, credentials }))
+  const platform = { capabilities: ['profiles', 'download'], open }
   const requestsRepo = {
     attachDownload: vi.fn(async () => true),
     setFulfilment: vi.fn(async () => undefined),
@@ -189,15 +195,16 @@ async function fixture(
       findAlbum: vi.fn(async () => null),
     },
     downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => options.downloads ?? []) },
-    connectorsRepo: { listEnabled: vi.fn(async () => connectors) },
+    // A member's own NetEase sign-in: never read to fetch audio.
+    connectorsRepo: { listEnabled: vi.fn(async () => []), findByKind: vi.fn(), get: vi.fn() },
+    musicSourcesRepo: {
+      list: vi.fn(async () => sources),
+      update: vi.fn(async () => null),
+    },
     musicPlatforms: new Map([
-      [
-        'netease',
-        {
-          capabilities: ['profiles', 'download'],
-          open: () => ({ searchSongs }),
-        },
-      ],
+      ['netease', { id: 'netease', ...platform }],
+      ['qq', { id: 'qq', ...platform }],
+      ['profiles-only', { id: 'profiles-only', capabilities: ['profiles'], open }],
     ]),
     musicCollectionsRepo: {
       saveSourceTrack: vi.fn(async (input: ImportedMusicTrack) => ({ ...input, id: `track-${input.externalId}` })),
@@ -207,15 +214,15 @@ async function fixture(
     },
     requestsRepo,
   } as unknown as Deps
-  return { deps, requestsRepo, searchSongs }
+  return { deps, requestsRepo, searchSongs, open }
 }
 
 beforeEach(() => {
   vi.mocked(startSourceSongDownload).mockClear()
 })
 
-describe('song requests [spec: music/song-from-connector]', () => {
-  it('fetches the song from a music connector, filed under its MusicBrainz album, and that download completes the request', async () => {
+describe('song requests [spec: music/song-from-source]', () => {
+  it('fetches the song from a music source, filed under its MusicBrainz album, and that download completes the request', async () => {
     const f = await fixture({
       search: async () => [neteaseSong('9', 'Paranoid Android (Live)'), neteaseSong('1', 'Paranoid Android')],
     })
@@ -246,66 +253,107 @@ describe('song requests [spec: music/song-from-connector]', () => {
     expect(startSourceSongDownload).not.toHaveBeenCalled()
   })
 
-  it('tries the next connector when one cannot serve the full song, and waits when none has it', async () => {
+  it('searches the sources that are on in their order, and passes one that cannot serve the full song', async () => {
     vi.mocked(startSourceSongDownload).mockRejectedValueOnce(new MusicResourceUnavailableError('VIP only.'))
     const f = await fixture({
-      connectors: [
-        { id: 'c-other', userId: 'other' },
-        { id: 'c-own', userId: 'member-1' },
+      sources: [
+        { id: 's-second', platform: 'qq', priority: 2 },
+        { id: 's-first', platform: 'netease', priority: 1 },
       ],
     })
 
     await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
-    const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.connector.id)
-    // The requester's own connector is tried first.
-    expect(tried).toEqual(['c-own', 'c-other'])
+    const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
+    expect(tried).toEqual(['s-first', 's-second'])
+    // The song is fetched with the source's account, never a member's own sign-in.
+    expect(f.open).toHaveBeenCalledWith(['MUSIC_U=x'])
+    expect(f.deps.connectorsRepo.listEnabled).not.toHaveBeenCalled()
+    expect(f.deps.connectorsRepo.findByKind).not.toHaveBeenCalled()
+  })
 
-    // A connector whose sign-in no longer opens is passed over for the next one.
+  it('skips sources that are off, signed out or cannot download, and marks one whose sign-in cannot be read', async () => {
+    const f = await fixture({
+      sources: [
+        { id: 's-off', platform: 'netease', enabled: false },
+        { id: 's-signed-out', platform: 'qq', status: 'reauth_required' },
+        { id: 's-profiles', platform: 'profiles-only' },
+      ],
+    })
+    expect(await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+      kind: 'waiting',
+      message: 'no-release',
+    })
+    expect(f.searchSongs).not.toHaveBeenCalled()
+
+    // A source whose last check failed is still a source.
+    const failing = await fixture({ sources: [{ id: 's-error', status: 'error' }] })
+    await fulfilSongRequest(failing.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)).toEqual([
+      's-error',
+    ])
+
+    // Sealed with another secret: the source waits for the administrator, and the next one is searched.
     vi.mocked(startSourceSongDownload).mockClear()
     const unreadable = await fixture({
-      connectors: [
+      sources: [
         {
-          id: 'c-old-secret',
-          userId: 'member-1',
+          id: 's-old-secret',
+          platform: 'qq',
+          priority: 1,
           credentialsEncrypted: await encryptConnectorCredentials('an-older-connector-secret-of-32-characters', [
             'MUSIC_U=x',
           ]),
         },
-        { id: 'c-own', userId: 'member-1' },
+        { id: 's-netease', platform: 'netease', priority: 2 },
       ],
     })
     await fulfilSongRequest(unreadable.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
-    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.connector.id)).toEqual(['c-own'])
+    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)).toEqual([
+      's-netease',
+    ])
+    expect(unreadable.deps.musicSourcesRepo.update).toHaveBeenCalledWith(
+      's-old-secret',
+      expect.objectContaining({ status: 'reauth_required' }),
+      expect.any(Number),
+    )
 
-    // A sign-in stored in a form Airkino does not know is an error, not a connector to pass over.
-    const malformed = await fixture({
-      connectors: [{ id: 'c-bad', userId: 'member-1', credentialsEncrypted: 'v0.bad' }],
-    })
+    // A sign-in stored in a form Airkino does not know is an error, not a source to pass over.
+    const malformed = await fixture({ sources: [{ id: 's-bad', credentialsEncrypted: 'v0.bad' }] })
     await expect(
       fulfilSongRequest(malformed.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000),
     ).rejects.toThrow('unsupported format')
+  })
 
-    // A connector whose last sync failed is still a source; one that lost its sign-in is not.
-    vi.mocked(startSourceSongDownload).mockClear()
-    const statuses = await fixture({
-      connectors: [
-        { id: 'c-signed-out', userId: 'member-1', status: 'reauth_required' },
-        { id: 'c-sync-failed', userId: 'member-1', status: 'error' },
+  it('passes a source whose search fails and fetches the song from the next', async () => {
+    const f = await fixture({
+      sources: [
+        { id: 's-first', platform: 'netease', priority: 1 },
+        { id: 's-second', platform: 'qq', priority: 2 },
       ],
     })
-    await fulfilSongRequest(statuses.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
-    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.connector.id)).toEqual([
-      'c-sync-failed',
-    ])
+    f.searchSongs.mockRejectedValueOnce(new Error('NetEase is down.'))
 
+    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+
+    expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:${NOW}`] })
+    const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
+    expect(tried).toEqual(['s-second'])
+  })
+
+  it('waits when no source has the song, or no source is set up', async () => {
     const none = await fixture({ search: async () => [neteaseSong('5', 'Another Song')] })
     expect(await fulfilSongRequest(none.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
       kind: 'waiting',
       message: 'no-release',
     })
+    const unset = await fixture({ sources: [] })
+    expect(await fulfilSongRequest(unset.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+      kind: 'waiting',
+      message: 'no-release',
+    })
   })
 
-  it('does not take a connector song a playlist matched to another recording, nor change its match', async () => {
+  it('does not take a source song a playlist matched to another recording, nor change its match', async () => {
     const f = await fixture({ known: { recordingKey: 'musicbrainz:recording:someone-else' } })
     const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
     expect(outcome).toEqual({ kind: 'waiting', message: 'no-release' })
@@ -313,7 +361,7 @@ describe('song requests [spec: music/song-from-connector]', () => {
   })
 })
 
-describe('when MusicBrainz is busy [spec: music/song-from-connector]', () => {
+describe('when MusicBrainz is busy [spec: music/song-from-source]', () => {
   it('asks again after a wait, and leaves the song for the next run as it stands when it stays busy', async () => {
     vi.useFakeTimers()
     try {
@@ -342,7 +390,7 @@ describe('when MusicBrainz is busy [spec: music/song-from-connector]', () => {
   })
 })
 
-describe('albums no indexer has [spec: music/album-from-connector]', () => {
+describe('albums no indexer has [spec: music/album-from-source]', () => {
   it('fetches each song the library does not hold and that is not on its way', async () => {
     const f = await fixture({
       search: async (query) =>
@@ -356,7 +404,7 @@ describe('albums no indexer has [spec: music/album-from-connector]', () => {
     expect(await fillingSongBySong(f.deps, request(`musicbrainz:release-group:${RG}`))).toBe(true)
   })
 
-  it('starts further along the album each run, so a song no connector serves does not hold up the rest', async () => {
+  it('starts further along the album each run, so a song no source serves does not hold up the rest', async () => {
     const f = await fixture({
       search: async (query) => (query.startsWith('Airbag') ? [neteaseSong('2', 'Airbag', 284_000)] : []),
     })

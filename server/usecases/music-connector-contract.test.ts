@@ -107,6 +107,8 @@ describe('music connector contract', () => {
         listTracksForAvailabilityCheck: async () => [],
       },
       mediaSubscriptionsRepo: { find: async () => null },
+      // No music source is set up: the sync checks no availability.
+      musicSourcesRepo: { findByPlatform: async () => null },
     } as never as Deps
 
     await expect(

@@ -29,6 +29,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useProGate } from '@/features/license/pro-gate'
+import { MusicSourcesTab } from '@/features/music-sources'
 import { useIndexers } from '@/hooks/use-admin-queries'
 import {
   checkIndexerHealth,
@@ -77,13 +78,18 @@ const DEFAULT_ENDPOINTS: Record<IndexerKind, string> = {
 const HISTORY_TICKS = 48
 const TICK_MS = 30 * 60_000
 
-/** Indexing (admin-indexers.html): Indexers (health, priority, use) and Rules, as tabs in the top bar. */
+/**
+ * Indexing (admin-indexers.html): Indexers (health, priority, use), Music sources (the music
+ * service accounts songs are fetched with) and Rules, as tabs in the top bar.
+ */
 export function IndexersPage() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const location = useLocation()
-  const tab = searchParams.get('tab') === 'rules' ? 'rules' : 'list'
+  const tabParam = searchParams.get('tab')
+  const tab = tabParam === 'rules' || tabParam === 'sources' ? tabParam : 'list'
   const [createOpen, setCreateOpen] = useState(false)
+  const [addSourceOpen, setAddSourceOpen] = useState(false)
   const gate = useProGate()
   // Adding past Community's indexer limit explains that it needs Pro instead (ADR 0010).
   const openCreate = (open: boolean) => {
@@ -101,6 +107,11 @@ export function IndexersPage() {
               label={t('indexingTabs')}
               items={[
                 { to: location.pathname, label: t('indexingTabIndexers'), active: tab === 'list' },
+                {
+                  to: `${location.pathname}?tab=sources`,
+                  label: t('indexingTabMusicSources'),
+                  active: tab === 'sources',
+                },
                 { to: `${location.pathname}?tab=rules`, label: t('indexingTabRules'), active: tab === 'rules' },
               ]}
             />
@@ -114,12 +125,23 @@ export function IndexersPage() {
                 <Plus className="size-4" aria-hidden="true" />
                 {t('addIndexerKinds')}
               </button>
+            ) : tab === 'sources' ? (
+              <button
+                type="button"
+                className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
+                onClick={() => setAddSourceOpen(true)}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t('addMusicSource')}
+              </button>
             ) : null}
           </>
         }
       />
       {tab === 'rules' ? (
         <RulesTab />
+      ) : tab === 'sources' ? (
+        <MusicSourcesTab addOpen={addSourceOpen} setAddOpen={setAddSourceOpen} />
       ) : (
         <IndexersTab createOpen={createOpen} setCreateOpen={openCreate} onProRequired={gate.explains} />
       )}

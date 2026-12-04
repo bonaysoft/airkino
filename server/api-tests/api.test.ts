@@ -295,6 +295,44 @@ describe('admin-managed connectors', () => {
     expect(deleted.status).toBe(204)
   })
 
+  it('lets only administrators see and change music sources [spec: music/sources-admin]', async () => {
+    const cookie = await setupAdmin()
+    expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({ items: [] })
+    expect(await (await request('/api/music-source-platforms', { cookie })).json()).toEqual({
+      items: [{ platform: 'netease', authModes: ['qr', 'sms'] }],
+    })
+    const missing = await request('/api/music-sources/0190a5e0-0000-7000-8000-000000000000', {
+      method: 'PATCH',
+      cookie,
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: JSON.stringify({ enabled: false }),
+    })
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get('content-type')).toContain('application/problem+json')
+
+    await env.DB.prepare("UPDATE users SET role = 'user'").run()
+    const refused = [
+      await request('/api/music-sources', { cookie }),
+      await request('/api/music-source-platforms', { cookie }),
+      await request('/api/music-sources/any', {
+        method: 'PATCH',
+        cookie,
+        headers: { 'Content-Type': 'application/merge-patch+json' },
+        body: JSON.stringify({ enabled: false }),
+      }),
+      await request('/api/music-sources/any', { method: 'DELETE', cookie }),
+      await request('/api/music-sources/any/health-checks', { method: 'POST', cookie }),
+      await request('/api/music-source-sign-ins', {
+        method: 'POST',
+        cookie,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: 'netease', method: 'qr', input: {} }),
+      }),
+      await request('/api/music-source-sign-ins/any', { cookie }),
+    ]
+    expect(refused.map((response) => response.status)).toEqual([403, 403, 403, 403, 403, 403, 403])
+  })
+
   it('hides admin routes from non-admin users [spec: auth/admin-only]', async () => {
     const cookie = await setupAdmin()
     const enabledKnaben = await request('/api/indexers/builtin-knaben', {
@@ -309,6 +347,7 @@ describe('admin-managed connectors', () => {
 
     expect((await request('/api/media-sources', { cookie })).status).toBe(403)
     expect((await request('/api/indexers', { cookie })).status).toBe(403)
+    expect((await request('/api/music-sources', { cookie })).status).toBe(403)
     // Indexer search stays available to regular users via the enabled built-in Knaben.
     vi.stubGlobal(
       'fetch',

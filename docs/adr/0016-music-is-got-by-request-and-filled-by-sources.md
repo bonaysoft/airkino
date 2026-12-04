@@ -1,6 +1,6 @@
 # ADR 0016: Music is got by request, and music connectors are only sources
 
-- Status: accepted
+- Status: accepted; which account fetches audio (decision 3) was replaced by the instance music sources of [ADR 0017](0017-music-sources-are-instance-wide.md)
 - Date: 2026-12-04
 
 ## Context

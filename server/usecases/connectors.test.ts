@@ -63,12 +63,17 @@ it('applies connector mutations against the latest record', async () => {
   expect(remove).toHaveBeenCalledWith('user-1', 'connector-1', 'revision-current')
 })
 
-function neteasePlatform(input: { auth?: Record<string, unknown>; session?: Record<string, unknown> } = {}) {
+function neteasePlatform(
+  input: { auth?: Record<string, unknown>; session?: Record<string, unknown>; opened?: unknown[] } = {},
+) {
   return {
     id: 'netease',
     capabilities: ['profiles', 'download'],
     accountAuth: { modes: ['qr', 'sms'], ...input.auth },
-    open: () => input.session ?? {},
+    open: (credentials: unknown) => {
+      input.opened?.push(credentials)
+      return input.session ?? {}
+    },
   }
 }
 
@@ -304,7 +309,7 @@ describe('syncConnector', () => {
     const replacedTracks: unknown[][] = []
     const availabilityChecks: string[][] = []
     const availabilityUpdates: unknown[] = []
-    const availabilityClears: string[] = []
+    const availabilityAccounts: unknown[] = []
     const getReleases = vi.fn(async () => [
       {
         externalId: 'album-1',
@@ -316,6 +321,7 @@ describe('syncConnector', () => {
         coverUrl: 'https://img.test/album.jpg',
       },
     ])
+    const openedWith: unknown[] = []
     const deps = {
       connectorsRepo: {
         get: async () => ({
@@ -325,10 +331,22 @@ describe('syncConnector', () => {
         }),
         markSynced: async () => undefined,
       },
+      // The instance's NetEase music source, whose account checks availability for every member.
+      musicSourcesRepo: {
+        findByPlatform: async () => ({
+          id: 'source-1',
+          platform: 'netease',
+          enabled: true,
+          status: 'connected',
+          credentialsEncrypted: await encryptConnectorCredentials(secret, ['MUSIC_U=instance-account']),
+        }),
+        update: async () => null,
+      },
       musicPlatforms: new Map([
         [
           'netease',
           neteasePlatform({
+            opened: openedWith,
             session: {
               listPlaylists: async () => remotePlaylists,
               listTracks: async (playlistId: string) => {
@@ -362,6 +380,7 @@ describe('syncConnector', () => {
               getReleases,
               checkTrackAvailability: async (trackIds: string[]) => {
                 availabilityChecks.push(trackIds)
+                availabilityAccounts.push(openedWith.at(-1))
                 return {
                   results: new Map([
                     [
@@ -394,14 +413,12 @@ describe('syncConnector', () => {
         listReleaseMetadata: async () => [],
         updateSnapshot: async () => existing[0],
         deleteMissingConnectorCollections: async () => undefined,
-        clearTrackAvailabilities: async (connectorId: string) => {
-          availabilityClears.push(connectorId)
-        },
         listTracksForAvailabilityCheck: async () => [
           musicTrackRecord('track-1', 'track-remote-1'),
           musicTrackRecord('track-2', 'track-remote-2'),
         ],
-        setTrackAvailabilities: async (_userId: string, _connectorId: string, updates: unknown[]) => {
+        setTrackAvailabilities: async (musicSourceId: string, updates: unknown[]) => {
+          expect(musicSourceId).toBe('source-1')
           availabilityUpdates.push(...updates)
         },
       },
@@ -433,8 +450,9 @@ describe('syncConnector', () => {
       },
       coverUrl: 'https://img.test/album.jpg',
     })
-    expect(availabilityClears).toEqual(['connector-1'])
     expect(availabilityChecks).toEqual([['track-remote-1', 'track-remote-2']])
+    // Checked with the music source's account, not the member's sign-in.
+    expect(availabilityAccounts).toEqual([['MUSIC_U=instance-account']])
     expect(availabilityUpdates).toEqual([
       {
         trackId: 'track-1',
@@ -453,7 +471,7 @@ describe('syncConnector', () => {
         checkedAt: expect.any(String),
       },
     ])
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining('connector.music_availability.interrupted'))
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('music_source.availability.interrupted'))
     expect(result).toEqual({
       capability: 'music.playlists.read',
       playlists: 3,

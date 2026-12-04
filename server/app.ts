@@ -32,6 +32,7 @@ import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
+import { registerMusicSourceRoutes } from './http/music-sources'
 import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
 import { registerPlaybackRoutes } from './http/playback'
@@ -81,6 +82,11 @@ routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
 routes.use('/indexers', requireAdminMiddleware)
 routes.use('/indexer-activity', requireAdminMiddleware)
+routes.use('/music-sources', requireAdminMiddleware)
+routes.use('/music-sources/*', requireAdminMiddleware)
+routes.use('/music-source-platforms', requireAdminMiddleware)
+routes.use('/music-source-sign-ins', requireAdminMiddleware)
+routes.use('/music-source-sign-ins/*', requireAdminMiddleware)
 routes.use('/fulfilment-rules', requireAdminMiddleware)
 routes.use('/fulfilment-rules/*', requireAdminMiddleware)
 routes.use('/never-get', requireAdminMiddleware)
@@ -104,6 +110,7 @@ registerBookLibraryRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)
 registerIndexerRoutes(routes)
+registerMusicSourceRoutes(routes)
 registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
 registerCollectionRoutes(routes)

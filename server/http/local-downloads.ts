@@ -6,7 +6,7 @@ import { ResourceConflictError } from '@server/usecases/resource-errors'
 import type { DownloadSourceType, LocalDownload } from '@shared/types'
 import type { Hono } from 'hono'
 import type { AppEnv } from './context'
-import { deliverMusicResource } from './music-downloads'
+import { deliverMusicResource, musicDownloadProblem } from './music-downloads'
 import { problem } from './protocol'
 
 export function registerPublicLocalDownloadRoutes(routes: Hono<AppEnv>) {
@@ -85,8 +85,7 @@ export function localDownloadError(c: Parameters<typeof problem>[0], error: unkn
   if (error instanceof InvalidDownloadResourceRefError) return problem(c, 422, 'invalid-resource-ref', error.message)
   if (error instanceof InvalidLocalDownloadTicketError) return problem(c, 410, 'download-source-expired', error.message)
   if (error instanceof ResourceConflictError) return problem(c, 409, 'download-source-unavailable', error.message)
-  if (error instanceof MusicDownloadError)
-    return problem(c, error.status, 'music-download-unavailable', 'The music download is unavailable')
+  if (error instanceof MusicDownloadError) return musicDownloadProblem(c, error)
   if (error instanceof LocalDownloadUnavailableError)
     return problem(c, 502, 'download-source-unavailable', error.message)
   throw error

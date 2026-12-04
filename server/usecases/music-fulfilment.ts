@@ -1,9 +1,8 @@
 // Music requests filled by sources (ADR 0016). An album is searched on the indexers first, by
-// request-fulfilment; when none has it, or for a song, the music connectors are searched for each
-// song and the song they serve is downloaded and filed under its MusicBrainz album. A followed
-// artist turns each album of theirs it wants into an album request.
+// request-fulfilment; when none has it, or for a song, the instance's music sources are searched
+// for each song and the song they serve is downloaded and filed under its MusicBrainz album. A
+// followed artist turns each album of theirs it wants into an album request.
 
-import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
@@ -12,20 +11,19 @@ import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { startSourceSongDownload } from './music-downloads'
-import { musicPlatformCanDownload } from './music-platforms'
+import { openMusicSources } from './music-sources'
 import { askWhileBusy } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
 import {
-  type ConnectorRecord,
   type DownloadRecord,
   MusicResourceUnavailableError,
   type MusicSourceTargets,
   type RequestRecord,
 } from './ports'
 
-/** How many songs of one album start from the connectors in one run. */
+/** How many songs of one album start from the music sources in one run. */
 const SONGS_PER_RUN = 10
-/** How many songs of one album are looked for on the connectors in one run, served or not. */
+/** How many songs of one album are looked for on the music sources in one run, served or not. */
 const SONG_SEARCHES_PER_RUN = 20
 /** An album filled song by song is looked at again this soon, to complete it once every song is in. */
 const SONG_PROGRESS_CHECK_MS = 30 * 60 * 1000
@@ -52,7 +50,7 @@ interface WantedSong {
 
 /**
  * A song request: completed at once when the library holds the song; otherwise the song is
- * fetched from the first music connector that serves it, and that download completes the request.
+ * fetched from the first music source that serves it, and that download completes the request.
  */
 export async function fulfilSongRequest(
   deps: Deps,
@@ -126,8 +124,8 @@ export async function fillingSongBySong(deps: Deps, request: RequestRecord): Pro
 
 /**
  * An album no indexer has: each song the library does not hold, and that is not downloading,
- * is fetched from the music connectors, a few per run. The request is completed once the library
- * holds every song, and waits while some song no connector serves is missing.
+ * is fetched from the music sources, a few per run. The request is completed once the library
+ * holds every song, and waits while some song no source serves is missing.
  */
 export async function fulfilAlbumFromSources(
   deps: Deps,
@@ -176,7 +174,7 @@ export async function fulfilAlbumFromSources(
   }
   const started: string[] = []
   let unserved = 0
-  // Each run starts further along the album, so songs no connector serves do not keep the rest waiting.
+  // Each run starts further along the album, so songs no source serves do not keep the rest waiting.
   const pending = missing.filter((item) => !coming.has(item.recordingMbid))
   const offset = pending.length > 0 ? Math.floor(now / SONG_PROGRESS_CHECK_MS) % pending.length : 0
   const rotated = [...pending.slice(offset), ...pending.slice(0, offset)]
@@ -262,8 +260,9 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
 // ─── Sources ────────────────────────────────────────────────────────────────
 
 /**
- * Searches the music connectors for the song, the requester's first, and starts downloading the
- * first song a connector serves that matches it. Null when no connector has it.
+ * Searches the music sources that are on, in their order, for the song, and starts downloading
+ * the first song a source serves in full that matches it. Null when no source has it. A member's
+ * own sign-in never fetches audio.
  */
 async function startSongFromSources(
   deps: Deps,
@@ -273,19 +272,10 @@ async function startSongFromSources(
   idempotencyKey: string,
 ): Promise<DownloadRecord | null> {
   const recordingKey = buildMusicBrainzMediaKey('recording', song.recordingMbid)
-  for (const connector of await sourceConnectors(deps, request.requestedByUserId)) {
-    const platform = deps.musicPlatforms.get(connector.kind)
-    if (!platform || !connector.credentialsEncrypted) continue
-    let credentials: unknown
-    try {
-      credentials = await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted)
-    } catch (error) {
-      // Its sign-in no longer opens; its sync asks the member to sign in again. Another may serve it.
-      if (error instanceof ConnectorCredentialsUnreadableError) continue
-      throw error
-    }
-    const session = platform.open(credentials)
-    const found = await session.searchSongs([song.title, song.artists[0]].filter(Boolean).join(' ')).catch(() => [])
+  for (const source of await openMusicSources(deps, env)) {
+    const found = await source.session
+      .searchSongs([song.title, song.artists[0]].filter(Boolean).join(' '))
+      .catch(() => [])
     const match = matchSourceSong(
       { title: song.title, artists: song.artists, lengthMs: song.lengthMs, disambiguation: song.disambiguation },
       found,
@@ -314,31 +304,17 @@ async function startSongFromSources(
     try {
       return await startSourceSongDownload(deps, env, {
         userId: request.requestedByUserId,
-        connector,
+        source,
         track,
         idempotencyKey,
       })
     } catch (error) {
-      // This connector cannot serve the full song; another one may.
+      // This source cannot serve the full song; another one may.
       if (error instanceof MusicResourceUnavailableError) continue
       throw error
     }
   }
   return null
-}
-
-/**
- * Music connectors that download songs and are still signed in, the requester's first, then the
- * other members'. One whose last sync failed is still a source: only a lost sign-in rules it out.
- */
-async function sourceConnectors(deps: Deps, userId: string): Promise<ConnectorRecord[]> {
-  const usable = (connector: ConnectorRecord) =>
-    connector.enabled &&
-    connector.status !== 'reauth_required' &&
-    Boolean(connector.credentialsEncrypted) &&
-    musicPlatformCanDownload(deps.musicPlatforms.get(connector.kind))
-  const all = (await deps.connectorsRepo.listEnabled()).filter(usable)
-  return [...all.filter((connector) => connector.userId === userId), ...all.filter((c) => c.userId !== userId)]
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

@@ -57,6 +57,7 @@ import type {
   MusicLibraryRepo,
   MusicPlatform,
   MusicProvider,
+  MusicSourcesRepo,
   NeverGetRepo,
   NodeProofVerifier,
   NotificationQueue,
@@ -97,6 +98,7 @@ export interface Deps {
   libraryRepo: LibraryRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
+  musicSourcesRepo: MusicSourcesRepo
   connectorSyncJobsRepo: ConnectorSyncJobsRepo
   connectorSyncQueue: ConnectorSyncQueue
   musicCollectionsRepo: MusicCollectionsRepo

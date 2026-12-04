@@ -1,0 +1,49 @@
+import { env } from 'cloudflare:test'
+import { createMusicSourcesRepo } from '@server/adapters/repos/music-sources'
+import { createDb } from '@server/db/client'
+import { describe, expect, it } from 'vitest'
+
+const account = (externalAccountId: string, now: number) => ({
+  platform: 'netease',
+  externalAccountId,
+  displayName: `Account ${externalAccountId}`,
+  avatarUrl: null,
+  credentialsEncrypted: `v1.sealed-${externalAccountId}`,
+  now,
+})
+
+describe('music sources repository in D1 [spec: music/sources-admin]', () => {
+  it('keeps one live source per service, which a new sign-in repairs, and soft-deletes it', async () => {
+    const repo = createMusicSourcesRepo(createDb(env))
+    const first = await repo.save({ id: '0190a5e0-0000-7000-8000-000000000001', ...account('7', 1_000) })
+    expect(first).toMatchObject({ platform: 'netease', status: 'connected', enabled: true, priority: 1 })
+
+    await repo.update(first.id, { status: 'reauth_required', healthMessage: 'Sign in again.' }, 2_000)
+    // Signing the service in again replaces the account of its source.
+    const again = await repo.save({ id: '0190a5e0-0000-7000-8000-000000000002', ...account('8', 3_000) })
+    expect(again).toMatchObject({
+      id: first.id,
+      externalAccountId: '8',
+      status: 'connected',
+      healthMessage: null,
+      credentialsEncrypted: 'v1.sealed-8',
+      createdAt: 1_000,
+      updatedAt: 3_000,
+    })
+
+    expect(await repo.update(first.id, { enabled: false, priority: 4 }, 4_000)).toMatchObject({
+      enabled: false,
+      priority: 4,
+    })
+    expect(await repo.delete(first.id, 5_000)).toBe(true)
+    expect(await repo.delete(first.id, 5_000)).toBe(false)
+    expect(await repo.list()).toEqual([])
+    expect(await repo.get(first.id)).toBeNull()
+    const tombstone = await env.DB.prepare('SELECT deleted_at FROM music_sources WHERE id = ?').bind(first.id).first()
+    expect(tombstone).toEqual({ deleted_at: 5_000 })
+
+    const next = await repo.save({ id: '0190a5e0-0000-7000-8000-000000000003', ...account('9', 6_000) })
+    expect(next.id).toBe('0190a5e0-0000-7000-8000-000000000003')
+    expect((await repo.list()).map((source) => source.id)).toEqual([next.id])
+  })
+})

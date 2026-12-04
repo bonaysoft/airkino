@@ -478,6 +478,83 @@ describe('Music', () => {
     await waitFor(() => expect(asked).toEqual([{ mediaKey: 'musicbrainz:recording:r1' }]))
   })
 
+  it('downloads a playlist song through the music source, and says when the administrator has not set one up [spec: music/playlist-song-download-source]', async () => {
+    serveLibrary()
+    const asked: unknown[] = []
+    let configured = true
+    renderApp('/library/music/playlists/np-1', { role: 'user' })
+    server.use(
+      http.get('/api/library/music/collections/np-1', () =>
+        HttpResponse.json({
+          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 1 }),
+          subscription: null,
+          tracks: [
+            {
+              id: '1',
+              provider: 'netease',
+              externalId: '1',
+              mediaKey: 'netease:track:1',
+              title: 'Paranoid Android',
+              artists: ['Radiohead'],
+              release: null,
+              coverUrl: null,
+              durationMs: 383_000,
+              isrcs: [],
+              musicbrainz: { status: 'matched', recordingKey: 'musicbrainz:recording:r1', albumKey: null },
+              downloadStatus: 'available',
+              downloadReason: null,
+              downloadProviderCode: '200',
+              downloadCheckedAt: null,
+              position: 1,
+              addedAt: null,
+              request: null,
+            } satisfies MusicLibraryTrack,
+          ],
+        }),
+      ),
+      http.get('/api/connectors', () =>
+        HttpResponse.json({
+          items: [
+            { id: 'c1', kind: 'netease', enabled: true, status: 'connected', capabilities: ['music.tracks.download'] },
+          ],
+        }),
+      ),
+      http.post('/api/downloads', async ({ request }) => {
+        asked.push(await request.json())
+        if (configured) {
+          return HttpResponse.json(
+            { id: 'local-1', kind: 'file', href: '/api/downloads/local-1/content', filename: 'a.mp3', links: {} },
+            { status: 201 },
+          )
+        }
+        return HttpResponse.json(
+          {
+            type: 'https://airkino.test/problems/music-source-not-configured',
+            title: 'No music source is set up',
+            status: 409,
+            detail: 'No music source is set up for netease.',
+          },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        )
+      }),
+    )
+
+    const download = await screen.findByRole('button', { name: 'Download locally' })
+    fireEvent.click(download)
+    await waitFor(() => expect(asked).toEqual([{ resourceRef: 'music-track:netease:track:1' }]))
+
+    configured = false
+    await waitFor(() => expect(download).toBeEnabled())
+    fireEvent.click(download)
+    expect(
+      await screen.findByText(
+        "The administrator hasn't set up a music source for this service yet, so it can't be downloaded.",
+      ),
+    ).toBeInTheDocument()
+    // No technical detail reaches the member.
+    expect(screen.queryByText(/netease\./)).not.toBeInTheDocument()
+  })
+
   it('says how far the request for an album has come', async () => {
     serveLibrary()
     const request: Partial<RequestSummary> = {

@@ -593,7 +593,7 @@ describe('Netease music resource resolver', () => {
   })
 })
 
-describe('Netease song search [spec: music/song-from-connector]', () => {
+describe('Netease song search [spec: music/song-from-source]', () => {
   it('searches songs on the web search and maps them as tracks', async () => {
     vi.stubGlobal(
       'fetch',
