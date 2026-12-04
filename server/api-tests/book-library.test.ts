@@ -91,6 +91,12 @@ function stubUpstreams() {
       )
     }
     if (request.method === 'HEAD') return new Response(null, { headers: { 'Content-Length': '6' } })
+    if (request.method === 'GET' && url.pathname.includes('/Ebooks/')) {
+      return new Response('EPUB', {
+        status: 206,
+        headers: { 'Content-Type': 'application/octet-stream', 'Content-Range': 'bytes 0-3/6', 'Content-Length': '4' },
+      })
+    }
     return new Response('Unhandled mock S3 route', { status: 404 })
   })
   return { openLibraryRequests }
@@ -299,10 +305,22 @@ describe('book library', { timeout: 30_000 }, () => {
     const other = await signIn('book-other', 'user')
     expect((await read<LibraryBookDetails>(other.cookie, path)).book.progress).toEqual([])
 
-    // The files open from the storage: a short-lived storage link.
+    // The audio player and a download follow a short-lived storage link.
     const content = await apiFetch(new URL(part1.contentUrl).pathname, { cookie: reader.cookie })
     expect(content.status).toBe(302)
     expect(content.headers.get('location')).toContain(`${MOCK_S3_ORIGIN}/media/library/Audiobooks/`)
+    const download = await apiFetch(`${new URL(epub.contentUrl).pathname}?download=1`, { cookie: reader.cookie })
+    expect(download.status).toBe(302)
+    expect(download.headers.get('location')).toContain(`${MOCK_S3_ORIGIN}/media/library/Ebooks/`)
+    // The reader fetches the ebook from the page, which a link to another origin refuses: the Worker serves it.
+    const inBrowser = await apiFetch(new URL(epub.contentUrl).pathname, {
+      cookie: reader.cookie,
+      headers: { Range: 'bytes=0-3' },
+    })
+    expect(inBrowser.status).toBe(206)
+    expect(inBrowser.headers.get('content-type')).toBe('application/epub+zip')
+    expect(inBrowser.headers.get('content-range')).toBe('bytes 0-3/6')
+    expect(await inBrowser.text()).toBe('EPUB')
     expect(epub.downloadUrl).toBe(`https://airkino.test/api/book-library/files/${epub.id}/content?download=1`)
 
     expect((await apiFetch('/api/book-library/books')).status).toBe(401)

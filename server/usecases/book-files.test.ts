@@ -216,7 +216,7 @@ describe('book index', () => {
     const { deps } = fakeDeps()
     await indexArchivedBookFile(deps, archived())
     const [file] = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
-    const opened = await openLibraryBookFile(deps, 'secret', { fileId: file.id, method: 'GET', range: 'bytes=0-1' })
+    const opened = await openLibraryBookFile(deps, 'secret', { fileId: file.id, method: 'GET', download: true })
     expect(opened).toEqual({
       stream: { kind: 'redirect', location: 'https://s3/file' },
       fileName: 'The Three-Body Problem.epub',
@@ -225,6 +225,35 @@ describe('book index', () => {
     await expect(openLibraryBookFile(deps, 'secret', { fileId: 'missing', method: 'GET' })).rejects.toBeInstanceOf(
       ResourceNotFoundError,
     )
+  })
+
+  it('serves an ebook the reader opens through the Worker, and redirects downloads and audiobooks [spec: books/read-in-browser]', async () => {
+    const { deps } = fakeDeps()
+    const proxied = new Response('epub bytes', { status: 206 })
+    const proxy = vi.fn(async () => proxied)
+    const withProxy = { ...deps, storedFileProxy: { fetch: proxy } } as unknown as Deps
+    await indexArchivedBookFile(withProxy, archived())
+    const [ebook] = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files ?? []
+
+    // The reader reads the file with fetch, which the storage's link on another origin refuses.
+    const read = await openLibraryBookFile(withProxy, 'secret', { fileId: ebook.id, method: 'GET', range: 'bytes=0-9' })
+    expect(read.stream).toEqual({ kind: 'proxied', response: proxied })
+    expect(proxy).toHaveBeenCalledWith({ url: 'https://s3/file', headers: {} }, { method: 'GET', range: 'bytes=0-9' })
+
+    const download = await openLibraryBookFile(withProxy, 'secret', { fileId: ebook.id, method: 'GET', download: true })
+    expect(download.stream).toEqual({ kind: 'redirect', location: 'https://s3/file' })
+
+    await indexArchivedBookFile(
+      withProxy,
+      archived({ category: 'airkino:audiobook', objectKey: 'Audiobooks/x/01.mp3', fileName: '01.mp3' }),
+    )
+    const audio = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files.find(
+      (f) => f.format === 'audiobook',
+    )
+    expect(audio).toBeDefined()
+    const listen = await openLibraryBookFile(withProxy, 'secret', { fileId: audio?.id ?? '', method: 'GET' })
+    expect(listen.stream).toEqual({ kind: 'redirect', location: 'https://s3/file' })
+    expect(proxy).toHaveBeenCalledOnce()
   })
 
   it('backfills uploads that were not indexed and counts failures', async () => {
