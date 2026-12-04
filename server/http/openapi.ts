@@ -3761,9 +3761,10 @@ function schemas() {
         },
         hostedRefusal: hostedRefusal,
         manageUrl: {
-          type: 'string',
+          type: ['string', 'null'],
           format: 'uri',
-          description: 'Where the account holder manages instances in the cloud.',
+          description:
+            'Where the account holder manages instances in the cloud, as the cloud named it in the last sync; null before one.',
         },
         syncedAt: dateTime,
       },
@@ -3820,12 +3821,20 @@ function schemas() {
           properties: { id: { type: 'string' }, name: { type: 'string' } },
         },
         manageUrl: {
-          type: 'string',
+          type: ['string', 'null'],
           format: 'uri',
-          description: 'The cloud’s page to manage the account’s instances.',
+          description: 'The cloud’s page to manage the account’s instances; null until a sync names it.',
         },
-        proPurchaseUrl: { type: 'string', format: 'uri', description: 'The cloud’s page to buy Pro.' },
-        hostedPurchaseUrl: { type: 'string', format: 'uri', description: 'The cloud’s page to buy hosted download.' },
+        proPurchaseUrl: {
+          type: ['string', 'null'],
+          format: 'uri',
+          description: 'The cloud’s page to buy Pro for this instance; null until a sync names it.',
+        },
+        hostedPurchaseUrl: {
+          type: ['string', 'null'],
+          format: 'uri',
+          description: 'The cloud’s hosted-download page; null until a sync names it.',
+        },
         license: {
           type: ['object', 'null'],
           additionalProperties: false,

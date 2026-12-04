@@ -1,0 +1,1 @@
+ALTER TABLE `instance_registrations` ADD `links_json` text;

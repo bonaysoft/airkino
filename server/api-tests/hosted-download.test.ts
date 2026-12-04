@@ -158,13 +158,10 @@ describe('hosted download', () => {
     expect(calls).toEqual([`${cloud}/v1/instances`])
     expect(await hostedDownloader(testEnv, cookie)).toBeNull()
     const license = await apiFetch(testEnv, '/api/license', { cookie })
-    expect(await license.json()).toEqual({ manageUrl: `${cloud}/instances`, services: [] })
+    // Registered but not synced: the cloud has named no pages yet, so none show.
+    expect(await license.json()).toEqual({ manageUrl: null, services: [] })
     const edition = await apiFetch(testEnv, '/api/edition', { cookie })
-    expect(await edition.json()).toMatchObject({
-      manageUrl: `${cloud}/instances`,
-      proPurchaseUrl: `${cloud}/billing`,
-      hostedPurchaseUrl: `${cloud}/billing`,
-    })
+    expect(await edition.json()).toMatchObject({ manageUrl: null, proPurchaseUrl: null, hostedPurchaseUrl: null })
   })
 
   it('provisions the hosted downloader on the free allowance and asks the cloud to attach a node with a join code [spec: hosted/provision-from-services]', async () => {

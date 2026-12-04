@@ -30811,9 +30811,12 @@
             "description": "Why the cloud last refused to attach the hosted node; absent once it attaches."
           },
           "manageUrl": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uri",
-            "description": "Where the account holder manages instances in the cloud."
+            "description": "Where the account holder manages instances in the cloud, as the cloud named it in the last sync; null before one."
           },
           "syncedAt": {
             "type": "string",
@@ -30934,19 +30937,28 @@
             }
           },
           "manageUrl": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uri",
-            "description": "The cloud’s page to manage the account’s instances."
+            "description": "The cloud’s page to manage the account’s instances; null until a sync names it."
           },
           "proPurchaseUrl": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uri",
-            "description": "The cloud’s page to buy Pro."
+            "description": "The cloud’s page to buy Pro for this instance; null until a sync names it."
           },
           "hostedPurchaseUrl": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uri",
-            "description": "The cloud’s page to buy hosted download."
+            "description": "The cloud’s hosted-download page; null until a sync names it."
           },
           "license": {
             "type": [

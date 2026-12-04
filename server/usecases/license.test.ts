@@ -18,6 +18,11 @@ const SECRET = 'license-usecase-test-secret-0123456789'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
 const SERVICE = 'https://cloud.test/v1/hosted-download'
 const MANAGE_URL = 'https://cloud.test/instances'
+const CLOUD_LINKS = {
+  manage: MANAGE_URL,
+  editions: { pro: 'https://cloud.test/licenses?buy=1&productLine=airkino&edition=pro&instance=ins_1' },
+  services: { hosted_download: 'https://cloud.test/cloud-services?service=hosted_download' },
+}
 const ACCOUNT: CloudAccount = { id: 'acc_1', name: 'Saltbo' }
 
 const hostedService: CloudService = {
@@ -67,6 +72,7 @@ function setup(
   const state: Omit<CloudSync, 'instanceId'> & { known: boolean } = {
     account: options.account ?? null,
     services: options.services ?? [],
+    links: CLOUD_LINKS,
     license: options.license ?? null,
     known: true,
   }
@@ -88,7 +94,13 @@ function setup(
     }),
     sync: vi.fn(async (): Promise<CloudSync> => {
       if (!state.known) throw new CloudUnauthorizedError('unknown key')
-      return { instanceId: 'ins_1', account: state.account, services: state.services, license: state.license }
+      return {
+        instanceId: 'ins_1',
+        account: state.account,
+        services: state.services,
+        links: state.links,
+        license: state.license,
+      }
     }),
     attach: vi.fn(
       async (..._args: unknown[]): Promise<HostedAttachment> => ({ attachmentId: 'att_1', status: 'pending' as const }),
@@ -102,9 +114,6 @@ function setup(
       cloud,
       instanceUrl: 'https://airkino.test',
       version: '1.0.0',
-      manageUrl: MANAGE_URL,
-      proPurchaseUrl: 'https://cloud.test/billing',
-      hostedPurchaseUrl: 'https://cloud.test/billing',
     },
     instanceRegistrationsRepo: {
       get: async () => registration,
@@ -115,6 +124,7 @@ function setup(
           license: null,
           account: null,
           services: [],
+          links: null,
           hostedRefusal: null,
           syncedAt: null,
         }

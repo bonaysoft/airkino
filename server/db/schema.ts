@@ -279,6 +279,8 @@ export const instanceRegistrations = sqliteTable('instance_registrations', {
   accountJson: text('account_json'),
   /** The cloud services `[{ key, endpoint, limits }]` the account may use; null before the first sync. */
   servicesJson: text('services_json'),
+  /** The cloud's pages `{ manage, editions, services }` for this instance; null before a sync sends them. */
+  linksJson: text('links_json'),
   /** Why the cloud last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
   hostedRefusal: text('hosted_refusal', { enum: ['account-required', 'quota-exhausted'] }),
   syncedAt: integer('synced_at'),

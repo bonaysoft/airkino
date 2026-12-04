@@ -132,10 +132,12 @@ function EditionCard({ summary }: { summary: EditionSummary }) {
                 <AdminGlyph name="refresh" />
                 {t('licenseSyncNow')}
               </button>
-              <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
-                {t('cloudAccountManage')}
-                <ArrowUpRight aria-hidden="true" />
-              </a>
+              {summary.manageUrl ? (
+                <a href={summary.manageUrl} target="_blank" rel="noreferrer" className={adminButtonClass}>
+                  {t('cloudAccountManage')}
+                  <ArrowUpRight aria-hidden="true" />
+                </a>
+              ) : null}
             </>
           ) : claim ? null : (
             <button
@@ -242,14 +244,16 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
         </ul>
       </div>
       <div className="flex flex-col gap-2">
-        <a
-          href={summary.proPurchaseUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-pro px-4 font-bold text-[14px] text-pro-ink transition-opacity hover:opacity-90"
-        >
-          {t('proBuy')}
-        </a>
+        {summary.proPurchaseUrl ? (
+          <a
+            href={summary.proPurchaseUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-pro px-4 font-bold text-[14px] text-pro-ink transition-opacity hover:opacity-90"
+          >
+            {t('proBuy')}
+          </a>
+        ) : null}
         <p className="text-center text-[11.5px] text-ink-3 leading-snug">{t('proBuyHint')}</p>
         <button
           type="button"

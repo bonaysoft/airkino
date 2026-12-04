@@ -229,6 +229,21 @@ export function formatSizeOf(used: number, total: number): string {
   return `${sizeAmount(Math.max(0, used), unit)} / ${sizeAmount(total, unit)} ${SIZE_UNITS[unit]}`
 }
 
+/**
+ * Hosted-download traffic in binary units (`100 GiB`), the unit Keel sells and meters it in,
+ * so the allowance here reads the same number as the plan bought.
+ */
+export function formatTraffic(bytes: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
+  let value = Math.max(0, bytes)
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${Number.isInteger(value) ? value : value.toFixed(1)} ${units[unit]}`
+}
+
 /** A transfer rate: `12.1 MB/s`. */
 export function formatSpeed(bytesPerSecond: number): string {
   return `${formatSize(bytesPerSecond)}/s`

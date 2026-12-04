@@ -7,6 +7,7 @@ import {
   type HostedDownloadUsage,
   isProLicense,
   nextPeriodStart,
+  PRO_EDITION,
   type ProFeature,
   type ProRequirement,
   usagePeriod,
@@ -61,9 +62,9 @@ export async function getEditionSummary(deps: Deps, now = Date.now()): Promise<E
     edition: pro ? 'pro' : 'community',
     usage,
     account: registration?.account ? { id: registration.account.id, name: registration.account.name } : null,
-    manageUrl: deps.licensing.manageUrl,
-    proPurchaseUrl: deps.licensing.proPurchaseUrl,
-    hostedPurchaseUrl: deps.licensing.hostedPurchaseUrl,
+    manageUrl: registration?.links?.manage ?? null,
+    proPurchaseUrl: registration?.links?.editions[PRO_EDITION] ?? null,
+    hostedPurchaseUrl: registration?.links?.services[HOSTED_DOWNLOAD_SERVICE] ?? null,
     license:
       pro && license
         ? {
