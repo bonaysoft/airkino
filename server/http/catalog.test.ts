@@ -483,6 +483,7 @@ describe('catalog resources and parent relationships', () => {
       country: 'jp',
       page: 1,
       pageSize: 20,
+      withDeezer: true,
       withAppleMusic: true,
     })
     expect(await response.json()).toMatchObject({

@@ -1,9 +1,8 @@
-import type { MusicChartItem, ResourcePage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import { readCountryMusicChart, readMusicChart, readNewMusicReleases, readSpotifyChart } from './music-charts'
-import { type MusicArtworkRecord, MusicProviderError } from './ports'
+import { MusicProviderError } from './ports'
 
-const PAGE: ResourcePage<MusicChartItem> = { results: [], page: 1, totalPages: 1, totalResults: 0 }
+const PAGE = { results: [], page: 1, totalPages: 1, totalResults: 0 }
 const query = { kind: 'albums', genreId: 0, page: 1, pageSize: 20 } as const
 
 function depsWith(listed: string[], chart = vi.fn(async () => PAGE)) {
@@ -84,86 +83,20 @@ describe('country music charts [spec: music/charts-by-country]', () => {
 
 describe('Spotify music charts [spec: music/charts-spotify-by-country]', () => {
   const query = { country: 'jp', page: 1, pageSize: 20 }
-  const song = (id: string, thumbnailUrl: string | null = null): MusicChartItem => ({
-    mediaKey: `kworb:track:${id}`,
-    provider: 'kworb',
-    resourceType: 'track',
-    title: id,
-    artist: 'Artist',
-    albumTitle: null,
-    releaseType: null,
-    releaseDate: null,
-    explicit: false,
-    imageUrl: thumbnailUrl,
-    thumbnailUrl,
-    standing: null,
-  })
-  const cover = (name: string) => ({ imageUrl: `https://dz/${name}-xl.jpg`, thumbnailUrl: `https://dz/${name}.jpg` })
-
-  function spotifyDeps(
-    listed: string[],
-    chart = vi.fn(async (): Promise<ResourcePage<MusicChartItem>> => PAGE),
-    kept: MusicArtworkRecord[] = [],
-  ) {
-    const saved: MusicArtworkRecord[] = []
-    const deezerCovers = vi.fn(async (songs: MusicChartItem[]) =>
-      songs.map((item) => (item.title === 'unknown' ? null : cover(item.title))),
-    )
-    const musicArtworkRepo = {
-      find: async (keys: string[]) => new Map(kept.filter((r) => keys.includes(r.key)).map((r) => [r.key, r])),
-      save: async (records: MusicArtworkRecord[]) => {
-        saved.push(...records)
-      },
-    }
-    return {
-      chart,
-      deezerCovers,
-      saved,
-      deps: { ...depsWith(listed).deps, musicArtworkRepo, spotifyCharts: { chart, deezerCovers } },
-    }
+  function spotifyDeps(listed: string[], chart = vi.fn(async () => PAGE)) {
+    return { chart, deps: { ...depsWith(listed).deps, spotifyCharts: { chart } } }
   }
 
-  it('reads kworb.net while AirMeta serves it, with Apple Music while it can be read', async () => {
+  it('reads kworb.net while AirMeta serves it, with Deezer and Apple Music while each can be read', async () => {
+    const both = spotifyDeps(['kworb', 'deezer'])
+    await expect(readSpotifyChart(both.deps, query)).resolves.toBe(PAGE)
+    expect(both.chart).toHaveBeenCalledWith({ ...query, withDeezer: true, withAppleMusic: false })
     const apple = spotifyDeps(['kworb', 'applemusic'])
-    await expect(readSpotifyChart(apple.deps, query)).resolves.toEqual(PAGE)
-    expect(apple.chart).toHaveBeenCalledWith({ ...query, withAppleMusic: true })
+    await readSpotifyChart(apple.deps, query)
+    expect(apple.chart).toHaveBeenCalledWith({ ...query, withDeezer: false, withAppleMusic: true })
     const alone = spotifyDeps(['kworb'])
     await readSpotifyChart(alone.deps, query)
-    expect(alone.chart).toHaveBeenCalledWith({ ...query, withAppleMusic: false })
-  })
-
-  it("looks up on Deezer only the songs without a cover that it has not kept, and keeps Deezer's answers", async () => {
-    const page = {
-      ...PAGE,
-      results: [song('apple', 'https://apple/400.jpg'), song('kept'), song('new'), song('unknown')],
-    }
-    const { deps, deezerCovers, saved } = spotifyDeps(
-      ['kworb', 'deezer'],
-      vi.fn(async () => page),
-      [{ key: 'kworb:track:kept', ...cover('kept'), checkedAt: Date.now() }],
-    )
-    const read = await readSpotifyChart(deps, query)
-    expect(deezerCovers).toHaveBeenCalledWith([song('new'), song('unknown')])
-    expect(read.results.map((item) => item.thumbnailUrl)).toEqual([
-      'https://apple/400.jpg',
-      'https://dz/kept.jpg',
-      'https://dz/new.jpg',
-      null,
-    ])
-    expect(saved.map(({ key, thumbnailUrl }) => [key, thumbnailUrl])).toEqual([
-      ['kworb:track:new', 'https://dz/new.jpg'],
-      ['kworb:track:unknown', null],
-    ])
-  })
-
-  it('reads no Deezer cover while Deezer is off', async () => {
-    const page = { ...PAGE, results: [song('new')] }
-    const { deps, deezerCovers } = spotifyDeps(
-      ['kworb'],
-      vi.fn(async () => page),
-    )
-    expect((await readSpotifyChart(deps, query)).results).toEqual([song('new')])
-    expect(deezerCovers).not.toHaveBeenCalled()
+    expect(alone.chart).toHaveBeenCalledWith({ ...query, withDeezer: false, withAppleMusic: false })
   })
 
   it('reads nothing when AirMeta does not serve kworb.net', async () => {

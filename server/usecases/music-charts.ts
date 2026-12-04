@@ -1,7 +1,6 @@
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
-import { findArtwork } from './music-artwork'
 import {
   type MusicChartProvider,
   type MusicChartQuery,
@@ -11,15 +10,7 @@ import {
 } from './ports'
 
 export type MusicChartDeps = Partial<
-  Pick<
-    Deps,
-    | 'metadataCloud'
-    | 'metadataSettingsRepo'
-    | 'musicArtworkRepo'
-    | 'musicCharts'
-    | 'musicCountryCharts'
-    | 'spotifyCharts'
-  >
+  Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts' | 'musicCountryCharts' | 'spotifyCharts'>
 >
 
 /** One page of a Deezer chart, while Deezer is on and AirMeta serves it. */
@@ -49,30 +40,21 @@ export async function readCountryMusicChart(
 
 /**
  * One page of Spotify's daily song chart of a country, from kworb.net while AirMeta serves it. Songs
- * get their covers from the country's Apple Music chart, and the rest from Deezer while it can be
- * read. Deezer's covers are kept with the other music artwork, so a song is looked up there only
- * when it is new to the cache or its entry has gone stale, not on every read of a chart.
+ * get their covers from the country's Apple Music chart and from Deezer, and their album from
+ * Deezer, while each can be read.
  */
 export async function readSpotifyChart(
   deps: MusicChartDeps,
-  query: Omit<SpotifyChartQuery, 'withAppleMusic'>,
+  query: Omit<SpotifyChartQuery, 'withDeezer' | 'withAppleMusic'>,
 ): Promise<ResourcePage<MusicChartItem>> {
   const charts = deps.spotifyCharts
   if (!charts || !(await addonSources(deps, 'kworb'))) {
     throw new MusicProviderError('kworb.net cannot be read now.', 503, 'KWORB_UNAVAILABLE')
   }
-  const withAppleMusic = Boolean(await addonSources(deps, 'applemusic'))
-  const page = await guard('kworb.net', 'KWORB_FAILED', () => charts.chart({ ...query, withAppleMusic }))
-  const bare = page.results.filter((item) => !item.thumbnailUrl).map((item) => ({ key: item.mediaKey, item }))
-  const covers = await findArtwork(deps, bare, (songs) => charts.deezerCovers(songs.map((song) => song.item)))
-  if (covers.size === 0) return page
-  return {
-    ...page,
-    results: page.results.map((item) => {
-      const cover = covers.get(item.mediaKey)
-      return cover ? { ...item, imageUrl: cover.imageUrl, thumbnailUrl: cover.thumbnailUrl } : item
-    }),
-  }
+  const [deezer, appleMusic] = await Promise.all([addonSources(deps, 'deezer'), addonSources(deps, 'applemusic')])
+  return guard('kworb.net', 'KWORB_FAILED', () =>
+    charts.chart({ ...query, withDeezer: Boolean(deezer), withAppleMusic: Boolean(appleMusic) }),
+  )
 }
 
 async function read(
