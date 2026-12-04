@@ -839,6 +839,22 @@ describe('Music → Discover', () => {
     expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
   })
 
+  it('shows each genre as a tile in its own colour that opens its grid [spec: music/genre-tiles]', async () => {
+    serveLibrary()
+    serveCharts()
+    const { router } = renderApp('/music/discover', { role: 'user' })
+
+    const browse = await screen.findByRole('region', { name: 'Browse by genre' })
+    const tiles = within(browse).getAllByRole('link')
+    expect(tiles).toHaveLength(18)
+    const hues = tiles.map((tile) => tile.className.match(/\bbg-genre-[a-z-]+/)?.[0])
+    expect(new Set(hues).size).toBe(18)
+    expect(tiles.every((tile) => tile.querySelector('svg'))).toBe(true)
+
+    fireEvent.click(within(browse).getByRole('link', { name: 'Jazz' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?genre=jazz'))
+  })
+
   it("shows a country's Apple Music chart once a country is chosen [spec: music/charts-by-country]", async () => {
     serveLibrary()
     const asked = serveCharts()

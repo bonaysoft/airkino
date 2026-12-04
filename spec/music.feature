@@ -192,6 +192,13 @@ Feature: Music
     And choosing a genre replaces the rails with one grid of that genre, kept in the address
     And clearing the filters brings the rails back
 
+  @music/genre-tiles @web
+  Scenario: Browse by genre shows each genre as a tile in its own colour
+    Given a member on the Music Discover tab
+    When they reach Browse by genre
+    Then each genre is a tile in a colour of its own, with its name and a picture of it
+    And clicking a tile opens the grid of that genre
+
   @music/charts-from-deezer @usecase
   Scenario: Music charts come from Deezer through AirMeta
     Given AirMeta lists Deezer

@@ -176,11 +176,12 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 - **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
 - **Danger** (`danger`): errors and destructive actions, only in operate surfaces.
 - **Capacity kinds** (`kind-movie`, `kind-series`, `kind-other`): what fills a storage, in the admin capacity bar and its legend, and nowhere else. Each keeps at least 3:1 against `ground-raise` in its appearance.
+- **Genre hues** (`genre-*`): one per music genre, filling that genre's tile in Music › Discover under a large tilted motif from the icon set, and nowhere else. A tile keeps dark ink in both appearances, so each hue is dark enough for it, and neighbouring genres sit far apart on the wheel.
 
 ### Named Rules
 **The One Light Rule.** Projector white fills one control per view: the action that plays (or gets) the film. Everything else is glass.
 
-**The Artwork Owns Colour Rule.** No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork.
+**The Artwork Owns Colour Rule.** No coloured panels, gradients or illustrations in the chrome. If a page needs colour, it shows artwork; a music genre has no artwork, so its tile takes its genre hue.
 
 **The State Colour Rule.** Green and amber mean state and nothing else. Errors use `danger`, only in operate surfaces.
 
