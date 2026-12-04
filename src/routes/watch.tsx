@@ -1,10 +1,10 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import { ArrowLeft, LoaderCircle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { largestFile } from '@/components/downloads/download-player-dialog'
-import { type EpisodeEntry, WebPlayer } from '@/components/player/web-player'
+import { type EpisodeEntry, PlayerLoading, WebPlayer } from '@/components/player/web-player'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
 import { useLeaveBack } from '@/hooks/use-leave-back'
@@ -39,7 +39,7 @@ export function WatchMoviePage() {
   const next = queuedNext(searchParams.get('queue'), location.pathname)
 
   if (action?.kind === 'play' || action?.kind === 'playNow') {
-    if (playback.isPending) return <Preparing title={title} backHref={backHref} />
+    if (playback.isPending) return <PlayerLoading title={title} poster={poster} backHref={backHref} />
     if (action.kind === 'play') {
       return (
         <WebPlayer
@@ -73,7 +73,7 @@ export function WatchMoviePage() {
         />
       )
     }
-    if (!downloadFiles.error) return <Preparing title={title} backHref={backHref} />
+    if (!downloadFiles.error) return <PlayerLoading title={title} poster={poster} backHref={backHref} />
     return (
       <Notice title={title} backHref={backHref}>
         {t('playerUnavailable')}
@@ -99,7 +99,7 @@ export function WatchMoviePage() {
       </Notice>
     )
   }
-  return <Preparing title={title} backHref={backHref} />
+  return <PlayerLoading title={title} poster={poster} backHref={backHref} />
 }
 
 /**
@@ -172,8 +172,10 @@ export function WatchEpisodePage() {
     current: candidate.episodeNumber === episodeNumber,
   }))
 
+  const poster = episode?.stillUrl ?? series.data?.backdropUrl ?? null
   if (play.kind === 'play' || play.kind === 'playNow') {
-    if (playback.isPending) return <Preparing title={seriesTitle} backHref={backHref} />
+    if (playback.isPending)
+      return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} backHref={backHref} />
     const src = play.kind === 'play' ? play.version.links.stream : play.stream
     return (
       <WebPlayer
@@ -182,7 +184,7 @@ export function WatchEpisodePage() {
         fileId={play.kind === 'play' ? play.version.id : null}
         title={seriesTitle}
         subtitle={subtitle}
-        poster={episode?.stillUrl ?? series.data?.backdropUrl ?? null}
+        poster={poster}
         playbackTitle={playbackTitle}
         playback={playback.data ?? null}
         subtitles={play.kind === 'play' ? (subtitles.data ?? []) : []}
@@ -209,7 +211,7 @@ export function WatchEpisodePage() {
       </Notice>
     )
   }
-  return <Preparing title={seriesTitle} backHref={backHref} />
+  return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} backHref={backHref} />
 }
 
 function queuedNext(queueId: string | null, pathname: string) {
@@ -238,18 +240,6 @@ function WatchShell({ title, backHref, children }: { title: string; backHref: st
         <div className="w-full max-w-[min(1600px,calc((100dvh-120px)*16/9))]">{children}</div>
       </main>
     </div>
-  )
-}
-
-function Preparing({ title, backHref }: { title: string; backHref: string }) {
-  const { t } = useTranslation()
-  return (
-    <WatchShell title={title} backHref={backHref}>
-      <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-ground-raise text-ink-2 text-sm">
-        <LoaderCircle className="size-4 animate-spin" />
-        {t('watchPreparing')}
-      </div>
-    </WatchShell>
   )
 }
 

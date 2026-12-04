@@ -171,7 +171,6 @@ function PlayerSurface({
 }: WebPlayerProps) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const leaveBack = useLeaveBack()
   const queryClient = useQueryClient()
   const store = usePlayer()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -592,6 +591,8 @@ function PlayerSurface({
           >
             {subtitleTrackElements}
           </MpvVideo>
+        ) : poster ? (
+          <img src={poster} alt="" className="absolute inset-0 size-full object-contain" />
         ) : null
       ) : (
         <Video
@@ -631,19 +632,9 @@ function PlayerSurface({
         <SeekIndicator.Value />
       </SeekIndicator.Root>
 
-      <div
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--shade)_65%,transparent),color-mix(in_srgb,var(--shade)_0%,transparent)_22%,color-mix(in_srgb,var(--shade)_0%,transparent)_62%,color-mix(in_srgb,var(--shade)_80%,transparent))] transition-opacity duration-300',
-          !chromeVisible && 'opacity-0',
-        )}
-      />
+      <div aria-hidden="true" className={cn(scrimClassName, !chromeVisible && 'opacity-0')} />
 
-      {waiting && !failed ? (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <LoaderCircle className="size-10 animate-spin text-ink-2" aria-label={t('watchPreparing')} />
-        </div>
-      ) : null}
+      {waiting && !failed ? <LoadingSpinner /> : null}
       {failed ? (
         <div className="absolute inset-0 grid place-items-center p-6">
           <div
@@ -689,14 +680,7 @@ function PlayerSurface({
 
       <div className={cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0')}>
         {/* Top bar */}
-        <div data-interactive className="absolute inset-x-0 top-0 flex items-center gap-4 px-4 py-[22px] sm:px-7">
-          <Link to={backHref} replace onClick={leaveBack} aria-label={t('back')} className={ghostClassName}>
-            <ArrowLeft className="size-5" strokeWidth={1.8} aria-hidden="true" />
-          </Link>
-          <div className="min-w-0">
-            <b className="block truncate font-bold text-[17px]">{title}</b>
-            {subtitle ? <span className="block truncate text-[14px] text-ink-2">{subtitle}</span> : null}
-          </div>
+        <TopBar title={title} subtitle={subtitle} backHref={backHref}>
           {live ? (
             <span className="ml-auto inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-[7px] bg-in-flight/16 px-2.5 font-bold text-[12px] text-in-flight">
               <Download className="size-3.5" strokeWidth={2} aria-hidden="true" />
@@ -705,7 +689,7 @@ function PlayerSurface({
                 : t('playerLiveProgress', { percent: Math.floor(live.progress * 100) })}
             </span>
           ) : null}
-        </div>
+        </TopBar>
 
         {/* Center; while the title loads the spinner takes its place, and a failed title shows its
             alert there, so neither sits under a button that cannot act yet. */}
@@ -932,6 +916,71 @@ function PlayerSurface({
     </Container>
   )
 }
+
+/**
+ * What the player shows before the title it will play is known: the same picture as the player
+ * while it loads (poster, title bar, spinner), so opening the player shows one loading state.
+ */
+export function PlayerLoading({
+  title,
+  subtitle,
+  poster,
+  backHref,
+}: {
+  title: string
+  subtitle?: string
+  poster?: string | null
+  backHref: string
+}) {
+  return (
+    <div data-theme="dark" className="fixed inset-0 z-50 overflow-hidden bg-shade text-ink">
+      {poster ? <img src={poster} alt="" className="absolute inset-0 size-full object-contain" /> : null}
+      <div aria-hidden="true" className={scrimClassName} />
+      <LoadingSpinner />
+      <TopBar title={title} subtitle={subtitle} backHref={backHref} />
+    </div>
+  )
+}
+
+function LoadingSpinner() {
+  const { t } = useTranslation()
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center">
+      <LoaderCircle className="size-10 animate-spin text-ink-2" aria-label={t('watchPreparing')} />
+    </div>
+  )
+}
+
+function TopBar({
+  title,
+  subtitle,
+  backHref,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  backHref: string
+  children?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const leaveBack = useLeaveBack()
+  return (
+    <div data-interactive className="absolute inset-x-0 top-0 flex items-center gap-4 px-4 py-[22px] sm:px-7">
+      <Link to={backHref} replace onClick={leaveBack} aria-label={t('back')} className={ghostClassName}>
+        <ArrowLeft className="size-5" strokeWidth={1.8} aria-hidden="true" />
+      </Link>
+      <div className="min-w-0">
+        <b className="block truncate font-bold text-[17px]">{title}</b>
+        {subtitle ? <span className="block truncate text-[14px] text-ink-2">{subtitle}</span> : null}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Darkens the top and bottom of the picture, under the bars. */
+const scrimClassName =
+  'pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--shade)_65%,transparent),color-mix(in_srgb,var(--shade)_0%,transparent)_22%,color-mix(in_srgb,var(--shade)_0%,transparent)_62%,color-mix(in_srgb,var(--shade)_80%,transparent))] transition-opacity duration-300'
 
 const ghostClassName =
   'grid size-11 shrink-0 place-items-center rounded-full bg-shade/35 backdrop-blur-[10px] transition-colors hover:bg-ink/16 focus-visible:outline-2 focus-visible:outline-brand'
