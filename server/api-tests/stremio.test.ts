@@ -214,9 +214,19 @@ describe('the Stremio addon', () => {
     const tampered = await request(`${(cached?.url as string).slice(0, -2)}xx`)
     expect(tampered.status).toBe(404)
 
-    // A file no longer in its storage says so.
+    // The player's next range requests of the file reuse the link without asking the storage again.
     held.clear()
-    const gone = await request(cached?.url as string)
+    const again = await request(cached?.url as string, { headers: { Range: 'bytes=1000-' } })
+    expect(again.status).toBe(302)
+    expect(again.headers.get('Location')).toBe(play.headers.get('Location'))
+
+    // A file no longer in its storage says so.
+    const goneImdbId = uniqueImdbId()
+    await indexFile(storageId, { imdbId: goneImdbId, mediaType: 'movie', fileName: 'Gone (2010).mkv' })
+    const goneStreams = (await (await request(`${base}/stream/movie/${goneImdbId}.json`)).json()) as {
+      streams: Array<{ url: string }>
+    }
+    const gone = await request(goneStreams.streams[0]?.url as string)
     expect(gone.status).toBe(404)
   })
 

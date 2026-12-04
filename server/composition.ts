@@ -14,6 +14,7 @@ import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
 import { createSecretSealer } from './adapters/gateways/secret-sealer'
 import { storageGateways } from './adapters/gateways/storages'
+import { createStoredFileAccessCache } from './adapters/gateways/stored-file-access-cache'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
@@ -135,6 +136,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
+  const secretSealer = createSecretSealer(() => storageCredentialsSecret(env))
   return {
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
@@ -226,6 +228,11 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     storageGateways,
     zpanOAuth: createZpanOAuth(),
     storedFileProxy,
+    storedFileAccessCache: createStoredFileAccessCache({
+      // The DOM lib's CacheStorage hides the Workers one's `default` cache.
+      cache: typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Cache }).default,
+      sealer: secretSealer,
+    }),
     downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     indexersRepo: createIndexersRepo(db),
@@ -263,7 +270,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicConnectors: createMusicConnectorRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),
-    secretSealer: createSecretSealer(() => storageCredentialsSecret(env)),
+    secretSealer,
     notificationQueue: {
       async enqueue(deliveryId, delaySeconds) {
         const message: NotificationDeliveryMessage = {

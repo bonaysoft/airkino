@@ -28,8 +28,7 @@ import { hashSecret } from './identity'
 import type { DownloaderRecord, DownloadRecord } from './ports'
 import type { RequestActor } from './requests'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
-import { resolveStorageConfig } from './storages'
-import { requireStorageGateway, storedFileAccess } from './stored-files'
+import { openStoredFile } from './stored-files'
 
 const MiB = 1024 * 1024
 
@@ -374,13 +373,17 @@ export async function openArchivedFile(
   credentialsSecret: string,
   input: { storageId: string; objectKey: string; range?: string; method: 'GET' | 'HEAD' },
 ): Promise<DownloadStream> {
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, input.storageId)
-  const gateway = requireStorageGateway(deps, config.kind)
-  // ZPan and Google Drive keep an upload somewhere other than its objectKey.
-  const key = await gateway.locateUpload(config, input.objectKey)
-  if (!key) throw new DownloadStreamError('file-not-found', 'The archived file is no longer in its storage.')
-  const access = await storedFileAccess(gateway, config, key)
-  if (!access) throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
+  const access = await openStoredFile(deps, credentialsSecret, {
+    storageId: input.storageId,
+    objectKey: input.objectKey,
+    located: false,
+  })
+  if (access.kind === 'missing') {
+    throw new DownloadStreamError('file-not-found', 'The archived file is no longer in its storage.')
+  }
+  if (access.kind === 'unsupported') {
+    throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
+  }
   if (access.kind === 'redirect') return { kind: 'redirect', location: access.location }
   const response = await deps.storedFileProxy.fetch(access.request, { method: input.method, range: input.range })
   return { kind: 'proxied', response }
