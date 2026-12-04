@@ -1,4 +1,13 @@
-import type { BookFormat, BookProgress, BookProgressInput, LibraryBook, LibraryBookDetails } from '@shared/types'
+import type {
+  BookAnnotation,
+  BookAnnotationInput,
+  BookAnnotationPatch,
+  BookFormat,
+  BookProgress,
+  BookProgressInput,
+  LibraryBook,
+  LibraryBookDetails,
+} from '@shared/types'
 import { ApiError, apiRequest } from './client'
 
 /** Books → Library: the books the drive holds, newest first, with your progress in each format. */
@@ -31,4 +40,44 @@ export async function saveBookProgress(
     'Failed to save your place in the book.',
     { method: 'PUT', body: JSON.stringify(input) },
   )
+}
+
+const annotationsPath = (fileId: string) => `/api/book-library/files/${encodeURIComponent(fileId)}/annotations`
+
+/** Your highlights and notes in one ebook file, in the order you made them. */
+export async function listBookAnnotations(fileId: string): Promise<BookAnnotation[]> {
+  return (await apiRequest<{ items: BookAnnotation[] }>(annotationsPath(fileId), 'Failed to load your highlights.'))
+    .items
+}
+
+/** Highlights a passage, with a note if you wrote one. */
+export async function createBookAnnotation(fileId: string, input: BookAnnotationInput): Promise<BookAnnotation> {
+  return apiRequest<BookAnnotation>(annotationsPath(fileId), 'Failed to save the highlight.', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+/** Changes a highlight's colour or note. */
+export async function updateBookAnnotation(
+  fileId: string,
+  id: string,
+  patch: BookAnnotationPatch,
+): Promise<BookAnnotation> {
+  return apiRequest<BookAnnotation>(
+    `${annotationsPath(fileId)}/${encodeURIComponent(id)}`,
+    'Failed to save the note.',
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/merge-patch+json' },
+      body: JSON.stringify(patch),
+    },
+  )
+}
+
+/** Removes a highlight and its note. */
+export async function deleteBookAnnotation(fileId: string, id: string): Promise<void> {
+  await apiRequest<void>(`${annotationsPath(fileId)}/${encodeURIComponent(id)}`, 'Failed to remove the highlight.', {
+    method: 'DELETE',
+  })
 }

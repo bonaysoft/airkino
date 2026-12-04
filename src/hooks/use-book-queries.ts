@@ -1,8 +1,24 @@
-import type { BookFormat, BookProgressInput, LibraryBookDetails, LibraryBookFile } from '@shared/types'
+import type {
+  BookAnnotation,
+  BookAnnotationInput,
+  BookAnnotationPatch,
+  BookFormat,
+  BookProgressInput,
+  LibraryBookDetails,
+  LibraryBookFile,
+} from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { type AudiobookChapter, type AudiobookSession, useMusicPlayer } from '@/contexts/music-player'
-import { getLibraryBook, listLibraryBooks, saveBookProgress } from '@/lib/api'
+import {
+  createBookAnnotation,
+  deleteBookAnnotation,
+  getLibraryBook,
+  listBookAnnotations,
+  listLibraryBooks,
+  saveBookProgress,
+  updateBookAnnotation,
+} from '@/lib/api'
 import { pollUnlessLive } from '@/lib/live'
 import { type FileChapter, httpRangeReader, readM4bChapters } from '@/lib/m4b-chapters'
 import { queryKeys } from '@/lib/query-keys'
@@ -41,6 +57,33 @@ export function useSaveBookProgress(bookKey: string, format: BookFormat) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.books.drive.books })
     },
   })
+}
+
+/** The member's highlights and notes in one ebook file, and the changes to them, kept in the cache as they land. */
+export function useBookAnnotations(fileId: string) {
+  const queryClient = useQueryClient()
+  const key = queryKeys.books.drive.annotations(fileId)
+  const list = useQuery({ queryKey: key, queryFn: () => listBookAnnotations(fileId) })
+  const replace = (change: (items: BookAnnotation[]) => BookAnnotation[]) =>
+    queryClient.setQueryData<BookAnnotation[]>(key, (current) => change(current ?? []))
+  const create = useMutation({
+    mutationFn: (input: BookAnnotationInput) => createBookAnnotation(fileId, input),
+    onSuccess: (created) => replace((items) => [...items, created]),
+  })
+  const update = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: BookAnnotationPatch }) => updateBookAnnotation(fileId, id, patch),
+    onSuccess: (updated) => replace((items) => items.map((item) => (item.id === updated.id ? updated : item))),
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteBookAnnotation(fileId, id),
+    onSuccess: (_, id) => replace((items) => items.filter((item) => item.id !== id)),
+  })
+  return {
+    annotations: list.data ?? [],
+    create: create.mutateAsync,
+    update: update.mutateAsync,
+    remove: remove.mutateAsync,
+  }
 }
 
 /** The audiobook's parts: one M4B, or one file per chapter. */

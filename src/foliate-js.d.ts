@@ -59,6 +59,30 @@ declare module 'foliate-js/view.js' {
     setStyles?(styles: string): void
   }
 
+  /** A mark drawn over the text, keyed by the CFI range it covers. */
+  export interface FoliateAnnotation {
+    value: string
+    [key: string]: unknown
+  }
+
+  /** Asks the app how to draw an annotation once its section is on screen. */
+  export interface FoliateDrawDetail {
+    draw(
+      func: (rects: DOMRectList | DOMRect[], options?: Record<string, unknown>) => SVGElement,
+      options?: Record<string, unknown>,
+    ): void
+    annotation: FoliateAnnotation
+    doc: Document
+    range: Range
+  }
+
+  /** The member clicked on an annotation in the text. */
+  export interface FoliateShowAnnotationDetail {
+    value: string
+    index: number
+    range: Range
+  }
+
   export interface FoliateView extends HTMLElement {
     book: FoliateBook
     renderer: FoliatePaginator
@@ -74,6 +98,12 @@ declare module 'foliate-js/view.js' {
       drawOptions?: { color?: string; width?: number; radius?: number; padding?: number }
     }): AsyncGenerator<FoliateSearchEvent>
     clearSearch(): void
+    /** Draws the annotation now if its section is on screen; `create-overlay` asks again when one opens. */
+    addAnnotation(annotation: FoliateAnnotation): Promise<{ index: number; label: string } | undefined>
+    deleteAnnotation(annotation: FoliateAnnotation): Promise<unknown>
+    /** The CFI of a range in the section at `index`. */
+    getCFI(index: number, range?: Range): string
+    deselect(): void
     prev(): Promise<void>
     next(): Promise<void>
     goLeft(): Promise<void>
@@ -97,4 +127,18 @@ declare module 'foliate-js/footnotes.js' {
   export class FootnoteHandler extends EventTarget {
     handle(book: FoliateBook, event: Event): Promise<void> | undefined
   }
+}
+
+declare module 'foliate-js/overlayer.js' {
+  /** The SVG layer over a section's page that annotations are drawn on. */
+  // biome-ignore lint/complexity/noStaticOnlyClass: it declares the library's class, whose instances the view makes
+  export class Overlayer {
+    static highlight(rects: DOMRectList | DOMRect[], options?: { color?: string }): SVGElement
+    static underline(rects: DOMRectList | DOMRect[], options?: { color?: string; width?: number }): SVGElement
+  }
+}
+
+declare module 'foliate-js/epubcfi.js' {
+  /** Orders two CFIs by where they are in the book. */
+  export function compare(a: string, b: string): number
 }

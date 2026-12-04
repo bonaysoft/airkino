@@ -1,4 +1,11 @@
-import type { BookDetails, BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types'
+import type {
+  BookAnnotation,
+  BookDetails,
+  BookProgress,
+  LibraryBook,
+  LibraryBookDetails,
+  LibraryBookFile,
+} from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +26,9 @@ const foliate = vi.hoisted(() => ({
   goToFraction: vi.fn(async (_fraction: number) => undefined),
   styles: [] as string[],
   attributes: new Map<string, string>(),
+  addAnnotation: vi.fn(async (_annotation: { value: string; color?: string }) => undefined),
+  deleteAnnotation: vi.fn(async (_annotation: { value: string }) => undefined),
+  deselect: vi.fn(),
 }))
 vi.mock('foliate-js/view.js', () => {
   class FakeView extends HTMLElement {
@@ -47,6 +57,12 @@ vi.mock('foliate-js/view.js', () => {
       yield 'done'
     }
     clearSearch() {}
+    addAnnotation = foliate.addAnnotation
+    deleteAnnotation = foliate.deleteAnnotation
+    deselect = foliate.deselect
+    getCFI(index: number, range?: Range) {
+      return range ? `epubcfi(/6/${index * 2 + 14}!/4/2,/1:4,/1:15)` : `epubcfi(/6/${index * 2 + 14})`
+    }
     goTo = foliate.goTo
     goToFraction = foliate.goToFraction
     goRight = foliate.goRight
@@ -64,6 +80,8 @@ vi.mock('foliate-js/view.js', () => {
     }),
   }
 })
+vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: () => null } }))
+vi.mock('foliate-js/epubcfi.js', () => ({ compare: (a: string, b: string) => a.localeCompare(b) }))
 vi.mock('foliate-js/footnotes.js', () => ({
   FootnoteHandler: class extends EventTarget {
     handle() {}
@@ -141,9 +159,23 @@ const listening: BookProgress = {
   updatedAt: '2026-12-01T00:00:00.000Z',
 }
 
+const darkForest: BookAnnotation = {
+  id: '44444444-4444-4444-8444-444444444444',
+  fileId: EPUB,
+  location: 'epubcfi(/6/14!/4/2,/1:0,/1:9)',
+  quote: 'Wall-facer',
+  color: 'blue',
+  note: 'Luo Ji',
+  chapter: 'Chapter 17',
+  createdAt: '2026-12-02T00:00:00.000Z',
+  updatedAt: '2026-12-02T00:00:00.000Z',
+}
+
 /** The drive holds the book as an EPUB and a two-part MP3 audiobook; saves are recorded. */
-function serveBook(progress: BookProgress[] = [reading, listening]) {
+function serveBook(progress: BookProgress[] = [reading, listening], highlights: BookAnnotation[] = []) {
   const saves: Array<{ format: string; body: Record<string, unknown> }> = []
+  const annotationCalls: Array<{ method: string; id?: string; body?: Record<string, unknown> }> = []
+  const annotations = [...highlights]
   const details = (): LibraryBookDetails => ({
     book: heldBook(progress),
     files: [
@@ -185,8 +217,39 @@ function serveBook(progress: BookProgress[] = [reading, listening]) {
       HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0 } }),
     ),
     http.get(/\/api\/book-library\/files\/.*\/content/, () => new HttpResponse(new ArrayBuffer(8))),
+    http.get('/api/book-library/files/:fileId/annotations', () => HttpResponse.json({ items: annotations })),
+    http.post('/api/book-library/files/:fileId/annotations', async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      annotationCalls.push({ method: 'POST', body })
+      const created = {
+        id: '55555555-5555-4555-8555-555555555555',
+        fileId: String(params.fileId),
+        note: null,
+        chapter: null,
+        createdAt: '2026-12-03T00:00:00.000Z',
+        updatedAt: '2026-12-03T00:00:00.000Z',
+        ...body,
+      } as BookAnnotation
+      annotations.push(created)
+      return HttpResponse.json(created, { status: 201 })
+    }),
+    http.patch('/api/book-library/files/:fileId/annotations/:id', async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      annotationCalls.push({ method: 'PATCH', id: String(params.id), body })
+      const at = annotations.findIndex((item) => item.id === params.id)
+      annotations[at] = { ...annotations[at], ...body }
+      return HttpResponse.json(annotations[at])
+    }),
+    http.delete('/api/book-library/files/:fileId/annotations/:id', ({ params }) => {
+      annotationCalls.push({ method: 'DELETE', id: String(params.id) })
+      annotations.splice(
+        annotations.findIndex((item) => item.id === params.id),
+        1,
+      )
+      return new HttpResponse(null, { status: 204 })
+    }),
   )
-  return { saves }
+  return { saves, annotationCalls }
 }
 
 const played: string[] = []
@@ -200,6 +263,9 @@ beforeEach(() => {
   foliate.attributes.clear()
   foliate.goTo.mockClear()
   foliate.goToFraction.mockClear()
+  foliate.addAnnotation.mockClear()
+  foliate.deleteAnnotation.mockClear()
+  foliate.deselect.mockClear()
   window.localStorage.removeItem('airkino.reader')
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     played.push(this.src)
@@ -370,6 +436,89 @@ describe('books', () => {
     await waitFor(() => expect(foliate.opened).toHaveLength(1))
     expect(foliate.attributes.get('flow')).toBe('scrolled')
     expect(foliate.styles.at(-1)).toContain('font-size: 115%')
+  })
+
+  it('highlights selected text, writes notes on highlights, and lists them to go back to [spec: books/highlights-and-notes]', async () => {
+    const { annotationCalls } = serveBook([reading, listening], [darkForest])
+    renderApp(`${path}/read`, { role: 'user' })
+    await waitFor(() => expect(foliate.opened).toHaveLength(1))
+    // The saved highlight is drawn in its colour.
+    await waitFor(() =>
+      expect(foliate.addAnnotation).toHaveBeenCalledWith({ value: darkForest.location, color: 'blue' }),
+    )
+
+    // Selecting text in the page offers the menu; a colour saves the highlight and draws it.
+    const range = document.createRange()
+    range.getBoundingClientRect = () => new DOMRect(100, 200, 80, 18)
+    const page = Object.assign(new EventTarget(), {
+      getSelection: () => ({
+        isCollapsed: false,
+        rangeCount: 1,
+        toString: () => ' dark forest ',
+        getRangeAt: () => range,
+      }),
+    })
+    await act(async () => {
+      foliate.view?.dispatchEvent(new CustomEvent('load', { detail: { doc: page, index: 0 } }))
+      foliate.view?.dispatchEvent(
+        new CustomEvent('relocate', {
+          detail: { cfi: 'epubcfi(/6/14!/4/2:0)', fraction: 0.4, tocItem: { label: 'Chapter 17', href: 'ch17.xhtml' } },
+        }),
+      )
+      page.dispatchEvent(new Event('pointerup'))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Highlight: green' }))
+    await waitFor(() =>
+      expect(annotationCalls).toContainEqual({
+        method: 'POST',
+        body: {
+          location: 'epubcfi(/6/14!/4/2,/1:4,/1:15)',
+          quote: 'dark forest',
+          color: 'green',
+          chapter: 'Chapter 17',
+        },
+      }),
+    )
+    expect(foliate.deselect).toHaveBeenCalled()
+    await waitFor(() =>
+      expect(foliate.addAnnotation).toHaveBeenCalledWith({ value: 'epubcfi(/6/14!/4/2,/1:4,/1:15)', color: 'green' }),
+    )
+    expect(screen.queryByRole('toolbar', { name: 'Highlights & notes' })).not.toBeInTheDocument()
+
+    // Tapping a highlight offers its colour, its note and its removal.
+    await act(async () => {
+      foliate.view?.dispatchEvent(
+        new CustomEvent('show-annotation', { detail: { value: darkForest.location, index: 0, range } }),
+      )
+    })
+    const menu = await screen.findByRole('toolbar', { name: 'Highlights & notes' })
+    expect(within(menu).getByRole('button', { name: 'Highlight: blue' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(menu).getByRole('button', { name: 'Remove highlight' }))
+    await waitFor(() => expect(annotationCalls).toContainEqual({ method: 'DELETE', id: darkForest.id }))
+    await waitFor(() => expect(foliate.deleteAnnotation).toHaveBeenCalledWith({ value: darkForest.location }))
+
+    // The list shows what is left; a note is written from it, and picking a highlight goes there.
+    fireEvent.click(screen.getByRole('button', { name: 'Highlights & notes' }))
+    const list = await screen.findByRole('list', { name: 'Highlights & notes' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(list).toHaveTextContent('dark forest')
+    fireEvent.click(within(list).getByRole('button', { name: 'Add note' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Add note' }), {
+      target: { value: 'The cosmic sociology axioms' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(annotationCalls).toContainEqual({
+        method: 'PATCH',
+        id: '55555555-5555-4555-8555-555555555555',
+        body: { note: 'The cosmic sociology axioms' },
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Highlights & notes' }))
+    const updated = await screen.findByRole('list', { name: 'Highlights & notes' })
+    expect(updated).toHaveTextContent('The cosmic sociology axioms')
+    fireEvent.click(within(updated).getByRole('button', { name: /dark forest/ }))
+    expect(foliate.goTo).toHaveBeenCalledWith('epubcfi(/6/14!/4/2,/1:4,/1:15)')
   })
 
   it('offers the ebook as a download and the browser reader as the default', async () => {

@@ -1,17 +1,35 @@
-import type { BookProgress, LibraryBookFile } from '@shared/types'
+import type { BookAnnotation, BookAnnotationColor, BookProgress, LibraryBookFile } from '@shared/types'
 import type { FoliateFootnoteRender } from 'foliate-js/footnotes.js'
-import type { FoliateLocation, FoliateSearchEvent, FoliateTocItem, FoliateView } from 'foliate-js/view.js'
-import { List, Search } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import type {
+  FoliateDrawDetail,
+  FoliateLocation,
+  FoliateSearchEvent,
+  FoliateShowAnnotationDetail,
+  FoliateTocItem,
+  FoliateView,
+} from 'foliate-js/view.js'
+import { Highlighter, List, Search } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { EmptyList } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useBookAnnotations } from '@/hooks/use-book-queries'
 import { cn } from '@/lib/utils'
 import { bookStyles, keepBookScriptsOut } from './book-content'
 import { PageButton, ReaderIconButton } from './reader-chrome'
 import { ReaderContents } from './reader-contents'
 import { ReaderFootnote } from './reader-footnote'
+import {
+  anchorOf,
+  HIGHLIGHT_COLORS,
+  HighlightMenu,
+  highlightPaint,
+  type MenuAnchor,
+  NoteDialog,
+  ReaderHighlights,
+} from './reader-highlights'
 import { type ReaderPrefs, useReaderPrefs } from './reader-prefs'
 import { ReaderSearch, type SearchEvent } from './reader-search'
 import { ReaderSettings } from './reader-settings'
@@ -62,6 +80,14 @@ function applyPrefs(view: FoliateView, prefs: ReaderPrefs) {
   view.renderer.setStyles?.(bookStyles(prefs))
 }
 
+/** What the highlight menu is for: text just selected, or a highlight the member tapped. */
+type MenuTarget =
+  | { kind: 'selection'; cfi: string; quote: string; at: MenuAnchor }
+  | { kind: 'highlight'; annotation: BookAnnotation; at: MenuAnchor }
+
+/** The note being written: on a new passage, or on a highlight already saved. */
+type NoteTarget = { kind: 'selection'; cfi: string; quote: string } | { kind: 'highlight'; annotation: BookAnnotation }
+
 /** The ebook formats foliate-js reads; PDF has its own reader and the rest can only be downloaded. */
 export const FOLIATE_FORMATS = new Set(['epub', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'cbz'])
 
@@ -82,8 +108,17 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const [sections, setSections] = useState<number[]>([])
   const [fraction, setFraction] = useState(0)
   const [chapterHref, setChapterHref] = useState<string | null>(null)
-  const [panel, setPanel] = useState<'contents' | 'search' | null>(null)
+  const [panel, setPanel] = useState<'contents' | 'search' | 'highlights' | null>(null)
   const [note, setNote] = useState<FoliateView | null>(null)
+  const [menu, setMenu] = useState<MenuTarget | null>(null)
+  const [writing, setWriting] = useState<NoteTarget | null>(null)
+  const highlights = useBookAnnotations(file.id)
+  const annotationsNow = useRef<BookAnnotation[]>(highlights.annotations)
+  annotationsNow.current = highlights.annotations
+  const chapterNow = useRef<string | null>(null)
+  // The highlights drawn in the open book, by CFI, with the colour each was drawn in.
+  const drawn = useRef(new Map<string, BookAnnotationColor>())
+  const [compareCfi, setCompareCfi] = useState<((a: string, b: string) => number) | null>(null)
   const fileName = fileNameOf(file)
   const startCfi = useRef(start?.location ?? null)
   const report = useRef(onPlace)
@@ -104,12 +139,15 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     async function open() {
       const element = frame.current
       if (!element) return
-      const [{ makeBook }, { FootnoteHandler }, response] = await Promise.all([
+      const [{ makeBook }, { FootnoteHandler }, { Overlayer }, { compare }, response] = await Promise.all([
         import('foliate-js/view.js'),
         import('foliate-js/footnotes.js'),
+        import('foliate-js/overlayer.js'),
+        import('foliate-js/epubcfi.js'),
         fetch(file.contentUrl, { credentials: 'include' }),
       ])
       if (!response.ok) throw new Error(`Book ${response.status}`)
+      setCompareCfi(() => compare)
       const data = await response.blob()
       if (cancelled) return
       // foliate-js tells the formats apart by the file's first bytes and its name.
@@ -124,16 +162,51 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
         const place = (event as CustomEvent<FoliateLocation>).detail
         setFraction(place.fraction ?? 0)
         setChapterHref(place.tocItem?.href ?? null)
+        chapterNow.current = place.tocItem?.label?.trim() || null
+        setMenu(null)
         report.current({
           location: place.cfi,
           fraction: place.fraction ?? 0,
           chapter: place.tocItem?.label?.trim() || null,
         })
       })
-      // Arrow keys pressed while the book's own page has focus turn its pages too.
       created.addEventListener('load', (event) => {
-        const { doc } = (event as CustomEvent<{ doc: Document }>).detail
+        const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail
+        // Arrow keys pressed while the book's own page has focus turn its pages too.
         doc.addEventListener('keydown', onKey)
+        // Text the member selects offers the highlight menu beside it.
+        const offer = () => {
+          const selection = doc.getSelection()
+          if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
+          const quote = selection.toString().trim()
+          if (!quote) return
+          const range = selection.getRangeAt(0)
+          setMenu({ kind: 'selection', cfi: created.getCFI(index, range), quote, at: anchorOf(range) })
+        }
+        doc.addEventListener('pointerdown', () => setMenu(null))
+        doc.addEventListener('pointerup', () => setTimeout(offer))
+        doc.addEventListener('keyup', (keyEvent) => {
+          if (keyEvent.shiftKey) offer()
+        })
+      })
+      // Highlights are drawn in their colour whenever their section comes on screen.
+      created.addEventListener('draw-annotation', (event) => {
+        const { draw, annotation } = (event as CustomEvent<FoliateDrawDetail>).detail
+        const color = annotation.color as BookAnnotationColor
+        draw(Overlayer.highlight, { color: highlightPaint(color in HIGHLIGHT_COLORS ? color : 'yellow') })
+      })
+      created.addEventListener('create-overlay', (event) => {
+        const { index } = (event as CustomEvent<{ index: number }>).detail
+        for (const annotation of annotationsNow.current) {
+          if (created.resolveNavigation(annotation.location)?.index === index) {
+            void created.addAnnotation({ value: annotation.location, color: annotation.color })
+          }
+        }
+      })
+      created.addEventListener('show-annotation', (event) => {
+        const { value, range } = (event as CustomEvent<FoliateShowAnnotationDetail>).detail
+        const annotation = annotationsNow.current.find((item) => item.location === value)
+        if (annotation) setMenu({ kind: 'highlight', annotation, at: anchorOf(range) })
       })
       // A footnote opens over the page in a small view of its own, instead of jumping away.
       const footnotes = new FootnoteHandler()
@@ -170,6 +243,7 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     return () => {
       cancelled = true
       reader.current = null
+      drawn.current = new Map()
       setView(null)
       opened?.close()
       opened?.remove()
@@ -180,6 +254,19 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     if (reader.current) applyPrefs(reader.current, prefs)
   }, [prefs])
 
+  // The drawn highlights follow the saved ones: new ones and new colours are drawn, removed ones wiped.
+  useEffect(() => {
+    if (!view) return
+    const now = new Map(highlights.annotations.map((item) => [item.location, item.color]))
+    for (const location of drawn.current.keys()) {
+      if (!now.has(location)) void view.deleteAnnotation({ value: location })
+    }
+    for (const [location, color] of now) {
+      if (drawn.current.get(location) !== color) void view.addAnnotation({ value: location, color })
+    }
+    drawn.current = now
+  }, [view, highlights.annotations])
+
   useEffect(() => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -189,6 +276,66 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     setPanel(null)
     void reader.current?.goTo(target)
   }, [])
+
+  const failed = useCallback(() => toast.error(t('bookHighlightFailed')), [t])
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const { create, update, remove } = highlights
+
+  function pickColor(color: BookAnnotationColor) {
+    if (!menu) return
+    if (menu.kind === 'selection') {
+      reader.current?.deselect()
+      create({ location: menu.cfi, quote: menu.quote, color, chapter: chapterNow.current }).catch(failed)
+    } else if (menu.annotation.color !== color) {
+      update({ id: menu.annotation.id, patch: { color } }).catch(failed)
+    }
+    setMenu(null)
+  }
+
+  function writeNote() {
+    if (!menu) return
+    setWriting(menu.kind === 'selection' ? { kind: 'selection', cfi: menu.cfi, quote: menu.quote } : menu)
+    setMenu(null)
+  }
+
+  async function saveNote(text: string) {
+    if (!writing) return
+    if (writing.kind === 'selection') {
+      reader.current?.deselect()
+      await create({
+        location: writing.cfi,
+        quote: writing.quote,
+        color: 'yellow',
+        note: text,
+        chapter: chapterNow.current,
+      })
+    } else {
+      await update({ id: writing.annotation.id, patch: { note: text.trim() ? text : null } })
+    }
+  }
+
+  function copy() {
+    if (menu?.kind === 'selection') void navigator.clipboard?.writeText(menu.quote).catch(() => undefined)
+    reader.current?.deselect()
+    setMenu(null)
+  }
+
+  function removeHighlight(annotation: BookAnnotation) {
+    setMenu(null)
+    remove(annotation.id).catch(failed)
+  }
+
+  const inBookOrder = useMemo(() => {
+    const items = [...highlights.annotations]
+    if (!compareCfi) return items
+    return items.sort((a, b) => {
+      try {
+        return compareCfi(a.location, b.location)
+      } catch {
+        return 0
+      }
+    })
+  }, [highlights.annotations, compareCfi])
 
   const controls = (
     <>
@@ -208,6 +355,16 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
       >
         <Search className="size-[18px]" />
       </ReaderIconButton>
+      {fixedLayout ? null : (
+        <ReaderIconButton
+          label={t('bookHighlights')}
+          pressed={panel === 'highlights'}
+          disabled={!view}
+          onClick={() => setPanel('highlights')}
+        >
+          <Highlighter className="size-[18px]" />
+        </ReaderIconButton>
+      )}
       {fixedLayout ? null : <ReaderSettings prefs={prefs} onChange={updatePrefs} />}
     </>
   )
@@ -271,6 +428,34 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
         onPick={goTo}
       />
       <ReaderFootnote note={note} onClose={() => setNote(null)} />
+      <ReaderHighlights
+        open={panel === 'highlights'}
+        onOpenChange={(open) => setPanel(open ? 'highlights' : null)}
+        annotations={inBookOrder}
+        onPick={(annotation) => goTo(annotation.location)}
+        onEdit={(annotation) => {
+          setPanel(null)
+          setWriting({ kind: 'highlight', annotation })
+        }}
+        onRemove={removeHighlight}
+      />
+      {menu ? (
+        <HighlightMenu
+          at={menu.at}
+          color={menu.kind === 'highlight' ? menu.annotation.color : null}
+          onColor={pickColor}
+          onNote={writeNote}
+          onCopy={copy}
+          onRemove={menu.kind === 'highlight' ? () => removeHighlight(menu.annotation) : undefined}
+          onClose={closeMenu}
+        />
+      ) : null}
+      <NoteDialog
+        quote={writing ? (writing.kind === 'selection' ? writing.quote : writing.annotation.quote) : null}
+        note={writing?.kind === 'highlight' ? writing.annotation.note : null}
+        onSave={saveNote}
+        onClose={() => setWriting(null)}
+      />
     </>
   )
 }

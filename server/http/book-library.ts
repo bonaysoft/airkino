@@ -1,5 +1,11 @@
 import { zValidator } from '@hono/zod-validator'
 import {
+  createBookAnnotation,
+  deleteBookAnnotation,
+  listBookAnnotations,
+  updateBookAnnotation,
+} from '@server/usecases/book-annotations'
+import {
   type BookLibraryLinks,
   getLibraryBook,
   isBookKey,
@@ -8,12 +14,12 @@ import {
   saveBookProgress,
 } from '@server/usecases/book-files'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
-import { BOOK_FORMATS } from '@shared/types'
+import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
-import { problem } from './protocol'
+import { problem, requireMergePatch } from './protocol'
 
 const bookKeyParamsSchema = z.object({
   mediaKey: z.string().trim().refine(isBookKey, 'An Open Library work identifier is required'),
@@ -28,6 +34,20 @@ const progressSchema = z
   })
   .strict()
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
+const annotationParamsSchema = fileParamsSchema.extend({ annotationId: z.string().uuid() })
+const noteSchema = z.string().max(5000).nullable()
+const annotationInputSchema = z
+  .object({
+    location: z.string().trim().min(1).max(2000),
+    quote: z.string().trim().min(1).max(5000),
+    color: z.enum(BOOK_ANNOTATION_COLORS),
+    note: noteSchema.optional(),
+    chapter: z.string().trim().max(300).nullable().optional(),
+  })
+  .strict()
+const annotationPatchSchema = z
+  .object({ color: z.enum(BOOK_ANNOTATION_COLORS).optional(), note: noteSchema.optional() })
+  .strict()
 
 function libraryLinks(c: Context<AppEnv>): BookLibraryLinks {
   const api = `${new URL(c.req.url).origin}/api`
@@ -59,6 +79,69 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
       } catch (error) {
         if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
         if (error instanceof ResourceConflictError) return problem(c, 409, 'book-format-mismatch', error.message)
+        throw error
+      }
+    },
+  )
+
+  routes.get('/book-library/files/:fileId/annotations', zValidator('param', fileParamsSchema), async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    try {
+      return c.json({
+        items: await listBookAnnotations(c.get('deps'), c.get('user').id, c.req.valid('param').fileId),
+      })
+    } catch (error) {
+      if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+      throw error
+    }
+  })
+
+  routes.post(
+    '/book-library/files/:fileId/annotations',
+    zValidator('param', fileParamsSchema),
+    zValidator('json', annotationInputSchema),
+    async (c) => {
+      const { fileId } = c.req.valid('param')
+      try {
+        const annotation = await createBookAnnotation(c.get('deps'), c.get('user').id, fileId, c.req.valid('json'))
+        c.header('Location', `/api/book-library/files/${fileId}/annotations/${annotation.id}`)
+        return c.json(annotation, 201)
+      } catch (error) {
+        if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+        throw error
+      }
+    },
+  )
+
+  routes.patch(
+    '/book-library/files/:fileId/annotations/:annotationId',
+    zValidator('param', annotationParamsSchema),
+    zValidator('json', annotationPatchSchema),
+    async (c) => {
+      const unsupported = requireMergePatch(c)
+      if (unsupported) return unsupported
+      const { fileId, annotationId } = c.req.valid('param')
+      try {
+        return c.json(
+          await updateBookAnnotation(c.get('deps'), c.get('user').id, fileId, annotationId, c.req.valid('json')),
+        )
+      } catch (error) {
+        if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+        throw error
+      }
+    },
+  )
+
+  routes.delete(
+    '/book-library/files/:fileId/annotations/:annotationId',
+    zValidator('param', annotationParamsSchema),
+    async (c) => {
+      const { fileId, annotationId } = c.req.valid('param')
+      try {
+        await deleteBookAnnotation(c.get('deps'), c.get('user').id, fileId, annotationId)
+        return c.body(null, 204)
+      } catch (error) {
+        if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
         throw error
       }
     },

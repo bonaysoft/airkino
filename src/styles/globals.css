@@ -84,6 +84,12 @@
   --avatar-7: #9ad0c4;
   --avatar-8: #b8b0e0;
   --avatar-ink: #14110d;
+  /* A highlight in a book is painted at a third of this colour over the text. */
+  --highlight-yellow: #facc15;
+  --highlight-green: #4ade80;
+  --highlight-blue: #60a5fa;
+  --highlight-pink: #f472b6;
+  --highlight-purple: #c084fc;
   color-scheme: dark;
 }
 

@@ -34,6 +34,7 @@ import { tvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
+import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
@@ -199,6 +200,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     mediaFilesRepo: createMediaFilesRepo(db),
     musicLibraryRepo: createMusicLibraryRepo(db),
     bookLibraryRepo: createBookLibraryRepo(db),
+    bookAnnotationsRepo: createBookAnnotationsRepo(db),
     mediaServerCatalog: createMediaServerCatalog(db),
     playStateRepo: createPlayStateRepo(db),
     collectionsRepo: createCollectionsRepo(db),
