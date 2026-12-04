@@ -406,6 +406,51 @@ describe('built-in Jellyfin server', () => {
     expect(me.Id).toBe(guid)
   })
 
+  it('lets Jellyfin Desktop connect and tells it there is no web app [spec: jellyfin/desktop-connect]', async () => {
+    const send = (url: string, init: RequestInit = {}) =>
+      worker.fetch(new Request(url, { ...init, redirect: 'manual' }), testEnv, createExecutionContext())
+
+    // Jellyfin Desktop sends HEAD to the address and follows redirects, then takes the path
+    // before the last `/web` of the final URL as the server, or the bare origin without one.
+    let finalUrl = SERVER
+    for (let hops = 0; hops < 5; hops++) {
+      const res = await send(finalUrl, { method: 'HEAD' })
+      const location = res.headers.get('location')
+      if (res.status < 300 || res.status >= 400 || !location) {
+        expect(res.status).toBe(200)
+        break
+      }
+      finalUrl = new URL(location, finalUrl).toString()
+    }
+    const finalPath = new URL(finalUrl).pathname
+    const webAt = finalPath.toLowerCase().lastIndexOf('/web')
+    expect(webAt).toBeGreaterThanOrEqual(0)
+    const base = `${new URL(finalUrl).origin}${finalPath.slice(0, webAt)}`
+    expect(base).toBe(SERVER)
+
+    const info = await send(`${base}/System/Info/Public`)
+    expect(info.status).toBe(200)
+    expect(((await info.json()) as { Id?: string }).Id).toBeTruthy()
+
+    // It then opens the final URL, where Airkino says it has no Jellyfin web app.
+    const page = await send(finalUrl, { headers: { 'accept-language': 'zh-CN,zh;q=0.9' } })
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    const html = await page.text()
+    expect(html).toContain('这里没有 Jellyfin 网页版')
+    expect(html).toContain(`<code>${SERVER}</code>`)
+    for (const client of ['Infuse', 'VidHub', 'Swiftfin', 'Findroid']) expect(html).toContain(client)
+    expect(await (await send(finalUrl, { headers: { 'accept-language': 'en-US' } })).text()).toContain(
+      'There is no Jellyfin web app here',
+    )
+
+    expect((await send(`${SERVER}/web`)).headers.get('location')).toBe(`${SERVER}/web/`)
+    expect((await send(`${SERVER}/`)).headers.get('location')).toBe(`${SERVER}/web/`)
+    // No web app files are served, and the server's own pages under /web stay the server's.
+    expect((await send(`${SERVER}/web/main.jellyfin.bundle.js`)).status).toBe(404)
+    expect((await send(`${SERVER}/web/configurationpages`)).headers.get('content-type')).not.toContain('text/html')
+  })
+
   it('shows and plays an archived film and episode without a scan [spec: jellyfin/archived-visible-without-scan]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
