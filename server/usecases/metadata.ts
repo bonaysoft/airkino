@@ -22,6 +22,7 @@ import {
   addonRecords,
   addonSources,
   addonTarget,
+  bangumiSource,
   enabledAddons,
   isOn,
   isSwitchable,
@@ -265,7 +266,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       return { title: 'Dune: Part Two', subtitle: null, imageUrl: logo, imageShape: 'logo', mode: null, language: null }
     }
     case 'bangumi': {
-      const subject = await deps.metadataAddons.bangumiSubject(SAMPLE_BANGUMI_ID)
+      const subject = await deps.metadataAddons.bangumiSubject(await bangumiSource(deps), SAMPLE_BANGUMI_ID)
       return {
         title: subject.nameCn ?? subject.name,
         subtitle: subject.score ? String(subject.score) : null,
@@ -359,7 +360,7 @@ export async function enrichMediaDetails(
   details: MediaDetails,
   source: SourceTarget,
 ): Promise<MediaDetails> {
-  const { targets, bangumi: bangumiOn } = await enabledAddons(deps)
+  const { targets, bangumi: bangumiTarget } = await enabledAddons(deps)
   const imdbId = targets.omdb || targets.mdblist ? details.ids.imdb : null
   const [omdb, mdblist, logo, bangumi] = await Promise.all([
     targets.omdb && imdbId ? deps.metadataAddons.omdbRatings(targets.omdb, imdbId).catch(() => null) : null,
@@ -369,7 +370,9 @@ export async function enrichMediaDetails(
           .catch(() => null)
       : null,
     targets.fanart && !details.logoUrl ? fanartLogo(deps, targets.fanart, details, source) : null,
-    bangumiOn && isAnime(details) ? deps.metadataAddons.bangumiSearch(details.originalTitle).catch(() => null) : null,
+    bangumiTarget && isAnime(details)
+      ? deps.metadataAddons.bangumiSearch(bangumiTarget, details.originalTitle).catch(() => null)
+      : null,
   ])
   // OMDb's scores come first; MDBList adds the sources OMDb does not have.
   const ratings: MediaExternalRating[] = []

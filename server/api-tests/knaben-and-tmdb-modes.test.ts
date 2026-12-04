@@ -432,4 +432,42 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     const hosts = new Set(upstream.map((url) => url.hostname))
     expect(hosts).toEqual(new Set(['musicbrainz.org', 'coverartarchive.org']))
   })
+
+  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-modes]', async () => {
+    const cookie = await setupAdmin()
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.airkino.test' }
+    const upstream: URL[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        upstream.push(url)
+        if (url.pathname === '/v1/providers') {
+          return Response.json({ providers: ['openlibrary'].map((id) => ({ id, basePath: `/v1/${id}` })) })
+        }
+        if (url.pathname === '/v1/openlibrary/search.json') {
+          return Response.json({ numFound: 1, docs: [{ key: '/works/OL45804W', title: 'Fantastic Mr Fox' }] })
+        }
+        if (url.pathname === '/v1/openlibrary/works/OL45804W.json') {
+          return Response.json({ key: '/works/OL45804W', title: 'Fantastic Mr Fox', authors: [] })
+        }
+        if (url.pathname === '/v1/openlibrary/works/OL45804W/editions.json') return Response.json({ entries: [] })
+        return new Response('not found', { status: 404 })
+      }),
+    )
+
+    const config = await request('/api/config', { cookie, env: cloudEnv })
+    expect(await config.json()).toMatchObject({ openlibrary: { mode: 'managed', managedAvailable: true } })
+
+    const search = await request('/api/catalog/books?q=fantastic%20mr%20fox', { cookie, env: cloudEnv })
+    expect(search.status).toBe(200)
+    const book = await request('/api/catalog/books/openlibrary%3Awork%3AOL45804W', { cookie, env: cloudEnv })
+    expect(book.status).toBe(200)
+
+    const reads = upstream.filter((url) => url.pathname !== '/v1/providers')
+    expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.airkino.test'))
+    expect(reads.map((url) => url.pathname)).toEqual(
+      expect.arrayContaining(['/v1/openlibrary/search.json', '/v1/openlibrary/works/OL45804W.json']),
+    )
+  })
 })

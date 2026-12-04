@@ -527,6 +527,39 @@ describe('enrichMediaDetails', () => {
     ])
   })
 
+  it('reads a turned-on Bangumi through AirMeta when AirMeta serves it, and its public API otherwise [spec: admin/metadata-public-addons-through-airmeta]', async () => {
+    const turnedOn = [{ id: 'bangumi' as const, enabled: true, apiKey: null, updatedAt: null }]
+    const anime = details({ kind: 'tv', originalTitle: '葬送のフリーレン', language: 'JA', genres: ['Animation'] })
+
+    const served = createDeps(turnedOn, {}, [...MEDIA_PROVIDERS, 'bangumi'])
+    await enrichMediaDetails(served.deps, anime, cloudTarget)
+    expect(served.metadataAddons.bangumiSearch).toHaveBeenCalledWith(
+      { baseUrl: 'https://metadata.airkino.test/v1/bangumi', viaAirMeta: true },
+      '葬送のフリーレン',
+    )
+    expect((await listMetadataAddons(served.deps)).find((addon) => addon.id === 'bangumi')).toMatchObject({
+      enabled: true,
+      servedByAirMeta: true,
+    })
+    await readMetadataSample(served.deps, 'bangumi')
+    expect(served.metadataAddons.bangumiSubject).toHaveBeenCalledWith(
+      { baseUrl: 'https://metadata.airkino.test/v1/bangumi', viaAirMeta: true },
+      400602,
+    )
+
+    const notServed = createDeps(turnedOn)
+    await enrichMediaDetails(notServed.deps, anime, cloudTarget)
+    expect(notServed.metadataAddons.bangumiSearch).toHaveBeenCalledWith(
+      { baseUrl: 'https://api.bgm.tv', viaAirMeta: false },
+      '葬送のフリーレン',
+    )
+
+    // Still off until the administrator turns it on, even while AirMeta serves it.
+    const untouched = createDeps([], {}, [...MEDIA_PROVIDERS, 'bangumi'])
+    await enrichMediaDetails(untouched.deps, anime, cloudTarget)
+    expect(untouched.metadataAddons.bangumiSearch).not.toHaveBeenCalled()
+  })
+
   it('keeps the title when an add-on cannot answer', async () => {
     const { deps, metadataAddons } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'omdb-key', updatedAt: null },
@@ -550,7 +583,10 @@ describe('enrichMediaDetails', () => {
       genres: ['动画'],
     })
     const enriched = await enrichMediaDetails(deps, anime, cloudTarget)
-    expect(metadataAddons.bangumiSearch).toHaveBeenCalledWith('葬送のフリーレン')
+    expect(metadataAddons.bangumiSearch).toHaveBeenCalledWith(
+      { baseUrl: 'https://api.bgm.tv', viaAirMeta: false },
+      '葬送のフリーレン',
+    )
     expect(enriched.title).toBe('葬送的芙莉莲')
     expect(enriched.externalRatings).toEqual([
       { source: 'bangumi', value: '9.0', url: 'https://bgm.tv/subject/400602' },

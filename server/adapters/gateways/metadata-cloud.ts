@@ -18,6 +18,7 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'wikipedia',
   'tvmaze',
   'anizip',
+  'bangumi',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
 // AirMeta answers at most this many reads in one batch.

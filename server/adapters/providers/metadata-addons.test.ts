@@ -185,8 +185,11 @@ describe('fanart.tv', () => {
   })
 })
 
+const BANGUMI_DIRECT = { baseUrl: 'https://api.bgm.tv', viaAirMeta: false }
+const BANGUMI_AIRMETA = { baseUrl: 'https://airmeta.test/v1/bangumi', viaAirMeta: true }
+
 describe('Bangumi', () => {
-  it('searches anime by name and reads a subject, naming the client', async () => {
+  it('searches anime by name on Bangumi itself with its POST search, and reads a subject, naming the client', async () => {
     const fetch = stubFetch((url) =>
       url.includes('/search/')
         ? Response.json({
@@ -202,21 +205,23 @@ describe('Bangumi', () => {
           })
         : Response.json({ id: 400602, name: '葬送のフリーレン', name_cn: '', rating: { score: 0 }, images: {} }),
     )
-    await expect(metadataAddonsProvider.bangumiSearch('葬送のフリーレン')).resolves.toEqual({
+    await expect(metadataAddonsProvider.bangumiSearch(BANGUMI_DIRECT, '葬送のフリーレン')).resolves.toEqual({
       id: 400602,
       name: '葬送のフリーレン',
       nameCn: '葬送的芙莉莲',
       score: 9,
       imageUrl: 'https://lain/c.jpg',
     })
-    await expect(metadataAddonsProvider.bangumiSubject(400602)).resolves.toEqual({
+    await expect(metadataAddonsProvider.bangumiSubject(BANGUMI_DIRECT, 400602)).resolves.toEqual({
       id: 400602,
       name: '葬送のフリーレン',
       nameCn: null,
       score: null,
       imageUrl: null,
     })
-    const [, init] = fetch.mock.calls[0]
+    const [url, init] = fetch.mock.calls[0]
+    expect(String(url)).toBe('https://api.bgm.tv/v0/search/subjects?limit=1')
+    expect(String(fetch.mock.calls[1][0])).toBe('https://api.bgm.tv/v0/subjects/400602')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ keyword: '葬送のフリーレン', filter: { type: [2] } })
     expect((init?.headers as Record<string, string>)['User-Agent']).toMatch(/^airkino\//)
@@ -224,7 +229,29 @@ describe('Bangumi', () => {
 
   it('answers null when nothing matches, and fails for a subject without a name', async () => {
     stubFetch((url) => (url.includes('/search/') ? Response.json({ data: [] }) : Response.json({ id: 1 })))
-    await expect(metadataAddonsProvider.bangumiSearch('nothing')).resolves.toBeNull()
-    await expect(metadataAddonsProvider.bangumiSubject(1)).rejects.toThrow('Bangumi returned no subject.')
+    await expect(metadataAddonsProvider.bangumiSearch(BANGUMI_DIRECT, 'nothing')).resolves.toBeNull()
+    await expect(metadataAddonsProvider.bangumiSubject(BANGUMI_DIRECT, 1)).rejects.toThrow(
+      'Bangumi returned no subject.',
+    )
+  })
+
+  it('searches through AirMeta with a GET and reads the subject there', async () => {
+    const fetch = stubFetch((url) =>
+      url.includes('/search/')
+        ? Response.json({ data: [{ id: 400602, name: '葬送のフリーレン', name_cn: '葬送的芙莉莲' }] })
+        : Response.json({ id: 400602, name: '葬送のフリーレン' }),
+    )
+    await expect(metadataAddonsProvider.bangumiSearch(BANGUMI_AIRMETA, '葬送のフリーレン')).resolves.toMatchObject({
+      id: 400602,
+      nameCn: '葬送的芙莉莲',
+    })
+    await expect(metadataAddonsProvider.bangumiSubject(BANGUMI_AIRMETA, 400602)).resolves.toMatchObject({ id: 400602 })
+    const [url, init] = fetch.mock.calls[0]
+    const search = new URL(String(url))
+    expect(`${search.origin}${search.pathname}`).toBe('https://airmeta.test/v1/bangumi/v0/search/subjects')
+    expect(Object.fromEntries(search.searchParams)).toEqual({ limit: '1', keyword: '葬送のフリーレン', type: '2' })
+    expect(init?.method ?? 'GET').toBe('GET')
+    expect(init?.body).toBeUndefined()
+    expect(String(fetch.mock.calls[1][0])).toBe('https://airmeta.test/v1/bangumi/v0/subjects/400602')
   })
 })
