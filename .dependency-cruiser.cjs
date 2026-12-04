@@ -54,11 +54,11 @@ module.exports = {
       to: { path: '^server/adapters/music-platforms/(?!netease(?:/|$))' },
     },
     {
-      name: 'netease-connector-ui-is-isolated',
-      comment: 'A provider UI may not import another provider UI or the connector UI registry.',
+      name: 'netease-platform-ui-is-isolated',
+      comment: 'A music platform UI may not import another platform UI or the platform UI registry.',
       severity: 'error',
-      from: { path: '^src/features/music-connectors/netease' },
-      to: { path: '^src/features/music-connectors/(?!netease(?:/|$))' },
+      from: { path: '^src/features/music-platforms/netease' },
+      to: { path: '^src/features/music-platforms/(?!netease(?:/|$))' },
     },
     {
       name: 'drizzle-only-in-repos',

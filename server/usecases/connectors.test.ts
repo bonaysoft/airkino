@@ -251,30 +251,41 @@ describe('syncConnector', () => {
     expect(synced).toEqual([{ id: 'connector-1', result: null, error: 'Connector synchronization failed.' }])
   })
 
-  it('asks the member to sign in again when the stored sign-in no longer opens', async () => {
-    const credentialsEncrypted = await encryptConnectorCredentials('an-older-connector-secret-of-32-characters', [
-      'MUSIC_U=session-value',
-    ])
+  it('never asks a linked profile to sign in, and says when the profile no longer exists [spec: imports/music-profile-link]', async () => {
     const updateState = vi.fn(async () => null)
     const markSynced = vi.fn(async () => undefined)
+    const opened: unknown[] = []
+    const listPlaylists = vi.fn()
+    let findProfile = async (): Promise<unknown[]> => {
+      throw new Error('Netease session expired, login required')
+    }
     const deps = {
       connectorsRepo: {
-        get: async () => ({ id: 'connector-1', userId: 'user-1', kind: 'netease', credentialsEncrypted }),
+        get: async () => ({ ...connectorRecord, kind: 'netease', externalAccountId: '404' }),
         markSynced,
         updateState,
       },
-      musicPlatforms: new Map([['netease', neteasePlatform()]]),
+      musicSourcesRepo: { findByPlatform: async () => null },
+      musicPlatforms: new Map([
+        ['netease', neteasePlatform({ opened, session: { findProfile: () => findProfile(), listPlaylists } })],
+      ]),
     } as never as Deps
 
-    await expect(
-      syncConnector(
-        deps,
-        { connectorCredentialsSecret: 'the-current-connector-secret-of-32-chars' } as Env,
-        'user-1',
-        'connector-1',
-      ),
-    ).rejects.toThrow()
-    expect(updateState).toHaveBeenCalledWith('user-1', 'connector-1', { status: 'reauth_required' })
+    // An error that reads like a lost sign-in does not ask the member to sign in: they never did.
+    await expect(syncConnector(deps, env, 'user-1', 'connector-1')).rejects.toThrow()
+    expect(updateState).not.toHaveBeenCalled()
+
+    findProfile = async () => []
+    await expect(syncConnector(deps, env, 'user-1', 'connector-1')).rejects.toThrow()
+    expect(markSynced).toHaveBeenLastCalledWith(
+      'connector-1',
+      null,
+      'This profile no longer exists. Link your profile again.',
+    )
+    expect(listPlaylists).not.toHaveBeenCalled()
+    expect(updateState).not.toHaveBeenCalled()
+    // With no music source, the profile is read anonymously.
+    expect(opened).toEqual([null, null])
   })
 
   it('fails when the connector is not configured', async () => {
@@ -282,7 +293,7 @@ describe('syncConnector', () => {
     await expect(syncConnector(deps, env, 'user-1', 'connector-1')).rejects.toThrow('Connector was not found.')
   })
 
-  it('synchronizes tracks only for selected Netease playlists', async () => {
+  it('synchronizes tracks only for selected Netease playlists, without member credentials [spec: imports/music-profile-link]', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const secret = 'test-connector-secret-with-32-chars!'
     const remotePlaylists = ['remote-1', 'remote-2', 'remote-3'].map((externalId, index) => ({
@@ -324,11 +335,7 @@ describe('syncConnector', () => {
     const openedWith: unknown[] = []
     const deps = {
       connectorsRepo: {
-        get: async () => ({
-          ...connectorRecord,
-          kind: 'netease' as const,
-          credentialsEncrypted: await encryptConnectorCredentials(secret, ['MUSIC_U=session-value']),
-        }),
+        get: async () => ({ ...connectorRecord, kind: 'netease' as const, externalAccountId: '32953014' }),
         markSynced: async () => undefined,
       },
       // The instance's NetEase music source, whose account checks availability for every member.
@@ -348,7 +355,13 @@ describe('syncConnector', () => {
           neteasePlatform({
             opened: openedWith,
             session: {
-              listPlaylists: async () => remotePlaylists,
+              findProfile: async (input: string) => [
+                { externalAccountId: input, displayName: 'Music Fan', avatarUrl: null },
+              ],
+              listPlaylists: async (profileId: string) => {
+                expect(profileId).toBe('32953014')
+                return remotePlaylists
+              },
               listTracks: async (playlistId: string) => {
                 fetchedTrackPlaylists.push(playlistId)
                 return [
@@ -450,6 +463,9 @@ describe('syncConnector', () => {
       },
       coverUrl: 'https://img.test/album.jpg',
     })
+    // The profile's playlists are read with the music source's account (fewer rate limits); the
+    // member has no sign-in.
+    expect(openedWith[0]).toEqual(['MUSIC_U=instance-account'])
     expect(availabilityChecks).toEqual([['track-remote-1', 'track-remote-2']])
     // Checked with the music source's account, not the member's sign-in.
     expect(availabilityAccounts).toEqual([['MUSIC_U=instance-account']])

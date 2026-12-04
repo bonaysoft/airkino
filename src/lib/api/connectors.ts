@@ -1,11 +1,12 @@
 import type {
-  ConnectorLoginResult,
   ConnectorProviderSummary,
   ConnectorSummary,
   ConnectorSyncJobSummary,
   DoubanConnectorInput,
   ImportPolicy,
   MusicCollectionSummary,
+  MusicProfileConnectorInput,
+  MusicProfileSummary,
 } from '@shared/types'
 import { apiRequest, mergePatch } from './client'
 
@@ -47,42 +48,20 @@ export async function syncConnector(id: string) {
   })
 }
 
-export async function startConnectorLogin(kind: string, method: string, input: Record<string, string> = {}) {
-  const response = await apiRequest<LoginAttemptResource>(
-    '/api/connector-login-attempts',
-    'Failed to start connector login.',
-    {
-      method: 'POST',
-      body: JSON.stringify({ kind, method, input }),
-    },
+/** Public profiles a profile link, an id or a nickname names on a music service, best match first. */
+export async function findMusicProfiles(platform: string, q: string) {
+  return apiRequest<{ items: MusicProfileSummary[] }>(
+    `/api/music-profiles?${new URLSearchParams({ platform, q })}`,
+    'Failed to find profiles.',
   )
-  return loginResult(response)
 }
 
-export async function getConnectorLoginAttempt(id: string) {
-  const response = await apiRequest<LoginAttemptResource>(
-    `/api/connector-login-attempts/${id}`,
-    'Failed to load connector login attempt.',
-  )
-  return loginResult(response)
-}
-
-type LoginAttemptResource = ConnectorLoginResult['attempt'] & {
-  connector: ConnectorLoginResult['connector']
-  links: Record<string, string>
-}
-
-function loginResult(resource: LoginAttemptResource): ConnectorLoginResult {
-  const { connector, links: _links, ...attempt } = resource
-  return { attempt, connector }
-}
-
-export async function submitConnectorChallengeResponse(id: string, input: Record<string, string>) {
-  await apiRequest(`/api/connector-login-attempts/${id}/challenge-response`, 'Failed to continue connector login.', {
-    method: 'PUT',
-    body: JSON.stringify({ input }),
+/** Links, or changes, the member's public profile on a music service. */
+export async function linkMusicProfile(input: MusicProfileConnectorInput) {
+  return apiRequest<ConnectorSummary>('/api/connectors', 'Failed to link the profile.', {
+    method: 'POST',
+    body: JSON.stringify(input),
   })
-  return getConnectorLoginAttempt(id)
 }
 
 export async function listConnectorPlaylists(id: string) {

@@ -37,3 +37,16 @@ Feature: Imports
     Then Douban, NetEase Cloud Music, Trakt and list links are listed with whether they are connected and when they last synced
     And they can choose whether Douban's and Trakt's new titles are only saved or also requested
     And they can connect Trakt with a code, add a list link with its frequency and policy, and sync or remove each source
+
+  @imports/music-profile-link @web
+  Scenario: A member links their NetEase Cloud Music profile without signing in
+    Given a signed-in member on Settings › Imports
+    When they paste their NetEase profile link or user id, or search their nickname and pick themselves
+    Then NetEase is connected with their name and picture, with no sign-in
+    And their public playlists are listed to choose which to sync, with a hint that a private playlist must be made public to sync
+
+  @imports/music-profile-migrated @usecase
+  Scenario: A member who signed in to NetEase before keeps their playlists
+    Given a member who signed in to NetEase before profiles could be linked
+    When the instance is upgraded
+    Then their NetEase is linked to the same profile, their sign-in is forgotten, and the playlists they chose keep syncing

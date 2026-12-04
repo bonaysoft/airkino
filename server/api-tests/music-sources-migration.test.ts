@@ -2,6 +2,7 @@ import { applyD1Migrations, env } from 'cloudflare:test'
 import { expect, it } from 'vitest'
 
 const FIRST_MUSIC_SOURCE_MIGRATION = '20261204183658_drop_music_connector_caches.sql'
+const NEXT_MUSIC_MIGRATION = '20261204205754_music_connectors_link_profiles.sql'
 
 it('moves music to sources on production-shaped data, dropping only the availability cache and live download keys [spec: music/source-availability]', async () => {
   const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
@@ -42,7 +43,10 @@ it('moves music to sources on production-shaped data, dropping only the availabi
     ),
   ])
 
-  await applyD1Migrations(db, migrations)
+  // Up to the next change of the same rows, when members link profiles instead (ADR 0018).
+  const next = migrations.findIndex((migration) => migration.name === NEXT_MUSIC_MIGRATION)
+  expect(next).toBeGreaterThan(first)
+  await applyD1Migrations(db, migrations.slice(0, next))
 
   const all = async (sql: string) => (await db.prepare(sql).all<Record<string, unknown>>()).results
   // Members' sign-ins stay: they still sync playlists.

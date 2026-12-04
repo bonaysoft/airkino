@@ -18,13 +18,16 @@ export function musicPlatformCanDownload(platform: MusicPlatform | undefined): b
   return Boolean(platform?.capabilities.includes('download'))
 }
 
-/** How a music platform shows as a connector: the ways to sign in to it and what it can do. */
+/**
+ * How a music platform shows as a member's connector: what it can do, and that a member links a
+ * public profile when it has them. Members never sign in; only a music source does.
+ */
 export function musicPlatformConnectorDefinition(platform: MusicPlatform): {
   authModes: ConnectorAuthMode[]
   capabilities: ConnectorCapability[]
 } {
   return {
-    authModes: [...(platform.accountAuth?.modes ?? [])],
+    authModes: platform.capabilities.includes('profiles') ? ['profile'] : [],
     capabilities: platform.capabilities.map((capability) => CONNECTOR_CAPABILITIES[capability]),
   }
 }

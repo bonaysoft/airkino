@@ -441,6 +441,126 @@ describe('Settings › Imports', () => {
     )
   })
 
+  it('links a NetEase Cloud Music profile by link, id or nickname with no sign-in, and chooses its playlists [spec: imports/music-profile-link]', async () => {
+    const me = {
+      platform: 'netease',
+      profileId: '32953014',
+      displayName: 'Listener',
+      avatarUrl: 'https://p1.music.126.net/listener.jpg',
+    }
+    const netease = {
+      ...douban,
+      id: 'netease-1',
+      kind: 'netease',
+      displayName: me.displayName,
+      avatarUrl: me.avatarUrl,
+      externalAccountId: me.profileId,
+      capabilities: ['music.playlists.read', 'music.tracks.download'],
+      lastResult: { capability: 'music.playlists.read', playlists: 2, selectedPlaylists: 0, tracks: 0 },
+      requestPolicy: null,
+      imported: null,
+    }
+    const playlist = (id: string, title: string) => ({
+      id,
+      kind: 'playlist',
+      provider: 'netease',
+      externalId: id,
+      title,
+      description: null,
+      coverUrl: null,
+      ownerName: 'Listener',
+      trackCount: 12,
+      libraryAddedAt: null,
+      remoteUpdatedAt: null,
+      lastSyncedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    const searches: string[] = []
+    const linked: unknown[] = []
+    const selections: unknown[] = []
+    let connectors: unknown[] = []
+    serveAccount()
+    server.use(
+      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/connectors', () => HttpResponse.json({ items: connectors })),
+      http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+      http.get('/api/music-profiles', ({ request }) => {
+        const url = new URL(request.url)
+        expect(url.searchParams.get('platform')).toBe('netease')
+        const q = url.searchParams.get('q') ?? ''
+        searches.push(q)
+        if (q === 'nobody') return HttpResponse.json({ items: [] })
+        if (q === 'Listener')
+          return HttpResponse.json({
+            items: [me, { ...me, profileId: '2', displayName: 'Listener Two', avatarUrl: null }],
+          })
+        return HttpResponse.json({ items: [me] })
+      }),
+      http.post('/api/connectors', async ({ request }) => {
+        linked.push(await request.json())
+        connectors = [netease]
+        return HttpResponse.json(netease, { status: 201 })
+      }),
+      http.get('/api/connectors/netease-1/playlists', () =>
+        HttpResponse.json({ items: [playlist('playlist-1', 'Morning'), playlist('playlist-2', 'Evening')] }),
+      ),
+      http.put('/api/connectors/netease-1/playlist-selection', async ({ request }) => {
+        selections.push(await request.json())
+        return HttpResponse.json({
+          selectedPlaylistIds: ['playlist-1'],
+          links: { syncJob: '/api/connector-sync-jobs/1' },
+        })
+      }),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+
+    const imports = (await screen.findByRole('heading', { level: 2, name: 'Imports' })).closest(
+      'section',
+    ) as HTMLElement
+    const row = (await within(imports).findByText('Netease Cloud Music', { selector: 'b.block' })).closest('div')
+      ?.parentElement as HTMLElement
+    expect(within(row).getByText('Link your public profile and choose playlists to sync.')).toBeInTheDocument()
+    fireEvent.click(within(row).getByRole('button', { name: 'Connect' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Netease Cloud Music' })
+    // There is no sign-in: no QR code, no phone number.
+    expect(within(dialog).queryByText(/QR code|Phone number/)).toBeNull()
+    expect(within(dialog).getByText(/make it public in Netease Cloud Music first/)).toBeInTheDocument()
+
+    const query = within(dialog).getByLabelText('Profile link, user ID or nickname')
+    const find = async (value: string) => {
+      fireEvent.change(query, { target: { value } })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Find' }))
+      await waitFor(() => expect(searches.at(-1)).toBe(value))
+    }
+    await find('nobody')
+    expect(await within(dialog).findByText(/No profile found/)).toBeInTheDocument()
+    await find('https://music.163.com/#/user/home?id=32953014')
+    expect(await within(dialog).findByRole('button', { name: 'Link Listener' })).toBeInTheDocument()
+    await find('32953014')
+    await find('Listener')
+    const results = await within(dialog).findByRole('list', { name: 'Profiles found' })
+    await waitFor(() => expect(within(results).getAllByRole('listitem')).toHaveLength(2))
+    expect(within(results).getByRole('img', { name: 'Listener' })).toHaveAttribute('src', me.avatarUrl)
+    expect(within(results).getByText('User ID 2')).toBeInTheDocument()
+    fireEvent.click(within(results).getByRole('button', { name: 'Link Listener' }))
+    await waitFor(() => expect(linked).toEqual([{ kind: 'netease', profileId: '32953014' }]))
+
+    // Linked with their name and picture; their public playlists are listed to choose from.
+    expect(await within(dialog).findByText('User ID 32953014')).toBeInTheDocument()
+    expect(within(dialog).getByRole('img', { name: 'Listener' })).toHaveAttribute('src', me.avatarUrl)
+    expect(within(dialog).getByRole('button', { name: 'Change profile' })).toBeInTheDocument()
+    expect(within(dialog).getByText(/make it public in Netease Cloud Music first/)).toBeInTheDocument()
+    fireEvent.click(await within(dialog).findByRole('switch', { name: 'Sync Morning' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(selections).toEqual([{ selectedPlaylistIds: ['playlist-1'] }]))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Netease Cloud Music' })).toBeNull())
+    expect(await within(row).findByText(/Connected as Listener · 2 playlists/)).toBeInTheDocument()
+  })
+
   it('tells a member the library syncs no more lists, without any Pro prompt', async () => {
     serveAccount()
     server.use(

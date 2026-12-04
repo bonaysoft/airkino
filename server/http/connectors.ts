@@ -1,11 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import {
-  getConnectorChallengeResponse,
-  getConnectorLoginAttempt,
-  listConnectorProviders,
-  startConnectorLogin,
-  submitConnectorChallengeResponse,
-} from '@server/usecases/connector-auth'
+import { listConnectorProviders } from '@server/usecases/connector-auth'
 import {
   ConnectorNotFoundError,
   ConnectorPolicyUnsupportedError,
@@ -21,40 +15,51 @@ import {
   saveDoubanConnector,
   updateConnector,
 } from '@server/usecases/connectors'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
+import {
+  findMusicProfiles,
+  linkMusicProfile,
+  MusicProfileNotFoundError,
+  MusicProfilesUnsupportedError,
+} from '@server/usecases/music-profiles'
+import { ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { TraktNotConfiguredError } from '@server/usecases/trakt'
 import { checkTraktLogin, startTraktLogin } from '@server/usecases/trakt-login'
-import { type ConnectorLoginResult, IMPORT_POLICIES } from '@shared/types'
+import { IMPORT_POLICIES } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
-const connectorCreateSchema = z.object({
+const doubanConnectorSchema = z.object({
   kind: z.literal('douban'),
   profileId: z.string().trim().min(1),
   enabled: z.boolean().default(true),
   requestPolicy: z.enum(IMPORT_POLICIES).optional(),
 })
 
+/** A member's public profile on a music service, such as `{ kind: 'netease', profileId: '32953014' }`. */
+const musicProfileConnectorSchema = z
+  .object({
+    kind: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((kind) => kind !== 'douban'),
+    profileId: z.string().trim().min(1).max(200),
+  })
+  .strict()
+
+const connectorCreateSchema = z.union([doubanConnectorSchema, musicProfileConnectorSchema])
+
+const musicProfileQuerySchema = z.object({
+  platform: z.string().trim().min(1),
+  q: z.string().trim().min(1).max(200),
+})
+
 const connectorPatchSchema = z
   .object({ enabled: z.boolean().optional(), requestPolicy: z.enum(IMPORT_POLICIES).optional() })
   .refine((value) => value.enabled !== undefined || value.requestPolicy !== undefined)
-
-const connectorAuthInputSchema = z.record(z.string(), z.string()).default({})
-
-const connectorLoginStartSchema = z.object({
-  kind: z.string().trim().min(1),
-  method: z.string().trim().min(1),
-  input: connectorAuthInputSchema,
-})
-
-const connectorLoginContinueSchema = z
-  .object({
-    input: connectorAuthInputSchema,
-  })
-  .strict()
 
 const connectorSyncJobSchema = z.object({
   connectorId: z.string().trim().min(1),
@@ -74,9 +79,26 @@ export function registerConnectorRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.post('/connectors', zValidator('json', connectorCreateSchema), async (c) => {
-    const item = await saveDoubanConnector(c.get('deps'), c.get('user').id, c.req.valid('json'))
-    c.header('Location', `/api/connectors/${item.id}`)
-    return c.json(item, 201)
+    const input = c.req.valid('json')
+    try {
+      const item =
+        input.kind === 'douban'
+          ? await saveDoubanConnector(c.get('deps'), c.get('user').id, input as z.infer<typeof doubanConnectorSchema>)
+          : await linkMusicProfile(c.get('deps'), c.env, c.get('user').id, input)
+      c.header('Location', `/api/connectors/${item.id}`)
+      return c.json(item, 201)
+    } catch (error) {
+      return musicProfileProblem(c, error)
+    }
+  })
+
+  routes.get('/music-profiles', zValidator('query', musicProfileQuerySchema), async (c) => {
+    const { platform, q } = c.req.valid('query')
+    try {
+      return c.json({ items: await findMusicProfiles(c.get('deps'), c.env, platform, q) })
+    } catch (error) {
+      return musicProfileProblem(c, error)
+    }
   })
 
   routes.post('/trakt-logins', async (c) => {
@@ -96,59 +118,6 @@ export function registerConnectorRoutes(routes: Hono<AppEnv>) {
       return c.json(await checkTraktLogin(c.get('deps'), c.env, c.get('user').id, c.req.valid('param').id))
     } catch (error) {
       if (error instanceof TraktNotConfiguredError) return problem(c, 503, 'trakt-not-configured', error.message)
-      throw error
-    }
-  })
-
-  routes.post('/connector-login-attempts', zValidator('json', connectorLoginStartSchema), async (c) => {
-    const result = await startConnectorLogin(c.get('deps'), c.env, c.get('user').id, c.req.valid('json'))
-    c.header('Location', `/api/connector-login-attempts/${result.attempt.id}`)
-    return c.json(loginAttemptRepresentation(c, result), 201)
-  })
-
-  routes.get('/connector-login-attempts/:id', zValidator('param', idParamsSchema), async (c) => {
-    return c.json(
-      loginAttemptRepresentation(
-        c,
-        await getConnectorLoginAttempt(c.get('deps'), c.get('user').id, c.req.valid('param').id),
-      ),
-    )
-  })
-
-  routes.put(
-    '/connector-login-attempts/:id/challenge-response',
-    zValidator('param', idParamsSchema),
-    zValidator('json', connectorLoginContinueSchema),
-    async (c) => {
-      try {
-        const result = await submitConnectorChallengeResponse(
-          c.get('deps'),
-          c.env,
-          c.get('user').id,
-          c.req.valid('param').id,
-          c.req.valid('json').input,
-        )
-        const self = new URL(c.req.url).toString()
-        c.header('Location', self)
-        return c.json(
-          { ...result.response, links: { self, attempt: self.replace(/\/challenge-response$/, '') } },
-          result.created ? 201 : 200,
-        )
-      } catch (error) {
-        if (error instanceof ResourceConflictError) return problem(c, 409, 'challenge-response-conflict', error.message)
-        if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
-        throw error
-      }
-    },
-  )
-
-  routes.get('/connector-login-attempts/:id/challenge-response', zValidator('param', idParamsSchema), async (c) => {
-    try {
-      const response = await getConnectorChallengeResponse(c.get('deps'), c.get('user').id, c.req.valid('param').id)
-      const self = new URL(c.req.url).toString()
-      return c.json({ ...response, links: { self, attempt: self.replace(/\/challenge-response$/, '') } })
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
       throw error
     }
   })
@@ -244,11 +213,10 @@ export function registerConnectorRoutes(routes: Hono<AppEnv>) {
   })
 }
 
-function loginAttemptRepresentation(c: Context<AppEnv>, result: ConnectorLoginResult) {
-  const self = new URL(`/api/connector-login-attempts/${result.attempt.id}`, c.req.url).toString()
-  return {
-    ...result.attempt,
-    connector: result.connector,
-    links: { self, challengeResponse: `${self}/challenge-response` },
-  }
+function musicProfileProblem(c: Context<AppEnv>, error: unknown) {
+  if (error instanceof MusicProfilesUnsupportedError)
+    return problem(c, 422, 'music-profiles-unsupported', 'This service has no public profiles to link.')
+  if (error instanceof MusicProfileNotFoundError)
+    return problem(c, 422, 'music-profile-not-found', 'No profile has this id on the service.')
+  throw error
 }
