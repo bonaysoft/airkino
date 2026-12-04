@@ -1,4 +1,3 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
 import { describe, expect, it, vi } from 'vitest'
 import { syncConnector } from './connectors'
@@ -16,7 +15,7 @@ describe('music connector contract', () => {
       displayName: 'Fake Music',
       avatarUrl: null,
       settings: {},
-      credentialsEncrypted: await encryptConnectorPayload(secret, { token: 'credential-1' }),
+      credentialsEncrypted: null,
       status: 'connected',
       enabled: true,
       lastSyncedAt: null,
@@ -31,8 +30,10 @@ describe('music connector contract', () => {
       capabilities: ['profiles', 'download'],
       accountAuth: { modes: ['qr'] },
       open: (credentials: unknown) => {
-        expect(credentials).toEqual({ token: 'credential-1' })
+        // A linked profile is read anonymously when the service has no music source.
+        expect(credentials).toBeNull()
         return {
+          findProfile: async (input: string) => [{ externalAccountId: input, displayName: 'Fake', avatarUrl: null }],
           listPlaylists: async (profileId: string) => {
             expect(profileId).toBe('account-1')
             return [

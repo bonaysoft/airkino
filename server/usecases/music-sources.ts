@@ -1,7 +1,8 @@
 // The instance's music sources (Admin › Indexers › Music sources): music service accounts the
 // administrator signs in once, the way indexers are the instance's sources of torrents. Every song
 // a request, an album or a member's Download takes from a service is fetched with its source's
-// account; a member's own sign-in never fetches audio.
+// account. Members never sign in: they link a public profile, which is read with the source's
+// account when there is one.
 
 import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
@@ -128,6 +129,18 @@ export async function openPlatformMusicSource(deps: Deps, env: Env, platform: st
   const source = await deps.musicSourcesRepo.findByPlatform(platform)
   if (!source || !usable(deps, source)) return null
   return openSource(deps, env, source)
+}
+
+/**
+ * A session for a service's public data, such as profiles and their playlists: with its music
+ * source's account when one is on (fewer rate limits), anonymous otherwise.
+ */
+export async function openPublicMusicSession(
+  deps: Deps,
+  env: Env,
+  platform: MusicPlatform,
+): Promise<MusicPlatformSession> {
+  return (await openPlatformMusicSource(deps, env, platform.id))?.session ?? platform.open(null)
 }
 
 /** Opens a source by id for a download key, whatever its state, so a key fails on a source that is gone. */

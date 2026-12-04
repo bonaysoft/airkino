@@ -627,7 +627,10 @@ export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
 export const MUSIC_SOURCE_STATUSES = ['connected', 'reauth_required', 'error'] as const
 export type MusicSourceStatus = (typeof MUSIC_SOURCE_STATUSES)[number]
 
-/** What a sign-in attempt signs in: a member's connector, or an administrator's instance music source. */
+/**
+ * What a sign-in attempt signs in. Only an administrator's music source signs in now: members link
+ * a public profile instead, and their earlier sign-in attempts were dropped.
+ */
 export const CONNECTOR_LOGIN_PURPOSES = ['connector', 'music_source'] as const
 export type ConnectorLoginPurpose = (typeof CONNECTOR_LOGIN_PURPOSES)[number]
 
@@ -666,6 +669,23 @@ export interface MusicSourceHealthCheck {
   status: MusicSourceStatus
   message: string | null
   checkedAt: string
+}
+
+/**
+ * A public profile on a music service. A member links theirs in Settings › Imports, with no
+ * sign-in, and its public playlists sync.
+ */
+export interface MusicProfileSummary {
+  platform: string
+  profileId: string
+  displayName: string
+  avatarUrl: string | null
+}
+
+/** Links a member's public profile on a music service, such as `{ kind: 'netease', profileId: '32953014' }`. */
+export interface MusicProfileConnectorInput {
+  kind: string
+  profileId: string
 }
 
 export interface DoubanConnectorInput {
@@ -781,11 +801,6 @@ export interface ConnectorLoginAttempt {
   status: ConnectorLoginStatus
   challenge: ConnectorAuthChallenge | null
   expiresAt: string
-}
-
-export interface ConnectorLoginResult {
-  attempt: ConnectorLoginAttempt
-  connector: ConnectorSummary | null
 }
 
 export interface ConnectorProviderSummary {

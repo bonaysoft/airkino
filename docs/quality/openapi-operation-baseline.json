@@ -5797,98 +5797,10 @@
         }
       }
     },
-    "/connector-login-attempts": {
-      "post": {
-        "operationId": "createConnectorLoginAttempt",
-        "summary": "Create a connector login attempt",
-        "tags": [
-          "connectors"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorLoginAttempt"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectorLoginStartInput"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/connector-login-attempts/{id}": {
+    "/music-profiles": {
       "get": {
-        "operationId": "getConnectorLoginAttempt",
-        "summary": "Get a connector login attempt",
+        "operationId": "listMusicProfiles",
+        "summary": "Find public profiles on a music service",
         "tags": [
           "connectors"
         ],
@@ -5905,13 +5817,25 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "name": "id",
-            "in": "path",
+            "name": "platform",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "A music service with public profiles, as listConnectorProviders reports it, such as netease."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "A profile link, a numeric profile id, or a nickname to search."
           }
         ],
         "responses": {
@@ -5928,204 +5852,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConnectorLoginAttempt"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/connector-login-attempts/{id}/challenge-response": {
-      "put": {
-        "operationId": "putConnectorChallengeResponse",
-        "summary": "Replace a connector login challenge response",
-        "tags": [
-          "connectors"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorChallengeResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Challenge response accepted",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorChallengeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectorLoginResponseInput"
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "operationId": "getConnectorChallengeResponse",
-        "summary": "Read an accepted form challenge response",
-        "tags": [
-          "connectors"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorChallengeResponse"
+                  "$ref": "#/components/schemas/MusicProfileCollection"
                 }
               }
             }
@@ -28960,81 +28687,101 @@
         }
       },
       "ConnectorInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "kind",
-          "profileId"
-        ],
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "douban"
-          },
-          "profileId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "requestPolicy": {
-            "type": "string",
-            "enum": [
-              "save",
-              "request"
-            ]
-          }
-        }
-      },
-      "ConnectorLoginStartInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "kind",
-          "method",
-          "input"
-        ],
-        "properties": {
-          "kind": {
-            "type": "string",
-            "minLength": 1
-          },
-          "method": {
-            "type": "string",
-            "minLength": 1
-          },
-          "input": {
+        "description": "Creates or replaces the member's connector of this kind. Douban takes a profile id; a music service with public profiles takes the profileId of one of its listMusicProfiles results, with no sign-in.",
+        "oneOf": [
+          {
             "type": "object",
-            "additionalProperties": {
-              "type": "string"
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "profileId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "douban"
+              },
+              "profileId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              },
+              "requestPolicy": {
+                "type": "string",
+                "enum": [
+                  "save",
+                  "request"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "profileId"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "const": "douban"
+                },
+                "description": "The music service, such as netease."
+              },
+              "profileId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           }
-        }
+        ]
       },
-      "ConnectorChallengeResponse": {
+      "MusicProfile": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "attemptId",
-          "submittedAt",
-          "links"
+          "platform",
+          "profileId",
+          "displayName",
+          "avatarUrl"
         ],
         "properties": {
-          "attemptId": {
-            "type": "string",
-            "format": "uuid"
+          "platform": {
+            "type": "string"
           },
-          "submittedAt": {
-            "type": "string",
-            "format": "date-time"
+          "profileId": {
+            "type": "string"
           },
-          "links": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "format": "uri"
+          "displayName": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        }
+      },
+      "MusicProfileCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicProfile"
             }
           }
         }
@@ -29050,71 +28797,6 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
-            }
-          }
-        }
-      },
-      "ConnectorLoginAttempt": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "kind",
-          "method",
-          "status",
-          "challenge",
-          "expiresAt",
-          "connector",
-          "links"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "method": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "connected",
-              "expired"
-            ]
-          },
-          "challenge": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorAuthChallenge"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "connector": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Connector"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "links": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "format": "uri"
             }
           }
         }

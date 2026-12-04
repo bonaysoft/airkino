@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { findMusicConnectorUiModule } from '@/features/music-connectors/registry'
+import { findMusicPlatformUiModule } from '@/features/music-platforms/registry'
 import {
   ApiError,
   disableMusicCollectionSubscription,
@@ -208,7 +208,7 @@ function MusicCollectionHero({
 }) {
   const { t } = useTranslation()
   const collectionType = item.kind === 'album' ? t('album') : t('playlist')
-  const connectorUi = findMusicConnectorUiModule(item.provider)
+  const connectorUi = findMusicPlatformUiModule(item.provider)
   const provider = connectorUi ? t(connectorUi.titleKey) : item.provider === 'musicbrainz' ? 'MusicBrainz' : 'Airkino'
   const owner = item.ownerName ?? t('unknownArtist')
 

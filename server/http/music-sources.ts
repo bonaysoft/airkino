@@ -99,7 +99,6 @@ export function registerMusicSourceRoutes(routes: Hono<AppEnv>) {
           c.get('user').id,
           c.req.valid('param').id,
           c.req.valid('json').input,
-          'music_source',
         )
         const self = new URL(c.req.url).toString()
         c.header('Location', self)
@@ -115,12 +114,7 @@ export function registerMusicSourceRoutes(routes: Hono<AppEnv>) {
   )
 
   routes.get('/music-source-sign-ins/:id/challenge-response', zValidator('param', idParamsSchema), async (c) => {
-    const response = await getConnectorChallengeResponse(
-      c.get('deps'),
-      c.get('user').id,
-      c.req.valid('param').id,
-      'music_source',
-    )
+    const response = await getConnectorChallengeResponse(c.get('deps'), c.get('user').id, c.req.valid('param').id)
     const self = new URL(c.req.url).toString()
     return c.json({ ...response, links: { self, signIn: self.replace(/\/challenge-response$/, '') } })
   })

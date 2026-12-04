@@ -3,7 +3,7 @@ import { type LucideIcon, Music2 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { NeteaseConnectorDialog } from './netease'
 
-export interface MusicConnectorUiModule {
+export interface MusicPlatformUiModule {
   kind: string
   Icon: LucideIcon
   titleKey: string
@@ -17,7 +17,7 @@ export interface MusicConnectorUiModule {
   }>
 }
 
-export const musicConnectorUiModules: readonly MusicConnectorUiModule[] = [
+export const musicPlatformUiModules: readonly MusicPlatformUiModule[] = [
   {
     kind: 'netease',
     Icon: Music2,
@@ -28,6 +28,6 @@ export const musicConnectorUiModules: readonly MusicConnectorUiModule[] = [
   },
 ]
 
-export function findMusicConnectorUiModule(kind: string): MusicConnectorUiModule | null {
-  return musicConnectorUiModules.find((module) => module.kind === kind) ?? null
+export function findMusicPlatformUiModule(kind: string): MusicPlatformUiModule | null {
+  return musicPlatformUiModules.find((module) => module.kind === kind) ?? null
 }

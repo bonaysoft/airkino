@@ -14,7 +14,7 @@ import {
   searchIndexerOnce,
   searchMusicAlbums,
 } from '.'
-import { submitConnectorChallengeResponse, syncConnector } from './connectors'
+import { findMusicProfiles, linkMusicProfile, syncConnector } from './connectors'
 import { checkDownloaderHealth } from './downloaders'
 import { checkIndexerHealth } from './indexers'
 import { checkMediaSourceHealth } from './media-sources'
@@ -251,10 +251,11 @@ describe('resource api client', () => {
     )
   })
 
-  it('uses resource-shaped connector continuation, sync-job, and health endpoints', async () => {
+  it('uses resource-shaped profile, connector, sync-job, and health endpoints', async () => {
     const fetch = stubJsonFetch({})
 
-    await submitConnectorChallengeResponse('attempt-1', { code: '123456' })
+    await findMusicProfiles('netease', 'https://music.163.com/#/user/home?id=32953014')
+    await linkMusicProfile({ kind: 'netease', profileId: '32953014' })
     await syncConnector('connector-1')
     await checkIndexerHealth('indexer-1')
     await checkMediaSourceHealth('source-1')
@@ -262,10 +263,15 @@ describe('resource api client', () => {
 
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      '/api/connector-login-attempts/attempt-1/challenge-response',
+      '/api/music-profiles?platform=netease&q=https%3A%2F%2Fmusic.163.com%2F%23%2Fuser%2Fhome%3Fid%3D32953014',
+      expect.not.objectContaining({ method: expect.anything() }),
+    )
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/connectors',
       expect.objectContaining({
-        method: 'PUT',
-        body: JSON.stringify({ input: { code: '123456' } }),
+        method: 'POST',
+        body: JSON.stringify({ kind: 'netease', profileId: '32953014' }),
       }),
     )
     expect(fetch).toHaveBeenNthCalledWith(

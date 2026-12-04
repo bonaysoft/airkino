@@ -26,7 +26,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Row, SettingsCard, settingsButtonClassName } from '@/features/account/account-settings'
 import { ProRequiredDialog, proRequirementOf } from '@/features/license/pro-gate'
-import { musicConnectorUiModules } from '@/features/music-connectors/registry'
+import { musicPlatformUiModules } from '@/features/music-platforms/registry'
 import {
   addImportList,
   deleteConnector,
@@ -83,7 +83,7 @@ export function ImportSettings() {
   return (
     <SettingsCard>
       <DoubanRow connector={find('douban')} onChanged={refresh} />
-      {musicConnectorUiModules.map((module) => (
+      {musicPlatformUiModules.map((module) => (
         <MusicRow key={module.kind} module={module} connector={find(module.kind)} onChanged={refresh} />
       ))}
       <TraktRow
@@ -312,7 +312,7 @@ function MusicRow({
   connector,
   onChanged,
 }: {
-  module: (typeof musicConnectorUiModules)[number]
+  module: (typeof musicPlatformUiModules)[number]
   connector: ConnectorSummary | null
   onChanged: () => Promise<unknown>
 }) {
@@ -341,20 +341,26 @@ function MusicRow({
       }
     >
       {connector ? (
-        connector.status === 'reauth_required' ? (
-          <span className="text-danger">{t('importReconnectNeeded')}</span>
-        ) : (
-          <>
+        // A music service links a public profile: it never needs signing in again.
+        <>
+          {connector.avatarUrl ? (
+            <img
+              src={connector.avatarUrl}
+              alt=""
+              className="mr-1.5 inline-block size-5 rounded-full object-cover align-[-5px]"
+            />
+          ) : (
             <ConnectedDot />
-            {[
-              t('importConnected'),
-              t('importPlaylistsCount', { count: playlists }),
-              connector.lastSyncedAt
-                ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
-                : t('importNeverSynced'),
-            ].join(' · ')}
-          </>
-        )
+          )}
+          {[
+            t('importConnectedAs', { name: connector.displayName }),
+            t('importPlaylistsCount', { count: playlists }),
+            connector.lastSyncedAt
+              ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
+              : t('importNeverSynced'),
+          ].join(' · ')}
+          {connector.lastError ? <span className="text-danger"> · {connector.lastError}</span> : null}
+        </>
       ) : (
         t(module.descriptionKey)
       )}

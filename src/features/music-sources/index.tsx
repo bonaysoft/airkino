@@ -14,7 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { findMusicConnectorUiModule } from '@/features/music-connectors/registry'
+import { findMusicPlatformUiModule } from '@/features/music-platforms/registry'
 import { type MusicSignInApi, NeteaseSignIn } from '@/features/music-sign-in/netease'
 import {
   checkMusicSourceHealth,
@@ -57,7 +57,7 @@ function signInApi(platform: string): MusicSignInApi {
 function usePlatformTitle() {
   const { t } = useTranslation()
   return (platform: string) => {
-    const module = findMusicConnectorUiModule(platform)
+    const module = findMusicPlatformUiModule(platform)
     return module ? t(module.titleKey) : platform
   }
 }
@@ -315,7 +315,7 @@ function AddMusicSourceDialog({
             {platforms.data
               ?.filter((item) => SIGN_INS[item.platform])
               .map((item) => {
-                const module = findMusicConnectorUiModule(item.platform)
+                const module = findMusicPlatformUiModule(item.platform)
                 const Icon = module?.Icon ?? Music2
                 return (
                   <button

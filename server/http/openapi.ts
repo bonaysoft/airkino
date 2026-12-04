@@ -487,28 +487,7 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/connectors/providers', 'listConnectorProviders', 'List connector providers', 'connectors'],
   ['get', '/connectors', 'listConnectors', 'List connectors', 'connectors'],
   ['post', '/connectors', 'createConnector', 'Create a connector', 'connectors'],
-  [
-    'post',
-    '/connector-login-attempts',
-    'createConnectorLoginAttempt',
-    'Create a connector login attempt',
-    'connectors',
-  ],
-  ['get', '/connector-login-attempts/{id}', 'getConnectorLoginAttempt', 'Get a connector login attempt', 'connectors'],
-  [
-    'put',
-    '/connector-login-attempts/{id}/challenge-response',
-    'putConnectorChallengeResponse',
-    'Replace a connector login challenge response',
-    'connectors',
-  ],
-  [
-    'get',
-    '/connector-login-attempts/{id}/challenge-response',
-    'getConnectorChallengeResponse',
-    'Read an accepted form challenge response',
-    'connectors',
-  ],
+  ['get', '/music-profiles', 'listMusicProfiles', 'Find public profiles on a music service', 'connectors'],
   ['post', '/trakt-logins', 'createTraktLogin', 'Start a Trakt sign-in', 'connectors'],
   ['get', '/trakt-logins/{id}', 'getTraktLogin', 'Check a Trakt sign-in', 'connectors'],
   ['get', '/import-lists', 'listImportLists', 'List followed lists', 'connectors'],
@@ -856,13 +835,9 @@ function sessionApiPaths() {
         ...(policy === 'public' ? publicErrors : errors),
       },
     }
-    if (operationId === 'putConnectorChallengeResponse' || operationId === 'putMusicSourceChallengeResponse') {
+    if (operationId === 'putMusicSourceChallengeResponse') {
       ;(operation.responses as Record<string, unknown>)['201'] = {
-        ...success(
-          operationId === 'putConnectorChallengeResponse'
-            ? '#/components/schemas/ConnectorChallengeResponse'
-            : '#/components/schemas/MusicSourceChallengeResponse',
-        ),
+        ...success('#/components/schemas/MusicSourceChallengeResponse'),
         description: 'Challenge response accepted',
         headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
       }
@@ -947,10 +922,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listConnectorProviders: 'ConnectorProviderCollection',
   listConnectors: 'ConnectorCollection',
   createConnector: 'Connector',
-  createConnectorLoginAttempt: 'ConnectorLoginAttempt',
-  getConnectorLoginAttempt: 'ConnectorLoginAttempt',
-  putConnectorChallengeResponse: 'ConnectorChallengeResponse',
-  getConnectorChallengeResponse: 'ConnectorChallengeResponse',
+  listMusicProfiles: 'MusicProfileCollection',
   updateConnector: 'Connector',
   createTraktLogin: 'TraktLogin',
   getTraktLogin: 'TraktLogin',
@@ -1036,8 +1008,6 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   createLibraryMusicAlbum: '#/components/schemas/MusicAlbumInput',
   putFavoriteMusicTrack: '#/components/schemas/FavoriteTrackMutation',
   createConnector: '#/components/schemas/ConnectorInput',
-  createConnectorLoginAttempt: '#/components/schemas/ConnectorLoginStartInput',
-  putConnectorChallengeResponse: '#/components/schemas/ConnectorLoginResponseInput',
   updateConnector: '#/components/schemas/ConnectorPatch',
   createImportList: '#/components/schemas/ImportListInput',
   updateImportList: '#/components/schemas/ImportListPatch',
@@ -1154,6 +1124,16 @@ function sessionQueryParameters(operationId: string): object[] {
       language,
     ],
     listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
+    listMusicProfiles: [
+      {
+        ...queryParameter('platform', { type: 'string', minLength: 1 }, true),
+        description: 'A music service with public profiles, as listConnectorProviders reports it, such as netease.',
+      },
+      {
+        ...queryParameter('q', { type: 'string', minLength: 1, maxLength: 200 }, true),
+        description: 'A profile link, a numeric profile id, or a nickname to search.',
+      },
+    ],
     getCollection: [language],
     getTmdbCollection: [language],
     getFulfilmentRulesPreview: [queryParameter('kind', { type: 'string', enum: ['video', 'music', 'book'] }, true)],
@@ -2364,56 +2344,53 @@ function schemas() {
     },
     ConnectorCollection: items('#/components/schemas/Connector'),
     ConnectorInput: {
+      description:
+        "Creates or replaces the member's connector of this kind. Douban takes a profile id; a music service with public profiles takes the profileId of one of its listMusicProfiles results, with no sign-in.",
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'profileId'],
+          properties: {
+            kind: { type: 'string', const: 'douban' },
+            profileId: { type: 'string', minLength: 1 },
+            enabled: { type: 'boolean', default: true },
+            requestPolicy: { type: 'string', enum: [...IMPORT_POLICIES] },
+          },
+        },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'profileId'],
+          properties: {
+            kind: {
+              type: 'string',
+              minLength: 1,
+              not: { const: 'douban' },
+              description: 'The music service, such as netease.',
+            },
+            profileId: { type: 'string', minLength: 1, maxLength: 200 },
+          },
+        },
+      ],
+    },
+    MusicProfile: {
       type: 'object',
       additionalProperties: false,
-      required: ['kind', 'profileId'],
+      required: ['platform', 'profileId', 'displayName', 'avatarUrl'],
       properties: {
-        kind: { type: 'string', const: 'douban' },
-        profileId: { type: 'string', minLength: 1 },
-        enabled: { type: 'boolean', default: true },
-        requestPolicy: { type: 'string', enum: [...IMPORT_POLICIES] },
+        platform: { type: 'string' },
+        profileId: { type: 'string' },
+        displayName: { type: 'string' },
+        avatarUrl: { type: ['string', 'null'], format: 'uri' },
       },
     },
-    ConnectorLoginStartInput: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['kind', 'method', 'input'],
-      properties: {
-        kind: { type: 'string', minLength: 1 },
-        method: { type: 'string', minLength: 1 },
-        input: stringMap,
-      },
-    },
-    ConnectorChallengeResponse: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['attemptId', 'submittedAt', 'links'],
-      properties: {
-        attemptId: { type: 'string', format: 'uuid' },
-        submittedAt: dateTime,
-        links: { type: 'object', additionalProperties: { type: 'string', format: 'uri' } },
-      },
-    },
+    MusicProfileCollection: items('#/components/schemas/MusicProfile'),
     ConnectorLoginResponseInput: {
       type: 'object',
       additionalProperties: false,
       required: ['input'],
       properties: { input: stringMap },
-    },
-    ConnectorLoginAttempt: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['id', 'kind', 'method', 'status', 'challenge', 'expiresAt', 'connector', 'links'],
-      properties: {
-        id: { type: 'string', format: 'uuid' },
-        kind: { type: 'string' },
-        method: { type: 'string' },
-        status: { type: 'string', enum: ['pending', 'connected', 'expired'] },
-        challenge: { anyOf: [{ $ref: '#/components/schemas/ConnectorAuthChallenge' }, { type: 'null' }] },
-        expiresAt: dateTime,
-        connector: { anyOf: [{ $ref: '#/components/schemas/Connector' }, { type: 'null' }] },
-        links: { type: 'object', additionalProperties: { type: 'string', format: 'uri' } },
-      },
     },
     ConnectorAuthChallenge: {
       oneOf: [

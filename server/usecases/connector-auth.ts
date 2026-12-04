@@ -6,20 +6,15 @@ import {
 import type { Env } from '@server/env'
 import type {
   ConnectorLoginAttempt,
-  ConnectorLoginPurpose,
-  ConnectorLoginResult,
   ConnectorProviderSummary,
-  ConnectorSummary,
   MusicSourceSignIn,
   MusicSourceSummary,
 } from '@shared/types'
-import { enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import { getMusicPlatform, musicPlatformCanDownload, musicPlatformConnectorDefinition } from './music-platforms'
 import { saveSignedInMusicSource, toMusicSourceSummary } from './music-sources'
 import type {
-  ConnectedMusicAccount,
   ConnectorAuthContinueInput,
   ConnectorAuthStartInput,
   ConnectorAuthTransition,
@@ -28,33 +23,18 @@ import type {
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
+// Signing a music service's account in. Only the administrator signs one in, as the instance's
+// music source; a member links a public profile instead (see music-profiles.ts).
+
 export function listConnectorProviders(deps: Deps): ConnectorProviderSummary[] {
   return [
+    // A member links their public profile on a music service that has them.
     ...[...deps.musicPlatforms.values()]
-      .filter((platform) => platform.accountAuth)
+      .filter((platform) => platform.capabilities.includes('profiles'))
       .map((platform) => ({ kind: platform.id, ...musicPlatformConnectorDefinition(platform) })),
     // Trakt is offered only when the instance has a Trakt app.
     ...(deps.trakt ? [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import' as const] }] : []),
   ]
-}
-
-/** What a sign-in made once it connected: the member's connector, or the instance's music source. */
-interface SignedIn {
-  connector: ConnectorSummary | null
-  source: MusicSourceSummary | null
-}
-
-const NOTHING_SIGNED_IN: SignedIn = { connector: null, source: null }
-
-/** A member signs their own account in, as a connector (playlist sync). */
-export async function startConnectorLogin(
-  deps: Deps,
-  env: Env,
-  userId: string,
-  input: { kind: string } & ConnectorAuthStartInput,
-): Promise<ConnectorLoginResult> {
-  const result = await startLogin(deps, env, userId, 'connector', input)
-  return { attempt: toLoginAttempt(result.attempt), connector: result.connector }
 }
 
 /** An administrator signs a music service's paid account in as the instance's music source. */
@@ -67,39 +47,24 @@ export async function startMusicSourceSignIn(
   if (!musicPlatformCanDownload(deps.musicPlatforms.get(input.platform))) {
     throw new Error(`${input.platform} cannot serve as a music source.`)
   }
-  const result = await startLogin(deps, env, userId, 'music_source', {
-    kind: input.platform,
-    method: input.method,
-    input: input.input,
-  })
-  return { attempt: toLoginAttempt(result.attempt), source: result.source }
-}
-
-export async function getMusicSourceSignIn(deps: Deps, userId: string, attemptId: string): Promise<MusicSourceSignIn> {
-  const attempt = await expireAttemptIfNeeded(deps, await getAttempt(deps, userId, attemptId, 'music_source'))
-  return { attempt: toLoginAttempt(attempt), source: await signedInSource(deps, attempt) }
-}
-
-async function startLogin(
-  deps: Deps,
-  env: Env,
-  userId: string,
-  purpose: ConnectorLoginPurpose,
-  input: { kind: string } & ConnectorAuthStartInput,
-): Promise<SignedIn & { attempt: ConnectorLoginAttemptRecord }> {
   validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
-  const platform = getMusicPlatform(deps, input.kind)
+  const platform = getMusicPlatform(deps, input.platform)
   if (!platform.accountAuth?.modes.includes(input.method)) {
-    throw new Error(`Connector ${input.kind} does not support ${input.method} authentication.`)
+    throw new Error(`Connector ${input.platform} does not support ${input.method} authentication.`)
   }
 
   const transition = await platform.accountAuth.start({ method: input.method, input: input.input })
   const now = new Date().toISOString()
-  const attempt = await createAttempt(deps, env, userId, purpose, input.kind, input.method, transition, now)
-  const signedIn = await completeLogin(deps, env, attempt, platform, transition)
+  const attempt = await createAttempt(deps, env, userId, input.platform, input.method, transition, now)
+  const source = await completeLogin(deps, env, platform, transition)
   if (attempt.status === 'pending' && attempt.challenge?.type === 'qr')
     await deps.connectorLoginQueue.enqueue({ userId, attemptId: attempt.id }, 2)
-  return { attempt, ...signedIn }
+  return { attempt: toLoginAttempt(attempt), source }
+}
+
+export async function getMusicSourceSignIn(deps: Deps, userId: string, attemptId: string): Promise<MusicSourceSignIn> {
+  const attempt = await expireAttemptIfNeeded(deps, await getAttempt(deps, userId, attemptId))
+  return { attempt: toLoginAttempt(attempt), source: await signedInSource(deps, attempt) }
 }
 
 export interface ConnectorLoginPollMessage {
@@ -120,7 +85,7 @@ export async function processConnectorLoginPoll(
       const current = await deps.connectorLoginAttemptsRepo.get(message.userId, message.attemptId)
       if (current?.status !== 'pending' || current.challenge?.type !== 'qr') return null
       const result = await continueLogin(deps, env, current, { action: 'poll', input: {} })
-      return result.attempt.status === 'pending' && result.attempt.challenge?.type === 'qr' ? 2 : null
+      return result.status === 'pending' && result.challenge?.type === 'qr' ? 2 : null
     })
   } catch (error) {
     if (error instanceof ResourceConflictError) return 2
@@ -128,13 +93,8 @@ export async function processConnectorLoginPoll(
   }
 }
 
-export async function getConnectorChallengeResponse(
-  deps: Deps,
-  userId: string,
-  attemptId: string,
-  purpose: ConnectorLoginPurpose = 'connector',
-) {
-  const attempt = await getAttempt(deps, userId, attemptId, purpose)
+export async function getConnectorChallengeResponse(deps: Deps, userId: string, attemptId: string) {
+  const attempt = await getAttempt(deps, userId, attemptId)
   if (!attempt.responseSubmittedAt) throw new ResourceNotFoundError('Challenge response not found.')
   return { attemptId, submittedAt: attempt.responseSubmittedAt }
 }
@@ -145,11 +105,8 @@ export async function submitConnectorChallengeResponse(
   userId: string,
   attemptId: string,
   input: Record<string, string>,
-  purpose: ConnectorLoginPurpose = 'connector',
 ) {
-  return withLoginLease(deps, attemptId, () =>
-    applyConnectorChallengeResponse(deps, env, userId, attemptId, input, purpose),
-  )
+  return withLoginLease(deps, attemptId, () => applyConnectorChallengeResponse(deps, env, userId, attemptId, input))
 }
 
 async function withLoginLease<T>(deps: Deps, attemptId: string, work: () => Promise<T>): Promise<T> {
@@ -177,16 +134,15 @@ async function applyConnectorChallengeResponse(
   userId: string,
   attemptId: string,
   input: Record<string, string>,
-  purpose: ConnectorLoginPurpose,
 ) {
-  const current = await getAttempt(deps, userId, attemptId, purpose)
+  const current = await getAttempt(deps, userId, attemptId)
   const responseHash = await hashSecret(
     `${env.connectorCredentialsSecret}:${JSON.stringify(Object.entries(input).sort(([a], [b]) => a.localeCompare(b)))}`,
   )
   if (current.responseHash) {
     if (current.responseHash !== responseHash)
       throw new ResourceConflictError('This challenge already has a different accepted response.')
-    return { response: await getConnectorChallengeResponse(deps, userId, attemptId, purpose), created: false }
+    return { response: await getConnectorChallengeResponse(deps, userId, attemptId), created: false }
   }
   if (current.status !== 'pending' || current.challenge?.type !== 'form')
     throw new ResourceConflictError('This attempt is not waiting for a form response.')
@@ -197,31 +153,9 @@ async function applyConnectorChallengeResponse(
     responseSubmittedAt: submittedAt,
   })
   if (!updated) throw new ResourceNotFoundError('Login attempt not found.')
-  if (result.attempt.status === 'pending' && result.attempt.challenge?.type === 'qr')
+  if (result.status === 'pending' && result.challenge?.type === 'qr')
     await deps.connectorLoginQueue.enqueue({ userId, attemptId }, 2)
   return { response: { attemptId, submittedAt }, created: true }
-}
-
-export async function getConnectorLoginAttempt(
-  deps: Deps,
-  userId: string,
-  attemptId: string,
-): Promise<ConnectorLoginResult> {
-  const current = await getAttempt(deps, userId, attemptId, 'connector')
-  const attempt = await expireAttemptIfNeeded(deps, current)
-  const connector = attempt.status === 'connected' ? await findConnector(deps, userId, attempt.kind) : null
-  return { attempt: toLoginAttempt(attempt), connector }
-}
-
-export async function continueConnectorLogin(
-  deps: Deps,
-  env: Env,
-  userId: string,
-  attemptId: string,
-  input: ConnectorAuthContinueInput,
-): Promise<ConnectorLoginResult> {
-  const result = await continueLogin(deps, env, await getAttempt(deps, userId, attemptId, 'connector'), input)
-  return { attempt: toLoginAttempt(result.attempt), connector: result.connector }
 }
 
 async function continueLogin(
@@ -229,31 +163,24 @@ async function continueLogin(
   env: Env,
   current: ConnectorLoginAttemptRecord,
   input: ConnectorAuthContinueInput,
-): Promise<SignedIn & { attempt: ConnectorLoginAttemptRecord }> {
+): Promise<ConnectorLoginAttemptRecord> {
   validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
   const attempt = await expireAttemptIfNeeded(deps, current)
-  if (attempt.status !== 'pending') {
-    if (attempt.status !== 'connected') return { attempt, ...NOTHING_SIGNED_IN }
-    return attempt.purpose === 'music_source'
-      ? { attempt, connector: null, source: await signedInSource(deps, attempt) }
-      : { attempt, connector: await findConnector(deps, attempt.userId, attempt.kind), source: null }
-  }
+  if (attempt.status !== 'pending') return attempt
   if (!attempt.stateEncrypted) throw new Error('Connector login attempt has no provider state.')
 
   const platform = getMusicPlatform(deps, attempt.kind)
   if (!platform.accountAuth) throw new Error(`Connector ${attempt.kind} does not support sign-in.`)
   const state = await decryptConnectorPayload(env.connectorCredentialsSecret, attempt.stateEncrypted)
   const transition = await platform.accountAuth.continue(state, input)
-  const signedIn = await completeLogin(deps, env, attempt, platform, transition)
-  const updated = await updateAttempt(deps, env, attempt, transition)
-  return { attempt: updated, ...signedIn }
+  await completeLogin(deps, env, platform, transition)
+  return updateAttempt(deps, env, attempt, transition)
 }
 
 async function createAttempt(
   deps: Deps,
   env: Env,
   userId: string,
-  purpose: ConnectorLoginPurpose,
   kind: string,
   method: string,
   transition: ConnectorAuthTransition,
@@ -264,7 +191,7 @@ async function createAttempt(
       id: crypto.randomUUID(),
       userId,
       kind,
-      purpose,
+      purpose: 'music_source',
       method,
       stateEncrypted: null,
       challenge: null,
@@ -332,53 +259,16 @@ function encryptTransitionState(env: Env, transition: ConnectorAuthTransition): 
     : Promise.resolve(null)
 }
 
+/** Saves the music source a finished sign-in connected. */
 async function completeLogin(
   deps: Deps,
   env: Env,
-  attempt: ConnectorLoginAttemptRecord,
   platform: MusicPlatform,
   transition: ConnectorAuthTransition,
-): Promise<SignedIn> {
-  if (transition.status !== 'connected') return NOTHING_SIGNED_IN
+): Promise<MusicSourceSummary | null> {
+  if (transition.status !== 'connected') return null
   const credentialsEncrypted = await encryptConnectorPayload(env.connectorCredentialsSecret, transition.credentials)
-  if (attempt.purpose === 'music_source') {
-    return {
-      connector: null,
-      source: await saveSignedInMusicSource(deps, platform, transition.account, credentialsEncrypted),
-    }
-  }
-  return {
-    connector: await saveConnectedConnector(
-      deps,
-      attempt.userId,
-      platform,
-      transition.account,
-      credentialsEncrypted,
-      attempt.id,
-    ),
-    source: null,
-  }
-}
-
-async function saveConnectedConnector(
-  deps: Deps,
-  userId: string,
-  platform: MusicPlatform,
-  account: ConnectedMusicAccount,
-  credentialsEncrypted: string,
-  attemptId: string,
-): Promise<ConnectorSummary> {
-  const record = await deps.connectorsRepo.save(userId, platform.id, {
-    externalAccountId: account.externalAccountId,
-    displayName: account.displayName,
-    avatarUrl: account.avatarUrl,
-    settings: {},
-    credentialsEncrypted,
-    status: 'connected',
-    enabled: true,
-  })
-  await enqueueConnectorSync(deps, userId, record.id, `connector-login:${attemptId}`)
-  return toConnectorSummary(deps, record)
+  return saveSignedInMusicSource(deps, platform, transition.account, credentialsEncrypted)
 }
 
 async function expireAttemptIfNeeded(
@@ -396,14 +286,9 @@ async function expireAttemptIfNeeded(
   return updated
 }
 
-async function getAttempt(
-  deps: Deps,
-  userId: string,
-  attemptId: string,
-  purpose: ConnectorLoginPurpose,
-): Promise<ConnectorLoginAttemptRecord> {
+async function getAttempt(deps: Deps, userId: string, attemptId: string): Promise<ConnectorLoginAttemptRecord> {
   const attempt = await deps.connectorLoginAttemptsRepo.get(userId, attemptId)
-  if (attempt?.purpose !== purpose) throw new ResourceNotFoundError('Connector login attempt was not found.')
+  if (attempt?.purpose !== 'music_source') throw new ResourceNotFoundError('Connector login attempt was not found.')
   return attempt
 }
 
@@ -411,11 +296,6 @@ async function signedInSource(deps: Deps, attempt: ConnectorLoginAttemptRecord):
   if (attempt.status !== 'connected') return null
   const source = await deps.musicSourcesRepo.findByPlatform(attempt.kind)
   return source ? toMusicSourceSummary(source) : null
-}
-
-async function findConnector(deps: Deps, userId: string, kind: string): Promise<ConnectorSummary | null> {
-  const record = await deps.connectorsRepo.findByKind(userId, kind)
-  return record ? toConnectorSummary(deps, record) : null
 }
 
 function toLoginAttempt(record: ConnectorLoginAttemptRecord): ConnectorLoginAttempt {

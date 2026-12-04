@@ -1,4 +1,4 @@
-import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
 import {
@@ -19,7 +19,7 @@ import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
-import { refreshMusicSourceAvailability } from './music-sources'
+import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import {
   type ConnectorRecord,
   type ConnectorSyncJobRecord,
@@ -138,10 +138,15 @@ export async function syncConnector(
     return result
   } catch (error) {
     const providerMessage = error instanceof Error ? error.message : 'Connector sync failed.'
-    await deps.connectorsRepo.markSynced(connector.id, null, 'Connector synchronization failed.')
-    // Credentials that no longer open are as good as a lost sign-in: the member signs in again.
+    await deps.connectorsRepo.markSynced(
+      connector.id,
+      null,
+      error instanceof MusicProfileGoneError ? MUSIC_PROFILE_GONE : 'Connector synchronization failed.',
+    )
+    // Credentials that no longer open are as good as a lost sign-in: the member signs in again. Only
+    // Trakt signs in; Douban and music services read a public profile.
     if (
-      connector.kind !== 'douban' &&
+      connector.kind === 'trakt' &&
       (error instanceof ConnectorCredentialsUnreadableError || /expired|session|login/i.test(providerMessage))
     ) {
       await deps.connectorsRepo.updateState(userId, connector.id, { status: 'reauth_required' })
@@ -407,6 +412,9 @@ export class ConnectorNotFoundError extends Error {}
 export class ConnectorPolicyUnsupportedError extends Error {}
 export class ConnectorSyncIdempotencyConflictError extends Error {}
 export class ConnectorSyncQueueError extends Error {}
+/** The music profile a member linked no longer exists on its service. */
+class MusicProfileGoneError extends Error {}
+const MUSIC_PROFILE_GONE = 'This profile no longer exists. Link your profile again.'
 
 async function syncDoubanConnector(deps: Deps, env: Env, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
   const tmdb = await resolveSourceTarget(deps, 'tmdb')
@@ -420,11 +428,12 @@ async function syncMusicPlaylists(
   connector: ConnectorRecord,
   forceRefresh: boolean,
 ): Promise<MusicPlaylistSyncResult> {
-  if (!connector.credentialsEncrypted) throw new Error(`${connector.kind} connector has no credentials.`)
   const platform = getMusicPlatform(deps, connector.kind)
-  const session = platform.open(
-    await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted),
-  )
+  const session = await openPublicMusicSession(deps, env, platform)
+  const profile = await session.findProfile(connector.externalAccountId)
+  if (!profile.some((item) => item.externalAccountId === connector.externalAccountId)) {
+    throw new MusicProfileGoneError()
+  }
   const remotePlaylists = await session.listPlaylists(connector.externalAccountId)
   const existing = await deps.musicCollectionsRepo.listForConnector(connector.userId, connector.id)
   const selectedCollections: Array<{ id: string; externalId: string; tracks: ImportedMusicTrack[] }> = []
