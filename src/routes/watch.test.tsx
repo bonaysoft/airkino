@@ -283,6 +283,29 @@ describe('web player', () => {
     expect(scrub.querySelector('video')).toBeNull()
   })
 
+  it('shows the loading player, poster and title bar, before it knows where to start [spec: playback/web-player]', async () => {
+    serveFilm({})
+    let release = () => {}
+    server.use(
+      http.get('/api/playback/movies/:tmdbId', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json(playbackState())
+      }),
+    )
+    const { container } = renderApp(`/watch/movie/${DUNE}?file=f-1080`, { role: 'user' })
+    expect(await screen.findByText('Dune: Part Two')).toBeInTheDocument()
+    expect(screen.getByLabelText('Getting it ready…')).toBeInTheDocument()
+    expect(container.querySelector('img')).toHaveAttribute('src', '/art/dune-backdrop.jpg')
+    expect(screen.getByRole('link', { name: 'Back' })).toBeInTheDocument()
+    release()
+    expect(await screen.findByLabelText('Dune: Part Two', { selector: 'video' })).toHaveAttribute(
+      'poster',
+      '/art/dune-backdrop.jpg',
+    )
+  })
+
   it('goes back to the page it was opened from, without adding that page again [spec: playback/web-player]', async () => {
     serveFilm({})
     const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
