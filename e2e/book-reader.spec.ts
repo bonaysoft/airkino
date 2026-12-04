@@ -11,7 +11,10 @@ const page = (title: string, body: string, head = '') =>
   `<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title>${head}</head><body>${body}</body></html>`
 
-/** A small EPUB whose first chapter tries every way a page can run a script. */
+/**
+ * A small EPUB: its first chapter tries every way a page can run a script, the second fills
+ * several pages, and the third (nested under the second in the contents) carries a footnote.
+ */
 function sampleEpub(): Buffer {
   const longText = Array.from(
     { length: 60 },
@@ -27,14 +30,14 @@ function sampleEpub(): Buffer {
       'OEBPS/content.opf',
       `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">airkino-e2e</dc:identifier><dc:title>Reader Sample</dc:title><dc:language>en</dc:language></metadata>
-<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml" properties="scripted"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/><item id="evil" href="evil.js" media-type="text/javascript"/></manifest>
-<spine><itemref idref="one"/><itemref idref="two"/></spine></package>`,
+<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml" properties="scripted"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/><item id="three" href="three.xhtml" media-type="application/xhtml+xml"/><item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/><item id="evil" href="evil.js" media-type="text/javascript"/></manifest>
+<spine><itemref idref="one"/><itemref idref="two"/><itemref idref="three"/><itemref idref="notes" linear="no"/></spine></package>`,
     ],
     [
       'OEBPS/nav.xhtml',
       page(
         'Contents',
-        '<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol><li><a href="one.xhtml">Chapter One</a></li><li><a href="two.xhtml">Chapter Two</a></li></ol></nav>',
+        '<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol><li><a href="one.xhtml">Chapter One</a></li><li><a href="two.xhtml">Chapter Two</a><ol><li><a href="three.xhtml">Chapter Three</a></li></ol></li></ol></nav>',
       ),
     ],
     [
@@ -46,6 +49,20 @@ function sampleEpub(): Buffer {
       ),
     ],
     ['OEBPS/two.xhtml', page('Two', `<h1>Chapter Two</h1>${longText}`)],
+    [
+      'OEBPS/three.xhtml',
+      page(
+        'Three',
+        '<h1>Chapter Three</h1><p>The keeper climbed to the lighthouse lamp.<a xmlns:epub="http://www.idpf.org/2007/ops" epub:type="noteref" href="notes.xhtml#n1">1</a></p>',
+      ),
+    ],
+    [
+      'OEBPS/notes.xhtml',
+      page(
+        'Notes',
+        '<aside xmlns:epub="http://www.idpf.org/2007/ops" epub:type="footnote" id="n1"><p>The lamp burned whale oil.</p></aside>',
+      ),
+    ],
     ['OEBPS/evil.js', "top.bookScript = 'file'"],
   ])
 }
@@ -100,8 +117,11 @@ async function holdBook(browser: Page, location: string | null) {
       return route.fulfill({ status: 200, contentType: 'application/epub+zip', body: epub })
     }
     if (request.method() === 'PUT' && url.pathname.includes('/progress/ebook')) {
-      saves.push(request.postDataJSON())
-      return route.fulfill({ status: 204 })
+      const saved = request.postDataJSON()
+      saves.push(saved)
+      return route.fulfill({
+        json: { format: 'ebook', chapter: null, ...saved, updatedAt: '2026-12-04T00:00:00.000Z' },
+      })
     }
     if (url.pathname.endsWith(`/books/${encodeURIComponent(KEY)}`) || url.pathname.endsWith(`/books/${KEY}`)) {
       return route.fulfill({
@@ -208,4 +228,208 @@ test("a book's own scripts never run in the reader [spec: books/book-scripts-blo
   // The page has finished loading (its broken image has failed), so any script of it would have run by now.
   await expect.poll(() => imagesSettled(browser)).toBe(true)
   expect(await browser.evaluate(() => (window as unknown as { bookScript?: string }).bookScript)).toBeUndefined()
+})
+
+test('the contents, a search, the progress bar and a footnote move around an EPUB [spec: books/reader-navigation]', async ({
+  page: browser,
+}) => {
+  await signIn(browser)
+  await holdBook(browser, null)
+  await browser.goto(readerPath)
+  await expect.poll(() => bookText(browser)).toContain('First chapter text.')
+
+  // The contents, nested as the book nests them.
+  await browser.getByRole('button', { name: 'Contents' }).click()
+  const contents = browser.getByRole('navigation', { name: 'Contents' })
+  await expect(contents.getByRole('button')).toHaveText(['Chapter One', 'Chapter Two', 'Chapter Three'])
+  await contents.getByRole('button', { name: 'Chapter Three' }).click()
+  await expect.poll(() => bookText(browser)).toContain('The keeper climbed')
+  await expect(browser.locator('header').getByText('Chapter Three', { exact: true })).toBeVisible()
+
+  // A footnote opens over the page; the page stays where it was.
+  await clickInBook(browser, 'a[href*="n1"]')
+  const note = browser.getByRole('dialog', { name: 'Note' })
+  await expect.poll(() => frameTextIn(browser, 'The lamp burned whale oil.')).toBe(true)
+  await expect(note).toBeVisible()
+  await browser.keyboard.press('Escape')
+  await expect(note).toHaveCount(0)
+  await expect.poll(() => bookText(browser)).toContain('The keeper climbed')
+
+  // A search of the whole book, then a match.
+  await browser.getByRole('button', { name: 'Search in book' }).click()
+  const search = browser.getByRole('searchbox', { name: 'Search in book' })
+  await search.fill('paragraph 42')
+  await search.press('Enter')
+  await expect(browser.getByText('1 match')).toBeVisible()
+  await browser.getByRole('button', { name: /paragraph 42/ }).click()
+  await expect.poll(() => bookText(browser)).toContain('Second chapter paragraph 42')
+
+  // The progress bar goes back to the start of the book.
+  await browser.getByRole('slider', { name: 'Reading progress' }).fill('0')
+  await expect.poll(() => bookText(browser)).toContain('First chapter text.')
+})
+
+test('reading settings lay the book out at once and stay for the next book [spec: books/reading-settings]', async ({
+  page: browser,
+}) => {
+  await signIn(browser)
+  await holdBook(browser, CHAPTER_TWO)
+  await browser.goto(readerPath)
+  await expect.poll(() => bookText(browser)).toContain('Chapter Two')
+
+  await browser.getByRole('button', { name: 'Reading settings' }).click()
+  await browser.getByRole('button', { name: 'Larger text' }).click()
+  await browser.getByRole('button', { name: 'Larger text' }).click()
+  await browser.getByRole('button', { name: 'Loose' }).click()
+  await browser.getByRole('button', { name: 'Scroll' }).click()
+  await expect.poll(() => bookFontSize(browser)).toBe('20.8px')
+  await expect(browser.getByRole('button', { name: 'Next page' })).toHaveCount(0)
+
+  await browser.reload()
+  await expect.poll(() => bookText(browser)).toContain('Chapter Two')
+  await expect.poll(() => bookFontSize(browser)).toBe('20.8px')
+  await expect(browser.getByRole('button', { name: 'Next page' })).toHaveCount(0)
+})
+
+/** Clicks an element inside the book's page that is showing. */
+async function clickInBook(browser: Page, selector: string) {
+  for (const frame of browser.frames().filter((item) => item.url().startsWith('blob:'))) {
+    const target = frame.locator(selector)
+    if ((await target.count()) > 0 && (await target.first().isVisible())) {
+      await target.first().click()
+      return
+    }
+  }
+  throw new Error(`Nothing matches ${selector} in the book`)
+}
+
+async function frameTextIn(browser: Page, text: string): Promise<boolean> {
+  return (await bookText(browser)).includes(text)
+}
+
+/** The text size the book's pages are set in, in pixels (16px is the browser's own). */
+async function bookFontSize(browser: Page): Promise<string> {
+  const sizes = await Promise.all(
+    browser
+      .frames()
+      .filter((frame) => frame.url().startsWith('blob:'))
+      .map((frame) =>
+        frame
+          .evaluate(() => (document.body?.innerText ? getComputedStyle(document.documentElement).fontSize : ''))
+          .catch(() => ''),
+      ),
+  )
+  return sizes.find(Boolean) ?? ''
+}
+
+const PDF_KEY = 'openlibrary:work:OL0000002W'
+const PDF_ID = '55555555-5555-4555-8555-555555555555'
+
+/** A three-page PDF whose outline names each page, with a line of text on every page. */
+function samplePdf(): Buffer {
+  const texts = ['Opening page of the sample.', 'The middle page mentions a lighthouse.', 'The closing page.']
+  const objects: string[] = []
+  const add = (body: string) => objects.push(body) // object number = position + 1
+  add('<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R /PageMode /UseOutlines >>')
+  add('<< /Type /Pages /Kids [7 0 R 9 0 R 11 0 R] /Count 3 >>')
+  add('<< /Type /Outlines /First 4 0 R /Last 6 0 R /Count 3 >>')
+  const titles = ['Opening', 'Middle', 'Closing']
+  for (let i = 0; i < 3; i += 1) {
+    const links = [i > 0 ? `/Prev ${4 + i - 1} 0 R` : '', i < 2 ? `/Next ${4 + i + 1} 0 R` : ''].join(' ')
+    add(`<< /Title (${titles[i]}) /Parent 3 0 R ${links} /Dest [${7 + i * 2} 0 R /Fit] >>`)
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const stream = `BT /F1 18 Tf 72 700 Td (${texts[i]}) Tj ET`
+    add(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${8 + i * 2} 0 R /Resources << /Font << /F1 13 0 R >> >> >>`,
+    )
+    add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
+  }
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  let out = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objects.forEach((body, index) => {
+    offsets.push(Buffer.byteLength(out))
+    out += `${index + 1} 0 obj\n${body}\nendobj\n`
+  })
+  const xref = Buffer.byteLength(out)
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) out += `${String(offset).padStart(10, '0')} 00000 n \n`
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+async function holdPdf(browser: Page) {
+  const pdf = samplePdf()
+  await browser.route('**/api/book-library/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname.endsWith(`/files/${PDF_ID}/content`)) {
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf })
+    }
+    if (request.method() === 'PUT') {
+      return route.fulfill({
+        json: { format: 'ebook', chapter: null, ...request.postDataJSON(), updatedAt: '2026-12-04T00:00:00.000Z' },
+      })
+    }
+    if (url.pathname.endsWith(`/books/${encodeURIComponent(PDF_KEY)}`) || url.pathname.endsWith(`/books/${PDF_KEY}`)) {
+      return route.fulfill({
+        json: {
+          book: {
+            mediaKey: PDF_KEY,
+            title: 'PDF Sample',
+            authors: ['Airkino'],
+            firstPublishYear: 2026,
+            coverUrl: null,
+            subjects: [],
+            formats: ['ebook'],
+            progress: [],
+            addedAt: '2026-12-04T00:00:00.000Z',
+          },
+          files: [
+            {
+              id: PDF_ID,
+              format: 'ebook',
+              fileFormat: 'pdf',
+              partNumber: null,
+              title: 'PDF Sample',
+              fileName: 'PDF Sample.pdf',
+              sizeBytes: pdf.length,
+              contentUrl: `/api/book-library/files/${PDF_ID}/content`,
+              downloadUrl: `/api/book-library/files/${PDF_ID}/content?download=1`,
+            },
+          ],
+        },
+      })
+    }
+    return route.continue()
+  })
+}
+
+test('a PDF has its outline as contents, a search of its text and a page bar [spec: books/reader-navigation]', async ({
+  page: browser,
+}) => {
+  await signIn(browser)
+  await holdPdf(browser)
+  await browser.goto(`/books/${encodeURIComponent(PDF_KEY)}/read`)
+  const pageLabel = browser.getByTestId('pdf-page-number')
+  await expect(pageLabel).toHaveText('Page 1 of 3')
+
+  await browser.getByRole('button', { name: 'Contents' }).click()
+  const contents = browser.getByRole('navigation', { name: 'Contents' })
+  await expect(contents.getByRole('button')).toHaveText(['Opening', 'Middle', 'Closing'])
+  await contents.getByRole('button', { name: 'Closing' }).click()
+  await expect(pageLabel).toHaveText('Page 3 of 3')
+  await expect(browser.locator('header').getByText('Closing', { exact: true })).toBeVisible()
+
+  await browser.getByRole('button', { name: 'Search in book' }).click()
+  const search = browser.getByRole('searchbox', { name: 'Search in book' })
+  await search.fill('lighthouse')
+  await search.press('Enter')
+  await expect(browser.getByText('1 match')).toBeVisible()
+  await browser.getByRole('button', { name: /mentions a lighthouse/ }).click()
+  await expect(pageLabel).toHaveText('Page 2 of 3')
+
+  await browser.getByRole('slider', { name: 'Reading progress' }).fill('1')
+  await expect(pageLabel).toHaveText('Page 1 of 3')
 })

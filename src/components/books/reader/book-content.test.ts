@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withoutScripts } from './book-reader'
+import { withoutScripts } from './book-content'
 
 const XHTML = `<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title><script src="x.js"></script></head>
