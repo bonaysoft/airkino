@@ -1,3 +1,4 @@
+import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import {
   ARTIST_FOLLOW_SCOPES,
@@ -616,6 +617,18 @@ export const library = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [uniqueIndex('library_user_media_key_idx').on(table.userId, table.mediaKey)],
+)
+
+// Replaceable provider data, keyed by source, language, title and (for series) the period read.
+export const calendarSchedules = sqliteTable(
+  'calendar_schedules',
+  {
+    key: text('key').primaryKey(),
+    schedule: text('schedule', { mode: 'json' }).$type<MediaSchedule>().notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  // Finds expired snapshots during cache writes.
+  (table) => [index('calendar_schedules_updated_at_idx').on(table.updatedAt)],
 )
 
 // What Play does on a title page for each person (UX: the play menu is a player switch).

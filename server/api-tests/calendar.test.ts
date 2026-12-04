@@ -1,19 +1,27 @@
-import { env } from 'cloudflare:test'
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function request(path: string, init?: RequestInit & { cookie?: string; env?: Record<string, string> }) {
+function request(
+  path: string,
+  init?: RequestInit & { cookie?: string; env?: Record<string, string> },
+  ctx?: ReturnType<typeof createExecutionContext>,
+) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
-    ...env,
-    downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
-    ...init?.env,
-  })
+  return app.fetch(
+    new Request(`https://airkino.test${path}`, { ...init, headers }),
+    {
+      ...env,
+      downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
+      ...init?.env,
+    },
+    ctx,
+  )
 }
 
 async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
@@ -140,7 +148,7 @@ describe('library calendar', () => {
     })
   })
 
-  it('shows releases and file availability for a large library [spec: calendar/large-library]', async () => {
+  it('reuses and refreshes schedules for a large library [spec: calendar/large-library, calendar/reuse-schedules, calendar/background-refresh]', async () => {
     const userId = 'calendar-large-library'
     const cookie = await signIn(userId, 'admin')
     const source = await request('/api/media-sources', {
@@ -175,18 +183,21 @@ describe('library calendar', () => {
          VALUES ('calendar-film', 1100, 'movie', 'calendar-storage', 'film.mkv', 'film.mkv', 1, '{}', 1, 1)`,
       ),
     ])
-    vi.stubGlobal('fetch', async (input: string | URL) => {
+    const fetchSchedule = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
       const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname)
       if (!match) throw new Error(`Unexpected TMDB request: ${url}`)
       const id = Number(match[1])
-      const date = id === 1000 ? '2026-12-11' : id === 1100 ? '2026-12-12' : '2026-11-01'
+      const date = { 1000: '2026-12-11', 1001: '2026-11-01', 1100: '2026-12-12' }[id] ?? '2026-10-01'
       return Response.json({
         id,
         title: `Film ${id}`,
         release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: date }] }] },
       })
     })
+    vi.stubGlobal('fetch', fetchSchedule)
+    const movieReads = () =>
+      fetchSchedule.mock.calls.filter(([input]) => new URL(input.toString()).pathname.startsWith('/3/movie/')).length
 
     const entries = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', { cookie })
     expect(entries.status).toBe(200)
@@ -196,6 +207,43 @@ describe('library calendar', () => {
         { tmdbId: 1100, date: '2026-12-12', status: 'available' },
       ],
     })
+
+    expect(movieReads()).toBe(101)
+    await env.DB.prepare(
+      `INSERT INTO media_files
+         (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
+       VALUES ('calendar-new-film', 1001, 'movie', 'calendar-storage', 'new.mkv', 'new.mkv', 1, '{}', 1, 1)`,
+    ).run()
+    const previous = await request('/api/library/calendar-entries?from=2026-11-01&to=2026-11-30', { cookie })
+    expect(previous.status).toBe(200)
+    expect(await previous.json()).toMatchObject({
+      items: [{ tmdbId: 1001, date: '2026-11-01', status: 'available' }],
+    })
+    expect(movieReads()).toBe(101)
+
+    const previousMonth = '/api/library/calendar-entries?from=2026-11-01&to=2026-11-30'
+    await env.DB.prepare("UPDATE calendar_schedules SET updated_at = ? WHERE json_extract(key, '$[2]') = ?")
+      .bind(Date.now() - 7 * 60 * 60 * 1000, 'tmdb:movie:1001')
+      .run()
+    let releaseSchedule!: (response: Response) => void
+    const nextSchedule = new Promise<Response>((resolve) => {
+      releaseSchedule = resolve
+    })
+    fetchSchedule.mockImplementationOnce(() => nextSchedule)
+    const ctx = createExecutionContext()
+    try {
+      const stale = await request(previousMonth, { cookie }, ctx)
+      expect(stale.status).toBe(200)
+      expect(await stale.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-01' }] })
+      expect(movieReads()).toBe(102)
+    } finally {
+      releaseSchedule(Response.json({ id: 1001, title: 'Film 1001', release_date: '2026-11-02' }))
+      await waitOnExecutionContext(ctx)
+    }
+    const refreshed = await request(previousMonth, { cookie })
+    expect(refreshed.status).toBe(200)
+    expect(await refreshed.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-02' }] })
+    expect(movieReads()).toBe(102)
   })
 
   it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {

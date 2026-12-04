@@ -230,7 +230,7 @@ interface TmdbGenreResponse {
 export const TMDB_API_BASE = 'https://api.themoviedb.org/3'
 const SUMMARY_EDGE_CACHE_TTL_SECONDS = 3600
 const GENRES_EDGE_CACHE_TTL_SECONDS = 86400
-const SCHEDULE_EDGE_CACHE_TTL_SECONDS = 6 * 3600
+const SCHEDULE_EDGE_CACHE_TTL_SECONDS = 300
 const ANIMATION_GENRE_ID = 16
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
