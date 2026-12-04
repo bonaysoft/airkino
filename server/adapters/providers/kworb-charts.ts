@@ -110,8 +110,21 @@ function appleSongsIn(result: MetadataReadResult | undefined): AppleSong[] {
 }
 
 /** The song on Apple's chart with the same title by the same artist. */
-const appleMatch = (item: MusicChartItem, songs: AppleSong[]) =>
-  songs.find((song) => sameMusicName(song.name, item.title) && sameMusicName(song.artistName, item.artist))
+/** Whether a name is written in Latin letters only, so two such names can be compared. */
+const latinName = (name: string | null | undefined) => !/[^\P{L}\p{Script=Latin}]/u.test(name ?? '')
+
+/**
+ * The song on Apple's chart with the same title by the same artist. When Apple writes the artist
+ * in another script than kworb (Stefanie Sun, 孫燕姿), the names cannot be compared, so the only
+ * song of that title on the same country's chart stands in for it.
+ */
+function appleMatch(item: MusicChartItem, songs: AppleSong[]): AppleSong | undefined {
+  const titled = songs.filter((song) => sameMusicName(song.name, item.title))
+  const same = titled.find((song) => sameMusicName(song.artistName, item.artist))
+  if (same || titled.length !== 1) return same
+  const [only] = titled
+  return only && latinName(only.artistName) !== latinName(item.artist) ? only : undefined
+}
 
 interface Art {
   albumTitle?: string | null

@@ -175,6 +175,28 @@ describe('Spotify charts from kworb.net [spec: music/charts-spotify-by-country]'
     expect(reads).toHaveLength(3)
   })
 
+  it("takes the only song of that title on Apple's chart when Apple writes the artist in another script", async () => {
+    const songs = [
+      { item: item(song(1, '遇見', 'Stefanie Sun')), releaseGroup: null },
+      // Two songs of this title on Apple's chart: neither stands in for it.
+      { item: item(song(2, '愛你', 'Kimberley Chen')), releaseGroup: null },
+    ]
+    const { cloud } = cloudWith({
+      apple: ok({
+        feed: {
+          results: [
+            { name: '遇見', artistName: '孫燕姿', artworkUrl100: APPLE_ART },
+            { name: '愛你', artistName: '陳芳語', artworkUrl100: APPLE_ART },
+            { name: '愛你', artistName: '王心凌', artworkUrl100: APPLE_ART },
+          ],
+        },
+      }),
+    })
+    const found = await createKworbCharts(cloud).covers({ ...covers, songs, withDeezer: false })
+    expect(found[0]).toMatchObject({ thumbnailUrl: 'https://mzstatic/x/400x400bb.jpg' })
+    expect(found[1]).toMatchObject({ imageUrl: null, thumbnailUrl: null })
+  })
+
   it('reads neither Apple nor Deezer while each is off, nor the archive for songs without an album', async () => {
     const songs = [{ item: item(VAUNDY), releaseGroup: null }]
     const off = cloudWith({})
