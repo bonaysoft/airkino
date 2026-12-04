@@ -17,6 +17,7 @@ import {
   max,
   or,
   type SQL,
+  sql,
 } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -82,7 +83,8 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
           and(
             isNull(mediaFiles.deletedAt),
             eq(mediaFiles.mediaType, mediaType),
-            inArray(mediaFiles.tmdbId, [...tmdbIds]),
+            // Bind the ID list once so large libraries stay within D1's 100-parameter limit.
+            sql`${mediaFiles.tmdbId} IN (SELECT value FROM json_each(${JSON.stringify(tmdbIds)}))`,
             seasonNumber === undefined ? undefined : eq(mediaFiles.seasonNumber, seasonNumber),
           ),
         )
