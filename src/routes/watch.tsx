@@ -7,6 +7,7 @@ import { largestFile } from '@/components/downloads/download-player-dialog'
 import { type EpisodeEntry, WebPlayer } from '@/components/player/web-player'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
+import { useLeaveBack } from '@/hooks/use-leave-back'
 import { useMediaDetails, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useFileSubtitles, usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -218,12 +219,14 @@ function queuedNext(queueId: string | null, pathname: string) {
 
 function WatchShell({ title, backHref, children }: { title: string; backHref: string; children: ReactNode }) {
   const { t } = useTranslation()
+  const leaveBack = useLeaveBack()
   return (
     <div data-theme="dark" className="flex min-h-dvh flex-col bg-shade text-ink">
       <header className="flex items-center gap-3 px-4 py-4 sm:px-8">
         <Link
           to={backHref}
           replace
+          onClick={leaveBack}
           aria-label={t('back')}
           className="grid size-[38px] shrink-0 place-items-center rounded-full bg-glass text-ink transition-colors hover:bg-glass-hover"
         >

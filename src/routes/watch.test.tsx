@@ -283,6 +283,16 @@ describe('web player', () => {
     expect(scrub.querySelector('video')).toBeNull()
   })
 
+  it('goes back to the page it was opened from, without adding that page again [spec: playback/web-player]', async () => {
+    serveFilm({})
+    const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
+    await act(() => view.router.navigate(`/watch/movie/${DUNE}?file=f-1080`))
+    fireEvent.click(await screen.findByRole('link', { name: 'Back' }))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/movies/${DUNE}`))
+    // Back, not a new entry: the title page's own Back then leaves it in one press.
+    expect(view.router.state.historyAction).toBe('POP')
+  })
+
   it('says when the browser cannot play the chosen version', async () => {
     serveFilm({ tech: { ...mp4, container: 'mkv', videoCodec: 'hevc' } })
     renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
@@ -311,7 +321,10 @@ describe('web player', () => {
       ),
     )
     expect(mpv.setVideoRectangle).toHaveBeenCalledWith(0, 0, 0, 0)
-    expect(document.documentElement).toHaveClass('mpv-video')
+    // Until this video plays the page stays covered, so mpv's last frame of anything before never shows.
+    expect(document.documentElement).not.toHaveClass('mpv-video')
+    // Meanwhile the poster shows, as in a browser.
+    expect(video).toHaveAttribute('poster', '/art/dune-backdrop.jpg')
     expect(screen.queryByText(/Your browser cannot play this version/)).toBeNull()
     await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
 
@@ -323,6 +336,7 @@ describe('web player', () => {
     })
     expect((await screen.findAllByRole('button', { name: 'Pause' })).length).toBeGreaterThan(0)
     expect(await screen.findByText('1:01')).toBeInTheDocument()
+    expect(document.documentElement).toHaveClass('mpv-video')
     // The browser cannot decode what mpv plays, so the scrub preview shows the time only.
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
@@ -805,7 +819,7 @@ function serveFilm(options: {
     originalTitle: 'Dune: Part Two',
     overview: '',
     posterUrl: null,
-    backdropUrl: null,
+    backdropUrl: '/art/dune-backdrop.jpg',
     releaseYear: '2024',
     rating: 8.2,
     genres: [],
