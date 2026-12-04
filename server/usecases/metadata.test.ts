@@ -504,13 +504,24 @@ describe('readMetadataSample', () => {
       },
       musicCountryCharts: {
         chart: vi.fn(async () => ({
-          results: [{ title: 'OK Computer', artist: 'Radiohead', thumbnailUrl: 'https://mzstatic/400.jpg' }],
+          results: [
+            {
+              title: 'OK Computer',
+              artist: 'Radiohead',
+              pageKey: 'applemusic:album:1',
+              resourceType: 'album',
+              thumbnailUrl: 'https://mzstatic/400.jpg',
+            },
+          ],
         })),
       },
       spotifyCharts: {
         chart: vi.fn(async () => ({
-          results: [{ title: '結び', artist: 'Ayumu Imazu', thumbnailUrl: 'https://dz/500.jpg' }],
+          results: [{ title: '結び', artist: 'Ayumu Imazu', pageKey: 'spotify:track:1', resourceType: 'track' }],
         })),
+        covers: vi.fn(async ({ songs }: { songs: { item: object }[] }) =>
+          songs.map((song) => ({ ...song.item, thumbnailUrl: 'https://dz/500.jpg' })),
+        ),
       },
       musicProvider: { discover },
       artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
@@ -579,7 +590,7 @@ describe('readMetadataSample', () => {
       readMetadataSample(
         {
           ...(deps as never as Record<string, unknown>),
-          spotifyCharts: { chart: async () => ({ results: [] }) },
+          spotifyCharts: { chart: async () => ({ results: [] }), covers: async () => [] },
         } as never,
         'kworb',
       ),

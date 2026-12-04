@@ -1596,16 +1596,27 @@ export interface SpotifyChartQuery {
   country: string
   page: number
   pageSize: number
-  /** Whether Deezer may be read to give each song its album and cover. */
+}
+
+/** A song of a Spotify chart to find a cover for, with the MusicBrainz album AirMeta files it under. */
+export interface SpotifySongCoverQuery {
+  country: string
+  songs: { item: MusicChartItem; releaseGroup: string | null }[]
+  /** Whether Deezer may be read for a song's cover. */
   withDeezer: boolean
-  /** Whether the country's Apple Music chart may be read to give songs their cover. */
+  /** Whether the country's Apple Music chart may be read for a song's cover. */
   withAppleMusic: boolean
 }
 
 /** Spotify's daily song chart of a country, read from kworb.net. */
 export interface SpotifyChartProvider {
-  /** One page of the chart. Throws MusicProviderError when kworb.net cannot be read. */
+  /** One page of the chart, without covers. Throws MusicProviderError when kworb.net cannot be read. */
   chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
+  /**
+   * The songs, in order, each with a cover as far as one can be read: its MusicBrainz album's on the
+   * Cover Art Archive, else the very song's on the country's Apple Music chart, else on Deezer.
+   */
+  covers(query: SpotifySongCoverQuery): Promise<MusicChartItem[]>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */

@@ -33,7 +33,6 @@ import {
   MusicEditionAddress,
   MusicSongAddress,
 } from '@/routes/music-addresses'
-import { MusicChartOpenPage } from '@/routes/music-chart-open'
 import { MusicDiscoverPage } from '@/routes/music-discover'
 import { NovelPage } from '@/routes/novel-page'
 import { LegacyNovelsAddress, NovelsDiscoverPage, NovelsSavedPage } from '@/routes/novels'
@@ -124,11 +123,6 @@ export const appRoutes: RouteObject[] = [
             path: 'music/saved',
             handle: pageHeaderRoute,
             element: <MusicSavedPage />,
-          },
-          {
-            path: 'music/open',
-            handle: pageHeaderRoute,
-            element: <MusicChartOpenPage />,
           },
           {
             path: 'music/albums/:id',

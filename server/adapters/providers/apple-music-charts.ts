@@ -45,6 +45,7 @@ export function toAppleChartItem(entry: AppleEntry, kind: MusicCountryChartQuery
     mediaKey: `applemusic:${resourceType}:${entry.id}`,
     provider: 'applemusic',
     resourceType,
+    pageKey: `applemusic:${resourceType}:${entry.id}`,
     title: suffix ? entry.name.slice(0, suffix.index) : entry.name,
     artist: entry.artistName ?? null,
     // Apple's song chart does not name the album.

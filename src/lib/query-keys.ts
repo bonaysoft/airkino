@@ -121,7 +121,6 @@ export const queryKeys = {
   music: {
     chart: (chartId: string, input: { genre?: number; country?: string; pageSize: number }) =>
       ['music', 'chart', chartId, input] as const,
-    chartMatch: (search: string) => ['music', 'chart-match', search] as const,
     details: (mediaKey: string) => ['music', 'details', mediaKey] as const,
     library: (kind: 'playlist' | 'album') => ['music', 'library', kind] as const,
     collection: (id: string) => ['music', 'library', 'collection', id] as const,
