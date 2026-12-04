@@ -5,11 +5,22 @@ test('an administrator runs a task and sees its result [spec: admin/background-t
   await signIn(page)
   await page.getByRole('link', { name: 'Background tasks' }).click()
   await expect(page.getByRole('heading', { name: 'Background tasks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'System operations' })).toBeVisible()
+  const repairs = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Repair the library index' }) })
+  await expect(repairs.getByText(/resumes interrupted storage scans/)).toBeVisible()
+  const cleanup = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Clean up expired data' }) })
+  await expect(cleanup.getByText('Automatic only')).toBeVisible()
+  await expect(cleanup.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Fill in book files' })).toHaveCount(0)
 
-  const task = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Check indexers' }) })
+  const task = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Check service health' }) })
   await expect(task.getByText('Never run')).toBeVisible()
   await expect(task.getByText('Every 30 min', { exact: false })).toBeVisible()
-  await task.getByRole('button', { name: 'Run now: Check indexers' }).click()
+  await task.getByRole('button', { name: 'Run now: Check service health' }).click()
 
   await expect(task.getByText('Succeeded')).toBeVisible({ timeout: 15_000 })
   await expect(task.getByText('Manual', { exact: false })).toBeVisible()

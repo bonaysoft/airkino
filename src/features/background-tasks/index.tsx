@@ -1,8 +1,8 @@
-import type { BackgroundTask } from '@shared/background-tasks'
+import { BACKGROUND_TASK_AREAS, type BackgroundTask } from '@shared/background-tasks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle, Play } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { AdminBar, AdminMain, adminButtonClass, DotLabel } from '@/components/admin/admin-ui'
+import { AdminBar, AdminMain, AdminSection, adminButtonClass, DotLabel } from '@/components/admin/admin-ui'
 import { createBackgroundTaskRun, listBackgroundTasks } from '@/lib/api/background-tasks'
 import { ApiError } from '@/lib/api/client'
 
@@ -33,13 +33,20 @@ export function BackgroundTasksPage() {
             </button>
           </div>
         )}
-        {tasks.data && (
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-ground-raise">
-            {tasks.data.items.map((task) => (
-              <TaskRow key={task.id} task={task} />
-            ))}
-          </ul>
-        )}
+        {tasks.data &&
+          BACKGROUND_TASK_AREAS.map((area) => {
+            const items = tasks.data.items.filter((task) => task.area === area)
+            if (items.length === 0) return null
+            return (
+              <AdminSection key={area} title={t(`backgroundTaskAreas.${area}`)}>
+                <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-ground-raise">
+                  {items.map((task) => (
+                    <TaskRow key={task.id} task={task} />
+                  ))}
+                </ul>
+              </AdminSection>
+            )
+          })}
       </AdminMain>
     </>
   )
@@ -53,7 +60,8 @@ function TaskRow({ task }: { task: BackgroundTask }) {
     onSettled: () => client.invalidateQueries({ queryKey }),
   })
   const { run } = task
-  const name = t(`backgroundTaskNames.${task.id}`, { defaultValue: task.id })
+  const name = t(`backgroundTaskCopy.${task.id}.name`, { defaultValue: t('backgroundTaskUnnamed') })
+  const description = t(`backgroundTaskCopy.${task.id}.description`, { defaultValue: '' })
   const status = run?.status ?? 'never'
   const tone = status === 'succeeded' ? 'ok' : status === 'never' ? 'off' : 'warn'
   const timestamp = run?.startedAt ?? run?.queuedAt
@@ -61,13 +69,16 @@ function TaskRow({ task }: { task: BackgroundTask }) {
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
   const seconds = new Intl.NumberFormat(i18n.language, { style: 'unit', unit: 'second', maximumFractionDigits: 1 })
   const submitMessage =
-    submit.error instanceof ApiError && submit.error.status === 409
+    submit.error instanceof ApiError && submit.error.problemType === 'background-task-busy'
       ? t('backgroundTaskAlreadyActive')
       : t('backgroundTaskSubmitFailed')
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3.5 lg:grid-cols-[minmax(9rem,1fr)_minmax(12rem,1fr)_minmax(12rem,1fr)_auto] lg:items-start lg:gap-4 lg:px-5">
-      <h2 className="self-center font-semibold text-ink text-sm lg:self-start">{name}</h2>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 px-4 py-3.5 lg:grid-cols-[minmax(11rem,1fr)_minmax(9rem,0.65fr)_minmax(9rem,0.65fr)_auto] lg:items-start lg:gap-4 lg:px-5">
+      <div className="min-w-0">
+        <h3 className="font-semibold text-ink text-sm">{name}</h3>
+        {description && <p className="mt-1 text-ink-2 text-xs leading-relaxed">{description}</p>}
+      </div>
       <div className="col-start-1 text-ink-2 text-xs lg:col-start-2">
         <p className="mb-1 font-medium text-ink-3">{t('backgroundTaskSchedule')}</p>
         {task.schedules.map(({ intervalMinutes, nextAt }) => (
@@ -94,16 +105,22 @@ function TaskRow({ task }: { task: BackgroundTask }) {
           </p>
         )}
       </div>
-      <button
-        type="button"
-        className={`${adminButtonClass} col-start-2 row-start-1 lg:col-start-4`}
-        aria-label={t('backgroundTaskRunNamed', { name })}
-        disabled={submit.isPending || isActive(task)}
-        onClick={() => submit.mutate()}
-      >
-        {submit.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
-        {t('backgroundTaskRunNow')}
-      </button>
+      {task.canRunManually ? (
+        <button
+          type="button"
+          className={`${adminButtonClass} col-start-2 row-start-1 justify-self-end lg:col-start-4`}
+          aria-label={t('backgroundTaskRunNamed', { name })}
+          disabled={submit.isPending || isActive(task)}
+          onClick={() => submit.mutate()}
+        >
+          {submit.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
+          {t('backgroundTaskRunNow')}
+        </button>
+      ) : (
+        <span className="col-start-2 row-start-1 justify-self-end whitespace-nowrap py-2 text-ink-3 text-xs lg:col-start-4">
+          {t('backgroundTaskAutomaticOnly')}
+        </span>
+      )}
     </li>
   )
 }
