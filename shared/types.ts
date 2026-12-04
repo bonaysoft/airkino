@@ -247,6 +247,8 @@ export interface MusicArtistSearchItem {
   type: string | null
   country: string | null
   disambiguation: string | null
+  /** The artist's photo (Deezer's), or null when none is known. */
+  photoUrl: string | null
 }
 
 /** A MusicBrainz recording a search found, to request as a song. */
@@ -259,6 +261,8 @@ export interface MusicSongSearchItem {
   disambiguation: string | null
   /** The album the song is filed under when it is got. */
   album: { mediaKey: string; title: string; releaseYear: string | null } | null
+  /** The cover of that album (Deezer's, else the Cover Art Archive's), or null without an album. */
+  coverUrl: string | null
 }
 
 export interface MusicRecordingDetails {

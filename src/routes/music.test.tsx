@@ -508,7 +508,16 @@ describe('Music', () => {
     server.use(
       http.get('/api/catalog/artists', () =>
         HttpResponse.json({
-          items: [{ mediaKey: RADIOHEAD, name: 'Radiohead', type: 'Group', country: 'GB', disambiguation: null }],
+          items: [
+            {
+              mediaKey: RADIOHEAD,
+              name: 'Radiohead',
+              type: 'Group',
+              country: 'GB',
+              disambiguation: null,
+              photoUrl: 'https://cdn/radiohead.jpg',
+            },
+          ],
         }),
       ),
       http.get('/api/catalog/songs', () =>
@@ -521,6 +530,16 @@ describe('Music', () => {
               durationMs: 264000,
               disambiguation: null,
               album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
+              coverUrl: 'https://cdn/ok-computer.jpg',
+            },
+            {
+              mediaKey: 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000002',
+              title: 'Unfiled Demo',
+              artists: ['Radiohead'],
+              durationMs: null,
+              disambiguation: null,
+              album: null,
+              coverUrl: null,
             },
           ],
         }),
@@ -539,6 +558,13 @@ describe('Music', () => {
     expect(artist).toBeInTheDocument()
     expect(await screen.findByText('Karma Police')).toBeInTheDocument()
     expect(screen.getByText('Radiohead · OK Computer')).toBeInTheDocument()
+
+    // The artist shows their photo and the song its album's cover; a song without one keeps the placeholder.
+    const picture = (text: string) =>
+      screen.getByText(text).closest('[cmdk-item]')?.querySelector<HTMLElement>('span[aria-hidden="true"]')
+    expect(picture('Artist · Group · GB')?.style.backgroundImage).toBe('url("https://cdn/radiohead.jpg")')
+    expect(picture('Karma Police')?.style.backgroundImage).toBe('url("https://cdn/ok-computer.jpg")')
+    expect(picture('Unfiled Demo')?.style.backgroundImage).toBe('')
 
     // A song's Get it requests its recording.
     fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))

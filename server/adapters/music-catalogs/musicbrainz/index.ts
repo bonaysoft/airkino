@@ -969,6 +969,7 @@ export const musicBrainzMusicProvider: MusicProvider = {
               type: artist.type ?? null,
               country: artist.country ?? null,
               disambiguation: artist.disambiguation || null,
+              photoUrl: null,
             },
           ]
         : [],
@@ -1000,6 +1001,7 @@ export const musicBrainzMusicProvider: MusicProvider = {
                   releaseYear: album.date?.slice(0, 4) || null,
                 }
               : null,
+          coverUrl: album && albumMbid ? releaseGroupCoverArt(albumMbid).frontThumbnailUrl : null,
         },
       ]
     })
