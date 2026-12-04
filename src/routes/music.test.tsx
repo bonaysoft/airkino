@@ -590,3 +590,105 @@ describe('Music', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/music/discover'))
   })
 })
+
+function chartAlbum(mbid: string, title: string, year = '2026') {
+  return {
+    mediaKey: `musicbrainz:release-group:${mbid}`,
+    provider: 'musicbrainz',
+    resourceType: 'release-group',
+    mbid,
+    releaseGroupMbid: mbid,
+    title,
+    artist: 'Radiohead',
+    releaseYear: year,
+    coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+  }
+}
+
+function chartSong(mbid: string, title: string) {
+  return {
+    mediaKey: `musicbrainz:recording:${mbid}`,
+    provider: 'musicbrainz',
+    resourceType: 'recording',
+    mbid,
+    title,
+    artist: 'Radiohead',
+    releaseMediaKey: `musicbrainz:release:${mbid}`,
+    coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+  }
+}
+
+function cardTitles(region: HTMLElement): string[] {
+  return within(region)
+    .getAllByRole('link')
+    .map((link) => link.querySelector('b')?.textContent ?? '')
+    .filter(Boolean)
+}
+
+describe('Music → Discover', () => {
+  it('shows charts as rails, turns into a grid once filtered, and clears back [spec: music/discover-charts-and-grid]', async () => {
+    serveLibrary()
+    const asked: URL[] = []
+    server.use(
+      http.get('/api/charts/:chart/entries', ({ params, request }) => {
+        const period = new URL(request.url).searchParams.get('period')
+        const item =
+          params.chart === 'recordings-popular'
+            ? chartSong('11111111-1111-1111-1111-111111111111', `Song ${period}`)
+            : chartAlbum('22222222-2222-2222-2222-222222222222', `Album ${period}`)
+        return HttpResponse.json({ items: [{ rank: 1, item }], pagination: { page: 1, pageSize: 20 } })
+      }),
+      http.get('/api/catalog/albums', ({ request }) => {
+        const url = new URL(request.url)
+        asked.push(url)
+        const name = url.searchParams.get('genre') ?? `Year ${url.searchParams.get('year')}`
+        return HttpResponse.json({
+          items: [chartAlbum('33333333-3333-3333-3333-333333333333', `Catalogue ${name}`)],
+          pagination: { page: 1, pageSize: Number(url.searchParams.get('pageSize')), totalPages: 1 },
+        })
+      }),
+    )
+    const thisYear = String(new Date().getFullYear())
+    const { router } = renderApp('/music/discover', { role: 'user' })
+
+    for (const heading of ['Popular albums this week', 'Popular songs this week', 'New this year', 'Rock']) {
+      expect(await screen.findByRole('region', { name: heading })).toBeInTheDocument()
+    }
+    await waitFor(() =>
+      expect(cardTitles(screen.getByRole('region', { name: 'Popular songs this week' }))).toEqual(['Song week']),
+    )
+    await waitFor(() =>
+      expect(cardTitles(screen.getByRole('region', { name: 'New this year' }))).toEqual([`Catalogue Year ${thisYear}`]),
+    )
+    expect(
+      within(screen.getByRole('region', { name: 'Popular albums this week' })).getByRole('link', { name: 'All' }),
+    ).toHaveAttribute('href', '/music/discover?kind=albums&period=week')
+    expect(within(screen.getByRole('region', { name: 'Rock' })).getByRole('link', { name: 'All' })).toHaveAttribute(
+      'href',
+      '/music/discover?genre=rock',
+    )
+
+    // Songs browse the charts alone.
+    fireEvent.click(screen.getByRole('button', { name: 'Songs' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs'))
+    expect(await screen.findByRole('region', { name: 'Most played songs of all time' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Genre' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Year' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Jazz' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?genre=jazz'))
+    const grid = await screen.findByRole('region', { name: 'Discover' })
+    await waitFor(() => expect(cardTitles(grid)).toEqual(['Catalogue jazz']))
+    expect(screen.queryByRole('region', { name: 'Popular albums this week' })).toBeNull()
+    // The catalogue has no periods.
+    expect(screen.queryByRole('button', { name: 'Period' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(await screen.findByRole('region', { name: 'Popular albums this week' })).toBeInTheDocument()
+    expect(asked.some((url) => url.searchParams.get('genre') === 'jazz')).toBe(true)
+  })
+})

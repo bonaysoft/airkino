@@ -120,7 +120,6 @@ export const queryKeys = {
   },
   music: {
     discover: (input: Omit<MusicDiscoveryInput, 'page'>) => ['music', 'discover', input] as const,
-    search: (query: string) => ['music', 'search', query] as const,
     details: (mediaKey: string) => ['music', 'details', mediaKey] as const,
     library: (kind: 'playlist' | 'album') => ['music', 'library', kind] as const,
     collection: (id: string) => ['music', 'library', 'collection', id] as const,

@@ -158,6 +158,15 @@ Feature: Music
     Then that song is marked as not on MusicBrainz and cannot be requested
     And a matched song offers Get it, or shows where its request stands
 
+  @music/discover-charts-and-grid @web
+  Scenario: Discover shows music charts, and becomes a grid once filtered
+    Given a member on the Music Discover tab
+    When it opens
+    Then it shows ListenBrainz charts and MusicBrainz albums as rails, each with a link to see all of it
+    And Albums and Songs each show their own charts, and songs offer no genre or year
+    And choosing a genre, a year or a period replaces the rails with one grid, kept in the address
+    And clearing the filters brings the rails back
+
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead
     Given the drive holds no music

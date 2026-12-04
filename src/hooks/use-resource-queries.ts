@@ -1,13 +1,6 @@
 import type { BookDiscoveryInput, MusicDiscoveryInput } from '@shared/types'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import {
-  discoverBooks,
-  discoverMusicAlbums,
-  getBookDetails,
-  getMusicAlbumDetails,
-  searchBooks,
-  searchMusicAlbums,
-} from '@/lib/api'
+import { discoverBooks, discoverMusicAlbums, getBookDetails, getMusicAlbumDetails, searchBooks } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export function useBookSearch(query: string, discovery: Omit<BookDiscoveryInput, 'page'>) {
@@ -29,13 +22,14 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
   })
 }
 
-export function useMusicSearch(query: string, discovery: Omit<MusicDiscoveryInput, 'page'>) {
+/** One page after another of the music catalogue: a chart, or albums of a genre or year. */
+export function useMusicDiscovery(discovery: Omit<MusicDiscoveryInput, 'page'>, options?: { enabled?: boolean }) {
   return useInfiniteQuery({
-    queryKey: query ? queryKeys.music.search(query) : queryKeys.music.discover(discovery),
-    queryFn: async ({ pageParam }) =>
-      query ? searchMusicAlbums({ query, page: pageParam }) : discoverMusicAlbums({ ...discovery, page: pageParam }),
+    queryKey: queryKeys.music.discover(discovery),
+    queryFn: async ({ pageParam }) => discoverMusicAlbums({ ...discovery, page: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
+    enabled: options?.enabled !== false,
   })
 }
 
