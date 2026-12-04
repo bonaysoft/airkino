@@ -10,6 +10,7 @@ import {
   matchScanFile,
   skipScanFile,
 } from '@/lib/api'
+import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 /** Administrators only: the full shared storages. */
@@ -28,13 +29,15 @@ export function useStorageChoices() {
   })
 }
 
-/** The latest scans, refreshed while one is queued or running. */
+/** The latest scans, refreshed as they move on (polled while one runs and the live connection is down). */
 export function useStorageScans() {
   return useQuery({
     queryKey: queryKeys.storageScans,
     queryFn: () => listStorageScans({ page: 1, pageSize: 20 }),
     refetchInterval: (query) =>
-      query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ? 3000 : false,
+      !isLiveConnected() && query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running')
+        ? 3000
+        : false,
   })
 }
 

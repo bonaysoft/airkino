@@ -43,6 +43,7 @@ import type {
   LibraryFilterKind,
   LibraryFilterStatus,
   LibraryKind,
+  LiveEvent,
   MediaChartPage,
   MediaDetails,
   MediaDiscoverInput,
@@ -982,6 +983,15 @@ export interface AddonTarget {
   apiKey: string | null
 }
 
+/**
+ * Where Bangumi is read: AirMeta's mirror, or Bangumi's public API. Bangumi searches only by
+ * POST and AirMeta serves that search as a GET, so unlike other targets this one says which.
+ */
+export interface BangumiTarget {
+  baseUrl: string
+  viaAirMeta: boolean
+}
+
 /** The optional providers' own APIs. Each method throws when the provider cannot answer. */
 export interface MetadataAddonsProvider {
   /** IMDb, Rotten Tomatoes and Metacritic scores for an IMDb id. */
@@ -1000,8 +1010,8 @@ export interface MetadataAddonsProvider {
     imdbId: string,
   ): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
   /** The anime Bangumi lists under this name, best match first; null when none. */
-  bangumiSearch(name: string): Promise<BangumiSubject | null>
-  bangumiSubject(id: number): Promise<BangumiSubject>
+  bangumiSearch(target: BangumiTarget, name: string): Promise<BangumiSubject | null>
+  bangumiSubject(target: BangumiTarget, id: number): Promise<BangumiSubject>
 }
 
 export interface LibraryRecord {
@@ -1376,6 +1386,7 @@ export type MetadataProviderId =
   | 'wikipedia'
   | 'tvmaze'
   | 'anizip'
+  | 'bangumi'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -2066,6 +2077,15 @@ export interface DownloaderHubStatus {
   connectedAt: string | null
   lastSeenAt: string | null
   agentVersion: string | null
+}
+
+/** Who a live event goes to: every signed-in member, or administrators only. */
+export type LiveAudience = 'members' | 'admins'
+
+/** Pushes events to the browsers connected to `GET /api/live`. */
+export interface LiveEventsGateway {
+  /** Sends the event to the audience's open connections; returns how many there were. */
+  publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
 }
 
 export interface DownloaderHubGateway {

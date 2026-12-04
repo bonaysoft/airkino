@@ -299,6 +299,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
       '/storage-scans': storageScanCollectionPath(),
       '/storage-scans/{scanId}': storageScanItemPath(),
+      '/live': livePath(),
       ...storageScanFilePaths(),
       ...downloadTaskPaths(),
       '/requests': requestCollectionPath(),
@@ -6648,6 +6649,26 @@ function storageScanItemPath() {
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageScan'), ...errors },
+    },
+  }
+}
+
+function livePath() {
+  return {
+    get: {
+      operationId: 'connectLive',
+      summary: 'Open the browser’s WebSocket for pushed changes',
+      description:
+        'The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed` and `downloader.changed` say what to read again through the API (the last two reach administrators only). The browser sends only the text `ping`, answered with `pong`.',
+      tags: ['downloads'],
+      security: sessionSecurity,
+      parameters: [...parameters],
+      responses: {
+        '101': { description: 'WebSocket session upgraded' },
+        '200': { description: 'WebSocket upgrade established' },
+        '426': problemResponse('WebSocket upgrade required'),
+        ...errors,
+      },
     },
   }
 }

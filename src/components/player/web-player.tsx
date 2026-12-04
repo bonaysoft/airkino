@@ -638,7 +638,7 @@ function PlayerSurface({
       {showNext && next ? (
         <section
           aria-label={t('playerNextEpisode')}
-          className="absolute right-4 bottom-[110px] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
+          className="absolute right-4 bottom-[110px] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
         >
           <div className="relative aspect-video bg-ground-raise">
             {next.stillUrl ? <img src={next.stillUrl} alt="" className="block size-full object-cover" /> : null}
@@ -813,7 +813,7 @@ function ScrubBar({
           <div key={mark} className="absolute -inset-y-px w-[3px] bg-shade" style={{ left: `${mark * 100}%` }} />
         ))}
         <div
-          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-[0_2px_8px_color-mix(in_srgb,var(--shade)_50%,transparent)]"
+          className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand shadow-[0_2px_8px_color-mix(in_srgb,var(--shadow)_50%,transparent)]"
           style={{ left: `${share * 100}%` }}
         />
       </div>
@@ -830,7 +830,7 @@ function ScrubBar({
               preload="metadata"
               tabIndex={-1}
               aria-hidden="true"
-              className="block aspect-video w-[208px] rounded-lg border-2 border-ink/85 bg-shade object-cover shadow-[0_10px_30px_color-mix(in_srgb,var(--shade)_60%,transparent)]"
+              className="block aspect-video w-[208px] rounded-lg border-2 border-ink/85 bg-shade object-cover shadow-[0_10px_30px_color-mix(in_srgb,var(--shadow)_60%,transparent)]"
             />
           )}
           <span className="mt-1.5 inline-block rounded-md bg-shade/60 px-2 py-0.5 font-bold text-[13px] tabular-nums">
@@ -857,7 +857,7 @@ function TracksPanel({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7">
+    <div className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7">
       <section className="p-4" aria-label={t('playerAudio')}>
         <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerAudio')}</h4>
         {audio.length > 0 ? (
@@ -924,7 +924,7 @@ function EpisodesPanel({ episodes }: { episodes: readonly EpisodeEntry[] }) {
   return (
     <nav
       aria-label={t('playerEpisodes')}
-      className="absolute right-4 bottom-24 max-h-[60vh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-[14px] border border-line bg-ground-raise/92 p-2 shadow-[0_20px_60px_color-mix(in_srgb,var(--shade)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
+      className="absolute right-4 bottom-24 max-h-[60vh] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-[14px] border border-line bg-ground-raise/92 p-2 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
     >
       {episodes.map((episode) =>
         episode.href && !episode.current ? (

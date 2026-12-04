@@ -243,7 +243,7 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
     <article className="group">
       <div
         data-theme="dark"
-        className="relative min-h-44 overflow-hidden rounded-xl bg-card shadow-[0_18px_38px_color-mix(in_srgb,var(--shade)_14%,transparent)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[0_24px_48px_color-mix(in_srgb,var(--shade)_20%,transparent)] sm:aspect-[16/7] sm:min-h-0"
+        className="relative min-h-44 overflow-hidden rounded-xl bg-card shadow-[0_18px_38px_color-mix(in_srgb,var(--shadow)_14%,transparent)] ring-1 ring-foreground/10 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[0_24px_48px_color-mix(in_srgb,var(--shadow)_20%,transparent)] sm:aspect-[16/7] sm:min-h-0"
       >
         {imageUrl ? (
           <img

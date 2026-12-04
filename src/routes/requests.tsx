@@ -204,7 +204,7 @@ function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyReque
         <RequestArt
           request={request}
           className={cn(
-            'overflow-hidden rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-1',
+            'overflow-hidden rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-1',
             request.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]',
           )}
         />

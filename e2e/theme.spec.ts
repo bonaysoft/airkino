@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { signIn } from './support/auth'
 
 // DESIGN.md token values the checks read back from computed styles.
-const LIGHT_GROUND = 'rgb(245, 242, 236)'
+const LIGHT_GROUND = 'rgb(255, 255, 255)'
 const DARK_GROUND = 'rgb(12, 11, 10)'
 const DARK_INK = 'rgb(243, 239, 233)'
 const TITLE_ID = 693134

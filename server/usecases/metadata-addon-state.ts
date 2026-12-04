@@ -1,6 +1,6 @@
 import { METADATA_ADDON_IDS, type MediaSourceKind, type MetadataAddon, type MetadataAddonId } from '@shared/types'
 import type { Deps } from './deps'
-import type { AddonTarget, MetadataAddonRecord, MetadataProviderId } from './ports'
+import type { AddonTarget, BangumiTarget, MetadataAddonRecord, MetadataProviderId } from './ports'
 
 /**
  * Where on Admin › Metadata › Sources each provider Airkino reads is shown and set up: a primary
@@ -23,6 +23,7 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   wikipedia: 'wikipedia',
   tvmaze: 'tvmaze',
   anizip: 'anizip',
+  bangumi: 'bangumi',
 }
 
 /**
@@ -67,6 +68,7 @@ export function isSwitchable(id: MetadataAddonId): boolean {
 }
 
 export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
+const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
 
 /** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
 const PUBLIC_ADDON_BASE: Partial<Record<MetadataAddonId, string>> = {
@@ -156,7 +158,7 @@ export function addonTarget(
 /** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
 export async function enabledAddons(
   deps: AddonDeps,
-): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: boolean }> {
+): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: BangumiTarget | null }> {
   const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
   const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
   for (const id of KEYED_ADDON_IDS) {
@@ -165,7 +167,21 @@ export async function enabledAddons(
     const target = addonTarget(deps, id, record?.apiKey ?? null, served.has(id))
     if (target) targets[id] = target
   }
-  return { targets, bangumi: isOn('bangumi', records.get('bangumi'), false) }
+  const bangumiServed = served.has('bangumi')
+  return {
+    targets,
+    bangumi: isOn('bangumi', records.get('bangumi'), bangumiServed) ? bangumiTarget(deps, bangumiServed) : null,
+  }
+}
+
+/** Bangumi through AirMeta when AirMeta serves it, otherwise its public API; the switch is not consulted. */
+export async function bangumiSource(deps: AddonDeps): Promise<BangumiTarget> {
+  return bangumiTarget(deps, (await servedByAirMeta(deps)).has('bangumi'))
+}
+
+function bangumiTarget(deps: AddonDeps, served: boolean): BangumiTarget {
+  const baseUrl = served ? deps.metadataCloud?.baseUrl('bangumi') : undefined
+  return baseUrl ? { baseUrl, viaAirMeta: true } : { baseUrl: BANGUMI_DIRECT_API_BASE, viaAirMeta: false }
 }
 
 export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi'>

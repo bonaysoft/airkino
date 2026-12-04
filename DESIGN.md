@@ -1,6 +1,6 @@
 ---
 name: Airkino
-description: A private media library in the cloud — artwork-led, dark by default with a warm light appearance, and one projector-white light for the action that plays or gets a title.
+description: A private media library in the cloud — artwork-led, dark by default with a neutral light appearance, and one projector-white light for the action that plays or gets a title.
 colors:
   ground: "#0c0b0a"
   ground-raise: "#171514"
@@ -9,6 +9,7 @@ colors:
   ink-3: "#8b847b"
   brand: "#f2ede4"
   brand-ink: "#14110d"
+  brand-gem: "#e8c27a"
   ready: "#8fd19e"
   in-flight: "#d9b46a"
   line: "rgba(243,239,233,0.10)"
@@ -136,27 +137,31 @@ Every colour is a semantic token with a dark and a light value, and components u
 
 | Token | Dark | Light |
 | --- | --- | --- |
-| `ground` | `#0c0b0a` | `#f5f2ec` |
-| `ground-raise` | `#171514` | `#ebe6de` |
-| `ink` | `#f3efe9` | `#1b1814` |
-| `ink-2` | `#b9b2a8` | `#4f4942` |
-| `ink-3` | `#8b847b` | `#625b52` |
-| `brand` | `#f2ede4` | `#1b1814` |
-| `brand-ink` | `#14110d` | `#f7f4ef` |
+| `ground` | `#0c0b0a` | `#ffffff` |
+| `rail` (the desktop sidebar) | `#0c0b0a` | `#f5f5f7` |
+| `ground-raise` | `#171514` | `#f5f5f7` |
+| `ink` | `#f3efe9` | `#1d1d1f` |
+| `ink-2` | `#b9b2a8` | `#4a4a4f` |
+| `ink-3` | `#8b847b` | `#69696e` |
+| `brand` | `#f2ede4` | `#1d1d1f` |
+| `brand-ink` | `#14110d` | `#ffffff` |
+| `brand-gem` | `#e8c27a` | `#a8731a` |
 | `ready` | `#8fd19e` | `#2a7346` |
 | `in-flight` | `#d9b46a` | `#8a5a0e` |
-| `pro` / `pro-ink` | `#e8c27a` / `#14110d` | `#9c6b16` / `#f7f4ef` |
+| `pro` / `pro-ink` | `#e8c27a` / `#14110d` | `#9c6b16` / `#ffffff` |
 | `danger` | `#f08a7e` | `#b42318` |
-| `line` | ink at 10% | ink at 12% |
-| `glass` / `glass-hover` | ink at 8% / 14% | ink at 6% / 10% |
-| `shade` | `#000000` | `#2b2118` |
+| `line` | ink at 10% | black at 10% |
+| `glass` / `glass-hover` | ink at 8% / 14% | black at 5% / 8% |
+| `shade` | `#000000` | `#1d1d1f` |
+| `shadow` (box-shadow colour) | `#000000` | black at 35% |
+| `overlay` (menus, dialogs, the search palette) | `#171514` | `#ffffff` |
 | `kind-movie` / `kind-series` / `kind-other` | `#e8c27a` / `#9fb8d8` / `#6d665e` | `#a8731a` / `#4a6d99` / `#8c8379` |
-| `avatar-1` … `avatar-8` / `avatar-ink` | `#e8c27a` `#9fb8d8` `#c49ad0` `#8fd19e` `#d9a07a` `#e89a9a` `#9ad0c4` `#b8b0e0` / `#14110d` | `#d6a64a` `#86a5cc` `#b98bc8` `#74b886` `#cf8f5f` `#d98585` `#78b8aa` `#a198d4` / `#1b1814` |
+| `avatar-1` … `avatar-8` / `avatar-ink` | `#e8c27a` `#9fb8d8` `#c49ad0` `#8fd19e` `#d9a07a` `#e89a9a` `#9ad0c4` `#b8b0e0` / `#14110d` | `#d6a64a` `#86a5cc` `#b98bc8` `#74b886` `#cf8f5f` `#d98585` `#78b8aa` `#a198d4` / `#1d1d1f` |
 
-The light appearance is the same room with the lights on: a warm white ground (never pure white), warm black ink, and the artwork still the only large colour field. Its primary action swaps projector white for warm black with white text. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`, and in the dark one on `glass` over `ground`.
+The light appearance follows Apple TV's: a neutral white ground with no warm cast, a light grey rail and raised surfaces (`#f5f5f7`), near-black ink, greys that are neutral rather than warm, and the artwork still the only large colour field. Its primary action swaps projector white for near-black with white text. Only the light appearance is neutral; the dark one keeps its warm values. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`, and in the dark one on `glass` over `ground`.
 
 ### Primary
-- **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), the logo mark, focus rings, text selection and progress fills. Its text is `brand-ink`. Warm black in the light appearance.
+- **Projector White** (`brand`): the play action and its siblings (Play, Resume, Play now, Get it), focus rings, text selection and progress fills. Its text is `brand-ink`. Near-black in the light appearance.
 
 ### Neutral
 - **Showtime Black** (`ground`): every page background. Warm, not pure black.
@@ -200,7 +205,7 @@ The light appearance is the same room with the lights on: a warm white ground (n
 
 ## Layout
 
-A fixed 232px rail on the left (solid `ground` beside the content; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
+A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
@@ -233,7 +238,7 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 No other buttons on a poster: playing and getting happen on the title page.
 
 ### Brand mark
-A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. Inside the interface it is one colour, a `brand` tile with the chest in `brand-ink` and the gem cut out, because colour in the chrome means state. Outside it (favicon, home-screen icon, README, store art) the chest is `ink` on `ground` and the gem is gold (`#e8c27a` on dark, `#a8731a` on light). The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airkino/issues/155)).
+A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. The chest is `ink` and the gem is `brand-gem`, gold (`#e8c27a` on dark, `#a8731a` on light). Inside the interface the mark stands on its own, with no tile, as in `airtrove-mark-on-dark.svg` / `airtrove-mark-on-light.svg`; outside it (favicon, home-screen icon, README, store art) it sits on a `ground` tile, as in `airtrove-icon.svg`. The gem is the one colour in the chrome that is not a state: it is the product's identity, so the rule that colour in the chrome means state does not apply to the mark. The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airkino/issues/155)).
 
 ### Navigation rail
 Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.

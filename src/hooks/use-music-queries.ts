@@ -20,6 +20,7 @@ import {
   saveMusicAlbum,
   setFavoriteSong,
 } from '@/lib/api'
+import { pollUnlessLive } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 export function useLibraryAlbums() {
@@ -40,7 +41,7 @@ export function useLibraryAlbum(albumKey: string | null, poll = false) {
     queryKey: queryKeys.music.drive.album(albumKey ?? ''),
     queryFn: () => getLibraryAlbum(albumKey ?? ''),
     enabled: Boolean(albumKey),
-    refetchInterval: poll ? 15_000 : false,
+    refetchInterval: pollUnlessLive(poll ? 15_000 : false),
   })
 }
 

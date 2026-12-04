@@ -21,6 +21,7 @@ import { registerIndexerRoutes } from './http/indexers'
 import { registerInstanceSettingsRoutes } from './http/instance-settings'
 import { registerLibraryRoutes } from './http/library'
 import { registerLicenseRoutes } from './http/license'
+import { registerLiveRoutes } from './http/live'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
@@ -132,6 +133,7 @@ registerAppPasswordRoutes(routes)
 registerStorageScanRoutes(routes)
 registerStorageScanFileRoutes(routes)
 registerStremioSettingsRoutes(routes)
+registerLiveRoutes(routes)
 
 app.route('/api', routes)
 

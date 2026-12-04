@@ -176,7 +176,7 @@ function PersonHeader({
     <header className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-5 gap-y-4 px-4 pt-20 sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-x-10 sm:px-[56px] sm:pt-24 lg:max-w-[1200px]">
       <div
         data-theme="dark"
-        className="row-span-1 aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_18px_40px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:row-span-2 sm:rounded-[14px]"
+        className="row-span-1 aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_18px_40px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:row-span-2 sm:rounded-[14px]"
       >
         {person.portraitUrl ? (
           <img src={person.portraitUrl} alt={person.name} className="size-full object-cover" />

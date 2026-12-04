@@ -1,4 +1,4 @@
-import { LogOut, Settings, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { LogOut, Settings, ShieldCheck, SlidersHorizontal, SunMoon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -19,6 +19,13 @@ import { isAdminUser, useAuth } from '@/contexts/auth'
 import { useInterfaceLanguageChoice } from '@/hooks/use-interface-language'
 import { getTmdbLanguage, supportedLanguages } from '@/i18n'
 import { signOut } from '@/lib/identity'
+import { type ThemePreference, useThemePreference } from '@/lib/theme'
+
+const THEME_CHOICES = [
+  { value: 'system', label: 'appearanceSystem' },
+  { value: 'light', label: 'appearanceLight' },
+  { value: 'dark', label: 'appearanceDark' },
+] as const satisfies readonly { value: ThemePreference; label: string }[]
 
 export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | 'mobile-menu' }) {
   const navigate = useNavigate()
@@ -30,6 +37,11 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
 
   // The same choice as Settings › Account: saved on the account, so every device follows it.
   const [, chooseLanguage] = useInterfaceLanguageChoice()
+  // The same choice as Settings › Account › Appearance: remembered in this browser.
+  const [themePreference, setThemePreference] = useThemePreference()
+  const currentThemeLabel = t(
+    THEME_CHOICES.find((choice) => choice.value === themePreference)?.label ?? 'appearanceSystem',
+  )
 
   async function handleSignOut() {
     await signOut()
@@ -98,6 +110,25 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
                 {supportedLanguages.map((language) => (
                   <DropdownMenuRadioItem key={language.value} value={language.value}>
                     {language.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <SunMoon />
+              <span>{t('appearanceTitle')}</span>
+              <span className="ml-auto text-muted-foreground text-xs">{currentThemeLabel}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent side={isMobileMenu ? 'top' : 'right'} align="start">
+              <DropdownMenuRadioGroup
+                value={themePreference}
+                onValueChange={(value) => setThemePreference(value as ThemePreference)}
+              >
+                {THEME_CHOICES.map((choice) => (
+                  <DropdownMenuRadioItem key={choice.value} value={choice.value}>
+                    {t(choice.label)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

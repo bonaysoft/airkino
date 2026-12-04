@@ -220,3 +220,20 @@ describe('isNavigationItemActive', () => {
     expect(isNavigationItemActive(overview, { pathname: '/admin/storages' }, true)).toBe(false)
   })
 })
+
+describe('the user menu', () => {
+  it('switches the appearance, the same choice as Settings › Account [spec: settings/appearance-menu]', async () => {
+    window.localStorage.removeItem('airkino.theme')
+    renderApp('/books/saved', { role: 'user' })
+    await screen.findByRole('heading', { level: 1, name: 'Books' })
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Test User/ })[0] as HTMLElement)
+    const appearance = await screen.findByRole('menuitem', { name: /Appearance/ })
+    expect(appearance).toHaveTextContent('System')
+
+    fireEvent.click(appearance)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(window.localStorage.getItem('airkino.theme')).toBe('light')
+  })
+})

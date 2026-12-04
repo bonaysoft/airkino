@@ -17,7 +17,7 @@ const queuedDownloads = new Set(['queued', 'submitting', 'submitted', 'submissio
  * The top bar's Activity pill (DESIGN.md, Top bar): an amber dot and how many downloads are in
  * flight. It appears only while something is in flight or needs attention, and opens the
  * activity panel (downloads with progress, Play now and Cancel; queued items; items that need
- * attention), which links to My requests. It polls only while a running download needs it.
+ * attention), which links to My requests. It polls only while a running download needs it and the live connection is down.
  */
 export function ActivityIndicator({ className }: { className?: string }) {
   const { t } = useTranslation()
@@ -86,7 +86,7 @@ export function ActivityIndicator({ className }: { className?: string }) {
           id={panelId}
           data-theme={pageTheme}
           aria-label={t('activity')}
-          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_55%,transparent)]"
+          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)]"
         >
           <h2 className="px-3 pt-2.5 pb-1.5 font-bold text-[13px] text-ink-2">{t('activity')}</h2>
           {inFlight.length === 0 && attention.length === 0 ? (

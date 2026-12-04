@@ -7,6 +7,7 @@ import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
 import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
+import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
 import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
@@ -89,6 +90,7 @@ import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import type { ImportListSyncMessage } from './usecases/import-lists'
 import { resolveRuntime } from './usecases/instance-settings'
+import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
 import { resolveSourceTarget } from './usecases/media-sources'
 import { withMusicArtwork } from './usecases/music-artwork'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
@@ -131,6 +133,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const musicArtworkRepo = createMusicArtworkRepo(db)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
+  const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   return {
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
@@ -157,8 +160,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicCollectionsRepo: createMusicCollectionsRepo(db),
     musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
     mediaSubscriptionsRepo: createMediaSubscriptionsRepo(db),
-    downloadsRepo: createDownloadsRepo(db),
-    requestsRepo: createRequestsRepo(db),
+    downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
+    requestsRepo: withLiveRequests(createRequestsRepo(db), live),
     requestPoliciesRepo: createRequestPoliciesRepo(db),
     membersRepo: createMembersRepo(db),
     fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
@@ -182,7 +185,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     dispatchLanesRepo: createDispatchLanesRepo(db),
-    downloadersRepo: createDownloadersRepo(db),
+    downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
     instanceSettingsRepo: createInstanceSettingsRepo(db),
     hostedUsageRepo: createHostedUsageRepo(db),
@@ -209,7 +212,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     playerPreferencesRepo: createPlayerPreferencesRepo(db),
     accountPreferencesRepo: createAccountPreferencesRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
-    storageScansRepo: createStorageScansRepo(db),
+    storageScansRepo: withLiveStorageScans(createStorageScansRepo(db), live),
     storageScanFilesRepo: createStorageScanFilesRepo(db),
     storageScanQueue: {
       async enqueue(input) {

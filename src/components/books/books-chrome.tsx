@@ -78,7 +78,7 @@ export function BookPoster({
   return (
     <div className="group/poster relative min-w-0">
       <Link to={to} className="block focus-visible:outline-none">
-        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
+        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
           <BookCover url={coverUrl} className="size-full" />
         </div>
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
@@ -92,7 +92,7 @@ export function BookPoster({
         aria-pressed={status !== 'none'}
         onClick={() => void library.setResourceStatus(input, next)}
         className={cn(
-          'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shade)_70%,transparent)] transition-opacity focus-visible:opacity-100',
+          'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shadow)_70%,transparent)] transition-opacity focus-visible:opacity-100',
           status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
         )}
       >

@@ -45,9 +45,18 @@ max_concurrency = 4
 name = "DOWNLOADER_HUB"
 class_name = "DownloaderHub"
 
+# Signed-in browsers' live connections (GET /api/live), hibernatable so they cost nothing idle.
+[[durable_objects.bindings]]
+name = "LIVE_HUB"
+class_name = "LiveHub"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DownloaderHub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LiveHub"]
 
 # Pieces of torrents being streamed while they download; deleted as soon as a
 # download is archived, canceled or fails. A 1-day lifecycle rule on the bucket

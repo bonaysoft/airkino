@@ -206,7 +206,7 @@ function MusicCollectionHero({
   const owner = item.ownerName ?? t('unknownArtist')
 
   return (
-    <section className="overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_30px_90px_color-mix(in_srgb,var(--shade)_28%,transparent)] sm:rounded-[34px]">
+    <section className="overflow-hidden rounded-[28px] bg-ground-raise text-ink shadow-[0_30px_90px_color-mix(in_srgb,var(--shadow)_28%,transparent)] sm:rounded-[34px]">
       <div className="relative">
         {item.coverUrl ? (
           <img
