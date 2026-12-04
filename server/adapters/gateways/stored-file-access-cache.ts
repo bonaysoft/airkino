@@ -62,7 +62,9 @@ export function createStoredFileAccessCache(input: {
         await input.cache.put(
           await cacheUrl(key),
           new Response(await input.sealer.seal(entry), {
-            headers: { 'Content-Type': 'text/plain', 'Cache-Control': `private, max-age=${ttlSeconds}` },
+            // Not `private`: the Workers cache refuses to store a private response. The entry is
+            // sealed and only this Worker reads its cache, so nothing is exposed by storing it.
+            headers: { 'Content-Type': 'text/plain', 'Cache-Control': `max-age=${ttlSeconds}` },
           }),
         )
       } catch {
