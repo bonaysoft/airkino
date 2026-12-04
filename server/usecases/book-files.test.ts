@@ -256,6 +256,18 @@ describe('book index', () => {
     expect(proxy).toHaveBeenCalledOnce()
   })
 
+  it('lists the formats the browser reader opens first, each with its kind [spec: books/read-in-browser]', async () => {
+    const { deps } = fakeDeps()
+    for (const name of ['book.djvu', 'book.pdf', 'book.cbz', 'book.azw3', 'book.epub', 'book.mobi']) {
+      await indexArchivedBookFile(deps, archived({ objectKey: `Ebooks/x/${name}`, fileName: name }))
+    }
+    const files = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
+    expect(files.map((file) => file.fileFormat)).toEqual(['epub', 'azw3', 'mobi', 'pdf', 'cbz', 'djvu'])
+    const cbz = files.find((file) => file.fileFormat === 'cbz')
+    const opened = await openLibraryBookFile(deps, 'secret', { fileId: cbz?.id ?? '', method: 'GET', download: true })
+    expect(opened.contentType).toBe('application/vnd.comicbook+zip')
+  })
+
   it('backfills uploads that were not indexed and counts failures', async () => {
     const { deps, unindexed, files } = fakeDeps()
     unindexed.push(archived(), archived({ mediaKey: 'tmdb:movie:1' }), archived({ objectKey: 'x/other.epub' }))

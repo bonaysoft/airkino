@@ -47,19 +47,30 @@ async function* searchBook(view: FoliateView, query: string): AsyncGenerator<Sea
   }
 }
 
-/** Lays the book out the way the member likes to read. */
+/** The file's name with the extension its format has, which foliate-js reads a CBZ or an FB2 by. */
+function fileNameOf(file: LibraryBookFile): string {
+  const extension = `.${file.fileFormat}`
+  return file.fileName.toLowerCase().endsWith(extension) ? file.fileName : `${file.fileName}${extension}`
+}
+
+/** Lays the book out the way the member likes to read; a comic keeps its pages as drawn. */
 function applyPrefs(view: FoliateView, prefs: ReaderPrefs) {
+  if (view.isFixedLayout) return
   view.renderer.setAttribute('flow', prefs.flow)
   view.renderer.setAttribute('max-column-count', '2')
   view.renderer.setAttribute('gap', '7%')
-  view.renderer.setStyles(bookStyles(prefs))
+  view.renderer.setStyles?.(bookStyles(prefs))
 }
 
+/** The ebook formats foliate-js reads; PDF has its own reader and the rest can only be downloaded. */
+export const FOLIATE_FORMATS = new Set(['epub', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'cbz'])
+
 /**
- * An EPUB in the browser on foliate-js: pages or one long scroll, the contents and a search of the
- * whole book beside it, footnotes over the page, and a bar to jump anywhere in the book.
+ * An EPUB, MOBI, AZW3, FB2 or CBZ in the browser on foliate-js: pages or one long scroll, the
+ * contents and a search of the whole book beside it, footnotes over the page, and a bar to jump
+ * anywhere in the book.
  */
-export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
+export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const { t } = useTranslation()
   const frame = useRef<HTMLDivElement | null>(null)
   const [view, setView] = useState<FoliateView | null>(null)
@@ -67,11 +78,13 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [prefs, updatePrefs] = useReaderPrefs()
   const [toc, setToc] = useState<FoliateTocItem[]>([])
+  const [fixedLayout, setFixedLayout] = useState(false)
   const [sections, setSections] = useState<number[]>([])
   const [fraction, setFraction] = useState(0)
   const [chapterHref, setChapterHref] = useState<string | null>(null)
   const [panel, setPanel] = useState<'contents' | 'search' | null>(null)
   const [note, setNote] = useState<FoliateView | null>(null)
+  const fileName = fileNameOf(file)
   const startCfi = useRef(start?.location ?? null)
   const report = useRef(onPlace)
   report.current = onPlace
@@ -96,10 +109,11 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
         import('foliate-js/footnotes.js'),
         fetch(file.contentUrl, { credentials: 'include' }),
       ])
-      if (!response.ok) throw new Error(`EPUB ${response.status}`)
+      if (!response.ok) throw new Error(`Book ${response.status}`)
       const data = await response.blob()
       if (cancelled) return
-      const book = await makeBook(new File([data], file.fileName, { type: 'application/epub+zip' }))
+      // foliate-js tells the formats apart by the file's first bytes and its name.
+      const book = await makeBook(new File([data], fileName))
       if (cancelled) return
       keepBookScriptsOut(book)
       const created = document.createElement('foliate-view') as FoliateView
@@ -128,7 +142,7 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
         noteView.renderer.setAttribute('flow', 'scrolled')
         noteView.renderer.setAttribute('margin', '0px')
         noteView.renderer.setAttribute('gap', '0%')
-        noteView.renderer.setStyles(bookStyles(prefsNow.current))
+        noteView.renderer.setStyles?.(bookStyles(prefsNow.current))
         noteView.className = 'block size-full'
         setNote(noteView)
       })
@@ -140,6 +154,7 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
       reader.current = created
       applyPrefs(created, prefsNow.current)
       setToc(book.toc ?? [])
+      setFixedLayout(created.isFixedLayout)
       setSections(created.getSectionFractions())
       // A saved place that no longer resolves (another edition of the file, say) opens the book at its start.
       const cfi = startCfi.current
@@ -159,7 +174,7 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
       opened?.close()
       opened?.remove()
     }
-  }, [file.contentUrl, file.fileName, onKey])
+  }, [file.contentUrl, fileName, onKey])
 
   useEffect(() => {
     if (reader.current) applyPrefs(reader.current, prefs)
@@ -193,7 +208,7 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
       >
         <Search className="size-[18px]" />
       </ReaderIconButton>
-      <ReaderSettings prefs={prefs} onChange={updatePrefs} />
+      {fixedLayout ? null : <ReaderSettings prefs={prefs} onChange={updatePrefs} />}
     </>
   )
 
@@ -205,12 +220,12 @@ export function EpubReader({ file, start, onPlace, toolbar }: ReaderProps) {
         data-testid="epub-view"
         className={cn(
           'absolute inset-x-12 top-4 bottom-16 sm:inset-x-20',
-          prefs.flow === 'scrolled' && 'inset-x-4 sm:inset-x-[max(5rem,calc(50%-26rem))]',
+          prefs.flow === 'scrolled' && !fixedLayout && 'inset-x-4 sm:inset-x-[max(5rem,calc(50%-26rem))]',
         )}
       />
       {state === 'loading' ? <Skeleton className="absolute inset-8 rounded-xl bg-glass" /> : null}
       {state === 'failed' ? <EmptyList>{t('bookReaderFailed')}</EmptyList> : null}
-      {prefs.flow === 'paginated' ? (
+      {prefs.flow === 'paginated' || fixedLayout ? (
         <>
           <PageButton side="prev" label={t('bookPreviousPage')} onClick={() => void reader.current?.goLeft()} />
           <PageButton side="next" label={t('bookNextPage')} onClick={() => void reader.current?.goRight()} />

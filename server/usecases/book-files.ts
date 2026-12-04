@@ -233,7 +233,8 @@ function orderFiles(rows: BookLibraryFileRow[]): BookLibraryFileRow[] {
   return [...ebooks, ...parts]
 }
 
-const EBOOK_ORDER = ['epub', 'pdf']
+// Formats the browser reader opens come first, the best of them first.
+const EBOOK_ORDER = ['epub', 'azw3', 'mobi', 'azw', 'fb2', 'fbz', 'pdf', 'cbz']
 
 function ebookRank(format: string): number {
   const rank = EBOOK_ORDER.indexOf(format)
@@ -270,7 +271,11 @@ const CONTENT_TYPES: Record<string, string> = {
   pdf: 'application/pdf',
   mobi: 'application/x-mobipocket-ebook',
   azw3: 'application/vnd.amazon.ebook',
+  azw: 'application/vnd.amazon.ebook',
   fb2: 'application/x-fictionbook+xml',
+  fbz: 'application/x-zip-compressed-fb2',
+  cbz: 'application/vnd.comicbook+zip',
+  djvu: 'image/vnd.djvu',
   m4b: 'audio/mp4',
   m4a: 'audio/mp4',
   mp3: 'audio/mpeg',

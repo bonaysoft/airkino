@@ -10,6 +10,7 @@ describe('book files', () => {
       title: 'The Three-Body Problem',
     })
     expect(placeBookFile('Liu/book.pdf', 'ebook')?.fileFormat).toBe('pdf')
+    expect(placeBookFile('Liu/book.fbz', 'ebook')?.fileFormat).toBe('fbz')
     expect(placeBookFile('Liu/01 - Chapter.mp3', 'ebook')).toBeNull()
     expect(placeBookFile('Liu/cover.jpg', 'audiobook')).toBeNull()
     expect(placeBookFile('Liu/book.epub', 'audiobook')).toBeNull()

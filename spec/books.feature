@@ -2,7 +2,7 @@ Feature: Books
   Books has the same three tabs as Films & Series and Music: Library (the books the drive holds),
   Discover (the Open Library catalogue) and Saved (the books the member saved). A book can be held
   as an ebook, an audiobook or both. An ebook is read in the browser by default and can also be
-  downloaded as its EPUB or PDF. An audiobook plays in the persistent mini player. Getting a book
+  downloaded as its file. An audiobook plays in the persistent mini player. Getting a book
   follows the book rules of the fulfilment rules, and each format is asked for on its own.
 
   @books/library @web
@@ -21,7 +21,7 @@ Feature: Books
 
   @books/read-in-browser @web
   Scenario: An ebook is read in the browser and remembers where the member stopped
-    Given an EPUB or PDF in the library
+    Given an ebook in the library as an EPUB, MOBI, AZW3, FB2, CBZ or PDF
     When a member reads it from the book page
     Then it opens in the browser reader at the place they last reached
     And turning pages saves the new place

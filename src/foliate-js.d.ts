@@ -28,9 +28,16 @@ declare module 'foliate-js/view.js' {
     readonly name: string
   }
 
+  /** One part of the book the renderer shows in a frame: `load` gives the address of its page. */
+  export interface FoliateSection {
+    load?(): string | null | Promise<string | null>
+    unload?(): void
+  }
+
   export interface FoliateBook {
     /** Fires `load` (FoliateLoadDetail) and `data` (FoliateDataDetail) for every resource. */
     transformTarget?: EventTarget
+    sections?: FoliateSection[]
     toc?: FoliateTocItem[]
     dir?: string
   }
@@ -48,12 +55,14 @@ declare module 'foliate-js/view.js' {
     | FoliateSearchMatch
 
   export interface FoliatePaginator extends HTMLElement {
-    setStyles(styles: string): void
+    /** Only the reflowing renderer has it; a fixed-layout book (a comic) keeps its own look. */
+    setStyles?(styles: string): void
   }
 
   export interface FoliateView extends HTMLElement {
     book: FoliateBook
     renderer: FoliatePaginator
+    isFixedLayout: boolean
     open(book: FoliateBook): Promise<void>
     init(options: { lastLocation?: string | null; showTextStart?: boolean }): Promise<void>
     resolveNavigation(target: string): { index: number } | undefined

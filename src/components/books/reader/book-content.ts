@@ -1,4 +1,4 @@
-import type { FoliateBook, FoliateDataDetail, FoliateLoadDetail } from 'foliate-js/view.js'
+import type { FoliateBook, FoliateDataDetail, FoliateLoadDetail, FoliateSection } from 'foliate-js/view.js'
 import type { ReaderPrefs } from './reader-prefs'
 
 const MARKUP_TYPES = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml'])
@@ -8,9 +8,11 @@ const NO_SCRIPTS = "script-src 'none'; object-src 'none'"
 /**
  * Books come from the open internet, and foliate-js shows each page in a frame of this origin that
  * may run scripts. The reader loads none of the book's script files, and every page it shows
- * carries a policy that blocks scripts and is stripped of them and of inline handlers.
+ * carries a policy that blocks scripts and is stripped of them and of inline handlers: the pages
+ * of every format as they are shown, and an EPUB's resources (an inner frame, an SVG) as they load.
  */
 export function keepBookScriptsOut(book: FoliateBook) {
+  for (const section of book.sections ?? []) guardSection(section)
   const target = book.transformTarget
   if (!target) return
   target.addEventListener('load', (event) => {
@@ -25,6 +27,31 @@ export function keepBookScriptsOut(book: FoliateBook) {
       typeof data === 'string' ? withoutScripts(data, type) : data,
     )
   })
+}
+
+/** Shows a section's page only once its scripts are out; MOBI, AZW3 and FB2 build pages no hook sees. */
+function guardSection(section: FoliateSection) {
+  const load = section.load?.bind(section)
+  if (!load) return
+  const unload = section.unload?.bind(section)
+  let safe: string | null = null
+  section.load = async () => {
+    const url = await load()
+    if (!url) return url
+    const page = await fetch(url)
+    const contentType = page.headers.get('content-type') ?? ''
+    const type = contentType.split(';')[0].trim()
+    if (!MARKUP_TYPES.has(type)) return url
+    const markup = withoutScripts(await page.text(), type as DOMParserSupportedType)
+    if (safe) URL.revokeObjectURL(safe)
+    safe = URL.createObjectURL(new Blob([markup], { type: contentType }))
+    return safe
+  }
+  section.unload = () => {
+    if (safe) URL.revokeObjectURL(safe)
+    safe = null
+    unload?.()
+  }
 }
 
 /** A page of the book with its scripts, inline handlers and `javascript:` links taken out. */

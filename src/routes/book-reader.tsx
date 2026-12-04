@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { bookPath } from '@/components/books/book-format'
-import { EpubReader, type ReaderPlace } from '@/components/books/reader/epub-reader'
+import { FOLIATE_FORMATS, FoliateReader, type ReaderPlace } from '@/components/books/reader/foliate-reader'
 import { PdfReader } from '@/components/books/reader/pdf-reader'
 import { EmptyList } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,9 +13,10 @@ import { useLibraryBook, useSaveBookProgress } from '@/hooks/use-book-queries'
 const SAVE_AFTER_MS = 1_500
 
 /**
- * Reading a held ebook in the browser (book.html: "Read in the browser", the default). EPUB opens
- * in the foliate-js reader (contents, search, footnotes, reading settings) and PDF page by page; either goes back to where the member stopped, and
- * every page turn is saved as their place in the ebook. Other formats can only be downloaded.
+ * Reading a held ebook in the browser (book.html: "Read in the browser", the default). EPUB, MOBI,
+ * AZW3, FB2 and CBZ open in the foliate-js reader (contents, search, footnotes, reading settings)
+ * and PDF page by page; either goes back to where the member stopped, and
+ * every page turn is saved as their place in the ebook. DjVu and other formats can only be downloaded.
  */
 export function BookReaderPage() {
   const { t } = useTranslation()
@@ -29,6 +30,7 @@ export function BookReaderPage() {
   const file =
     ebooks.find((item) => item.id === wanted) ??
     ebooks.find((item) => item.fileFormat === 'epub') ??
+    ebooks.find((item) => FOLIATE_FORMATS.has(item.fileFormat)) ??
     ebooks.find((item) => item.fileFormat === 'pdf') ??
     ebooks[0] ??
     null
@@ -90,8 +92,8 @@ export function BookReaderPage() {
       <div className="relative min-h-0 flex-1">
         {library.isPending ? <Skeleton className="absolute inset-8 rounded-xl bg-glass" /> : null}
         {library.data === null || (details && !file) ? <EmptyList>{t('bookNoEbook')}</EmptyList> : null}
-        {file?.fileFormat === 'epub' ? (
-          <EpubReader key={file.id} file={file} start={start} onPlace={setPlace} toolbar={toolbar} />
+        {file && FOLIATE_FORMATS.has(file.fileFormat) ? (
+          <FoliateReader key={file.id} file={file} start={start} onPlace={setPlace} toolbar={toolbar} />
         ) : file?.fileFormat === 'pdf' ? (
           <PdfReader key={file.id} file={file} start={start} onPlace={setPlace} toolbar={toolbar} />
         ) : file ? (

@@ -1,4 +1,5 @@
-import { crc32 } from 'node:zlib'
+import { readFileSync } from 'node:fs'
+import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Frame, type Page, test } from '@playwright/test'
 import { signIn } from './support/auth'
 
@@ -68,12 +69,12 @@ function sampleEpub(): Buffer {
 }
 
 /** An uncompressed zip of the given files, in order (EPUB wants `mimetype` first and stored). */
-function zip(files: Array<[string, string]>): Buffer {
+function zip(files: Array<[string, string | Buffer]>): Buffer {
   const local: Buffer[] = []
   const central: Buffer[] = []
   let offset = 0
   for (const [name, text] of files) {
-    const data = Buffer.from(text)
+    const data = typeof text === 'string' ? Buffer.from(text) : text
     const nameBytes = Buffer.from(name)
     const crc = crc32(data)
     const header = Buffer.alloc(30)
@@ -433,3 +434,133 @@ test('a PDF has its outline as contents, a search of its text and a page bar [sp
   await browser.getByRole('slider', { name: 'Reading progress' }).fill('1')
   await expect(pageLabel).toHaveText('Page 1 of 3')
 })
+
+/** Holds one ebook file of the given format under a book of its own; saves answer as the API does. */
+async function holdFile(browser: Page, format: string, body: Buffer) {
+  const key = `openlibrary:work:OL00000${format.length}${format.charCodeAt(0)}W`
+  const id = `66666666-6666-4666-8666-${String(format.charCodeAt(0)).padStart(12, '0')}`
+  const fileName = `Sample.${format}`
+  await browser.route('**/api/book-library/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname.endsWith(`/files/${id}/content`)) {
+      return route.fulfill({ status: 200, contentType: 'application/octet-stream', body })
+    }
+    if (request.method() === 'PUT') {
+      return route.fulfill({
+        json: { format: 'ebook', chapter: null, ...request.postDataJSON(), updatedAt: '2026-12-04T00:00:00.000Z' },
+      })
+    }
+    if (url.pathname.endsWith(`/books/${encodeURIComponent(key)}`) || url.pathname.endsWith(`/books/${key}`)) {
+      return route.fulfill({
+        json: {
+          book: {
+            mediaKey: key,
+            title: `${format.toUpperCase()} Sample`,
+            authors: ['Airkino'],
+            firstPublishYear: 2026,
+            coverUrl: null,
+            subjects: [],
+            formats: ['ebook'],
+            progress: [],
+            addedAt: '2026-12-04T00:00:00.000Z',
+          },
+          files: [
+            {
+              id,
+              format: 'ebook',
+              fileFormat: format,
+              partNumber: null,
+              title: 'Sample',
+              fileName,
+              sizeBytes: body.length,
+              contentUrl: `/api/book-library/files/${id}/content`,
+              downloadUrl: `/api/book-library/files/${id}/content?download=1`,
+            },
+          ],
+        },
+      })
+    }
+    return route.continue()
+  })
+  return `/books/${encodeURIComponent(key)}/read`
+}
+
+/** A FictionBook with two titled sections. */
+function sampleFb2(): Buffer {
+  return Buffer.from(`<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description><title-info><book-title>FB2 Sample</book-title><author><first-name>Air</first-name><last-name>Kino</last-name></author><lang>en</lang></title-info></description>
+<body>
+<section><title><p>Fiction Chapter One</p></title><p>The first FictionBook chapter begins here.</p></section>
+<section><title><p>Fiction Chapter Two</p></title><p>The second FictionBook chapter mentions a harbour.</p></section>
+</body>
+</FictionBook>`)
+}
+
+/** A one-pixel PNG of the given colour. */
+function pixel(rgb: [number, number, number]): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, crc])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(1, 0)
+  header.writeUInt32BE(1, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const raw = deflateSync(Buffer.from([0, ...rgb]))
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', raw),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+for (const [format, first, chapterTwo, second] of [
+  ['mobi', 'The first Kindle chapter begins here.', 'Kindle Chapter Two', 'mentions an observatory'],
+  ['azw3', 'The first Kindle chapter begins here.', 'Kindle Chapter Two', 'mentions an observatory'],
+  ['fb2', 'The first FictionBook chapter begins here.', 'Fiction Chapter Two', 'mentions a harbour'],
+] as const) {
+  test(`a ${format.toUpperCase()} book opens in the reader with its contents [spec: books/read-in-browser]`, async ({
+    page: browser,
+  }) => {
+    await signIn(browser)
+    const body = format === 'fb2' ? sampleFb2() : readFileSync(new URL(`./fixtures/sample.${format}`, import.meta.url))
+    await browser.goto(await holdFile(browser, format, body))
+    await expect.poll(() => bookText(browser)).toContain(first)
+    await browser.getByRole('button', { name: 'Contents' }).click()
+    await browser.getByRole('navigation', { name: 'Contents' }).getByRole('button', { name: chapterTwo }).click()
+    await expect.poll(() => bookText(browser)).toContain(second)
+  })
+}
+
+test('a CBZ comic opens page by page in the reader [spec: books/read-in-browser]', async ({ page: browser }) => {
+  await signIn(browser)
+  const comic = zip([
+    ['page-01.png', pixel([200, 30, 30])],
+    ['page-02.png', pixel([30, 200, 30])],
+    ['page-03.png', pixel([30, 30, 200])],
+  ])
+  await browser.goto(await holdFile(browser, 'cbz', comic))
+  await expect.poll(() => comicImages(browser)).toBeGreaterThan(0)
+  // A comic keeps its pages as drawn: there are no text settings for it.
+  await expect(browser.getByRole('button', { name: 'Reading settings' })).toHaveCount(0)
+  const before = await browser.getByTestId('reader-percent').textContent()
+  await browser.getByRole('button', { name: 'Next page' }).click()
+  await expect(browser.getByTestId('reader-percent')).not.toHaveText(before ?? '')
+})
+
+async function comicImages(browser: Page): Promise<number> {
+  const counts = await Promise.all(
+    browser
+      .frames()
+      .filter((frame) => frame.url().startsWith('blob:'))
+      .map((frame) => frame.evaluate(() => document.images.length).catch(() => 0)),
+  )
+  return counts.reduce((sum, count) => sum + count, 0)
+}

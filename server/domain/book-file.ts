@@ -6,7 +6,7 @@
 import type { BookFormat } from '@shared/types'
 import { readTrackPosition, readTrackTitle } from './music-file'
 
-const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'djvu', 'cbz'])
+const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])
 const AUDIOBOOK_EXTENSIONS = new Set(['m4b', 'm4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'])
 
 /** Where a file sits in its book. */
