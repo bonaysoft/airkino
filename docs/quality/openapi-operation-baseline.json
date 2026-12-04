@@ -34503,6 +34503,7 @@
           "downloaderName",
           "requester",
           "request",
+          "media",
           "infoHash",
           "totalBytes",
           "downloadedBytes",
@@ -34638,6 +34639,47 @@
                       "null"
                     ],
                     "description": "The release grade, such as 1080p WEB-DL."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media": {
+            "description": "The film or series it downloads: what its request asked for, or else the title it was started for (a Stremio stream, say).",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title",
+                  "year",
+                  "imageUrl",
+                  "seasonNumber"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "seasonNumber": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
                   }
                 }
               },
@@ -34782,6 +34824,7 @@
           "downloaderName",
           "requester",
           "request",
+          "media",
           "infoHash",
           "totalBytes",
           "downloadedBytes",
@@ -34922,6 +34965,47 @@
                       "null"
                     ],
                     "description": "The release grade, such as 1080p WEB-DL."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media": {
+            "description": "The film or series it downloads: what its request asked for, or else the title it was started for (a Stremio stream, say).",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "title",
+                  "year",
+                  "imageUrl",
+                  "seasonNumber"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "seasonNumber": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
                   }
                 }
               },
@@ -35371,6 +35455,7 @@
                   "type": "string",
                   "enum": [
                     "no-magnet",
+                    "wrong-title",
                     "wrong-season",
                     "excluded-word",
                     "too-few-seeders",

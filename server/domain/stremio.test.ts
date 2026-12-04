@@ -4,7 +4,6 @@ import {
   pickStreamFile,
   qualityLabel,
   releaseFitsTitle,
-  releaseQuery,
   STREMIO_ADDON_ID,
   stremioManifest,
 } from './stremio'
@@ -31,12 +30,6 @@ describe('the Stremio addon rules', () => {
     expect(parseStremioId('series', 'tt0944947')).toBeNull()
     expect(parseStremioId('channel', 'tt1')).toBeNull()
     expect(parseStremioId('movie', 'kitsu:1')).toBeNull()
-  })
-
-  it('searches a film by title and year and an episode by its number', () => {
-    expect(releaseQuery('Sintel', '2010', film)).toBe('Sintel 2010')
-    expect(releaseQuery('Sintel', null, film)).toBe('Sintel')
-    expect(releaseQuery('Game of Thrones', '2011', episode)).toBe('Game of Thrones S01E02')
   })
 
   it('offers an episode only from that episode or a pack of its season', () => {

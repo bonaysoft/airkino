@@ -20,7 +20,6 @@ import {
   type VideoTier,
 } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
-import { seasonSearchToken } from '@shared/release-season'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
@@ -32,6 +31,7 @@ import { notifyRequest } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { videoSearchPlan } from './video-release-search'
 
 /** How many due requests one scheduled run searches; the rest wait for the next run. */
 export const DUE_BATCH = 20
@@ -85,7 +85,7 @@ interface SearchPlan {
   display: { title: string; year: string | null; imageUrl: string | null }
 }
 
-/** What to search for a request: its English title, with the season or episode it needs. */
+/** What to search for a request: a film or series as Stremio searches it (video-release-search), or the album or book. */
 async function searchPlan(
   deps: Deps,
   request: Pick<RequestRecord, 'mediaKey' | 'seasonNumber'> & { bookFormat?: RequestRecord['bookFormat'] },
@@ -95,33 +95,24 @@ async function searchPlan(
   if (kind === 'movie' || kind === 'tv') {
     const tmdb = parseTmdbMediaKey(request.mediaKey)
     if (!tmdb) throw new ResourceNotFoundError('Request item not found.')
-    const source = await resolveSourceTarget(deps, 'tmdb')
-    const summary = await deps.mediaProvider.summary(source, tmdb.kind, tmdb.tmdbId)
-    const unreleased = Boolean(summary.releaseYear && Number(summary.releaseYear) > new Date().getUTCFullYear())
-    const display = { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl }
-    if (kind === 'movie') {
-      const query = summary.releaseYear ? `${summary.title} ${summary.releaseYear}` : summary.title
-      return {
-        display,
-        mediaKind: 'video',
-        target: { kind: 'movie' },
-        inputs: [
-          { query, title: summary.title, year: summary.releaseYear ?? undefined, kind: 'movie', tmdbId: tmdb.tmdbId },
-        ],
-        unreleased,
-      }
-    }
-    const season = request.seasonNumber ?? 1
-    const token = episode
-      ? `${seasonSearchToken(season)}E${String(episode.number).padStart(2, '0')}`
-      : seasonSearchToken(season)
-    const episodeCount = episode?.episodeCount ?? (await seasonEpisodeCount(deps, tmdb.tmdbId, season))
+    const plan = await videoSearchPlan(
+      deps,
+      { kind: tmdb.kind, tmdbId: tmdb.tmdbId },
+      kind === 'tv'
+        ? {
+            seasonNumber: request.seasonNumber ?? 1,
+            episodeNumber: episode?.number ?? null,
+            episodeCount: episode?.episodeCount ?? null,
+          }
+        : {},
+    )
+    const { summary } = plan
     return {
-      display,
+      display: { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl },
       mediaKind: 'video',
-      target: { kind: 'tv', seasonNumber: season, episodeNumber: episode?.number ?? null, episodeCount },
-      inputs: [{ query: `${summary.title} ${token}`, title: summary.title, kind: 'tv', tmdbId: tmdb.tmdbId }],
-      unreleased,
+      target: plan.target,
+      inputs: plan.inputs,
+      unreleased: Boolean(summary.releaseYear && Number(summary.releaseYear) > new Date().getUTCFullYear()),
     }
   }
   if (kind === 'music') {
@@ -171,15 +162,6 @@ async function searchPlan(
       { query, searchType: 'booksearch' },
     ],
     unreleased: false,
-  }
-}
-
-async function seasonEpisodeCount(deps: Deps, tmdbId: number, season: number): Promise<number | null> {
-  try {
-    const details = await deps.mediaProvider.season(await resolveSourceTarget(deps, 'tmdb'), tmdbId, season)
-    return details.episodeCount ?? details.episodes.length ?? null
-  } catch {
-    return null
   }
 }
 

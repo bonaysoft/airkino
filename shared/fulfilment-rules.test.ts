@@ -12,6 +12,7 @@ import {
   rankReleases,
   releaseFacts,
   releaseMagnet,
+  releaseNamesSubject,
   summarizeRejections,
   videoTier,
   videoTierRank,
@@ -114,6 +115,39 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     const episode = { kind: 'tv' as const, seasonNumber: 2, episodeNumber: 7 }
     expect(judgeRelease(base, episode, release('Show.S02E07.1080p.WEB-DL')).accepted).toBe(true)
     expect(judgeRelease(base, episode, release('Show.S02E08.1080p.WEB-DL')).reason).toBe('wrong-season')
+    // An episode can play from its season pack, judged by the size of one episode of it.
+    const fromPack = { ...episode, episodeCount: 10 }
+    expect(judgeRelease(base, fromPack, pack).accepted).toBe(true)
+  })
+
+  it('takes only releases of the wanted title, by the ids an indexer reports or else by name [spec: indexing/release-of-title]', () => {
+    const subject = {
+      titles: ['The Zone of Interest', '利益区域'],
+      year: '2023',
+      imdbId: 'tt7160372',
+      tmdbId: 467244,
+    }
+    const target = { kind: 'movie' as const, subject }
+    const base = rules({ tiers: ['1080p'] })
+    expect(judgeRelease(base, target, release('The.Zone.of.Interest.2023.1080p.WEB-DL')).accepted).toBe(true)
+    expect(judgeRelease(base, target, release('Zone.of.Interest.2023.1080p.WEB-DL')).accepted).toBe(true)
+    expect(judgeRelease(base, target, release('[利益区域].2023.1080p.WEB-DL')).accepted).toBe(true)
+    // A film released a year later elsewhere still counts; another year, sequel or collection does not.
+    expect(judgeRelease(base, target, release('The.Zone.of.Interest.2024.1080p')).accepted).toBe(true)
+    expect(judgeRelease(base, target, release('The.Zone.of.Interest.1999.1080p')).reason).toBe('wrong-title')
+    expect(judgeRelease(base, target, release('Interest.Rates.2023.1080p')).reason).toBe('wrong-title')
+    expect(judgeRelease(base, target, release('The.Zone.of.Interest.Collection.1080p')).reason).toBe('wrong-title')
+    // Ids win over names.
+    expect(releaseNamesSubject({ title: 'Something else', imdbId: 7160372 }, subject, 'movie')).toBe(true)
+    expect(releaseNamesSubject({ title: 'The Zone of Interest 2023', imdbId: 1 }, subject, 'movie')).toBe(false)
+    expect(releaseNamesSubject({ title: 'Untitled', tmdbId: 467244 }, subject, 'movie')).toBe(true)
+    // Accents and a series' year do not matter.
+    expect(
+      releaseNamesSubject({ title: 'Amelie.2001.1080p' }, { ...subject, titles: ['Amélie'], year: '2001' }, 'movie'),
+    ).toBe(true)
+    expect(
+      releaseNamesSubject({ title: 'Severance.S02.1080p' }, { ...subject, titles: ['Severance'], year: '2022' }, 'tv'),
+    ).toBe(true)
   })
 
   it('chooses albums and books by format', () => {

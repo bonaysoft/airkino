@@ -30,18 +30,18 @@ export function nodeName(node: DownloaderSummary, t: Translate): string {
   return node.description ?? node.node?.nodeName ?? t('overviewUnnamedNode')
 }
 
-/** `奥本海默 · 1080p WEB-DL · 6.1 GB`: what a task fetches, by its request's title when it fulfils one. */
+/** `奥本海默 · 1080p WEB-DL · 6.1 GB`: what a task fetches, by its title when it has one. */
 export function taskTitle(task: AdminDownloadTask): string {
   return [taskName(task), task.request?.grade, task.totalBytes ? formatSize(task.totalBytes) : null]
     .filter(Boolean)
     .join(' · ')
 }
 
-/** `人生切割术 S02`: the requested title, with its season, or else the release name. */
+/** `人生切割术 S02`: the title it fetches (requested or played in Stremio), with its season, or else the release name. */
 export function taskName(task: AdminDownloadTask): string {
-  if (!task.request) return task.name
-  const season = task.request.seasonNumber
-  return season === null ? task.request.title : `${task.request.title} S${String(season).padStart(2, '0')}`
+  if (!task.media) return task.name
+  const season = task.media.seasonNumber
+  return season === null ? task.media.title : `${task.media.title} S${String(season).padStart(2, '0')}`
 }
 
 /** Minutes until a download finishes at its current speed, or null when it cannot be told. */

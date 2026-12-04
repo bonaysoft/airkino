@@ -1340,6 +1340,24 @@ function schemas() {
         { type: 'null' },
       ],
     },
+    media: {
+      description:
+        'The film or series it downloads: what its request asked for, or else the title it was started for (a Stremio stream, say).',
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['title', 'year', 'imageUrl', 'seasonNumber'],
+          properties: {
+            title: { type: 'string' },
+            year: nullableString,
+            imageUrl: nullableString,
+            seasonNumber: { type: ['integer', 'null'] },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
     infoHash: nullableString,
     totalBytes: nullableInteger,
     downloadedBytes: { type: 'integer', minimum: 0 },

@@ -11,7 +11,6 @@ import {
   pickStreamFile,
   qualityLabel,
   releaseFitsTitle,
-  releaseQuery,
   type StremioTitleId,
   type TorrentFileEntry,
 } from '@server/domain/stremio'
@@ -22,10 +21,9 @@ import {
   type LiveTicket,
   type PlayTicket,
 } from '@server/security/stremio-ticket'
-import { type FulfilmentRules, type FulfilmentTarget, rankReleases, releaseMagnet } from '@shared/fulfilment-rules'
+import { rankReleases, releaseMagnet } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
-import { seasonSearchToken } from '@shared/release-season'
 import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import {
@@ -41,9 +39,10 @@ import { resumeDownload, suspendDownload } from './downloads'
 import { hashSecret } from './identity'
 import { searchIndexersInPriority } from './indexers'
 import { resolveSourceTarget } from './media-sources'
-import { type DownloadRecord, type DownloadStatus, type IndexerSearchInput, StaleWriteError } from './ports'
+import { type DownloadRecord, type DownloadStatus, StaleWriteError } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
 import { ResourceConflictError } from './resource-errors'
+import { videoSearchPlan } from './video-release-search'
 
 /** How many releases a title offers to stream while downloading. */
 export const LIVE_CANDIDATE_LIMIT = 5
@@ -241,40 +240,18 @@ async function liveStreams(
   const active = await activeDownloadStreams(deps, ticketSecret, viewer, title, mediaKey, found.title, links)
   const activeHashes = new Set(active.hashes)
 
+  // The same plan and rules as automatic fulfilment, so the first stream is the release a
+  // request would get. Stremio Web plays in a browser, so browser-playable releases go first too.
   const rules = await getFulfilmentRules(deps)
-  // Stremio plays H.265/HDR/MKV natively, so browser-codec preference is not applied here.
-  const stremioRules: FulfilmentRules = { ...rules, video: { ...rules.video, preferBrowserPlayable: false } }
-  const target: FulfilmentTarget =
-    title.type === 'movie'
-      ? { kind: 'movie' }
-      : { kind: 'tv', seasonNumber: title.season, episodeNumber: title.episode }
-  const inputs: IndexerSearchInput[] = [
-    {
-      query: releaseQuery(found.title, found.year, title),
-      title: found.title,
-      year: found.year ?? undefined,
-      kind: found.kind,
-      imdbId: title.imdbId,
-      tmdbId: found.tmdbId,
-    },
-    ...(title.type === 'series'
-      ? [
-          {
-            query: `${found.title} ${seasonSearchToken(title.season ?? 0)}`,
-            title: found.title,
-            year: found.year ?? undefined,
-            kind: found.kind,
-            imdbId: title.imdbId,
-            tmdbId: found.tmdbId,
-          },
-        ]
-      : []),
-  ]
-
+  const plan = await videoSearchPlan(
+    deps,
+    { kind: found.kind, tmdbId: found.tmdbId, imdbId: title.imdbId },
+    title.type === 'series' ? { seasonNumber: title.season, episodeNumber: title.episode } : {},
+  )
   let ranked: ReturnType<typeof rankReleases> = []
   try {
-    const outcome = await searchIndexersInPriority(deps, 'video', inputs, (releases) => {
-      const picks = rankReleases(stremioRules, target, releases)
+    const outcome = await searchIndexersInPriority(deps, 'video', plan.inputs, (releases) => {
+      const picks = rankReleases(rules, plan.target, releases)
       return picks.length > 0 ? picks : null
     })
     ranked = outcome.choice ?? []

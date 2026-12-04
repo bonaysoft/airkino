@@ -231,7 +231,7 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
               key={task.id}
               task={task}
               name={taskTitle(task)}
-              poster={task.request?.imageUrl ?? null}
+              poster={task.media?.imageUrl ?? null}
             />
           ))}
         </ul>
@@ -463,7 +463,7 @@ function NodeCard({
                 key={task.id}
                 task={task}
                 name={taskTitle(task)}
-                poster={task.request?.imageUrl ?? null}
+                poster={task.media?.imageUrl ?? null}
               />
             ))}
           </ul>

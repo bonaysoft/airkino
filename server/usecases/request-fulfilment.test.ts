@@ -27,7 +27,7 @@ const PRO_LICENCE = {
 import { createRequest, RequestNeverGetError } from './requests'
 
 vi.mock('./media-sources', () => ({
-  resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb' })),
+  resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb', language: 'en-US' })),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
 vi.mock('./download-streams', async (original) => ({
@@ -226,6 +226,7 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
         releaseYear: kind === 'movie' ? '2023' : '2022',
         posterUrl: null,
       })),
+      imdbId: vi.fn(async () => null),
       season: vi.fn(async (_source: unknown, _id: number, seasonNumber: number) => ({
         seasonNumber,
         episodeCount: 3,
@@ -379,7 +380,9 @@ describe('automatic fulfilment', () => {
     } as never)
     expect(await fulfilRequest(future.deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'not-released' })
 
-    const offline = createDeps({ releases: { 'The Zone of Interest 2023': [release('Zone.2023.1080p.WEB-DL.H.264')] } })
+    const offline = createDeps({
+      releases: { 'The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')] },
+    })
     offline.rows.set('request-1', requestRecord())
     vi.mocked(startStreamingDownload).mockRejectedValueOnce(
       new DownloadStreamError('agent-offline', 'No Airkino downloader is online.'),
@@ -396,7 +399,7 @@ describe('automatic fulfilment', () => {
         indexer('music-only', { priority: 1, mediaKinds: ['music'] }),
         indexer('third', { priority: 3 }),
       ],
-      releases: { 'second:The Zone of Interest 2023': [release('Zone.2023.1080p.WEB-DL.H.264')] },
+      releases: { 'second:The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')] },
     })
     // listEnabled returns them sorted by priority in the real repo.
     vi.mocked(deps.indexersRepo.listEnabled).mockResolvedValue([
@@ -468,8 +471,8 @@ describe('automatic fulfilment', () => {
     const { deps, rows, searches } = createDeps({
       releases: {
         'The Zone of Interest 2023': [
-          release('Zone.2023.2160p.WEB-DL.DV.HDR.H.265', { size: 7 * GB }),
-          release('Zone.2023.2160p.WEB-DL.H.265', { size: 6 * GB }),
+          release('The.Zone.of.Interest.2023.2160p.WEB-DL.DV.HDR.H.265', { size: 7 * GB }),
+          release('The.Zone.of.Interest.2023.2160p.WEB-DL.H.265', { size: 6 * GB }),
         ],
       },
     })
@@ -483,7 +486,7 @@ describe('automatic fulfilment', () => {
         status: 'completed',
         downloadId: 'download-old',
         download: { id: 'download-old', status: 'completed', downloadedBytes: 1, totalBytes: 1 },
-        release: { title: 'Zone.2023.1080p', indexerId: 'knaben', grade: '1080p' },
+        release: { title: 'The.Zone.of.Interest.2023.1080p', indexerId: 'knaben', grade: '1080p' },
       }),
     )
     // Completion schedules the next upgrade search on the rules' interval.
@@ -493,7 +496,7 @@ describe('automatic fulfilment', () => {
     await fulfilDueRequests(deps, env, NOW + DAY)
     expect(rows.get('request-1')).toMatchObject({
       status: 'approved',
-      release: { title: 'Zone.2023.2160p.WEB-DL.H.265', grade: '2160p' },
+      release: { title: 'The.Zone.of.Interest.2023.2160p.WEB-DL.H.265', grade: '2160p' },
       nextSearchAt: null,
     })
 
@@ -559,16 +562,24 @@ describe('audiobook requests', () => {
 describe('manual fulfilment and retries', () => {
   it('lists every release for an administrator and starts the one they pick for the requester', async () => {
     const { deps, rows } = createDeps({
-      releases: { 'The Zone of Interest 2023': [release('Zone.2023.720p.HDTV'), release('Zone.2023.1080p.WEB-DL')] },
+      releases: {
+        'The Zone of Interest 2023': [
+          release('The.Zone.of.Interest.2023.720p.HDTV'),
+          release('The.Zone.of.Interest.2023.1080p.WEB-DL'),
+        ],
+      },
     })
     rows.set('request-1', requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release' }))
     const admin = { userId: 'admin', isAdmin: true }
     await expect(searchRequestReleases(deps, { userId: 'member', isAdmin: false }, 'request-1')).rejects.toThrow()
     const found = await searchRequestReleases(deps, admin, 'request-1')
-    expect(found.releases.map((item) => item.title)).toEqual(['Zone.2023.720p.HDTV', 'Zone.2023.1080p.WEB-DL'])
+    expect(found.releases.map((item) => item.title)).toEqual([
+      'The.Zone.of.Interest.2023.720p.HDTV',
+      'The.Zone.of.Interest.2023.1080p.WEB-DL',
+    ])
 
     const fulfilled = await fulfilWithRelease(deps, env, admin, 'request-1', {
-      title: 'Zone.2023.720p.HDTV',
+      title: 'The.Zone.of.Interest.2023.720p.HDTV',
       infoHash: 'f'.repeat(40),
     })
     expect(startStreamingDownload).toHaveBeenCalledWith(
@@ -599,7 +610,9 @@ describe('manual fulfilment and retries', () => {
   })
 
   it('reads saved rules over the defaults and previews against the newest film request', async () => {
-    const { deps, rows } = createDeps({ releases: { 'The Zone of Interest 2023': [release('Zone.2023.1080p')] } })
+    const { deps, rows } = createDeps({
+      releases: { 'The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p')] },
+    })
     expect(await getFulfilmentRules(deps)).toEqual(DEFAULT_FULFILMENT_RULES)
     rows.set('request-1', requestRecord())
     const preview = await previewCandidates(deps, 'video')

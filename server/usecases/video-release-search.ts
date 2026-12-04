@@ -1,0 +1,102 @@
+// What the indexers are searched for when a film or an episode is fetched, and which of the
+// releases they find are of it. Automatic fulfilment and the Stremio addon share this plan, so
+// for the same title they search the same words and the same rules pick the same release.
+
+import type { FulfilmentTarget, ReleaseSubject } from '@shared/fulfilment-rules'
+import { uniqueStrings } from '@shared/indexer-search'
+import { seasonSearchToken } from '@shared/release-season'
+import type { MediaSearchItem } from '@shared/types'
+import type { Deps } from './deps'
+import { resolveSourceTarget } from './media-sources'
+import type { IndexerSearchInput, SourceTarget } from './ports'
+
+/** Release names use English titles, so English is searched whatever language the instance reads. */
+const SEARCH_LANGUAGE = 'en-US'
+
+export interface VideoSearchPlan {
+  target: FulfilmentTarget
+  /** Searched in order on each indexer, until one finds an acceptable release. */
+  inputs: IndexerSearchInput[]
+  /** The title in the instance's language, for what the request shows. */
+  summary: MediaSearchItem
+}
+
+export interface VideoWanted {
+  seasonNumber?: number | null
+  /** One episode of the season; its season pack is searched when no single episode is found. */
+  episodeNumber?: number | null
+  episodeCount?: number | null
+}
+
+/**
+ * The search for a film, a season or one episode: its English title first, then its title in
+ * the instance's language, and only releases of that title are accepted.
+ */
+export async function videoSearchPlan(
+  deps: Deps,
+  title: { kind: 'movie' | 'tv'; tmdbId: number; imdbId?: string | null },
+  wanted: VideoWanted = {},
+): Promise<VideoSearchPlan> {
+  const source = await resolveSourceTarget(deps, 'tmdb')
+  const english = englishSource(source)
+  const [summary, englishSummary, imdbId] = await Promise.all([
+    deps.mediaProvider.summary(source, title.kind, title.tmdbId),
+    english === source ? null : deps.mediaProvider.summary(english, title.kind, title.tmdbId),
+    title.imdbId ?? deps.mediaProvider.imdbId(source, title.kind, title.tmdbId).catch(() => null),
+  ])
+  const searchTitles = uniqueStrings([englishSummary?.title ?? summary.title, summary.title])
+  const year = englishSummary?.releaseYear ?? summary.releaseYear
+  const subject: ReleaseSubject = {
+    titles: uniqueStrings([...searchTitles, summary.originalTitle, englishSummary?.originalTitle]),
+    year,
+    imdbId: imdbId ?? null,
+    tmdbId: title.tmdbId,
+  }
+  const input = (query: string): IndexerSearchInput => ({
+    query,
+    title: searchTitles[0],
+    year: year ?? undefined,
+    kind: title.kind,
+    tmdbId: title.tmdbId,
+    ...(subject.imdbId ? { imdbId: subject.imdbId } : {}),
+  })
+
+  if (title.kind === 'movie') {
+    return {
+      summary,
+      target: { kind: 'movie', subject },
+      inputs: searchTitles.map((name) => input(year ? `${name} ${year}` : name)),
+    }
+  }
+  const season = wanted.seasonNumber ?? 1
+  const episode = wanted.episodeNumber ?? null
+  const episodeCount = wanted.episodeCount ?? (await seasonEpisodeCount(deps, source, title.tmdbId, season))
+  const seasonToken = seasonSearchToken(season)
+  const episodeQueries = episode
+    ? searchTitles.map((name) => `${name} ${seasonToken}E${String(episode).padStart(2, '0')}`)
+    : []
+  return {
+    summary,
+    target: { kind: 'tv', seasonNumber: season, episodeNumber: episode, episodeCount, subject },
+    inputs: [...episodeQueries, ...searchTitles.map((name) => `${name} ${seasonToken}`)].map(input),
+  }
+}
+
+function englishSource(source: SourceTarget): SourceTarget {
+  if (source.language.toLowerCase().startsWith('en') && !source.originalLanguage) return source
+  return { ...source, language: SEARCH_LANGUAGE, originalLanguage: false }
+}
+
+async function seasonEpisodeCount(
+  deps: Deps,
+  source: SourceTarget,
+  tmdbId: number,
+  season: number,
+): Promise<number | null> {
+  try {
+    const details = await deps.mediaProvider.season(source, tmdbId, season)
+    return details.episodeCount ?? details.episodes.length ?? null
+  } catch {
+    return null
+  }
+}
