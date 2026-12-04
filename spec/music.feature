@@ -76,7 +76,7 @@ Feature: Music
     Given AirMeta lists Deezer, and Deezer has an album with the same title by the same artist
     When a member browses Music: Library, Discover, Saved, an album or an artist
     Then the album shows Deezer's cover, and an artist in Library shows their Deezer photo
-    And the match is kept, so later pages show it without asking Deezer again
+    And Airkino keeps no copy of the match: AirMeta keeps Deezer's answers, so later pages show it at once
     And an album Deezer does not have keeps its Cover Art Archive cover
 
   @music/artist-profile-partial @api

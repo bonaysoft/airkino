@@ -33,7 +33,6 @@ function depsWith(
       batch: async () => [],
     },
     musicProvider: { artist: async () => lookup },
-    musicArtworkRepo: { find: async () => new Map(), save: async () => {} },
     musicArtwork: {
       artistPhotos: async (artists: unknown[]) => {
         photosAsked.push(...artists)

@@ -1587,19 +1587,6 @@ export interface SpotifyChartProvider {
   chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
 }
 
-/** Artwork already looked for, kept by key; a record without an image says nothing matched. */
-export interface MusicArtworkRecord {
-  key: string
-  imageUrl: string | null
-  thumbnailUrl: string | null
-  checkedAt: number
-}
-
-export interface MusicArtworkRepo {
-  find(keys: string[]): Promise<Map<string, MusicArtworkRecord>>
-  save(records: MusicArtworkRecord[]): Promise<void>
-}
-
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */
 export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'> & {
   /** Deezer artist ids from MusicBrainz's links; an artist can have several. */
