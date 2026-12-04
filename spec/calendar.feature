@@ -27,6 +27,13 @@ Feature: Calendar
     When each opens the calendar
     Then each sees only entries from their own library
 
+  @calendar/large-library @api
+  Scenario: A large library still shows its release dates and file availability
+    Given a user who saved over a hundred films, including two releasing this month
+    And their library holds only one of the two films
+    When they open the calendar for that month
+    Then both films appear on their release dates with the correct library status
+
   @calendar/unavailable-title @usecase
   Scenario: A title the metadata provider cannot return does not break the calendar
     Given a user whose library holds a title the metadata provider can no longer return

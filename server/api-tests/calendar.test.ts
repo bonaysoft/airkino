@@ -140,6 +140,64 @@ describe('library calendar', () => {
     })
   })
 
+  it('shows releases and file availability for a large library [spec: calendar/large-library]', async () => {
+    const userId = 'calendar-large-library'
+    const cookie = await signIn(userId, 'admin')
+    const source = await request('/api/media-sources', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        description: 'TMDB',
+        kind: 'tmdb',
+        mode: 'custom',
+        credentials: { apiKey: 'tmdb-token' },
+        options: { language: 'en-US' },
+        enabled: true,
+      }),
+    })
+    expect(source.status).toBe(201)
+
+    const tmdbIds = Array.from({ length: 101 }, (_, index) => 1000 + index)
+    await env.DB.batch([
+      ...tmdbIds.map((tmdbId) =>
+        env.DB.prepare(
+          `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
+           VALUES (?, ?, ?, 'movie', ?, '2026-12-01', '2026-12-01', '2026-12-01')`,
+        ).bind(`${userId}-${tmdbId}`, userId, `tmdb:movie:${tmdbId}`, tmdbId),
+      ),
+      env.DB.prepare(
+        `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
+         VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
+      ),
+      env.DB.prepare(
+        `INSERT INTO media_files
+           (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
+         VALUES ('calendar-film', 1100, 'movie', 'calendar-storage', 'film.mkv', 'film.mkv', 1, '{}', 1, 1)`,
+      ),
+    ])
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const url = new URL(input.toString())
+      const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname)
+      if (!match) throw new Error(`Unexpected TMDB request: ${url}`)
+      const id = Number(match[1])
+      const date = id === 1000 ? '2026-12-11' : id === 1100 ? '2026-12-12' : '2026-11-01'
+      return Response.json({
+        id,
+        title: `Film ${id}`,
+        release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: date }] }] },
+      })
+    })
+
+    const entries = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', { cookie })
+    expect(entries.status).toBe(200)
+    expect(await entries.json()).toMatchObject({
+      items: [
+        { tmdbId: 1000, date: '2026-12-11', status: 'saved' },
+        { tmdbId: 1100, date: '2026-12-12', status: 'available' },
+      ],
+    })
+  })
+
   it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {
     const airmeta = 'https://airmeta-calendar.airkino.test'
     const cookie = await signIn('calendar-dave', 'admin')
