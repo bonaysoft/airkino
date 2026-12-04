@@ -1,8 +1,13 @@
-import type { AddonTarget, BangumiSubject, FanartTitle, MetadataAddonsProvider } from '@server/usecases/ports'
+import type {
+  AddonTarget,
+  BangumiSubject,
+  BangumiTarget,
+  FanartTitle,
+  MetadataAddonsProvider,
+} from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type { MediaExternalRating } from '@shared/types'
 
-const BANGUMI_BASE = 'https://api.bgm.tv/v0'
 // Bangumi asks every client to name itself.
 const BANGUMI_USER_AGENT = 'airkino/1.0 (https://github.com/bonaysoft/airkino)'
 // Scores and art change slowly, and OMDb's free key allows 1,000 reads a day.
@@ -192,21 +197,28 @@ function toBangumiSubject(payload: BangumiSubjectResponse): BangumiSubject | nul
   }
 }
 
-export async function searchBangumi(name: string): Promise<BangumiSubject | null> {
-  const url = new URL(`${BANGUMI_BASE}/search/subjects`)
+/** The first anime Bangumi finds by this name. AirMeta takes the search as a GET, Bangumi as a POST. */
+export async function searchBangumi(target: BangumiTarget, name: string): Promise<BangumiSubject | null> {
+  const url = new URL(`${target.baseUrl}/v0/search/subjects`)
   url.searchParams.set('limit', '1')
-  const payload = await readJson<{ data?: BangumiSubjectResponse[] }>('Bangumi', url, {
+  // Type 2 is anime.
+  let init: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': BANGUMI_USER_AGENT },
-    // Type 2 is anime.
     body: JSON.stringify({ keyword: name, filter: { type: [2] } }),
-  })
+  }
+  if (target.viaAirMeta) {
+    url.searchParams.set('keyword', name)
+    url.searchParams.set('type', '2')
+    init = {}
+  }
+  const payload = await readJson<{ data?: BangumiSubjectResponse[] }>('Bangumi', url, init)
   const first = payload.data?.[0]
   return first ? toBangumiSubject(first) : null
 }
 
-export async function readBangumiSubject(id: number): Promise<BangumiSubject> {
-  const payload = await readJson<BangumiSubjectResponse>('Bangumi', `${BANGUMI_BASE}/subjects/${id}`, {
+export async function readBangumiSubject(target: BangumiTarget, id: number): Promise<BangumiSubject> {
+  const payload = await readJson<BangumiSubjectResponse>('Bangumi', `${target.baseUrl}/v0/subjects/${id}`, {
     headers: { 'User-Agent': BANGUMI_USER_AGENT },
   })
   const subject = toBangumiSubject(payload)

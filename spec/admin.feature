@@ -47,6 +47,7 @@ Feature: Admin connectors
     When they choose the official mode for TMDB or MusicBrainz
     Then searches and details for that provider, and album covers for MusicBrainz, are read from AirMeta without credentials
     And when they choose the custom mode, TMDB is read directly with their own key and MusicBrainz and Cover Art Archive are read directly without one
+    And Open Library, while they have not chosen a mode for it, is read from AirMeta whenever AirMeta lists it
 
   @admin/metadata-source-official-only-listed @web
   Scenario: The official mode is offered only for providers AirMeta lists
@@ -93,6 +94,14 @@ Feature: Admin connectors
     When one of them is turned on without an API key
     Then its reads go to AirMeta and carry no key
     And once the administrator saves their own key, its reads go to the provider itself with that key
+
+  @admin/metadata-public-addons-through-airmeta @usecase
+  Scenario: A turned-on Bangumi reads AirMeta when AirMeta serves it
+    Given the administrator has turned Bangumi on
+    When AirMeta lists Bangumi
+    Then Bangumi's searches and subjects are read from AirMeta, and its row says it is read through AirMeta
+    And when AirMeta does not list it, Bangumi's own public API is read instead
+    And Bangumi stays off until the administrator turns it on, whether or not AirMeta lists it
 
   @admin/metadata-addons-default-on @usecase
   Scenario: The add-ons AirMeta serves are on until the administrator turns them off
