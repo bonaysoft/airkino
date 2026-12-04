@@ -306,6 +306,41 @@ describe('web player', () => {
     )
   })
 
+  it("shows the title's logo while it loads, and the spinner without one [spec: playback/web-player]", async () => {
+    serveFilm({ logoUrl: '/art/dune-logo.png' })
+    let release = () => {}
+    server.use(
+      http.get('/api/playback/movies/:tmdbId', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json(playbackState())
+      }),
+    )
+    renderApp(`/watch/movie/${DUNE}?file=f-1080`, { role: 'user' })
+
+    // Before the player knows where to start, and after, while the title loads.
+    const before = await screen.findByRole('status', { name: 'Getting it ready…' })
+    await waitFor(() => expect(before.querySelector('img')).toHaveAttribute('src', '/art/dune-logo.png'))
+    release()
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    const loading = screen.getByRole('status', { name: 'Getting it ready…' })
+    const logo = loading.querySelector('img') as HTMLImageElement
+    expect(logo).toHaveAttribute('src', '/art/dune-logo.png')
+    expect(loading.querySelector('svg')).toBeNull()
+
+    // A logo that fails to load gives way to the spinner.
+    fireEvent.error(logo)
+    await waitFor(() => expect(loading.querySelector('img')).toBeNull())
+    expect(loading.querySelector('svg')).not.toBeNull()
+
+    Object.defineProperty(video, 'readyState', { configurable: true, value: HTMLMediaElement.HAVE_ENOUGH_DATA })
+    fireEvent(video, new Event('loadedmetadata'))
+    fireEvent(video, new Event('canplay'))
+    await act(() => video.play())
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Getting it ready…' })).toBeNull())
+  })
+
   it('goes back to the page it was opened from, without adding that page again [spec: playback/web-player]', async () => {
     serveFilm({})
     const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
@@ -832,6 +867,7 @@ function serveFilm(options: {
   playback?: Partial<PlaybackState>
   downloading?: boolean
   tech?: MediaFileTech
+  logoUrl?: string | null
 }): PlaybackReport[] {
   browserPlaysMp4()
   const reports: PlaybackReport[] = []
@@ -861,7 +897,7 @@ function serveFilm(options: {
     watch: null,
     videos: [],
     images: [],
-    logoUrl: null,
+    logoUrl: options.logoUrl ?? null,
     collection: null,
     directorFilms: [],
     recommendations: [],

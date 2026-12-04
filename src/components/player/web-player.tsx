@@ -96,6 +96,8 @@ interface WebPlayerProps {
   /** For an episode: "Season 1 · Episode 3 · Half Loop". */
   subtitle?: string
   poster?: string | null
+  /** The title's logo art, the one its pages show; it stands in for the spinner while loading. */
+  logo?: string | null
   /** Where progress is saved; null for a title the media server does not track. */
   playbackTitle: PlaybackTitle | null
   playback: PlaybackState | null
@@ -160,6 +162,7 @@ function PlayerSurface({
   title,
   subtitle,
   poster,
+  logo,
   playbackTitle,
   playback,
   subtitles,
@@ -179,6 +182,9 @@ function PlayerSurface({
 
   const paused = usePlayer((state) => state.paused)
   const waiting = usePlayer((state) => state.waiting || (!state.canPlay && !state.error))
+  // The logo shows only while the title first loads; a stall mid-play shows the spinner, so the
+  // logo never pulses over the film itself.
+  const firstLoad = usePlayer((state) => !state.canPlay)
   const failed = usePlayer((state) => state.error !== null) || mpvAddress.isError
   const time = usePlayer((state) => state.currentTime)
   const mediaDuration = usePlayer((state) => state.duration)
@@ -634,7 +640,7 @@ function PlayerSurface({
 
       <div aria-hidden="true" className={cn(scrimClassName, !chromeVisible && 'opacity-0')} />
 
-      {waiting && !failed ? <LoadingSpinner /> : null}
+      {waiting && !failed ? <LoadingSpinner logo={firstLoad ? logo : null} /> : null}
       {failed ? (
         <div className="absolute inset-0 grid place-items-center p-6">
           <div
@@ -925,28 +931,45 @@ export function PlayerLoading({
   title,
   subtitle,
   poster,
+  logo,
   backHref,
 }: {
   title: string
   subtitle?: string
   poster?: string | null
+  logo?: string | null
   backHref: string
 }) {
   return (
     <div data-theme="dark" className="fixed inset-0 z-50 overflow-hidden bg-shade text-ink">
       {poster ? <img src={poster} alt="" className="absolute inset-0 size-full object-contain" /> : null}
       <div aria-hidden="true" className={scrimClassName} />
-      <LoadingSpinner />
+      <LoadingSpinner logo={logo} />
       <TopBar title={title} subtitle={subtitle} backHref={backHref} />
     </div>
   )
 }
 
-function LoadingSpinner() {
+/** The title's logo, pulsing, while it loads; the spinner when it has none or the logo fails. */
+function LoadingSpinner({ logo }: { logo?: string | null }) {
   const { t } = useTranslation()
+  const [brokenLogo, setBrokenLogo] = useState<string | null>(null)
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center">
-      <LoaderCircle className="size-10 animate-spin text-ink-2" aria-label={t('watchPreparing')} />
+    <div
+      role="status"
+      aria-label={t('watchPreparing')}
+      className="pointer-events-none absolute inset-0 grid place-items-center p-6"
+    >
+      {logo && logo !== brokenLogo ? (
+        <img
+          src={logo}
+          alt=""
+          onError={() => setBrokenLogo(logo)}
+          className="max-h-[min(22vh,180px)] max-w-[min(60vw,520px)] animate-pulse object-contain drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] motion-reduce:animate-none"
+        />
+      ) : (
+        <LoaderCircle className="size-10 animate-spin text-ink-2" aria-hidden="true" />
+      )}
     </div>
   )
 }

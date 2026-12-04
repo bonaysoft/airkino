@@ -36,10 +36,11 @@ export function WatchMoviePage() {
   const title = details.data?.title ?? ''
   const backHref = `/movies/${tmdbId}`
   const poster = details.data?.backdropUrl ?? null
+  const logo = details.data?.logoUrl ?? null
   const next = queuedNext(searchParams.get('queue'), location.pathname)
 
   if (action?.kind === 'play' || action?.kind === 'playNow') {
-    if (playback.isPending) return <PlayerLoading title={title} poster={poster} backHref={backHref} />
+    if (playback.isPending) return <PlayerLoading title={title} poster={poster} logo={logo} backHref={backHref} />
     if (action.kind === 'play') {
       return (
         <WebPlayer
@@ -48,6 +49,7 @@ export function WatchMoviePage() {
           fileId={action.version.id}
           title={title || action.version.fileName}
           poster={poster}
+          logo={logo}
           playbackTitle={{ kind: 'movie', tmdbId }}
           playback={playback.data ?? null}
           subtitles={subtitles.data ?? []}
@@ -64,6 +66,7 @@ export function WatchMoviePage() {
           src={file.links.stream}
           title={title || file.path}
           poster={poster}
+          logo={logo}
           playbackTitle={{ kind: 'movie', tmdbId }}
           playback={playback.data ?? null}
           subtitles={[]}
@@ -73,7 +76,7 @@ export function WatchMoviePage() {
         />
       )
     }
-    if (!downloadFiles.error) return <PlayerLoading title={title} poster={poster} backHref={backHref} />
+    if (!downloadFiles.error) return <PlayerLoading title={title} poster={poster} logo={logo} backHref={backHref} />
     return (
       <Notice title={title} backHref={backHref}>
         {t('playerUnavailable')}
@@ -99,7 +102,7 @@ export function WatchMoviePage() {
       </Notice>
     )
   }
-  return <PlayerLoading title={title} poster={poster} backHref={backHref} />
+  return <PlayerLoading title={title} poster={poster} logo={logo} backHref={backHref} />
 }
 
 /**
@@ -173,9 +176,10 @@ export function WatchEpisodePage() {
   }))
 
   const poster = episode?.stillUrl ?? series.data?.backdropUrl ?? null
+  const logo = series.data?.logoUrl ?? null
   if (play.kind === 'play' || play.kind === 'playNow') {
     if (playback.isPending)
-      return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} backHref={backHref} />
+      return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} logo={logo} backHref={backHref} />
     const src = play.kind === 'play' ? play.version.links.stream : play.stream
     return (
       <WebPlayer
@@ -185,6 +189,7 @@ export function WatchEpisodePage() {
         title={seriesTitle}
         subtitle={subtitle}
         poster={poster}
+        logo={logo}
         playbackTitle={playbackTitle}
         playback={playback.data ?? null}
         subtitles={play.kind === 'play' ? (subtitles.data ?? []) : []}
@@ -211,7 +216,7 @@ export function WatchEpisodePage() {
       </Notice>
     )
   }
-  return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} backHref={backHref} />
+  return <PlayerLoading title={seriesTitle} subtitle={subtitle} poster={poster} logo={logo} backHref={backHref} />
 }
 
 function queuedNext(queueId: string | null, pathname: string) {
