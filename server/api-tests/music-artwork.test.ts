@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test'
+import { createMetadataCloud } from '@server/adapters/gateways/metadata-cloud'
 import { createDeezerArtwork } from '@server/adapters/providers/deezer-artwork'
 import { findAlbumArtwork, findArtistArtwork, withMusicArtwork } from '@server/usecases/music-artwork'
 import type { MetadataRead, MetadataReadResult, MusicProvider } from '@server/usecases/ports'
@@ -42,6 +43,49 @@ describe('official music artwork', () => {
 
     const table = await env.DB.prepare("SELECT name FROM sqlite_master WHERE name = 'music_artwork'").first()
     expect(table).toBeNull()
+  })
+
+  it("gives every album of a 60-album library Deezer's cover when Deezer has it [spec: music/official-artwork]", async () => {
+    const { deps, batch } = airMeta((read) => {
+      const title = decodeURIComponent(read.path.replaceAll('+', ' ')).match(/album:"(Album \d+)"/)?.[1]
+      return deezer(
+        title ? [{ title, artist: { name: 'Radiohead' }, cover_xl: `${title}-xl`, cover_big: `${title}-big` }] : [],
+      )
+    })
+    const albums = Array.from({ length: 60 }, (_, index) => ({
+      key: `musicbrainz:release-group:library-${index}`,
+      title: `Album ${index}`,
+      artist: 'Radiohead',
+    }))
+    const found = await findAlbumArtwork(deps, albums)
+    expect(found.size).toBe(60)
+    expect(found.get(albums[59]?.key as string)).toEqual({ imageUrl: 'Album 59-xl', thumbnailUrl: 'Album 59-big' })
+    expect(batch).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves an album AirMeta refuses on its Cover Art Archive cover and the others on Deezer's [spec: music/official-artwork]", async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      return Response.json({
+        responses: body.requests.map(({ path }) => {
+          const title = decodeURIComponent(path.replaceAll('+', ' ')).match(/album:"(Album \d+)"/)?.[1]
+          if (title === 'Album 1') return { status: 429, body: null }
+          return { status: 200, body: { data: [{ title, artist: { name: 'Radiohead' }, cover_xl: `${title}-xl` }] } }
+        }),
+      })
+    })
+    const cloud = createMetadataCloud('https://airmeta.test', fetch)
+    const deps = {
+      metadataCloud: { ...cloud, providers: async () => ['deezer'] } as never,
+      musicArtwork: createDeezerArtwork(cloud),
+    }
+    const albums = [0, 1, 2].map((index) => ({
+      key: `musicbrainz:release-group:refused-${index}`,
+      title: `Album ${index}`,
+      artist: 'Radiohead',
+    }))
+    const found = await findAlbumArtwork(deps, albums)
+    expect([...found.keys()]).toEqual([albums[0]?.key, albums[2]?.key])
   })
 
   it("finds an artist's Deezer photo under their MusicBrainz key", async () => {

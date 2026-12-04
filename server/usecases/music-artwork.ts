@@ -10,10 +10,9 @@ import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
 import type { AlbumArtworkQuery, ArtistArtworkQuery, MusicArtwork, MusicArtworkProvider, MusicProvider } from './ports'
 
-// One page asks Deezer, through AirMeta, about at most this many albums or artists, so one page
-// never spends the client's whole AirMeta budget (300 reads a minute; an album takes up to two).
-// AirMeta keeps Deezer's answers, so Airkino keeps no copy of its own.
-export const MAX_LOOKUPS = 48
+// AirMeta keeps Deezer's answers and charges a client's budget only for the reads it has not kept,
+// so a page asks about every album or artist on it and Airkino keeps no copy of its own. A read
+// AirMeta refuses leaves that item on its Cover Art Archive cover until a later page asks again.
 
 export type MusicArtworkDeps = Partial<Pick<Deps, 'metadataCloud' | 'musicArtwork'>>
 
@@ -39,7 +38,7 @@ async function findArtwork<Q extends { key: string }>(
   lookup: (provider: MusicArtworkProvider, queries: Q[]) => Promise<(MusicArtwork | null | undefined)[]>,
 ): Promise<Map<string, MusicArtwork>> {
   const found = new Map<string, MusicArtwork>()
-  const ask = [...new Map(queries.map((query) => [query.key, query])).values()].slice(0, MAX_LOOKUPS)
+  const ask = [...new Map(queries.map((query) => [query.key, query])).values()]
   if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer'))) return found
   try {
     const answers = await lookup(deps.musicArtwork, ask)

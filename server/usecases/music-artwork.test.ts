@@ -1,6 +1,6 @@
 import type { MusicAlbumSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { findAlbumArtwork, MAX_LOOKUPS, withMusicArtwork } from './music-artwork'
+import { findAlbumArtwork, withMusicArtwork } from './music-artwork'
 import type { MusicProvider } from './ports'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
@@ -34,11 +34,12 @@ describe('music artwork', () => {
     expect(albumCovers).toHaveBeenCalledTimes(2)
   })
 
-  it('asks about at most MAX_LOOKUPS albums on one page', async () => {
+  it('asks about every album on a page, however long, in one call', async () => {
     const { deps, albumCovers } = depsWith()
-    const albums = Array.from({ length: MAX_LOOKUPS + 5 }, (_, index) => ({ ...query, key: `album-${index}` }))
+    const albums = Array.from({ length: 120 }, (_, index) => ({ ...query, key: `album-${index}` }))
     await findAlbumArtwork(deps, albums)
-    expect(albumCovers.mock.calls[0]?.[0]).toEqual(albums.slice(0, MAX_LOOKUPS))
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual(albums)
   })
 
   it('finds nothing when AirMeta does not list Deezer or cannot answer', async () => {

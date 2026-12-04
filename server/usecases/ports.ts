@@ -1465,7 +1465,8 @@ export interface MetadataCloud {
   providers(): Promise<MetadataProviderId[]>
   /**
    * Reads many mirrored paths in one request (AirMeta's `POST /v1/batch`), one answer per read in
-   * order. Throws when the cloud cannot be reached.
+   * order. Never throws: a read the cloud refuses or cannot answer comes back with that status
+   * (429 when the client's budget is spent, 502 when the cloud cannot be reached), the rest intact.
    */
   batch(reads: MetadataRead[]): Promise<MetadataReadResult[]>
 }
