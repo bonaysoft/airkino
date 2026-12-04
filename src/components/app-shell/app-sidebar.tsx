@@ -28,7 +28,17 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 28 28" aria-hidden="true" className={cn('size-[26px] shrink-0', className)}>
       <rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)" />
-      <path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)" />
+      <g transform="translate(14 14) scale(.44) translate(-32 -32.5)" fill="var(--brand-ink)">
+        <path d="M10 26C10 10 54 10 54 26Z" />
+        <rect x="10" y="31" width="44" height="21" rx="5" />
+        <path
+          d="M32 18.5 41 28.5 32 38.5 23 28.5Z"
+          fill="var(--brand)"
+          stroke="var(--brand-ink)"
+          strokeWidth="3.5"
+          strokeLinejoin="round"
+        />
+      </g>
     </svg>
   )
 }

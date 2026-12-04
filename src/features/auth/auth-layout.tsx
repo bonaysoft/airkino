@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Eye, EyeOff } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BrandMark } from '@/components/app-shell/app-sidebar'
 import { getTmdbLanguage, supportedLanguages } from '@/i18n'
 import { useSignInBackdrops } from '@/lib/identity'
 import { chooseSignedOutLanguage } from '@/lib/interface-language'
@@ -121,15 +122,6 @@ function SignInBackdrops() {
         </>
       ) : null}
     </>
-  )
-}
-
-export function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 28 28" className={className} aria-hidden="true">
-      <rect x="1" y="1" width="26" height="26" rx="7" className="fill-brand" />
-      <path d="M8 9.5 20 14 8 18.5z" className="fill-brand-ink" />
-    </svg>
   )
 }
 
