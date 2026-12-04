@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { albumPath } from '@/components/music/music-format'
 import { ReleaseSearchSurface } from '@/components/release-search-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -102,9 +103,7 @@ export function BookReleaseSearchPage() {
   )
 }
 
-export function MusicReleaseSearchPage() {
-  const { key } = useParams()
-  const mediaKey = key ?? ''
+export function MusicReleaseSearchPage({ mediaKey }: { mediaKey: string }) {
   const details = useMusicAlbumDetails(mediaKey)
   const rawAlbum = details.data ?? null
   const album = rawAlbum?.mediaKey === mediaKey ? rawAlbum : null
@@ -127,7 +126,7 @@ export function MusicReleaseSearchPage() {
             : t('mediaNotFound')
       }
       fallbackPath="/music"
-      parentPath={mediaKey ? `/music/${encodeURIComponent(mediaKey)}` : '/music'}
+      parentPath={albumPath(mediaKey)}
       onContextRetry={() => void details.refetch()}
     />
   )

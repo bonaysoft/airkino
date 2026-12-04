@@ -13,7 +13,7 @@ import {
   TrackRow,
   TrackTableHead,
 } from '@/components/music/music-chrome'
-import { albumPath, artistPath, formatLabel } from '@/components/music/music-format'
+import { albumPath, artistPath, formatLabel, songPath } from '@/components/music/music-format'
 import { EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMusicPlayer } from '@/contexts/music-player'
@@ -198,6 +198,7 @@ export function SongList({ tracks, label }: { tracks: LibraryTrack[]; label: str
             key={track.id}
             number={index + 1}
             title={track.title}
+            to={songPath(track.recordingKey)}
             subtitle={track.artist ?? t('unknown')}
             album={<Link to={albumPath(track.albumKey)}>{track.albumTitle}</Link>}
             quality={formatLabel(track.format)}
@@ -313,14 +314,14 @@ export function MusicSavedPage() {
             {liked.map((song, index) => {
               const track = playable[index]
               const current = Boolean(track && player.current?.id === track.id)
-              const albumKey = song.release ? `musicbrainz:release-group:${song.release.externalId}` : null
               return (
                 <TrackRow
                   key={song.mediaKey}
                   number={index + 1}
                   title={song.title}
+                  to={songPath(song.mediaKey)}
                   subtitle={song.artists.join(', ') || t('unknown')}
-                  album={song.release && albumKey ? <Link to={albumPath(albumKey)}>{song.release.title}</Link> : ''}
+                  album={song.release ? <Link to={albumPath(song.release.externalId)}>{song.release.title}</Link> : ''}
                   quality={track ? formatLabel(track.format) : null}
                   durationMs={song.durationMs}
                   current={current}

@@ -1,5 +1,6 @@
 import { chartDefinitions } from '@server/usecases/charts'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
+import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }
@@ -15,6 +16,15 @@ const q = query('q', { type: 'string', minLength: 1, maxLength: 200 })
 export function catalogPathParameter(operationId: string, name: string): object | undefined {
   if (name === 'chartId')
     return { name, in: 'path', required: true, schema: { type: 'string', enum: chartDefinitions.map(({ id }) => id) } }
+  if (operationId === 'getMusicSourceItem') {
+    const schema =
+      name === 'source'
+        ? { type: 'string', enum: MUSIC_ID_SOURCES }
+        : name === 'type'
+          ? { type: 'string', enum: MUSIC_ID_TYPES }
+          : { type: 'string', pattern: '^[0-9A-Za-z]{1,22}$', description: 'The id on the music service.' }
+    return { name, in: 'path', required: true, schema }
+  }
   if (name !== 'mediaKey') return undefined
   const prefixes: Record<string, string> = {
     getBook: 'openlibrary:work:OL[0-9]+W',
@@ -393,7 +403,7 @@ export function catalogSchemas() {
     },
     Recording: {
       type: 'object',
-      required: ['mediaKey', 'title', 'artists', 'durationMs', 'isrcs', 'albumEditions', 'links'],
+      required: ['mediaKey', 'title', 'artists', 'durationMs', 'isrcs', 'albumEditions', 'album', 'links'],
       properties: {
         mediaKey: string,
         title: string,
@@ -408,6 +418,10 @@ export function catalogSchemas() {
         durationMs: { type: ['integer', 'null'], minimum: 0 },
         isrcs: strings,
         links,
+        album: {
+          description: 'The album the song is filed under when it is got.',
+          oneOf: [{ type: 'null' }, ref('RecordingAlbum')],
+        },
         albumEditions: {
           type: 'array',
           items: {
@@ -416,6 +430,56 @@ export function catalogSchemas() {
             properties: { mediaKey: string, title: string, links },
           },
         },
+      },
+    },
+    RecordingAlbum: {
+      type: 'object',
+      required: ['mediaKey', 'releaseGroupMbid', 'title', 'primaryType', 'releaseYear', 'coverArt', 'links'],
+      properties: {
+        mediaKey: string,
+        releaseGroupMbid: string,
+        title: string,
+        primaryType: { type: ['string', 'null'] },
+        releaseYear: { type: ['string', 'null'] },
+        coverArt: {
+          type: 'object',
+          required: ['frontUrl', 'frontThumbnailUrl', 'backUrl', 'backThumbnailUrl'],
+          properties: {
+            frontUrl: { type: ['string', 'null'] },
+            frontThumbnailUrl: { type: ['string', 'null'] },
+            backUrl: { type: ['string', 'null'] },
+            backThumbnailUrl: { type: ['string', 'null'] },
+          },
+        },
+        links,
+      },
+    },
+    MusicSourceItem: {
+      type: 'object',
+      required: ['source', 'type', 'id', 'musicbrainz', 'title', 'artist', 'sourceUrl', 'links'],
+      properties: {
+        source: { type: 'string', enum: MUSIC_ID_SOURCES },
+        type: { type: 'string', enum: MUSIC_ID_TYPES },
+        id: string,
+        musicbrainz: {
+          description: 'The MusicBrainz ids AirMeta matched the item to; null while MusicBrainz does not know it.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              required: ['recording', 'releaseGroup', 'artist'],
+              properties: {
+                recording: { type: ['string', 'null'] },
+                releaseGroup: { type: ['string', 'null'] },
+                artist: { type: ['string', 'null'] },
+              },
+            },
+          ],
+        },
+        title: { type: ['string', 'null'] },
+        artist: { type: ['string', 'null'] },
+        sourceUrl: { type: 'string', format: 'uri' },
+        links,
       },
     },
     Chart: {

@@ -1,11 +1,32 @@
-/** The album page of a MusicBrainz album or edition. */
-export function albumPath(mediaKey: string): string {
-  return `/music/${encodeURIComponent(mediaKey)}`
+import { isMusicBrainzId, parseMediaKey } from '@shared/media-key'
+
+/** The MusicBrainz id of a `musicbrainz:<type>:<mbid>` key, or a bare MusicBrainz id; null for anything else. */
+function mbidOf(key: string, type: string): string | null {
+  if (isMusicBrainzId(key)) return key
+  const parts = parseMediaKey(key)
+  return parts?.provider === 'musicbrainz' && parts.resourceType === type && isMusicBrainzId(parts.id) ? parts.id : null
 }
 
-/** The artist page of a MusicBrainz artist (`musicbrainz:artist:<mbid>`). */
+/**
+ * An album's page, `/music/albums/<release group mbid>`, from its release group's key or id. An
+ * edition's key (`musicbrainz:release:<mbid>`) opens `/music/editions/<mbid>`, which goes on to
+ * its album.
+ */
+export function albumPath(key: string): string {
+  const edition = mbidOf(key, 'release')
+  if (edition && !isMusicBrainzId(key)) return `/music/editions/${edition}`
+  return `/music/albums/${mbidOf(key, 'release-group') ?? encodeURIComponent(key)}`
+}
+
+/** A song's page, `/music/songs/<recording mbid>`; null for a song MusicBrainz does not list. */
+export function songPath(recordingKey: string | null | undefined): string | null {
+  const mbid = recordingKey ? mbidOf(recordingKey, 'recording') : null
+  return mbid ? `/music/songs/${mbid}` : null
+}
+
+/** An artist's page, `/music/artists/<mbid>`, from their key (`musicbrainz:artist:<mbid>`) or id. */
 export function artistPath(artistKey: string): string {
-  return `/music/artists/${encodeURIComponent(artistKey)}`
+  return `/music/artists/${mbidOf(artistKey, 'artist') ?? encodeURIComponent(artistKey)}`
 }
 
 /** A track's length as `m:ss`. */

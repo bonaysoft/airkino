@@ -3,6 +3,8 @@ import type {
   MusicAlbumDetails,
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
+  MusicIdSource,
+  MusicIdType,
   MusicReleaseKind,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +14,8 @@ import {
   getFavoriteSongs,
   getLibraryAlbum,
   getMusicArtist,
+  getMusicRecording,
+  getMusicSourceItem,
   listLibraryAlbums,
   listLibraryArtists,
   listLibraryTracks,
@@ -51,6 +55,24 @@ export function useMusicArtist(artistKey: string | null) {
     queryFn: () => getMusicArtist(artistKey ?? ''),
     enabled: Boolean(artistKey),
     staleTime: 10 * 60_000,
+  })
+}
+
+/** A MusicBrainz song (`musicbrainz:recording:<mbid>`) with the album it is filed under. */
+export function useMusicRecording(mediaKey: string) {
+  return useQuery({
+    queryKey: queryKeys.music.recording(mediaKey),
+    queryFn: () => getMusicRecording(mediaKey),
+    staleTime: 10 * 60_000,
+  })
+}
+
+/** A music service's item by its id there, with the MusicBrainz ids AirMeta matched it to. */
+export function useMusicSourceItem(source: MusicIdSource, type: MusicIdType, id: string) {
+  return useQuery({
+    queryKey: queryKeys.music.sourceItem(source, type, id),
+    queryFn: () => getMusicSourceItem(source, type, id),
+    retry: false,
   })
 }
 

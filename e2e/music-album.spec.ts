@@ -84,7 +84,7 @@ test('a member gets an album, it downloads into the library and plays in the min
     // The stub cloud listing can drop a connection; the page then says the provider is
     // unavailable until the listing is read again, so load it until it shows the album.
     await expect(async () => {
-      await page.goto(`/music/${encodeURIComponent(ALBUM_KEY)}`)
+      await page.goto(`/music/albums/${RELEASE_GROUP}`)
       await expect(page.getByRole('heading', { level: 1, name: 'OK Computer' })).toBeVisible({ timeout: 5_000 })
     }).toPass({ timeout: 90_000, intervals: [3_000] })
     await page.getByRole('button', { name: 'Get it' }).click()

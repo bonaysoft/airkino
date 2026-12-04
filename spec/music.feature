@@ -215,3 +215,18 @@ Feature: Music
     Given the drive holds no music
     When a member opens Music
     Then they are taken to the Discover tab
+
+  @music/pages-by-musicbrainz-id @web
+  Scenario: Albums, songs and artists each have one address, by their MusicBrainz id
+    Given an album, a song and an artist MusicBrainz knows
+    When a member opens each from Music, search, a playlist or the player
+    Then the address is /music/albums/<id>, /music/songs/<id> or /music/artists/<id>, with the MusicBrainz id
+    And an address in an older form opens the same page at its new address
+    And a song page shows the song, its artists and the album it is filed under, and plays it from the library or offers Get it
+
+  @music/not-yet-in-musicbrainz @web
+  Scenario: Music MusicBrainz does not know yet opens by its source's id
+    Given a song, album or artist from Deezer, Apple Music or Spotify that AirMeta could not match to MusicBrainz
+    When a member opens its address, such as /music/songs/spotify-<id>
+    Then the page shows its title and artist, says MusicBrainz does not know it yet, and links to it at its source
+    And once AirMeta has matched it, the same address opens the MusicBrainz page at its own address

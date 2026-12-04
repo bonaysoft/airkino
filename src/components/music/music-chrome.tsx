@@ -179,6 +179,7 @@ function trackColumns(withAlbum: boolean): string {
 export function TrackRow({
   number,
   title,
+  to,
   subtitle,
   album,
   quality,
@@ -192,6 +193,8 @@ export function TrackRow({
 }: {
   number: number | null
   title: string
+  /** The song's own page, which the title opens. */
+  to?: string | null
   subtitle?: ReactNode
   album?: ReactNode
   /** The file's format, or for a song the drive lacks, its Get it. */
@@ -235,7 +238,14 @@ export function TrackRow({
           (number ?? '·')
         )}
       </span>
-      {onPlay ? (
+      {to ? (
+        <span className="min-w-0">
+          <Link to={to} className={cn('block truncate hover:underline', current && 'font-bold text-ink')}>
+            {title}
+          </Link>
+          {subtitle ? <span className="block truncate text-[12px] text-ink-3">{subtitle}</span> : null}
+        </span>
+      ) : onPlay ? (
         <button type="button" onClick={onPlay} className="min-w-0 text-left" tabIndex={-1}>
           <span className={cn('block truncate', current && 'font-bold text-ink')}>{title}</span>
           {subtitle ? <span className="block truncate text-[12px] text-ink-3">{subtitle}</span> : null}

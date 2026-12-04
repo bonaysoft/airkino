@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
+import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { quotaRefusal } from '@/components/requests/request-status'
 import {
   Command,
@@ -545,7 +546,7 @@ function musicRow(item: MusicAlbumSearchItem, t: Translate, navigate: Navigate):
     imageUrl: item.coverArt.frontThumbnailUrl ?? item.coverArt.frontUrl,
     shape: 'square',
     item: { mediaKey: item.mediaKey, kind: 'music', title: item.title },
-    open: () => navigate(`/music/${encodeURIComponent(item.mediaKey)}`),
+    open: () => navigate(albumPath(item.releaseGroupMbid)),
   }
 }
 
@@ -557,7 +558,7 @@ function artistRow(item: MusicArtistSearchItem, t: Translate, navigate: Navigate
     imageUrl: null,
     shape: 'round',
     item: null,
-    open: () => navigate(`/music/artists/${encodeURIComponent(item.mediaKey)}`),
+    open: () => navigate(artistPath(item.mediaKey)),
   }
 }
 
@@ -571,7 +572,7 @@ function songRow(item: MusicSongSearchItem, navigate: Navigate): ResultRow {
     shape: 'square',
     item: picked,
     get: picked,
-    open: () => (item.album ? navigate(`/music/${encodeURIComponent(item.album.mediaKey)}`) : undefined),
+    open: () => navigate(songPath(item.mediaKey) ?? '/music'),
   }
 }
 

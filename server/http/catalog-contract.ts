@@ -146,6 +146,13 @@ export const catalogOperations = [
     'Recording',
     'catalog',
   ],
+  [
+    '/catalog/music-source-items/{source}/{type}/{id}',
+    'getMusicSourceItem',
+    'Get a Deezer, Spotify or Apple Music song, album or artist by its id there, with the MusicBrainz ids AirMeta matched it to',
+    'MusicSourceItem',
+    'catalog',
+  ],
   ['/charts', 'listCharts', 'List available charts and supported periods', 'ChartCollection', 'charts'],
   ['/charts/{chartId}', 'getChart', 'Get a chart definition', 'Chart', 'charts'],
   ['/charts/{chartId}/entries', 'listChartEntries', 'Read ranked entries from a chart', 'ChartEntryPage', 'charts'],

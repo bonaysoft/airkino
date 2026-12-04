@@ -75,6 +75,8 @@ import type {
   MusicDiscoveryInput,
   MusicDownloadQuality,
   MusicDownloadStatus,
+  MusicIdSource,
+  MusicIdType,
   MusicLibraryRelease,
   MusicLibraryTrack,
   MusicRecordingDetails,
@@ -1422,10 +1424,38 @@ export interface MetadataCloud {
   batch(reads: MetadataRead[]): Promise<MetadataReadResult[]>
 }
 
-/** One read of a mirrored provider: its path under `/v1/<provider>/`, with the query. */
+/** AirMeta's own services besides the providers it mirrors: `ids` maps music services' ids to MusicBrainz. */
+export type AirMetaService = 'ids'
+
+/** One read of a mirrored provider or of AirMeta's own service: its path under `/v1/<provider>/`, with the query. */
 export interface MetadataRead {
-  provider: MetadataProviderId
+  provider: MetadataProviderId | AirMetaService
   path: string
+}
+
+/** A song, album or artist of a music service, by its id there, with what the service calls it. */
+export interface MusicIdQuery {
+  source: MusicIdSource
+  type: MusicIdType
+  id: string
+  title?: string
+  artist?: string
+}
+
+/** What AirMeta knows of a music service's item: its MusicBrainz ids (null while unmatched), title and artist. */
+export interface MusicIdMatch {
+  musicbrainz: { recording: string | null; releaseGroup: string | null; artist: string | null } | null
+  title: string | null
+  artist: string | null
+}
+
+/** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
+export interface MusicIdMap {
+  /**
+   * Each item's match, in order: null where the service has no such item, undefined where AirMeta
+   * could not answer for it. Throws when AirMeta cannot be reached.
+   */
+  match(queries: MusicIdQuery[]): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
 export interface MetadataReadResult {

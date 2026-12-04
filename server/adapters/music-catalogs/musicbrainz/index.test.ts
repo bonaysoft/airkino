@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { discoverMusicAlbums, getMusicAlbumDetails, getMusicArtist, searchMusicAlbums } from '.'
+import {
+  discoverMusicAlbums,
+  getMusicAlbumDetails,
+  getMusicArtist,
+  musicBrainzMusicProvider,
+  searchMusicAlbums,
+} from '.'
 
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
@@ -463,6 +469,66 @@ describe('music provider', () => {
         { title: 'Kid A' },
       ),
     ).rejects.toMatchObject({ status: 502, code: 'MUSICBRAINZ_REQUEST_FAILED' })
+  })
+
+  it('names the album a song is filed under: its earliest studio album, with its cover [spec: music/pages-by-musicbrainz-id]', async () => {
+    const okComputer = 'b1392450-e666-3926-a536-22c65f834433'
+    const fetch = vi.fn().mockImplementation(() =>
+      jsonResponse({
+        id: recordingMbid,
+        title: 'Paranoid Android',
+        length: 387000,
+        isrcs: ['GBAYE9700137'],
+        'artist-credit': [
+          {
+            name: 'Radiohead',
+            joinphrase: '',
+            artist: { id: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', name: 'Radiohead' },
+          },
+        ],
+        releases: [
+          {
+            id: releaseMbid,
+            title: 'Paranoid Android',
+            status: 'Official',
+            date: '1997-05-26',
+            'release-group': {
+              id: '0c7b1c5c-0000-4000-8000-000000000001',
+              title: 'Paranoid Android',
+              'primary-type': 'Single',
+              'secondary-types': [],
+            },
+          },
+          {
+            id: '9f2c1bd6-0000-4000-8000-000000000002',
+            title: 'OK Computer',
+            status: 'Official',
+            date: '1997-06-16',
+            'release-group': { id: okComputer, title: 'OK Computer', 'primary-type': 'Album', 'secondary-types': [] },
+          },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    const song = await musicBrainzMusicProvider.recording(directMusic, `musicbrainz:recording:${recordingMbid}`)
+
+    expect(new URL(fetch.mock.calls[0][0].toString()).searchParams.get('inc')).toBe(
+      'artist-credits+releases+release-groups+isrcs',
+    )
+    expect(song).toMatchObject({
+      title: 'Paranoid Android',
+      durationMs: 387000,
+      artists: [{ id: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', name: 'Radiohead' }],
+      album: {
+        mediaKey: `musicbrainz:release-group:${okComputer}`,
+        releaseGroupMbid: okComputer,
+        title: 'OK Computer',
+        primaryType: 'Album',
+        releaseYear: '1997',
+        coverArt: { frontUrl: expect.stringContaining(`/release-group/${okComputer}/front`) },
+      },
+    })
   })
 
   it('fails fast for unsupported music media keys', async () => {

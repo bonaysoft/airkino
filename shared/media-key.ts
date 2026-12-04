@@ -2,6 +2,11 @@ import type { LibraryKind, MediaKind } from './types'
 
 const MUSICBRAINZ_MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Whether a value is a MusicBrainz id (a UUID). */
+export function isMusicBrainzId(value: string): boolean {
+  return MUSICBRAINZ_MBID_PATTERN.test(value)
+}
+
 export interface MediaKeyParts {
   provider: string
   resourceType: string

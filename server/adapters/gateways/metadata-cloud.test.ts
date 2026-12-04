@@ -104,3 +104,15 @@ describe('the providers AirMeta is read for', () => {
     for (const provider of PROVIDER_IDS) expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])
   })
 })
+
+describe("AirMeta's own services", () => {
+  it('reads /v1/ids through the batch endpoint like a mirrored provider', async () => {
+    const fetch = vi.fn(async () => Response.json({ responses: [{ status: 200, body: { musicbrainz: null } }] }))
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
+    await expect(cloud.batch([{ provider: 'ids', path: 'deezer/track/3135556' }])).resolves.toEqual([
+      { status: 200, body: { musicbrainz: null } },
+    ])
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({ requests: [{ path: '/v1/ids/deezer/track/3135556' }] })
+  })
+})

@@ -6,9 +6,13 @@ import type {
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicChartItem,
+  MusicIdSource,
+  MusicIdType,
+  MusicRecordingDetails,
   MusicReleaseSummary,
   MusicReleaseType,
   MusicSongSearchItem,
+  MusicSourceItem,
 } from '@shared/types'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
@@ -103,4 +107,24 @@ export async function searchMusicSongs(q: string) {
       'Failed to search music songs.',
     )
   ).items
+}
+
+/** A MusicBrainz recording: its artists, length, and the album it is filed under. */
+export async function getMusicRecording(mediaKey: string): Promise<MusicRecordingDetails> {
+  return apiRequest<MusicRecordingDetails>(
+    `/api/catalog/recordings/${encodeURIComponent(mediaKey)}`,
+    'Failed to load the song.',
+  )
+}
+
+/** A Deezer, Spotify or Apple Music item by its id there, with the MusicBrainz ids AirMeta matched it to. */
+export async function getMusicSourceItem(
+  source: MusicIdSource,
+  type: MusicIdType,
+  id: string,
+): Promise<MusicSourceItem> {
+  return apiRequest<MusicSourceItem>(
+    `/api/catalog/music-source-items/${source}/${type}/${encodeURIComponent(id)}`,
+    'Failed to check the item.',
+  )
 }

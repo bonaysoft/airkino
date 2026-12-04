@@ -17,7 +17,8 @@ import { renderApp } from '@/test/render-app'
 const OK = 'b1392450-e666-3926-a536-22c65f834433'
 const KID_A = 'b8048f24-c026-3398-b23a-b5e50716cbc7'
 const BLUE = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
-const RADIOHEAD = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const RADIOHEAD_ID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const RADIOHEAD = `musicbrainz:artist:${RADIOHEAD_ID}`
 const okKey = `musicbrainz:release-group:${OK}`
 const kidAKey = `musicbrainz:release-group:${KID_A}`
 const blueKey = `musicbrainz:release-group:${BLUE}`
@@ -246,7 +247,7 @@ describe('Music', () => {
     const artists = await screen.findByRole('region', { name: 'Artists' })
     expect(within(artists).getByRole('link', { name: /Radiohead/ })).toHaveAttribute(
       'href',
-      `/music/artists/${encodeURIComponent(RADIOHEAD)}`,
+      `/music/artists/${RADIOHEAD_ID}`,
     )
     expect(router.state.location.search).toBe('?view=artists')
 
@@ -277,7 +278,7 @@ describe('Music', () => {
         return HttpResponse.json({ id: 'r1' }, { status: 201 })
       }),
     )
-    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+    const { router } = renderApp(`/music/albums/${OK}`, { role: 'user' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'OK Computer' })).toBeInTheDocument()
     expect(await screen.findByText(/1997 · 3 songs · 11 min · FLAC 16-bit \/ 44\.1 kHz/)).toBeInTheDocument()
@@ -288,7 +289,7 @@ describe('Music', () => {
     expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'More by Radiohead' })).toBeInTheDocument()
 
-    await act(() => router.navigate(`/music/${encodeURIComponent(blueKey)}`))
+    await act(() => router.navigate(`/music/albums/${BLUE}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: blueKey }]))
@@ -307,7 +308,7 @@ describe('Music', () => {
         ),
       ),
     )
-    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+    const { router } = renderApp(`/music/albums/${OK}`, { role: 'user' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }))
     const bar = await screen.findByRole('region', { name: 'Now playing' })
@@ -343,7 +344,7 @@ describe('Music', () => {
         ),
       ),
     )
-    const { router } = renderApp(`/music/${encodeURIComponent(okKey)}`, { role: 'user' })
+    const { router } = renderApp(`/music/albums/${OK}`, { role: 'user' })
 
     const tracks = await screen.findByRole('region', { name: 'Track list' })
     await within(tracks).findByText('Paranoid Android')
@@ -361,7 +362,7 @@ describe('Music', () => {
 
   it("shows an artist's albums in the drive and the rest to get [spec: music/artist-page]", async () => {
     serveLibrary()
-    renderApp(`/music/artists/${encodeURIComponent(RADIOHEAD)}`, { role: 'user' })
+    renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
     expect(screen.getByText(/Group · GB · 1991–/)).toBeInTheDocument()
@@ -495,7 +496,7 @@ describe('Music', () => {
         HttpResponse.json({ items: [request], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
       ),
     )
-    renderApp(`/music/${encodeURIComponent(blueKey)}`, { role: 'user' })
+    renderApp(`/music/albums/${BLUE}`, { role: 'user' })
 
     expect(await screen.findByText('Arriving · 40%')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
@@ -545,7 +546,7 @@ describe('Music', () => {
     await waitFor(() => expect(asked).toEqual([{ mediaKey: recording }]))
 
     // The artist page offers Follow, with a choice of what to get.
-    await act(() => router.navigate(`/music/artists/${encodeURIComponent(RADIOHEAD)}`))
+    await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     const follow = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(follow).toBeEnabled())
     fireEvent.click(follow)
@@ -573,7 +574,7 @@ describe('Music', () => {
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    renderApp(`/music/artists/${encodeURIComponent(RADIOHEAD)}`, { role: 'user' })
+    renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Following' }))
     await waitFor(() => expect(withdrawn).toEqual(['r-follow']))
@@ -692,10 +693,7 @@ describe('Music → Discover', () => {
     const top = screen.getByRole('region', { name: 'Top albums' })
     await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
     // The drive holds OK Computer: it opens directly and says so; In Rainbows opens its match.
-    expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute(
-      'href',
-      `/music/${encodeURIComponent(okKey)}`,
-    )
+    expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
     expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
     expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute(
       'href',
@@ -853,11 +851,11 @@ describe('Music → Discover', () => {
     )
 
     const album = renderApp('/music/open?type=album&title=Kid+A&artist=Radiohead&release=album', { role: 'user' })
-    await waitFor(() => expect(album.router.state.location.pathname).toBe(`/music/${encodeURIComponent(kidAKey)}`))
+    await waitFor(() => expect(album.router.state.location.pathname).toBe(`/music/albums/${KID_A}`))
 
     // A song opens its album, looked for as each kind of release in turn.
     const song = renderApp('/music/open?type=album&title=Creep&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(song.router.state.location.pathname).toBe(`/music/${encodeURIComponent(blueKey)}`))
+    await waitFor(() => expect(song.router.state.location.pathname).toBe(`/music/albums/${BLUE}`))
     expect(
       searched
         .filter((url) => url.searchParams.get('title') === 'Creep')
@@ -867,16 +865,207 @@ describe('Music → Discover', () => {
     // A song whose chart does not name its album opens the album that files it by that artist,
     // else a single of its name.
     const filed = renderApp('/music/open?type=song&title=Reckoner&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(filed.router.state.location.pathname).toBe(`/music/${encodeURIComponent(kidAKey)}`))
+    await waitFor(() => expect(filed.router.state.location.pathname).toBe(`/music/albums/${KID_A}`))
     const single = renderApp('/music/open?type=song&title=Creep&artist=Radiohead', { role: 'user' })
-    await waitFor(() => expect(single.router.state.location.pathname).toBe(`/music/${encodeURIComponent(blueKey)}`))
+    await waitFor(() => expect(single.router.state.location.pathname).toBe(`/music/albums/${BLUE}`))
 
     const artist = renderApp('/music/open?type=artist&name=Radiohead', { role: 'user' })
-    await waitFor(() =>
-      expect(artist.router.state.location.pathname).toBe(`/music/artists/${encodeURIComponent(RADIOHEAD)}`),
-    )
+    await waitFor(() => expect(artist.router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
 
     renderApp('/music/open?type=album&title=Nothing&artist=Nobody', { role: 'user' })
     expect(await screen.findByText("MusicBrainz doesn't have this yet, so it can't be opened.")).toBeInTheDocument()
+  })
+})
+
+describe('Music addresses', () => {
+  const PARANOID = '2321576e-141e-4a00-b403-bfd8da62b17c'
+  const LUCKY = '5ad8c5a1-0000-4000-8000-000000000002'
+  const EDITION = '9f2c1bd6-0000-4000-8000-000000000003'
+  const SPOTIFY_ID = '6LgJvl0Xdtc73RJ1mmpotq'
+  const paranoidKey = `musicbrainz:recording:${PARANOID}`
+  const luckyKey = `musicbrainz:recording:${LUCKY}`
+
+  /** MusicBrainz knows Paranoid Android and Lucky, both filed under OK Computer. */
+  function serveSongs() {
+    const asked: unknown[] = []
+    server.use(
+      http.get('/api/music-library/tracks', () =>
+        HttpResponse.json({ items: [{ ...okTracks[1], recordingKey: paranoidKey }] }),
+      ),
+      http.get('/api/catalog/albums/:key', () =>
+        HttpResponse.json(
+          catalogAlbum(OK, 'OK Computer', [
+            ['Paranoid Android', PARANOID],
+            ['Lucky', LUCKY],
+          ]),
+        ),
+      ),
+      http.get('/api/catalog/album-editions/:key', ({ params }) =>
+        HttpResponse.json({
+          ...catalogAlbum(OK, 'OK Computer', []).preferredEdition,
+          mediaKey: params.key,
+          mbid: EDITION,
+        }),
+      ),
+      http.get('/api/catalog/recordings/:key', ({ params }) =>
+        HttpResponse.json({
+          mediaKey: params.key,
+          title: params.key === paranoidKey ? 'Paranoid Android' : 'Lucky',
+          artists: [{ id: RADIOHEAD_ID, name: 'Radiohead', joinPhrase: '' }],
+          durationMs: params.key === paranoidKey ? 387000 : 259000,
+          isrcs: [],
+          albumEditions: [],
+          album: {
+            mediaKey: okKey,
+            releaseGroupMbid: OK,
+            title: 'OK Computer',
+            primaryType: 'Album',
+            releaseYear: '1997',
+            coverArt: {
+              frontUrl: 'https://covers.test/ok-front.jpg',
+              frontThumbnailUrl: null,
+              backUrl: null,
+              backThumbnailUrl: null,
+            },
+          },
+          links: {},
+        }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
+    )
+    return { asked }
+  }
+
+  it('opens albums, songs and artists at their MusicBrainz id, and older addresses at the new one [spec: music/pages-by-musicbrainz-id]', async () => {
+    serveLibrary()
+    const { asked } = serveSongs()
+    server.use(
+      http.get('/api/catalog/songs', () =>
+        HttpResponse.json({
+          items: [
+            {
+              mediaKey: luckyKey,
+              title: 'Lucky',
+              artists: ['Radiohead'],
+              durationMs: 259000,
+              disambiguation: null,
+              album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
+            },
+          ],
+        }),
+      ),
+    )
+
+    // Music › Songs: a song opens its page and its album the album's.
+    const { router } = renderApp('/music?view=songs', { role: 'user' })
+    const songs = await screen.findByRole('region', { name: 'Songs' })
+    expect(await within(songs).findByRole('link', { name: 'Paranoid Android' })).toHaveAttribute(
+      'href',
+      `/music/songs/${PARANOID}`,
+    )
+    expect(within(songs).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
+
+    // An album lists its songs by their pages.
+    await act(() => router.navigate(`/music/albums/${OK}`))
+    const tracks = await screen.findByRole('region', { name: 'Track list' })
+    expect(await within(tracks).findByRole('link', { name: 'Lucky' })).toHaveAttribute('href', `/music/songs/${LUCKY}`)
+
+    // A song page: its artist, the album it is filed under with that album's cover, and its length.
+    await act(() => router.navigate(`/music/songs/${PARANOID}`))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Paranoid Android' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Radiohead' })).toHaveAttribute('href', `/music/artists/${RADIOHEAD_ID}`)
+    expect(screen.getByRole('link', { name: 'On OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
+    const cover = screen.getByRole('link', { name: 'OK Computer' })
+    expect(cover).toHaveAttribute('href', `/music/albums/${OK}`)
+    expect(cover.querySelector('img')).toHaveAttribute('src', 'https://covers.test/ok-front.jpg')
+    expect(screen.getByText(/6:27/)).toBeInTheDocument()
+
+    // The library holds it, so it plays, and the player opens it at its page.
+    fireEvent.click(await screen.findByRole('button', { name: 'Play' }))
+    await waitFor(() => expect(played).toEqual([okTracks[1].streamUrl]))
+    const player = await screen.findByRole('region', { name: 'Now playing' })
+    expect(within(player).getByRole('link', { name: 'Paranoid Android' })).toHaveAttribute(
+      'href',
+      `/music/songs/${PARANOID}`,
+    )
+
+    // A song the library lacks offers Get it, which requests its recording.
+    await act(() => router.navigate(`/music/songs/${LUCKY}`))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lucky' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: luckyKey }]))
+
+    // Search opens a song at its page.
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'lucky' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Radiohead · OK Computer/ }, { timeout: 3000 }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${LUCKY}`))
+
+    // Older addresses open the same page at its new address.
+    await act(() => router.navigate(`/music/${encodeURIComponent(okKey)}`))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
+    await act(() => router.navigate(`/music/${encodeURIComponent(`musicbrainz:release:${EDITION}`)}`))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
+    await act(() => router.navigate(`/music/${encodeURIComponent(okKey)}/releases`))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}/releases`))
+    await act(() => router.navigate(`/music/artists/${encodeURIComponent(RADIOHEAD)}`))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
+  })
+
+  it("opens music MusicBrainz does not know yet by its service's id [spec: music/not-yet-in-musicbrainz]", async () => {
+    serveLibrary()
+    serveSongs()
+    server.use(
+      http.get('/api/catalog/music-source-items/:source/:type/:id', ({ params }) => {
+        const item = { source: params.source, type: params.type, id: params.id, links: {} }
+        if (params.source === 'deezer')
+          return HttpResponse.json({
+            ...item,
+            musicbrainz: { recording: PARANOID, releaseGroup: OK, artist: RADIOHEAD_ID },
+            title: 'Paranoid Android',
+            artist: 'Radiohead',
+            sourceUrl: `https://www.deezer.com/${params.type}/${params.id}`,
+          })
+        if (params.source === 'spotify')
+          return HttpResponse.json({
+            ...item,
+            musicbrainz: null,
+            title: 'Unreleased Demo',
+            artist: 'Radiohead',
+            sourceUrl: `https://open.spotify.com/${params.type}/${params.id}`,
+          })
+        return HttpResponse.json(
+          { type: 'https://airkino.test/problems/upstream-unavailable', title: 'Unavailable', status: 502 },
+          { status: 502 },
+        )
+      }),
+    )
+
+    // Not matched: what the service calls it, that MusicBrainz does not know it, and a link to it there.
+    const { router } = renderApp(`/music/songs/spotify-${SPOTIFY_ID}`, { role: 'user' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Unreleased Demo' })).toBeInTheDocument()
+    expect(screen.getByText('Radiohead')).toBeInTheDocument()
+    expect(screen.getByText("MusicBrainz doesn't know it yet, so it can't be got and has no page here.")).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open on Spotify' })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${SPOTIFY_ID}`,
+    )
+
+    // Matched: the same kind of address opens the MusicBrainz page at its own address.
+    await act(() => router.navigate('/music/songs/deezer-3135556'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${PARANOID}`))
+    await act(() => router.navigate('/music/albums/deezer-302127'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
+    await act(() => router.navigate('/music/artists/deezer-399'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
+
+    // AirMeta cannot answer: the page says it cannot be checked now.
+    await act(() => router.navigate('/music/artists/applemusic-657515'))
+    expect(await screen.findByText("It can't be checked right now. Try again later.")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
