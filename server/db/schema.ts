@@ -1807,3 +1807,48 @@ export const backgroundTasks = sqliteTable(
     ),
   ],
 )
+
+/**
+ * A member following a web novel for its new chapters (ADR 0018). Nothing is got: the check tells
+ * them when chapters appear. `newChapters` counts those since they last opened the novel; a novel
+ * that turns finished ends its follows (`endedAt`), which stay listed until the member removes them.
+ */
+export const novelFollows = sqliteTable(
+  'novel_follows',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    mediaKey: text('media_key').notNull(),
+    title: text('title').notNull(),
+    author: text('author').notNull().default(''),
+    coverUrl: text('cover_url'),
+    newChapters: integer('new_chapters').notNull().default(0),
+    endedAt: integer('ended_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('novel_follows_user_novel_idx').on(table.userId, table.mediaKey),
+    // Serves the check's lookup of a novel's live followers.
+    index('novel_follows_novel_live_idx').on(table.mediaKey).where(sql`${table.endedAt} IS NULL`),
+  ],
+)
+
+/**
+ * What the follow check last saw of a followed novel, shared by all its followers: its newest
+ * chapter and how many it had. A novel is checked at most once an hour.
+ */
+export const novelWatches = sqliteTable(
+  'novel_watches',
+  {
+    mediaKey: text('media_key').primaryKey(),
+    lastChapterId: text('last_chapter_id'),
+    lastChapterTitle: text('last_chapter_title'),
+    chapterCount: integer('chapter_count').notNull(),
+    checkedAt: integer('checked_at').notNull(),
+  },
+  (table) => [index('novel_watches_checked_idx').on(table.checkedAt)],
+)
+export type NovelFollowRow = typeof novelFollows.$inferSelect
+export type NovelWatchRow = typeof novelWatches.$inferSelect

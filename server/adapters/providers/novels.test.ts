@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { airMetaNovels } from './novels'
+import { airMetaNovels, createAirMetaNovelChapterLists } from './novels'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -63,5 +63,32 @@ describe('AirMeta novels', () => {
     await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
     stubFetch(() => Response.json({}))
     await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).resolves.toEqual([])
+  })
+})
+
+describe('AirMeta chapter directories in a batch', () => {
+  it("reads followed novels' chapter lists in one batch, a list that could not be read as null", async () => {
+    const batch = vi.fn(async (reads: Array<{ provider: string; path: string }>) =>
+      reads.map(({ path }) => {
+        if (path === 'novels/1/chapters') return { status: 200, body: { chapters: [{ id: 'c1', title: '第一章' }] } }
+        if (path === 'novels/2/chapters') return { status: 200, body: {} }
+        return { status: 404, body: null }
+      }),
+    )
+    const lists = createAirMetaNovelChapterLists({ batch })
+    await expect(lists.read([])).resolves.toEqual([])
+    expect(batch).not.toHaveBeenCalled()
+    const read = await lists.read([
+      { platform: 'qidian', id: '1' },
+      { platform: 'jjwxc', id: '2' },
+      { platform: 'qidian', id: '3' },
+    ])
+    expect(batch).toHaveBeenCalledExactlyOnceWith([
+      { provider: 'qidian', path: 'novels/1/chapters' },
+      { provider: 'jjwxc', path: 'novels/2/chapters' },
+      { provider: 'qidian', path: 'novels/3/chapters' },
+    ])
+    expect(read[0]).toMatchObject([{ id: 'c1', title: '第一章', url: 'https://www.qidian.com/chapter/1/c1/' }])
+    expect(read.slice(1)).toEqual([null, null])
   })
 })

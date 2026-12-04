@@ -64,6 +64,10 @@
       "description": "Playing on the web: the caller's place in a film or episode (the built-in Jellyfin server's play state, shared with Jellyfin clients), subtitles stored next to a video, and the default player."
     },
     {
+      "name": "novel-follows",
+      "description": "The caller's follows of web novels: the follow check tells them of new chapters and ends the follow when the novel is finished. Nothing is got."
+    },
+    {
       "name": "app-passwords",
       "description": "Passwords people create to sign in to the built-in Jellyfin server at /jellyfin from Jellyfin clients."
     },
@@ -18763,6 +18767,8 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
+                "new-chapter",
+                "novel-finished",
                 "fulfilment-failed",
                 "download-failed",
                 "health",
@@ -19180,6 +19186,317 @@
                 "schema": {
                   "$ref": "#/components/schemas/NotificationWebhookSecret"
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/novel-follows": {
+      "get": {
+        "tags": [
+          "novel-follows"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "listNovelFollows",
+        "summary": "List the novels you follow, those still followed first, with their new chapters",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NovelFollowCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/novel-follows/{mediaKey}": {
+      "put": {
+        "tags": [
+          "novel-follows"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "followNovel",
+        "summary": "Follow a serializing novel to be told of its new chapters; a finished one is a conflict",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NovelFollow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "novel-follows"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "unfollowNovel",
+        "summary": "Stop following a novel, or remove one whose follow ended",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No longer followed",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/novel-follows/{mediaKey}/seen": {
+      "post": {
+        "tags": [
+          "novel-follows"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "markNovelSeen",
+        "summary": "Clear a followed novel's new chapters once you have opened it",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Its new chapters are no longer new",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
               }
             }
           },
@@ -36440,6 +36757,8 @@
                     "request-completed",
                     "request-rejected",
                     "new-episode",
+                    "new-chapter",
+                    "novel-finished",
                     "fulfilment-failed",
                     "download-failed",
                     "health",
@@ -36496,6 +36815,8 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
+                "new-chapter",
+                "novel-finished",
                 "download-failed"
               ]
             }
@@ -36542,6 +36863,8 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
+                "new-chapter",
+                "novel-finished",
                 "download-failed"
               ]
             }
@@ -37576,6 +37899,84 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AppPassword"
+            }
+          }
+        }
+      },
+      "NovelFollow": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A web novel the caller follows for its new chapters.",
+        "required": [
+          "mediaKey",
+          "platform",
+          "id",
+          "title",
+          "author",
+          "coverUrl",
+          "newChapters",
+          "endedAt",
+          "followedAt"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string",
+            "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "qidian",
+              "jjwxc"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The platform's own id for the novel."
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "newChapters": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Chapters that appeared since the caller last opened the novel."
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the novel turned finished, which ended the follow; null while it is followed."
+          },
+          "followedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NovelFollowCollection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovelFollow"
             }
           }
         }

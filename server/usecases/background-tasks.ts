@@ -32,6 +32,12 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
+  // Each followed novel is read at most hourly; a frequent pass reads only those due (ADR 0018).
+  'check-followed-novels': {
+    area: 'discovery',
+    canRunManually: true,
+    frequent: ['check-followed-novels'],
+  },
   'deliver-notifications': {
     area: 'system',
     canRunManually: false,

@@ -1,7 +1,9 @@
-import { NOVEL_CHART_IDS, type NovelChartId } from '@shared/novels'
-import { NOVEL_PLATFORMS, type NovelSearchItem } from '@shared/types'
+import { NOVEL_CHART_IDS, type NovelChartId, novelPath } from '@shared/novels'
+import { NOVEL_PLATFORMS, type NovelFollow, type NovelSearchItem } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { BookPoster } from '@/components/books/books-chrome'
 import {
   NovelPoster,
   NovelsHeader,
@@ -20,7 +22,15 @@ import {
 } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { useLibrary } from '@/contexts/library'
-import { useNovelCatalogue, useNovelCharts, useNovelGenres, useNovelSearch } from '@/hooks/use-novel-queries'
+import {
+  useNovelCatalogue,
+  useNovelCharts,
+  useNovelFollows,
+  useNovelFollowToggle,
+  useNovelGenres,
+  useNovelSearch,
+  useNovelsEnabled,
+} from '@/hooks/use-novel-queries'
 
 export function LegacyNovelsAddress() {
   const { search, hash } = useLocation()
@@ -270,15 +280,46 @@ function NovelChartRails({
   )
 }
 
-/** Novels → Saved: the novels the member saved. */
+type SavedView = 'saved' | 'following'
+
+/**
+ * Novels → Saved: the novels the member saved, and (`?view=following`) the ones they follow, with
+ * the chapters that appeared since they last opened each.
+ */
 export function NovelsSavedPage() {
   const { t } = useTranslation()
+  const [params, setParams] = useSearchParams()
+  const novelsEnabled = useNovelsEnabled()
+  const view: SavedView = novelsEnabled && params.get('view') === 'following' ? 'following' : 'saved'
   const { items, loading } = useLibrary()
+  const follows = useNovelFollows()
   const saved = items.filter((item) => item.kind === 'novel' && item.savedAt)
+  const count = view === 'saved' ? (loading ? null : saved.length) : (follows.data?.length ?? null)
   return (
     <>
       <NovelsHeader tab="saved" />
-      <FilterBar count={loading ? null : t('novelCount', { count: saved.length })}>{null}</FilterBar>
+      <FilterBar count={count === null ? null : t('novelCount', { count })}>
+        {novelsEnabled ? (
+          <Segments<SavedView>
+            label={t('filmsTabSaved')}
+            value={view}
+            options={[
+              { value: 'saved', label: t('novelSavedView') },
+              { value: 'following', label: t('novelFollowingView'), count: follows.data?.length },
+            ]}
+            onChange={(next) => setParams(next === 'following' ? { view: next } : {}, { replace: true })}
+          />
+        ) : null}
+      </FilterBar>
+      {view === 'following' ? <FollowingNovels follows={follows} /> : <SavedNovels saved={saved} loading={loading} />}
+    </>
+  )
+}
+
+function SavedNovels({ saved, loading }: { saved: Array<{ mediaKey: string }>; loading: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <>
       {loading ? <PosterGridSkeleton /> : null}
       {!loading && saved.length === 0 ? (
         <EmptyList
@@ -299,5 +340,72 @@ export function NovelsSavedPage() {
         </PosterGrid>
       ) : null}
     </>
+  )
+}
+
+function FollowingNovels({ follows }: { follows: ReturnType<typeof useNovelFollows> }) {
+  const { t } = useTranslation()
+  if (follows.isPending) return <PosterGridSkeleton />
+  if (follows.error) return <EmptyList>{t('novelFollowsFailed')}</EmptyList>
+  if (follows.data.length === 0) {
+    return (
+      <EmptyList
+        action={
+          <Link to={novelsTabPaths.discover} className="font-semibold text-[14px] text-ink underline">
+            {t('novelSavedEmptyAction')}
+          </Link>
+        }
+      >
+        {t('novelFollowingEmpty')}
+      </EmptyList>
+    )
+  }
+  return (
+    <PosterGrid label={t('novelFollowsLabel')}>
+      {follows.data.map((follow) => (
+        <FollowedNovel key={follow.mediaKey} follow={follow} />
+      ))}
+    </PosterGrid>
+  )
+}
+
+/** A followed novel: its poster, its new chapters (or that it ended), and a way to stop. */
+function FollowedNovel({ follow }: { follow: NovelFollow }) {
+  const { t } = useTranslation()
+  const toggle = useNovelFollowToggle()
+  const ended = follow.endedAt !== null
+  const news = ended
+    ? t('novelFollowEnded')
+    : follow.newChapters > 0
+      ? t('novelNewChapters', { count: follow.newChapters })
+      : t('novelNoNewChapters')
+  return (
+    <article aria-label={follow.title} className="min-w-0">
+      <BookPoster
+        to={novelPath(follow.mediaKey)}
+        mediaKey={follow.mediaKey}
+        kind="novel"
+        title={follow.title}
+        author={follow.author || null}
+        coverUrl={follow.coverUrl}
+        sub={[platformName(follow.platform, t), news].join(' · ')}
+      />
+      <button
+        type="button"
+        disabled={toggle.isPending}
+        onClick={() =>
+          toggle.mutate(
+            { mediaKey: follow.mediaKey, follow: false },
+            {
+              onSuccess: () => toast.success(t('novelUnfollowed', { title: follow.title })),
+              onError: (error) => toast.error(error instanceof Error ? error.message : t('novelFollowFailed')),
+            },
+          )
+        }
+        className="mt-1.5 font-semibold text-[13px] text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
+      >
+        {ended ? t('novelRemoveEnded') : t('novelUnfollow')}
+      </button>
+    </article>
   )
 }

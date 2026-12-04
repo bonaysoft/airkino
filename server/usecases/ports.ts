@@ -1711,6 +1711,67 @@ export interface NovelCatalogueProvider {
   novel(platform: NovelPlatform, id: string, key: string | null, language?: string): Promise<NovelDetails>
 }
 
+/**
+ * Many novels' chapter directories in one go, through AirMeta's batch endpoint, read where main
+ * reads a novel's chapters. Never throws: a list that could not be read comes back null, in its place.
+ */
+export interface NovelChapterListsReader {
+  read(novels: Array<{ platform: NovelPlatform; id: string }>): Promise<Array<NovelChapter[] | null>>
+}
+
+/** A member's follow of a web novel (ADR 0018). Times are epoch milliseconds. */
+export interface NovelFollowRecord {
+  id: string
+  userId: string
+  mediaKey: string
+  title: string
+  author: string
+  coverUrl: string | null
+  /** Chapters that appeared since the member last opened the novel. */
+  newChapters: number
+  /** When the novel turned finished and the follow ended; null while it is followed. */
+  endedAt: number | null
+  createdAt: number
+}
+
+/** What the follow check last saw of a followed novel, shared by its followers. */
+export interface NovelWatchRecord {
+  mediaKey: string
+  lastChapterId: string | null
+  lastChapterTitle: string | null
+  chapterCount: number
+  checkedAt: number
+}
+
+export interface NovelFollowsRepo {
+  listForUser(userId: string): Promise<NovelFollowRecord[]>
+  get(userId: string, mediaKey: string): Promise<NovelFollowRecord | null>
+  /** Adds the follow, or starts an ended one again with no new chapters; returns it as stored. */
+  follow(record: NovelFollowRecord): Promise<NovelFollowRecord>
+  unfollow(userId: string, mediaKey: string): Promise<boolean>
+  markSeen(userId: string, mediaKey: string): Promise<boolean>
+  /** The members following the novel now. */
+  listFollowers(mediaKey: string): Promise<string[]>
+  getWatch(mediaKey: string): Promise<NovelWatchRecord | null>
+  /** Records the watch only when the novel has none yet. */
+  startWatch(record: NovelWatchRecord): Promise<void>
+  /** Followed novels not checked since `checkedBefore`, longest waiting first. */
+  listDueWatches(checkedBefore: number, limit: number): Promise<NovelWatchRecord[]>
+  /**
+   * Records a check: the newest chapter seen, and adds `added` to every live follow's count. The
+   * novel's details refresh its follows' copy; null (it could not be read) leaves them.
+   */
+  recordCheck(
+    watch: NovelWatchRecord,
+    added: number,
+    novel: { title: string; author: string; coverUrl: string | null } | null,
+  ): Promise<void>
+  /** The novel turned finished: ends its live follows, adding `added` to their counts, and drops its watch. */
+  endFollows(mediaKey: string, added: number, now: number): Promise<void>
+  /** Drops the watch of a novel nobody follows any more. */
+  dropWatchIfUnfollowed(mediaKey: string): Promise<void>
+}
+
 export class NovelProviderError extends Error {
   constructor(
     message: string,

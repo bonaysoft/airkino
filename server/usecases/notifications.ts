@@ -16,6 +16,7 @@ import {
 } from '@server/domain/notifications'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import {
+  MEMBER_NOTIFICATION_EVENTS,
   type MemberNotificationEvent,
   type MemberNotificationInput,
   type MemberNotificationSettings,
@@ -199,12 +200,7 @@ export async function getMemberNotifications(
   return { channel: toChannel(channel, sent[channel.id] ?? 0), events: channel.events ?? [] }
 }
 
-const ALL_MEMBER_EVENTS: readonly MemberNotificationEvent[] = [
-  'request-completed',
-  'request-rejected',
-  'new-episode',
-  'download-failed',
-]
+const ALL_MEMBER_EVENTS: readonly MemberNotificationEvent[] = MEMBER_NOTIFICATION_EVENTS
 
 /** Binds (or rebinds) the member's own channel and the events they want on it. */
 export async function setMemberNotifications(
@@ -283,6 +279,8 @@ export interface NotificationInput {
   payload: NotificationPayload
   /** The member who made the request, for the "requester" column. */
   requesterId?: string | null
+  /** The members a novel's news concerns (its followers), for the same column. */
+  memberIds?: readonly string[]
   /** new-episode: deliveries with the same key within the hour go out as one message. */
   groupKey?: string
 }
@@ -319,9 +317,12 @@ async function recipients(
   const { routes } = await getNotificationRoutes(deps)
   const targets = routes.find((route) => route.event === input.event)?.targets ?? []
   const channels = (await repo.listChannels()).filter((channel) => targets.includes(channel.id))
-  if (targets.includes(NOTIFICATION_REQUESTER_TARGET) && input.requesterId && isMemberEvent(input.event)) {
-    const own = await repo.getMemberChannel(input.requesterId)
-    if (own?.events?.includes(input.event)) channels.push(own)
+  if (targets.includes(NOTIFICATION_REQUESTER_TARGET) && isMemberEvent(input.event)) {
+    const members = new Set([...(input.requesterId ? [input.requesterId] : []), ...(input.memberIds ?? [])])
+    for (const memberId of members) {
+      const own = await repo.getMemberChannel(memberId)
+      if (own?.events?.includes(input.event)) channels.push(own)
+    }
   }
   return channels
 }

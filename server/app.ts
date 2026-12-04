@@ -36,6 +36,7 @@ import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerMusicSourceRoutes } from './http/music-sources'
 import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
+import { registerNovelFollowRoutes } from './http/novel-follows'
 import { registerNovelRoutes } from './http/novels'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
@@ -110,6 +111,7 @@ routes.route('/catalog', catalog)
 registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
 registerBookLibraryRoutes(routes)
+registerNovelFollowRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)
 registerIndexerRoutes(routes)
