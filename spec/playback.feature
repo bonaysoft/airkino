@@ -8,7 +8,7 @@ Feature: Playing
     Given a film in the library whose version the browser plays, with a subtitle file stored next to it
     When a member plays it
     Then it plays full screen with the stored subtitle as a track they can switch, and audio tracks the browser reports
-    And until it can play a spinner stands over the title's picture, where its play and seek buttons come once it can
+    And until it can play the title's logo art, the one its pages show, pulses over its picture (a spinner when it has none), where its play and seek buttons come once it can
     And its Back returns to the page it was opened from, whose own Back then leaves in one press
     And hovering the scrub bar shows the time and a frame there, and clicking it seeks
     And Space pauses, the arrow keys seek ten seconds, M mutes and C switches subtitles
