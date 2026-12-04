@@ -277,7 +277,7 @@ function Stage({
             <img
               src={details.data.logoUrl}
               alt={name}
-              className="block max-h-[100px] max-w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:max-h-[130px] sm:max-w-[420px]"
+              className="block max-h-[100px] max-w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:max-h-[130px] sm:max-w-[420px]"
             />
           ) : (
             <span className="block font-bold text-[40px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[56px]">
@@ -379,7 +379,7 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
       <Link to={continueWatchingPath(item)} className="group block focus-visible:outline-none">
         <div
           data-theme="dark"
-          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-[3px] group-focus-visible:outline-2 group-focus-visible:outline-brand"
+          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-400 ease-out-quint group-hover:-translate-y-[3px] group-focus-visible:outline-2 group-focus-visible:outline-brand"
         >
           {art ? <img src={art} alt="" loading="lazy" className="size-full object-cover" /> : null}
           <span

@@ -110,7 +110,7 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
       <header className="grid items-end gap-6 px-4 pt-20 pb-6 sm:grid-cols-[360px_1fr] sm:gap-9 sm:px-[56px] sm:pt-24">
         <PlaylistThumb
           covers={playlist.covers}
-          className="w-full max-w-[360px] rounded-[14px] shadow-[0_18px_40px_color-mix(in_srgb,var(--shade)_50%,transparent)]"
+          className="w-full max-w-[360px] rounded-[14px] shadow-[0_18px_40px_color-mix(in_srgb,var(--shadow)_50%,transparent)]"
         />
         <div className="min-w-0">
           <small className="font-semibold text-[13px] text-ink-3">{t('playlistLabel')}</small>
@@ -315,7 +315,7 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
               className={cn(
                 'relative grid grid-cols-[28px_22px_56px_1fr_auto] items-center gap-x-3 border-line border-b bg-ground py-3.5 sm:grid-cols-[28px_28px_72px_1fr_auto] sm:gap-x-5',
                 dragging
-                  ? 'z-10 rounded-lg shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)]'
+                  ? 'z-10 rounded-lg shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)]'
                   : drag && 'transition-transform duration-200 ease-out-quint',
               )}
             >

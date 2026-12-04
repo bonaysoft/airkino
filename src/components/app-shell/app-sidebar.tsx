@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 /** The fixed 232px rail (DESIGN.md, Layout): solid ground beside the content, content items first. */
 export function AppSidebar() {
   return (
-    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-ground px-3.5 pt-[22px] pb-3.5 lg:flex">
+    <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-rail px-3.5 pt-[22px] pb-3.5 lg:flex">
       <div className="px-2.5 pt-1 pb-[22px]">
         <AppBrand />
       </div>
@@ -24,17 +24,17 @@ export function AppSidebar() {
   )
 }
 
+/** The chest-and-gem mark as drawn in docs/brand (mark-on-dark / mark-on-light): chest in `ink`, gem in `brand-gem`, no tile. */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 28 28" aria-hidden="true" className={cn('size-[26px] shrink-0', className)}>
-      <rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)" />
-      <g transform="translate(14 14) scale(.44) translate(-32 -32.5)" fill="var(--brand-ink)">
+    <svg viewBox="8 8 48 48" aria-hidden="true" className={cn('size-6 shrink-0', className)}>
+      <g transform="translate(0 -1)" fill="var(--ink)">
         <path d="M10 26C10 10 54 10 54 26Z" />
         <rect x="10" y="31" width="44" height="21" rx="5" />
         <path
           d="M32 18.5 41 28.5 32 38.5 23 28.5Z"
-          fill="var(--brand)"
-          stroke="var(--brand-ink)"
+          fill="var(--brand-gem)"
+          stroke="var(--ground)"
           strokeWidth="3.5"
           strokeLinejoin="round"
         />

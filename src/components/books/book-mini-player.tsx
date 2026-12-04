@@ -40,7 +40,7 @@ export function BookMiniPlayer() {
   return (
     <section
       aria-label={t('bookNowListening')}
-      className="fixed right-2 bottom-2 left-2 z-40 grid h-[68px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--ground-raise)_92%,transparent)] pr-2.5 pl-2 shadow-[0_20px_50px_color-mix(in_srgb,var(--shade)_50%,transparent)] backdrop-blur-[24px] sm:right-4 sm:bottom-4 sm:left-4 sm:h-[72px] sm:pr-[18px] sm:pl-2.5 md:grid-cols-[auto_minmax(0,260px)_auto_1fr_auto] md:gap-5 lg:left-[248px]"
+      className="fixed right-2 bottom-2 left-2 z-40 grid h-[68px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--ground-raise)_92%,transparent)] pr-2.5 pl-2 shadow-[0_20px_50px_color-mix(in_srgb,var(--shadow)_50%,transparent)] backdrop-blur-[24px] sm:right-4 sm:bottom-4 sm:left-4 sm:h-[72px] sm:pr-[18px] sm:pl-2.5 md:grid-cols-[auto_minmax(0,260px)_auto_1fr_auto] md:gap-5 lg:left-[248px]"
     >
       <Link to={bookPath(session.bookKey, 'audiobook')} className="shrink-0" aria-label={session.title}>
         {session.coverUrl ? (

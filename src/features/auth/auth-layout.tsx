@@ -21,7 +21,7 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
       </div>
       <LanguageSwitch />
       <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">
-        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-ink/16 bg-ground/38 px-6 pt-9 pb-8 shadow-[0_40px_100px_color-mix(in_srgb,var(--shade)_55%,transparent)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
+        <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-ink/16 bg-ground/38 px-6 pt-9 pb-8 shadow-[0_40px_100px_color-mix(in_srgb,var(--shadow)_55%,transparent)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
           <h1 className="font-bold text-[26px] tracking-[-0.01em]">{title}</h1>
           {lead ? <p className="-mt-3 text-[14px] text-ink-2 leading-relaxed">{lead}</p> : null}
           {children}
@@ -103,7 +103,7 @@ function SignInBackdrops() {
                 src={shown.logoUrl}
                 onError={() => setBrokenLogos((urls) => new Set(urls).add(shown.logoUrl as string))}
                 alt={shown.title}
-                className="h-[26px] max-w-[150px] object-contain drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--shade)_60%,transparent)]"
+                className="h-[26px] max-w-[150px] object-contain drop-shadow-[0_2px_8px_color-mix(in_srgb,var(--shadow)_60%,transparent)]"
               />
             ) : (
               <span className="font-semibold text-ink">{shown.title}</span>

@@ -86,7 +86,7 @@ export function ActivityIndicator({ className }: { className?: string }) {
           id={panelId}
           data-theme={pageTheme}
           aria-label={t('activity')}
-          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_55%,transparent)]"
+          className="absolute top-[calc(100%+10px)] right-0 z-50 w-[440px] max-w-[calc(100vw-32px)] rounded-[14px] border border-line bg-ground-raise p-2 shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)]"
         >
           <h2 className="px-3 pt-2.5 pb-1.5 font-bold text-[13px] text-ink-2">{t('activity')}</h2>
           {inFlight.length === 0 && attention.length === 0 ? (

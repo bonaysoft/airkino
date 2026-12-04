@@ -91,7 +91,7 @@ export function MusicAlbumPage() {
         />
         <AlbumCover
           url={coverUrl}
-          className="mx-auto size-[220px] rounded-xl shadow-[0_24px_60px_color-mix(in_srgb,var(--shade)_55%,transparent)] sm:mx-0 lg:size-[280px]"
+          className="mx-auto size-[220px] rounded-xl shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)] sm:mx-0 lg:size-[280px]"
         />
         <div className="min-w-0">
           <small className="font-semibold text-[13px] text-ink-2">{albumTypeLabel(album, t)}</small>

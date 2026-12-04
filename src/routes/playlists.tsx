@@ -136,7 +136,7 @@ function PlaylistCard({ playlist }: { playlist: ListedPlaylist }) {
     >
       <PlaylistThumb
         covers={playlist.covers}
-        className="w-full rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shade)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
+        className="w-full rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
       />
       <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{playlist.name}</b>
       <span className="mt-0.5 block truncate text-[13px] text-ink-3 tabular-nums">
