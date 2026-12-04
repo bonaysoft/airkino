@@ -2439,6 +2439,16 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
           }
         ],
         "responses": {
@@ -2456,6 +2466,223 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NovelCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/catalog/novel-catalogue": {
+      "get": {
+        "operationId": "listNovelCatalogue",
+        "summary": "Browse web novels from a platform catalogue",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qidian",
+                "jjwxc"
+              ]
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "serializing",
+                "finished"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "default": 1
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NovelCataloguePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/catalog/novel-genres": {
+      "get": {
+        "operationId": "listNovelGenres",
+        "summary": "List a platform catalogue’s novel genres",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qidian",
+                "jjwxc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NovelGenreCollection"
                 }
               }
             }
@@ -2613,6 +2840,16 @@
             "schema": {
               "type": "string",
               "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
             }
           }
         ],
@@ -24807,6 +25044,11 @@
             "format": "uri",
             "description": "The novel's page on its platform."
           },
+          "attributionUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The metadata source page for this novel."
+          },
           "links": {
             "type": "object",
             "additionalProperties": {
@@ -24826,6 +25068,63 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NovelSummary"
+            }
+          }
+        }
+      },
+      "NovelCataloguePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NovelSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "NovelGenreCollection": {
+        "type": "object",
+        "required": [
+          "available",
+          "items"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "zh",
+                "en"
+              ],
+              "properties": {
+                "zh": {
+                  "type": "string"
+                },
+                "en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
             }
           }
         }
@@ -29974,13 +30273,36 @@
             "enum": [
               "omdb",
               "fanart",
-              "bangumi"
+              "mdblist",
+              "bangumi",
+              "deezer",
+              "applemusic",
+              "kworb",
+              "listenbrainz",
+              "wikipedia",
+              "tvmaze",
+              "anizip",
+              "qidian",
+              "jjwxc",
+              "daosearch"
             ]
           },
           "enabled": {
             "type": "boolean"
           },
           "requiresKey": {
+            "type": "boolean"
+          },
+          "takesKey": {
+            "type": "boolean"
+          },
+          "switchable": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "servedByAirMeta": {
             "type": "boolean"
           },
           "keyHint": {
@@ -30048,7 +30370,18 @@
               "openlibrary",
               "omdb",
               "fanart",
-              "bangumi"
+              "mdblist",
+              "bangumi",
+              "deezer",
+              "applemusic",
+              "kworb",
+              "listenbrainz",
+              "wikipedia",
+              "tvmaze",
+              "anizip",
+              "qidian",
+              "jjwxc",
+              "daosearch"
             ]
           },
           "latencyMs": {
@@ -30071,6 +30404,10 @@
               "string",
               "null"
             ],
+            "format": "uri"
+          },
+          "attributionUrl": {
+            "type": "string",
             "format": "uri"
           },
           "imageShape": {

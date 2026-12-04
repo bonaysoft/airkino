@@ -50,6 +50,7 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   anizip: 'airmeta',
   qidian: 'airmeta',
   jjwxc: 'airmeta',
+  daosearch: 'key',
 }
 
 export const ADDON_NAMES: Record<MetadataAddonId, string> = {
@@ -66,6 +67,7 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   anizip: 'ani.zip',
   qidian: 'Qidian',
   jjwxc: 'JJWXC',
+  daosearch: 'DaoSearch',
 }
 
 /** Bangumi waits to be turned on; every other add-on is on while it can be read, until turned off. */
@@ -98,7 +100,7 @@ const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
 }
 
 /** What reading the add-ons' state needs. */
-type AddonDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo'>>
+type AddonDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'novelCatalogue'>>
 
 const addonProviders = (id: MetadataAddonId) =>
   (Object.keys(METADATA_PROVIDER_SOURCES) as MetadataProviderId[]).filter(
@@ -112,13 +114,19 @@ export async function addonRecords(deps: AddonDeps): Promise<Map<MetadataAddonId
 
 /** The add-ons AirMeta serves: it lists every provider the add-on reads. */
 export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddonId>> {
-  const listed = new Set<MetadataProviderId>((await deps.metadataCloud?.providers()) ?? [])
-  return new Set(
+  const [providers, managedCatalogue] = await Promise.all([
+    deps.metadataCloud?.providers(),
+    deps.novelCatalogue?.managed(),
+  ])
+  const listed = new Set<MetadataProviderId>(providers ?? [])
+  const served = new Set(
     METADATA_ADDON_IDS.filter((id) => {
       const providers = addonProviders(id)
       return providers.length > 0 && providers.every((provider) => listed.has(provider))
     }),
   )
+  if (managedCatalogue) served.add('daosearch')
+  return served
 }
 
 export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
@@ -196,7 +204,7 @@ function bangumiTarget(deps: AddonDeps, served: boolean): BangumiTarget {
   return baseUrl ? { baseUrl, viaAirMeta: true } : { baseUrl: BANGUMI_DIRECT_API_BASE, viaAirMeta: false }
 }
 
-export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi'>
+export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' | 'daosearch'>
 
 /**
  * Where a keyless add-on's providers are read: AirMeta's mirror of each, or the public API of one

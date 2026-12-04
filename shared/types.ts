@@ -94,6 +94,21 @@ export interface NovelSearchItem {
   words: number | null
   /** The novel's page on its platform. */
   url: string
+  /** The catalogue page to credit when the metadata comes from DaoSearch. */
+  attributionUrl?: string
+}
+
+export interface NovelCatalogueInput {
+  platform: NovelPlatform
+  genre?: string
+  status?: NovelStatus
+  page?: number
+}
+
+export interface NovelCataloguePage {
+  items: NovelSearchItem[]
+  page: number
+  totalPages: number
 }
 
 export interface NovelDetails extends NovelSearchItem {
@@ -1310,6 +1325,7 @@ export const METADATA_ADDON_IDS = [
   'anizip',
   'qidian',
   'jjwxc',
+  'daosearch',
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
@@ -1359,6 +1375,7 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'anizip',
   'qidian',
   'jjwxc',
+  'daosearch',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 
@@ -1370,6 +1387,7 @@ export type MetadataSample =
       title: string
       subtitle: string | null
       imageUrl: string | null
+      attributionUrl?: string
       /** `poster` is 2:3, `square` a cover, `logo` a wide transparent title art. */
       imageShape: 'poster' | 'square' | 'logo'
       /** The mode the read went through, for a primary source. */

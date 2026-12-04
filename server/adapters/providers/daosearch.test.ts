@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createNovelCatalogue } from './daosearch'
+
+const book = {
+  id: '1010868264',
+  platform: 'qidian',
+  title: { zh: '诡秘之主', en: 'Lord of Mysteries' },
+  author: { zh: '爱潜水的乌贼', en: null },
+  synopsis: { zh: '一部网文', en: 'A web novel' },
+  coverUrl: null,
+  tags: [{ zh: '玄幻', en: 'Fantasy' }],
+  status: 'finished',
+  words: 4467719,
+  chapterCount: 1419,
+  updatedAt: null,
+  attributionUrl: 'https://daosearch.io/qidian/book/1010868264/lord-of-mysteries',
+}
+
+describe('AirMeta DaoSearch catalogue', () => {
+  it('detects managed access and reads bilingual genres', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/availability')) return Response.json({ managed: true })
+      expect(url).toBe('https://airmeta.internal/genres?platform=qidian')
+      return Response.json({ items: [{ zh: '玄幻', en: 'Fantasy' }] })
+    })
+    const provider = createNovelCatalogue({ fetch })
+    await expect(provider.managed()).resolves.toBe(true)
+    await expect(provider.genres('qidian', null)).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
+    expect(fetch).toHaveBeenLastCalledWith(expect.any(String))
+  })
+
+  it('keeps the custom key away from AirMeta and localizes both response shapes', async () => {
+    const upstream = {
+      source: book.platform,
+      source_book_id: book.id,
+      title: book.title,
+      author: book.author,
+      url: book.attributionUrl,
+      chapter_count: book.chapterCount,
+      status: 'completed',
+    }
+    const managed = vi.fn(async (url: string) => {
+      if (url.includes('/novels?')) return Response.json({ items: [book], page: 2, totalPages: 5 })
+      if (url.includes('/search?')) return Response.json({ items: [book] })
+      return Response.json(book)
+    })
+    const direct = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).endsWith('/genres')) return Response.json({ data: [{ zh: '玄幻', en: 'Fantasy' }] })
+      if (String(url).includes('/books?')) return Response.json({ data: [upstream], page: { number: 2, last: 5 } })
+      if (String(url).includes('/search?')) return Response.json({ data: [upstream] })
+      return Response.json({ data: upstream })
+    })
+    const provider = createNovelCatalogue({ fetch: managed }, direct)
+    const card = { mediaKey: 'qidian:novel:1010868264', title: 'Lord of Mysteries', author: '爱潜水的乌贼' }
+    const input = { platform: 'qidian', page: 2, genre: '玄幻', status: 'finished' } as const
+    await expect(provider.browse(input, 'private-project-key', 'en-US')).resolves.toMatchObject({
+      items: [card],
+      page: 2,
+      totalPages: 5,
+    })
+    const [address] = direct.mock.calls[0]
+    expect(new URL(String(address)).searchParams.get('status')).toBe('completed')
+    expect(new URL(String(address)).searchParams.get('genre')).toBe('玄幻')
+    expect(direct).toHaveBeenCalledWith(
+      address,
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer private-project-key' }),
+        redirect: 'manual',
+        cache: 'no-store',
+      }),
+    )
+    await expect(provider.genres('qidian', 'private-project-key')).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
+    await expect(provider.search('诡秘之主', 'private-project-key')).resolves.toMatchObject([{ title: '诡秘之主' }])
+    await expect(provider.novel('qidian', book.id, 'private-project-key', 'en-US')).resolves.toMatchObject({
+      ...card,
+      attributionUrl: book.attributionUrl,
+      chapterCount: 1419,
+    })
+    expect(managed).not.toHaveBeenCalled()
+    await expect(provider.browse(input, null, 'en-US')).resolves.toMatchObject({ items: [card] })
+    await expect(provider.search('诡秘之主', null, 'zh-CN')).resolves.toMatchObject([{ ...card, title: '诡秘之主' }])
+    await expect(provider.novel('qidian', book.id, null, 'en-US')).resolves.toMatchObject(card)
+  })
+
+  it('rejects invalid response data and preserves upstream error status', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new Error('private binding unavailable'))
+      .mockResolvedValueOnce(Response.json({}, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ items: [{ ...book, attributionUrl: 'https://elsewhere.test/book' }] }))
+    const provider = createNovelCatalogue({ fetch })
+    await expect(provider.managed()).resolves.toBe(false)
+    await expect(provider.search('test', null)).rejects.toMatchObject({ status: 429 })
+    await expect(provider.search('test', null)).rejects.toMatchObject({ status: 502 })
+  })
+})

@@ -1,5 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { memberMetadataPreferences, metadataAddons, metadataPreferences } from '@server/db/schema'
+import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { MetadataAddonRecord, MetadataSettingsRepo } from '@server/usecases/ports'
 import type { MetadataPreferences } from '@shared/types'
 import { eq } from 'drizzle-orm'
@@ -16,7 +17,7 @@ const DEFAULT_PREFERENCES: MetadataPreferences = {
   refreshRequestedAt: null,
 }
 
-export function createMetadataSettingsRepo(db: Db): MetadataSettingsRepo {
+export function createMetadataSettingsRepo(db: Db, credentialsSecret: string): MetadataSettingsRepo {
   const getPreferences = async (): Promise<MetadataPreferences> => {
     const [row] = await db.select().from(metadataPreferences).where(eq(metadataPreferences.id, PREFERENCES_ID))
     if (!row) return { ...DEFAULT_PREFERENCES }
@@ -32,24 +33,29 @@ export function createMetadataSettingsRepo(db: Db): MetadataSettingsRepo {
   return {
     async listAddons() {
       const rows = await db.select().from(metadataAddons)
-      return rows.map(
-        (row): MetadataAddonRecord => ({
-          id: row.id,
-          enabled: row.enabled,
-          apiKey: row.apiKey,
-          updatedAt: row.updatedAt,
+      return Promise.all(
+        rows.map(async (row): Promise<MetadataAddonRecord> => {
+          const key =
+            row.id === 'daosearch' && row.apiKey
+              ? await decryptConnectorPayload(credentialsSecret, row.apiKey).catch(() => null)
+              : row.apiKey
+          return { ...row, apiKey: typeof key === 'string' ? key : null }
         }),
       )
     },
 
     async saveAddon(id, input) {
       const updatedAt = new Date().toISOString()
-      const values = { enabled: input.enabled, apiKey: input.apiKey, updatedAt }
+      const apiKey =
+        id === 'daosearch' && input.apiKey
+          ? await encryptConnectorPayload(credentialsSecret, input.apiKey)
+          : input.apiKey
+      const values = { enabled: input.enabled, apiKey, updatedAt }
       await db
         .insert(metadataAddons)
         .values({ id, ...values })
         .onConflictDoUpdate({ target: metadataAddons.id, set: values })
-      return { id, ...values }
+      return { id, ...values, apiKey: input.apiKey }
     },
 
     getPreferences,

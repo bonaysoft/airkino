@@ -91,6 +91,8 @@ import type {
   NotificationChannelKind,
   NotificationEvent,
   NotificationLanguage,
+  NovelCatalogueInput,
+  NovelCataloguePage,
   NovelChapter,
   NovelDetails,
   NovelPlatform,
@@ -1679,6 +1681,14 @@ export interface NovelProvider {
   chart(baseUrl: string, platform: NovelPlatform, name: string): Promise<NovelSearchItem[]>
   /** The platform's first page of matches. */
   search(baseUrl: string, platform: NovelPlatform, query: string): Promise<NovelSearchItem[]>
+}
+
+export interface NovelCatalogueProvider {
+  managed(): Promise<boolean>
+  genres(platform: NovelPlatform, key: string | null): Promise<Array<{ zh: string; en: string | null }>>
+  browse(input: NovelCatalogueInput, key: string | null, language?: string): Promise<NovelCataloguePage>
+  search(query: string, key: string | null, language?: string): Promise<NovelSearchItem[]>
+  novel(platform: NovelPlatform, id: string, key: string | null, language?: string): Promise<NovelDetails>
 }
 
 export class NovelProviderError extends Error {

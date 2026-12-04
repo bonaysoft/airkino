@@ -101,6 +101,7 @@ const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?
   anizip: { name: 'ani.zip', icon: <ListOrdered /> },
   qidian: { name: '起点中文网', icon: <ScrollText /> },
   jjwxc: { name: '晋江文学城', icon: <Feather /> },
+  daosearch: { name: 'DaoSearch', icon: <BookOpen /> },
   omdb: { name: 'OMDb', icon: <Star />, last: true },
   mdblist: { name: 'MDBList', icon: <Award />, last: true },
 }
@@ -178,6 +179,7 @@ const KEY_SITES: Partial<Record<MediaSourceKind | MetadataAddonId, string>> = {
   omdb: 'https://www.omdbapi.com/apikey.aspx',
   fanart: 'https://fanart.tv/get-an-api-key/',
   mdblist: 'https://mdblist.com/preferences/',
+  daosearch: 'https://daosearch.io/developers',
 }
 
 /** The key field: the stored key's ending stands in the placeholder, so typing replaces it. */
@@ -478,6 +480,12 @@ function AddonCard({
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.addons })
       await queryClient.resetQueries({ queryKey: queryKeys.metadata.sample(id) })
+      if (id === 'daosearch') {
+        await queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'novels' || (queryKey[0] === 'global-search' && queryKey[1] === 'novels'),
+        })
+      }
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })
@@ -669,6 +677,16 @@ function SampleLine(
       <small className="mt-0.5 block truncate text-[12px] text-ink-3" title={meta.join(' · ')}>
         {meta.join(' · ')}
       </small>
+      {sample.attributionUrl ? (
+        <a
+          href={sample.attributionUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs text-ink-2 underline"
+        >
+          DaoSearch
+        </a>
+      ) : null}
     </Line>
   )
 }

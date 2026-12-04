@@ -32,6 +32,7 @@ import {
   toAddon,
 } from './metadata-addon-state'
 import { readCountryMusicChart, readSpotifyChart } from './music-charts'
+import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
 
@@ -329,6 +330,15 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       const airing = await deps.animeEpisodes.airing(sources.anizip as string, SAMPLE_ANIME.tmdbId, 1)
       if (!airing) throw new Error('ani.zip has no mapping for the sample anime.')
       return plainSample(SAMPLE_ANIME.title, airing.date, null, 'poster')
+    }
+    case 'daosearch': {
+      const access = await novelCatalogueAccess(deps)
+      if (!access) throw new Error('DaoSearch is unavailable.')
+      const novel = await access.catalogue.novel('qidian', SAMPLE_NOVEL_IDS.qidian, access.key, language)
+      return {
+        ...plainSample(novel.title, novel.author || null, novel.coverUrl, 'poster'),
+        attributionUrl: novel.attributionUrl,
+      }
     }
     case 'qidian':
     case 'jjwxc': {

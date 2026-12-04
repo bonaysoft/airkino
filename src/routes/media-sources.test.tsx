@@ -339,6 +339,7 @@ describe('MediaSourcesPage', () => {
       'ani.zip',
       '起点中文网',
       '晋江文学城',
+      'DaoSearch',
       '伪射手（assrt.net）',
       'OpenSubtitles',
       'OMDb',

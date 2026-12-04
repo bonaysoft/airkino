@@ -37,6 +37,30 @@ Feature: Novels
     Then the available charts show novels in their platform order
     And the member can open a full chart or a novel from its cover
 
+  @novels/discover-filters @web
+  Scenario: Discover filters novels by platform and tag
+    Given 起点 and 晋江 charts contain novels with tags and DaoSearch is available
+    When a member selects a platform and tag in Novels → Discover
+    Then only matching novels and their charts are shown
+    And opening a full chart keeps the selected filters
+
+  @novels/daosearch-catalogue @web
+  Scenario: Discover browses the full novel catalogue by genre
+    Given DaoSearch offers novels and genres for 起点
+    When a member chooses 起点, switches to the catalogue and chooses a genre in Discover
+    Then the page lists novels from that genre in the catalogue
+    And it shows the DaoSearch source beside each novel
+    And the next page keeps the filters and opens the page announced in its link
+
+  @novels/daosearch-access @usecase
+  Scenario: An administrator chooses the source of the novel catalogue
+    Given AirMeta offers managed access to DaoSearch
+    Then a member can browse without an API key of their own
+    When the administrator saves their DaoSearch API key
+    Then the catalogue uses the administrator's key
+    And removing it returns the catalogue to managed access
+    And if no DaoSearch access is available, the original novel charts and chapter lists still work
+
   @novels/search-palette @web
   Scenario: The search palette finds novels
     Given the search palette is open

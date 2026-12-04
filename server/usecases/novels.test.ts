@@ -1,7 +1,7 @@
 import type { NovelPlatform, NovelSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getNovel, listNovelChapters, searchNovels } from './novels'
+import { browseNovels, getNovel, listNovelChapters, listNovelGenres, searchNovels } from './novels'
 import { NovelProviderError } from './ports'
 
 const item = (platform: NovelPlatform, id: string): NovelSearchItem => ({
@@ -36,6 +36,53 @@ function createDeps(listed: string[], search?: (platform: NovelPlatform) => Prom
 }
 
 describe('novels', () => {
+  it('uses managed DaoSearch, then the saved key, and keeps the originals available [spec: novels/daosearch-access]', async () => {
+    const { deps, novelProvider } = createDeps(['qidian', 'jjwxc'])
+    const managed = vi.fn(async () => true)
+    const browse = vi.fn(async () => ({ items: [item('qidian', '1')], page: 1, totalPages: 1 }))
+    const novel = vi.fn(async () => ({
+      ...item('qidian', '1'),
+      status: 'finished' as const,
+      chapterCount: 1,
+      updatedAt: null,
+      latestChapter: null,
+    }))
+    const search = vi.fn(async () => [item('qidian', '1')])
+    const genres = vi.fn(async () => [
+      { zh: '玄幻', en: 'Fantasy' },
+      { zh: '玄幻', en: 'Fantasy' },
+      { zh: '', en: null },
+    ])
+    const catalogue = { managed, browse, genres, novel, search }
+    const emptySettings = { listAddons: async () => [] }
+    const configured = { ...deps, novelCatalogue: catalogue }
+    const query = { platform: 'qidian' as const, genre: '玄幻' }
+    await expect(browseNovels(configured, query, 'en-US')).resolves.toMatchObject({ page: 1 })
+    expect(browse).toHaveBeenLastCalledWith(query, null, 'en-US')
+    await expect(listNovelGenres(configured, 'qidian')).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
+    await expect(getNovel(configured, 'qidian:novel:1', 'en-US')).resolves.toMatchObject({ chapterCount: 1 })
+    expect(novel).toHaveBeenCalledWith('qidian', '1', null, 'en-US')
+    await expect(searchNovels(configured, '玄幻')).resolves.toEqual([item('qidian', '1')])
+    const ownKey = {
+      ...configured,
+      metadataSettingsRepo: {
+        ...deps.metadataSettingsRepo,
+        listAddons: async () => [
+          { id: 'daosearch' as const, apiKey: 'project-test-key', enabled: true, updatedAt: '' },
+        ],
+      },
+    }
+    await browseNovels(ownKey, query, 'en-US')
+    expect(browse).toHaveBeenLastCalledWith(query, 'project-test-key', 'en-US')
+    const noKey = { ...configured, metadataSettingsRepo: { ...deps.metadataSettingsRepo, ...emptySettings } }
+    await browseNovels(noKey, query)
+    expect(browse).toHaveBeenLastCalledWith(query, null, undefined)
+    managed.mockResolvedValue(false)
+    await expect(browseNovels(noKey, query)).resolves.toBeNull()
+    await expect(listNovelGenres(noKey, 'qidian')).resolves.toBeNull()
+    await listNovelChapters(noKey, 'qidian:novel:1')
+    expect(novelProvider.chapters).toHaveBeenCalledOnce()
+  })
   it("searches every platform AirMeta serves, each platform's best first [spec: novels/search]", async () => {
     const { deps, novelProvider } = createDeps(['qidian', 'jjwxc'], async (platform) =>
       platform === 'qidian' ? [item('qidian', '1'), item('qidian', '2'), item('qidian', '3')] : [item('jjwxc', '9')],

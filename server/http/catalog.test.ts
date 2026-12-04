@@ -124,7 +124,7 @@ const albumDetails: MusicAlbumDetails = {
   ],
 }
 
-function fixture() {
+function fixture(novelCatalogue?: Deps['novelCatalogue']) {
   const deps = {
     mediaSourcesRepo: {
       findEnabled: vi.fn(async () => ({ credentials: { apiKey: 'fixture' }, options: { language: 'en-US' } })),
@@ -231,6 +231,7 @@ function fixture() {
       providers: async () => ['deezer', 'applemusic', 'kworb', 'qidian', 'jjwxc'],
       batch: async () => [],
     },
+    novelCatalogue,
     novelProvider: {
       chart: vi.fn(async () => [novelItem]),
       novel: vi.fn(async (_baseUrl: string, platform: string, id: string) => {
@@ -350,6 +351,23 @@ describe('catalog resources and parent relationships', () => {
     expect(deps.novelProvider.chart).toHaveBeenCalledWith('https://airmeta.test/v1/qidian', 'qidian', 'yuepiao')
     expect((await request('/api/catalog/novel-charts/unknown')).status).toBe(422)
     expect(deps.novelProvider.chart).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the requested page to the novel catalogue beyond page 50', async () => {
+    const browse = vi.fn(async () => ({ items: [], page: 51, totalPages: 51 }))
+    const { request } = fixture({
+      managed: async () => true,
+      browse,
+      genres: async () => [],
+      search: async () => [],
+      novel: async () => {
+        throw new Error('unexpected novel detail read')
+      },
+    })
+    const result = await request('/api/catalog/novel-catalogue?platform=qidian&page=51')
+    expect(result.status).toBe(200)
+    expect(await result.json()).toEqual({ items: [], page: 51, totalPages: 51 })
+    expect(browse).toHaveBeenCalledWith({ platform: 'qidian', page: 51 }, null, undefined)
   })
 
   it('keeps mixed search results as projections pointing to canonical resources', async () => {

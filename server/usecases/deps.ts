@@ -63,6 +63,7 @@ import type {
   NotificationQueue,
   NotificationsRepo,
   NotifierGateway,
+  NovelCatalogueProvider,
   NovelProvider,
   PlayerPreferencesRepo,
   PlaylistsRepo,
@@ -185,6 +186,7 @@ export interface Deps {
   airTimes: AirTimeProvider
   /** Web novels from 起点 and 晋江, read through AirMeta. */
   novelProvider: NovelProvider
+  novelCatalogue?: NovelCatalogueProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */

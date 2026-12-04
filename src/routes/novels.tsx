@@ -1,125 +1,253 @@
 import { NOVEL_CHART_IDS, type NovelChartId } from '@shared/novels'
-import { Search } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { NOVEL_PLATFORMS, type NovelSearchItem } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
-import { NovelPoster, NovelsHeader, novelsTabPaths, SavedNovelPoster } from '@/components/novels/novels-chrome'
-import { EmptyList, FilterBar, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
+import {
+  NovelPoster,
+  NovelsHeader,
+  novelsTabPaths,
+  platformName,
+  SavedNovelPoster,
+} from '@/components/novels/novels-chrome'
+import {
+  ClearFilters,
+  EmptyList,
+  FilterBar,
+  FilterMenu,
+  PosterGrid,
+  PosterGridSkeleton,
+  Segments,
+} from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { useLibrary } from '@/contexts/library'
-import { useNovelCharts, useNovelSearch } from '@/hooks/use-novel-queries'
+import { useNovelCatalogue, useNovelCharts, useNovelGenres, useNovelSearch } from '@/hooks/use-novel-queries'
 
 export function LegacyNovelsAddress() {
   const { search, hash } = useLocation()
   return <Navigate to={{ pathname: novelsTabPaths.discover, search, hash }} replace />
 }
 
+const ALL_PLATFORMS = ['all', ...NOVEL_PLATFORMS] as const
+
 export function NovelsDiscoverPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const query = params.get('q')?.trim() ?? ''
-  const chart = NOVEL_CHART_IDS.find((id) => id === params.get('chart')) ?? null
+  const platform = ALL_PLATFORMS.find((value) => value === params.get('platform')) ?? 'all'
+  const tag = params.get('tag') ?? ''
+  const platformCharts =
+    platform === 'all' ? NOVEL_CHART_IDS : NOVEL_CHART_IDS.filter((id) => id.startsWith(`${platform}-`))
+  const chart = query ? undefined : platformCharts.find((id) => id === params.get('chart'))
+  const genre = params.get('genre')?.trim().slice(0, 100) ?? ''
+  const status = (['serializing', 'finished'] as const).find((value) => value === params.get('status'))
+  const pageParam = Number(params.get('page'))
+  const page = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1
+  const cataloguePlatform = !query && !chart && platform !== 'all' ? platform : null
+  const genres = useNovelGenres(cataloguePlatform)
+  const wantsCatalogue = Boolean(cataloguePlatform && params.get('view') === 'catalogue')
+  const checkingCatalogue = wantsCatalogue && genres.isPending
+  const browsing = wantsCatalogue && genres.data?.available === true
+  const catalogue = useNovelCatalogue(
+    { platform: cataloguePlatform ?? 'qidian', genre: genre || undefined, status, page },
+    browsing,
+  )
+  const ids = query || browsing || checkingCatalogue ? [] : chart ? [chart] : platformCharts
+  const charts = useNovelCharts(ids)
   const search = useNovelSearch(query)
-  const items = search.data ?? []
+  const searchItems = (search.data ?? []).filter((item) => platform === 'all' || item.platform === platform)
+  const lists = browsing
+    ? [catalogue.data?.items ?? []]
+    : query
+      ? [searchItems]
+      : charts.map((result) => result.data ?? [])
+  const tags = [...new Set(lists.flatMap((items) => items.flatMap((item) => item.tags)))].sort((a, b) =>
+    a.localeCompare(b, 'zh-CN'),
+  )
+  const filtered = tag && !browsing ? lists.map((items) => items.filter((item) => item.tags.includes(tag))) : lists
+  const grid = Boolean(query || chart || browsing)
+  const heading = chart
+    ? t(`novelCharts.${chart}`)
+    : browsing
+      ? t('filmsTabDiscover')
+      : t('musicSearchResults', { query })
+  const pending =
+    checkingCatalogue ||
+    (browsing ? catalogue.isPending : query ? search.isPending : charts.some((result) => result.isPending))
+  const failed = browsing ? catalogue.isError : query ? search.isError : charts.some((result) => result.isError)
+  const hasItems = filtered.some((items) => items.length > 0)
+
+  function withParams(changes: Record<string, string>) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    return next
+  }
+
+  function linkTo(changes: Record<string, string>) {
+    const next = withParams(changes).toString()
+    return next ? `${novelsTabPaths.discover}?${next}` : novelsTabPaths.discover
+  }
 
   return (
     <>
       <NovelsHeader tab="discover" />
-      <FilterBar count={query && search.data ? t('novelCount', { count: items.length }) : null}>
-        <NovelSearchForm key={query} query={query} onSubmit={(next) => setParams(next ? { q: next } : {})} />
+      <FilterBar
+        count={grid && !pending && (!failed || hasItems) ? t('novelCount', { count: filtered[0].length }) : null}
+      >
+        <Segments
+          label={t('source')}
+          value={platform}
+          options={ALL_PLATFORMS.map((value) => ({
+            value,
+            label: value === 'all' ? t('filmsKindAll') : platformName(value, t),
+          }))}
+          onChange={(value) => {
+            if (value === platform) return
+            const compatibleChart = chart && (value === 'all' || chart.startsWith(`${value}-`))
+            setParams(
+              withParams({
+                platform: value === 'all' ? '' : value,
+                view: value === 'all' ? '' : (params.get('view') ?? ''),
+                chart: compatibleChart ? chart : '',
+                genre: '',
+                status: '',
+                page: '',
+              }),
+              { replace: true },
+            )
+          }}
+        />
+        {cataloguePlatform && genres.data?.available ? (
+          <Segments
+            label={t('novelBrowseMode')}
+            value={browsing ? 'catalogue' : 'charts'}
+            options={[
+              { value: 'charts', label: t('novelChartsView') },
+              { value: 'catalogue', label: t('novelCatalogueView') },
+            ]}
+            onChange={(value) =>
+              setParams(
+                withParams({
+                  view: value === 'catalogue' ? 'catalogue' : '',
+                  ...(value === 'charts' ? { genre: '', status: '', page: '' } : {}),
+                }),
+                { replace: true },
+              )
+            }
+          />
+        ) : null}
+        {browsing ? (
+          <>
+            <FilterMenu
+              label={t('filmsGenre')}
+              value={genre}
+              anyLabel={t('all')}
+              options={(genres.data?.items ?? []).map((item) => ({
+                value: item.zh,
+                label: i18n.language.startsWith('en') ? item.en || item.zh : item.zh,
+              }))}
+              onChange={(value) => setParams(withParams({ genre: value, page: '' }), { replace: true })}
+            />
+            <FilterMenu
+              label={t('novelStatusFilter')}
+              value={status ?? ''}
+              anyLabel={t('all')}
+              options={(['serializing', 'finished'] as const).map((value) => ({
+                value,
+                label: t(`novelStatus.${value}`),
+              }))}
+              onChange={(value) => setParams(withParams({ status: value, page: '' }), { replace: true })}
+            />
+          </>
+        ) : null}
+        {!browsing && (tags.length > 0 || tag) ? (
+          <FilterMenu
+            label={t('novelTagFilter')}
+            value={tag}
+            anyLabel={t('all')}
+            options={(tag && !tags.includes(tag) ? [tag, ...tags] : tags).map((value) => ({ value, label: value }))}
+            onChange={(value) => setParams(withParams({ tag: value }), { replace: true })}
+          />
+        ) : null}
+        {(browsing ? genre || status : tag) ? (
+          <ClearFilters
+            to={linkTo(browsing ? { genre: '', status: '', page: '' } : { tag: '' })}
+            label={t('filmsClearFilters')}
+          />
+        ) : null}
+        {query ? <ClearFilters to={linkTo({ q: '', chart: '', tag: '' })} label={heading} /> : null}
+        {chart ? (
+          <>
+            <Link to={linkTo({ chart: '' })} className="font-semibold text-sm text-ink-2 hover:text-ink">
+              {t('novelAllCharts')}
+            </Link>
+            <h2 className="font-semibold text-ink">{heading}</h2>
+          </>
+        ) : null}
       </FilterBar>
-      {!query ? <NovelCharts chart={chart} /> : null}
-      {query && search.isPending ? <PosterGridSkeleton /> : null}
-      {search.error ? <EmptyList>{t('novelSearchFailed')}</EmptyList> : null}
-      {search.data && items.length === 0 ? <EmptyList>{t('novelSearchEmpty', { query })}</EmptyList> : null}
-      {query && items.length > 0 ? (
-        <PosterGrid label={t('musicSearchResults', { query })}>
-          {items.map((item) => (
+      {!hasItems && pending ? <PosterGridSkeleton /> : null}
+      {!hasItems && !pending ? (
+        <EmptyList>
+          {failed
+            ? t(query ? 'novelSearchFailed' : 'novelChartsFailed')
+            : tag || browsing || (query && platform !== 'all')
+              ? t('novelFilterEmpty')
+              : query
+                ? t('novelSearchEmpty', { query })
+                : t('novelChartsEmpty')}
+        </EmptyList>
+      ) : null}
+      {hasItems && grid ? (
+        <PosterGrid label={heading}>
+          {filtered[0].map((item) => (
             <NovelPoster key={item.mediaKey} novel={item} />
           ))}
         </PosterGrid>
+      ) : null}
+      {hasItems && !grid ? (
+        <NovelChartRails ids={ids} lists={filtered} chartLink={(id) => linkTo({ chart: id })} />
+      ) : null}
+      {browsing && catalogue.data && (page > 1 || catalogue.data.totalPages > 1) ? (
+        <nav aria-label={t('novelCataloguePages')} className="flex justify-center gap-4 pb-10 text-sm font-semibold">
+          {page > 1 ? (
+            <Link to={linkTo({ page: page > 2 ? String(page - 1) : '' })}>{t('novelPreviousPage')}</Link>
+          ) : null}
+          <span aria-current="page">{page}</span>
+          {page < catalogue.data.totalPages ? (
+            <Link to={linkTo({ page: String(page + 1) })}>{t('novelNextPage')}</Link>
+          ) : null}
+        </nav>
       ) : null}
     </>
   )
 }
 
-function NovelSearchForm({ query, onSubmit }: { query: string; onSubmit: (value: string) => void }) {
+function NovelChartRails({
+  ids,
+  lists,
+  chartLink,
+}: {
+  ids: readonly NovelChartId[]
+  lists: NovelSearchItem[][]
+  chartLink: (id: NovelChartId) => string
+}) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState(query)
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    onSubmit(draft.trim())
-  }
-
-  return (
-    <form onSubmit={submit} className="w-full max-w-[520px]">
-      <label className="flex h-11 items-center gap-2.5 rounded-xl bg-glass px-3.5 text-ink-3 focus-within:outline-2 focus-within:outline-brand">
-        <Search className="size-[18px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
-        <input
-          type="search"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={t('novelSearchPlaceholder')}
-          aria-label={t('novelSearchPlaceholder')}
-          className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
-        />
-      </label>
-    </form>
-  )
-}
-
-function NovelCharts({ chart }: { chart: NovelChartId | null }) {
-  const { t } = useTranslation()
-  const ids = chart ? [chart] : NOVEL_CHART_IDS
-  const results = useNovelCharts(ids)
-
-  if (chart) {
-    const result = results[0]
-    const title = t(`novelCharts.${chart}`)
-    return (
-      <>
-        <FilterBar count={result.data ? t('novelCount', { count: result.data.length }) : null}>
-          <Link to={novelsTabPaths.discover} className="font-semibold text-sm text-ink-2 hover:text-ink">
-            {t('novelAllCharts')}
-          </Link>
-          <h2 className="font-semibold text-ink">{title}</h2>
-        </FilterBar>
-        {result.isPending ? <PosterGridSkeleton /> : null}
-        {result.isError ? <EmptyList>{t('novelChartsFailed')}</EmptyList> : null}
-        {result.data?.length === 0 ? <EmptyList>{t('novelChartsEmpty')}</EmptyList> : null}
-        {result.data?.length ? (
-          <PosterGrid label={title}>
-            {result.data.map((item) => (
-              <NovelPoster key={item.mediaKey} novel={item} />
-            ))}
-          </PosterGrid>
-        ) : null}
-      </>
-    )
-  }
-
-  const hasItems = results.some((result) => result.data?.length)
-  if (!hasItems && results.some((result) => result.isPending)) return <PosterGridSkeleton />
-  if (!hasItems) {
-    return (
-      <EmptyList>{t(results.some((result) => result.isError) ? 'novelChartsFailed' : 'novelChartsEmpty')}</EmptyList>
-    )
-  }
-
   return (
     <div className="pb-14">
       {ids.map((id, index) => {
-        const items = results[index].data
-        if (!items?.length) return null
+        const items = lists[index]
+        if (!items.length) return null
+        const title = t(`novelCharts.${id}`)
         return (
           <Rail
             key={id}
-            title={t(`novelCharts.${id}`)}
+            title={title}
             action={
               <Link
-                to={`${novelsTabPaths.discover}?chart=${id}`}
-                aria-label={t('novelViewChart', { chart: t(`novelCharts.${id}`) })}
+                to={chartLink(id)}
+                aria-label={t('novelViewChart', { chart: title })}
                 className="font-semibold text-sm text-ink-2 hover:text-ink"
               >
                 {t('filmsAll')}
