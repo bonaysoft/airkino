@@ -42,11 +42,12 @@ export function useNodeTasks(filter: NodeTaskFilter) {
 }
 
 /** The downloads running on any node, with posters, for the node cards; polls while there are any and the live connection is down. */
-export function useRunningNodeTasks() {
+export function useRunningNodeTasks(poll = true) {
   return useQuery({
     queryKey: queryKeys.nodeTasks.list({ group: 'active', pageSize: MAX_PAGE_SIZE }),
     queryFn: () => listNodeTasks({ group: 'active', page: 1, pageSize: MAX_PAGE_SIZE }),
-    refetchInterval: (query) => (!isLiveConnected() && (query.state.data?.items.length ?? 0) > 0 ? POLL_MS : false),
+    refetchInterval: (query) =>
+      poll && !isLiveConnected() && (query.state.data?.items.length ?? 0) > 0 ? POLL_MS : false,
     refetchOnWindowFocus: true,
   })
 }
