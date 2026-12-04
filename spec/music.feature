@@ -206,6 +206,7 @@ Feature: Music
     Then its MusicBrainz reads go out at once, the artist and their albums together
     And when AirMeta says it is busy, the read is tried again when it asks, if that is soon
     And MusicBrainz read directly is still asked at most once a second
+    And album search and album pages give covers by their Cover Art Archive address, from what MusicBrainz says the archive holds, without asking the archive first
 
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead

@@ -15,7 +15,7 @@ describe('music provider', () => {
     vi.unstubAllGlobals()
   })
 
-  it('searches MusicBrainz release groups as normalized music albums', async () => {
+  it('searches MusicBrainz release groups as normalized music albums [spec: music/pages-read-airmeta-at-once]', async () => {
     const fetch = vi.fn().mockImplementation(() =>
       jsonResponse({
         'release-groups': [
@@ -65,13 +65,15 @@ describe('music provider', () => {
         disambiguation: 'classic album',
         scoreLabel: null,
         coverArt: {
-          frontUrl: null,
-          frontThumbnailUrl: null,
+          frontUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front`,
+          frontThumbnailUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-500`,
           backUrl: null,
           backThumbnailUrl: null,
         },
       },
     ])
+    // The covers load in the browser: the search asks the Cover Art Archive nothing.
+    expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         pathname: '/ws/2/release-group',
@@ -105,64 +107,6 @@ describe('music provider', () => {
     expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe(
       'primarytype:album AND tag:jazz AND firstreleasedate:2024',
     )
-  })
-
-  it('loads search card cover art through the preferred MusicBrainz release', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation((url: URL | string) => {
-        const value = url.toString()
-        if (value.includes('/ws/2/release-group')) {
-          return Promise.resolve(
-            jsonResponse({
-              'release-groups': [
-                {
-                  id: releaseGroupMbid,
-                  title: 'Blue Train',
-                  'first-release-date': '1958-01',
-                  'primary-type': 'Album',
-                  'artist-credit': [
-                    {
-                      name: 'John Coltrane',
-                      artist: { id: 'b625448e-bf4a-41c3-a421-72ad46cdb831', name: 'John Coltrane' },
-                    },
-                  ],
-                  releases: [
-                    {
-                      id: releaseMbid,
-                      title: 'Blue Train',
-                      date: '1958-01',
-                      country: 'US',
-                      status: 'Official',
-                    },
-                  ],
-                },
-              ],
-            }),
-          )
-        }
-        if (value.includes(`/release/${releaseMbid}`)) {
-          return Promise.resolve(jsonResponse(coverArtResponse()))
-        }
-        if (value.includes(`/release-group/${releaseGroupMbid}`)) {
-          return Promise.resolve(jsonResponse({}, 404))
-        }
-
-        throw new Error(`Unexpected fetch: ${value}`)
-      }),
-    )
-
-    const page = await discoverMusicAlbums(directMusic, {
-      mode: 'genre',
-      genre: 'jazz',
-      range: 'week',
-      chartType: 'albums',
-      releaseType: 'album',
-      page: 1,
-      pageSize: 20,
-    })
-
-    expect(page.results[0]?.coverArt.frontThumbnailUrl).toBe('https://cover.example/front-500.jpg')
   })
 
   it('reads no ListenBrainz chart while ListenBrainz cannot be read', async () => {
@@ -287,7 +231,7 @@ describe('music provider', () => {
     expect(page.results[0]?.coverArt.frontThumbnailUrl).toContain(`${releaseMbid}/45176091348-500.jpg`)
   })
 
-  it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs', async () => {
+  it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs [spec: music/pages-read-airmeta-at-once]', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch())
 
     const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
@@ -305,11 +249,12 @@ describe('music provider', () => {
       barcode: '724349534427',
       formats: ['CD'],
     })
+    // The release lookup says which covers the archive has, so none is asked for.
     expect(item.coverArt).toEqual({
-      frontUrl: 'https://cover.example/front.jpg',
-      frontThumbnailUrl: 'https://cover.example/front-500.jpg',
-      backUrl: 'https://cover.example/back.jpg',
-      backThumbnailUrl: 'https://cover.example/back-250.jpg',
+      frontUrl: `https://coverartarchive.org/release/${releaseMbid}/front`,
+      frontThumbnailUrl: `https://coverartarchive.org/release/${releaseMbid}/front-500`,
+      backUrl: `https://coverartarchive.org/release/${releaseMbid}/back`,
+      backThumbnailUrl: `https://coverartarchive.org/release/${releaseMbid}/back-500`,
     })
     expect(item.aliases).toEqual([
       {
@@ -436,33 +381,21 @@ describe('music provider', () => {
     expect(item.genres).toEqual(['jazz', 'hard bop'])
   })
 
-  it('normalizes missing cover art to null fields', async () => {
-    vi.stubGlobal('fetch', mockDetailsFetch({ missingCoverArt: true }))
+  it("falls back to the album's cover when the release has none of its own", async () => {
+    vi.stubGlobal('fetch', mockDetailsFetch({ releaseCovers: { front: false, back: false } }))
 
     const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
 
     expect(item.coverArt).toEqual({
-      frontUrl: null,
-      frontThumbnailUrl: null,
+      frontUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front`,
+      frontThumbnailUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-500`,
       backUrl: null,
       backThumbnailUrl: null,
     })
   })
 
-  it('fails fast when Cover Art Archive returns a non-404 error', async () => {
-    vi.stubGlobal('fetch', mockDetailsFetch({ coverArtStatus: 500 }))
-
-    await expect(getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)).rejects.toMatchObject({
-      message: 'Cover Art Archive request failed: 500',
-      status: 502,
-      code: 'COVER_ART_ARCHIVE_REQUEST_FAILED',
-    })
-  })
-
-  it('reads MusicBrainz and Cover Art Archive through the targets it is given, such as the cloud mirror', async () => {
-    const fetch = vi.fn(async (input: URL | string) => {
-      const url = new URL(input.toString())
-      if (url.pathname.startsWith('/v1/coverartarchive/')) return jsonResponse({}, 404)
+  it('reads MusicBrainz through the target it is given, such as the cloud mirror', async () => {
+    const fetch = vi.fn(async (_input: URL | string) => {
       return jsonResponse({ 'release-groups': [{ id: releaseGroupMbid, title: 'Kind of Blue', releases: [] }] })
     })
     vi.stubGlobal('fetch', fetch)
@@ -477,9 +410,9 @@ describe('music provider', () => {
     )
 
     const urls = fetch.mock.calls.map(([input]) => new URL(input.toString()))
-    expect(urls.map((url) => url.origin)).toEqual(urls.map(() => 'https://metadata.airkino.test'))
-    expect(urls[0].pathname).toBe('/v1/musicbrainz/release-group')
-    expect(urls.slice(1).map((url) => url.pathname)).toContain(`/v1/coverartarchive/release-group/${releaseGroupMbid}`)
+    expect(urls.map((url) => `${url.origin}${url.pathname}`)).toEqual([
+      'https://metadata.airkino.test/v1/musicbrainz/release-group',
+    ])
   })
 
   it('reads MusicBrainz through AirMeta without waiting between reads, and comes back when AirMeta is busy [spec: music/pages-read-airmeta-at-once]', async () => {
@@ -549,18 +482,19 @@ describe('music provider', () => {
   })
 })
 
-function mockDetailsFetch(options: { missingCoverArt?: boolean; coverArtStatus?: number } = {}) {
+function mockDetailsFetch(options: { releaseCovers?: { front: boolean; back: boolean } } = {}) {
   return vi.fn().mockImplementation((url: URL | string) => {
     const value = url.toString()
     if (value.includes('/ws/2/release-group/')) {
       return Promise.resolve(jsonResponse(releaseGroupResponse()))
     }
     if (value.includes('/ws/2/release/')) {
-      return Promise.resolve(jsonResponse(releaseResponse()))
-    }
-    if (value.includes('/release/') || value.includes('/release-group/')) {
-      if (options.coverArtStatus) return Promise.resolve(jsonResponse({}, options.coverArtStatus))
-      return Promise.resolve(options.missingCoverArt ? jsonResponse({}, 404) : jsonResponse(coverArtResponse()))
+      return Promise.resolve(
+        jsonResponse({
+          ...releaseResponse(),
+          'cover-art-archive': options.releaseCovers ?? { front: true, back: true },
+        }),
+      )
     }
 
     throw new Error(`Unexpected fetch: ${value}`)
@@ -649,29 +583,6 @@ function releaseResponse() {
             },
           },
         ],
-      },
-    ],
-  }
-}
-
-function coverArtResponse() {
-  return {
-    images: [
-      {
-        image: 'https://cover.example/front.jpg',
-        front: true,
-        back: false,
-        thumbnails: {
-          '500': 'https://cover.example/front-500.jpg',
-        },
-      },
-      {
-        image: 'https://cover.example/back.jpg',
-        front: false,
-        back: true,
-        thumbnails: {
-          '250': 'https://cover.example/back-250.jpg',
-        },
       },
     ],
   }

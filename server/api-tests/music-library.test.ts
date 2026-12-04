@@ -319,7 +319,14 @@ describe('music library', { timeout: 30_000 }, () => {
     ])
     const artists = await read<{ items: LibraryArtist[] }>(member.cookie, '/api/music-library/artists')
     expect(artists.items).toEqual([
-      { artistKey: `musicbrainz:artist:${ARTIST}`, name: 'Radiohead', albumCount: 1, trackCount: 3, coverUrl: null },
+      {
+        artistKey: `musicbrainz:artist:${ARTIST}`,
+        name: 'Radiohead',
+        albumCount: 1,
+        trackCount: 3,
+        // The album's cover by its Cover Art Archive address; the browser shows a placeholder when there is none.
+        coverUrl: `https://coverartarchive.org/release-group/${RELEASE_GROUP}/front`,
+      },
     ])
     const songs = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     expect(songs.items.map((track) => [track.trackNumber, track.title, track.format])).toEqual([

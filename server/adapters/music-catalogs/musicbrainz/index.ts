@@ -75,6 +75,8 @@ interface MusicBrainzRelease {
   'release-group'?: MusicBrainzReleaseGroup
   media?: MusicBrainzMedium[]
   aliases?: MusicBrainzAlias[]
+  /** Which images the Cover Art Archive has for the release; only a release lookup carries it. */
+  'cover-art-archive'?: { front?: boolean; back?: boolean }
 }
 
 interface MusicBrainzRecordingSearchItem {
@@ -121,17 +123,6 @@ interface MusicBrainzTrack {
     title?: string
     isrcs?: string[]
   }
-}
-
-interface CoverArtArchiveResponse {
-  images?: CoverArtArchiveImage[]
-}
-
-interface CoverArtArchiveImage {
-  image?: string
-  front?: boolean
-  back?: boolean
-  thumbnails?: Record<string, string | undefined>
 }
 
 interface ListenBrainzTopReleasesResponse {
@@ -211,45 +202,12 @@ export async function searchMusicAlbums(
   url.searchParams.set('query', buildReleaseGroupSearchQuery(input))
 
   const payload = (await fetchMusicBrainzJson(url)) as MusicBrainzSearchResponse
-  const results = (
-    await Promise.all((payload['release-groups'] ?? []).map((group) => toMusicAlbumSearchItemWithCover(targets, group)))
-  ).filter((item): item is MusicAlbumSearchItem => item !== null)
+  // Covers load in the browser straight from the Cover Art Archive; asking it which exist first
+  // takes seconds an album, as it answers from archive.org.
+  const results = (payload['release-groups'] ?? [])
+    .map((group) => toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? '')))
+    .filter((item): item is MusicAlbumSearchItem => item !== null)
   return toResourcePage(results, page, pageSize)
-}
-
-async function toMusicAlbumSearchItemWithCover(
-  targets: MusicSourceTargets,
-  releaseGroup: MusicBrainzReleaseGroup,
-): Promise<MusicAlbumSearchItem | null> {
-  const coverArt = await getReleaseGroupSearchCoverArt(targets.coverArt, releaseGroup)
-  return toMusicAlbumSearchItem(releaseGroup, coverArt)
-}
-
-async function getReleaseGroupSearchCoverArt(
-  target: SourceTarget,
-  releaseGroup: MusicBrainzReleaseGroup,
-): Promise<MusicCoverArt> {
-  const preferredRelease = selectPreferredRelease(releaseGroup.releases ?? [])
-  const [releaseCoverArt, releaseGroupCoverArt] = await Promise.all([
-    getCoverArtOrEmpty(target, 'release', preferredRelease?.id ?? ''),
-    getCoverArtOrEmpty(target, 'release-group', releaseGroup.id ?? ''),
-  ])
-  return mergeCoverArt(releaseCoverArt, releaseGroupCoverArt)
-}
-
-async function getCoverArtOrEmpty(
-  target: SourceTarget,
-  kind: 'release' | 'release-group',
-  mbid: string,
-): Promise<MusicCoverArt> {
-  try {
-    return await getCoverArt(target, kind, mbid)
-  } catch (error) {
-    if (error instanceof MusicProviderError && error.code === 'COVER_ART_ARCHIVE_REQUEST_FAILED') {
-      return emptyCoverArt()
-    }
-    throw error
-  }
 }
 
 export async function discoverMusicAlbums(
@@ -323,16 +281,13 @@ export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey
 
   if (parts.resourceType === 'release') {
     const release = await lookupRelease(targets.musicbrainz, parts.id)
-    return detailsFromRelease(targets.coverArt, mediaKey, release)
+    return detailsFromRelease(mediaKey, release)
   }
 
   const releaseGroup = await lookupReleaseGroup(targets.musicbrainz, parts.id)
   const preferredRelease = selectPreferredRelease(releaseGroup.releases ?? [])
   if (!preferredRelease?.id) {
-    const summary = toMusicAlbumSearchItem(
-      releaseGroup,
-      await getCoverArt(targets.coverArt, 'release-group', releaseGroup.id ?? ''),
-    )
+    const summary = toMusicAlbumSearchItem(releaseGroup, releaseGroupCoverArt(releaseGroup.id ?? ''))
     if (!summary) throw new MusicProviderError('MusicBrainz album response is invalid.', 502, 'MUSIC_PROVIDER_FAILED')
     return {
       ...summary,
@@ -349,7 +304,7 @@ export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey
 
   const release = await lookupRelease(targets.musicbrainz, preferredRelease.id)
   return {
-    ...(await detailsFromRelease(targets.coverArt, mediaKey, release, releaseGroup)),
+    ...detailsFromRelease(mediaKey, release, releaseGroup),
     genres: genreNames(releaseGroup.genres),
   }
 }
@@ -421,6 +376,19 @@ function linkedIds(relations: NonNullable<MusicBrainzArtist['relations']>) {
   return { deezerIds: [...new Set(deezerIds)], wikidataId: wikidataId ?? null }
 }
 
+/** The release's own covers, as far as its lookup says the Cover Art Archive has them. */
+function releaseCoverArt(release: MusicBrainzRelease): MusicCoverArt {
+  const flags = release['cover-art-archive']
+  if (!release.id || !MBID_PATTERN.test(release.id)) return emptyCoverArt()
+  const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release/${release.id}`
+  return {
+    frontUrl: flags?.front ? `${base}/front` : null,
+    frontThumbnailUrl: flags?.front ? `${base}/front-500` : null,
+    backUrl: flags?.back ? `${base}/back` : null,
+    backThumbnailUrl: flags?.back ? `${base}/back-500` : null,
+  }
+}
+
 function releaseGroupCoverArt(mbid: string): MusicCoverArt {
   if (!MBID_PATTERN.test(mbid)) return emptyCoverArt()
   const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release-group/${mbid}`
@@ -459,12 +427,11 @@ async function lookupRelease(target: SourceTarget, mbid: string): Promise<MusicB
   return payload
 }
 
-async function detailsFromRelease(
-  coverArtTarget: SourceTarget,
+function detailsFromRelease(
   detailMediaKey: string,
   release: MusicBrainzRelease,
   releaseGroupOverride?: MusicBrainzReleaseGroup,
-): Promise<MusicAlbumDetails> {
+): MusicAlbumDetails {
   const releaseGroup = releaseGroupOverride ?? release['release-group']
   if (!releaseGroup?.id || !releaseGroup.title) {
     throw new MusicProviderError(
@@ -474,11 +441,8 @@ async function detailsFromRelease(
     )
   }
 
-  const [releaseCoverArt, releaseGroupCoverArt] = await Promise.all([
-    getCoverArt(coverArtTarget, 'release', release.id ?? ''),
-    getCoverArt(coverArtTarget, 'release-group', releaseGroup.id),
-  ])
-  const searchItem = toMusicAlbumSearchItem(releaseGroup, releaseGroupCoverArt)
+  const groupCoverArt = releaseGroupCoverArt(releaseGroup.id)
+  const searchItem = toMusicAlbumSearchItem(releaseGroup, groupCoverArt)
   if (!searchItem) {
     throw new MusicProviderError(
       'MusicBrainz release group response is missing required fields.',
@@ -508,7 +472,7 @@ async function detailsFromRelease(
       ...(release.aliases ?? []),
       ...getArtistAliases(release),
     ]),
-    coverArt: mergeCoverArt(releaseCoverArt, releaseGroupCoverArt),
+    coverArt: mergeCoverArt(releaseCoverArt(release), groupCoverArt),
     formats,
     media,
   }
@@ -620,43 +584,6 @@ async function enqueueMusicBrainzRequest<T>(request: () => Promise<T>): Promise<
     () => undefined,
   )
   return run
-}
-
-async function getCoverArt(
-  target: SourceTarget,
-  kind: 'release' | 'release-group',
-  mbid: string,
-): Promise<MusicCoverArt> {
-  const empty = emptyCoverArt()
-  if (!MBID_PATTERN.test(mbid)) return empty
-
-  let response: Response
-  try {
-    response = await fetch(`${target.baseUrl}/${kind}/${mbid}`, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': MUSICBRAINZ_USER_AGENT,
-      },
-    })
-  } catch (error) {
-    throw new MusicProviderError(
-      error instanceof Error
-        ? `Cover Art Archive request failed: ${error.message}`
-        : 'Cover Art Archive request failed.',
-      502,
-      'COVER_ART_ARCHIVE_REQUEST_FAILED',
-    )
-  }
-  if (response.status === 404) return empty
-  if (!response.ok) {
-    throw new MusicProviderError(
-      `Cover Art Archive request failed: ${response.status}`,
-      502,
-      'COVER_ART_ARCHIVE_REQUEST_FAILED',
-    )
-  }
-
-  return toCoverArt((await response.json()) as CoverArtArchiveResponse)
 }
 
 function buildReleaseGroupSearchQuery(input: {
@@ -927,28 +854,6 @@ function toMusicTracks(tracks: MusicBrainzTrack[]): MusicTrack[] {
       isrcs: track.recording?.isrcs ?? [],
     }))
     .sort((a, b) => a.position - b.position)
-}
-
-function toCoverArt(payload: CoverArtArchiveResponse): MusicCoverArt {
-  const images = payload.images ?? []
-  const front = images.find((image) => image.front) ?? images.find((image) => image.thumbnails)
-  const back = images.find((image) => image.back)
-  return {
-    frontUrl: front?.image ?? null,
-    frontThumbnailUrl: getCoverThumbnail(front),
-    backUrl: back?.image ?? null,
-    backThumbnailUrl: getCoverThumbnail(back),
-  }
-}
-
-function getCoverThumbnail(image: CoverArtArchiveImage | undefined): string | null {
-  return (
-    image?.thumbnails?.['500'] ??
-    image?.thumbnails?.large ??
-    image?.thumbnails?.['250'] ??
-    image?.thumbnails?.small ??
-    null
-  )
 }
 
 function emptyCoverArt(): MusicCoverArt {
