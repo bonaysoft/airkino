@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
 import { albumPath, albumQualityLabel, artistPath, formatLabel, totalMinutes } from '@/components/music/music-format'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { ScrollRow } from '@/components/scroll-row'
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -419,19 +420,21 @@ function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artis
           {t('musicAllAlbums')}
         </Link>
       </div>
-      <div className="flex gap-[18px] overflow-x-auto px-4 pb-2 sm:px-[56px]">
-        {others.map((album) => (
-          <AlbumCard
-            key={album.mediaKey}
-            to={albumPath(album.mediaKey)}
-            title={album.title}
-            subtitle={[album.releaseYear, held.has(album.mediaKey) ? t('musicInLibrary') : null]
-              .filter(Boolean)
-              .join(' · ')}
-            coverUrl={album.coverArt.frontThumbnailUrl}
-            className="w-[150px] flex-none sm:w-[180px]"
-          />
-        ))}
+      <div className="px-4 sm:px-[56px]">
+        <ScrollRow className="gap-[18px] pb-2">
+          {others.map((album) => (
+            <AlbumCard
+              key={album.mediaKey}
+              to={albumPath(album.mediaKey)}
+              title={album.title}
+              subtitle={[album.releaseYear, held.has(album.mediaKey) ? t('musicInLibrary') : null]
+                .filter(Boolean)
+                .join(' · ')}
+              coverUrl={album.coverArt.frontThumbnailUrl}
+              className="w-[150px] flex-none snap-start sm:w-[180px]"
+            />
+          ))}
+        </ScrollRow>
       </div>
     </section>
   )

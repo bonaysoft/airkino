@@ -223,6 +223,16 @@ a:focus-visible {
   overflow: hidden;
 }
 
+/* Media rails (`ScrollRow`) bleed to the window's edges, so they show no bar at all; arrows
+   in the gutter page them instead. */
+.airkino-rail {
+  scrollbar-width: none;
+}
+
+.airkino-rail::-webkit-scrollbar {
+  display: none;
+}
+
 /* Scroll areas whose bar stays hidden until the pointer or focus is inside: horizontal rows
    (`airkino-x-scroll`) and the navigation rail and drawer (`airkino-y-scroll`). */
 .airkino-x-scroll,
