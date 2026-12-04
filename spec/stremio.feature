@@ -15,6 +15,13 @@ Feature: Stremio addon
     When Stremio asks for its streams and picks "Cached"
     Then it is redirected to a direct link from the storage
 
+  @stremio/cached-stream-reread @usecase
+  Scenario: A cached title starts without asking the storage for every read
+    Given Stremio has just started playing a cached film
+    When its player reads the start, the end and other parts of the file before the first frame
+    Then every read after the first is redirected to the same link without asking the storage again
+    And a file the storage no longer holds, and that nobody opened in the last few minutes, still says it is missing
+
   @stremio/cached-with-alternatives @usecase
   Scenario: A cached title still offers its other releases
     Given the media index holds one release of the film

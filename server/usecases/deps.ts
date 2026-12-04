@@ -72,6 +72,7 @@ import type {
   StorageScanQueue,
   StorageScansRepo,
   StoragesRepo,
+  StoredFileAccessCache,
   StoredFileProxy,
   StreamBuffer,
   StremioTokensRepo,
@@ -139,6 +140,7 @@ export interface Deps {
   storageGateways?: Record<StorageKind, StorageGateway>
   zpanOAuth?: ZpanOAuth
   storedFileProxy: StoredFileProxy
+  storedFileAccessCache?: StoredFileAccessCache
   downloaderHub?: DownloaderHubGateway
   streamBuffer: StreamBuffer
   indexersRepo: IndexersRepo

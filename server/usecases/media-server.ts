@@ -1,9 +1,9 @@
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import type { MediaFileRecord, MediaServerTitle } from './ports'
-import { ResourceConflictError } from './resource-errors'
+import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
-import { requireStorageGateway, type StoredFileAccess, storedFileAccess } from './stored-files'
+import { openStoredFile, requireStorageGateway, type StoredFileAccess } from './stored-files'
 
 /** How many uncatalogued archived files one scheduled run adds to the Jellyfin libraries. */
 const CATALOG_BACKFILL_LIMIT = 25
@@ -98,8 +98,10 @@ export async function storedFilePlayback(
   storageId: string,
   key: string,
 ): Promise<StoredFileAccess> {
-  const { config } = await resolveStorageConfig(deps, credentialsSecret, storageId)
-  const access = await storedFileAccess(requireStorageGateway(deps, config.kind), config, key)
-  if (!access) throw new ResourceConflictError(`A ${config.kind} storage cannot be played from.`)
-  return access
+  const opened = await openStoredFile(deps, credentialsSecret, { storageId, objectKey: key, located: true })
+  if (opened.kind === 'unsupported')
+    throw new ResourceConflictError(`A ${opened.storage} storage cannot be played from.`)
+  // A located key is never asked about, so it is never missing here.
+  if (opened.kind === 'missing') throw new ResourceNotFoundError('The stored file is missing.')
+  return opened
 }

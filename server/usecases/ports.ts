@@ -1990,6 +1990,22 @@ export interface StoredFileRequest {
   headers: Record<string, string>
 }
 
+/**
+ * How a player reads a stored file: redirected to a short-lived link from the storage, or, for a
+ * storage that has no links (Google Drive), through the Worker with an authorized request.
+ */
+export type StoredFileAccess = { kind: 'redirect'; location: string } | { kind: 'proxy'; request: StoredFileRequest }
+
+/**
+ * Remembers how a stored file opens for a while, so a player's next range requests of the same
+ * file (a player asks for the start, the end and the keyframes before the first frame) skip the
+ * storage's API. A miss, or a cache that fails, only costs the storage round trips again.
+ */
+export interface StoredFileAccessCache {
+  get(key: string): Promise<StoredFileAccess | null>
+  put(key: string, access: StoredFileAccess, ttlSeconds: number): Promise<void>
+}
+
 /** Reads a stored file through the Worker, forwarding a player's range request. */
 export interface StoredFileProxy {
   fetch(request: StoredFileRequest, input: { method: 'GET' | 'HEAD'; range?: string }): Promise<Response>

@@ -1,16 +1,49 @@
+import type { StorageKind } from '@shared/types'
 import type { Deps } from './deps'
-import type { StorageConfig, StorageGateway, StoredFileRequest } from './ports'
+import type { StorageConfig, StorageGateway, StoredFileAccess } from './ports'
 import { ResourceUnavailableError } from './resource-errors'
+import { resolveStorageConfig } from './storages'
+
+export type { StoredFileAccess } from './ports'
 
 /** How long a playback link lasts; players ask for a new one each time they open a file. */
 const PLAYBACK_LINK_TTL_SECONDS = 3600
 
 /**
- * How a player reads a stored file: redirected to a short-lived link from the storage, or, for a
- * storage that has no links (Google Drive), through the Worker with an authorized request.
- * Null when the storage offers neither.
+ * How long an opened file is remembered. Well inside every storage's link and access-token
+ * lifetime (an hour for S3, ZPan, OneDrive and Google Drive), and long enough to cover a player's
+ * opening burst and the seeks that follow it.
  */
-export type StoredFileAccess = { kind: 'redirect'; location: string } | { kind: 'proxy'; request: StoredFileRequest }
+export const STORED_FILE_ACCESS_TTL_SECONDS = 600
+
+/** What opening a stored file for a player found. */
+export type StoredFileOpening = StoredFileAccess | { kind: 'missing' } | { kind: 'unsupported'; storage: StorageKind }
+
+/**
+ * Opens a stored file for a player. `located` says the key is already the one the storage holds
+ * the file under; otherwise it is an upload's objectKey and the storage is asked where the upload
+ * went first. A file opened in the last few minutes is not asked about again: a player reads a
+ * file with many range requests, and each would otherwise pay the storage's API round trips
+ * (several for ZPan, OneDrive and Google Drive) before the first byte.
+ */
+export async function openStoredFile(
+  deps: Deps,
+  credentialsSecret: string,
+  input: { storageId: string; objectKey: string; located: boolean },
+): Promise<StoredFileOpening> {
+  const cacheKey = [input.located ? 'key' : 'upload', input.storageId, input.objectKey].join('\u0000')
+  const cached = await deps.storedFileAccessCache?.get(cacheKey)
+  if (cached) return cached
+  const { config } = await resolveStorageConfig(deps, credentialsSecret, input.storageId)
+  const gateway = requireStorageGateway(deps, config.kind)
+  // ZPan and Google Drive keep an upload somewhere other than its objectKey.
+  const key = input.located ? input.objectKey : await gateway.locateUpload(config, input.objectKey)
+  if (!key) return { kind: 'missing' }
+  const access = await storedFileAccess(gateway, config, key)
+  if (!access) return { kind: 'unsupported', storage: config.kind }
+  await deps.storedFileAccessCache?.put(cacheKey, access, STORED_FILE_ACCESS_TTL_SECONDS)
+  return access
+}
 
 export async function storedFileAccess(
   gateway: StorageGateway,
