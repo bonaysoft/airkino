@@ -157,6 +157,7 @@ describe('metadata add-ons', () => {
       ...deps,
       novelCatalogue: {
         managed: async () => true,
+        chart: async () => [],
         novel: async () => ({
           mediaKey: 'qidian:novel:1010868264',
           platform: 'qidian' as const,
@@ -180,10 +181,11 @@ describe('metadata add-ons', () => {
       },
     }
     expect((await listMetadataAddons(managed)).find((addon) => addon.id === 'daosearch')).toMatchObject({
-      enabled: true,
+      enabled: false,
       servedByAirMeta: true,
       requiresKey: false,
     })
+    await updateMetadataAddon(managed, 'daosearch', { enabled: true })
     await expect(readMetadataSample(managed, 'daosearch', 'en-US')).resolves.toMatchObject({
       ok: true,
       title: 'Lord of Mysteries',
@@ -487,11 +489,9 @@ describe('readMetadataSample', () => {
       'qidian',
       'jjwxc',
     ])
-    const novel = vi.fn(async (_baseUrl: string, platform: string, id: string) => ({
-      title: platform === 'qidian' ? '诡秘之主' : '高攀',
-      author: platform === 'qidian' ? '爱潜水的乌贼' : '蛋挞鲨',
-      coverUrl: `https://cover/${id}`,
-    }))
+    const chapters = vi.fn(async (_baseUrl: string, platform: string) => [
+      { title: platform === 'qidian' ? '第一章 绯红' : '第一章', volume: platform === 'qidian' ? '小丑' : null },
+    ])
     const discover = vi.fn(async (_targets: unknown, _input: unknown) => ({
       results: [
         { title: 'Ruby', artist: 'Jennie', coverArt: { frontUrl: 'https://caa/ruby.jpg', frontThumbnailUrl: null } },
@@ -516,7 +516,7 @@ describe('readMetadataSample', () => {
       artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
-      novelProvider: { novel },
+      novelProvider: { chapters },
     } as never as Deps
     await expect(readMetadataSample(deps, 'deezer')).resolves.toMatchObject({
       ok: true,
@@ -548,12 +548,11 @@ describe('readMetadataSample', () => {
     await expect(readMetadataSample(deps, 'anizip')).resolves.toMatchObject({ ok: true, subtitle: '2023-09-29' })
     await expect(readMetadataSample(deps, 'qidian')).resolves.toMatchObject({
       ok: true,
-      title: '诡秘之主',
-      subtitle: '爱潜水的乌贼',
-      imageUrl: 'https://cover/1010868264',
+      title: '第一章 绯红',
+      subtitle: '小丑',
     })
-    await expect(readMetadataSample(deps, 'jjwxc')).resolves.toMatchObject({ ok: true, title: '高攀' })
-    expect(novel.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+    await expect(readMetadataSample(deps, 'jjwxc')).resolves.toMatchObject({ ok: true, title: '第一章' })
+    expect(chapters.mock.calls.map((call) => call.slice(0, 2))).toEqual([
       ['https://metadata.airkino.test/v1/qidian', 'qidian'],
       ['https://metadata.airkino.test/v1/jjwxc', 'jjwxc'],
     ])

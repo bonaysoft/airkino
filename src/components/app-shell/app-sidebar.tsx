@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { isNavigationItemActive, visibleNavigationGroups } from '@/components/app-shell/navigation'
 import { UserPanel } from '@/components/app-shell/user-panel'
 import { useAuth } from '@/contexts/auth'
+import { useAppRuntimeConfig } from '@/hooks/use-admin-queries'
 import { usePendingRequestCount } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
 
@@ -62,10 +63,11 @@ export function AppNavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { isAdmin } = useAuth()
   const location = useLocation()
   const pendingRequests = usePendingRequestCount(isAdmin)
+  const novelsEnabled = useAppRuntimeConfig().data?.novelsEnabled === true
 
   return (
     <ul aria-label={t('mainNavigation')} className="flex flex-col gap-0.5">
-      {visibleNavigationGroups(isAdmin).map((group) => (
+      {visibleNavigationGroups(isAdmin, novelsEnabled).map((group) => (
         <Fragment key={group.id}>
           {group.labelKey ? (
             <li className="mt-5 px-2.5 pb-1.5 font-semibold text-[12px] text-ink-3" data-nav-group-label>

@@ -1308,6 +1308,7 @@ export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
   musicbrainz: MetadataSourceRuntimeConfig
   openlibrary: MetadataSourceRuntimeConfig
+  novelsEnabled: boolean
 }
 
 /** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */

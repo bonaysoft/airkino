@@ -217,14 +217,20 @@ async function isManagedAvailable(deps: Deps, kind: MediaSourceKind): Promise<bo
 }
 
 export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig> {
-  const [tmdb, musicbrainz, openlibrary] = await Promise.all([
+  const [tmdb, musicbrainz, openlibrary, addons] = await Promise.all([
     runtimeConfigFor(deps, 'tmdb'),
     runtimeConfigFor(deps, 'musicbrainz'),
     runtimeConfigFor(deps, 'openlibrary'),
+    deps.metadataSettingsRepo?.listAddons(),
   ])
   const { language: _musicLanguage, ...music } = musicbrainz
   const { language: _bookLanguage, ...books } = openlibrary
-  return { tmdb, musicbrainz: music, openlibrary: books }
+  return {
+    tmdb,
+    musicbrainz: music,
+    openlibrary: books,
+    novelsEnabled: addons?.some((addon) => addon.id === 'daosearch' && addon.enabled) ?? false,
+  }
 }
 
 async function runtimeConfigFor(deps: Deps, kind: MediaSourceKind): Promise<TmdbRuntimeConfig> {

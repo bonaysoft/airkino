@@ -98,8 +98,17 @@ export const navigationGroups: NavigationGroup[] = [
   },
 ]
 
-export function visibleNavigationGroups(isAdmin: boolean): NavigationGroup[] {
-  return navigationGroups.filter((group) => isAdmin || !group.adminOnly)
+export function visibleNavigationGroups(isAdmin: boolean, novelsEnabled: boolean): NavigationGroup[] {
+  return navigationGroups
+    .filter((group) => isAdmin || !group.adminOnly)
+    .map((group) =>
+      novelsEnabled || group.id !== 'content'
+        ? group
+        : {
+            ...group,
+            items: group.items.filter((item) => item.labelKey !== 'navNovels'),
+          },
+    )
 }
 
 export function isNavigationItemActive(

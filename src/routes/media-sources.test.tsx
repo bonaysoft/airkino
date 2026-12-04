@@ -29,6 +29,7 @@ const tmdbSource: MediaSourceSummary = {
 }
 
 const runtimeConfig: AppRuntimeConfig = {
+  novelsEnabled: false,
   tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
   musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
   openlibrary: { mode: 'custom', managedAvailable: false, configured: true },

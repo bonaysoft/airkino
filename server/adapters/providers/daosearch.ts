@@ -123,6 +123,21 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
         ? (await personal(`/${platform}/genres`, key, z.object({ data: genres }))).data
         : (await managed(`/genres?${new URLSearchParams({ platform })}`, z.object({ items: genres }))).items
     },
+    async chart(platform, board, key, language) {
+      const name = encodeURIComponent(board)
+      const novels = key
+        ? (
+            await personal(
+              `/${platform}/rankings/${name}`,
+              key,
+              z.object({
+                data: z.object({ entries: z.array(z.object({ book: upstreamNovel })) }),
+              }),
+            )
+          ).data.entries.map(({ book }) => book)
+        : (await managed(`/charts/${platform}/${name}`, list)).items
+      return novels.filter((novel) => novel.platform === platform).map((novel) => toItem(novel, language))
+    },
     async browse(input, key, language) {
       const params = new URLSearchParams()
       if (input.genre) params.set('genre', input.genre)

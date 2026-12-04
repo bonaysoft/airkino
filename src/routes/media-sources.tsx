@@ -481,6 +481,7 @@ function AddonCard({
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.addons })
       await queryClient.resetQueries({ queryKey: queryKeys.metadata.sample(id) })
       if (id === 'daosearch') {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.appConfig })
         await queryClient.invalidateQueries({
           predicate: ({ queryKey }) =>
             queryKey[0] === 'novels' || (queryKey[0] === 'global-search' && queryKey[1] === 'novels'),

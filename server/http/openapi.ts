@@ -2714,8 +2714,9 @@ function schemas() {
     AppRuntimeConfig: {
       type: 'object',
       additionalProperties: false,
-      required: ['tmdb', 'musicbrainz', 'openlibrary'],
+      required: ['tmdb', 'musicbrainz', 'openlibrary', 'novelsEnabled'],
       properties: {
+        novelsEnabled: { type: 'boolean' },
         tmdb: {
           type: 'object',
           additionalProperties: false,

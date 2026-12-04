@@ -70,8 +70,8 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   daosearch: 'DaoSearch',
 }
 
-/** Bangumi waits to be turned on; every other add-on is on while it can be read, until turned off. */
-const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
+/** Add-ons that change the catalogue or its presentation wait for explicit opt-in. */
+const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'daosearch'])
 
 /**
  * Whether the administrator can turn the add-on off. One that needs no credentials is always on

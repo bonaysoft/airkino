@@ -31,11 +31,12 @@ export function useNovelCatalogue(input: NovelCatalogueInput, enabled: boolean) 
 }
 
 export function useNovelCharts(ids: readonly NovelChartId[]) {
+  const { i18n } = useTranslation()
   return useQueries({
     queries: ids.map((id) => ({
-      queryKey: queryKeys.novels.chart(id),
-      queryFn: ({ signal }) => getNovelChart(id, signal),
-      staleTime: HOUR,
+      queryKey: queryKeys.novels.chart(id, i18n.language),
+      queryFn: ({ signal }) => getNovelChart(id, i18n.language, signal),
+      staleTime: FIVE_MINUTES,
       retry: (failures: number, error: Error) => failures < 1 && !(error instanceof ApiError && error.status === 404),
     })),
   })
