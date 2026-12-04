@@ -49,13 +49,16 @@ const paranoid: RecordingCandidate = {
 function fixture(tracks: MusicTrackRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
   const listTracksToMatch = vi.fn(async () => tracks)
   const setMusicBrainzMatch = vi.fn(async () => undefined)
-  const listCollectionsWithTracks = vi.fn(async () => [{ userId: 'user-1', collectionId: 'playlist-1' }])
+  const listEnabledMusicCollections = vi.fn(async () => [
+    { id: 'subscription-1', userId: 'user-1', subjectKey: 'playlist-1' },
+  ])
   const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
   const deps = {
-    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch, listCollectionsWithTracks },
+    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch },
+    mediaSubscriptionsRepo: { listEnabledMusicCollections },
     musicProvider: { findRecordings },
   } as unknown as Deps
-  return { deps, listTracksToMatch, setMusicBrainzMatch, listCollectionsWithTracks, findRecordings }
+  return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
 }
 
 describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
@@ -80,11 +83,15 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     })
   })
 
-  it('checks the automatic downloads of playlists that hold a newly matched song [spec: music/playlist-auto-download-matched]', async () => {
+  it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlist-auto-download-matched]', async () => {
     const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
     await matchMusicTracks(f.deps, NOW)
-    expect(f.listCollectionsWithTracks).toHaveBeenCalledWith(['1'])
     expect(evaluateMusicCollectionSubscription).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
+
+    vi.mocked(evaluateMusicCollectionSubscription).mockClear()
+    // A long playlist is requested a batch per run, so the rest come on runs with nothing to match.
+    await matchMusicTracks(fixture([], async () => []).deps, NOW)
+    expect(evaluateMusicCollectionSubscription).toHaveBeenCalledOnce()
   })
 
   it('waits and asks again when MusicBrainz is busy, so one busy answer does not stop the run', async () => {

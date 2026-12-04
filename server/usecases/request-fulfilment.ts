@@ -25,7 +25,7 @@ import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { assertProFeature, isPro } from './editions'
-import { searchIndexersInPriority } from './indexers'
+import { type FulfilmentSearchOutcome, searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
 import { notifyRequest } from './notifications'
@@ -246,7 +246,8 @@ export async function fulfilRequest(
     const music = musicRequestTarget(request.mediaKey)
     if (music === 'artist') {
       if (request.status !== 'approved') return { kind: 'skipped' }
-      for (const made of await fulfilFollowedArtist(deps, request, now)) await scheduleFulfilment(deps, env, made)
+      // The album requests it makes are searched by the next scheduled runs, not here.
+      await fulfilFollowedArtist(deps, request, now)
       return { kind: 'skipped' }
     }
     if (music && request.status === 'completed') return { kind: 'skipped' }
@@ -262,10 +263,21 @@ export async function fulfilRequest(
       return await fulfilAlbumFromSources(deps, env, request, now, interval)
     }
     const plan = await searchPlan(deps, request)
-    const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
-      pickRelease(rules, plan.target, releases),
-    )
-    if (!outcome.choice && music === 'album') {
+    let outcome: FulfilmentSearchOutcome<NonNullable<ReturnType<typeof pickRelease>>>
+    try {
+      outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
+        pickRelease(rules, plan.target, releases),
+      )
+    } catch (error) {
+      // An instance with no music indexer gets its albums from the music connectors alone.
+      if (music === 'album' && error instanceof IndexerNotConfiguredError) {
+        return await fulfilAlbumFromSources(deps, env, request, now, interval)
+      }
+      throw error
+    }
+    // Only when the indexers answered and none has the album are its songs fetched from the
+    // music connectors: an indexer that is down may have it once it is back.
+    if (!outcome.choice && outcome.answered && music === 'album') {
       // No indexer has the album: its songs are fetched from the music connectors instead.
       const fromSources = await fulfilAlbumFromSources(deps, env, request, now, interval)
       if (fromSources.kind !== 'waiting') return fromSources

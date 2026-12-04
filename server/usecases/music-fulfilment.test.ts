@@ -99,6 +99,7 @@ async function fixture(
     held?: string[]
     downloads?: Array<{ idempotencyKey: string; status: string }>
     connectors?: Array<Partial<ConnectorRecord>>
+    known?: { recordingKey: string | null }
   } = {},
 ) {
   const credentialsEncrypted = await encryptConnectorCredentials(SECRET, ['MUSIC_U=x'])
@@ -199,6 +200,9 @@ async function fixture(
     ]),
     musicCollectionsRepo: {
       saveSourceTrack: vi.fn(async (input: ImportedMusicTrack) => ({ ...input, id: `track-${input.externalId}` })),
+      getTrackByMediaKey: vi.fn(async () =>
+        options.known ? { musicbrainz: { status: 'matched', albumKey: null, ...options.known } } : null,
+      ),
     },
     requestsRepo,
   } as unknown as Deps
@@ -261,6 +265,13 @@ describe('song requests [spec: music/song-from-connector]', () => {
       message: 'no-release',
     })
   })
+
+  it('does not take a connector song a playlist matched to another recording, nor change its match', async () => {
+    const f = await fixture({ known: { recordingKey: 'musicbrainz:recording:someone-else' } })
+    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    expect(outcome).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(f.deps.musicCollectionsRepo.saveSourceTrack).not.toHaveBeenCalled()
+  })
 })
 
 describe('albums no indexer has [spec: music/album-from-connector]', () => {
@@ -275,6 +286,20 @@ describe('albums no indexer has [spec: music/album-from-connector]', () => {
 
     expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:song:${REC2}:${NOW}`] })
     expect(await fillingSongBySong(f.deps, request(`musicbrainz:release-group:${RG}`))).toBe(true)
+  })
+
+  it('starts further along the album each run, so a song no connector serves does not hold up the rest', async () => {
+    const f = await fixture({
+      search: async (query) => (query.startsWith('Airbag') ? [neteaseSong('2', 'Airbag', 284_000)] : []),
+    })
+    const step = 30 * 60 * 1000
+    // Paranoid Android is served nowhere; Airbag is tried in this run as well, and first in the next.
+    const first = await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), 0, 1)
+    expect(first).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:song:${REC2}:0`] })
+    vi.mocked(startSourceSongDownload).mockClear()
+    f.searchSongs.mockClear()
+    await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), step, 1)
+    expect(f.searchSongs.mock.calls[0]?.[0]).toBe('Airbag Radiohead')
   })
 
   it('completes the album once the library holds every song', async () => {
@@ -294,6 +319,12 @@ describe('followed artists [spec: music/artist-follow]', () => {
     )
 
     expect(made).toHaveLength(1)
+    // It is searched by the next scheduled run.
+    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
+      made[0],
+      expect.objectContaining({ nextSearchAt: NOW }),
+      NOW,
+    )
     expect(f.requestsRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
         requestedByUserId: 'member-1',
@@ -308,7 +339,7 @@ describe('followed artists [spec: music/artist-follow]', () => {
     )
   })
 
-  it('requests every album with the scope `all`, but not one already requested', async () => {
+  it('requests every album with the scope `all`, but not one already requested or withdrawn', async () => {
     const f = await fixture()
     f.requestsRepo.listForRequester.mockResolvedValue([request('musicbrainz:release-group:new')])
     await fulfilFollowedArtist(
@@ -316,6 +347,9 @@ describe('followed artists [spec: music/artist-follow]', () => {
       request(`musicbrainz:artist:${ARTIST}`, { follow: true, followScope: 'all' }),
       NOW,
     )
+    expect(f.requestsRepo.listForRequester).toHaveBeenCalledWith('member-1', expect.any(Array), {
+      includeWithdrawn: true,
+    })
     expect(f.requestsRepo.create).toHaveBeenCalledTimes(1)
     expect(f.requestsRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({ mediaKey: 'musicbrainz:release-group:old' }),

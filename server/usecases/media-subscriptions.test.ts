@@ -6,6 +6,7 @@ import {
   enableMusicCollectionSubscription,
   evaluateMusicCollectionSubscription,
   getMusicCollectionWithSubscription,
+  SONGS_REQUESTED_PER_CHECK,
 } from './media-subscriptions'
 import type { MediaSubscriptionRecord, RequestRecord } from './ports'
 import { createRequest, RequestQuotaExceededError } from './requests'
@@ -166,6 +167,16 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     expect(createRequest).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
       mediaKey: 'musicbrainz:recording:rec-3',
     })
+  })
+
+  it('requests a batch per check, so a long playlist is requested over several checks', async () => {
+    const f = fixture(
+      Array.from({ length: SONGS_REQUESTED_PER_CHECK + 5 }, (_, index) => track(`t${index}`, `rec-${index}`)),
+    )
+    expect(await enableMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')).toMatchObject({
+      requested: SONGS_REQUESTED_PER_CHECK,
+    })
+    expect(createRequest).toHaveBeenCalledTimes(SONGS_REQUESTED_PER_CHECK)
   })
 
   it('stops requesting when the member has used their weekly quota', async () => {

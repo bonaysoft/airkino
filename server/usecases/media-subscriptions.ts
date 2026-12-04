@@ -19,6 +19,12 @@ import {
   requestStage,
 } from './requests'
 
+/**
+ * How many songs one check of a playlist requests. Each request looks its song up on MusicBrainz,
+ * one a second, so a long playlist is requested over several checks (every sync and matching run).
+ */
+export const SONGS_REQUESTED_PER_CHECK = 50
+
 export class MusicSubscriptionError extends Error {
   constructor(
     message: string,
@@ -118,6 +124,7 @@ async function requestMatchedSongs(
   const now = Date.now()
   let requested = 0
   for (const mediaKey of recordingKeys) {
+    if (requested >= SONGS_REQUESTED_PER_CHECK) break
     if (asked.has(mediaKey)) continue
     let request: RequestRecord
     try {

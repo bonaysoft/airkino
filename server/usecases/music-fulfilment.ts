@@ -23,6 +23,8 @@ import {
 
 /** How many songs of one album start from the connectors in one run. */
 const SONGS_PER_RUN = 10
+/** How many songs of one album are looked for on the connectors in one run, served or not. */
+const SONG_SEARCHES_PER_RUN = 20
 /** An album filled song by song is looked at again this soon, to complete it once every song is in. */
 const SONG_PROGRESS_CHECK_MS = 30 * 60 * 1000
 /** How often a followed artist is checked for new albums. */
@@ -160,7 +162,12 @@ export async function fulfilAlbumFromSources(
   }
   const started: string[] = []
   let unserved = 0
-  for (const song of missing.filter((item) => !coming.has(item.recordingMbid)).slice(0, SONGS_PER_RUN)) {
+  // Each run starts further along the album, so songs no connector serves do not keep the rest waiting.
+  const pending = missing.filter((item) => !coming.has(item.recordingMbid))
+  const offset = pending.length > 0 ? Math.floor(now / SONG_PROGRESS_CHECK_MS) % pending.length : 0
+  const rotated = [...pending.slice(offset), ...pending.slice(0, offset)]
+  for (const song of rotated.slice(0, SONG_SEARCHES_PER_RUN)) {
+    if (started.length >= SONGS_PER_RUN) break
     const download = await startSongFromSources(deps, env, request, song, `${prefix}${song.recordingMbid}:${now}`)
     if (download) started.push(download.id)
     else unserved += 1
@@ -185,9 +192,9 @@ export async function fulfilAlbumFromSources(
 // ─── Artists ────────────────────────────────────────────────────────────────
 
 /**
- * A followed artist: each of their albums and EPs the follow wants, which the follower has not
- * requested and the library does not hold, becomes an approved album request of the follower.
- * Returns the requests it made, which the caller starts fulfilling. Checked again once a day.
+ * A followed artist: each of their albums and EPs the follow wants, which the follower has never
+ * requested (a withdrawn one stays withdrawn) and the library does not hold, becomes an approved
+ * album request of the follower, searched by the next scheduled run. Checked again once a day.
  */
 export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, now: number): Promise<string[]> {
   const targets = await resolveMusicTargets(deps)
@@ -201,6 +208,7 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
       await deps.requestsRepo.listForRequester(
         request.requestedByUserId,
         wanted.map((album) => album.mediaKey),
+        { includeWithdrawn: true },
       )
     ).map((item) => item.mediaKey),
   )
@@ -221,7 +229,13 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
       // The follow was approved, so what it brings is too.
       status: 'approved',
     })
-    if (created) made.push(created.id)
+    if (!created) continue
+    made.push(created.id)
+    await deps.requestsRepo.setFulfilment(
+      created.id,
+      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
+      now,
+    )
   }
   await deps.requestsRepo.setFulfilment(
     request.id,
@@ -257,6 +271,9 @@ async function startSongFromSources(
       found,
     )
     if (!match) continue
+    // A song already matched to another recording, by a playlist, is not that recording.
+    const known = await deps.musicCollectionsRepo.getTrackByMediaKey(match.mediaKey)
+    if (known?.musicbrainz.recordingKey && known.musicbrainz.recordingKey !== recordingKey) continue
     const track = await deps.musicCollectionsRepo.saveSourceTrack(
       {
         provider: match.provider,

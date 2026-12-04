@@ -468,19 +468,6 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       return toTrackRecord(rows[0].track, rows[0].release, rows[0].releaseTrack)
     },
 
-    async listCollectionsWithTracks(trackIds) {
-      const found = new Map<string, { userId: string; collectionId: string }>()
-      for (const ids of chunks(trackIds, D1_MAX_BOUND_PARAMETERS - 1)) {
-        const rows = await db
-          .selectDistinct({ userId: musicCollections.userId, collectionId: musicCollections.id })
-          .from(musicCollectionTracks)
-          .innerJoin(musicCollections, eq(musicCollectionTracks.collectionId, musicCollections.id))
-          .where(and(inArray(musicCollectionTracks.trackId, ids), isNotNull(musicCollections.libraryAddedAt)))
-        for (const row of rows) found.set(row.collectionId, row)
-      }
-      return [...found.values()]
-    },
-
     async listTracksForAvailabilityCheck(userId, connectorId, staleBefore, limit) {
       const rows = await db
         .selectDistinct({ track: musicTracks })

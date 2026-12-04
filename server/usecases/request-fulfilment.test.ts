@@ -650,12 +650,9 @@ describe('indexer activity [spec: indexing/indexer-activity]', () => {
   })
 
   it('reports no indexer for the kind', async () => {
-    const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
-    rows.set(
-      'album',
-      requestRecord({ id: 'album', mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433' }),
-    )
-    expect(await fulfilRequest(deps, env, 'album')).toEqual({ kind: 'failed', message: 'no-indexer' })
+    const { deps, rows } = createDeps({ indexers: [indexer('music-only', { mediaKinds: ['music'] })] })
+    rows.set('film', requestRecord({ id: 'film', mediaKey: 'tmdb:movie:603' }))
+    expect(await fulfilRequest(deps, env, 'film')).toEqual({ kind: 'failed', message: 'no-indexer' })
     expect(new IndexerNotConfiguredError()).toBeInstanceOf(Error)
   })
 })
@@ -682,8 +679,16 @@ describe('music requests filled by sources [spec: music/album-from-connector]', 
     expect(searches).toEqual([])
   })
 
-  it('starts fulfilling each album a followed artist brings', async () => {
+  it('fetches an album from the music connectors when the instance has no music indexer', async () => {
+    vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
+    const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
+    rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
+  })
+
+  it('leaves the albums a followed artist brings to the next scheduled runs', async () => {
     vi.mocked(fulfilFollowedArtist).mockResolvedValueOnce(['album-request'])
+    vi.mocked(fulfilAlbumFromSources).mockClear()
     const { deps, rows } = createDeps({ releases: {} })
     rows.set(
       'request-1',
@@ -702,13 +707,6 @@ describe('music requests filled by sources [spec: music/album-from-connector]', 
       expect.objectContaining({ id: 'request-1' }),
       expect.any(Number),
     )
-    // With no queue, the album request is searched at once.
-    expect(fulfilAlbumFromSources).toHaveBeenCalledWith(
-      deps,
-      env,
-      expect.objectContaining({ id: 'album-request' }),
-      expect.any(Number),
-      expect.any(Number),
-    )
+    expect(fulfilAlbumFromSources).not.toHaveBeenCalled()
   })
 })

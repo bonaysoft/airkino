@@ -77,6 +77,14 @@ export function createMediaSubscriptionsRepo(db: Db): MediaSubscriptionsRepo {
         .set({ lastEvaluatedAt: evaluatedAt, updatedAt: evaluatedAt })
         .where(eq(mediaSubscriptions.id, id))
     },
+
+    async listEnabledMusicCollections() {
+      const rows = await db
+        .select()
+        .from(mediaSubscriptions)
+        .where(and(eq(mediaSubscriptions.subjectType, 'music_collection'), eq(mediaSubscriptions.enabled, true)))
+      return rows.map(toSubscription)
+    },
   }
 }
 

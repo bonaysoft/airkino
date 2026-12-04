@@ -307,7 +307,12 @@ export interface RequestsRepo {
   /** Moves the approved request fulfilled by one download to the download that retries it. */
   moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
   /** The requester's live requests for these media keys, newest first. */
-  listForRequester(requestedByUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
+  /** The member's requests for these items, newest first; withdrawn ones only when asked. */
+  listForRequester(
+    requestedByUserId: string,
+    mediaKeys: readonly string[],
+    options?: { includeWithdrawn?: boolean },
+  ): Promise<RequestRecord[]>
   /** Live requests the given downloads fulfil. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
   /** When the requester made their live requests since `since` that were not rejected, with what they asked for. */
@@ -1261,8 +1266,6 @@ export interface MusicCollectionsRepo {
     input: Omit<MusicTrackInput, 'release'>,
     match: { recordingKey: string; albumKey: string; checkedAt: string },
   ): Promise<MusicTrackRecord>
-  /** The members' library collections that hold any of these songs. */
-  listCollectionsWithTracks(trackIds: string[]): Promise<Array<{ userId: string; collectionId: string }>>
 }
 
 export interface MusicDownloadKeyRecord {
@@ -1300,6 +1303,8 @@ export interface MediaSubscriptionsRepo {
   upsertMusicCollection(userId: string, collectionId: string, input: { now: string }): Promise<MediaSubscriptionRecord>
   disable(userId: string, id: string, now: string): Promise<MediaSubscriptionRecord | null>
   markEvaluated(id: string, evaluatedAt: string): Promise<void>
+  /** Every playlist with automatic requests on. */
+  listEnabledMusicCollections(): Promise<MediaSubscriptionRecord[]>
 }
 
 export interface DispatchLaneRecord {
