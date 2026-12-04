@@ -115,6 +115,7 @@ export const queryKeys = {
     drive: {
       books: ['books', 'drive', 'books'] as const,
       book: (bookKey: string) => ['books', 'drive', 'book', bookKey] as const,
+      annotations: (fileId: string) => ['books', 'drive', 'annotations', fileId] as const,
     },
   },
   music: {

@@ -107,15 +107,47 @@ function zip(files: Array<[string, string | Buffer]>): Buffer {
   return Buffer.concat([...local, directory, end])
 }
 
-/** The drive holds the sample EPUB, with the member's place saved at `location`; saves are recorded. */
+interface Highlight {
+  id: string
+  location: string
+  quote: string
+  color: string
+  note: string | null
+  chapter: string | null
+}
+
+/**
+ * The drive holds the sample EPUB, with the member's place saved at `location`; saves are recorded,
+ * and the member's highlights are kept as the API keeps them.
+ */
 async function holdBook(browser: Page, location: string | null) {
   const saves: Array<{ location: string; chapter: string | null; fraction: number }> = []
+  const highlights: Highlight[] = []
   const epub = sampleEpub()
   await browser.route('**/api/book-library/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.pathname.endsWith(`/files/${FILE_ID}/content`)) {
       return route.fulfill({ status: 200, contentType: 'application/epub+zip', body: epub })
+    }
+    const annotation = url.pathname.match(/\/files\/[^/]+\/annotations(?:\/([^/]+))?$/)
+    if (annotation) {
+      const [, id] = annotation
+      const stamp = { fileId: FILE_ID, createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z' }
+      if (request.method() === 'GET')
+        return route.fulfill({ json: { items: highlights.map((item) => ({ ...item, ...stamp })) } })
+      if (request.method() === 'POST') {
+        const created = { id: crypto.randomUUID(), note: null, chapter: null, ...request.postDataJSON() }
+        highlights.push(created)
+        return route.fulfill({ status: 201, json: { ...created, ...stamp } })
+      }
+      const at = highlights.findIndex((item) => item.id === id)
+      if (request.method() === 'PATCH') {
+        highlights[at] = { ...highlights[at], ...request.postDataJSON() }
+        return route.fulfill({ json: { ...highlights[at], ...stamp } })
+      }
+      highlights.splice(at, 1)
+      return route.fulfill({ status: 204 })
     }
     if (request.method() === 'PUT' && url.pathname.includes('/progress/ebook')) {
       const saved = request.postDataJSON()
@@ -167,7 +199,7 @@ async function holdBook(browser: Page, location: string | null) {
     }
     return route.continue()
   })
-  return { saves }
+  return { saves, highlights }
 }
 
 /** The book's page currently in the reader (foliate-js shows each section in a frame of its own). */
@@ -293,6 +325,102 @@ test('reading settings lay the book out at once and stay for the next book [spec
 })
 
 /** Clicks an element inside the book's page that is showing. */
+test('a passage is highlighted, noted, listed and removed [spec: books/highlights-and-notes]', async ({
+  page: browser,
+}) => {
+  await signIn(browser)
+  const { highlights } = await holdBook(browser, CHAPTER_TWO)
+  await browser.goto(readerPath)
+  await expect.poll(() => bookText(browser)).toContain('Second chapter paragraph 1,')
+
+  // Selecting text in the page offers the highlight menu; a colour saves it.
+  await selectInBook(browser, 'Second chapter paragraph 1,')
+  await browser.getByRole('button', { name: 'Highlight: green' }).click()
+  await expect.poll(() => highlights.length).toBe(1)
+  expect(highlights[0]).toMatchObject({ quote: 'Second chapter paragraph 1,', color: 'green', chapter: 'Chapter Two' })
+  expect(highlights[0].location).toMatch(/^epubcfi\(\/6\/4!.*,.*,/)
+  await expect(browser.getByRole('toolbar', { name: 'Highlights & notes' })).toHaveCount(0)
+
+  // The highlight is drawn over the text: tapping it offers its colour, a note and removal.
+  const menu = browser.getByRole('toolbar', { name: 'Highlights & notes' })
+  // The highlight is drawn once the save lands, so the first tap may come before it.
+  await expect(async () => {
+    await tapTextInBook(browser, 'chapter paragraph 1,')
+    await expect(menu).toBeVisible({ timeout: 1_000 })
+  }).toPass()
+  await expect(menu.getByRole('button', { name: 'Highlight: green' })).toHaveAttribute('aria-pressed', 'true')
+  await menu.getByRole('button', { name: 'Edit note' }).click()
+  await browser.getByRole('textbox', { name: 'Add note' }).fill('Where it all begins')
+  await browser.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => highlights[0]?.note).toBe('Where it all begins')
+
+  // The list of highlights survives a reload and goes back to the passage.
+  await browser.getByRole('slider', { name: 'Reading progress' }).fill('0')
+  await expect.poll(() => bookText(browser)).toContain('First chapter text.')
+  await browser.reload()
+  await browser.getByRole('button', { name: 'Highlights & notes' }).click()
+  const list = browser.getByRole('list', { name: 'Highlights & notes' })
+  await expect(list).toContainText('Where it all begins')
+  await list.getByRole('button', { name: /Second chapter paragraph 1,/ }).click()
+  await expect.poll(() => bookText(browser)).toContain('Second chapter paragraph 1,')
+
+  await browser.getByRole('button', { name: 'Highlights & notes' }).click()
+  await list.getByRole('button', { name: 'Remove highlight' }).click()
+  await expect.poll(() => highlights.length).toBe(0)
+  await expect(browser.getByText('Select some text to highlight it or add a note.')).toBeVisible()
+})
+
+/** Where `text` sits on the screen, from its first letter to its last, in the book's page that shows it. */
+async function textOnScreen(browser: Page, text: string) {
+  for (const frame of browser.frames().filter((item) => item.url().startsWith('blob:'))) {
+    const box = await frame
+      .evaluate((wanted) => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent?.indexOf(wanted) ?? -1
+          if (at < 0) continue
+          const range = document.createRange()
+          range.setStart(node, at)
+          range.setEnd(node, at + wanted.length)
+          const rects = range.getClientRects()
+          const first = rects[0]
+          const last = rects[rects.length - 1]
+          return {
+            x1: first.left + 1,
+            y1: first.top + first.height / 2,
+            x2: last.right - 1,
+            y2: last.top + last.height / 2,
+          }
+        }
+        return null
+      }, text)
+      .catch(() => null)
+    const frameBox = box ? await (await frame.frameElement()).boundingBox() : null
+    if (box && frameBox) {
+      return {
+        start: { x: frameBox.x + box.x1, y: frameBox.y + box.y1 },
+        end: { x: frameBox.x + box.x2, y: frameBox.y + box.y2 },
+      }
+    }
+  }
+  throw new Error(`No page of the book shows ${text}`)
+}
+
+/** Selects `text` in the book's page as a member would, by dragging across it. */
+async function selectInBook(browser: Page, text: string) {
+  const { start, end } = await textOnScreen(browser, text)
+  await browser.mouse.move(start.x, start.y)
+  await browser.mouse.down()
+  await browser.mouse.move(end.x, end.y, { steps: 5 })
+  await browser.mouse.up()
+}
+
+/** Taps the middle of `text` in the book's page. */
+async function tapTextInBook(browser: Page, text: string) {
+  const { start, end } = await textOnScreen(browser, text)
+  await browser.mouse.click((start.x + end.x) / 2, (start.y + end.y) / 2)
+}
+
 async function clickInBook(browser: Page, selector: string) {
   for (const frame of browser.frames().filter((item) => item.url().startsWith('blob:'))) {
     const target = frame.locator(selector)

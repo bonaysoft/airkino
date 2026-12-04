@@ -6,6 +6,7 @@ import type {
   AnimeEpisodeProvider,
   AppPasswordsRepo,
   ArtistProfileProvider,
+  BookAnnotationsRepo,
   BookLibraryRepo,
   BookProvider,
   CollectionsRepo,
@@ -115,6 +116,8 @@ export interface Deps {
   /** Albums and tracks the drive holds (Music → Library). */
   musicLibraryRepo: MusicLibraryRepo
   bookLibraryRepo: BookLibraryRepo
+  /** Passages members marked in ebooks, and their notes. */
+  bookAnnotationsRepo: BookAnnotationsRepo
   mediaServerCatalog: MediaServerCatalog
   /** The built-in Jellyfin server's play state, shared with Jellyfin clients. */
   playStateRepo: PlayStateRepo

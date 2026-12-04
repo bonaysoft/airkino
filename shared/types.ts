@@ -386,6 +386,40 @@ export interface BookProgressInput {
   chapter?: string | null
 }
 
+/** The colours a highlight in a book can take. */
+export const BOOK_ANNOTATION_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const
+export type BookAnnotationColor = (typeof BOOK_ANNOTATION_COLORS)[number]
+
+/** A passage a member marked in an ebook file, with the note they wrote on it, if any. */
+export interface BookAnnotation {
+  id: string
+  fileId: string
+  /** Where the passage is: an EPUB CFI range, or `page:<n>` in a PDF. */
+  location: string
+  /** The words marked, as they read in the book. */
+  quote: string
+  color: BookAnnotationColor
+  note: string | null
+  /** The chapter the passage is in, as the reader names it. */
+  chapter: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BookAnnotationInput {
+  location: string
+  quote: string
+  color: BookAnnotationColor
+  note?: string | null
+  chapter?: string | null
+}
+
+/** A merge patch of an annotation: its colour, or its note (null takes the note off). */
+export interface BookAnnotationPatch {
+  color?: BookAnnotationColor
+  note?: string | null
+}
+
 export interface CatalogAlbumEdition extends MusicAlbumSearchItem {
   resourceType: 'release'
   albumMediaKey: string

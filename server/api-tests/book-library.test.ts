@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { backfillBookFiles } from '@server/usecases/book-files'
-import type { BookProgress, LibraryBook, LibraryBookDetails, RequestSummary } from '@shared/types'
+import type { BookAnnotation, BookProgress, LibraryBook, LibraryBookDetails, RequestSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -328,6 +328,75 @@ describe('book library', { timeout: 30_000 }, () => {
       cookie: reader.cookie,
     })
     expect(missing.status).toBe(404)
+    instance.ws.close(1000, 'done')
+  })
+
+  it("keeps each member's highlights and notes on an ebook file to themselves [spec: books/annotations-private]", async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const reader = await signIn('book-annotator', 'user')
+    await archiveBook(instance, reader, 'ebook', {
+      title: 'Liu Cixin - The Three-Body Problem (2014) EPUB',
+      hash: '6666666666666666666666666666666666666666',
+      files: ['Three-Body/The Three-Body Problem.epub'],
+    })
+    const details = await read<LibraryBookDetails>(
+      reader.cookie,
+      `/api/book-library/books/${encodeURIComponent(BOOK_KEY)}`,
+    )
+    const epub = details.files[0]
+    const annotations = `/api/book-library/files/${epub.id}/annotations`
+    const created = await apiFetch(annotations, {
+      method: 'POST',
+      cookie: reader.cookie,
+      body: JSON.stringify({
+        location: 'epubcfi(/6/14!/4/2/10,/2:0,/2:24)',
+        quote: 'The universe is a dark forest.',
+        color: 'yellow',
+        chapter: 'Chapter 17',
+      }),
+    })
+    expect(created.status).toBe(201)
+    const highlight = (await created.json()) as BookAnnotation
+    expect(created.headers.get('location')).toBe(`${annotations}/${highlight.id}`)
+    expect(highlight).toMatchObject({ fileId: epub.id, color: 'yellow', note: null, chapter: 'Chapter 17' })
+
+    // A note and a new colour, as a merge patch.
+    const patch = (body: unknown, type = 'application/merge-patch+json') =>
+      apiFetch(`${annotations}/${highlight.id}`, {
+        method: 'PATCH',
+        cookie: reader.cookie,
+        headers: { 'content-type': type },
+        body: JSON.stringify(body),
+      })
+    expect((await patch({ note: 'Fermi paradox' }, 'application/json')).status).toBe(415)
+    const noted = await patch({ note: '  Fermi paradox  ', color: 'blue' })
+    expect(noted.status).toBe(200)
+    expect(await noted.json()).toMatchObject({ note: 'Fermi paradox', color: 'blue', quote: highlight.quote })
+    expect((await patch({ color: 'orange' })).status).toBe(422)
+
+    expect((await read<{ items: BookAnnotation[] }>(reader.cookie, annotations)).items).toEqual([
+      expect.objectContaining({ id: highlight.id, note: 'Fermi paradox', color: 'blue' }),
+    ])
+
+    // Another member neither sees nor changes them.
+    const other = await signIn('book-annotator-other', 'user')
+    expect((await read<{ items: BookAnnotation[] }>(other.cookie, annotations)).items).toEqual([])
+    expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: other.cookie })).status).toBe(
+      404,
+    )
+
+    // A removed highlight leaves the list; a second delete finds nothing.
+    expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: reader.cookie })).status).toBe(
+      204,
+    )
+    expect((await read<{ items: BookAnnotation[] }>(reader.cookie, annotations)).items).toEqual([])
+    expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: reader.cookie })).status).toBe(
+      404,
+    )
+    const unknownFile = `/api/book-library/files/${crypto.randomUUID()}/annotations`
+    expect((await apiFetch(unknownFile, { cookie: reader.cookie })).status).toBe(404)
+    expect((await apiFetch(annotations)).status).toBe(401)
     instance.ws.close(1000, 'done')
   })
 

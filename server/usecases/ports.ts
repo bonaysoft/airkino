@@ -9,6 +9,7 @@ import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
   ArtistFollowScope,
+  BookAnnotationColor,
   BookDetails,
   BookDiscoveryInput,
   BookEditionSummary,
@@ -2308,6 +2309,30 @@ export interface BookLibraryRepo {
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
   listProgress(userId: string, bookKey?: string): Promise<BookProgressRecord[]>
   putProgress(record: BookProgressRecord): Promise<void>
+}
+
+export interface BookAnnotationRecord {
+  id: string
+  userId: string
+  fileId: string
+  location: string
+  quote: string
+  color: BookAnnotationColor
+  note: string | null
+  chapter: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** Passages members marked in ebook files; a delete leaves a tombstone the reads skip. */
+export interface BookAnnotationsRepo {
+  /** The member's live annotations in one file, oldest first. */
+  list(userId: string, fileId: string): Promise<BookAnnotationRecord[]>
+  get(userId: string, id: string): Promise<BookAnnotationRecord | null>
+  create(record: BookAnnotationRecord): Promise<void>
+  update(record: BookAnnotationRecord): Promise<void>
+  /** Returns false when the member has no live annotation by that id. */
+  delete(userId: string, id: string, now: number): Promise<boolean>
 }
 
 export interface MediaFilesRepo {

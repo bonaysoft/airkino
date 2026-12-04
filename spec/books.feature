@@ -43,6 +43,20 @@ Feature: Books
     Then the book is laid out that way at once
     And every book they open on that device reads the same way
 
+  @books/highlights-and-notes @web
+  Scenario: A reader highlights passages, writes notes on them and finds them again
+    Given a member reading an EPUB, MOBI, AZW3 or FB2 in the browser
+    When they select some text and pick a colour
+    Then the passage stays highlighted in that colour, on this and every other device
+    And they can write a note on a highlight, change its colour or remove it
+    And the list of their highlights and notes takes them back to any of them
+
+  @books/annotations-private @api
+  Scenario: A member's highlights and notes are their own
+    Given a member who highlighted passages of a book in the library
+    When another member reads the same file
+    Then they see none of those highlights and cannot change or remove them
+
   @books/book-scripts-blocked @web
   Scenario: A book's own scripts never run in the reader
     Given an EPUB from the library whose pages carry scripts

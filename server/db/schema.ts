@@ -1,5 +1,6 @@
 import {
   ARTIST_FOLLOW_SCOPES,
+  BOOK_ANNOTATION_COLORS,
   BOOK_FORMATS,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
@@ -1702,6 +1703,37 @@ export const bookProgress = sqliteTable(
     index('book_progress_user_updated_idx').on(table.userId, table.updatedAt),
   ],
 )
+/** Passages each member marked in an ebook file, and the notes they wrote on them. */
+export const bookAnnotations = sqliteTable(
+  'book_annotations',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    fileId: text('file_id')
+      .notNull()
+      .references(() => bookLibraryFiles.id, { onDelete: 'cascade' }),
+    // An EPUB CFI range, or `page:<n>` in a PDF.
+    location: text('location').notNull(),
+    quote: text('quote').notNull(),
+    color: text('color', { enum: BOOK_ANNOTATION_COLORS }).notNull(),
+    note: text('note'),
+    chapter: text('chapter'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check(
+      'book_annotations_color_check',
+      sql`${table.color} IN (${sql.raw(BOOK_ANNOTATION_COLORS.map((color) => `'${color}'`).join(', '))})`,
+    ),
+    // Serves the reader's list of the member's live annotations in one file.
+    index('book_annotations_user_file_live_idx').on(table.userId, table.fileId).where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
 export type BookLibraryBookRow = typeof bookLibraryBooks.$inferSelect
+export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
 export type BookLibraryFileRow = typeof bookLibraryFiles.$inferSelect
 export type BookProgressRow = typeof bookProgress.$inferSelect
