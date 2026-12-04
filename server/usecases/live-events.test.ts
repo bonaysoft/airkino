@@ -1,6 +1,11 @@
 import type { LiveEvent } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NO_LISTENER_PAUSE_MS, PROGRESS_EVENT_INTERVAL_MS, resetLiveEventThrottle, withLiveDownloads } from './live-events'
+import {
+  NO_LISTENER_PAUSE_MS,
+  PROGRESS_EVENT_INTERVAL_MS,
+  resetLiveEventThrottle,
+  withLiveDownloads,
+} from './live-events'
 import type { DownloadRecord, DownloadsRepo, LiveEventsGateway } from './ports'
 
 const base: DownloadRecord = {
