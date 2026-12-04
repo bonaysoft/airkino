@@ -91,7 +91,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       platform,
       query('genre', { type: 'string', minLength: 1, maxLength: 100 }),
       query('status', { type: 'string', enum: ['serializing', 'finished'] }),
-      query('page', { type: 'integer', minimum: 1, maximum: 50, default: 1 }),
+      query('page', { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, default: 1 }),
       language,
     ]
   }

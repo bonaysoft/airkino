@@ -41,11 +41,12 @@ export function NovelsDiscoverPage() {
   const genre = params.get('genre')?.trim().slice(0, 100) ?? ''
   const status = (['serializing', 'finished'] as const).find((value) => value === params.get('status'))
   const pageParam = Number(params.get('page'))
-  const page = Number.isInteger(pageParam) && pageParam > 0 && pageParam <= 50 ? pageParam : 1
+  const page = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1
   const cataloguePlatform = !query && !chart && platform !== 'all' ? platform : null
   const genres = useNovelGenres(cataloguePlatform)
-  const checkingCatalogue = Boolean(cataloguePlatform && genres.isPending)
-  const browsing = Boolean(cataloguePlatform && genres.data?.available)
+  const wantsCatalogue = Boolean(cataloguePlatform && params.get('view') === 'catalogue')
+  const checkingCatalogue = wantsCatalogue && genres.isPending
+  const browsing = wantsCatalogue && genres.data?.available === true
   const catalogue = useNovelCatalogue(
     { platform: cataloguePlatform ?? 'qidian', genre: genre || undefined, status, page },
     browsing,
@@ -108,7 +109,7 @@ export function NovelsDiscoverPage() {
             setParams(
               withParams({
                 platform: value === 'all' ? '' : value,
-                tag: '',
+                view: value === 'all' ? '' : (params.get('view') ?? ''),
                 chart: compatibleChart ? chart : '',
                 genre: '',
                 status: '',
@@ -118,6 +119,25 @@ export function NovelsDiscoverPage() {
             )
           }}
         />
+        {cataloguePlatform && genres.data?.available ? (
+          <Segments
+            label={t('novelBrowseMode')}
+            value={browsing ? 'catalogue' : 'charts'}
+            options={[
+              { value: 'charts', label: t('novelChartsView') },
+              { value: 'catalogue', label: t('novelCatalogueView') },
+            ]}
+            onChange={(value) =>
+              setParams(
+                withParams({
+                  view: value === 'catalogue' ? 'catalogue' : '',
+                  ...(value === 'charts' ? { genre: '', status: '', page: '' } : {}),
+                }),
+                { replace: true },
+              )
+            }
+          />
+        ) : null}
         {browsing ? (
           <>
             <FilterMenu
@@ -151,8 +171,11 @@ export function NovelsDiscoverPage() {
             onChange={(value) => setParams(withParams({ tag: value }), { replace: true })}
           />
         ) : null}
-        {tag || (browsing && (genre || status)) ? (
-          <ClearFilters to={linkTo({ tag: '', genre: '', status: '', page: '' })} label={t('filmsClearFilters')} />
+        {(browsing ? genre || status : tag) ? (
+          <ClearFilters
+            to={linkTo(browsing ? { genre: '', status: '', page: '' } : { tag: '' })}
+            label={t('filmsClearFilters')}
+          />
         ) : null}
         {query ? <ClearFilters to={linkTo({ q: '', chart: '', tag: '' })} label={heading} /> : null}
         {chart ? (

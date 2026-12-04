@@ -2566,7 +2566,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50,
+              "maximum": 9007199254740991,
               "default": 1
             }
           },

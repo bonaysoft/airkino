@@ -27,7 +27,7 @@ const catalogueQuery = novelPlatform
   .extend({
     genre: z.string().trim().min(1).max(100).optional(),
     status: z.enum(['serializing', 'finished']).optional(),
-    page: z.coerce.number().int().min(1).max(50).optional(),
+    page: z.coerce.number().int().min(1).optional(),
     language: displayLanguage,
   })
   .strict()

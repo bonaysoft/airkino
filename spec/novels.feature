@@ -39,7 +39,7 @@ Feature: Novels
 
   @novels/discover-filters @web
   Scenario: Discover filters novels by platform and tag
-    Given 起点 and 晋江 charts contain novels with tags
+    Given 起点 and 晋江 charts contain novels with tags and DaoSearch is available
     When a member selects a platform and tag in Novels → Discover
     Then only matching novels and their charts are shown
     And opening a full chart keeps the selected filters
@@ -47,9 +47,10 @@ Feature: Novels
   @novels/daosearch-catalogue @web
   Scenario: Discover browses the full novel catalogue by genre
     Given DaoSearch offers novels and genres for 起点
-    When a member chooses 起点 and a genre in Discover
+    When a member chooses 起点, switches to the catalogue and chooses a genre in Discover
     Then the page lists novels from that genre in the catalogue
     And it shows the DaoSearch source beside each novel
+    And the next page keeps the filters and opens the page announced in its link
 
   @novels/daosearch-access @usecase
   Scenario: An administrator chooses the source of the novel catalogue
