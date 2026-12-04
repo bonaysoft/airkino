@@ -2575,7 +2575,7 @@
     "/catalog/novels": {
       "get": {
         "operationId": "listNovels",
-        "summary": "Search web novels on every platform AirMeta serves",
+        "summary": "Search web novels in DaoSearch",
         "tags": [
           "catalog"
         ],
@@ -2918,6 +2918,16 @@
                 "jjwxc-all-time"
               ]
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
           }
         ],
         "responses": {
@@ -2978,7 +2988,7 @@
     "/catalog/novels/{mediaKey}": {
       "get": {
         "operationId": "getNovel",
-        "summary": "Get a web novel from its platform",
+        "summary": "Get web novel details from DaoSearch",
         "tags": [
           "catalog"
         ],
@@ -30570,9 +30580,13 @@
         "required": [
           "tmdb",
           "musicbrainz",
-          "openlibrary"
+          "openlibrary",
+          "novelsEnabled"
         ],
         "properties": {
+          "novelsEnabled": {
+            "type": "boolean"
+          },
           "tmdb": {
             "type": "object",
             "additionalProperties": false,

@@ -1,8 +1,7 @@
 Feature: Novels
   Novels sits beside Books. A web novel (小说) is a serial that its author updates by chapter on the
-  platform where it first appeared, 起点 or 晋江 (ADR 0018). Airkino shows its details and its chapter
-  list, read through AirMeta, and links each chapter to that platform, where it is read: Airkino gets
-  no text. Each platform is an outside source on Admin › Metadata › Sources, on while AirMeta serves it.
+  platform where it first appeared, 起点 or 晋江 (ADR 0018). DaoSearch supplies discovery, search,
+  and details. AirMeta supplies the chapter lists from their original platforms, where they are read.
 
   @novels/one-address @domain
   Scenario: A novel has one address on its origin platform
@@ -24,15 +23,15 @@ Feature: Novels
     And the member can save the novel to Novels → Saved
 
   @novels/search @usecase
-  Scenario: Searching finds novels on every platform AirMeta serves
-    Given AirMeta serves 起点 and 晋江
+  Scenario: Searching uses only DaoSearch
+    Given an administrator has enabled DaoSearch
     When a member searches for a title
-    Then the matches from both platforms are listed, each platform's best first
-    And a platform that cannot be read now is left out, and the search fails only when none can be read
+    Then the matches come from DaoSearch
+    And an empty result or an error never causes a search on the original platforms
 
   @novels/discover-charts @web
   Scenario: Discover opens ranked novels from their platforms
-    Given AirMeta serves 起点 and 晋江 charts
+    Given DaoSearch serves 起点 and 晋江 charts
     When a member opens Novels → Discover
     Then the available charts show novels in their platform order
     And the member can open a full chart or a novel from its cover
@@ -54,12 +53,19 @@ Feature: Novels
 
   @novels/daosearch-access @usecase
   Scenario: An administrator chooses the source of the novel catalogue
-    Given AirMeta offers managed access to DaoSearch
+    Given AirMeta offers managed access to DaoSearch and the administrator turns it on
     Then a member can browse without an API key of their own
     When the administrator saves their DaoSearch API key
     Then the catalogue uses the administrator's key
     And removing it returns the catalogue to managed access
-    And if no DaoSearch access is available, the original novel charts and chapter lists still work
+    And original platforms only supply chapter lists
+
+  @novels/visibility @web
+  Scenario: The novel entry is only visible when DaoSearch is enabled
+    Given DaoSearch is off by default
+    Then the sidebar and search palette omit the novel entry
+    When the administrator enables DaoSearch
+    Then the sidebar and search palette show the novel entry
 
   @novels/search-palette @web
   Scenario: The search palette finds novels

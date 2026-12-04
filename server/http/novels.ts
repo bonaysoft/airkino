@@ -59,14 +59,18 @@ export function registerNovelRoutes(routes: Hono<AppEnv>) {
   routes.get(
     '/novel-charts/:novelChartId',
     zValidator('param', z.object({ novelChartId: z.enum(NOVEL_CHART_IDS) })),
+    zValidator('query', z.object({ language: displayLanguage })),
     async (c) => {
       try {
-        const items = await getNovelChart(c.get('deps'), c.req.valid('param').novelChartId)
-        if (!items) return problem(c, 404, 'not-found', 'Novel chart not found')
+        const items = await getNovelChart(
+          c.get('deps'),
+          c.req.valid('param').novelChartId,
+          c.req.valid('query').language,
+        )
+        c.header('Cache-Control', 'private, max-age=300')
         return c.json({ items: items.map((item) => novelRepresentation(c, item)) })
       } catch (error) {
-        if (!(error instanceof NovelProviderError)) throw error
-        return problem(c, 502, 'upstream-unavailable', 'The novel chart is unavailable')
+        return novelProviderErrorResponse(c, error)
       }
     },
   )
@@ -75,7 +79,7 @@ export function registerNovelRoutes(routes: Hono<AppEnv>) {
     try {
       const { q, language } = c.req.valid('query')
       const items = await searchNovels(c.get('deps'), q, language)
-      if (items.some((item) => item.attributionUrl)) c.header('Cache-Control', 'private, max-age=300')
+      c.header('Cache-Control', 'private, max-age=300')
       return c.json({ items: items.map((item) => novelRepresentation(c, item)) })
     } catch (error) {
       return novelProviderErrorResponse(c, error)
@@ -116,5 +120,6 @@ function novelProviderErrorResponse(c: Context<AppEnv>, error: unknown) {
   if (error.status === 404) return problem(c, 404, 'not-found', 'Novel not found')
   if (error.status === 429) return problem(c, 429, 'rate-limited', 'The novel catalogue rate limit has been reached')
   if (error.status === 400) return problem(c, 422, 'validation', 'Invalid novel catalogue criteria')
+  if (error.status === 503) return problem(c, 503, 'upstream-unavailable', 'The novel source is unavailable')
   return problem(c, 502, 'upstream-unavailable', 'The novel platform is unavailable')
 }

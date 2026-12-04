@@ -24,6 +24,19 @@ export function renderApp(
 ) {
   const serves = (path: string) =>
     server.listHandlers().some((handler) => handler instanceof HttpHandler && handler.info.path === path)
+  if (!serves('/api/config')) {
+    const source = { mode: 'managed', configured: true, managedAvailable: true }
+    server.use(
+      http.get('/api/config', () =>
+        HttpResponse.json({
+          tmdb: { ...source, language: 'en-US' },
+          musicbrainz: source,
+          openlibrary: source,
+          novelsEnabled: false,
+        }),
+      ),
+    )
+  }
   // A test may serve its own library state first.
   if (!serves('/api/library/states')) {
     server.use(http.get('/api/library/states', () => HttpResponse.json({ items: [] })))

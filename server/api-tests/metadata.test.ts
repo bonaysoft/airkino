@@ -66,6 +66,7 @@ describe('Admin › Metadata', () => {
     })
     vi.stubGlobal('fetch', outgoing)
     const member = await signIn('user')
+    expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: true })
     const genres = await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })
     expect(genres.status).toBe(200)
     expect(await genres.json()).toEqual({ available: true, items: [{ zh: '玄幻', en: 'Fantasy' }] })
@@ -79,6 +80,9 @@ describe('Admin › Metadata', () => {
       available: false,
       items: [],
     })
+    expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: false })
+    expect((await request('/api/catalog/novel-charts/qidian-monthly-tickets', { cookie: member })).status).toBe(503)
+    expect((await request('/api/catalog/novels?q=test', { cookie: member })).status).toBe(503)
     await env.DB.prepare("DELETE FROM metadata_addons WHERE id = 'daosearch'").run()
   })
 

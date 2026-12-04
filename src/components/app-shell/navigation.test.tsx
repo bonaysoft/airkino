@@ -5,7 +5,7 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { isNavigationItemActive, navigationGroups } from './navigation'
 
-const contentItems = ['Home', 'Films & Series', 'Music', 'Books', 'Novels']
+const contentItems = ['Home', 'Films & Series', 'Music', 'Books']
 const mineItems = ['Playlists', 'Calendar', 'My requests']
 const adminItems = [
   'Overview',

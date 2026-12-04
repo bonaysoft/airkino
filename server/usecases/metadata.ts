@@ -343,8 +343,13 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
     case 'qidian':
     case 'jjwxc': {
       const sources = await keylessSample(deps, provider)
-      const novel = await deps.novelProvider.novel(sources[provider] as string, provider, SAMPLE_NOVEL_IDS[provider])
-      return plainSample(novel.title, novel.author || null, novel.coverUrl, 'poster')
+      const [chapter] = await deps.novelProvider.chapters(
+        sources[provider] as string,
+        provider,
+        SAMPLE_NOVEL_IDS[provider],
+      )
+      if (!chapter) throw new Error('No chapters are available for the sample novel.')
+      return plainSample(chapter.title, chapter.volume, null, 'poster')
     }
   }
 }
