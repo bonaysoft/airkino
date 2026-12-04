@@ -260,6 +260,31 @@ describe('song requests [spec: music/song-from-connector]', () => {
     // The requester's own connector is tried first.
     expect(tried).toEqual(['c-own', 'c-other'])
 
+    // A connector whose sign-in no longer opens is passed over for the next one.
+    vi.mocked(startSourceSongDownload).mockClear()
+    const unreadable = await fixture({
+      connectors: [
+        {
+          id: 'c-old-secret',
+          userId: 'member-1',
+          credentialsEncrypted: await encryptConnectorCredentials('an-older-connector-secret-of-32-characters', [
+            'MUSIC_U=x',
+          ]),
+        },
+        { id: 'c-own', userId: 'member-1' },
+      ],
+    })
+    await fulfilSongRequest(unreadable.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.connector.id)).toEqual(['c-own'])
+
+    // A sign-in stored in a form Airkino does not know is an error, not a connector to pass over.
+    const malformed = await fixture({
+      connectors: [{ id: 'c-bad', userId: 'member-1', credentialsEncrypted: 'v0.bad' }],
+    })
+    await expect(
+      fulfilSongRequest(malformed.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000),
+    ).rejects.toThrow('unsupported format')
+
     // A connector whose last sync failed is still a source; one that lost its sign-in is not.
     vi.mocked(startSourceSongDownload).mockClear()
     const statuses = await fixture({

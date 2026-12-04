@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { decryptConnectorCredentials, encryptConnectorCredentials } from './connector-credentials'
+import {
+  ConnectorCredentialsUnreadableError,
+  decryptConnectorCredentials,
+  encryptConnectorCredentials,
+} from './connector-credentials'
 
 const secret = 'test-connector-secret-with-at-least-32-characters'
 
@@ -17,7 +21,16 @@ describe('connector credentials', () => {
     const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=session-value'])
     const tampered = `${encrypted.slice(0, -2)}aa`
 
-    await expect(decryptConnectorCredentials(secret, tampered)).rejects.toThrow()
+    await expect(decryptConnectorCredentials(secret, tampered)).rejects.toBeInstanceOf(
+      ConnectorCredentialsUnreadableError,
+    )
+  })
+
+  it('says credentials sealed with another secret cannot be read', async () => {
+    const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=session-value'])
+    await expect(
+      decryptConnectorCredentials('another-connector-secret-of-32-characters', encrypted),
+    ).rejects.toBeInstanceOf(ConnectorCredentialsUnreadableError)
   })
 
   it('requires an independent secret with at least 32 characters', async () => {

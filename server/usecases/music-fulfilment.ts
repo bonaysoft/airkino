@@ -3,7 +3,7 @@
 // song and the song they serve is downloaded and filed under its MusicBrainz album. A followed
 // artist turns each album of theirs it wants into an album request.
 
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
@@ -275,9 +275,15 @@ async function startSongFromSources(
   for (const connector of await sourceConnectors(deps, request.requestedByUserId)) {
     const module = deps.musicConnectors.get(connector.kind)
     if (!module || !connector.credentialsEncrypted) continue
-    const session = module.open(
-      await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted),
-    )
+    let credentials: unknown
+    try {
+      credentials = await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted)
+    } catch (error) {
+      // Its sign-in no longer opens; its sync asks the member to sign in again. Another may serve it.
+      if (error instanceof ConnectorCredentialsUnreadableError) continue
+      throw error
+    }
+    const session = module.open(credentials)
     const found = await session.searchSongs([song.title, song.artists[0]].filter(Boolean).join(' ')).catch(() => [])
     const match = matchSourceSong(
       { title: song.title, artists: song.artists, lengthMs: song.lengthMs, disambiguation: song.disambiguation },
