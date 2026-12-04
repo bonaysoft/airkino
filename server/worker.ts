@@ -3,7 +3,7 @@ import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import { LiveHub } from '@server/durable-objects/live-hub'
 import type { Env, RawEnv } from '@server/env'
-import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
+import { isJellyfinPath, jellyfinApp, jellyfinWebResponse } from '@server/http/jellyfin'
 import { continueTrace } from '@server/observability/trace'
 import { backfillBookFiles } from '@server/usecases/book-files'
 import { reconcileCollections } from '@server/usecases/collections'
@@ -66,7 +66,11 @@ export default {
     ) {
       return app.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
     }
-    if (isJellyfinPath(url.pathname)) return jellyfinApp.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
+    if (isJellyfinPath(url.pathname)) {
+      const web = jellyfinWebResponse(request)
+      if (web) return web
+      return jellyfinApp.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
+    }
 
     return env.ASSETS.fetch(request)
   },

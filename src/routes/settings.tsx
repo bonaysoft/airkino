@@ -182,7 +182,7 @@ function PlayerSettings() {
 
 const PLAYER_APPS: Array<{ name?: string; nameKey: string; stepsKey: string }> = [
   { name: 'Infuse', nameKey: '', stepsKey: 'settingsAppInfuse' },
-  { name: 'Jellyfin / Swiftfin', nameKey: '', stepsKey: 'settingsAppJellyfin' },
+  { name: 'VidHub / Swiftfin / Findroid', nameKey: '', stepsKey: 'settingsAppJellyfin' },
   { nameKey: 'settingsAppTvBox', stepsKey: 'settingsAppTvBoxSteps' },
   { name: 'Stremio', nameKey: '', stepsKey: 'settingsAppStremio' },
 ]

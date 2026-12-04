@@ -16,6 +16,13 @@ Feature: Jellyfin
     Then the user id it receives is a GUID
     And the client lists that user's libraries with the id written with or without dashes, in either case
 
+  @jellyfin/desktop-connect @api
+  Scenario: Jellyfin Desktop connects and learns there is no web app
+    Given Jellyfin Desktop is pointed at https://<domain>/jellyfin
+    When it checks the address
+    Then it finds the server at https://<domain>/jellyfin instead of retrying
+    And the page it opens says Airkino has no Jellyfin web app and names the apps that work
+
   @jellyfin/archived-visible-without-scan @api
   Scenario: Archived media plays without a library scan
     Given the Airkino downloader archived a film and an episode of a series to a storage
