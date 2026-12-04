@@ -78,15 +78,11 @@ export function nextUpStart(duration: number, credits: PlaybackSegment | null): 
 
 /** Buffered stretches as shares of the length, for the scrub bar. */
 export function bufferedShares(
-  ranges: Pick<TimeRanges, 'length' | 'start' | 'end'>,
+  ranges: ReadonlyArray<readonly [number, number]>,
   duration: number,
 ): Array<[number, number]> {
   if (!duration || !Number.isFinite(duration)) return []
-  const shares: Array<[number, number]> = []
-  for (let index = 0; index < ranges.length; index++) {
-    shares.push([clampShare(ranges.start(index) / duration), clampShare(ranges.end(index) / duration)])
-  }
-  return shares
+  return ranges.map(([start, end]) => [clampShare(start / duration), clampShare(end / duration)])
 }
 
 export function clampShare(value: number): number {
