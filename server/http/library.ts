@@ -23,7 +23,7 @@ const libraryQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(60).default(36),
   language: z.string().trim().min(2).optional(),
-  kind: z.enum(['all', 'movie', 'tv', 'music', 'book']).default('all'),
+  kind: z.enum(['all', 'movie', 'tv', 'music', 'book', 'novel']).default('all'),
   status: z.enum(['all', 'unwatched', 'watched']).default('all'),
 })
 

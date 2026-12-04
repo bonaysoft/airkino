@@ -63,6 +63,7 @@ import type {
   NotificationQueue,
   NotificationsRepo,
   NotifierGateway,
+  NovelProvider,
   PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
@@ -182,6 +183,8 @@ export interface Deps {
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
   airTimes: AirTimeProvider
+  /** Web novels from 起点 and 晋江, read through AirMeta. */
+  novelProvider: NovelProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */

@@ -191,6 +191,8 @@ describe('metadata add-ons', () => {
       { id: 'wikipedia', ...unserved },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
+      { id: 'qidian', ...unserved },
+      { id: 'jjwxc', ...unserved },
     ])
     await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
       'Deezer is read only through AirMeta, which does not serve it now.',
@@ -234,6 +236,8 @@ describe('metadata add-ons', () => {
       { id: 'wikipedia', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'fanart', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)
@@ -436,7 +440,14 @@ describe('readMetadataSample', () => {
       'wikipedia',
       'tvmaze',
       'anizip',
+      'qidian',
+      'jjwxc',
     ])
+    const novel = vi.fn(async (_baseUrl: string, platform: string, id: string) => ({
+      title: platform === 'qidian' ? '诡秘之主' : '高攀',
+      author: platform === 'qidian' ? '爱潜水的乌贼' : '蛋挞鲨',
+      coverUrl: `https://cover/${id}`,
+    }))
     const discover = vi.fn(async (_targets: unknown, _input: unknown) => ({
       results: [
         { title: 'Ruby', artist: 'Jennie', coverArt: { frontUrl: 'https://caa/ruby.jpg', frontThumbnailUrl: null } },
@@ -461,6 +472,7 @@ describe('readMetadataSample', () => {
       artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
+      novelProvider: { novel },
     } as never as Deps
     await expect(readMetadataSample(deps, 'deezer')).resolves.toMatchObject({
       ok: true,
@@ -490,11 +502,26 @@ describe('readMetadataSample', () => {
     })
     await expect(readMetadataSample(deps, 'tvmaze')).resolves.toMatchObject({ ok: true, subtitle: '2022-02-18' })
     await expect(readMetadataSample(deps, 'anizip')).resolves.toMatchObject({ ok: true, subtitle: '2023-09-29' })
+    await expect(readMetadataSample(deps, 'qidian')).resolves.toMatchObject({
+      ok: true,
+      title: '诡秘之主',
+      subtitle: '爱潜水的乌贼',
+      imageUrl: 'https://cover/1010868264',
+    })
+    await expect(readMetadataSample(deps, 'jjwxc')).resolves.toMatchObject({ ok: true, title: '高攀' })
+    expect(novel.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['https://metadata.airkino.test/v1/qidian', 'qidian'],
+      ['https://metadata.airkino.test/v1/jjwxc', 'jjwxc'],
+    ])
 
     const { deps: unserved } = createDeps()
     await expect(readMetadataSample(unserved, 'tvmaze')).resolves.toMatchObject({
       ok: false,
       message: 'AirMeta does not serve TVmaze now.',
+    })
+    await expect(readMetadataSample(unserved, 'qidian')).resolves.toMatchObject({
+      ok: false,
+      message: 'AirMeta does not serve Qidian now.',
     })
     await expect(
       readMetadataSample(

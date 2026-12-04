@@ -607,7 +607,7 @@ export const library = sqliteTable(
     id: text('id').primaryKey(),
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
     mediaKey: text('media_key').notNull(),
-    kind: text('kind', { enum: ['movie', 'tv', 'music', 'book'] }).notNull(),
+    kind: text('kind', { enum: ['movie', 'tv', 'music', 'book', 'novel'] }).notNull(),
     tmdbId: integer('tmdb_id'),
     savedAt: text('saved_at'),
     watchedAt: text('watched_at'),

@@ -102,6 +102,11 @@ export const queryKeys = {
     routes: ['notifications', 'routes'] as const,
     mine: ['notifications', 'mine'] as const,
   },
+  novels: {
+    search: (query: string) => ['novels', 'search', query] as const,
+    details: (mediaKey: string) => ['novels', 'details', mediaKey] as const,
+    chapters: (mediaKey: string) => ['novels', 'chapters', mediaKey] as const,
+  },
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,
@@ -130,8 +135,11 @@ export const queryKeys = {
     recording: (mediaKey: string) => ['music', 'recording', mediaKey] as const,
     sourceItem: (source: string, type: string, id: string) => ['music', 'source-item', source, type, id] as const,
   },
-  globalSearch: (scope: 'people' | 'music' | 'artists' | 'songs' | 'books', query: string, language?: string) =>
-    ['global-search', scope, query, language ?? null] as const,
+  globalSearch: (
+    scope: 'people' | 'music' | 'artists' | 'songs' | 'books' | 'novels',
+    query: string,
+    language?: string,
+  ) => ['global-search', scope, query, language ?? null] as const,
   media: {
     trending: (language: string) => ['media', 'trending', language] as const,
     popular: (kind: MediaKind, language: string) => ['media', 'popular', kind, language] as const,

@@ -91,6 +91,10 @@ import type {
   NotificationChannelKind,
   NotificationEvent,
   NotificationLanguage,
+  NovelChapter,
+  NovelDetails,
+  NovelPlatform,
+  NovelSearchItem,
   PersonSearchItem,
   PlayerPreferences,
   PlaylistTitle,
@@ -1438,6 +1442,8 @@ export type MetadataProviderId =
   | 'tvmaze'
   | 'anizip'
   | 'bangumi'
+  | 'qidian'
+  | 'jjwxc'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1661,6 +1667,27 @@ export interface TmdbCollection {
   backdropUrl: string | null
   /** Oldest first. */
   parts: Array<{ media: MediaSearchItem; releaseDate: string | null }>
+}
+
+/**
+ * A web novel platform's novels, read through AirMeta's mirror at `baseUrl` (ADR 0018). Throws
+ * NovelProviderError: 404 when the platform has no such novel, else the mirror could not be read.
+ */
+export interface NovelProvider {
+  novel(baseUrl: string, platform: NovelPlatform, id: string): Promise<NovelDetails>
+  chapters(baseUrl: string, platform: NovelPlatform, id: string): Promise<NovelChapter[]>
+  /** The platform's first page of matches. */
+  search(baseUrl: string, platform: NovelPlatform, query: string): Promise<NovelSearchItem[]>
+}
+
+export class NovelProviderError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message)
+    this.name = 'NovelProviderError'
+  }
 }
 
 export class BookProviderError extends Error {

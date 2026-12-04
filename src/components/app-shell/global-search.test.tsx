@@ -43,21 +43,23 @@ describe('global search palette', () => {
     }
   })
 
-  it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results]', async () => {
+  it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results, novels/search-palette]', async () => {
     serveCatalog({
       media: [1, 2, 3, 4, 5].map((id) => movie(id, `Dune ${id}`)),
       people: [person(137427, 'Denis Villeneuve')],
       music: [album('mbid-1', 'Dune Soundtrack'), album('mbid-2', 'Dune Remixes')],
       books: [book('OL1W', 'Dune')],
+      novels: [novel('1010868264', 'Dune Novel')],
     })
-    renderApp('/downloads')
+    const { router } = renderApp('/downloads')
     await openPalette()
 
     fireEvent.change(searchInput(), { target: { value: 'dune' } })
     const list = await screen.findByRole('listbox')
     await within(list).findByText('Dune Soundtrack')
+    await within(list).findByText('Dune Novel')
 
-    expect(groupTitles(list)).toEqual(['Film & TV', 'People', 'Music', 'Books'])
+    expect(groupTitles(list)).toEqual(['Film & TV', 'People', 'Music', 'Books', 'Novels'])
     expect(optionTitles(list)).toEqual([
       'Dune 1',
       'Dune 2',
@@ -67,15 +69,17 @@ describe('global search palette', () => {
       'Dune Soundtrack',
       'Dune Remixes',
       'Dune',
+      'Dune Novel',
     ])
     expect(scopeCounts()).toEqual({
-      All: '9',
+      All: '10',
       'Film & TV': '5',
       People: '1',
       Music: '2',
       Artists: '0',
       Songs: '0',
       Books: '1',
+      Novels: '1',
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
@@ -91,6 +95,11 @@ describe('global search palette', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Books/ }))
     expect(optionTitles(list)).toEqual(['Dune'])
+
+    fireEvent.click(screen.getByRole('button', { name: /^Novels/ }))
+    expect(optionTitles(list)).toEqual(['Dune Novel'])
+    fireEvent.click(within(list).getByText('Dune Novel'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/novels/qidian-1010868264'))
   })
 
   it('opens the selected result and jumps to a page from the keyboard [spec: search/open-result]', async () => {
@@ -225,6 +234,7 @@ function serveCatalog(results: {
   artists?: unknown[]
   songs?: unknown[]
   books: unknown[]
+  novels?: unknown[]
   /** Media keys the library holds. */
   held?: string[]
 }) {
@@ -253,6 +263,7 @@ function serveCatalog(results: {
     http.get('/api/catalog/artists', () => HttpResponse.json({ items: results.artists ?? [] })),
     http.get('/api/catalog/songs', () => HttpResponse.json({ items: results.songs ?? [] })),
     http.get('/api/catalog/books', () => HttpResponse.json(page(results.books))),
+    http.get('/api/catalog/novels', () => HttpResponse.json({ items: results.novels ?? [] })),
     // Detail pages are not under test here; they show their own error state.
     http.get('/api/catalog/movies/:id', () => HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 })),
   )
@@ -309,5 +320,21 @@ function book(id: string, title: string) {
     isbnCandidates: [],
     editionKeys: [],
     aliases: [],
+  }
+}
+
+function novel(id: string, title: string) {
+  return {
+    mediaKey: `qidian:novel:${id}`,
+    platform: 'qidian',
+    id,
+    title,
+    author: 'Frank Herbert',
+    coverUrl: null,
+    synopsis: '',
+    tags: [],
+    status: 'finished',
+    words: 1000,
+    url: `https://www.qidian.com/book/${id}/`,
   }
 }

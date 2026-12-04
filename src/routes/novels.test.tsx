@@ -1,0 +1,156 @@
+import type { NovelChapter, NovelDetails } from '@shared/types'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { server } from '@/test/msw'
+import { renderApp } from '@/test/render-app'
+
+const KEY = 'qidian:novel:1010868264'
+
+const novel: NovelDetails = {
+  mediaKey: KEY,
+  platform: 'qidian',
+  id: '1010868264',
+  title: '诡秘之主',
+  author: '爱潜水的乌贼',
+  coverUrl: 'https://bookcover.yuewen.com/qdbimg/349573/1010868264/300',
+  synopsis: '蒸汽与机械的浪潮中，谁能触及非凡？',
+  tags: ['玄幻', '异世大陆'],
+  status: 'finished',
+  words: 4467719,
+  url: 'https://www.qidian.com/book/1010868264/',
+  chapterCount: 1418,
+  updatedAt: '2022-11-25T08:27:26.000Z',
+  latestChapter: {
+    id: '736925757',
+    title: '新番外发布',
+    publishedAt: '2022-11-25T08:27:26.000Z',
+    url: 'https://www.qidian.com/chapter/1010868264/736925757/',
+  },
+}
+
+const chapter = (id: string, volume: string | null, title: string, vip = false): NovelChapter => ({
+  id,
+  volume,
+  title,
+  words: 3000,
+  publishedAt: '2018-04-01T12:28:26+08:00',
+  vip,
+  url: `https://www.qidian.com/chapter/1010868264/${id}/`,
+})
+
+const chapters = [
+  chapter('402733549', '小丑', '第一章 绯红'),
+  chapter('402760766', '小丑', '第二章 情况'),
+  chapter('500000001', '无面人', '第一百章 新的开始', true),
+  chapter('736925757', '第八部 愚者', '新番外发布'),
+]
+
+function serveNovel(saved: string[] = []) {
+  const puts: string[] = []
+  server.use(
+    http.get('/api/catalog/novels/:mediaKey', ({ params }) =>
+      params.mediaKey === KEY
+        ? HttpResponse.json(novel)
+        : HttpResponse.json({ title: 'Novel not found', status: 404 }, { status: 404 }),
+    ),
+    http.get('/api/catalog/novels/:mediaKey/chapters', () => HttpResponse.json({ items: chapters })),
+    http.get('/api/library/states', () =>
+      HttpResponse.json({
+        items: saved.map((mediaKey) => ({
+          mediaKey,
+          id: null,
+          kind: 'novel',
+          savedAt: '2026-12-04T00:00:00Z',
+          watchedAt: null,
+          updatedAt: '2026-12-04T00:00:00Z',
+        })),
+      }),
+    ),
+    http.put('/api/library/items/:mediaKey', async ({ params }) => {
+      puts.push(String(params.mediaKey))
+      return HttpResponse.json({
+        mediaKey: params.mediaKey,
+        id: null,
+        kind: 'novel',
+        savedAt: '2026-12-04T00:00:00Z',
+        watchedAt: null,
+        updatedAt: '2026-12-04T00:00:00Z',
+      })
+    }),
+  )
+  return puts
+}
+
+describe('Novels', () => {
+  it('shows a novel with its details and its chapters by volume, and saves it [spec: novels/novel-page]', async () => {
+    const puts = serveNovel()
+    renderApp('/novels/qidian-1010868264')
+
+    expect(await screen.findByRole('heading', { level: 1, name: '诡秘之主' })).toBeInTheDocument()
+    expect(screen.getByText('爱潜水的乌贼')).toBeInTheDocument()
+    // The chapter list, once read, counts the chapters.
+    expect(await screen.findByText('Qidian · Completed · 4.5M characters · 4 chapters')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('list', { name: 'Tags' }))
+        .getAllByRole('listitem')
+        .map((tag) => tag.textContent),
+    ).toEqual(['玄幻', '异世大陆'])
+    expect(screen.getByText('蒸汽与机械的浪潮中，谁能触及非凡？')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Read on Qidian' })).toHaveAttribute('href', novel.url)
+    const latest = screen.getByRole('link', { name: /Latest\s*新番外发布/ })
+    expect(latest).toHaveAttribute('href', 'https://www.qidian.com/chapter/1010868264/736925757/')
+
+    const list = await screen.findByRole('region', { name: 'Chapters' })
+    const volumes = list.querySelectorAll('details')
+    expect([...volumes].map((volume) => volume.querySelector('summary')?.textContent)).toEqual([
+      '小丑2 chapters',
+      '无面人1 chapter',
+      '第八部 愚者1 chapter',
+    ])
+    // The first and the latest volume start open.
+    expect([...volumes].map((volume) => volume.open)).toEqual([true, false, true])
+    const paid = within(list).getByRole('link', { name: /第一百章 新的开始/ })
+    expect(paid).toHaveAttribute('href', 'https://www.qidian.com/chapter/1010868264/500000001/')
+    expect(paid).toHaveAttribute('target', '_blank')
+    expect(paid).toHaveTextContent('3')
+    expect(within(paid).getByText('VIP')).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: /第一章 绯红/ })).not.toHaveTextContent('VIP')
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0])
+    await waitFor(() => expect(puts).toEqual([KEY]))
+  })
+
+  it('finds no novel at an address that names none', async () => {
+    serveNovel()
+    renderApp('/novels/fanqie-1')
+    expect(await screen.findByText('Media not found.')).toBeInTheDocument()
+  })
+
+  it('lists the saved novels in Saved', async () => {
+    serveNovel([KEY])
+    renderApp('/novels/saved')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Novels' })).toBeInTheDocument()
+    expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /诡秘之主/ })).toHaveAttribute('href', '/novels/qidian-1010868264')
+  })
+
+  it('searches the platforms from the Search tab', async () => {
+    serveNovel()
+    const queries: string[] = []
+    server.use(
+      http.get('/api/catalog/novels', ({ request }) => {
+        queries.push(new URL(request.url).searchParams.get('q') ?? '')
+        return HttpResponse.json({ items: [novel] })
+      }),
+    )
+    const { router } = renderApp('/novels')
+    expect(await screen.findByText('Type a title or an author to search Qidian and JJWXC at once.')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '诡秘' } })
+    fireEvent.submit(screen.getByRole('searchbox').closest('form') as HTMLFormElement)
+    expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
+    expect(router.state.location.search).toBe(`?q=${encodeURIComponent('诡秘')}`)
+    expect(queries).toEqual(['诡秘'])
+    expect(screen.getByText('Qidian · Completed')).toBeInTheDocument()
+  })
+})

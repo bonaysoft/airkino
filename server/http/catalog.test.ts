@@ -1,5 +1,6 @@
 import type { Env } from '@server/env'
 import type { Deps } from '@server/usecases/deps'
+import { NovelProviderError } from '@server/usecases/ports'
 import type { BookDetails, MediaDetails, MusicAlbumDetails, MusicAlbumSearchItem } from '@shared/types'
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +9,7 @@ import { registerChartRoutes } from './charts'
 import type { AppEnv } from './context'
 import { registerMediaRoutes } from './media'
 import { registerMusicRoutes } from './music'
+import { registerNovelRoutes } from './novels'
 import { normalizeProblemMiddleware, requestBoundaryMiddleware } from './protocol'
 import { registerResourceApiRoutes } from './resource-api'
 
@@ -226,8 +228,27 @@ function fixture() {
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['deezer', 'applemusic', 'kworb'],
+      providers: async () => ['deezer', 'applemusic', 'kworb', 'qidian', 'jjwxc'],
       batch: async () => [],
+    },
+    novelProvider: {
+      novel: vi.fn(async (_baseUrl: string, platform: string, id: string) => {
+        if (id === '404') throw new NovelProviderError('Novel not found.', 404)
+        if (id === '502') throw new NovelProviderError('down', 502)
+        return { ...novelItem, platform, id, mediaKey: `${platform}:novel:${id}`, chapterCount: 1 }
+      }),
+      chapters: vi.fn(async () => [
+        {
+          id: '1',
+          volume: null,
+          title: '第一章',
+          words: 1,
+          publishedAt: null,
+          vip: false,
+          url: 'https://www.qidian.com/chapter/1010868264/1/',
+        },
+      ]),
+      search: vi.fn(async (_baseUrl: string, platform: string) => (platform === 'qidian' ? [novelItem] : [])),
     },
   }
   const app = new Hono<AppEnv>()
@@ -243,11 +264,26 @@ function fixture() {
   registerMediaRoutes(catalog)
   registerBookRoutes(catalog)
   registerMusicRoutes(catalog)
+  registerNovelRoutes(catalog)
   app.route('/api/catalog', catalog)
   registerChartRoutes(app)
   const request = (path: string) =>
     app.fetch(new Request(`https://airkino.test${path}`), { PUBLIC_APP_ORIGIN: 'https://airkino.test' } as Env)
   return { deps, request }
+}
+
+const novelItem = {
+  mediaKey: 'qidian:novel:1010868264',
+  platform: 'qidian',
+  id: '1010868264',
+  title: '诡秘之主',
+  author: '爱潜水的乌贼',
+  coverUrl: null,
+  synopsis: '',
+  tags: [],
+  status: 'finished',
+  words: 4467719,
+  url: 'https://www.qidian.com/book/1010868264/',
 }
 
 const deezerAlbum = {
@@ -266,6 +302,27 @@ const deezerAlbum = {
 
 describe('catalog resources and parent relationships', () => {
   beforeEach(() => vi.restoreAllMocks())
+
+  it('searches novels and addresses each by its platform key, with its chapters beneath it', async () => {
+    const { request, deps } = fixture()
+    const search = await request(`/api/catalog/novels?q=${encodeURIComponent('诡秘')}`)
+    expect(search.status).toBe(200)
+    const self = `https://airkino.test/api/catalog/novels/${encodeURIComponent('qidian:novel:1010868264')}`
+    expect(await search.json()).toEqual({ items: [{ ...novelItem, links: { self, chapters: `${self}/chapters` } }] })
+    expect(deps.novelProvider.search).toHaveBeenCalledTimes(2)
+    expect((await request('/api/catalog/novels')).status).toBe(422)
+
+    const novel = await request('/api/catalog/novels/qidian:novel:1010868264')
+    expect(await novel.json()).toMatchObject({ title: '诡秘之主', chapterCount: 1, links: { self } })
+    const chapters = await request('/api/catalog/novels/qidian:novel:1010868264/chapters')
+    expect(await chapters.json()).toMatchObject({ items: [{ id: '1', title: '第一章' }] })
+
+    expect((await request('/api/catalog/novels/fanqie:novel:1')).status).toBe(422)
+    expect((await request('/api/catalog/novels/qidian:novel:404')).status).toBe(404)
+    const down = await request('/api/catalog/novels/qidian:novel:502')
+    expect(down.status).toBe(502)
+    expect(await down.json()).toMatchObject({ title: 'The novel platform is unavailable' })
+  })
 
   it('queries movie collections without exposing upstream sort names or ignoring filters', async () => {
     const { request, deps } = fixture()

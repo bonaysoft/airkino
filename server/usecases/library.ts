@@ -18,7 +18,7 @@ export async function listLibrary(
   userId: string,
   input: LibraryPageInput & { language?: string },
 ): Promise<LibraryMediaPage> {
-  if (input.kind === 'music' || input.kind === 'book') {
+  if (input.kind === 'music' || input.kind === 'book' || input.kind === 'novel') {
     return {
       items: [],
       page: Math.max(1, input.page),

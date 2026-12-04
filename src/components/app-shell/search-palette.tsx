@@ -1,10 +1,12 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
+import { novelPath } from '@shared/novels'
 import type {
   BookSearchItem,
   MediaSearchItem,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicSongSearchItem,
+  NovelSearchItem,
   PersonSearchItem,
   RequestKind,
   TitleAvailability,
@@ -38,11 +40,14 @@ import { departmentLabel } from '@/lib/people'
 import { readRecentSearches, rememberRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
-type ResultGroup = 'media' | 'people' | 'music' | 'artists' | 'songs' | 'books'
+type ResultGroup = 'media' | 'people' | 'music' | 'artists' | 'songs' | 'books' | 'novels'
 type Scope = 'all' | ResultGroup
 
-const RESULT_GROUPS: ResultGroup[] = ['media', 'people', 'music', 'artists', 'songs', 'books']
-/** A chooser picks catalog items to request, so it leaves people and artists (to follow, on their page) out. */
+const RESULT_GROUPS: ResultGroup[] = ['media', 'people', 'music', 'artists', 'songs', 'books', 'novels']
+/**
+ * A chooser picks catalog items to request, so it leaves people and artists (to follow, on their
+ * page) out, and novels, which are read on their platform.
+ */
 const PICK_GROUPS: ResultGroup[] = ['media', 'music', 'songs', 'books']
 const PREVIEW_LIMIT = 4
 const QUERY_DELAY_MS = 250
@@ -79,7 +84,7 @@ export function shortcutLabel() {
   return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
 }
 
-/** The ⌘K palette: one search over film & TV, music and books, plus page jumps. */
+/** The ⌘K palette: one search over film & TV, music, books and novels, plus page jumps. */
 export function SearchPalette({
   open,
   onOpenChange,
@@ -184,8 +189,9 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         artists: pick ? [] : results.artists.items.map((item) => artistRow(item, t, navigate)),
         songs: results.songs.items.map((item) => songRow(item, navigate)),
         books: results.books.items.map((item) => bookRow(item, t, navigate)),
+        novels: pick ? [] : results.novels.items.map((item) => novelRow(item, t, navigate)),
       }
-    : { media: [], people: [], music: [], artists: [], songs: [], books: [] }
+    : { media: [], people: [], music: [], artists: [], songs: [], books: [], novels: [] }
   const counts = {
     all: groups.reduce((total, group) => total + rows[group].length, 0),
     media: rows.media.length,
@@ -194,6 +200,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     artists: rows.artists.length,
     songs: rows.songs.length,
     books: rows.books.length,
+    novels: rows.novels.length,
   }
   const matchedPages =
     typed && scope === 'all'
@@ -221,6 +228,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     artists: t('musicViewArtists'),
     songs: t('musicViewSongs'),
     books: t('books'),
+    novels: t('novels'),
   }
   const scopeLabels: Record<Scope, string> = { all: t('all'), ...groupLabels }
 
@@ -429,13 +437,17 @@ function ResultItem({
         <span
           aria-hidden="true"
           className={cn(
-            'shrink-0 bg-ground-raise bg-center bg-cover ring-1 ring-ink/5',
+            'shrink-0 overflow-hidden bg-ground-raise ring-1 ring-ink/5',
             row.shape === 'poster' && 'h-[60px] w-10 rounded-md',
             row.shape === 'square' && 'size-10 rounded-md',
             row.shape === 'round' && 'size-11 rounded-full',
           )}
-          style={row.imageUrl ? { backgroundImage: `url("${row.imageUrl}")` } : undefined}
-        />
+        >
+          {/* Some image hosts, such as 晋江's, refuse an image asked for from another site's page. */}
+          {row.imageUrl ? (
+            <img src={row.imageUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
+          ) : null}
+        </span>
       }
       title={row.title}
       meta={row.meta}
@@ -585,6 +597,18 @@ function bookRow(item: BookSearchItem, t: Translate, navigate: Navigate): Result
     shape: 'poster',
     item: { mediaKey: item.mediaKey, kind: 'book', title: item.title },
     open: () => navigate(`/books/${encodeURIComponent(item.mediaKey)}`),
+  }
+}
+
+function novelRow(item: NovelSearchItem, t: Translate, navigate: Navigate): ResultRow {
+  return {
+    key: `novels:${item.mediaKey}`,
+    title: item.title,
+    meta: joinMeta(t(`novelPlatform.${item.platform}`), item.author),
+    imageUrl: item.coverUrl,
+    shape: 'poster',
+    item: null,
+    open: () => navigate(novelPath(item.mediaKey)),
   }
 }
 

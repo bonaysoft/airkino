@@ -4,6 +4,7 @@ import type {
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicSongSearchItem,
+  NovelSearchItem,
   PersonSearchItem,
 } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import {
   searchMusicAlbums,
   searchMusicArtists,
   searchMusicSongs,
+  searchNovels,
   searchPeople,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -33,9 +35,10 @@ export interface GlobalSearchResults {
   artists: GlobalSearchGroup<MusicArtistSearchItem>
   songs: GlobalSearchGroup<MusicSongSearchItem>
   books: GlobalSearchGroup<BookSearchItem>
+  novels: GlobalSearchGroup<NovelSearchItem>
 }
 
-/** Searches the film & TV, people, music (albums, artists, songs) and book catalogs for one query at once. */
+/** Searches the film & TV, people, music (albums, artists, songs), book and novel catalogs for one query at once. */
 export function useGlobalSearch(query: string, language: string): GlobalSearchResults {
   const enabled = query.length > 0
   const media = useQuery({
@@ -68,6 +71,11 @@ export function useGlobalSearch(query: string, language: string): GlobalSearchRe
     queryFn: async () => (await searchBooks({ query, page: 1, pageSize: GLOBAL_SEARCH_PAGE_SIZE })).results,
     enabled,
   })
+  const novels = useQuery({
+    queryKey: queryKeys.globalSearch('novels', query),
+    queryFn: () => searchNovels(query),
+    enabled,
+  })
   return {
     media: { items: media.data ?? [], pending: enabled && media.isPending, failed: media.isError },
     people: { items: people.data ?? [], pending: enabled && people.isPending, failed: people.isError },
@@ -75,5 +83,6 @@ export function useGlobalSearch(query: string, language: string): GlobalSearchRe
     artists: { items: artists.data ?? [], pending: enabled && artists.isPending, failed: artists.isError },
     songs: { items: songs.data ?? [], pending: enabled && songs.isPending, failed: songs.isError },
     books: { items: books.data ?? [], pending: enabled && books.isPending, failed: books.isError },
+    novels: { items: novels.data ?? [], pending: enabled && novels.isPending, failed: novels.isError },
   }
 }

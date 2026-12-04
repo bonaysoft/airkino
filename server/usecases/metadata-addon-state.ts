@@ -26,6 +26,8 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   tvmaze: 'tvmaze',
   anizip: 'anizip',
   bangumi: 'bangumi',
+  qidian: 'qidian',
+  jjwxc: 'jjwxc',
 }
 
 /**
@@ -46,6 +48,8 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   wikipedia: 'airmeta',
   tvmaze: 'airmeta',
   anizip: 'airmeta',
+  qidian: 'airmeta',
+  jjwxc: 'airmeta',
 }
 
 export const ADDON_NAMES: Record<MetadataAddonId, string> = {
@@ -60,6 +64,8 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   wikipedia: 'Wikipedia',
   tvmaze: 'TVmaze',
   anizip: 'ani.zip',
+  qidian: 'Qidian',
+  jjwxc: 'JJWXC',
 }
 
 /** Bangumi waits to be turned on; every other add-on is on while it can be read, until turned off. */

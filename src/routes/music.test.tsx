@@ -639,10 +639,10 @@ describe('Music', () => {
 
     // The artist shows their photo and the song its album's cover; a song without one keeps the placeholder.
     const picture = (text: string) =>
-      screen.getByText(text).closest('[cmdk-item]')?.querySelector<HTMLElement>('span[aria-hidden="true"]')
-    expect(picture('Artist · Group · GB')?.style.backgroundImage).toBe('url("https://cdn/radiohead.jpg")')
-    expect(picture('Karma Police')?.style.backgroundImage).toBe('url("https://cdn/ok-computer.jpg")')
-    expect(picture('Unfiled Demo')?.style.backgroundImage).toBe('')
+      screen.getByText(text).closest('[cmdk-item]')?.querySelector('span[aria-hidden="true"] img')?.getAttribute('src')
+    expect(picture('Artist · Group · GB')).toBe('https://cdn/radiohead.jpg')
+    expect(picture('Karma Police')).toBe('https://cdn/ok-computer.jpg')
+    expect(picture('Unfiled Demo')).toBeUndefined()
 
     // A song's Get it requests its recording.
     fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))
