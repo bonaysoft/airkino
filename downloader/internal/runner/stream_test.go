@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -22,8 +23,10 @@ const fakePieceLength = 4
 type fakeStreamEngine struct {
 	mu       sync.Mutex
 	complete map[int]bool
-	wants    []streamWant
-	notify   chan int
+	// wants are the newest range of each call, ranges every range of it.
+	wants  []streamWant
+	ranges [][]engine.FileRange
+	notify chan int
 }
 
 func newFakeStreamEngine(complete ...int) *fakeStreamEngine {
@@ -34,11 +37,17 @@ func newFakeStreamEngine(complete ...int) *fakeStreamEngine {
 	return f
 }
 
-func (f *fakeStreamEngine) PrioritizeRange(_ string, fileIndex int, offset, length int64) (engine.PieceSpan, error) {
+func (f *fakeStreamEngine) PrioritizeRanges(_ string, ranges []engine.FileRange) ([]engine.PieceSpan, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.wants = append(f.wants, streamWant{fileIdx: fileIndex, offset: offset, length: length})
-	return engine.PieceSpan{Begin: int(offset / fakePieceLength), End: min(10, int((offset+length+fakePieceLength-1)/fakePieceLength))}, nil
+	newest := ranges[0]
+	f.wants = append(f.wants, streamWant{fileIdx: newest.FileIndex, offset: newest.Offset, length: newest.Length})
+	f.ranges = append(f.ranges, ranges)
+	spans := make([]engine.PieceSpan, len(ranges))
+	for i, r := range ranges {
+		spans[i] = engine.PieceSpan{Begin: int(r.Offset / fakePieceLength), End: min(10, int((r.Offset+r.Length+fakePieceLength-1)/fakePieceLength))}
+	}
+	return spans, nil
 }
 
 func (f *fakeStreamEngine) SubscribePieces(string) (<-chan int, func(), error) {
@@ -166,7 +175,9 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 	}
 	// Piece 3 waits for piece 2, which the player reads before it.
 	want := []string{"/api/downloads/task-1/stream-pieces/0=p000", "/api/downloads/task-1/stream-pieces/1=p001"}
-	if got := server.received(); fmt.Sprint(got) != fmt.Sprint(want) {
+	got := server.received()
+	slices.Sort(got)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("uploaded %v, want %v", got, want)
 	}
 	server.mu.Lock()
@@ -180,8 +191,10 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 	// it; a piece already up is not sent again.
 	stream.finish(2)
 	waitUntil(t, "pieces 2 and 3", func() bool { return len(server.received()) == 4 })
-	if got := server.received()[2:]; fmt.Sprint(got) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/2=p002", "/api/downloads/task-1/stream-pieces/3=p003"}) {
-		t.Fatalf("after piece 2 completed uploaded %v", got)
+	next := server.received()[2:]
+	slices.Sort(next)
+	if fmt.Sprint(next) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/2=p002", "/api/downloads/task-1/stream-pieces/3=p003"}) {
+		t.Fatalf("after piece 2 completed uploaded %v", next)
 	}
 
 	// A seek moves the wanted span; only its pieces are uploaded.
@@ -190,8 +203,10 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 	stream.finish(8)
 	stream.finish(9)
 	waitUntil(t, "pieces 8 and 9", func() bool { return len(server.received()) == 6 })
-	if got := server.received()[4:]; fmt.Sprint(got) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/8=p008", "/api/downloads/task-1/stream-pieces/9=p009"}) {
-		t.Fatalf("after the seek uploaded %v", got)
+	after := server.received()[4:]
+	slices.Sort(after)
+	if fmt.Sprint(after) != fmt.Sprint([]string{"/api/downloads/task-1/stream-pieces/8=p008", "/api/downloads/task-1/stream-pieces/9=p009"}) {
+		t.Fatalf("after the seek uploaded %v", after)
 	}
 	if got := stream.wanted()[1]; got != (streamWant{fileIdx: 0, offset: 32, length: 8}) {
 		t.Fatalf("seek want = %+v", got)
@@ -293,30 +308,28 @@ func runStreamer(t *testing.T, s *streamer) {
 
 func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
 	// [spec: downloads/stream-seek-first] The player waits at piece 0 while
-	// pieces after it already completed: none of them takes the uplink before
-	// piece 0, which goes up first once it completes.
+	// pieces after it already completed: none of them is picked before
+	// piece 0, which is picked first once it completes, then the pieces after
+	// it in order.
 	stream := newFakeStreamEngine(1, 2, 3, 4, 5)
-	var uploaded []int
-	put := func(_ context.Context, piece int, _ []byte) error {
-		uploaded = append(uploaded, piece)
-		return nil
-	}
-	s := newStreamer("task-1", stream, put, discardLogger())
+	s := newStreamer("task-1", stream, nil, discardLogger())
 	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 40}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.uploadWanted(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(uploaded) != 0 {
-		t.Fatalf("uploaded %v while the player waits for piece 0", uploaded)
+	if piece, ok, err := s.nextWanted(map[int]bool{}); err != nil || ok {
+		t.Fatalf("picked piece %d (%v, %v) while the player waits for piece 0", piece, ok, err)
 	}
 	stream.finish(0)
-	if err := s.uploadWanted(context.Background()); err != nil {
-		t.Fatal(err)
+	inFlight := map[int]bool{}
+	for want := 0; want <= 5; want++ {
+		piece, ok, err := s.nextWanted(inFlight)
+		if err != nil || !ok || piece != want {
+			t.Fatalf("picked piece %d (%v, %v), want %d", piece, ok, err, want)
+		}
+		inFlight[piece] = true
 	}
-	if fmt.Sprint(uploaded) != fmt.Sprint([]int{0, 1, 2, 3, 4, 5}) {
-		t.Fatalf("uploaded %v, want pieces 0 to 5 in order", uploaded)
+	if piece, ok, _ := s.nextWanted(inFlight); ok {
+		t.Fatalf("picked piece %d past the first piece not downloaded yet", piece)
 	}
 }
 
@@ -327,6 +340,7 @@ func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
 	stream := newFakeStreamEngine(0, 1, 2, 3, 8, 9)
 	gate := newGatedPut()
 	s := newStreamer("task-1", stream, gate.put, discardLogger())
+	s.maxUploads = 1
 	runStreamer(t, s)
 	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 16}); err != nil {
 		t.Fatal(err)
@@ -344,5 +358,110 @@ func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
 	close(gate.release)
 	if got := gate.next(t); got != 9 {
 		t.Fatalf("then uploaded piece %d, want 9", got)
+	}
+}
+
+func TestStreamerUploadsSeveralPiecesAtOnce(t *testing.T) {
+	// [spec: downloads/stream-seek-fast] Each upload waits on Airkino as much
+	// as on the link, so the pieces after the position go up together instead
+	// of one after another.
+	stream := newFakeStreamEngine(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+	gate := newGatedPut()
+	s := newStreamer("task-1", stream, gate.put, discardLogger())
+	s.maxUploads = 4
+	runStreamer(t, s)
+	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 40}); err != nil {
+		t.Fatal(err)
+	}
+	started := map[int]bool{}
+	for range 4 {
+		started[gate.next(t)] = true
+	}
+	if fmt.Sprint(started) != fmt.Sprint(map[int]bool{0: true, 1: true, 2: true, 3: true}) {
+		t.Fatalf("started %v at once, want pieces 0 to 3", started)
+	}
+	gate.release <- struct{}{}
+	if got := gate.next(t); got != 4 {
+		t.Fatalf("after one upload ended started piece %d, want 4", got)
+	}
+	close(gate.release)
+}
+
+func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
+	// [spec: downloads/stream-overlapping-readers] A player reads at piece 0
+	// and, at the same time, at piece 8: both positions stay wanted, the newest
+	// first, and the pieces of both go up.
+	stream := newFakeStreamEngine(0, 1, 8, 9)
+	var mu sync.Mutex
+	uploaded := map[int]bool{}
+	put := func(_ context.Context, piece int, _ []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		uploaded[piece] = true
+		return nil
+	}
+	s := newStreamer("task-1", stream, put, discardLogger())
+	runStreamer(t, s)
+	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.want(streamWant{fileIdx: 0, offset: 32, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the pieces of both positions", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(uploaded) == 4
+	})
+	last := stream.ranges[len(stream.ranges)-1]
+	if fmt.Sprint(last) != fmt.Sprint([]engine.FileRange{{FileIndex: 0, Offset: 32, Length: 8}, {FileIndex: 0, Offset: 0, Length: 8}}) {
+		t.Fatalf("ranges = %+v, want the new position first, then the earlier one", last)
+	}
+
+	// A player reading on asks from further on: that moves its position.
+	if err := s.want(streamWant{fileIdx: 0, offset: 4, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	last = stream.ranges[len(stream.ranges)-1]
+	if fmt.Sprint(last) != fmt.Sprint([]engine.FileRange{{FileIndex: 0, Offset: 4, Length: 8}, {FileIndex: 0, Offset: 32, Length: 8}}) {
+		t.Fatalf("ranges = %+v, want the moved position first and no copy of its old one", last)
+	}
+}
+
+func TestStreamerKeepsTheNewestPositionFirstWhenAnOlderOneIsAskedForAgain(t *testing.T) {
+	// [spec: downloads/stream-overlapping-readers] A request still waiting at
+	// the old position asks for it again after the player sought elsewhere:
+	// the new position stays first.
+	stream := newFakeStreamEngine()
+	s := newStreamer("task-1", stream, nil, discardLogger())
+	old := streamWant{fileIdx: 0, offset: 0, length: 8}
+	for _, w := range []streamWant{old, {fileIdx: 0, offset: 32, length: 8}, old} {
+		if err := s.want(w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.mu.Lock()
+	first := s.wants[0].want
+	s.mu.Unlock()
+	if first.offset != 32 {
+		t.Fatalf("first position = %+v, want the newest one at offset 32", first)
+	}
+}
+
+func TestStreamerForgetsAPositionNobodyAsksForAgain(t *testing.T) {
+	stream := newFakeStreamEngine()
+	s := newStreamer("task-1", stream, nil, discardLogger())
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(streamWantTTL)
+	if err := s.want(streamWant{fileIdx: 0, offset: 32, length: 8}); err != nil {
+		t.Fatal(err)
+	}
+	last := stream.ranges[len(stream.ranges)-1]
+	if len(last) != 1 || last[0].Offset != 32 {
+		t.Fatalf("ranges = %+v, want only the position asked for within %v", last, streamWantTTL)
 	}
 }

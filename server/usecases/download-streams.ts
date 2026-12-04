@@ -37,6 +37,13 @@ const MiB = 1024 * 1024
 export const STREAM_READAHEAD_BYTES = 32 * MiB
 /** How long a response waits for one piece before it gives up. */
 export const STREAM_PIECE_WAIT_MS = 60_000
+/**
+ * How often a response waiting for a piece asks the agent for it again. The
+ * agent keeps only the few positions asked for most recently, and forgets one
+ * nobody asked for again, so a player reading at several positions at once
+ * keeps each of them.
+ */
+export const STREAM_WANT_REFRESH_MS = 5_000
 /** How long a response waits for a new torrent's metadata. */
 export const STREAM_LAYOUT_WAIT_MS = 60_000
 const STREAM_LAYOUT_POLL_MS = 1_000
@@ -68,6 +75,7 @@ export class DownloadStreamError extends Error {
 
 export interface StreamTiming {
   pieceWaitMs?: number
+  wantRefreshMs?: number
   layoutWaitMs?: number
   layoutPollMs?: number
 }
@@ -194,15 +202,19 @@ export async function openDownloadStream(
   const writer = writable.getWriter()
   // Rejects once the player stops reading (it seeked or closed), so a response
   // waiting for a piece gives up at once instead of after the wait limit.
+  let gone = false
   const playerLeft = writer.closed.then(
     () => new Promise<never>(() => undefined),
     () => Promise.reject(new PlayerLeftError()),
   )
-  playerLeft.catch(() => undefined)
+  playerLeft.catch(() => {
+    gone = true
+  })
+  const left = () => gone
   const done = (async () => {
     try {
       for (const slice of slices) {
-        const body = await Promise.race([readSlice(deps, download, file, layout, slice, timing), playerLeft])
+        const body = await Promise.race([readSlice(deps, download, file, layout, slice, timing, left), playerLeft])
         await copyTo(body, writer)
       }
       await writer.close()
@@ -246,10 +258,11 @@ async function readSlice(
   layout: StreamLayout,
   slice: PieceSlice,
   timing: StreamTiming,
+  left: () => boolean,
 ): Promise<ReadableStream<Uint8Array>> {
   const body = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
   if (body) return body
-  await ensurePiece(deps, download, file, layout, slice.piece, timing)
+  await ensurePiece(deps, download, file, layout, slice.piece, timing, left)
   const late = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
   if (!late) throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
   return late
@@ -280,23 +293,31 @@ async function ensurePiece(
   layout: StreamLayout,
   piece: number,
   timing: StreamTiming,
+  left: () => boolean = () => false,
 ): Promise<void> {
   if (await deps.streamBuffer.hasPiece(download.id, piece)) return
   // Ask from the start of the piece, so the agent's readahead covers it whole.
   const offset = Math.max(0, piece * layout.pieceLength - file.offset)
-  const result = await requireHub(deps).waitForPiece(download.downloaderId, {
-    downloadId: download.id,
-    fileIdx: file.fileIdx,
-    offset,
-    piece,
-    timeoutMs: timing.pieceWaitMs ?? STREAM_PIECE_WAIT_MS,
-  })
-  if (result === 'stored') return
-  if (result === 'offline') throw new DownloadStreamError('agent-offline', 'The downloader is offline.')
-  if (result === 'timeout') {
-    throw new DownloadStreamError('piece-timeout', 'The downloader did not deliver the requested part in time.')
+  const deadline = Date.now() + (timing.pieceWaitMs ?? STREAM_PIECE_WAIT_MS)
+  // Each wait asks the agent for the piece; asking again while the player
+  // waits keeps the position among the few the agent fetches.
+  for (;;) {
+    const remaining = deadline - Date.now()
+    const result = await requireHub(deps).waitForPiece(download.downloaderId, {
+      downloadId: download.id,
+      fileIdx: file.fileIdx,
+      offset,
+      piece,
+      timeoutMs: Math.max(0, Math.min(remaining, timing.wantRefreshMs ?? STREAM_WANT_REFRESH_MS)),
+    })
+    if (result === 'stored') return
+    if (result === 'offline') throw new DownloadStreamError('agent-offline', 'The downloader is offline.')
+    if (result !== 'timeout') throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
+    if (left()) throw new PlayerLeftError()
+    if (Date.now() >= deadline) {
+      throw new DownloadStreamError('piece-timeout', 'The downloader did not deliver the requested part in time.')
+    }
   }
-  throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
 }
 
 async function waitForLayout(deps: Deps, download: DownloadRecord, timing: StreamTiming): Promise<StreamLayout> {
