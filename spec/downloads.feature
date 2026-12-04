@@ -103,6 +103,12 @@ Feature: Download monitoring
     When it finishes downloading and is archived to the storage, or it is canceled
     Then its temporary pieces in the stream buffer are deleted, and playing the archived download again redirects to the storage
 
+  @downloads/stream-archived-handoff @usecase
+  Scenario: A film played while it downloads keeps playing once it is archived
+    Given a film played while it downloads, whose node reports its progress while the storage finishes the last file
+    When the storage finishes the file
+    Then the download is completed, and the player goes on from the archived file instead of waiting on the node
+
   @downloads/retry-failed @web @usecase
   Scenario: A failed download shows why and can run again
     Given a download that failed while uploading to its storage
