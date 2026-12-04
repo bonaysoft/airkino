@@ -908,17 +908,13 @@ export const musicBrainzMusicProvider: MusicProvider = {
       throw new MusicProviderError('A recording identifier is required.', 400, 'INVALID_RECORDING_ID')
     const url = new URL(`${targets.musicbrainz.baseUrl}/recording/${key.mbid}`)
     url.searchParams.set('fmt', 'json')
-    url.searchParams.set('inc', 'artist-credits+releases+isrcs')
-    const payload = (await fetchMusicBrainzJson(url)) as {
-      id?: string
-      title?: string
-      length?: number
-      isrcs?: string[]
-      'artist-credit'?: MusicBrainzArtistCredit[]
-      releases?: MusicBrainzRelease[]
-    }
+    url.searchParams.set('inc', 'artist-credits+releases+release-groups+isrcs')
+    const payload = (await fetchMusicBrainzJson(url)) as MusicBrainzRecordingSearchItem & { isrcs?: string[] }
     if (payload.id !== key.mbid || !payload.title)
       throw new MusicProviderError('MusicBrainz recording response is invalid.', 502, 'MUSICBRAINZ_REQUEST_FAILED')
+    const candidate = toRecordingCandidate(payload)
+    const albumMbid = pickAlbum(candidate, null)
+    const album = candidate.releases.find((release) => release.releaseGroupMbid === albumMbid)
     return {
       mediaKey,
       title: payload.title,
@@ -930,6 +926,17 @@ export const musicBrainzMusicProvider: MusicProvider = {
           ? [{ mediaKey: buildMusicBrainzMediaKey('release', release.id), title: release.title }]
           : [],
       ),
+      album:
+        album && albumMbid
+          ? {
+              mediaKey: buildMusicBrainzMediaKey('release-group', albumMbid),
+              releaseGroupMbid: albumMbid,
+              title: album.title,
+              primaryType: album.primaryType,
+              releaseYear: album.date?.slice(0, 4) || null,
+              coverArt: releaseGroupCoverArt(albumMbid),
+            }
+          : null,
     }
   },
   async findRecordings(targets, input): Promise<RecordingCandidate[]> {

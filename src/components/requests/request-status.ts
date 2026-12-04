@@ -1,8 +1,9 @@
-import { parseTmdbMediaKey } from '@shared/media-key'
+import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { RequestKind, RequestQuotaProblem, RequestSummary } from '@shared/types'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
+import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { requestProgress } from '@/hooks/use-request-queries'
 import { ApiError } from '@/lib/api'
 
@@ -17,12 +18,11 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
     if (request.kind === 'movie') return `/movies/${tmdbId}`
     return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}?s=${request.seasonNumber}`
   }
-  const key = encodeURIComponent(request.mediaKey)
-  if (request.kind === 'book') return `/books/${key}`
-  // An artist has a page; a song has none of its own, so it opens the music library.
-  if (request.mediaKey.startsWith('musicbrainz:artist:')) return `/music/artists/${key}`
-  if (request.mediaKey.startsWith('musicbrainz:recording:')) return '/music'
-  return `/music/${key}`
+  if (request.kind === 'book') return `/books/${encodeURIComponent(request.mediaKey)}`
+  const target = musicRequestTarget(request.mediaKey)
+  if (target === 'artist') return artistPath(request.mediaKey)
+  if (target === 'song') return songPath(request.mediaKey) ?? '/music'
+  return albumPath(request.mediaKey)
 }
 
 /** Where Play goes: the web player for a film, otherwise the item's page where its episodes or tracks play. */

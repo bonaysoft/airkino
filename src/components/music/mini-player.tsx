@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { useMusicPlayer } from '@/contexts/music-player'
 import { libraryTrackFavorite, useFavoriteSongs } from '@/hooks/use-music-queries'
 import { cn } from '@/lib/utils'
-import { albumPath, formatClock } from './music-format'
+import { albumPath, formatClock, songPath } from './music-format'
 
 /**
  * The persistent mini player (music.html): it sits at the bottom of every page while a song is
@@ -21,6 +21,7 @@ export function MiniPlayer() {
   if (player.book) return <BookMiniPlayer />
   if (!track) return null
   const favorite = libraryTrackFavorite(track)
+  const song = songPath(track.recordingKey)
   const liked = favorites.has(favorite.mediaKey)
   const share = player.duration > 0 ? Math.min(1, player.position / player.duration) : 0
 
@@ -38,7 +39,13 @@ export function MiniPlayer() {
       </Link>
       <div className="min-w-0">
         <b className="block truncate font-semibold text-[14px] text-ink md:font-bold md:text-[24px] md:leading-tight">
-          {track.title}
+          {song ? (
+            <Link to={song} className="hover:underline">
+              {track.title}
+            </Link>
+          ) : (
+            track.title
+          )}
         </b>
         <small className="mt-[3px] block truncate text-[12px] text-ink-3">
           {[track.artist, track.albumTitle].filter(Boolean).join(' · ')}

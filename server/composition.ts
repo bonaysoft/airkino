@@ -1,6 +1,7 @@
 import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
+import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
@@ -261,6 +262,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicCharts: createDeezerCharts(metadataCloud),
     musicCountryCharts: createAppleMusicCharts(metadataCloud),
     spotifyCharts: createKworbCharts(metadataCloud),
+    musicIds: createAirMetaMusicIds(metadataCloud),
     airTimes: tvmazeAirTimes,
     animeEpisodes: aniZipEpisodes,
     libraryImporters: { douban: doubanLibraryImporter },

@@ -23,13 +23,21 @@ import { IndexersPage } from '@/routes/indexers'
 import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
-import { MusicAlbumPage, MusicArtistPage } from '@/routes/music-album'
+import {
+  LegacyMusicAlbumAddress,
+  LegacyMusicReleasesAddress,
+  MusicAlbumAddress,
+  MusicAlbumReleasesAddress,
+  MusicArtistAddress,
+  MusicEditionAddress,
+  MusicSongAddress,
+} from '@/routes/music-addresses'
 import { MusicChartOpenPage } from '@/routes/music-chart-open'
 import { MusicDiscoverPage } from '@/routes/music-discover'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
-import { BookReleaseSearchPage, MediaReleaseSearchPage, MusicReleaseSearchPage } from '@/routes/release-search'
+import { BookReleaseSearchPage, MediaReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
 import { SeriesTitlePage } from '@/routes/series-page'
 import { SettingsPage } from '@/routes/settings'
@@ -120,18 +128,38 @@ export const appRoutes: RouteObject[] = [
             element: <MusicChartOpenPage />,
           },
           {
-            path: 'music/artists/:key',
+            path: 'music/albums/:id',
             handle: pageHeaderRoute,
-            element: <MusicArtistPage />,
+            element: <MusicAlbumAddress />,
           },
+          {
+            path: 'music/albums/:id/releases',
+            element: <MusicAlbumReleasesAddress />,
+          },
+          {
+            path: 'music/songs/:id',
+            handle: pageHeaderRoute,
+            element: <MusicSongAddress />,
+          },
+          {
+            path: 'music/artists/:id',
+            handle: pageHeaderRoute,
+            element: <MusicArtistAddress />,
+          },
+          {
+            path: 'music/editions/:id',
+            handle: pageHeaderRoute,
+            element: <MusicEditionAddress />,
+          },
+          // The older addresses by MusicBrainz key, `/music/musicbrainz:release-group:<mbid>`.
           {
             path: 'music/:key',
             handle: pageHeaderRoute,
-            element: <MusicAlbumPage />,
+            element: <LegacyMusicAlbumAddress />,
           },
           {
             path: 'music/:key/releases',
-            element: <MusicReleaseSearchPage />,
+            element: <LegacyMusicReleasesAddress />,
           },
           {
             path: 'books',

@@ -166,6 +166,14 @@ function fixture() {
         durationMs: 123,
         isrcs: [],
         albumEditions: [{ mediaKey: editionKey, title: edition.title }],
+        album: {
+          mediaKey: albumKey,
+          releaseGroupMbid: albumKey.split(':')[2],
+          title: 'Album',
+          primaryType: 'Album',
+          releaseYear: '2020',
+          coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+        },
       })),
       discover: vi.fn(async () => ({
         results: [{ ...album, mediaKey: editionKey, resourceType: 'release' }],
@@ -200,6 +208,21 @@ function fixture() {
         totalResults: 199,
         totalPages: 10,
       })),
+    },
+    musicIds: {
+      match: vi.fn(async (queries: Array<{ source: string; type: string; id: string }>) =>
+        queries.map(({ source, id }) => {
+          if (id === '404') return null
+          if (source === 'applemusic') return undefined
+          return id === '3135556'
+            ? {
+                musicbrainz: { recording: recordingKey.split(':')[2], releaseGroup: null, artist: null },
+                title: 'Harder',
+                artist: 'Daft Punk',
+              }
+            : { musicbrainz: null, title: 'Unknown song', artist: 'Someone' }
+        }),
+      ),
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
@@ -385,6 +408,49 @@ describe('catalog resources and parent relationships', () => {
         { links: { self: `https://airkino.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}` } },
       ],
     })
+  })
+
+  it('names the album a recording is filed under, at its own address [spec: music/pages-by-musicbrainz-id]', async () => {
+    const { request } = fixture()
+    const resource = (await (await request(`/api/catalog/recordings/${recordingKey}`)).json()) as { album: unknown }
+    expect(resource.album).toMatchObject({
+      mediaKey: albumKey,
+      title: 'Album',
+      links: { self: `https://airkino.test/api/catalog/albums/${encodeURIComponent(albumKey)}` },
+    })
+  })
+
+  it('answers a music service item with the MusicBrainz ids AirMeta matched it to [spec: music/not-yet-in-musicbrainz]', async () => {
+    const { request, deps } = fixture()
+    const matched = await request('/api/catalog/music-source-items/deezer/track/3135556')
+    expect(matched.status).toBe(200)
+    expect(await matched.json()).toMatchObject({
+      source: 'deezer',
+      type: 'track',
+      id: '3135556',
+      musicbrainz: { recording: recordingKey.split(':')[2] },
+      sourceUrl: 'https://www.deezer.com/track/3135556',
+      links: { self: 'https://airkino.test/api/catalog/music-source-items/deezer/track/3135556' },
+    })
+    expect(deps.musicIds.match).toHaveBeenCalledWith([{ source: 'deezer', type: 'track', id: '3135556' }])
+
+    const unmatched = await (
+      await request('/api/catalog/music-source-items/spotify/album/4LH4d3cOWNNsVw41Gqt2kv')
+    ).json()
+    expect(unmatched).toMatchObject({
+      musicbrainz: null,
+      title: 'Unknown song',
+      artist: 'Someone',
+      sourceUrl: 'https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv',
+    })
+    expect((await request('/api/catalog/music-source-items/deezer/artist/404')).status).toBe(404)
+    const unreachable = await request('/api/catalog/music-source-items/applemusic/track/1440857781')
+    expect(unreachable.status).toBe(502)
+    expect(((await unreachable.json()) as { type: string }).type).toMatch(/upstream-unavailable$/)
+    // Neither an unknown service nor an id the service could not have is asked of AirMeta.
+    expect((await request('/api/catalog/music-source-items/tidal/track/1')).status).toBe(422)
+    expect((await request('/api/catalog/music-source-items/spotify/track/123')).status).toBe(422)
+    expect(deps.musicIds.match).toHaveBeenCalledTimes(4)
   })
 
   it('exposes filters on album collections and omits invented totals', async () => {

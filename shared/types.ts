@@ -272,6 +272,42 @@ export interface MusicRecordingDetails {
   durationMs: number | null
   isrcs: string[]
   albumEditions: Array<{ mediaKey: string; title: string }>
+  /** The album the song is filed under when it is got, by the same rules a request uses. */
+  album: MusicRecordingAlbum | null
+}
+
+/** The MusicBrainz album a song is filed under. */
+export interface MusicRecordingAlbum {
+  /** `musicbrainz:release-group:<mbid>`. */
+  mediaKey: string
+  releaseGroupMbid: string
+  title: string
+  primaryType: string | null
+  releaseYear: string | null
+  coverArt: MusicCoverArt
+}
+
+/** A music service whose ids AirMeta maps to MusicBrainz. */
+export const MUSIC_ID_SOURCES = ['deezer', 'spotify', 'applemusic'] as const
+export type MusicIdSource = (typeof MUSIC_ID_SOURCES)[number]
+/** What a source's id names. */
+export const MUSIC_ID_TYPES = ['track', 'album', 'artist'] as const
+export type MusicIdType = (typeof MUSIC_ID_TYPES)[number]
+
+/**
+ * A song, album or artist of a music service by its id there, with the MusicBrainz ids AirMeta
+ * matched it to, or null while MusicBrainz does not know it.
+ */
+export interface MusicSourceItem {
+  source: MusicIdSource
+  type: MusicIdType
+  id: string
+  musicbrainz: { recording: string | null; releaseGroup: string | null; artist: string | null } | null
+  /** Its title (an artist's name) and artist as the source names them, when AirMeta knows them. */
+  title: string | null
+  artist: string | null
+  /** Its page on the source. */
+  sourceUrl: string
 }
 
 export interface MusicMedium {

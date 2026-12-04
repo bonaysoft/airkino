@@ -3577,6 +3577,117 @@
         }
       }
     },
+    "/catalog/music-source-items/{source}/{type}/{id}": {
+      "get": {
+        "operationId": "getMusicSourceItem",
+        "summary": "Get a Deezer, Spotify or Apple Music song, album or artist by its id there, with the MusicBrainz ids AirMeta matched it to",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deezer",
+                "spotify",
+                "applemusic"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "track",
+                "album",
+                "artist"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{1,22}$",
+              "description": "The id on the music service."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicSourceItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/charts": {
       "get": {
         "operationId": "listCharts",
@@ -25345,6 +25456,7 @@
           "durationMs",
           "isrcs",
           "albumEditions",
+          "album",
           "links"
         ],
         "properties": {
@@ -25399,6 +25511,17 @@
               "format": "uri"
             }
           },
+          "album": {
+            "description": "The album the song is filed under when it is got.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecordingAlbum"
+              }
+            ]
+          },
           "albumEditions": {
             "type": "array",
             "items": {
@@ -25423,6 +25546,176 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      "RecordingAlbum": {
+        "type": "object",
+        "required": [
+          "mediaKey",
+          "releaseGroupMbid",
+          "title",
+          "primaryType",
+          "releaseYear",
+          "coverArt",
+          "links"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string"
+          },
+          "releaseGroupMbid": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "primaryType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseYear": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverArt": {
+            "type": "object",
+            "required": [
+              "frontUrl",
+              "frontThumbnailUrl",
+              "backUrl",
+              "backThumbnailUrl"
+            ],
+            "properties": {
+              "frontUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frontThumbnailUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "backUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "backThumbnailUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      },
+      "MusicSourceItem": {
+        "type": "object",
+        "required": [
+          "source",
+          "type",
+          "id",
+          "musicbrainz",
+          "title",
+          "artist",
+          "sourceUrl",
+          "links"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "deezer",
+              "spotify",
+              "applemusic"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "track",
+              "album",
+              "artist"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "musicbrainz": {
+            "description": "The MusicBrainz ids AirMeta matched the item to; null while MusicBrainz does not know it.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "recording",
+                  "releaseGroup",
+                  "artist"
+                ],
+                "properties": {
+                  "recording": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "releaseGroup": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "artist": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uri"
             }
           }
         }

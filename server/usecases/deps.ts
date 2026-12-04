@@ -54,6 +54,7 @@ import type {
   MusicCollectionsRepo,
   MusicCountryChartProvider,
   MusicDownloadKeysRepo,
+  MusicIdMap,
   MusicLibraryRepo,
   MusicPlatform,
   MusicProvider,
@@ -180,6 +181,8 @@ export interface Deps {
   musicCountryCharts?: MusicCountryChartProvider
   /** Spotify's country song charts from kworb.net, read through AirMeta. */
   spotifyCharts?: SpotifyChartProvider
+  /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
+  musicIds?: MusicIdMap
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }

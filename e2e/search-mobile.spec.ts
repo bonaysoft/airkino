@@ -13,7 +13,8 @@ const BACKGROUND_TASK_VIEWPORTS = [
   { width: 1180, height: 820 },
 ]
 const SEARCH_TRIGGER = /Search movies, series, music, books/
-const ALBUM_KEY = 'musicbrainz:release-group:e2e-kind-of-blue'
+const ALBUM_MBID = '8e8a594f-2175-38c0-a871-7ebda7a10ad8'
+const ALBUM_KEY = `musicbrainz:release-group:${ALBUM_MBID}`
 
 test.describe('mobile search regressions', () => {
   test('the search palette opens a result from the top bar on desktop and at 390px and 430px', async ({ page }) => {
@@ -39,7 +40,7 @@ test.describe('mobile search regressions', () => {
         await expectNoHorizontalOverflow(page)
 
         await palette.getByRole('combobox').press('Enter')
-        await page.waitForURL((url) => url.pathname === `/music/${encodeURIComponent(ALBUM_KEY)}`)
+        await page.waitForURL((url) => url.pathname === `/music/albums/${ALBUM_MBID}`)
         await expect(palette).toHaveCount(0)
       })
     }
@@ -325,8 +326,8 @@ async function stubGlobalSearchApis(page: Page) {
             mediaKey: ALBUM_KEY,
             provider: 'musicbrainz',
             resourceType: 'release-group',
-            mbid: 'e2e-kind-of-blue',
-            releaseGroupMbid: 'e2e-kind-of-blue',
+            mbid: ALBUM_MBID,
+            releaseGroupMbid: ALBUM_MBID,
             title: 'Kind of Blue',
             artist: 'Miles Davis',
             artists: [],

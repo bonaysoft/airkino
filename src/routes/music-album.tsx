@@ -15,10 +15,17 @@ import {
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
-import { albumPath, albumQualityLabel, artistPath, formatLabel, totalMinutes } from '@/components/music/music-format'
+import {
+  albumPath,
+  albumQualityLabel,
+  artistPath,
+  formatLabel,
+  songPath,
+  totalMinutes,
+} from '@/components/music/music-format'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ScrollRow } from '@/components/scroll-row'
 import { EmptyList } from '@/components/title/films-chrome'
@@ -51,9 +58,8 @@ import { usePlayAlbum } from './music'
  * with the playing track marked and a like per track. An album the drive does not hold offers
  * Get it, which asks for it like a film; it plays once its download is filed in the library.
  */
-export function MusicAlbumPage() {
+export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
   const { t } = useTranslation()
-  const { key = '' } = useParams()
   const details = useMusicAlbumDetails(key)
   const album = details.data ?? null
   const albumKey = album ? albumKeyOf(album) : null
@@ -235,7 +241,7 @@ function AlbumActions({
             {isAdmin ? (
               <DropdownMenuItem
                 className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                onClick={() => navigate(`/music/${encodeURIComponent(album.mediaKey)}/releases`)}
+                onClick={() => navigate(`${albumPath(albumKey)}/releases`)}
               >
                 <Search strokeWidth={1.8} />
                 {t('musicSearchReleases')}
@@ -262,13 +268,13 @@ function AlbumActions({
   )
 }
 
-/** Where the member's request for the album stands, as a quiet primary action. */
-function RequestState({ request }: { request: RequestSummary }) {
+/** Where the member's request for an album or song stands, as a quiet primary action. */
+export function RequestState({ request, arrivingHint }: { request: RequestSummary; arrivingHint?: string }) {
   const { t } = useTranslation()
   if (request.stage === 'downloading' || isRequestDownloadActive(request)) {
     const progress = requestProgress(request)
     return (
-      <span title={t('musicArrivingHint')} className={cn(primaryClassName, quietClassName)}>
+      <span title={arrivingHint ?? t('musicArrivingHint')} className={cn(primaryClassName, quietClassName)}>
         <Download className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
         <span className="truncate tabular-nums">
           {progress === null ? t('titleArriving') : `${t('titleArriving')} · ${progress}%`}
@@ -363,6 +369,7 @@ function TrackList({
             key={row.key}
             number={row.number || null}
             title={row.title}
+            to={songPath(row.recordingKey ?? row.file?.recordingKey)}
             quality={
               file ? (
                 formatLabel(file.format)
@@ -444,9 +451,8 @@ function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artis
  * An artist (in album.html's system): who they are, their albums in the drive, and the rest of
  * their albums and EPs from MusicBrainz to get.
  */
-export function MusicArtistPage() {
+export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const { t } = useTranslation()
-  const { key = '' } = useParams()
   const details = useMusicArtist(key)
   const library = useLibraryAlbums()
   const saved = useSavedAlbums()
@@ -668,7 +674,7 @@ function ArtistShelf({ title, children }: { title: string; children: ReactNode }
   )
 }
 
-function AlbumSkeleton() {
+export function AlbumSkeleton() {
   return (
     <div className="px-4 pt-20 sm:px-[56px] sm:pt-[100px]">
       <div className="flex items-end gap-10">

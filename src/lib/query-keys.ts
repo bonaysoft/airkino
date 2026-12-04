@@ -127,6 +127,8 @@ export const queryKeys = {
       album: (albumKey: string) => ['music', 'drive', 'album', albumKey] as const,
     },
     artist: (artistKey: string) => ['music', 'artist', artistKey] as const,
+    recording: (mediaKey: string) => ['music', 'recording', mediaKey] as const,
+    sourceItem: (source: string, type: string, id: string) => ['music', 'source-item', source, type, id] as const,
   },
   globalSearch: (scope: 'people' | 'music' | 'artists' | 'songs' | 'books', query: string, language?: string) =>
     ['global-search', scope, query, language ?? null] as const,

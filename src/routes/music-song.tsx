@@ -1,0 +1,187 @@
+import type { MusicArtistCredit } from '@shared/types'
+import { Disc3, Download, Ellipsis, ExternalLink, Play, UserRound } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Fragment } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router'
+import { AlbumCover } from '@/components/music/music-chrome'
+import { albumPath, artistPath, formatClock } from '@/components/music/music-format'
+import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { EmptyList } from '@/components/title/films-chrome'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useAuth } from '@/contexts/auth'
+import { useMusicPlayer } from '@/contexts/music-player'
+import { useLibraryTracks, useMusicRecording } from '@/hooks/use-music-queries'
+import { useActivityRequests } from '@/hooks/use-request-queries'
+import { cn } from '@/lib/utils'
+import { AlbumSkeleton, RequestState } from '@/routes/music-album'
+import { ActionSibling, brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
+
+/**
+ * A song (in album.html's system): its artists, the album it is filed under with that album's
+ * cover, and its length. A song the library holds plays; one it lacks offers Get it, as in search.
+ */
+export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
+  const { t } = useTranslation()
+  const recording = useMusicRecording(mediaKey)
+  const song = recording.data ?? null
+  const { user } = useAuth()
+  const requests = useActivityRequests(user.id)
+  const request = requests.data?.items.find((item) => item.mediaKey === mediaKey) ?? null
+  const library = useLibraryTracks()
+  const held = library.data?.find((track) => track.recordingKey === mediaKey) ?? null
+  const player = useMusicPlayer()
+  const { requestItem, pending, refusalFor } = useRequestComposer()
+  const navigate = useNavigate()
+
+  if (recording.isPending) return <AlbumSkeleton />
+  if (!song) {
+    return (
+      <>
+        <TopBar />
+        <div className="pt-16">
+          <EmptyList>{recording.error instanceof Error ? recording.error.message : t('mediaNotFound')}</EmptyList>
+        </div>
+      </>
+    )
+  }
+  const album = song.album
+  const coverUrl = album ? (album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl) : null
+  const artistKey = song.artists.find((artist) => artist.id)?.id ?? null
+  const durationMs = song.durationMs ?? held?.durationMs ?? null
+
+  let primary: ReactNode
+  if (held) {
+    primary = (
+      <button type="button" onClick={() => player.play([held])} className={cn(primaryClassName, brandClassName)}>
+        <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
+        {t('musicPlay')}
+      </button>
+    )
+  } else if (request) {
+    primary = <RequestState request={request} arrivingHint={t('musicSongArriving')} />
+  } else {
+    primary = (
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => requestItem({ mediaKey, kind: 'music', title: song.title }, { inline: true })}
+        className={cn(primaryClassName, brandClassName, 'disabled:opacity-70')}
+      >
+        <Download className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        {t('titleGet')}
+      </button>
+    )
+  }
+
+  return (
+    <div className="relative">
+      <TopBar />
+      <div className="relative isolate grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-10 sm:grid-cols-[220px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] lg:grid-cols-[280px_1fr]">
+        {coverUrl ? (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 bg-center bg-cover opacity-35 blur-[60px] saturate-[1.3] [mask-image:linear-gradient(black_30%,transparent)]"
+            style={{ backgroundImage: `url(${album?.coverArt.frontThumbnailUrl ?? coverUrl})` }}
+          />
+        ) : null}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_20%,transparent))]"
+        />
+        {album ? (
+          <Link to={albumPath(album.mediaKey)} aria-label={album.title} className="mx-auto sm:mx-0">
+            <AlbumCover
+              url={coverUrl}
+              className="size-[220px] rounded-xl shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)] lg:size-[280px]"
+            />
+          </Link>
+        ) : (
+          <AlbumCover url={null} className="mx-auto size-[220px] rounded-xl sm:mx-0 lg:size-[280px]" />
+        )}
+        <div className="min-w-0">
+          <small className="font-semibold text-[13px] text-ink-2">{t('musicSong')}</small>
+          <h1 className="mt-2 font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[56px]">
+            {song.title}
+          </h1>
+          <div className="mt-3 font-semibold text-[17px] text-ink">
+            {song.artists.length > 0 ? <Credits artists={song.artists} /> : t('unknown')}
+          </div>
+          <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">
+            {album ? (
+              <Link to={albumPath(album.mediaKey)} className="hover:text-ink hover:underline">
+                {t('musicSongOnAlbum', { album: album.title })}
+              </Link>
+            ) : null}
+            {[album?.releaseYear, durationMs ? formatClock(durationMs / 1000) : null].filter(Boolean).map((part) => (
+              <span key={part}>{` · ${part}`}</span>
+            ))}
+          </div>
+          <div className="mt-6 flex items-start gap-3">
+            {primary}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <ActionSibling label={t('more')}>
+                    <Ellipsis className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
+                  </ActionSibling>
+                }
+              />
+              <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl p-1.5">
+                {album ? (
+                  <DropdownMenuItem
+                    className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                    onClick={() => navigate(albumPath(album.mediaKey))}
+                  >
+                    <Disc3 strokeWidth={1.8} />
+                    {t('musicGoToAlbum')}
+                  </DropdownMenuItem>
+                ) : null}
+                {artistKey ? (
+                  <DropdownMenuItem
+                    className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                    onClick={() => navigate(artistPath(artistKey))}
+                  >
+                    <UserRound strokeWidth={1.8} />
+                    {t('musicGoToArtist')}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                  onClick={() =>
+                    window.open(
+                      `https://musicbrainz.org/recording/${mediaKey.split(':').at(-1)}`,
+                      '_blank',
+                      'noopener,noreferrer',
+                    )
+                  }
+                >
+                  <ExternalLink strokeWidth={1.8} />
+                  {t('musicOpenMusicBrainz')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <RequestRefusal message={refusalFor({ mediaKey })} className="mt-3" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The song's artist credit, each credited artist linking to their page. */
+function Credits({ artists }: { artists: MusicArtistCredit[] }) {
+  return artists.map((artist, index) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: an artist credit is fixed and may name one artist twice
+    <Fragment key={`${artist.id ?? artist.name}:${index}`}>
+      {artist.id ? (
+        <Link to={artistPath(artist.id)} className="hover:underline">
+          {artist.name}
+        </Link>
+      ) : (
+        artist.name
+      )}
+      {artist.joinPhrase}
+    </Fragment>
+  ))
+}

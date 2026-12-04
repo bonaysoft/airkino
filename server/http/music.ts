@@ -1,9 +1,12 @@
 import { zValidator } from '@hono/zod-validator'
 import { resolveMusicTargets } from '@server/usecases/media-sources'
 import { getMusicArtistPage } from '@server/usecases/music-artist'
+import { getMusicSourceItem } from '@server/usecases/music-source-items'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { isMusicSourceId } from '@shared/music-source'
 import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails } from '@shared/types'
+import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
@@ -42,6 +45,12 @@ const discParams = editionParams.extend({ discNumber: z.coerce.number().int().po
 const trackParams = discParams.extend({ trackNumber: z.coerce.number().int().positive() })
 
 const nameQuery = z.object({ q: z.string().trim().min(1).max(200) })
+const sourceItemParams = z
+  .object({ source: z.enum(MUSIC_ID_SOURCES), type: z.enum(MUSIC_ID_TYPES), id: z.string() })
+  .refine((value) => isMusicSourceId(value.source, value.id), {
+    message: 'Not an id of this music service',
+    path: ['id'],
+  })
 
 export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/artists', zValidator('query', nameQuery), async (c) => {
@@ -220,6 +229,16 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     },
   )
 
+  routes.get('/music-source-items/:source/:type/:id', zValidator('param', sourceItemParams), async (c) => {
+    try {
+      const { source, type, id } = c.req.valid('param')
+      const item = await getMusicSourceItem(c.get('deps'), source, type, id)
+      return c.json({ ...item, links: { self: catalogHref(c, `/music-source-items/${source}/${type}/${id}`) } })
+    } catch (error) {
+      return musicProviderErrorResponse(c, error)
+    }
+  })
+
   routes.get(
     '/recordings/:mediaKey',
     zValidator('param', z.object({ mediaKey: keySchema('recording') })),
@@ -235,6 +254,10 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
             ...edition,
             links: { self: catalogHref(c, `/album-editions/${encodeURIComponent(edition.mediaKey)}`) },
           })),
+          album: item.album && {
+            ...item.album,
+            links: { self: catalogHref(c, `/albums/${encodeURIComponent(item.album.mediaKey)}`) },
+          },
         })
       } catch (error) {
         return musicProviderErrorResponse(c, error)

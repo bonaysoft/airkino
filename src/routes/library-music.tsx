@@ -10,9 +10,10 @@ import { CalendarDays, Disc3, Download, ListMusic, LoaderCircle, RadioTower, Tra
 import type { ReactNode } from 'react'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { toast } from 'sonner'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { songPath } from '@/components/music/music-format'
 import { useRequestComposer } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -139,7 +140,12 @@ export function MusicCollectionDetailPage() {
             >
               <span className="text-right text-muted-foreground text-sm tabular-nums">{track.position}</span>
               <div className="min-w-0">
-                <div className="truncate font-medium text-sm">{track.title}</div>
+                <div className="truncate font-medium text-sm">
+                  <SongTitle
+                    title={track.title}
+                    to={track.musicbrainz.status === 'matched' ? songPath(track.musicbrainz.recordingKey) : null}
+                  />
+                </div>
                 <div className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
                   <span className="truncate">{track.artists.join(', ') || t('unknownArtist')}</span>
                   {track.musicbrainz.status !== 'matched' ? (
@@ -480,4 +486,15 @@ const musicAvailabilityReasonKeys = {
 
 function formatCollectionDate(value: string, language: string) {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(value))
+}
+
+/** A synced song's title, opening its song page once it is matched to MusicBrainz. */
+function SongTitle({ title, to }: { title: string; to: string | null }) {
+  return to ? (
+    <Link to={to} className="hover:underline">
+      {title}
+    </Link>
+  ) : (
+    title
+  )
 }
