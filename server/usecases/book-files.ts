@@ -148,16 +148,28 @@ export async function getLibraryBook(
 export async function openLibraryBookFile(
   deps: Deps,
   credentialsSecret: string,
-  input: { fileId: string; range?: string; method: 'GET' | 'HEAD' },
+  input: { fileId: string; range?: string; method: 'GET' | 'HEAD'; download?: boolean },
 ): Promise<{ stream: DownloadStream; fileName: string; contentType: string }> {
   const file = await deps.bookLibraryRepo.getFile(input.fileId)
   if (!file) throw new ResourceNotFoundError('Book file not found.')
-  const stream = await openArchivedFile(deps, credentialsSecret, {
+  const archived = await openArchivedFile(deps, credentialsSecret, {
     storageId: file.storageId,
     objectKey: file.objectKey,
     range: input.range,
     method: input.method,
   })
+  // The reader reads an ebook with fetch, which a storage link on another origin refuses for want
+  // of CORS; a download and the audio player follow the link themselves.
+  const stream: DownloadStream =
+    archived.kind === 'redirect' && file.format === 'ebook' && !input.download
+      ? {
+          kind: 'proxied',
+          response: await deps.storedFileProxy.fetch(
+            { url: archived.location, headers: {} },
+            { method: input.method, range: input.range },
+          ),
+        }
+      : archived
   return { stream, fileName: file.fileName, contentType: contentTypeOf(file.fileFormat) }
 }
 

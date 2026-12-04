@@ -72,6 +72,7 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
         fileId: params.data.fileId,
         range: c.req.header('Range'),
         method: c.req.method === 'HEAD' ? 'HEAD' : 'GET',
+        download: c.req.query('download') === '1',
       })
       const response = respondWithStream(c, opened.stream)
       if (opened.stream.kind === 'redirect') return response
