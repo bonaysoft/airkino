@@ -191,6 +191,29 @@ describe('unified download management', () => {
     ).rejects.toThrow('fulfilled with a release download')
   })
 
+  it('refuses to download a song not matched to MusicBrainz [spec: music/playlist-song-download-matched]', async () => {
+    const create = vi.fn(async () => true)
+    const deps = {
+      ...agentDeps(),
+      musicCollectionsRepo: {
+        getTrackByMediaKey: async () => ({
+          id: 'track-1',
+          title: '晴天',
+          musicbrainz: { status: 'not_found', recordingKey: null, albumKey: null },
+        }),
+      },
+      downloadsRepo: { findByIdempotency: async () => null, create },
+    } as never as Deps
+
+    await expect(
+      createDownload(deps, testEnv('song-secret'), { userId: 'user-1', isAdmin: false }, 'song', {
+        downloaderId: 'downloader-1',
+        resourceRef: 'music-track:netease:track:1',
+      }),
+    ).rejects.toThrow('not matched to MusicBrainz')
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('retries a failed download as a new download that takes over its request [spec: downloads/retry-failed]', async () => {
     const failed: DownloadRecord = {
       ...download(),

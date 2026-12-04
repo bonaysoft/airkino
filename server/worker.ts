@@ -33,6 +33,7 @@ import { backfillMediaServerCatalog } from '@server/usecases/media-server'
 import { purgeRemovedMembers } from '@server/usecases/members'
 import { refreshLibraryMetadata } from '@server/usecases/metadata'
 import { backfillMusicFiles } from '@server/usecases/music-files'
+import { matchMusicTracks } from '@server/usecases/music-matching'
 import {
   checkInstanceHealth,
   deliverDueNotifications,
@@ -310,6 +311,7 @@ async function runFrequent(env: Env): Promise<void> {
     ['notification.due.failed', () => deliverDueNotifications(deps)],
     ['download.pause_limit.failed', () => cancelLongPausedDownloads(deps, env)],
     ['download.reroute.failed', () => rerouteQueuedDownloads(deps, env)],
+    ['music.match.failed', () => matchMusicTracks(deps)],
   ] as const) {
     try {
       await task()

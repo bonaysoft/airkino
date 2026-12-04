@@ -61,6 +61,11 @@ const track: MusicTrackRecord = {
   coverUrl: null,
   durationMs: 180_000,
   isrcs: [],
+  musicbrainz: {
+    status: 'matched',
+    recordingKey: 'musicbrainz:recording:r-1',
+    albumKey: 'musicbrainz:release-group:rg-1',
+  },
 }
 
 const connector: ConnectorRecord = {

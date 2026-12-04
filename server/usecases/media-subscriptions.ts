@@ -84,7 +84,14 @@ export async function disableMusicCollectionSubscription(
   const subscription = await deps.mediaSubscriptionsRepo.disable(userId, current.id, now)
   if (!subscription) throw new MusicSubscriptionError('Music subscription was not found.', 404)
   const canceled = await deps.downloadRecordsRepo.cancelUnwantedForSubscription(subscription.id, now)
-  return { subscription: toSubscriptionSummary(subscription), queued: 0, waiting: 0, skipped: 0, canceled }
+  return {
+    subscription: toSubscriptionSummary(subscription),
+    queued: 0,
+    waiting: 0,
+    skipped: 0,
+    canceled,
+    unmatched: 0,
+  }
 }
 
 export async function evaluateMusicCollectionSubscription(
@@ -109,22 +116,26 @@ async function evaluateMusicSubscription(
   deps: Deps,
   subscription: MediaSubscriptionRecord,
   connectorId: string,
-): Promise<{ queued: number; waiting: number; skipped: number }> {
+): Promise<{ queued: number; waiting: number; skipped: number; unmatched: number }> {
   if (!subscription.downloaderId) throw new MusicSubscriptionError('Subscription downloader is unavailable.', 409)
-  const details = await deps.musicCollectionsRepo.getDetails(subscription.userId, subscription.subjectKey)
-  if (!details) throw new MusicSubscriptionError('Music collection was not found.', 404)
+  const collection = await deps.musicCollectionsRepo.getDetails(subscription.userId, subscription.subjectKey)
+  if (!collection) throw new MusicSubscriptionError('Music collection was not found.', 404)
+  // Only a song matched to MusicBrainz is got, so whatever downloads is filed under its album.
+  const matchedTracks = collection.tracks.filter((track) => track.musicbrainz.status === 'matched')
+  const unmatchedTracks = collection.tracks.filter((track) => track.musicbrainz.status !== 'matched')
+  const unmatched = unmatchedTracks.length
 
   const now = new Date().toISOString()
   const laneKey = musicLaneKey(connectorId)
   const existing = await deps.downloadRecordsRepo.listByResourceKeys(
     subscription.userId,
     'music_track',
-    details.tracks.map((track) => track.mediaKey),
+    matchedTracks.map((track) => track.mediaKey),
   )
   const recordsByKey = new Map(existing.map((record) => [record.resourceKey, record]))
   const newRecords: DownloadRecordRecord[] = []
 
-  for (const track of details.tracks) {
+  for (const track of matchedTracks) {
     if (recordsByKey.has(track.mediaKey)) continue
     const status = track.downloadStatus === 'unavailable' ? 'waiting_source' : 'queued'
     newRecords.push({
@@ -155,7 +166,7 @@ async function evaluateMusicSubscription(
   const currentRecords = await deps.downloadRecordsRepo.listByResourceKeys(
     subscription.userId,
     'music_track',
-    details.tracks.map((track) => track.mediaKey),
+    matchedTracks.map((track) => track.mediaKey),
   )
   const currentByKey = new Map(currentRecords.map((record) => [record.resourceKey, record]))
   let queued = 0
@@ -163,7 +174,7 @@ async function evaluateMusicSubscription(
   let skipped = 0
   const linkedRecordIds: string[] = []
 
-  for (const track of details.tracks) {
+  for (const track of matchedTracks) {
     let record = currentByKey.get(track.mediaKey)
     if (!record) throw new Error(`Download record disappeared: ${track.mediaKey}`)
     if (record.status === 'canceled' && !record.firstAcceptedAt) {
@@ -199,10 +210,30 @@ async function evaluateMusicSubscription(
     else skipped += 1
   }
 
+  await cancelUnmatchedRecords(deps, subscription.userId, unmatchedTracks, now)
   await deps.downloadRecordsRepo.linkSubscriptionMany(subscription.id, linkedRecordIds, now)
   await deps.mediaSubscriptionsRepo.markEvaluated(subscription.id, now)
   if (queued > 0) await deps.downloadDispatchQueue.wake(laneKey)
-  return { queued, waiting, skipped }
+  return { queued, waiting, skipped, unmatched }
+}
+
+/** Stops songs queued before they had to be matched; one a member asked for by hand is left alone. */
+async function cancelUnmatchedRecords(
+  deps: Deps,
+  userId: string,
+  tracks: MusicCollectionDetails['tracks'],
+  now: string,
+): Promise<void> {
+  if (tracks.length === 0) return
+  const records = await deps.downloadRecordsRepo.listByResourceKeys(
+    userId,
+    'music_track',
+    tracks.map((track) => track.mediaKey),
+  )
+  for (const record of records) {
+    if (record.manualRequestedAt || (record.status !== 'queued' && record.status !== 'waiting_source')) continue
+    await deps.downloadRecordsRepo.update(record.id, record.generation, { status: 'canceled', updatedAt: now })
+  }
 }
 
 async function requireHttpDownloader(deps: Deps, downloaderId: string) {

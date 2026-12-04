@@ -39,6 +39,11 @@ const tracks: MusicCollectionDetails['tracks'] = [
     coverUrl: null,
     durationMs: null,
     isrcs: [],
+    musicbrainz: {
+      status: 'matched',
+      recordingKey: 'musicbrainz:recording:recording-1',
+      albumKey: 'musicbrainz:release-group:album-1',
+    },
     position: 1,
     addedAt: null,
     downloadStatus: 'available',
@@ -58,6 +63,11 @@ const tracks: MusicCollectionDetails['tracks'] = [
     coverUrl: null,
     durationMs: null,
     isrcs: [],
+    musicbrainz: {
+      status: 'matched',
+      recordingKey: 'musicbrainz:recording:recording-2',
+      albumKey: 'musicbrainz:release-group:album-1',
+    },
     position: 2,
     addedAt: null,
     downloadStatus: 'unavailable',
@@ -243,6 +253,60 @@ describe('music collection subscriptions', () => {
 
     expect(fixture.records.map((record) => record.status)).toEqual(['queued', 'queued'])
     expect(fixture.wake).toHaveBeenCalledOnce()
+  })
+
+  it('queues only songs matched to MusicBrainz, and a song once it is matched [spec: music/playlist-auto-download-matched]', async () => {
+    const fixture = createFixture()
+    const pending = { status: 'pending', recordingKey: null, albumKey: null } as const
+    const notFound = { status: 'not_found', recordingKey: null, albumKey: null } as const
+    fixture.setTracks([
+      tracks[0],
+      { ...tracks[1], downloadStatus: 'available', musicbrainz: notFound },
+      { ...tracks[0], id: 'track-3', mediaKey: 'netease:track:remote-track-3', position: 3, musicbrainz: pending },
+    ])
+
+    const result = await enableMusicCollectionSubscription(fixture.deps, 'user-1', collection.id, {
+      downloaderId: 'downloader-1',
+    })
+
+    expect(result).toMatchObject({ queued: 1, waiting: 0, unmatched: 2 })
+    expect(fixture.records.map((record) => record.resourceKey)).toEqual(['netease:track:remote-track-1'])
+
+    fixture.setTracks([
+      tracks[0],
+      { ...tracks[1], downloadStatus: 'available', musicbrainz: notFound },
+      { ...tracks[0], id: 'track-3', mediaKey: 'netease:track:remote-track-3', position: 3 },
+    ])
+    await evaluateMusicCollectionSubscription(fixture.deps, 'user-1', collection.id)
+
+    expect(fixture.records.map((record) => [record.resourceKey, record.status])).toEqual([
+      ['netease:track:remote-track-1', 'queued'],
+      ['netease:track:remote-track-3', 'queued'],
+    ])
+  })
+
+  it('stops a song queued before matching was required, unless the member asked for it by hand', async () => {
+    const fixture = createFixture()
+    await enableMusicCollectionSubscription(fixture.deps, 'user-1', collection.id, {
+      downloaderId: 'downloader-1',
+    })
+    fixture.records[1].status = 'queued'
+    fixture.records.push({
+      ...fixture.records[0],
+      id: 'manual',
+      resourceKey: 'netease:track:manual',
+      manualRequestedAt: 'now',
+    })
+    const notFound = { status: 'not_found', recordingKey: null, albumKey: null } as const
+    fixture.setTracks([
+      tracks[0],
+      { ...tracks[1], musicbrainz: notFound },
+      { ...tracks[0], id: 'manual', mediaKey: 'netease:track:manual', position: 3, musicbrainz: notFound },
+    ])
+
+    await evaluateMusicCollectionSubscription(fixture.deps, 'user-1', collection.id)
+
+    expect(fixture.records.map((record) => record.status)).toEqual(['queued', 'canceled', 'queued'])
   })
 
   it('cancels only pending subscription work when disabled', async () => {

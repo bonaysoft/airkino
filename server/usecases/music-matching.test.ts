@@ -1,0 +1,98 @@
+import type { RecordingCandidate } from '@server/domain/music-match'
+import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from './deps'
+import { evaluateMusicCollectionSubscription } from './media-subscriptions'
+import { matchMusicTracks } from './music-matching'
+import { MusicProviderError, type MusicTrackRecord } from './ports'
+
+vi.mock('./media-sources', () => ({
+  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' }, coverArt: { baseUrl: 'caa' } }),
+}))
+vi.mock('./media-subscriptions', () => ({ evaluateMusicCollectionSubscription: vi.fn(async () => undefined) }))
+
+const NOW = new Date('2026-12-04T00:00:00.000Z')
+
+function song(id: string, title: string): MusicTrackRecord {
+  return {
+    id,
+    provider: 'netease',
+    externalId: id,
+    mediaKey: `netease:track:${id}`,
+    title,
+    artists: ['Radiohead'],
+    release: null,
+    coverUrl: null,
+    durationMs: 383_000,
+    isrcs: [],
+    musicbrainz: { status: 'pending', recordingKey: null, albumKey: null },
+  }
+}
+
+const paranoid: RecordingCandidate = {
+  mbid: 'rec-1',
+  title: 'Paranoid Android',
+  disambiguation: null,
+  artists: ['Radiohead'],
+  lengthMs: 383_500,
+  releases: [
+    {
+      releaseGroupMbid: 'rg-1',
+      title: 'OK Computer',
+      primaryType: 'Album',
+      secondaryTypes: [],
+      status: 'Official',
+      date: '1997-05-21',
+    },
+  ],
+}
+
+function fixture(tracks: MusicTrackRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
+  const listTracksToMatch = vi.fn(async () => tracks)
+  const setMusicBrainzMatch = vi.fn(async () => undefined)
+  const listCollectionsWithTracks = vi.fn(async () => [{ userId: 'user-1', collectionId: 'playlist-1' }])
+  const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
+  const deps = {
+    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch, listCollectionsWithTracks },
+    musicProvider: { findRecordings },
+  } as unknown as Deps
+  return { deps, listTracksToMatch, setMusicBrainzMatch, listCollectionsWithTracks, findRecordings }
+}
+
+describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
+  it('ties a known song to its recording and album, marks an unknown one, and looks unknown ones up again after a week', async () => {
+    const f = fixture([song('1', 'Paranoid Android'), song('2', 'Unknown Demo')], async (title) =>
+      title === 'Paranoid Android' ? [paranoid] : [],
+    )
+
+    expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 1, notFound: 1 })
+
+    expect(f.listTracksToMatch).toHaveBeenCalledWith('2026-11-27T00:00:00.000Z', 50)
+    expect(f.findRecordings).toHaveBeenCalledWith(expect.anything(), { title: 'Paranoid Android', artist: 'Radiohead' })
+    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(1, '1', {
+      recordingKey: 'musicbrainz:recording:rec-1',
+      albumKey: 'musicbrainz:release-group:rg-1',
+      checkedAt: NOW.toISOString(),
+    })
+    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(2, '2', {
+      recordingKey: null,
+      albumKey: null,
+      checkedAt: NOW.toISOString(),
+    })
+  })
+
+  it('checks the automatic downloads of playlists that hold a newly matched song [spec: music/playlist-auto-download-matched]', async () => {
+    const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
+    await matchMusicTracks(f.deps, NOW)
+    expect(f.listCollectionsWithTracks).toHaveBeenCalledWith(['1'])
+    expect(evaluateMusicCollectionSubscription).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
+  })
+
+  it('leaves the rest unchecked when MusicBrainz cannot be reached', async () => {
+    const f = fixture([song('1', 'Paranoid Android'), song('2', 'Airbag')], async () => {
+      throw new MusicProviderError('busy', 429, 'MUSICBRAINZ_REQUEST_FAILED')
+    })
+    expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 0, notFound: 0 })
+    expect(f.findRecordings).toHaveBeenCalledOnce()
+    expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
+  })
+})

@@ -2007,6 +2007,7 @@ function schemas() {
         'coverUrl',
         'durationMs',
         'isrcs',
+        'musicbrainz',
         'downloadStatus',
         'downloadReason',
         'downloadProviderCode',
@@ -2026,6 +2027,18 @@ function schemas() {
         coverUrl: { type: ['string', 'null'], format: 'uri' },
         durationMs: { type: ['integer', 'null'], minimum: 0 },
         isrcs: { type: 'array', items: { type: 'string' } },
+        musicbrainz: {
+          description:
+            'Whether the song is tied to MusicBrainz. Only a matched song is downloaded, and it is filed under the album named here.',
+          type: 'object',
+          additionalProperties: false,
+          required: ['status', 'recordingKey', 'albumKey'],
+          properties: {
+            status: { type: 'string', enum: ['matched', 'not_found', 'pending'] },
+            recordingKey: nullableString,
+            albumKey: nullableString,
+          },
+        },
         downloadStatus: { type: 'string', enum: ['available', 'unavailable', 'unknown'] },
         downloadReason: nullableString,
         downloadProviderCode: nullableString,
@@ -2091,13 +2104,14 @@ function schemas() {
     MusicSubscriptionUpdate: {
       type: 'object',
       additionalProperties: false,
-      required: ['subscription', 'queued', 'waiting', 'skipped', 'canceled'],
+      required: ['subscription', 'queued', 'waiting', 'skipped', 'canceled', 'unmatched'],
       properties: {
         subscription: { $ref: '#/components/schemas/MusicSubscription' },
         queued: { type: 'integer' },
         waiting: { type: 'integer' },
         skipped: { type: 'integer' },
         canceled: { type: 'integer' },
+        unmatched: { type: 'integer', description: 'Songs not matched to MusicBrainz, which are not downloaded.' },
       },
     },
     MusicAlbumInput: {

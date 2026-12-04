@@ -4,6 +4,7 @@ import type {
   LibraryTrack,
   MusicCollectionDetails,
   MusicCollectionSummary,
+  MusicLibraryTrack,
   RequestSummary,
 } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
@@ -406,6 +407,58 @@ describe('Music', () => {
       'href',
       '/library/music/playlists/np-1',
     )
+  })
+
+  it('marks a playlist song that is not on MusicBrainz and offers it no download [spec: music/playlist-unmatched-shown]', async () => {
+    serveLibrary()
+    const song = (id: string, title: string, musicbrainz: MusicLibraryTrack['musicbrainz']): MusicLibraryTrack => ({
+      id,
+      provider: 'netease',
+      externalId: id,
+      mediaKey: `netease:track:${id}`,
+      title,
+      artists: ['Radiohead'],
+      release: null,
+      coverUrl: null,
+      durationMs: 383_000,
+      isrcs: [],
+      musicbrainz,
+      downloadStatus: 'available',
+      downloadReason: null,
+      downloadProviderCode: '200',
+      downloadCheckedAt: null,
+      position: Number(id),
+      addedAt: null,
+      downloadRecord: null,
+    })
+    renderApp('/library/music/playlists/np-1', { role: 'user' })
+    server.use(
+      http.get('/api/library/music/collections/np-1', () =>
+        HttpResponse.json({
+          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 2 }),
+          subscription: null,
+          tracks: [
+            song('1', 'Paranoid Android', {
+              status: 'matched',
+              recordingKey: 'musicbrainz:recording:r',
+              albumKey: 'musicbrainz:release-group:g',
+            }),
+            song('2', '无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }),
+          ],
+        }),
+      ),
+      http.get('/api/connectors', () =>
+        HttpResponse.json({
+          items: [
+            { id: 'c1', kind: 'netease', enabled: true, status: 'connected', capabilities: ['music.tracks.download'] },
+          ],
+        }),
+      ),
+    )
+
+    expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Not on MusicBrainz' })).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Download' })[0]).toBeEnabled()
   })
 
   it('says how far the request for an album has come', async () => {

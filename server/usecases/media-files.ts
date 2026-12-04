@@ -99,8 +99,9 @@ export async function indexCompletedUpload(deps: Deps, credentialsSecret: string
     })
     return
   }
-  if (isAlbumKey(file.mediaKey)) {
-    // An album's tracks go to the music index; the scheduled backfill retries a failure.
+  if (isAlbumKey(file.mediaKey) || file.category === 'airkino:music') {
+    // An album's tracks and a connector's songs go to the music index; the scheduled backfill
+    // retries a failure, and files a song once it is matched to MusicBrainz.
     await indexArchivedMusicFile(deps, file).catch((error: unknown) => {
       console.warn(
         JSON.stringify({

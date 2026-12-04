@@ -797,12 +797,20 @@ export const musicTracks = sqliteTable(
     coverUrl: text('cover_url'),
     durationMs: integer('duration_ms'),
     isrcsJson: text('isrcs_json').notNull().default('[]'),
+    // The MusicBrainz recording (`musicbrainz:recording:<mbid>`) the song is, and the album
+    // (`musicbrainz:release-group:<mbid>`) it is filed under; both null until it is matched.
+    recordingKey: text('recording_key'),
+    albumKey: text('album_key'),
+    // When MusicBrainz was last asked; null means never, so the song waits to be matched.
+    musicbrainzCheckedAt: text('musicbrainz_checked_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     uniqueIndex('music_tracks_provider_external_idx').on(table.provider, table.externalId),
     uniqueIndex('music_tracks_media_key_idx').on(table.mediaKey),
+    // Serves listTracksToMatch: songs never checked, or not found and checked before a cutoff.
+    index('music_tracks_musicbrainz_checked_idx').on(table.musicbrainzCheckedAt),
   ],
 )
 
