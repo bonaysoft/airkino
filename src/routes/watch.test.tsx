@@ -14,9 +14,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
+/** Cues a subtitle file holds, by its address; jsdom does not load <track> files. */
+const subtitleCues = new Map<string, Array<{ id: string; startTime: number; endTime: number; text: string }>>()
+
 class FakeTextTrack extends EventTarget {
-  readonly cues = [] as unknown as TextTrackCueList
   readonly activeCues = [] as unknown as TextTrackCueList
+  get cues() {
+    return (subtitleCues.get(this.element.getAttribute('src') ?? '') ?? []) as unknown as TextTrackCueList
+  }
   #mode: TextTrackMode = 'disabled'
   constructor(
     readonly element: HTMLTrackElement,
@@ -168,6 +173,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   media.duration = 6000
+  subtitleCues.clear()
+  window.localStorage.removeItem('airkino.player')
 })
 
 describe('web player', () => {
@@ -378,6 +385,243 @@ describe('web player for series', () => {
     renderApp(`/watch/tv/${SEVERANCE}/1/9`, { role: 'user' })
     expect(await screen.findByText('This cannot play on the web yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute('href', `/series/${SEVERANCE}?s=1`)
+  })
+})
+describe('web player settings and devices', () => {
+  const openFilm = async (subtitles: ExternalSubtitle[] = []) => {
+    serveFilm({ subtitles })
+    const view = renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    await act(() => video.play())
+    return { view, video }
+  }
+
+  it('plays slower or faster from the settings and with > and < [spec: playback/speed]', async () => {
+    const { video } = await openFilm()
+    const settings = await screen.findByRole('button', { name: 'Playback settings' })
+    fireEvent.click(settings)
+    fireEvent.click(within(screen.getByRole('region', { name: 'Speed' })).getByRole('menuitemradio', { name: '1.5×' }))
+    await waitFor(() => expect(video.playbackRate).toBe(1.5))
+    await waitFor(() => expect(settings).toHaveTextContent('1.5×'))
+    fireEvent.keyDown(window, { key: '>' })
+    await waitFor(() => expect(video.playbackRate).toBe(1.75))
+    fireEvent.keyDown(window, { key: '<' })
+    fireEvent.keyDown(window, { key: '<' })
+    await waitFor(() => expect(video.playbackRate).toBe(1.25))
+  })
+
+  it('jumps to a tenth of the title with the digit keys [spec: playback/keyboard]', async () => {
+    const { video } = await openFilm()
+    await screen.findByRole('button', { name: 'Playback settings' })
+    fireEvent.keyDown(window, { key: '4' })
+    expect(video.currentTime).toBe(2400)
+    fireEvent.keyDown(window, { key: '0' })
+    expect(video.currentTime).toBe(0)
+  })
+
+  it('starts the next title with the volume, speed, subtitle size and subtitle choice of the last [spec: playback/remember-preferences]', async () => {
+    const first = await openFilm([subtitle('sub-zh', 'zh', '简体中文', true)])
+    await screen.findByRole('button', { name: 'Playback settings' })
+    for (let step = 0; step < 3; step++) fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: 'm' })
+    fireEvent.keyDown(window, { key: '>' })
+    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Subtitle size' })).getByRole('menuitemradio', { name: 'Large' }),
+    )
+    const tracksButton = screen.getByRole('button', { name: 'Audio and subtitles' })
+    await waitFor(() => expect(tracksButton).toHaveTextContent('简体中文'))
+    fireEvent.keyDown(window, { key: 'c' })
+    await waitFor(() => expect(tracksButton).toHaveTextContent('Off'))
+    await waitFor(() => expect(first.video.playbackRate).toBe(1.25))
+    first.view.unmount()
+
+    // The next title starts muted at 70%, at 1.25×, with its default subtitle left off.
+    const second = await openFilm([subtitle('sub-zh-2', 'zh', '简体中文', true)])
+    await waitFor(() => expect(second.video.volume).toBeCloseTo(0.7))
+    expect(second.video.muted).toBe(true)
+    await waitFor(() => expect(second.video.playbackRate).toBe(1.25))
+    const secondTracks = screen.getByRole('button', { name: 'Audio and subtitles' })
+    fireEvent.click(secondTracks)
+    const list = screen.getByRole('region', { name: 'Subtitles' })
+    expect(within(list).getByRole('menuitemradio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
+    // Choosing Chinese carries over to a title whose default is English.
+    fireEvent.click(within(list).getByRole('menuitemradio', { name: /简体中文/ }))
+    await waitFor(() => expect(secondTracks).toHaveTextContent('简体中文'))
+    second.view.unmount()
+
+    await openFilm([subtitle('sub-en', 'en', 'English', true), subtitle('sub-zh-3', 'zh', '简体中文 (2)')])
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Audio and subtitles' })).toHaveTextContent('简体中文 (2)'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    expect(
+      within(screen.getByRole('region', { name: 'Subtitle size' })).getByRole('menuitemradio', { name: 'Large' }),
+    ).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('draws subtitles at the chosen size, and lets the browser draw them where the page is not shown [spec: playback/subtitle-style]', async () => {
+    subtitleCues.set('/api/subtitles/sub-zh/vtt', [{ id: '1', startTime: 0, endTime: 600, text: '<i>你好</i>，世界' }])
+    const { video } = await openFilm([subtitle('sub-zh', 'zh', '简体中文', true)])
+    video.currentTime = 5
+    fireEvent(video, new Event('timeupdate'))
+    const line = await screen.findByText('你好，世界')
+    expect(line.className).toContain('text-[clamp(18px')
+    expect(video.className).toContain('[&::cue]:text-transparent')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Subtitle size' })).getByRole('menuitemradio', { name: 'Large' }),
+    )
+    expect(screen.getByText('你好，世界').className).toContain('text-[clamp(22px')
+
+    // The phone's own full screen shows the video without the page, so the browser draws the cues.
+    fireEvent(video, new Event('webkitbeginfullscreen'))
+    await waitFor(() => expect(video.className).not.toContain('[&::cue]:text-transparent'))
+    fireEvent(video, new Event('webkitendfullscreen'))
+    await waitFor(() => expect(video.className).toContain('[&::cue]:text-transparent'))
+  })
+
+  it('answers taps the way phone players do [spec: playback/touch]', async () => {
+    const { video } = await openFilm()
+    const surface = screen.getByRole('group', { name: /player/i })
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600))
+    const tap = (x: number, pointerType: string, target: Element = video) => {
+      fireEvent.pointerDown(target, { button: 0, isPrimary: true, pointerType, clientX: x, pointerId: 1 })
+      fireEvent.pointerUp(target, { button: 0, isPrimary: true, pointerType, clientX: x, pointerId: 1 })
+    }
+    await waitFor(() => expect(surface).not.toHaveClass('cursor-none'))
+    // A tap hides the controls and leaves it playing; another shows them.
+    tap(500, 'touch')
+    await waitFor(() => expect(surface).toHaveClass('cursor-none'))
+    expect(video.paused).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    tap(500, 'touch')
+    await waitFor(() => expect(surface).not.toHaveClass('cursor-none'))
+    await new Promise((resolve) => setTimeout(resolve, 600))
+
+    // A double tap on the right seeks ten seconds forward, with a forward mark.
+    video.currentTime = 100
+    fireEvent(video, new Event('timeupdate'))
+    await screen.findByText('1:40')
+    tap(900, 'touch')
+    tap(900, 'touch')
+    await waitFor(() => expect(video.currentTime).toBe(110))
+    expect(document.querySelector('[data-direction="forward"]')).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    tap(100, 'touch')
+    tap(100, 'touch')
+    await waitFor(() => expect(video.currentTime).toBe(100))
+
+    // A click or double tap between the control bar's buttons is not one on the picture.
+    const bar = screen.getByRole('button', { name: 'Playback settings' }).closest('[data-interactive]') as Element
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    tap(900, 'touch', bar)
+    tap(900, 'touch', bar)
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    tap(500, 'mouse', bar)
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(video.currentTime).toBe(100)
+    expect(video.paused).toBe(false)
+
+    // A mouse click on the picture still plays and pauses.
+    tap(500, 'mouse')
+    await waitFor(() => expect(video.paused).toBe(true))
+  })
+
+  it('offers a device the browser can send video to [spec: playback/remote-playback]', async () => {
+    const prompt = vi.fn(() => Promise.resolve())
+    Object.defineProperty(HTMLMediaElement.prototype, 'remote', {
+      configurable: true,
+      get: () =>
+        Object.assign(new EventTarget(), {
+          state: 'disconnected',
+          watchAvailability: (callback: (available: boolean) => void) => {
+            callback(true)
+            return Promise.resolve(1)
+          },
+          cancelWatchAvailability: () => Promise.resolve(),
+          prompt,
+        }),
+    })
+    try {
+      await openFilm()
+      fireEvent.click(await screen.findByRole('button', { name: 'Play on another device' }))
+      await waitFor(() => expect(prompt).toHaveBeenCalled())
+    } finally {
+      delete (HTMLMediaElement.prototype as { remote?: unknown }).remote
+    }
+  })
+
+  it('retries a stream that failed, from where it stopped [spec: playback/retry]', async () => {
+    const { video } = await openFilm()
+    video.currentTime = 1200
+    fireEvent(video, new Event('timeupdate'))
+    await waitFor(() => expect(screen.getByText('20:00')).toBeInTheDocument())
+    const load = vi.spyOn(video, 'load').mockImplementation(() => undefined)
+    Object.defineProperty(video, 'error', { configurable: true, value: { code: 2, message: 'network' } })
+    fireEvent(video, new Event('error'))
+    const alert = await screen.findByRole('alert')
+    // Nothing on the picture covers the alert's Retry.
+    expect(screen.getAllByRole('button', { name: /^(Play|Pause)$/ }).some((button) => button.closest('.hidden'))).toBe(
+      true,
+    )
+    Object.defineProperty(video, 'error', { configurable: true, value: null })
+    video.currentTime = 0
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    expect(load).toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    await waitFor(() => expect(video.currentTime).toBe(1200))
+  })
+})
+
+describe('system media controls', () => {
+  it('show the episode and steer it [spec: playback/media-session]', async () => {
+    const handlers = new Map<string, (details: { seekOffset?: number; seekTime?: number }) => void>()
+    const session = {
+      metadata: null as unknown,
+      playbackState: 'none',
+      setActionHandler: (action: string, handler: ((details: object) => void) | null) => {
+        if (handler) handlers.set(action, handler)
+        else handlers.delete(action)
+      },
+      setPositionState: vi.fn(),
+    }
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session })
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(readonly init: { title: string; artist: string }) {}
+      },
+    )
+    try {
+      serveSeason({})
+      media.duration = 3000
+      const view = renderApp(`/watch/tv/${SEVERANCE}/1/3`, { role: 'user' })
+      const video = (await screen.findByLabelText(/^Severance/, { selector: 'video' })) as HTMLVideoElement
+      await act(() => video.play())
+      await waitFor(() =>
+        expect((session.metadata as { init: object } | null)?.init).toMatchObject({
+          title: 'Season 1 · Episode 3 · In Perpetuity',
+          artist: 'Severance',
+        }),
+      )
+      await waitFor(() => expect(session.playbackState).toBe('playing'))
+      expect(session.setPositionState).toHaveBeenCalledWith(expect.objectContaining({ duration: 3000 }))
+
+      act(() => handlers.get('pause')?.({}))
+      expect(video.paused).toBe(true)
+      act(() => handlers.get('seekforward')?.({}))
+      expect(video.currentTime).toBe(10)
+      act(() => handlers.get('seekto')?.({ seekTime: 600 }))
+      expect(video.currentTime).toBe(600)
+      await waitFor(() => expect(handlers.has('nexttrack')).toBe(true))
+      act(() => handlers.get('nexttrack')?.({}))
+      await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/4`))
+    } finally {
+      delete (navigator as { mediaSession?: unknown }).mediaSession
+      vi.unstubAllGlobals()
+    }
   })
 })
 

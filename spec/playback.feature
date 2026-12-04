@@ -16,7 +16,54 @@ Feature: Playing
     Given the web player
     When a key is pressed
     Then Space or K plays and pauses, the arrows or J and L seek ten seconds, up and down change the volume, M mutes, F goes full screen, C switches subtitles, N plays the next episode and S skips the intro
+    And the digits 0 to 9 jump to that tenth of the title, and > and < play faster or slower
     And a key pressed with Command, Control or Alt does nothing
+
+  @playback/speed @web
+  Scenario: The web player plays slower or faster
+    Given a film playing in the web player
+    When the member picks a speed from half to double in the player's settings, or presses > or <
+    Then the film plays at that speed and the control bar shows it
+
+  @playback/remember-preferences @web
+  Scenario: The web player remembers how the member likes to watch
+    Given a member who changed the volume, muted, picked a speed, chose a subtitle language or turned subtitles off, and set the subtitle size
+    When they play another title in the same browser
+    Then it starts with the same volume, mute, speed and subtitle size
+    And it picks a stored subtitle in the language they chose, or none when they turned subtitles off
+
+  @playback/subtitle-style @web
+  Scenario: Subtitles can be made larger or smaller and stay readable everywhere
+    Given a film playing with a subtitle on
+    When the member sets the subtitle size to small, medium or large
+    Then the lines are drawn at that size above the controls
+    And in picture in picture, and in the phone's own full screen, the browser shows the same subtitle
+
+  @playback/touch @web
+  Scenario: On a touch screen the player answers taps the way phone players do
+    Given the web player on a phone or tablet
+    When the member taps the picture
+    Then the controls show or hide, and playback does not pause
+    And a double tap on the left or right side seeks ten seconds back or forward, with a mark showing which way
+    And taps and clicks on the control bar and panels, between their buttons included, touch only the controls, never the picture
+
+  @playback/media-session @web
+  Scenario: The system's media controls show and steer what is playing
+    Given a film or episode playing in the web player
+    When the member uses the lock screen, the notification or the keyboard's media keys
+    Then they show the title and its artwork, and play, pause, seek ten seconds and jump to the next episode
+
+  @playback/remote-playback @web
+  Scenario: A browser that can send video to a TV offers it
+    Given a browser that reports an AirPlay or remote playback device
+    When the member opens the player
+    Then a button sends the video to that device
+
+  @playback/retry @web
+  Scenario: A title that stops playing can be retried where it stopped
+    Given a film whose stream fails while playing
+    When the player says it cannot play
+    Then Retry loads the stream again and goes on from where it stopped
 
   @playback/next-episode @web
   Scenario: The next episode follows at the credits, and its countdown can be cancelled

@@ -19,12 +19,15 @@ export type PlayerCommand =
   | { type: 'next-episode' }
   | { type: 'skip-intro' }
   | { type: 'escape' }
+  | { type: 'seek-to-share'; share: number }
+  | { type: 'speed'; direction: 'up' | 'down' }
 
 /** The player's keyboard shortcuts, the ones video sites share. */
 export function commandForKey(
   event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>,
 ): PlayerCommand | null {
   if (event.metaKey || event.ctrlKey || event.altKey) return null
+  if (/^[0-9]$/.test(event.key)) return { type: 'seek-to-share', share: Number(event.key) / 10 }
   switch (event.key) {
     case ' ':
     case 'k':
@@ -59,6 +62,10 @@ export function commandForKey(
       return { type: 'skip-intro' }
     case 'Escape':
       return { type: 'escape' }
+    case '>':
+      return { type: 'speed', direction: 'up' }
+    case '<':
+      return { type: 'speed', direction: 'down' }
     default:
       return null
   }
@@ -94,4 +101,30 @@ export function nextInCycle<T>(values: readonly T[], current: T): T {
   if (values.length === 0) return current
   const index = values.indexOf(current)
   return values[(index + 1) % values.length] as T
+}
+
+/** The next faster or slower of the offered speeds, or the same speed at either end. */
+export function stepRate(rates: readonly number[], current: number, direction: 'up' | 'down'): number {
+  const sorted = [...rates].sort((a, b) => a - b)
+  const next =
+    direction === 'up' ? sorted.find((rate) => rate > current) : sorted.reverse().find((rate) => rate < current)
+  return next ?? current
+}
+
+/** "1.5×", or "" at normal speed. */
+export function rateLabel(rate: number): string {
+  return rate === 1 ? '' : `${Number(rate.toFixed(2))}×`
+}
+
+/**
+ * How far the picture's bottom edge sits above the bottom of its box when it is fitted inside
+ * (a wide film on a phone held upright leaves bands above and below), in the box's pixels.
+ */
+export function pictureBottomInset(
+  box: { width: number; height: number },
+  picture: { width: number; height: number },
+): number {
+  if (!(box.width > 0 && box.height > 0 && picture.width > 0 && picture.height > 0)) return 0
+  const fittedHeight = Math.min(box.height, (box.width * picture.height) / picture.width)
+  return (box.height - fittedHeight) / 2
 }
