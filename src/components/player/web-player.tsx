@@ -701,42 +701,40 @@ function PlayerSurface({
           ) : null}
         </div>
 
-        {/* Center; a failed title shows its alert there instead, so Retry is never covered. */}
-        <div
-          className={cn(
-            'absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 items-center gap-8 sm:gap-14',
-            failed && 'hidden',
-          )}
-        >
-          <button
-            type="button"
-            aria-label={t('playerBack10', { seconds: SEEK_STEP_SECONDS })}
-            className={cn(ghostClassName, 'size-16')}
-            onClick={() => runCommand({ type: 'seek-by', seconds: -SEEK_STEP_SECONDS })}
-          >
-            <RotateCcw className="size-[26px]" strokeWidth={1.8} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label={playing ? t('playerPause') : t('playerPlay')}
-            className={cn(ghostClassName, 'size-[84px] bg-ink/16')}
-            onClick={togglePlay}
-          >
-            {playing ? (
-              <Pause className="size-[34px] fill-current" aria-hidden="true" />
-            ) : (
-              <Play className="size-[34px] fill-current" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            aria-label={t('playerForward10', { seconds: SEEK_STEP_SECONDS })}
-            className={cn(ghostClassName, 'size-16')}
-            onClick={() => runCommand({ type: 'seek-by', seconds: SEEK_STEP_SECONDS })}
-          >
-            <RotateCw className="size-[26px]" strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        </div>
+        {/* Center; while the title loads the spinner takes its place, and a failed title shows its
+            alert there, so neither sits under a button that cannot act yet. */}
+        {failed || waiting ? null : (
+          <div className="absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 items-center gap-8 sm:gap-14">
+            <button
+              type="button"
+              aria-label={t('playerBack10', { seconds: SEEK_STEP_SECONDS })}
+              className={cn(ghostClassName, 'size-16')}
+              onClick={() => runCommand({ type: 'seek-by', seconds: -SEEK_STEP_SECONDS })}
+            >
+              <RotateCcw className="size-[26px]" strokeWidth={1.8} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label={playing ? t('playerPause') : t('playerPlay')}
+              className={cn(ghostClassName, 'size-[84px] bg-ink/16')}
+              onClick={togglePlay}
+            >
+              {playing ? (
+                <Pause className="size-[34px] fill-current" aria-hidden="true" />
+              ) : (
+                <Play className="size-[34px] fill-current" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={t('playerForward10', { seconds: SEEK_STEP_SECONDS })}
+              className={cn(ghostClassName, 'size-16')}
+              onClick={() => runCommand({ type: 'seek-by', seconds: SEEK_STEP_SECONDS })}
+            >
+              <RotateCw className="size-[26px]" strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Bottom */}
         <div data-interactive className="absolute inset-x-0 bottom-0 px-4 pb-[22px] sm:px-7">
