@@ -4,12 +4,19 @@ import {
   buildMusicBrainzMediaKey,
   buildTmdbMediaKey,
   getMediaKeyLibraryKind,
+  isMusicBrainzId,
   parseMediaKey,
   parseMusicBrainzMediaKey,
   parseTmdbMediaKey,
 } from './media-key'
 
 describe('media key helpers', () => {
+  it('tells a MusicBrainz id from a key or any other value', () => {
+    expect(isMusicBrainzId('b1392450-e666-3926-a536-22c65f834433')).toBe(true)
+    expect(isMusicBrainzId('musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433')).toBe(false)
+    expect(isMusicBrainzId('deezer-3135556')).toBe(false)
+  })
+
   it('builds provider-prefixed media keys', () => {
     expect(buildTmdbMediaKey('movie', 550)).toBe('tmdb:movie:550')
     expect(buildTmdbMediaKey('tv', 1399)).toBe('tmdb:tv:1399')
