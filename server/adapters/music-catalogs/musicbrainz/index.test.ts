@@ -482,6 +482,56 @@ describe('music provider', () => {
     expect(urls.slice(1).map((url) => url.pathname)).toContain(`/v1/coverartarchive/release-group/${releaseGroupMbid}`)
   })
 
+  it('reads MusicBrainz through AirMeta without waiting between reads, and comes back when AirMeta is busy [spec: music/pages-read-airmeta-at-once]', async () => {
+    const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    let busy = true
+    const fetch = vi.fn(async (input: URL | string) => {
+      const url = new URL(input.toString())
+      if (url.pathname === `/v1/musicbrainz/artist/${artistMbid}`) {
+        if (busy) {
+          busy = false
+          return new Response(null, { status: 503, headers: { 'Retry-After': '0' } })
+        }
+        return jsonResponse({ id: artistMbid, name: 'Radiohead' })
+      }
+      return jsonResponse({ 'release-groups': [] })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const mirror = {
+      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+      listenBrainzBaseUrl: null,
+    }
+
+    const started = Date.now()
+    const artist = await getMusicArtist(mirror, `musicbrainz:artist:${artistMbid}`)
+    expect(artist).toMatchObject({ name: 'Radiohead', albums: [] })
+    // The artist and their albums are asked for together, and the busy answer is retried at once.
+    expect(fetch.mock.calls.map(([input]) => new URL(input.toString()).pathname)).toEqual([
+      `/v1/musicbrainz/artist/${artistMbid}`,
+      '/v1/musicbrainz/release-group',
+      `/v1/musicbrainz/artist/${artistMbid}`,
+    ])
+    expect(Date.now() - started).toBeLessThan(900)
+  })
+
+  it('gives up on a busy AirMeta that asks for longer than a page can wait', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 503, headers: { 'Retry-After': '30' } })),
+    )
+    await expect(
+      searchMusicAlbums(
+        {
+          musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+          coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
+          listenBrainzBaseUrl: null,
+        },
+        { title: 'Kid A' },
+      ),
+    ).rejects.toMatchObject({ status: 502, code: 'MUSICBRAINZ_REQUEST_FAILED' })
+  })
+
   it('fails fast for unsupported music media keys', async () => {
     await expect(
       getMusicAlbumDetails(directMusic, 'musicbrainz:recording:8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042'),

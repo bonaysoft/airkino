@@ -181,6 +181,14 @@ Feature: Music
     Then the album and the song open the MusicBrainz album with the same title by the same artist, and the artist opens the MusicBrainz artist of that name
     And when MusicBrainz has no match, the member is told it cannot be opened
 
+  @music/pages-read-airmeta-at-once @usecase
+  Scenario: Album and artist pages read MusicBrainz through AirMeta without waiting their turn
+    Given MusicBrainz is read through AirMeta, which keeps MusicBrainz's pace for every instance
+    When a member opens an album or an artist page
+    Then its MusicBrainz reads go out at once, the artist and their albums together
+    And when AirMeta says it is busy, the read is tried again when it asks, if that is soon
+    And MusicBrainz read directly is still asked at most once a second
+
   @music/empty-library-discover @web
   Scenario: An empty Music library opens Discover instead
     Given the drive holds no music

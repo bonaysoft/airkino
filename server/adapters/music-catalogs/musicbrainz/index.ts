@@ -172,6 +172,12 @@ interface ListenBrainzTopRecording {
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
+const MUSICBRAINZ_HOST = 'musicbrainz.org'
+// A read through AirMeta that finds it busy is tried again at most this often, waiting as it asks
+// when that is short enough for a page to wait.
+const MIRROR_BUSY_RETRIES = 2
+const MIRROR_MIN_RETRY_MS = 250
+const MIRROR_MAX_RETRY_MS = 3000
 /** How many recordings a song's lookup reads; the right one is nearly always among the first. */
 const RECORDING_SEARCH_LIMIT = 25
 /** How many artists or songs a member's search lists. */
@@ -364,7 +370,16 @@ export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: stri
   const lookup = new URL(`${targets.musicbrainz.baseUrl}/artist/${mbid}`)
   lookup.searchParams.set('fmt', 'json')
   lookup.searchParams.set('inc', 'genres+url-rels')
-  const artist = (await fetchMusicBrainzJson(lookup)) as MusicBrainzArtist
+  const browse = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
+  browse.searchParams.set('fmt', 'json')
+  browse.searchParams.set('artist', mbid)
+  browse.searchParams.set('type', 'album|ep')
+  browse.searchParams.set('inc', 'artist-credits')
+  browse.searchParams.set('limit', '100')
+  const [artist, browsed] = (await Promise.all([fetchMusicBrainzJson(lookup), fetchMusicBrainzJson(browse)])) as [
+    MusicBrainzArtist,
+    MusicBrainzReleaseGroupBrowse,
+  ]
   if (!artist.id || !artist.name) {
     throw new MusicProviderError(
       'MusicBrainz artist response is missing required fields.',
@@ -372,13 +387,7 @@ export async function getMusicArtist(targets: MusicSourceTargets, mediaKey: stri
       'MUSIC_PROVIDER_FAILED',
     )
   }
-  const browse = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
-  browse.searchParams.set('fmt', 'json')
-  browse.searchParams.set('artist', mbid)
-  browse.searchParams.set('type', 'album|ep')
-  browse.searchParams.set('inc', 'artist-credits')
-  browse.searchParams.set('limit', '100')
-  const groups = ((await fetchMusicBrainzJson(browse)) as MusicBrainzReleaseGroupBrowse)['release-groups'] ?? []
+  const groups = browsed['release-groups'] ?? []
   const albums = groups
     .filter((group) => (group['secondary-types'] ?? []).length === 0)
     .flatMap((group) => {
@@ -505,38 +514,57 @@ async function detailsFromRelease(
   }
 }
 
+/**
+ * Reads MusicBrainz. MusicBrainz asks each client for at most one request a second, so a direct
+ * read waits its turn here. AirMeta keeps that pace for every instance itself and answers what it
+ * has cached at once, so a read through it goes straight out; when AirMeta is too busy it answers
+ * 503 with when to come back, and the read is tried again then.
+ */
 async function fetchMusicBrainzJson(url: URL): Promise<unknown> {
-  return enqueueMusicBrainzRequest(async () => {
-    let response: Response
-    try {
-      response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': MUSICBRAINZ_USER_AGENT,
-        },
-      })
-    } catch (error) {
-      throw new MusicProviderError(
-        error instanceof Error ? `MusicBrainz request failed: ${error.message}` : 'MusicBrainz request failed.',
-        502,
-        'MUSICBRAINZ_REQUEST_FAILED',
-      )
-    }
+  if (url.hostname === MUSICBRAINZ_HOST) return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url)))
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await sendMusicBrainz(url)
+    const wait = retryAfterMs(response)
+    if (response.status !== 503 || attempt >= MIRROR_BUSY_RETRIES || wait === null) return readMusicBrainz(response)
+    await new Promise((resolve) => setTimeout(resolve, wait))
+  }
+}
 
-    if (response.status === 404) {
-      throw new MusicProviderError('MusicBrainz resource not found.', 404, 'MUSIC_NOT_FOUND')
-    }
-    if (!response.ok) {
-      const status = response.status === 429 ? 429 : 502
-      throw new MusicProviderError(
-        `MusicBrainz request failed: ${response.status}`,
-        status,
-        'MUSICBRAINZ_REQUEST_FAILED',
-      )
-    }
+/** How long a busy mirror asks to be left alone, when it says and it is not too long to wait. */
+function retryAfterMs(response: Response): number | null {
+  const header = response.headers.get('Retry-After')
+  const seconds = header === null ? Number.NaN : Number(header)
+  if (!Number.isFinite(seconds) || seconds < 0) return null
+  const ms = Math.max(seconds * 1000, MIRROR_MIN_RETRY_MS)
+  return ms <= MIRROR_MAX_RETRY_MS ? ms : null
+}
 
-    return response.json()
-  })
+async function sendMusicBrainz(url: URL): Promise<Response> {
+  try {
+    return await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': MUSICBRAINZ_USER_AGENT,
+      },
+    })
+  } catch (error) {
+    throw new MusicProviderError(
+      error instanceof Error ? `MusicBrainz request failed: ${error.message}` : 'MusicBrainz request failed.',
+      502,
+      'MUSICBRAINZ_REQUEST_FAILED',
+    )
+  }
+}
+
+async function readMusicBrainz(response: Response): Promise<unknown> {
+  if (response.status === 404) {
+    throw new MusicProviderError('MusicBrainz resource not found.', 404, 'MUSIC_NOT_FOUND')
+  }
+  if (!response.ok) {
+    const status = response.status === 429 ? 429 : 502
+    throw new MusicProviderError(`MusicBrainz request failed: ${response.status}`, status, 'MUSICBRAINZ_REQUEST_FAILED')
+  }
+  return response.json()
 }
 
 async function fetchListenBrainzJson(url: URL): Promise<unknown> {
