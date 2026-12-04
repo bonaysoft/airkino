@@ -8,34 +8,33 @@ import { renderApp } from '@/test/render-app'
 const KEY = 'openlibrary:work:OL17267881W'
 const path = `/books/${encodeURIComponent(KEY)}`
 
-/** epub.js, as far as the reader drives it: it opens at the place it is given and reports page turns. */
-const epub = vi.hoisted(() => ({
-  displayed: [] as Array<string | undefined>,
-  /** A saved place epub.js cannot find in the file. */
+/** foliate-js, as far as the reader drives it: it opens at the place it is given and reports page turns. */
+const foliate = vi.hoisted(() => ({
+  opened: [] as Array<string | null | undefined>,
+  /** A saved place foliate-js cannot find in the file. */
   missing: null as string | null,
-  relocate: null as null | ((location: { start: { cfi: string; href: string; percentage: number } }) => void),
-  next: vi.fn(async () => undefined),
+  view: null as HTMLElement | null,
+  goRight: vi.fn(async () => undefined),
 }))
-vi.mock('epubjs', () => ({
-  default: () => ({
-    ready: Promise.resolve(),
-    loaded: { navigation: Promise.resolve({ toc: [{ href: 'ch17.xhtml', label: 'Chapter 17 ' }] }) },
-    locations: { generate: async () => [], length: () => 100, percentageFromCfi: () => 0.42 },
-    renderTo: () => ({
-      themes: { default: vi.fn(), fontSize: vi.fn() },
-      on: (_event: string, listener: typeof epub.relocate) => {
-        epub.relocate = listener
-      },
-      display: async (target?: string) => {
-        epub.displayed.push(target)
-        if (target && target === epub.missing) throw new Error('No Section Found')
-      },
-      next: epub.next,
-      prev: vi.fn(async () => undefined),
-    }),
-    destroy: vi.fn(),
-  }),
-}))
+vi.mock('foliate-js/view.js', () => {
+  class FakeView extends HTMLElement {
+    renderer = Object.assign(document.createElement('div'), { setStyles: vi.fn() })
+    async open() {
+      foliate.view = this
+    }
+    resolveNavigation(target: string) {
+      return target === foliate.missing ? undefined : { index: 0 }
+    }
+    async init({ lastLocation }: { lastLocation?: string | null }) {
+      foliate.opened.push(lastLocation)
+    }
+    goRight = foliate.goRight
+    goLeft = vi.fn(async () => undefined)
+    close() {}
+  }
+  if (!customElements.get('foliate-view')) customElements.define('foliate-view', FakeView)
+  return { makeBook: async () => ({ transformTarget: new EventTarget() }) }
+})
 
 function catalogBook(): BookDetails & { links: Record<string, string> } {
   return {
@@ -160,9 +159,9 @@ const played: string[] = []
 
 beforeEach(() => {
   played.length = 0
-  epub.displayed.length = 0
-  epub.missing = null
-  epub.relocate = null
+  foliate.opened.length = 0
+  foliate.missing = null
+  foliate.view = null
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     played.push(this.src)
     this.dispatchEvent(new Event('play'))
@@ -247,10 +246,18 @@ describe('books', () => {
     const { router } = renderApp(path, { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'Continue reading' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`${path}/read`))
-    await waitFor(() => expect(epub.displayed).toEqual(['epubcfi(/6/14!/4/2:0)']))
+    await waitFor(() => expect(foliate.opened).toEqual(['epubcfi(/6/14!/4/2:0)']))
 
     await act(async () => {
-      epub.relocate?.({ start: { cfi: 'epubcfi(/6/16!/4/2:0)', href: 'ch17.xhtml', percentage: 0.42 } })
+      foliate.view?.dispatchEvent(
+        new CustomEvent('relocate', {
+          detail: {
+            cfi: 'epubcfi(/6/16!/4/2:0)',
+            fraction: 0.42,
+            tocItem: { label: 'Chapter 17 ', href: 'ch17.xhtml' },
+          },
+        }),
+      )
     })
     expect(await screen.findByTestId('reader-percent')).toHaveTextContent('42%')
     await waitFor(() => expect(saves).toHaveLength(1), { timeout: 3_000 })
@@ -259,14 +266,14 @@ describe('books', () => {
       body: { fileId: EPUB, location: 'epubcfi(/6/16!/4/2:0)', fraction: 0.42, chapter: 'Chapter 17' },
     })
     fireEvent.keyDown(window, { key: 'ArrowRight' })
-    expect(epub.next).toHaveBeenCalled()
+    expect(foliate.goRight).toHaveBeenCalled()
   })
 
   it('opens the ebook at its start when the saved place is no longer in the file [spec: books/read-in-browser]', async () => {
     serveBook()
-    epub.missing = 'epubcfi(/6/14!/4/2:0)'
+    foliate.missing = 'epubcfi(/6/14!/4/2:0)'
     renderApp(`${path}/read`, { role: 'user' })
-    await waitFor(() => expect(epub.displayed).toEqual(['epubcfi(/6/14!/4/2:0)', undefined]))
+    await waitFor(() => expect(foliate.opened).toEqual([null]))
     expect(screen.queryByText('This book could not open. You can download it instead.')).not.toBeInTheDocument()
   })
 

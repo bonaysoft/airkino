@@ -27,6 +27,12 @@ Feature: Books
     And turning pages saves the new place
     And the file can be downloaded instead from the book page
 
+  @books/book-scripts-blocked @web
+  Scenario: A book's own scripts never run in the reader
+    Given an EPUB from the library whose pages carry scripts
+    When a member reads it in the browser
+    Then its text shows and none of its scripts runs
+
   @books/listen @web
   Scenario: An audiobook is listened to by chapter, with speed and a sleep timer
     Given an audiobook in the library

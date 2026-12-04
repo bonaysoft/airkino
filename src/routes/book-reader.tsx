@@ -1,4 +1,11 @@
 import type { BookProgress, LibraryBookFile } from '@shared/types'
+import type {
+  FoliateBook,
+  FoliateDataDetail,
+  FoliateLoadDetail,
+  FoliateLocation,
+  FoliateView,
+} from 'foliate-js/view.js'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -123,72 +130,129 @@ interface ReaderProps {
   onPlace: (place: ReaderPlace) => void
 }
 
-/** The colours of the app's theme, for the book's own pages inside the reader's frame. */
-function themeColors() {
+/** The book's own pages in the app's theme colours, at the member's text size. */
+function bookStyles(fontSize: number): string {
   const style = getComputedStyle(document.documentElement)
-  return {
-    ink: style.getPropertyValue('--ink').trim(),
-    link: style.getPropertyValue('--brand').trim(),
-    // The book's frame must share the page's color scheme, or the browser paints it opaque white.
-    scheme: style.colorScheme || 'normal',
+  const ink = style.getPropertyValue('--ink').trim()
+  const link = style.getPropertyValue('--brand').trim()
+  // The book's frame must share the page's color scheme, or the browser paints it opaque white.
+  const scheme = style.colorScheme || 'normal'
+  return `html { color-scheme: ${scheme}; font-size: ${fontSize}% !important; }
+body { color: ${ink} !important; background: transparent !important; }
+a, a:any-link { color: ${link} !important; }`
+}
+
+const MARKUP_TYPES = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml'])
+/** Placed first in every page of the book, so none of its scripts runs. */
+const NO_SCRIPTS = "script-src 'none'; object-src 'none'"
+
+/**
+ * Books come from the open internet, and foliate-js shows each page in a frame of this origin that
+ * may run scripts. The reader loads none of the book's script files, and every page it shows
+ * carries a policy that blocks scripts and is stripped of them and of inline handlers.
+ */
+function keepBookScriptsOut(book: FoliateBook) {
+  const target = book.transformTarget
+  if (!target) return
+  target.addEventListener('load', (event) => {
+    const detail = (event as CustomEvent<FoliateLoadDetail>).detail
+    if (detail.isScript) detail.allow = false
+  })
+  target.addEventListener('data', (event) => {
+    const detail = (event as CustomEvent<FoliateDataDetail>).detail
+    if (!MARKUP_TYPES.has(detail.type)) return
+    const type = detail.type as DOMParserSupportedType
+    detail.data = Promise.resolve(detail.data).then((data) =>
+      typeof data === 'string' ? withoutScripts(data, type) : data,
+    )
+  })
+}
+
+/** A page of the book with its scripts, inline handlers and `javascript:` links taken out. */
+export function withoutScripts(markup: string, type: DOMParserSupportedType): string {
+  const doc = new DOMParser().parseFromString(markup, type)
+  for (const script of Array.from(doc.querySelectorAll('script'))) script.remove()
+  for (const element of Array.from(doc.querySelectorAll('*'))) {
+    for (const attribute of Array.from(element.attributes)) {
+      const name = attribute.name.toLowerCase()
+      const value = attribute.value.trim().toLowerCase()
+      if (name.startsWith('on') || value.startsWith('javascript:')) element.removeAttributeNode(attribute)
+    }
   }
+  const root = doc.documentElement
+  if (type !== 'image/svg+xml' && root) {
+    const namespace = root.namespaceURI
+    let head: Element | null = doc.querySelector('head')
+    if (!head) {
+      head = doc.createElementNS(namespace, 'head')
+      root.prepend(head)
+    }
+    const policy = doc.createElementNS(namespace, 'meta')
+    policy.setAttribute('http-equiv', 'Content-Security-Policy')
+    policy.setAttribute('content', NO_SCRIPTS)
+    head.prepend(policy)
+  }
+  return new XMLSerializer().serializeToString(doc)
 }
 
 function EpubReader({ file, start, onPlace }: ReaderProps) {
   const { t } = useTranslation()
-  const view = useRef<HTMLDivElement | null>(null)
-  const rendition = useRef<{
-    next(): Promise<void>
-    prev(): Promise<void>
-    themes: { fontSize(size: string): void }
-  } | null>(null)
+  const frame = useRef<HTMLDivElement | null>(null)
+  const reader = useRef<FoliateView | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [fontSize, setFontSize] = useState<(typeof FONT_SIZES)[number]>(100)
   const startCfi = useRef(start?.location ?? null)
   const report = useRef(onPlace)
   report.current = onPlace
+  const size = useRef(fontSize)
+  size.current = fontSize
+  const onArrow = useCallback((event: KeyboardEvent) => {
+    if (event.key === 'ArrowRight') void reader.current?.goRight()
+    if (event.key === 'ArrowLeft') void reader.current?.goLeft()
+  }, [])
 
   useEffect(() => {
     let cancelled = false
-    let destroy: (() => void) | null = null
+    let view: FoliateView | null = null
     async function open() {
-      const element = view.current
+      const element = frame.current
       if (!element) return
-      const [{ default: ePub }, response] = await Promise.all([
-        import('epubjs'),
+      const [{ makeBook }, response] = await Promise.all([
+        import('foliate-js/view.js'),
         fetch(file.contentUrl, { credentials: 'include' }),
       ])
       if (!response.ok) throw new Error(`EPUB ${response.status}`)
-      const data = await response.arrayBuffer()
+      const data = await response.blob()
       if (cancelled) return
-      const book = ePub(data)
-      const shown = book.renderTo(element, { width: '100%', height: '100%', flow: 'paginated', spread: 'auto' })
-      destroy = () => book.destroy()
-      const colors = themeColors()
-      shown.themes.default({
-        html: { 'color-scheme': colors.scheme },
-        body: { color: `${colors.ink} !important`, background: 'transparent !important' },
-        a: { color: `${colors.link} !important` },
+      const book = await makeBook(new File([data], file.fileName, { type: 'application/epub+zip' }))
+      if (cancelled) return
+      keepBookScriptsOut(book)
+      view = document.createElement('foliate-view') as FoliateView
+      view.className = 'block size-full'
+      element.append(view)
+      view.addEventListener('relocate', (event) => {
+        const place = (event as CustomEvent<FoliateLocation>).detail
+        report.current({
+          location: place.cfi,
+          fraction: place.fraction ?? 0,
+          chapter: place.tocItem?.label?.trim() || null,
+        })
       })
-      rendition.current = shown
-      await book.ready
-      const toc = await book.loaded.navigation
-      // Percentages need the book's locations, worked out once it has opened.
-      const located = book.locations.generate(1600).then(() => true)
-      shown.on('relocated', (location: { start: { cfi: string; href: string; percentage: number } }) => {
-        const href = location.start.href.split('#')[0]
-        const chapter = toc.toc.find((item) => item.href.split('#')[0].endsWith(href))?.label.trim() ?? null
-        const emit = () =>
-          report.current({
-            location: location.start.cfi,
-            fraction: book.locations.length() > 0 ? book.locations.percentageFromCfi(location.start.cfi) : 0,
-            chapter,
-          })
-        if (book.locations.length() > 0) emit()
-        else void located.then(emit)
+      // Arrow keys pressed while the book's own page has focus turn its pages too.
+      view.addEventListener('load', (event) => {
+        const { doc } = (event as CustomEvent<{ doc: Document }>).detail
+        doc.addEventListener('keydown', onArrow)
       })
+      await view.open(book)
+      if (cancelled) return
+      reader.current = view
+      view.renderer.setAttribute('flow', 'paginated')
+      view.renderer.setAttribute('max-column-count', '2')
+      view.renderer.setStyles(bookStyles(size.current))
       // A saved place that no longer resolves (another edition of the file, say) opens the book at its start.
-      await shown.display(startCfi.current || undefined).catch(() => shown.display())
+      const cfi = startCfi.current
+      const saved = cfi && (view.resolveNavigation(cfi)?.index ?? -1) >= 0 ? cfi : null
+      await view.init({ lastLocation: saved }).catch(() => view?.init({ showTextStart: false }))
       if (!cancelled) setState('ready')
     }
     open().catch(() => {
@@ -196,38 +260,35 @@ function EpubReader({ file, start, onPlace }: ReaderProps) {
     })
     return () => {
       cancelled = true
-      rendition.current = null
-      destroy?.()
+      reader.current = null
+      view?.close()
+      view?.remove()
     }
-  }, [file.contentUrl])
+  }, [file.contentUrl, file.fileName, onArrow])
 
   useEffect(() => {
-    rendition.current?.themes.fontSize(`${fontSize}%`)
+    reader.current?.renderer.setStyles(bookStyles(fontSize))
   }, [fontSize])
 
   useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'ArrowRight') void rendition.current?.next()
-      if (event.key === 'ArrowLeft') void rendition.current?.prev()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    window.addEventListener('keydown', onArrow)
+    return () => window.removeEventListener('keydown', onArrow)
+  }, [onArrow])
 
-  const size = FONT_SIZES.indexOf(fontSize)
+  const step = FONT_SIZES.indexOf(fontSize)
   return (
     <>
-      <div ref={view} data-testid="epub-view" className="absolute inset-x-12 inset-y-6 sm:inset-x-20" />
+      <div ref={frame} data-testid="epub-view" className="absolute inset-x-12 inset-y-6 sm:inset-x-20" />
       {state === 'loading' ? <Skeleton className="absolute inset-8 rounded-xl bg-glass" /> : null}
       {state === 'failed' ? <EmptyList>{t('bookReaderFailed')}</EmptyList> : null}
-      <PageButton side="prev" label={t('bookPreviousPage')} onClick={() => void rendition.current?.prev()} />
-      <PageButton side="next" label={t('bookNextPage')} onClick={() => void rendition.current?.next()} />
+      <PageButton side="prev" label={t('bookPreviousPage')} onClick={() => void reader.current?.goLeft()} />
+      <PageButton side="next" label={t('bookNextPage')} onClick={() => void reader.current?.goRight()} />
       <div className="absolute right-3 bottom-3 flex gap-1 rounded-[10px] bg-glass p-1 backdrop-blur">
         <button
           type="button"
           aria-label={t('bookSmallerText')}
-          disabled={size <= 0}
-          onClick={() => setFontSize(FONT_SIZES[Math.max(0, size - 1)])}
+          disabled={step <= 0}
+          onClick={() => setFontSize(FONT_SIZES[Math.max(0, step - 1)])}
           className="grid size-8 place-items-center rounded-lg text-ink-2 hover:text-ink disabled:opacity-40"
         >
           <Minus className="size-4" />
@@ -235,8 +296,8 @@ function EpubReader({ file, start, onPlace }: ReaderProps) {
         <button
           type="button"
           aria-label={t('bookLargerText')}
-          disabled={size >= FONT_SIZES.length - 1}
-          onClick={() => setFontSize(FONT_SIZES[Math.min(FONT_SIZES.length - 1, size + 1)])}
+          disabled={step >= FONT_SIZES.length - 1}
+          onClick={() => setFontSize(FONT_SIZES[Math.min(FONT_SIZES.length - 1, step + 1)])}
           className="grid size-8 place-items-center rounded-lg text-ink-2 hover:text-ink disabled:opacity-40"
         >
           <Plus className="size-4" />
