@@ -1,23 +1,44 @@
 Feature: Download monitoring
   A user can monitor active download tasks without leaving the Downloads page.
 
-  @downloads/live-task-monitoring @web
-  Scenario: Live snapshots update a running download card
-    Given the Downloads page shows a running task
-    When successive snapshots report different downloaded bytes and download speed
-    Then the card updates its speed and progress without navigation or a manual refresh
+  @downloads/live-task-monitoring @e2e
+  Scenario: Pushed progress updates a running download card
+    Given the Downloads page shows a running task and its live connection is open
+    When the server pushes the task's new downloaded bytes and download speed
+    Then the card shows them without a request to the API, a navigation or a manual refresh
 
-  @downloads/live-task-monitoring @web
-  Scenario: Live snapshots reconcile the task collection
-    Given the Downloads page is connected to the live task stream
-    When a snapshot adds, removes, or changes the status of a task
-    Then the active task list is reconciled without a manual refresh
+  @downloads/live-task-monitoring @e2e
+  Scenario: A pushed change reconciles the task collection
+    Given the Downloads page is connected to the live connection
+    When the server pushes that a task changed, such as reaching a terminal state
+    Then the page reads the task list again once and shows the new state
 
-  @downloads/live-task-monitoring @web
-  Scenario: Changing the status filter preserves the live connection
-    Given the Downloads page is connected to the live task stream
-    When the user changes the status filter
-    Then the page continues with the existing browser event stream
+  @downloads/live-task-monitoring @e2e
+  Scenario: Nothing polls while the live connection is open
+    Given the Downloads page shows a running task and its live connection is open
+    When no change is pushed
+    Then the page sends no further requests for the task list
+
+  @downloads/live-fallback @web
+  Scenario: Pages poll again while the live connection is down
+    Given a page that follows a running download
+    When its live connection is down
+    Then it polls as it did before the live connection existed, and stops when the connection is back
+
+  @downloads/live-connection @api
+  Scenario: A signed-in browser opens one live connection, and an anonymous one is refused
+    Given a signed-in member
+    When their browser asks for the live connection with a WebSocket upgrade
+    Then it is opened and answers the keep-alive ping with pong
+    And the same request without a session is refused as unauthenticated
+
+  @downloads/live-progress-push @api
+  Scenario: A node's progress and a download's state change reach connected browsers
+    Given a signed-in member's browser holds the live connection and a node runs a download
+    When the node reports progress
+    Then the browser receives that download's new bytes and speed without asking
+    When the download then changes state
+    Then the browser receives that the download changed
 
   @downloads/airkino-agent-session-health @api
   Scenario: An airkino_agent connects over WebSocket Hibernation and reflects live health

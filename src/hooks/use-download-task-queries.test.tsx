@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listDownloadTasks } from '@/lib/api'
+import { connectLive } from '@/lib/live'
 import { useDownloadTasks } from './use-download-task-queries'
 
 vi.mock('@/lib/api', () => ({ listDownloadTasks: vi.fn() }))
@@ -18,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   client.clear()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -49,6 +51,64 @@ describe('useDownloadTasks polling', () => {
     expect(listDownloadTasks).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useDownloadTasks with the live connection', () => {
+  it('stops polling while the live connection is open and polls again while it is down [spec: downloads/live-fallback]', async () => {
+    vi.mocked(listDownloadTasks).mockResolvedValue(page([task('running')]))
+    const sockets = stubWebSocket()
+
+    const { result } = renderHook(() => useDownloadTasks('all'), { wrapper })
+    await waitFor(() => expect(result.current.data?.pages[0].items[0].status).toBe('running'))
+    const disconnect = connectLive(client, 'ws://airkino.test/api/live')
+
+    // Open: one catch-up read, then nothing however long the task runs.
+    await act(async () => sockets[0].open())
+    await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(2))
+    await act(async () => vi.advanceTimersByTimeAsync(20_000))
+    expect(listDownloadTasks).toHaveBeenCalledTimes(2)
+
+    // Down: one catch-up read, then the old five-second polling.
+    await act(async () => sockets[0].drop())
+    await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(3))
+    await act(async () => vi.advanceTimersByTimeAsync(5_000))
+    await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(4))
+
+    // Back: the reconnect stops the polling again.
+    await act(async () => vi.advanceTimersByTimeAsync(1_000))
+    await act(async () => sockets[1].open())
+    const afterReconnect = vi.mocked(listDownloadTasks).mock.calls.length
+    await act(async () => vi.advanceTimersByTimeAsync(20_000))
+    expect(vi.mocked(listDownloadTasks).mock.calls.length).toBeLessThanOrEqual(afterReconnect + 1)
+    disconnect()
+  })
+})
+
+/** Stands in for the browser's WebSocket; each `new WebSocket` is kept in order. */
+function stubWebSocket() {
+  const sockets: FakeSocket[] = []
+  class FakeSocket extends EventTarget {
+    static readonly OPEN = 1
+    readyState = 0
+    constructor(readonly url: string) {
+      super()
+      sockets.push(this)
+    }
+    send() {}
+    close() {
+      this.readyState = 3
+    }
+    open() {
+      this.readyState = 1
+      this.dispatchEvent(new Event('open'))
+    }
+    drop() {
+      this.readyState = 3
+      this.dispatchEvent(new Event('close'))
+    }
+  }
+  vi.stubGlobal('WebSocket', FakeSocket)
+  return sockets
+}
 
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>

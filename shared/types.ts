@@ -2822,3 +2822,25 @@ export interface ImportListInput {
   frequency: ImportListFrequency
   policy: ImportPolicy
 }
+
+/** What a download's progress report changes; the rest of the download stays as it was. */
+export interface LiveDownloadProgress {
+  stage: 'downloading' | 'uploading' | null
+  downloadedBytes: number
+  storageUploadedBytes: number
+  totalBytes: number | null
+  downloadBps: number
+  storageUploadBps: number
+}
+
+/**
+ * What the server pushes to signed-in browsers over `GET /api/live`. A progress event carries
+ * the new numbers, which the page applies in place; every other event only says what changed,
+ * and the page reads it again through the API.
+ */
+export type LiveEvent =
+  | ({ type: 'download.progress'; id: string } & LiveDownloadProgress)
+  | { type: 'download.changed'; id: string }
+  | { type: 'request.changed' }
+  | { type: 'storage-scan.changed'; id: string }
+  | { type: 'downloader.changed'; id: string }

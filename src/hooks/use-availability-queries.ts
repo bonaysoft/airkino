@@ -1,28 +1,31 @@
 import { useQuery } from '@tanstack/react-query'
 import { createPlayAddress, getSeasonAvailability, getTitleAvailability } from '@/lib/api'
+import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 const downloadingPollMs = 5_000
 
-/** Where one film or series stands for the signed-in member; polls while it downloads. */
+/** Where one film or series stands for the signed-in member; polls while it downloads and the live connection is down. */
 export function useTitleAvailability(mediaKey: string | null) {
   return useQuery({
     queryKey: queryKeys.availability.title(mediaKey ?? ''),
     queryFn: async () => (await getTitleAvailability([mediaKey as string]))[0] ?? null,
     enabled: Boolean(mediaKey),
-    refetchInterval: (query) => (query.state.data?.state === 'downloading' ? downloadingPollMs : false),
+    refetchInterval: (query) =>
+      !isLiveConnected() && query.state.data?.state === 'downloading' ? downloadingPollMs : false,
     refetchOnWindowFocus: true,
   })
 }
 
-/** Where each episode of a season stands for the signed-in member; polls while one downloads. */
+/** Where each episode of a season stands for the signed-in member; polls while one downloads and the live connection is down. */
 export function useSeasonAvailability(tmdbId: number, seasonNumber: number | null) {
   return useQuery({
     queryKey: queryKeys.availability.season(tmdbId, seasonNumber ?? -1),
     queryFn: () => getSeasonAvailability(tmdbId, seasonNumber as number),
     enabled: seasonNumber !== null && tmdbId > 0,
     refetchInterval: (query) =>
-      query.state.data?.state === 'downloading' || query.state.data?.otherEpisodes === 'downloading'
+      !isLiveConnected() &&
+      (query.state.data?.state === 'downloading' || query.state.data?.otherEpisodes === 'downloading')
         ? downloadingPollMs
         : false,
     refetchOnWindowFocus: true,

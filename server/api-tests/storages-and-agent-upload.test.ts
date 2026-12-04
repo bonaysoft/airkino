@@ -1725,6 +1725,69 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
+  it('pushes a node’s progress and a download’s state change to a signed-in browser, and refuses an anonymous one [spec: downloads/live-connection, downloads/live-progress-push]', async () => {
+    installMockS3()
+    const { downloader, ws } = await configureSharedAgent()
+    const user = await createAuthedUser('live-user', 'user')
+
+    const anonymous = await apiFetch('/api/live', { headers: { Upgrade: 'websocket' } })
+    expect(anonymous.status).toBe(401)
+    const opened = await apiFetch('/api/live', { cookie: user.cookie, headers: { Upgrade: 'websocket' } })
+    expect(opened.status).toBe(101)
+    const browser = opened.webSocket!
+    browser.accept()
+    const frames: string[] = []
+    browser.addEventListener('message', (event) => {
+      frames.push(String(event.data))
+    })
+    const events = () =>
+      frames.filter((frame) => frame !== 'pong').map((frame) => JSON.parse(frame) as Record<string, unknown>)
+    browser.send('ping')
+    await waitFor(async () => (frames.includes('pong') ? true : null))
+
+    const assignment = nextWsMessage(ws)
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: user.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(user.userId)).resourceRef, downloaderId: downloader.id }),
+    })
+    expect(created.status).toBe(201)
+    const download = (await created.json()) as { id: string }
+    await assignment
+
+    // The first report starts the download running; the next only moves its bytes.
+    ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 2, totalBytes: 12 }))
+    await waitFor(async () => {
+      const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie: user.cookie })).json()) as {
+        status: string
+      }
+      return body.status === 'running' ? body : null
+    })
+    ws.send(
+      JSON.stringify({
+        type: 'task.progress',
+        downloadId: download.id,
+        downloadedBytes: 6,
+        totalBytes: 12,
+        downloadBps: 3,
+      }),
+    )
+    const progress = await waitFor(async () => {
+      const found = events().find((event) => event.type === 'download.progress' && event.downloadedBytes === 6)
+      return found ?? null
+    })
+    expect(progress).toMatchObject({ id: download.id, totalBytes: 12, downloadBps: 3 })
+
+    ws.send(JSON.stringify({ type: 'task.failed', downloadId: download.id, error: 'disk full' }))
+    await waitFor(async () => {
+      const changes = events().filter((event) => event.type === 'download.changed' && event.id === download.id)
+      return changes.length >= 3 ? changes : null
+    })
+    browser.close(1000, 'done')
+    ws.close(1000, 'done')
+  })
+
   it('marks a download canceled with the reason of the task.abort its node sends [spec: nodes/cloud-usage-and-abort]', async () => {
     installMockS3()
     const { downloader, ws } = await configureSharedAgent()

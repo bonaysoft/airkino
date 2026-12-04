@@ -10,7 +10,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { buildNodeInstallCommand, compareVersions } from '@/components/admin/node-join'
 import { editionSummary } from '@/test/edition'
-import { server } from '@/test/msw'
+import { openLive, server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const GB = 1000 ** 3
@@ -338,7 +338,12 @@ describe('Admin › Downloads › Nodes', () => {
     const created = downloader({ id: '44444444-4444-7444-8444-444444444444', healthStatus: 'unknown' })
     let items: DownloaderSummary[] = [nas]
     let body: unknown = null
+    // The join arrives as a pushed change on the live connection, not by polling.
+    const browsers: Array<{ send(data: string): void }> = []
     server.use(
+      openLive(({ client }) => {
+        browsers.push(client)
+      }),
       http.get('/api/downloaders', () => HttpResponse.json({ items })),
       http.get('/api/license', () => HttpResponse.json({ manageUrl: 'https://cloud.test/instances', services: [] })),
       http.get('/api/node-tasks', () => HttpResponse.json(page([]))),
@@ -374,9 +379,8 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(panel).getByText('Waiting for the node to connect…')).toBeInTheDocument()
 
     items = [nas, { ...created, node: { ...nas.node!, nodeName: 'garage-pc' } }]
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument(), {
-      timeout: 5_000,
-    })
+    for (const browser of browsers) browser.send(JSON.stringify({ type: 'downloader.changed', id: created.id }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument())
     expect(await screen.findByText('“garage-pc” connected')).toBeInTheDocument()
   })
 
@@ -400,7 +404,7 @@ describe('Admin › Downloads › Nodes', () => {
     await within(panel).findByText(/AIRKINO_JOIN/)
     fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(deleted).toBe(true))
-    expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument())
   })
 
   it('reuses the downloader an earlier Add node made when the page reloads, instead of making another [spec: admin/download-node-join]', async () => {

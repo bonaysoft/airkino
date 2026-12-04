@@ -1,6 +1,7 @@
 import { app } from '@server/app'
 import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server/composition'
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
+import { LiveHub } from '@server/durable-objects/live-hub'
 import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp } from '@server/http/jellyfin'
 import { continueTrace } from '@server/observability/trace'
@@ -45,7 +46,7 @@ import { processStorageScan, recoverStorageScans, type StorageScanMessage } from
 import { searchSubtitles } from '@server/usecases/subtitles'
 import { refreshZpanSessions } from '@server/usecases/zpan-authorization'
 
-export { DownloaderHub }
+export { DownloaderHub, LiveHub }
 
 type QueueMessage =
   | DownloadDispatchMessage

@@ -17638,6 +17638,85 @@
         }
       }
     },
+    "/live": {
+      "get": {
+        "operationId": "connectLive",
+        "summary": "Open the browser’s WebSocket for pushed changes",
+        "description": "The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed` and `downloader.changed` say what to read again through the API (the last two reach administrators only). The browser sends only the text `ping`, answered with `pong`.",
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket session upgraded"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "426": {
+            "description": "WebSocket upgrade required",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/storage-scan-files": {
       "get": {
         "tags": [

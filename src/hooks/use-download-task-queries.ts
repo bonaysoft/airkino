@@ -9,6 +9,7 @@ import {
   resumeDownloadTask,
   retryDownloadTask,
 } from '@/lib/api'
+import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 export type DownloadStatusFilter = 'all' | DownloadTaskStatus
@@ -30,7 +31,9 @@ export function useDownloadTasks(status: DownloadStatusFilter) {
     },
     refetchInterval: (query) => {
       const pages = query.state.data?.pages
-      return pages?.some((page) => page.items.some((item) => item.pollingRequired)) ? pollIntervalMs : false
+      return !isLiveConnected() && pages?.some((page) => page.items.some((item) => item.pollingRequired))
+        ? pollIntervalMs
+        : false
     },
     refetchOnWindowFocus: true,
   })
@@ -52,11 +55,12 @@ function overviewQuery(status: DownloadStatusFilterOption) {
   }
 }
 
-const needsPolling = (page: DownloadPage | undefined) => Boolean(page?.items.some((task) => task.pollingRequired))
+const needsPolling = (page: DownloadPage | undefined) =>
+  !isLiveConnected() && Boolean(page?.items.some((task) => task.pollingRequired))
 
 /**
  * How many downloads are running, for the top bar. It shares the downloads page's running
- * count, so both views make one request, and it polls only while a running task needs it.
+ * count, so both views make one request, and it polls only while a running task needs it and the live connection is down.
  */
 export function useRunningDownloadCount(intervalMs: number) {
   const running = useQuery({
@@ -66,7 +70,7 @@ export function useRunningDownloadCount(intervalMs: number) {
   return running.data?.total ?? 0
 }
 
-/** The running downloads with their speed, for Admin › Overview; polls only while one needs it. */
+/** The running downloads with their speed, for Admin › Overview; polls only while one needs it and the live connection is down. */
 export function useRunningDownloads() {
   return useQuery({
     ...overviewQuery('running'),
@@ -84,7 +88,8 @@ export interface DownloadOverview {
 /**
  * Per-status task counts plus the running count and combined speed. They refresh
  * with the task list below them, and poll on their own only while the list does
- * not poll but a running task still needs it (for example under another filter).
+ * not poll but a running task still needs it (for example under another filter), and only while
+ * the live connection is down.
  */
 export function useDownloadOverview(list: { polling: boolean; updatedAt: number }): DownloadOverview {
   const queryClient = useQueryClient()
@@ -101,8 +106,9 @@ export function useDownloadOverview(list: { polling: boolean; updatedAt: number 
   useEffect(() => {
     const previous = lastListUpdate.current
     lastListUpdate.current = list.updatedAt
-    // The first list load arrives alongside the overview's own first load.
-    if (previous === 0 || list.updatedAt === previous) return
+    // The first list load arrives alongside the overview's own first load. While the live
+    // connection is open, a pushed change refreshes both, and pushed progress updates both in place.
+    if (previous === 0 || list.updatedAt === previous || isLiveConnected()) return
     void queryClient.invalidateQueries({ queryKey: queryKeys.downloadOverviewRoot })
   }, [list.updatedAt, queryClient])
 
@@ -174,6 +180,6 @@ export function useDownloadFiles(id: string | null) {
     queryKey: queryKeys.downloadFiles(id ?? ''),
     queryFn: () => listDownloadFiles(id ?? ''),
     enabled: id !== null,
-    refetchInterval: (query) => (query.state.data?.length ? false : 2_000),
+    refetchInterval: (query) => (isLiveConnected() || query.state.data?.length ? false : 2_000),
   })
 }
