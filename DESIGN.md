@@ -232,6 +232,9 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 
 No other buttons on a poster: playing and getting happen on the title page.
 
+### Brand mark
+A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. Inside the interface it is one colour, a `brand` tile with the chest in `brand-ink` and the gem cut out, because colour in the chrome means state. Outside it (favicon, home-screen icon, README, store art) the chest is `ink` on `ground` and the gem is gold (`#e8c27a` on dark, `#a8731a` on light). The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airkino/issues/155)).
+
 ### Navigation rail
 Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
 
