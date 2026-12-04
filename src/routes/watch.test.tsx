@@ -316,6 +316,12 @@ describe('web player', () => {
     })
     expect((await screen.findAllByRole('button', { name: 'Pause' })).length).toBeGreaterThan(0)
     expect(await screen.findByText('1:01')).toBeInTheDocument()
+    // The browser cannot decode what mpv plays, so the scrub preview shows the time only.
+    const scrub = screen.getByRole('slider', { name: 'Playback position' })
+    vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
+    fireEvent.pointerMove(scrub, { clientX: 100 })
+    expect(within(scrub).getByText('10:00')).toBeInTheDocument()
+    expect(scrub.querySelector('video')).toBeNull()
 
     // The controls drive mpv: keys seek and mute, Space pauses.
     fireEvent.keyDown(window, { key: 'ArrowRight' })
