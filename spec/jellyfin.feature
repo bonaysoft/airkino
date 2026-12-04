@@ -22,6 +22,7 @@ Feature: Jellyfin
     When it checks the address
     Then it finds the server at https://<domain>/jellyfin instead of retrying
     And the page it opens says Airkino has no Jellyfin web app and names the apps that work
+    And Jellyfin Desktop itself goes on from that page to Airkino, where videos play through its mpv
 
   @jellyfin/archived-visible-without-scan @api
   Scenario: Archived media plays without a library scan

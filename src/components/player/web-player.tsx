@@ -38,10 +38,13 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
+import { usePlayAddress } from '@/hooks/use-availability-queries'
 import { type PlaybackTitle, reportPlayback } from '@/lib/api'
+import { inJellyfinDesktop } from '@/lib/jellyfin-desktop'
 import { formatClock } from '@/lib/players'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
+import { MpvVideo } from './mpv-video'
 import {
   bufferedShares,
   clampShare,
@@ -82,6 +85,11 @@ export interface EpisodeEntry {
 
 interface WebPlayerProps {
   src: string
+  /**
+   * The library file `src` streams. In Jellyfin Desktop, mpv plays it from a play address, so
+   * every format plays; a download still in flight has none and plays in the page.
+   */
+  fileId?: string | null
   /** The film's or series' name. */
   title: string
   /** For an episode: "Season 1 · Episode 3 · Half Loop". */
@@ -158,25 +166,29 @@ function PlayerSurface({
   next,
   episodes,
   backHref,
+  fileId,
 }: WebPlayerProps) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const store = usePlayer()
   const videoRef = useRef<HTMLVideoElement>(null)
+  const mpv = Boolean(fileId) && inJellyfinDesktop()
+  const mpvAddress = usePlayAddress(mpv ? (fileId ?? null) : null)
 
   const paused = usePlayer((state) => state.paused)
   const waiting = usePlayer((state) => state.waiting || (!state.canPlay && !state.error))
-  const failed = usePlayer((state) => state.error !== null)
+  const failed = usePlayer((state) => state.error !== null) || mpvAddress.isError
   const time = usePlayer((state) => state.currentTime)
   const mediaDuration = usePlayer((state) => state.duration)
   const bufferedRanges = usePlayer((state) => state.buffered)
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
   const fullscreen = usePlayer((state) => state.isFullscreen)
-  const pipAvailable = usePlayer((state) => state.pictureInPictureAvailability === 'available')
+  // mpv draws in the window, so in Jellyfin Desktop there is no picture to put in picture in picture or cast.
+  const pipAvailable = usePlayer((state) => state.pictureInPictureAvailability === 'available') && !mpv
   const inPictureInPicture = usePlayer((state) => state.isPictureInPicture)
-  const remoteAvailable = usePlayer((state) => state.remotePlaybackAvailability === 'available')
+  const remoteAvailable = usePlayer((state) => state.remotePlaybackAvailability === 'available') && !mpv
   const remoteConnected = usePlayer((state) => state.remotePlaybackState !== 'disconnected')
   const rate = usePlayer((state) => state.playbackRate)
   const rates = usePlayer((state) => state.playbackRates)
@@ -542,39 +554,60 @@ function PlayerSurface({
   const share = duration ? clampShare(time / duration) : 0
   const buffered = useMemo(() => bufferedShares(bufferedRanges, mediaDuration), [bufferedRanges, mediaDuration])
 
+  const subtitleTrackElements = subtitles.map((track) => (
+    <track
+      key={track.id}
+      id={`subtitle-${track.id}`}
+      kind="subtitles"
+      src={track.links.vtt}
+      srcLang={track.language === 'und' ? undefined : track.language}
+      label={track.label}
+    />
+  ))
+
   return (
     <Container
       data-theme="dark"
-      className={cn('fixed inset-0 z-50 overflow-hidden bg-shade text-ink', !chromeVisible && 'cursor-none')}
+      className={cn(
+        'fixed inset-0 z-50 overflow-hidden text-ink',
+        mpv ? 'bg-transparent' : 'bg-shade',
+        !chromeVisible && 'cursor-none',
+      )}
     >
-      <Video
-        ref={videoRef}
-        src={src}
-        poster={poster ?? undefined}
-        autoPlay
-        playsInline
-        preload="auto"
-        aria-label={subtitle ? `${title} · ${subtitle}` : title}
-        className={cn(
-          'absolute inset-0 size-full object-contain',
-          // WebKit also draws a dark box behind its own lines, which ::cue does not reach.
-          !browserDrawsCues &&
-            '[&::-webkit-media-text-track-display-backdrop]:bg-transparent [&::-webkit-media-text-track-display]:invisible [&::cue]:bg-transparent [&::cue]:text-transparent',
-        )}
-        onPause={() => report(false)}
-        onEnded={onEnded}
-      >
-        {subtitles.map((track) => (
-          <track
-            key={track.id}
-            id={`subtitle-${track.id}`}
-            kind="subtitles"
-            src={track.links.vtt}
-            srcLang={track.language === 'und' ? undefined : track.language}
-            label={track.label}
-          />
-        ))}
-      </Video>
+      {mpv ? (
+        mpvAddress.data ? (
+          <MpvVideo
+            ref={videoRef}
+            src={mpvAddress.data.url}
+            aria-label={subtitle ? `${title} · ${subtitle}` : title}
+            className="absolute inset-0 size-full [&::cue]:bg-transparent [&::cue]:text-transparent"
+            onPause={() => report(false)}
+            onEnded={onEnded}
+          >
+            {subtitleTrackElements}
+          </MpvVideo>
+        ) : null
+      ) : (
+        <Video
+          ref={videoRef}
+          src={src}
+          poster={poster ?? undefined}
+          autoPlay
+          playsInline
+          preload="auto"
+          aria-label={subtitle ? `${title} · ${subtitle}` : title}
+          className={cn(
+            'absolute inset-0 size-full object-contain',
+            // WebKit also draws a dark box behind its own lines, which ::cue does not reach.
+            !browserDrawsCues &&
+              '[&::-webkit-media-text-track-display-backdrop]:bg-transparent [&::-webkit-media-text-track-display]:invisible [&::cue]:bg-transparent [&::cue]:text-transparent',
+          )}
+          onPause={() => report(false)}
+          onEnded={onEnded}
+        >
+          {subtitleTrackElements}
+        </Video>
+      )}
 
       {/* A click plays or pauses and a double click goes full screen; on a touch screen a tap
           shows or hides the controls, and a double tap on either side seeks. Video.js leaves

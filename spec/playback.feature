@@ -11,6 +11,14 @@ Feature: Playing
     And hovering the scrub bar shows the time and a frame there, and clicking it seeks
     And Space pauses, the arrow keys seek ten seconds, M mutes and C switches subtitles
 
+  @playback/jellyfin-desktop-mpv @web
+  Scenario: In Jellyfin Desktop the web player plays every format through mpv
+    Given Airkino opened in Jellyfin Desktop, and a film whose version a browser cannot play, with a stored subtitle
+    When a member plays it
+    Then Jellyfin Desktop's mpv plays the file under the page, behind the same controls, with no external player needed
+    And the controls, keys and saved place work as in a browser, and the stored subtitle is drawn by the page
+    And there is no picture in picture or casting, and leaving stops mpv
+
   @playback/keyboard @domain
   Scenario: The player's keys map to its commands
     Given the web player

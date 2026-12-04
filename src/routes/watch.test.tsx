@@ -10,7 +10,7 @@ import type {
 } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
@@ -280,6 +280,65 @@ describe('web player', () => {
     serveFilm({ tech: { ...mp4, container: 'mkv', videoCodec: 'hevc' } })
     renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
     expect(await screen.findByText(/Your browser cannot play this version/)).toBeInTheDocument()
+  })
+
+  it('plays every format through mpv in Jellyfin Desktop, under the same controls [spec: playback/jellyfin-desktop-mpv]', async () => {
+    const reports = serveFilm({
+      tech: { ...mp4, container: 'mkv', videoCodec: 'hevc' },
+      subtitles: [subtitle('sub-zh', 'zh', '简体中文', true)],
+    })
+    const mpv = fakeJellyfinDesktop()
+    const view = renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+
+    // The page clears so mpv's picture shows under it; the element holds the subtitle tracks only.
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    expect(video).not.toHaveAttribute('src')
+    await waitFor(() =>
+      expect(mpv.load).toHaveBeenCalledWith(
+        'https://airkino.test/api/play/t/Dune.mkv',
+        { startMilliseconds: 0, autoplay: true },
+        expect.objectContaining({ type: 'video' }),
+      ),
+    )
+    expect(mpv.setVideoRectangle).toHaveBeenCalledWith(0, 0, 0, 0)
+    expect(document.documentElement).toHaveClass('mpv-video')
+    expect(screen.queryByText(/Your browser cannot play this version/)).toBeNull()
+    await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
+
+    // mpv's clock drives the control bar.
+    act(() => {
+      mpv.emit('updateDuration', 6_000_000)
+      mpv.emit('playing')
+      mpv.emit('positionUpdate', 61_000)
+    })
+    expect((await screen.findAllByRole('button', { name: 'Pause' })).length).toBeGreaterThan(0)
+    expect(await screen.findByText('1:01')).toBeInTheDocument()
+
+    // The controls drive mpv: keys seek and mute, Space pauses.
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(mpv.seekTo).toHaveBeenLastCalledWith(71_000)
+    fireEvent.keyDown(window, { key: 'm' })
+    expect(mpv.setMuted).toHaveBeenLastCalledWith(true)
+    // Picking a stored subtitle turns off the one mpv shows from the file.
+    await waitFor(() => expect(mpv.setSubtitleStream).toHaveBeenCalledWith(-1))
+    // mpv draws in the window, so there is no picture in picture or casting.
+    expect(screen.queryByRole('button', { name: 'Picture in picture' })).toBeNull()
+    // mpv outlives the page, so reloading it stops the video too.
+    fireEvent(window, new Event('pagehide'))
+    expect(mpv.stop).toHaveBeenCalledTimes(1)
+    expect(mpv.setVideoRectangle).toHaveBeenLastCalledWith(-1, 0, 0, 0)
+    mpv.stop.mockClear()
+    fireEvent.keyDown(window, { key: ' ' })
+    expect(mpv.pause).toHaveBeenCalled()
+    act(() => mpv.emit('paused'))
+    await waitFor(() => expect(reports.at(-1)).toEqual({ positionSeconds: 71, durationSeconds: 6000, stopped: false }))
+
+    // Leaving stops mpv, hides its picture and gives the page its background back.
+    fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/movies/${DUNE}`))
+    expect(mpv.stop).toHaveBeenCalled()
+    expect(mpv.setVideoRectangle).toHaveBeenLastCalledWith(-1, 0, 0, 0)
+    expect(document.documentElement).not.toHaveClass('mpv-video')
   })
 
   it('reports a file that fails to play', async () => {
@@ -634,6 +693,49 @@ const mp4: MediaFileTech = {
   audioChannels: '5.1',
   hdr: null,
   bitDepth: null,
+}
+
+/** Jellyfin Desktop's page globals, with a fake `api.player` whose signals the test raises. */
+function fakeJellyfinDesktop() {
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  const signal = (name: string) => ({
+    connect: (listener: (...args: unknown[]) => void) => {
+      if (!listeners.has(name)) listeners.set(name, new Set())
+      listeners.get(name)?.add(listener)
+    },
+    disconnect: (listener: (...args: unknown[]) => void) => listeners.get(name)?.delete(listener),
+  })
+  const player = {
+    load: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    stop: vi.fn(),
+    seekTo: vi.fn(),
+    setVolume: vi.fn(),
+    setMuted: vi.fn(),
+    setPlaybackRate: vi.fn(),
+    setSubtitleStream: vi.fn(),
+    setVideoRectangle: vi.fn(),
+    ...Object.fromEntries(
+      ['playing', 'paused', 'finished', 'error', 'buffering', 'positionUpdate', 'updateDuration'].map((name) => [
+        name,
+        signal(name),
+      ]),
+    ),
+  }
+  const desktop = window as { NativeShell?: unknown; apiPromise?: unknown }
+  desktop.NativeShell = {}
+  desktop.apiPromise = Promise.resolve({ player })
+  onTestFinished(() => {
+    delete desktop.NativeShell
+    delete desktop.apiPromise
+  })
+  return {
+    ...player,
+    emit: (name: string, ...args: unknown[]) => {
+      for (const listener of listeners.get(name) ?? []) listener(...args)
+    },
+  }
 }
 
 function browserPlaysMp4() {

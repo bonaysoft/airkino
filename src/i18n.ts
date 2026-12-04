@@ -1064,7 +1064,7 @@ const resources = {
       otherDevicesIntro: '你的库也能在电视、手机和平板上看，进度和网页是同一份。',
       otherDevicesInfuse: 'Infuse：添加 Jellyfin 共享，地址填 {{server}}，用你的用户名和一个应用密码登录。',
       otherDevicesJellyfin:
-        'VidHub、SenPlayer、Swiftfin、Findroid 等 Jellyfin 播放器：服务器地址填 {{server}}，同样用应用密码登录。Jellyfin 网页版、Jellyfin Desktop 和 Jellyfin 官方手机 App 用不了。',
+        'VidHub、SenPlayer、Swiftfin、Findroid 等 Jellyfin 播放器：服务器地址填 {{server}}，同样用应用密码登录。在 Jellyfin Desktop 里填这个地址，会直接打开 Airkino，所有格式都能播。Jellyfin 网页版和 Jellyfin 官方手机 App 用不了。',
       otherDevicesStremio: 'Stremio：在设置里复制插件链接，装进 Stremio。',
       otherDevicesSettings: '到设置里创建应用密码',
       playerPlay: '播放',
@@ -3508,7 +3508,7 @@ const resources = {
       otherDevicesInfuse:
         'Infuse: add a Jellyfin share at {{server}} and sign in with your username and an app password.',
       otherDevicesJellyfin:
-        'Jellyfin players such as VidHub, SenPlayer, Swiftfin and Findroid: use {{server}} as the server and sign in with an app password. Jellyfin Web, Jellyfin Desktop and the official Jellyfin phone apps do not work.',
+        'Jellyfin players such as VidHub, SenPlayer, Swiftfin and Findroid: use {{server}} as the server and sign in with an app password. Jellyfin Desktop opens Airkino itself at that address and plays every format. Jellyfin Web and the official Jellyfin phone apps do not work.',
       otherDevicesStremio: 'Stremio: copy the addon link in Settings and install it in Stremio.',
       otherDevicesSettings: 'Create an app password in Settings',
       playerPlay: 'Play',

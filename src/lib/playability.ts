@@ -1,4 +1,5 @@
 import type { MediaFileTech } from '@shared/types'
+import { inJellyfinDesktop } from '@/lib/jellyfin-desktop'
 
 /** `HTMLMediaElement.canPlayType`: '' for no, 'maybe' or 'probably' for yes. */
 export type CanPlayType = (type: string) => string
@@ -45,8 +46,14 @@ function documentCanPlayType(type: string): string {
  * Whether this browser can play a file, from its container and codecs (G16). A container or
  * codec the browser does not support, or one no browser plays (TrueHD, DTS, VC-1), means no.
  * A file whose name states no container cannot be checked, so it is treated as unplayable.
+ * In Jellyfin Desktop mpv plays the web player's files, so every file plays.
  */
-export function browserCanPlay(tech: MediaFileTech, canPlayType: CanPlayType = documentCanPlayType): boolean {
+export function browserCanPlay(
+  tech: MediaFileTech,
+  canPlayType: CanPlayType = documentCanPlayType,
+  desktop: boolean = inJellyfinDesktop(),
+): boolean {
+  if (desktop) return true
   const mime = tech.container ? CONTAINER_TYPES[tech.container] : undefined
   if (!mime) return false
   const codecs: string[] = []
