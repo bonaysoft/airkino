@@ -30,6 +30,13 @@ Feature: Novels
     Then the matches from both platforms are listed, each platform's best first
     And a platform that cannot be read now is left out, and the search fails only when none can be read
 
+  @novels/discover-charts @web
+  Scenario: Discover opens ranked novels from their platforms
+    Given AirMeta serves 起点 and 晋江 charts
+    When a member opens Novels → Discover
+    Then the available charts show novels in their platform order
+    And the member can open a full chart or a novel from its cover
+
   @novels/search-palette @web
   Scenario: The search palette finds novels
     Given the search palette is open

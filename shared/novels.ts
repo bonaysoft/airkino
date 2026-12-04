@@ -1,6 +1,17 @@
 import { buildMediaKey, getMediaKeyLibraryKind, parseMediaKey } from './media-key'
 import { NOVEL_PLATFORMS, type NovelPlatform } from './types'
 
+export const NOVEL_CHART_IDS = [
+  'qidian-monthly-tickets',
+  'jjwxc-monthly',
+  'qidian-bestsellers',
+  'jjwxc-quarterly',
+  'qidian-new-books',
+  'jjwxc-all-time',
+] as const
+
+export type NovelChartId = (typeof NOVEL_CHART_IDS)[number]
+
 // A web novel is addressed by the platform it first appeared on and that platform's id (ADR 0018):
 // `qidian:novel:1010868264` as a media key, `/novels/qidian-1010868264` as a page. Both platforms
 // number their novels, so an id is digits.

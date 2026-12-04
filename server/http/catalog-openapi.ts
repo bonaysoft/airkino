@@ -1,5 +1,6 @@
 import { chartDefinitions } from '@server/usecases/charts'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
+import { NOVEL_CHART_IDS } from '@shared/novels'
 import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES, NOVEL_PLATFORMS } from '@shared/types'
 import { NOVEL_MEDIA_KEY_PATTERN } from './novels'
 
@@ -15,6 +16,8 @@ const language = query('language', { type: 'string', minLength: 2, maxLength: 35
 const q = query('q', { type: 'string', minLength: 1, maxLength: 200 })
 
 export function catalogPathParameter(operationId: string, name: string): object | undefined {
+  if (name === 'novelChartId')
+    return { name, in: 'path', required: true, schema: { type: 'string', enum: NOVEL_CHART_IDS } }
   if (name === 'chartId')
     return { name, in: 'path', required: true, schema: { type: 'string', enum: chartDefinitions.map(({ id }) => id) } }
   if (operationId === 'getMusicSourceItem') {

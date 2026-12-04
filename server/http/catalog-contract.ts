@@ -81,6 +81,13 @@ export const catalogOperations = [
     'catalog',
   ],
   ['/catalog/novels', 'listNovels', 'Search web novels on every platform AirMeta serves', 'NovelCollection', 'catalog'],
+  [
+    '/catalog/novel-charts/{novelChartId}',
+    'getNovelChart',
+    'Read a platform’s ranked snapshot of web novels',
+    'NovelCollection',
+    'catalog',
+  ],
   ['/catalog/novels/{mediaKey}', 'getNovel', 'Get a web novel from its platform', 'Novel', 'catalog'],
   [
     '/catalog/novels/{mediaKey}/chapters',

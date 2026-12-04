@@ -1,3 +1,4 @@
+import type { NovelChartId } from '@shared/novels'
 import type { NovelChapter, NovelDetails, NovelSearchItem } from '@shared/types'
 import { apiRequest, query } from './client'
 
@@ -7,6 +8,18 @@ export async function searchNovels(text: string) {
     await apiRequest<{ items: NovelSearchItem[] }>(
       `/api/catalog/novels${query({ q: text })}`,
       'Failed to search novels.',
+    )
+  ).items
+}
+
+export async function getNovelChart(id: NovelChartId, signal: AbortSignal) {
+  return (
+    await apiRequest<{ items: NovelSearchItem[] }>(
+      `/api/catalog/novel-charts/${id}`,
+      'Failed to load the novel chart.',
+      {
+        signal,
+      },
     )
   ).items
 }

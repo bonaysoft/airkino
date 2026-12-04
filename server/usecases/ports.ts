@@ -1676,6 +1676,7 @@ export interface TmdbCollection {
 export interface NovelProvider {
   novel(baseUrl: string, platform: NovelPlatform, id: string): Promise<NovelDetails>
   chapters(baseUrl: string, platform: NovelPlatform, id: string): Promise<NovelChapter[]>
+  chart(baseUrl: string, platform: NovelPlatform, name: string): Promise<NovelSearchItem[]>
   /** The platform's first page of matches. */
   search(baseUrl: string, platform: NovelPlatform, query: string): Promise<NovelSearchItem[]>
 }

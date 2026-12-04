@@ -119,6 +119,25 @@ describe('AirMeta novels', () => {
     expect(items.map((item) => [item.mediaKey, item.status])).toEqual([['qidian:novel:1010868264', 'finished']])
   })
 
+  it('keeps the original chart order and first appearance of each novel', async () => {
+    stubFetch((url) => {
+      expect(url).toBe(`${JJWXC}/charts/monthly`)
+      return Response.json({
+        items: [
+          { id: '7', title: 'First' },
+          { id: '4', title: 'Second' },
+          { id: '7', title: 'Duplicate' },
+          { id: 'missing-title' },
+        ],
+      })
+    })
+    const items = await airMetaNovels.chart(JJWXC, 'jjwxc', 'monthly')
+    expect(items.map((item) => [item.mediaKey, item.title])).toEqual([
+      ['jjwxc:novel:7', 'First'],
+      ['jjwxc:novel:4', 'Second'],
+    ])
+  })
+
   it('says not found for a novel AirMeta has not, and unavailable when it cannot be read', async () => {
     stubFetch(() => new Response('{}', { status: 404 }))
     await expect(airMetaNovels.novel(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 404 })
@@ -126,6 +145,7 @@ describe('AirMeta novels', () => {
     await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
     stubFetch(() => Response.json({ items: 'none' }))
     await expect(airMetaNovels.search(QIDIAN, 'qidian', 'x')).resolves.toEqual([])
+    await expect(airMetaNovels.chart(QIDIAN, 'qidian', 'yuepiao')).rejects.toMatchObject({ status: 502 })
     stubFetch(() => Response.json({ title: '无号' }))
     await expect(airMetaNovels.novel(QIDIAN, 'qidian', '1')).rejects.toBeInstanceOf(NovelProviderError)
     vi.stubGlobal(

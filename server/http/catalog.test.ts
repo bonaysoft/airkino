@@ -232,6 +232,7 @@ function fixture() {
       batch: async () => [],
     },
     novelProvider: {
+      chart: vi.fn(async () => [novelItem]),
       novel: vi.fn(async (_baseUrl: string, platform: string, id: string) => {
         if (id === '404') throw new NovelProviderError('Novel not found.', 404)
         if (id === '502') throw new NovelProviderError('down', 502)
@@ -339,6 +340,16 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/movies?q=Film&year=2020')).status).toBe(422)
     expect((await request('/api/catalog/movies?sortBy=vote_average.desc')).status).toBe(422)
     expect((await request('/api/catalog/movies?pageSize=30')).status).toBe(422)
+  })
+
+  it('reads a novel chart through the configured provider and validates the chart id', async () => {
+    const { request, deps } = fixture()
+    const response = await request('/api/catalog/novel-charts/qidian-monthly-tickets')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ items: [novelItem] })
+    expect(deps.novelProvider.chart).toHaveBeenCalledWith('https://airmeta.test/v1/qidian', 'qidian', 'yuepiao')
+    expect((await request('/api/catalog/novel-charts/unknown')).status).toBe(422)
+    expect(deps.novelProvider.chart).toHaveBeenCalledTimes(1)
   })
 
   it('keeps mixed search results as projections pointing to canonical resources', async () => {
