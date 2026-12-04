@@ -43,6 +43,7 @@ import type {
   LibraryFilterKind,
   LibraryFilterStatus,
   LibraryKind,
+  LiveEvent,
   MediaChartPage,
   MediaDetails,
   MediaDiscoverInput,
@@ -2120,6 +2121,15 @@ export interface DownloaderHubStatus {
   connectedAt: string | null
   lastSeenAt: string | null
   agentVersion: string | null
+}
+
+/** Who a live event goes to: every signed-in member, or administrators only. */
+export type LiveAudience = 'members' | 'admins'
+
+/** Pushes events to the browsers connected to `GET /api/live`. */
+export interface LiveEventsGateway {
+  /** Sends the event to the audience's open connections; returns how many there were. */
+  publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
 }
 
 export interface DownloaderHubGateway {

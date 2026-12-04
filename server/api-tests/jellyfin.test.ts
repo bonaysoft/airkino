@@ -626,11 +626,15 @@ describe('built-in Jellyfin server', () => {
     })
     const instance = await configureInstance()
     const scanFolder = async () => {
-      const created = await apiFetch('/api/storage-scans', {
-        method: 'POST',
-        cookie: instance.admin.cookie,
-        body: JSON.stringify({ storageId: instance.storage.id, path: 'Uploads/Movies', collectionType: 'movies' }),
-      })
+      // The test runs the scan itself, so the queue's own delivery must not race it.
+      const created = await app.fetch(
+        new Request('https://airkino.test/api/storage-scans', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
+          body: JSON.stringify({ storageId: instance.storage.id, path: 'Uploads/Movies', collectionType: 'movies' }),
+        }),
+        { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
+      )
       const scan = (await created.json()) as StorageScan
       while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
         // One page per call, as the queue consumer does.

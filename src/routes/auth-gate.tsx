@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { FullPageLoading } from '@/components/app-shell/full-page-loading'
+import { LiveConnection } from '@/components/app-shell/live-connection'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { AuthContext, isAdminUser } from '@/contexts/auth'
@@ -60,6 +61,7 @@ export function AuthGate() {
         },
       }}
     >
+      <LiveConnection userId={user.id} />
       <LibraryProvider>
         <Outlet />
       </LibraryProvider>

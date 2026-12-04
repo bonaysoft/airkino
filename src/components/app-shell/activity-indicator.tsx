@@ -17,7 +17,7 @@ const queuedDownloads = new Set(['queued', 'submitting', 'submitted', 'submissio
  * The top bar's Activity pill (DESIGN.md, Top bar): an amber dot and how many downloads are in
  * flight. It appears only while something is in flight or needs attention, and opens the
  * activity panel (downloads with progress, Play now and Cancel; queued items; items that need
- * attention), which links to My requests. It polls only while a running download needs it.
+ * attention), which links to My requests. It polls only while a running download needs it and the live connection is down.
  */
 export function ActivityIndicator({ className }: { className?: string }) {
   const { t } = useTranslation()

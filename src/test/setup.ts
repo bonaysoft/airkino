@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import i18n from '@/i18n'
-import { server } from './msw'
+import { resetLive, server } from './msw'
 
 // jsdom lacks matchMedia (used by use-mobile and some UI primitives).
 if (!window.matchMedia) {
@@ -51,6 +51,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterEach(async () => {
   cleanup()
   server.resetHandlers()
+  resetLive()
   // A test that switched the interface language leaves the next one in English, as jsdom's browser is.
   window.localStorage.removeItem('airkino.language')
   if (i18n.language !== 'en-US') await i18n.changeLanguage('en-US')

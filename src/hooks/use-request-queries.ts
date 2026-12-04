@@ -15,6 +15,7 @@ import {
   setRequestFollow,
   withdrawRequest,
 } from '@/lib/api'
+import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 const pageSize = 30
@@ -74,7 +75,9 @@ export function useRequests(filter: RequestFilter, requestedByUserId?: string) {
       return loaded < lastPage.total ? pages.length + 1 : undefined
     },
     refetchInterval: (query) =>
-      query.state.data?.pages.some((page) => page.items.some(isRequestDownloadActive)) ? pollIntervalMs : false,
+      !isLiveConnected() && query.state.data?.pages.some((page) => page.items.some(isRequestDownloadActive))
+        ? pollIntervalMs
+        : false,
     refetchOnWindowFocus: true,
   })
 }
@@ -113,13 +116,14 @@ export function usePendingRequestCount(enabled: boolean) {
 
 /**
  * The signed-in user's requests that are on the way, for the top bar's Activity. It polls only
- * while one of them is downloading.
+ * while one of them is downloading and the live connection is down.
  */
 export function useActivityRequests(userId: string) {
   return useQuery({
     queryKey: queryKeys.requests.list('activity', userId),
     queryFn: () => listRequests({ group: 'active', requestedByUserId: userId, page: 1, pageSize: 20 }),
-    refetchInterval: (query) => (query.state.data?.items.some(isRequestDownloadActive) ? pollIntervalMs * 3 : false),
+    refetchInterval: (query) =>
+      !isLiveConnected() && query.state.data?.items.some(isRequestDownloadActive) ? pollIntervalMs * 3 : false,
     refetchOnWindowFocus: true,
   })
 }

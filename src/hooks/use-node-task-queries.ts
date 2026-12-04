@@ -11,6 +11,7 @@ import {
   resumeDownloadTask,
   retryDownloadTask,
 } from '@/lib/api'
+import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
 const PAGE_SIZE = 30
@@ -25,7 +26,7 @@ const isLive = (task: Pick<AdminDownloadTask, 'status'>) => {
 }
 const anyLive = (pages: AdminDownloadTaskPage[] | undefined) => Boolean(pages?.some((page) => page.items.some(isLive)))
 
-/** Every user's downloads under the filter, page by page; polls while one of them runs. */
+/** Every user's downloads under the filter, page by page; polls while one of them runs and the live connection is down. */
 export function useNodeTasks(filter: NodeTaskFilter) {
   return useInfiniteQuery({
     queryKey: queryKeys.nodeTasks.list(filter),
@@ -35,28 +36,28 @@ export function useNodeTasks(filter: NodeTaskFilter) {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
       return loaded < lastPage.total ? lastPage.page + 1 : undefined
     },
-    refetchInterval: (query) => (anyLive(query.state.data?.pages) ? POLL_MS : false),
+    refetchInterval: (query) => (!isLiveConnected() && anyLive(query.state.data?.pages) ? POLL_MS : false),
     refetchOnWindowFocus: true,
   })
 }
 
-/** The downloads running on any node, with posters, for the node cards; polls while there are any. */
+/** The downloads running on any node, with posters, for the node cards; polls while there are any and the live connection is down. */
 export function useRunningNodeTasks() {
   return useQuery({
     queryKey: queryKeys.nodeTasks.list({ group: 'active', pageSize: MAX_PAGE_SIZE }),
     queryFn: () => listNodeTasks({ group: 'active', page: 1, pageSize: MAX_PAGE_SIZE }),
-    refetchInterval: (query) => ((query.state.data?.items.length ?? 0) > 0 ? POLL_MS : false),
+    refetchInterval: (query) => (!isLiveConnected() && (query.state.data?.items.length ?? 0) > 0 ? POLL_MS : false),
     refetchOnWindowFocus: true,
   })
 }
 
-/** One download with its pieces, files and storage; polls while it runs. */
+/** One download with its pieces, files and storage; polls while it runs and the live connection is down. */
 export function useNodeTask(id: string | null) {
   return useQuery({
     queryKey: queryKeys.nodeTasks.detail(id ?? ''),
     queryFn: () => getNodeTask(id ?? ''),
     enabled: id !== null,
-    refetchInterval: (query) => (query.state.data && isLive(query.state.data) ? POLL_MS : false),
+    refetchInterval: (query) => (!isLiveConnected() && query.state.data && isLive(query.state.data) ? POLL_MS : false),
   })
 }
 

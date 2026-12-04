@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { type AudiobookChapter, type AudiobookSession, useMusicPlayer } from '@/contexts/music-player'
 import { getLibraryBook, listLibraryBooks, saveBookProgress } from '@/lib/api'
+import { pollUnlessLive } from '@/lib/live'
 import { type FileChapter, httpRangeReader, readM4bChapters } from '@/lib/m4b-chapters'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -16,7 +17,7 @@ export function useLibraryBook(bookKey: string | null, poll = false) {
     queryKey: queryKeys.books.drive.book(bookKey ?? ''),
     queryFn: () => getLibraryBook(bookKey ?? ''),
     enabled: Boolean(bookKey),
-    refetchInterval: poll ? 15_000 : false,
+    refetchInterval: pollUnlessLive(poll ? 15_000 : false),
   })
 }
 
