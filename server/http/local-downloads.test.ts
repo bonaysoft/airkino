@@ -85,11 +85,11 @@ describe('local download source HTTP contract', () => {
           credentialsEncrypted: encrypted,
         }),
       },
-      musicConnectors: new Map([
+      musicPlatforms: new Map([
         [
           'netease',
           {
-            definition: { capabilities: ['music.tracks.download'] },
+            capabilities: ['download'],
             open: () => ({
               resolve: async () => ({
                 url: 'https://private-cdn.test/song.mp3',

@@ -13,23 +13,22 @@ import type {
 import { enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
 import { hashSecret } from './identity'
+import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import type {
   ConnectedMusicAccount,
   ConnectorAuthContinueInput,
   ConnectorAuthStartInput,
   ConnectorAuthTransition,
   ConnectorLoginAttemptRecord,
-  MusicConnectorModule,
+  MusicPlatform,
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 export function listConnectorProviders(deps: Deps): ConnectorProviderSummary[] {
   return [
-    ...[...deps.musicConnectors.values()].map((module) => ({
-      kind: module.definition.kind,
-      authModes: [...module.definition.authModes],
-      capabilities: [...module.definition.capabilities],
-    })),
+    ...[...deps.musicPlatforms.values()]
+      .filter((platform) => platform.accountAuth)
+      .map((platform) => ({ kind: platform.id, ...musicPlatformConnectorDefinition(platform) })),
     // Trakt is offered only when the instance has a Trakt app.
     ...(deps.trakt ? [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import' as const] }] : []),
   ]
@@ -42,15 +41,15 @@ export async function startConnectorLogin(
   input: { kind: string } & ConnectorAuthStartInput,
 ): Promise<ConnectorLoginResult> {
   validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
-  const module = getMusicConnector(deps, input.kind)
-  if (!module.definition.authModes.includes(input.method)) {
+  const platform = getMusicPlatform(deps, input.kind)
+  if (!platform.accountAuth?.modes.includes(input.method)) {
     throw new Error(`Connector ${input.kind} does not support ${input.method} authentication.`)
   }
 
-  const transition = await module.auth.start({ method: input.method, input: input.input })
+  const transition = await platform.accountAuth.start({ method: input.method, input: input.input })
   const now = new Date().toISOString()
   const attempt = await createAttempt(deps, env, userId, input.kind, input.method, transition, now)
-  const connector = await completeConnectorLogin(deps, env, userId, module, transition, attempt.id)
+  const connector = await completeConnectorLogin(deps, env, userId, platform, transition, attempt.id)
   if (attempt.status === 'pending' && attempt.challenge?.type === 'qr')
     await deps.connectorLoginQueue.enqueue({ userId, attemptId: attempt.id }, 2)
   return { attempt: toLoginAttempt(attempt), connector }
@@ -177,10 +176,11 @@ export async function continueConnectorLogin(
   }
   if (!attempt.stateEncrypted) throw new Error('Connector login attempt has no provider state.')
 
-  const module = getMusicConnector(deps, attempt.kind)
+  const platform = getMusicPlatform(deps, attempt.kind)
+  if (!platform.accountAuth) throw new Error(`Connector ${attempt.kind} does not support sign-in.`)
   const state = await decryptConnectorPayload(env.connectorCredentialsSecret, attempt.stateEncrypted)
-  const transition = await module.auth.continue(state, input)
-  const connector = await completeConnectorLogin(deps, env, userId, module, transition, attempt.id)
+  const transition = await platform.accountAuth.continue(state, input)
+  const connector = await completeConnectorLogin(deps, env, userId, platform, transition, attempt.id)
   const updated = await updateAttempt(deps, env, attempt, transition)
   return { attempt: toLoginAttempt(updated), connector }
 }
@@ -270,24 +270,24 @@ async function completeConnectorLogin(
   deps: Deps,
   env: Env,
   userId: string,
-  module: MusicConnectorModule,
+  platform: MusicPlatform,
   transition: ConnectorAuthTransition,
   attemptId: string,
 ): Promise<ConnectorSummary | null> {
   if (transition.status !== 'connected') return null
   const credentialsEncrypted = await encryptConnectorPayload(env.connectorCredentialsSecret, transition.credentials)
-  return saveConnectedConnector(deps, userId, module, transition.account, credentialsEncrypted, attemptId)
+  return saveConnectedConnector(deps, userId, platform, transition.account, credentialsEncrypted, attemptId)
 }
 
 async function saveConnectedConnector(
   deps: Deps,
   userId: string,
-  module: MusicConnectorModule,
+  platform: MusicPlatform,
   account: ConnectedMusicAccount,
   credentialsEncrypted: string,
   attemptId: string,
 ): Promise<ConnectorSummary> {
-  const record = await deps.connectorsRepo.save(userId, module.definition.kind, {
+  const record = await deps.connectorsRepo.save(userId, platform.id, {
     externalAccountId: account.externalAccountId,
     displayName: account.displayName,
     avatarUrl: account.avatarUrl,
@@ -324,12 +324,6 @@ async function getAttempt(deps: Deps, userId: string, attemptId: string): Promis
 async function findConnector(deps: Deps, userId: string, kind: string): Promise<ConnectorSummary | null> {
   const record = await deps.connectorsRepo.findByKind(userId, kind)
   return record ? toConnectorSummary(deps, record) : null
-}
-
-function getMusicConnector(deps: Deps, kind: string): MusicConnectorModule {
-  const module = deps.musicConnectors.get(kind)
-  if (!module) throw new Error(`Unsupported music connector: ${kind}.`)
-  return module
 }
 
 function toLoginAttempt(record: ConnectorLoginAttemptRecord): ConnectorLoginAttempt {

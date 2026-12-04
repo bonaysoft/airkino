@@ -47,11 +47,11 @@ module.exports = {
       to: { path: '^server/(http|composition)' },
     },
     {
-      name: 'netease-connector-is-isolated',
-      comment: 'A provider implementation may not import another provider implementation or the connector registry.',
+      name: 'netease-platform-is-isolated',
+      comment: 'A music platform may not import another platform or the platform registry.',
       severity: 'error',
-      from: { path: '^server/adapters/music-connectors/netease' },
-      to: { path: '^server/adapters/music-connectors/(?!netease(?:/|$))' },
+      from: { path: '^server/adapters/music-platforms/netease' },
+      to: { path: '^server/adapters/music-platforms/(?!netease(?:/|$))' },
     },
     {
       name: 'netease-connector-ui-is-isolated',

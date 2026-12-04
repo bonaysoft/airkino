@@ -1,5 +1,15 @@
-import type { ImportedMusicPlaylist, ImportedMusicRelease, ImportedMusicTrack } from '@server/usecases/ports'
-import type { NeteaseAlbum, NeteasePlaylist, NeteaseSong } from './types'
+import type {
+  ImportedMusicPlaylist,
+  ImportedMusicRelease,
+  ImportedMusicTrack,
+  MusicPlatformProfile,
+} from '@server/usecases/ports'
+import type { NeteaseAlbum, NeteasePlaylist, NeteaseProfile, NeteaseSong } from './types'
+
+export function toProfile(value: NeteaseProfile | undefined): MusicPlatformProfile | null {
+  if (!value?.userId || !value.nickname) return null
+  return { externalAccountId: String(value.userId), displayName: value.nickname, avatarUrl: value.avatarUrl ?? null }
+}
 
 export function toPlaylist(value: NeteasePlaylist): ImportedMusicPlaylist | null {
   if (!value.id || !value.name) return null

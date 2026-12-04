@@ -52,10 +52,10 @@ import type {
   MusicArtworkRepo,
   MusicChartProvider,
   MusicCollectionsRepo,
-  MusicConnectorModule,
   MusicCountryChartProvider,
   MusicDownloadKeysRepo,
   MusicLibraryRepo,
+  MusicPlatform,
   MusicProvider,
   NeverGetRepo,
   NodeProofVerifier,
@@ -190,7 +190,7 @@ export interface Deps {
   importListSyncQueue: { enqueue(input: { userId: string; listId: string }, delaySeconds?: number): Promise<void> }
   /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway
-  musicConnectors: ReadonlyMap<string, MusicConnectorModule>
+  musicPlatforms: ReadonlyMap<string, MusicPlatform>
   /** Admin › Notifications and members' own channels; absent, nothing is notified. */
   notificationsRepo?: NotificationsRepo
   notifier?: NotifierGateway

@@ -20,7 +20,7 @@ import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
-import { createMusicConnectorRegistry } from './adapters/music-connectors/registry'
+import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
 import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
@@ -273,7 +273,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
       },
     },
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
-    musicConnectors: createMusicConnectorRegistry(),
+    musicPlatforms: createMusicPlatformRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),
     secretSealer,

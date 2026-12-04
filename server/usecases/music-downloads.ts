@@ -11,6 +11,7 @@ import type { MusicDownloadQuality } from '@shared/types'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
+import { getMusicPlatform, musicPlatformCanDownload } from './music-platforms'
 import {
   type ConnectorRecord,
   type DownloadRecord,
@@ -35,8 +36,7 @@ async function getLocalMusicTrack(deps: Deps, userId: string, mediaKey: string) 
   const candidate = await deps.musicCollectionsRepo.getTrackByMediaKey(mediaKey)
   const track = candidate ? await deps.musicCollectionsRepo.getLibraryTrack(userId, candidate.id) : null
   if (!track) throw new MusicDownloadError('Music track was not found in the library.', 404)
-  const module = deps.musicConnectors.get(track.provider)
-  if (!module?.definition.capabilities.includes('music.tracks.download')) {
+  if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
     throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
   }
   const connector = await deps.connectorsRepo.findByKind(userId, track.provider)
@@ -178,8 +178,7 @@ export async function resolveMusicTrackDownload(
 
   const track = await deps.musicCollectionsRepo.getTrack(access.trackId)
   if (!track) throw new MusicDownloadError('Music track was not found.', 404)
-  const module = deps.musicConnectors.get(track.provider)
-  if (!module?.definition.capabilities.includes('music.tracks.download')) {
+  if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
     throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
   }
 
@@ -239,10 +238,9 @@ async function resolveTrackResource(
   quality: MusicDownloadQuality,
 ): Promise<ResolvedMusicResource> {
   if (!connector.credentialsEncrypted) throw new Error(`${connector.kind} connector has no credentials.`)
-  const module = deps.musicConnectors.get(connector.kind)
-  if (!module) throw new Error(`Unsupported music connector: ${connector.kind}.`)
+  const platform = getMusicPlatform(deps, connector.kind)
   const credentials = await decryptConnectorPayload(env.connectorCredentialsSecret, connector.credentialsEncrypted)
-  return module.open(credentials).resolve({
+  return platform.open(credentials).resolve({
     trackId: track.externalId,
     quality,
   })

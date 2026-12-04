@@ -52,7 +52,7 @@ it('applies connector mutations against the latest record', async () => {
       updateState,
       delete: remove,
     },
-    musicConnectors: new Map(),
+    musicPlatforms: new Map(),
   } as never as Deps
 
   await expect(updateConnector(deps, 'user-1', 'connector-1', { enabled: false })).resolves.toMatchObject({
@@ -63,14 +63,11 @@ it('applies connector mutations against the latest record', async () => {
   expect(remove).toHaveBeenCalledWith('user-1', 'connector-1', 'revision-current')
 })
 
-function neteaseModule(input: { auth?: Record<string, unknown>; session?: Record<string, unknown> } = {}) {
+function neteasePlatform(input: { auth?: Record<string, unknown>; session?: Record<string, unknown> } = {}) {
   return {
-    definition: {
-      kind: 'netease',
-      authModes: ['qr', 'sms'],
-      capabilities: ['music.playlists.read', 'music.tracks.download'],
-    },
-    auth: input.auth ?? {},
+    id: 'netease',
+    capabilities: ['profiles', 'download'],
+    accountAuth: { modes: ['qr', 'sms'], ...input.auth },
     open: () => input.session ?? {},
   }
 }
@@ -261,7 +258,7 @@ describe('syncConnector', () => {
         markSynced,
         updateState,
       },
-      musicConnectors: new Map([['netease', neteaseModule()]]),
+      musicPlatforms: new Map([['netease', neteasePlatform()]]),
     } as never as Deps
 
     await expect(
@@ -328,10 +325,10 @@ describe('syncConnector', () => {
         }),
         markSynced: async () => undefined,
       },
-      musicConnectors: new Map([
+      musicPlatforms: new Map([
         [
           'netease',
-          neteaseModule({
+          neteasePlatform({
             session: {
               listPlaylists: async () => remotePlaylists,
               listTracks: async (playlistId: string) => {
@@ -470,7 +467,7 @@ describe('saveConnectorPlaylistSelection', () => {
   it('reads only selected owned playlists and rejects a missing music connector', async () => {
     const deps = {
       connectorsRepo: { get: vi.fn(async () => ({ ...connectorRecord, kind: 'netease' })) },
-      musicConnectors: new Map([['netease', neteaseModule()]]),
+      musicPlatforms: new Map([['netease', neteasePlatform()]]),
       musicCollectionsRepo: {
         listForConnector: async () => [
           { id: 'z', libraryAddedAt: 'now' },
@@ -510,7 +507,7 @@ describe('saveConnectorPlaylistSelection', () => {
         listForConnector: async () => [{ id: 'playlist-1' }],
         setLibrarySelections: async () => undefined,
       },
-      musicConnectors: new Map([['netease', neteaseModule()]]),
+      musicPlatforms: new Map([['netease', neteasePlatform()]]),
       connectorSyncJobsRepo: {
         findByIdempotency: async (_user: string, key: string) => jobs.get(key) ?? null,
         create: async (job: ConnectorSyncJobRecord) => {
@@ -563,7 +560,7 @@ describe('saveConnectorPlaylistSelection', () => {
           throw new Error('Playlist selection must not synchronize tracks.')
         },
       },
-      musicConnectors: new Map([['netease', neteaseModule()]]),
+      musicPlatforms: new Map([['netease', neteasePlatform()]]),
       connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
       connectorSyncQueue: { enqueue },
       dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
@@ -587,7 +584,7 @@ describe('saveConnectorPlaylistSelection', () => {
     const deps = {
       connectorsRepo: { get: async () => ({ ...connectorRecord, kind: 'netease' as const }) },
       musicCollectionsRepo: { listForConnector: async () => [], setLibrarySelections },
-      musicConnectors: new Map([['netease', neteaseModule()]]),
+      musicPlatforms: new Map([['netease', neteasePlatform()]]),
       connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
       connectorSyncQueue: { enqueue },
       dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },

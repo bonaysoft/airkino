@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { neteaseMusicConnector } from '.'
+import { neteaseMusicPlatform } from '.'
 
-const neteaseAuth = neteaseMusicConnector.auth
+const neteaseAuth = neteaseMusicPlatform.accountAuth
+if (!neteaseAuth) throw new Error('Netease signs accounts in.')
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('Netease playlist connector', () => {
+describe('Netease music platform', () => {
   it('starts QR login from the raw EAPI response shape', async () => {
     vi.stubGlobal(
       'fetch',
@@ -343,7 +344,7 @@ describe('Netease playlist connector', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
 
-    const session = neteaseMusicConnector.open(['MUSIC_U=session-value'])
+    const session = neteaseMusicPlatform.open(['MUSIC_U=session-value'])
     const result = await session.listTracks('playlist-1')
     const availability = await session.checkTrackAvailability(['123', '456'])
 
@@ -400,7 +401,7 @@ describe('Netease playlist connector', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(neteaseMusicConnector.open(['MUSIC_U=session-value']).getReleases(['34888233'])).resolves.toEqual([
+    await expect(neteaseMusicPlatform.open(['MUSIC_U=session-value']).getReleases(['34888233'])).resolves.toEqual([
       {
         externalId: '34888233',
         title: '翁梓铭',
@@ -440,7 +441,7 @@ describe('Netease playlist connector', () => {
       .mockResolvedValueOnce(new Response(null, { status: 429 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await neteaseMusicConnector.open(['MUSIC_U=session-value']).checkTrackAvailability(trackIds)
+    const result = await neteaseMusicPlatform.open(['MUSIC_U=session-value']).checkTrackAvailability(trackIds)
 
     expect(result.results.size).toBe(100)
     expect(result.interrupted).toEqual({
@@ -476,7 +477,7 @@ describe('Netease music resource resolver', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(
-      neteaseMusicConnector.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
+      neteaseMusicPlatform.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
     ).resolves.toEqual({
       url: 'https://m701.music.126.net/audio.mp3',
       headers: {
@@ -522,7 +523,7 @@ describe('Netease music resource resolver', () => {
     )
 
     await expect(
-      neteaseMusicConnector.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'hires' }),
+      neteaseMusicPlatform.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'hires' }),
     ).resolves.toMatchObject({
       quality: 'lossless',
       extension: 'flac',
@@ -556,7 +557,7 @@ describe('Netease music resource resolver', () => {
     )
 
     await expect(
-      neteaseMusicConnector.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
+      neteaseMusicPlatform.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
     ).resolves.toMatchObject({
       extension: 'm4a',
       contentType: 'audio/mp4',
@@ -587,7 +588,7 @@ describe('Netease music resource resolver', () => {
     )
 
     await expect(
-      neteaseMusicConnector.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
+      neteaseMusicPlatform.open(['MUSIC_U=session-value']).resolve({ trackId: '123', quality: 'exhigh' }),
     ).rejects.toThrow('Netease only returned a trial preview for this track.')
   })
 })
@@ -611,7 +612,7 @@ describe('Netease song search [spec: music/song-from-connector]', () => {
       ),
     )
 
-    const songs = await neteaseMusicConnector.open(['MUSIC_U=session']).searchSongs('晴天 周杰伦')
+    const songs = await neteaseMusicPlatform.open(['MUSIC_U=session']).searchSongs('晴天 周杰伦')
 
     expect(songs).toEqual([
       expect.objectContaining({

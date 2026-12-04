@@ -52,7 +52,7 @@ function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = 
   }
   const deps = {
     trakt: trakt === null ? undefined : gateway,
-    musicConnectors: new Map(),
+    musicPlatforms: new Map(),
     connectorLoginAttemptsRepo: {
       create: async (record: ConnectorLoginAttemptRecord) => void attempts.set(record.id, record),
       get: async (userId: string, id: string) => {
@@ -278,8 +278,8 @@ describe('film connectors in a listing', () => {
       id: 'music',
       kind: 'netease',
     })
-    deps.musicConnectors = new Map([
-      ['netease', { definition: { kind: 'netease', authModes: ['qr'], capabilities: ['music.playlists.read'] } }],
+    deps.musicPlatforms = new Map([
+      ['netease', { id: 'netease', capabilities: ['profiles'], accountAuth: { modes: ['qr'] } }],
     ]) as never
     const items = await listConnectors(deps, 'user-1')
     expect(items.map((item) => [item.kind, item.externalAccountId, item.requestPolicy, item.imported])).toEqual([
