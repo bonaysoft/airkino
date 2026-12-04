@@ -185,8 +185,15 @@ describe('web player', () => {
     const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
     expect(video).toHaveAttribute('src', '/api/media-files/f-1080/stream')
     await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
+    // While it loads the spinner stands where the center buttons go, which only come once it can play.
+    expect(screen.getByLabelText('Getting it ready…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Back 10 seconds' })).toBeNull()
+    Object.defineProperty(video, 'readyState', { configurable: true, value: HTMLMediaElement.HAVE_ENOUGH_DATA })
     fireEvent(video, new Event('loadedmetadata'))
+    fireEvent(video, new Event('canplay'))
     await act(() => video.play())
+    await waitFor(() => expect(screen.queryByLabelText('Getting it ready…')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Back 10 seconds' })).toBeInTheDocument()
 
     // The stored subtitle the file marks as default is on; the tracks panel switches it.
     const tracksButton = screen.getByRole('button', { name: 'Audio and subtitles' })
@@ -631,9 +638,7 @@ describe('web player settings and devices', () => {
     fireEvent(video, new Event('error'))
     const alert = await screen.findByRole('alert')
     // Nothing on the picture covers the alert's Retry.
-    expect(screen.getAllByRole('button', { name: /^(Play|Pause)$/ }).some((button) => button.closest('.hidden'))).toBe(
-      true,
-    )
+    expect(screen.queryByRole('button', { name: 'Back 10 seconds' })).toBeNull()
     Object.defineProperty(video, 'error', { configurable: true, value: null })
     video.currentTime = 0
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
