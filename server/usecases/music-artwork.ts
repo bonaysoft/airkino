@@ -1,14 +1,7 @@
 import type { MusicAlbumSearchItem, MusicCoverArt, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
-import type {
-  AlbumArtworkQuery,
-  ArtistArtworkQuery,
-  MusicArtwork,
-  MusicArtworkProvider,
-  MusicArtworkRecord,
-  MusicProvider,
-} from './ports'
+import type { AlbumArtworkQuery, ArtistArtworkQuery, MusicArtwork, MusicArtworkRecord, MusicProvider } from './ports'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // A match is kept a month; an album Deezer did not have is looked for again after a week.
@@ -26,7 +19,8 @@ export function findAlbumArtwork(
   albums: AlbumArtworkQuery[],
   now = Date.now(),
 ): Promise<Map<string, MusicArtwork>> {
-  return findArtwork(deps, albums, (provider, queries) => provider.albumCovers(queries), now)
+  const provider = deps.musicArtwork
+  return findArtwork(deps, albums, provider && ((queries) => provider.albumCovers(queries)), now)
 }
 
 /** The Deezer photos of these artists, by key, likewise. */
@@ -35,14 +29,22 @@ export function findArtistArtwork(
   artists: ArtistArtworkQuery[],
   now = Date.now(),
 ): Promise<Map<string, MusicArtwork>> {
-  return findArtwork(deps, artists, (provider, queries) => provider.artistPhotos(queries), now)
+  const provider = deps.musicArtwork
+  return findArtwork(deps, artists, provider && ((queries) => provider.artistPhotos(queries)), now)
 }
 
-async function findArtwork<Q extends { key: string }>(
+/** Deezer's answer for each query: null when it has nothing, undefined when it could not be asked. */
+type ArtworkLookup<Q> = (queries: Q[]) => Promise<(MusicArtwork | null | undefined)[]>
+
+/**
+ * The art kept under each query's key, with the missing and stale ones looked up through `lookup`
+ * and kept, while Deezer may be read.
+ */
+export async function findArtwork<Q extends { key: string }>(
   deps: MusicArtworkDeps,
   queries: Q[],
-  lookup: (provider: MusicArtworkProvider, queries: Q[]) => Promise<(MusicArtwork | null | undefined)[]>,
-  now: number,
+  lookup: ArtworkLookup<Q> | undefined,
+  now = Date.now(),
 ): Promise<Map<string, MusicArtwork>> {
   const found = new Map<string, MusicArtwork>()
   const repo = deps.musicArtworkRepo
@@ -57,11 +59,11 @@ async function findArtwork<Q extends { key: string }>(
     if (!record || now - record.checkedAt > (artwork ? FOUND_TTL_MS : MISSED_TTL_MS)) stale.push(query)
   }
   const ask = stale.slice(0, MAX_LOOKUPS)
-  if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer'))) return found
+  if (ask.length === 0 || !lookup || !(await addonSources(deps, 'deezer'))) return found
 
   let answers: (MusicArtwork | null | undefined)[]
   try {
-    answers = await lookup(deps.musicArtwork, ask)
+    answers = await lookup(ask)
   } catch (error) {
     console.warn(`Music artwork could not be looked up: ${String(error)}`)
     return found
