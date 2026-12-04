@@ -97,6 +97,18 @@ Feature: Download monitoring
     Then the node uploads the part at the new position as soon as it has it, before any later part or any part of the old position
     And the parts after it follow in the order the player reads them
 
+  @downloads/stream-overlapping-readers @api
+  Scenario: A player reading at two positions at once gets the parts of both
+    Given a film played while it downloads
+    When the player reads at a new position while it still reads at another, such as the start and the index at the end of the file, or a drag while the old position is still open
+    Then the parts of both positions arrive, the newest position's first, and neither waits until it times out
+
+  @downloads/stream-seek-fast @usecase
+  Scenario: After a drag, the new position fills within seconds even when storing each part is slow
+    Given a film played while it downloads, whose parts are already on the node
+    When the user drags the position
+    Then the node uploads several parts after the new position at once, so the player has enough to resume within a few seconds
+
   @downloads/stream-buffer-cleanup @api
   Scenario: The stream buffer is cleared once a streamed download ends
     Given a download that is being played while it downloads

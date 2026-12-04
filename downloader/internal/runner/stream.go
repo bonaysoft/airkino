@@ -18,27 +18,57 @@ import (
 // position of a file, the hub sends stream.want; the streamer raises the
 // priority of the pieces from there on and uploads each verified piece of
 // that span to Airkino as it completes, where the player reads it.
+//
+// A player often reads at more than one position at once, such as the
+// position it seeks to and the index at the end of the file, so the streamer
+// keeps the few positions wanted most recently. It uploads several pieces at
+// once, because each upload waits on Airkino as much as on the link.
 
 // StreamEngine is the part of the BitTorrent engine streaming needs.
 type StreamEngine interface {
-	PrioritizeRange(downloadID string, fileIndex int, offset, length int64) (engine.PieceSpan, error)
+	PrioritizeRanges(downloadID string, ranges []engine.FileRange) ([]engine.PieceSpan, error)
 	SubscribePieces(downloadID string) (<-chan int, func(), error)
 	PieceComplete(downloadID string, piece int) (bool, error)
 	ReadPiece(downloadID string, piece int) ([]byte, error)
 }
 
-// defaultStreamReadahead is how far past a wanted position pieces are fetched
-// when the hub does not say.
-const defaultStreamReadahead = 32 << 20
+const (
+	// defaultStreamReadahead is how far past a wanted position pieces are
+	// fetched when the hub does not say.
+	defaultStreamReadahead = 32 << 20
+	// defaultStreamUploads is how many pieces go up at once.
+	defaultStreamUploads = 6
+)
 
-// streamUploadRetry is how long a streamer waits before it retries a piece
-// whose upload failed.
-var streamUploadRetry = 2 * time.Second
+var (
+	// streamUploadRetry is how long a streamer waits before it retries a piece
+	// whose upload failed.
+	streamUploadRetry = 2 * time.Second
+	// maxStreamWants is how many positions a streamer keeps; a newer one
+	// pushes out the oldest.
+	maxStreamWants = 4
+	// streamWantTTL is how long a position stays wanted without being asked
+	// for again. The hub asks again while a player waits.
+	streamWantTTL = 30 * time.Second
+)
 
 type streamWant struct {
 	fileIdx int
 	offset  int64
 	length  int64
+}
+
+// overlaps reports whether two wants share bytes of one file: a player that
+// reads on asks again from further on, which moves its position instead of
+// adding one.
+func (w streamWant) overlaps(o streamWant) bool {
+	return w.fileIdx == o.fileIdx && w.offset < o.offset+o.length && o.offset < w.offset+w.length
+}
+
+type wantedSpan struct {
+	want streamWant
+	span engine.PieceSpan
+	at   time.Time
 }
 
 // streamer uploads the wanted pieces of one task's torrent.
@@ -47,9 +77,13 @@ type streamer struct {
 	engine     StreamEngine
 	put        func(ctx context.Context, piece int, data []byte) error
 	log        *slog.Logger
+	now        func() time.Time
+	// maxUploads is how many pieces go up at once.
+	maxUploads int
 
-	mu       sync.Mutex
-	span     engine.PieceSpan
+	mu sync.Mutex
+	// wants are the wanted positions, the most recent first.
+	wants    []wantedSpan
 	uploaded map[int]bool
 	kick     chan struct{}
 }
@@ -60,26 +94,65 @@ func newStreamer(downloadID string, eng StreamEngine, put func(context.Context, 
 		engine:     eng,
 		put:        put,
 		log:        log,
+		now:        time.Now,
+		maxUploads: defaultStreamUploads,
 		uploaded:   map[int]bool{},
 		kick:       make(chan struct{}, 1),
 	}
 }
 
-// want has the engine fetch the wanted range first and the streamer upload it.
+// want has the engine fetch the wanted range first and the streamer upload
+// it, ahead of the positions wanted before it.
 func (s *streamer) want(w streamWant) error {
-	length := w.length
-	if length <= 0 {
-		length = defaultStreamReadahead
+	if w.length <= 0 {
+		w.length = defaultStreamReadahead
 	}
-	span, err := s.engine.PrioritizeRange(s.downloadID, w.fileIdx, w.offset, length)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	// A player still waiting at a position asks for it again: that keeps the
+	// position, in its place, without passing a newer one.
+	if i := s.indexOf(w); i >= 0 && now.Sub(s.wants[i].at) < streamWantTTL {
+		s.wants[i].at = now
+		return nil
+	}
+	wants := []streamWant{w}
+	for _, held := range s.wants {
+		if len(wants) == maxStreamWants {
+			break
+		}
+		if now.Sub(held.at) < streamWantTTL && !held.want.overlaps(w) {
+			wants = append(wants, held.want)
+		}
+	}
+	ranges := make([]engine.FileRange, len(wants))
+	for i, want := range wants {
+		ranges[i] = engine.FileRange{FileIndex: want.fileIdx, Offset: want.offset, Length: want.length}
+	}
+	spans, err := s.engine.PrioritizeRanges(s.downloadID, ranges)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.span = span
-	s.mu.Unlock()
+	kept := make([]wantedSpan, len(wants))
+	for i, want := range wants {
+		at := now
+		if i > 0 {
+			at = s.wants[s.indexOf(want)].at
+		}
+		kept[i] = wantedSpan{want: want, span: spans[i], at: at}
+	}
+	s.wants = kept
 	s.wake()
 	return nil
+}
+
+func (s *streamer) indexOf(w streamWant) int {
+	for i, held := range s.wants {
+		if held.want == w {
+			return i
+		}
+	}
+	return -1
 }
 
 func (s *streamer) wake() {
@@ -89,8 +162,13 @@ func (s *streamer) wake() {
 	}
 }
 
+type pieceUpload struct {
+	piece int
+	err   error
+}
+
 // run uploads the wanted pieces that are complete, again whenever a piece
-// completes or the wanted span changes, until ctx ends.
+// completes, an upload ends or the wanted positions change, until ctx ends.
 func (s *streamer) run(ctx context.Context) {
 	completed, stop, err := s.engine.SubscribePieces(s.downloadID)
 	if err != nil {
@@ -103,7 +181,17 @@ func (s *streamer) run(ctx context.Context) {
 		<-retry.C
 	}
 	defer retry.Stop()
+	inFlight := map[int]bool{}
+	results := make(chan pieceUpload, s.maxUploads)
+	paused := false
 	for {
+		if !paused {
+			if err := s.startUploads(ctx, inFlight, results); err != nil {
+				s.log.Warn("cannot read a stream piece", "error", err)
+				paused = true
+				retry.Reset(streamUploadRetry)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -113,29 +201,35 @@ func (s *streamer) run(ctx context.Context) {
 			}
 		case <-s.kick:
 		case <-retry.C:
-		}
-		if err := s.uploadWanted(ctx); err != nil {
-			if ctx.Err() != nil {
+			paused = false
+		case done := <-results:
+			delete(inFlight, done.piece)
+			switch {
+			case done.err == nil:
+				s.mu.Lock()
+				s.uploaded[done.piece] = true
+				s.mu.Unlock()
+			case ctx.Err() != nil:
 				return
-			}
-			if isFinalStreamError(err) {
-				s.log.Info("the task no longer streams", "error", err)
+			case isFinalStreamError(done.err):
+				s.log.Info("the task no longer streams", "error", done.err)
 				return
+			default:
+				s.log.Warn("failed to upload a stream piece", "piece", done.piece, "error", done.err)
+				if !paused {
+					paused = true
+					retry.Reset(streamUploadRetry)
+				}
 			}
-			s.log.Warn("failed to upload a stream piece", "error", err)
-			retry.Reset(streamUploadRetry)
 		}
 	}
 }
 
-// uploadWanted uploads the pieces of the wanted span in order, from its start
-// up to the first piece not downloaded yet. The player reads the span in that
-// order, so a later piece going up first would only hold the uplink while the
-// player waits. The span is read again after every piece, so a seek turns the
-// uploads to the new position once the piece in flight is up.
-func (s *streamer) uploadWanted(ctx context.Context) error {
-	for {
-		piece, ok, err := s.nextWanted()
+// startUploads starts uploading the next wanted pieces until maxUploads are
+// in flight.
+func (s *streamer) startUploads(ctx context.Context, inFlight map[int]bool, results chan<- pieceUpload) error {
+	for len(inFlight) < s.maxUploads {
+		piece, ok, err := s.nextWanted(inFlight)
 		if err != nil || !ok {
 			return err
 		}
@@ -143,31 +237,45 @@ func (s *streamer) uploadWanted(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := s.put(ctx, piece, data); err != nil {
-			return fmt.Errorf("piece %d: %w", piece, err)
-		}
-		s.mu.Lock()
-		s.uploaded[piece] = true
-		s.mu.Unlock()
-		s.log.Debug("uploaded stream piece", "piece", piece, "bytes", len(data))
+		inFlight[piece] = true
+		go func() {
+			err := s.put(ctx, piece, data)
+			if err == nil {
+				s.log.Debug("uploaded stream piece", "piece", piece, "bytes", len(data))
+			} else {
+				err = fmt.Errorf("piece %d: %w", piece, err)
+			}
+			results <- pieceUpload{piece: piece, err: err}
+		}()
 	}
+	return nil
 }
 
-// nextWanted is the first piece of the wanted span that was not uploaded yet,
-// when it is complete.
-func (s *streamer) nextWanted() (int, bool, error) {
+// nextWanted is the next piece to upload: for each wanted position, the most
+// recent first, its pieces in the order a player reads them, up to the first
+// piece not downloaded yet. A player reads a span in order, so a later piece
+// going up first would only hold the link while the player waits.
+func (s *streamer) nextWanted(inFlight map[int]bool) (int, bool, error) {
 	s.mu.Lock()
-	span := s.span
+	wants := append([]wantedSpan(nil), s.wants...)
 	s.mu.Unlock()
-	for piece := span.Begin; piece < span.End; piece++ {
-		s.mu.Lock()
-		done := s.uploaded[piece]
-		s.mu.Unlock()
-		if done {
-			continue
+	for _, wanted := range wants {
+		for piece := wanted.span.Begin; piece < wanted.span.End; piece++ {
+			s.mu.Lock()
+			done := s.uploaded[piece]
+			s.mu.Unlock()
+			if done || inFlight[piece] {
+				continue
+			}
+			complete, err := s.engine.PieceComplete(s.downloadID, piece)
+			if err != nil {
+				return 0, false, err
+			}
+			if complete {
+				return piece, true, nil
+			}
+			break
 		}
-		complete, err := s.engine.PieceComplete(s.downloadID, piece)
-		return piece, complete && err == nil, err
 	}
 	return 0, false, nil
 }

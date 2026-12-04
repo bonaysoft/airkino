@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -97,6 +98,37 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 	}
 	if priority(0) != torrent.PiecePriorityNow || priority(8) != torrent.PiecePriorityNormal || priority(10) != torrent.PiecePriorityNormal {
 		t.Fatalf("after seek: p0=%v p8=%v p10=%v", priority(0), priority(8), priority(10))
+	}
+}
+
+func TestPrioritizeRangesKeepsEarlierRangesBehindTheNewest(t *testing.T) {
+	// [spec: downloads/stream-overlapping-readers]
+	sw := newSwarm(t)
+	e := newTestEngine(t, SeedPolicy{})
+	held := addOnly(t, e, sw, "task-r")
+	held.torrent.DownloadAll()
+	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
+
+	// The newest range is the start of E01.mkv (pieces 0 and 1); the earlier
+	// one is bytes 20000-49999 of E02.mkv (pieces 8 to 10).
+	spans, err := e.PrioritizeRanges("task-r", []FileRange{
+		{FileIndex: 0, Offset: 0, Length: 30_000},
+		{FileIndex: 1, Offset: 20_000, Length: 30_000},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(spans) != fmt.Sprint([]PieceSpan{{Begin: 0, End: 2}, {Begin: 8, End: 11}}) {
+		t.Fatalf("spans = %+v", spans)
+	}
+	for piece, want := range map[int]torrent.PiecePriority{
+		0: torrent.PiecePriorityNow, 1: torrent.PiecePriorityNow,
+		8: torrent.PiecePriorityHigh, 9: torrent.PiecePriorityHigh, 10: torrent.PiecePriorityHigh,
+		5: torrent.PiecePriorityNormal,
+	} {
+		if got := priority(piece); got != want {
+			t.Errorf("piece %d priority = %v, want %v", piece, got, want)
+		}
 	}
 }
 

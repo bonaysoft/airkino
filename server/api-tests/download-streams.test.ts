@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { startStreamingDownload } from '@server/usecases/download-streams'
+import { openDownloadStream, startStreamingDownload } from '@server/usecases/download-streams'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -338,6 +338,26 @@ describe('streaming a download while it downloads', () => {
     expect(location.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)
     const late = await uploadPiece(downloadId, uploadToken, 0)
     expect(late.status).toBe(409)
+  })
+
+  it('asks the agent again for a piece while a player waits for it [spec: downloads/stream-overlapping-readers]', async () => {
+    const instance = await configureInstance()
+    const { downloadId } = await startSintel(instance)
+    instance.agent.pause()
+
+    // The agent keeps only the positions asked for lately, so a player still
+    // waiting at one, while another reads elsewhere, asks for it again.
+    const opened = openDownloadStream(
+      createDeps(testEnv),
+      CREDENTIALS_SECRET,
+      { viewer: { userId: instance.admin.userId, isAdmin: true }, downloadId, fileIdx: 1, range: 'bytes=20-45' },
+      { pieceWaitMs: 1_000, wantRefreshMs: 100 },
+    )
+    await expect(opened).rejects.toMatchObject({ reason: 'piece-timeout' })
+    expect(instance.agent.wants.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(instance.agent.wants.map((want) => JSON.stringify(want)))).toEqual(
+      new Set([JSON.stringify({ type: 'stream.want', downloadId, fileIdx: 1, offset: 6, length: 32 * 1024 * 1024 })]),
+    )
   })
 
   it('deletes the buffered pieces of a canceled download at once [spec: downloads/stream-buffer-cleanup]', async () => {
