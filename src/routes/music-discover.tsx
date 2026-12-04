@@ -10,6 +10,7 @@ import type { TFunction } from 'i18next'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
+import { GenreTile } from '@/components/music/genre-tile'
 import {
   AlbumCard,
   AlbumGrid,
@@ -276,13 +277,12 @@ function GenreTiles() {
   return (
     <Rail title={t('musicBrowseGenres')}>
       {MUSIC_CHART_GENRES.map(({ key }) => (
-        <Link
+        <GenreTile
           key={key}
+          genre={key}
+          name={t(`musicChartGenre.${key}`)}
           to={`${musicTabPaths.discover}?${new URLSearchParams({ genre: key })}`}
-          className="flex h-[88px] w-[168px] flex-none snap-start items-end rounded-[10px] bg-glass p-4 font-bold text-[17px] text-ink transition-colors hover:bg-glass-hover focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          {t(`musicChartGenre.${key}`)}
-        </Link>
+        />
       ))}
     </Rail>
   )

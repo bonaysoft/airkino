@@ -44,6 +44,48 @@
   --color-avatar-7: var(--avatar-7);
   --color-avatar-8: var(--avatar-8);
   --color-avatar-ink: var(--avatar-ink);
+  --color-genre-pop: var(--genre-pop);
+  --color-genre-hip-hop: var(--genre-hip-hop);
+  --color-genre-rock: var(--genre-rock);
+  --color-genre-rnb: var(--genre-rnb);
+  --color-genre-electro: var(--genre-electro);
+  --color-genre-dance: var(--genre-dance);
+  --color-genre-alternative: var(--genre-alternative);
+  --color-genre-asian: var(--genre-asian);
+  --color-genre-jazz: var(--genre-jazz);
+  --color-genre-classical: var(--genre-classical);
+  --color-genre-metal: var(--genre-metal);
+  --color-genre-soul: var(--genre-soul);
+  --color-genre-folk: var(--genre-folk);
+  --color-genre-country: var(--genre-country);
+  --color-genre-latin: var(--genre-latin);
+  --color-genre-blues: var(--genre-blues);
+  --color-genre-reggae: var(--genre-reggae);
+  --color-genre-soundtrack: var(--genre-soundtrack);
+}
+
+/* Music genre tiles (DESIGN.md, Semantic): a genre has no artwork of its own, so its tile takes
+   a hue. One value for both appearances, because a tile keeps the dark ink (data-theme="dark");
+   neighbours in the rail sit far apart on the wheel. */
+:root {
+  --genre-pop: oklch(0.56 0.19 355);
+  --genre-hip-hop: oklch(0.6 0.17 48);
+  --genre-rock: oklch(0.5 0.19 25);
+  --genre-rnb: oklch(0.5 0.17 310);
+  --genre-electro: oklch(0.52 0.16 255);
+  --genre-dance: oklch(0.55 0.11 195);
+  --genre-alternative: oklch(0.48 0.17 285);
+  --genre-asian: oklch(0.55 0.2 12);
+  --genre-jazz: oklch(0.52 0.11 70);
+  --genre-classical: oklch(0.5 0.07 230);
+  --genre-metal: oklch(0.36 0.03 20);
+  --genre-soul: oklch(0.52 0.19 330);
+  --genre-folk: oklch(0.5 0.1 130);
+  --genre-country: oklch(0.48 0.1 55);
+  --genre-latin: oklch(0.6 0.16 35);
+  --genre-blues: oklch(0.42 0.14 265);
+  --genre-reggae: oklch(0.52 0.13 150);
+  --genre-soundtrack: oklch(0.4 0.14 300);
 }
 
 @theme {
