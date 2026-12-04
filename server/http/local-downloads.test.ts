@@ -76,10 +76,10 @@ describe('local download source HTTP contract', () => {
         getLibraryTrack,
         setTrackAvailabilities: async () => undefined,
       },
-      connectorsRepo: {
-        findByKind: async () => ({
-          id: 'connector-1',
-          kind: 'netease',
+      musicSourcesRepo: {
+        findByPlatform: async () => ({
+          id: 'source-1',
+          platform: 'netease',
           enabled: true,
           status: 'connected',
           credentialsEncrypted: encrypted,
@@ -120,6 +120,21 @@ describe('local download source HTTP contract', () => {
     expect(response.headers.has('location')).toBe(false)
     expect(response.headers.get('content-disposition')).toContain('.mp3')
     expect((await fixture('other-user', musicDeps).create('music-track:netease:track:123')).status).toBe(404)
+  })
+
+  it('answers that no music source is set up when the service has none [spec: music/playlist-song-download-source]', async () => {
+    const track = { id: 'track-1', provider: 'netease', externalId: '123', mediaKey: 'netease:track:123' }
+    const f = fixture('user-1', {
+      musicCollectionsRepo: { getTrackByMediaKey: async () => track, getLibraryTrack: async () => track },
+      musicSourcesRepo: { findByPlatform: async () => null },
+      musicPlatforms: new Map([['netease', { capabilities: ['download'], open: vi.fn() }]]),
+    } as unknown as Partial<Deps>)
+    const response = await f.create('music-track:netease:track:123')
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      type: expect.stringMatching(/\/problems\/music-source-not-configured$/),
+      title: 'No music source is set up',
+    })
   })
 
   it('returns the exact magnet without requiring any configured downloader', async () => {

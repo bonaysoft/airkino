@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 const USER_ID = 'music-test-user'
 const CONNECTOR_ID = 'music-test-connector'
+const SOURCE_ID = 'music-test-source'
+const OTHER_USER_ID = 'music-test-other-user'
+const OTHER_CONNECTOR_ID = 'music-test-other-connector'
 
 beforeEach(async () => {
   const now = new Date().toISOString()
@@ -21,6 +24,9 @@ beforeEach(async () => {
     env.DB.prepare(
       'INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).bind(CONNECTOR_ID, USER_ID, 'netease', 'netease-user', 'Netease User', now, now),
+    env.DB.prepare(
+      'INSERT INTO music_sources (id, platform, external_account_id, credentials_encrypted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ).bind(SOURCE_ID, 'netease', 'instance-account', 'v1.sealed', Date.now(), Date.now()),
   ])
 })
 
@@ -71,8 +77,7 @@ describe('music collections repository in D1', () => {
     expect(details?.tracks[0]).toMatchObject({ downloadStatus: 'unknown', downloadCheckedAt: null })
 
     await repo.setTrackAvailabilities(
-      USER_ID,
-      CONNECTOR_ID,
+      SOURCE_ID,
       (details?.tracks ?? []).map((track, index) => {
         const providerDetails: Record<string, string | number | boolean | null> =
           index % 2 === 0 ? {} : { fee: 1, payed: 0 }
@@ -105,10 +110,10 @@ describe('music collections repository in D1', () => {
     await repo.replaceTracks(first.id, [trackInput(1)])
     await repo.replaceTracks(second.id, [trackInput(1)])
 
-    const uncached = await repo.listTracksForAvailabilityCheck(USER_ID, CONNECTOR_ID, '2026-07-21T00:00:00.000Z', 500)
+    const uncached = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
     expect(uncached).toHaveLength(1)
 
-    await repo.setTrackAvailabilities(USER_ID, CONNECTOR_ID, [
+    await repo.setTrackAvailabilities(SOURCE_ID, [
       {
         trackId: uncached[0]?.id ?? '',
         status: 'available',
@@ -118,14 +123,14 @@ describe('music collections repository in D1', () => {
         checkedAt: '2026-07-21T01:00:00.000Z',
       },
     ])
-    const fresh = await repo.listTracksForAvailabilityCheck(USER_ID, CONNECTOR_ID, '2026-07-21T00:00:00.000Z', 500)
+    const fresh = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
     expect(fresh).toEqual([])
     expect((await repo.getDetails(USER_ID, second.id))?.tracks[0]).toMatchObject({ downloadStatus: 'available' })
 
-    await repo.clearTrackAvailabilities(CONNECTOR_ID)
+    await repo.clearTrackAvailabilities(SOURCE_ID)
     expect((await repo.getDetails(USER_ID, first.id))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
 
-    await repo.setTrackAvailabilities(USER_ID, CONNECTOR_ID, [
+    await repo.setTrackAvailabilities(SOURCE_ID, [
       {
         trackId: uncached[0]?.id ?? '',
         status: 'unknown',
@@ -135,12 +140,55 @@ describe('music collections repository in D1', () => {
         checkedAt: '2026-07-21T01:00:00.000Z',
       },
     ])
-    expect(await repo.listTracksForAvailabilityCheck(USER_ID, CONNECTOR_ID, '2026-07-21T00:00:00.000Z', 500)).toEqual(
-      [],
-    )
+    expect(await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)).toEqual([])
     expect(
-      await repo.listTracksForAvailabilityCheck(USER_ID, CONNECTOR_ID, '2026-07-21T02:00:00.000Z', 500),
+      await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T02:00:00.000Z', 500),
     ).toHaveLength(1)
+  })
+
+  it('keeps one answer per music source and song, which every member sees [spec: music/source-availability]', async () => {
+    const now = new Date().toISOString()
+    await env.DB.batch([
+      env.DB.prepare(
+        'INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).bind(OTHER_USER_ID, 'Other Member', 'music-repo-other@airkino.test', 'user', Date.now(), Date.now()),
+      env.DB.prepare(
+        'INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).bind(OTHER_CONNECTOR_ID, OTHER_USER_ID, 'netease', 'other-netease-user', 'Other', now, now),
+    ])
+    const repo = createMusicCollectionsRepo(createDb(env))
+    const mine = await repo.upsert(USER_ID, playlistInput('shared-mine', '2026-07-20T00:00:00.000Z'))
+    const theirs = await repo.upsert(OTHER_USER_ID, {
+      ...playlistInput('shared-theirs', '2026-07-20T00:00:00.000Z'),
+      connectorId: OTHER_CONNECTOR_ID,
+    })
+    await repo.replaceTracks(mine.id, [trackInput(7)])
+    await repo.replaceTracks(theirs.id, [trackInput(7), trackInput(8)])
+
+    // The source checks each song of every member's synced playlists once.
+    const due = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
+    expect(due.map((track) => track.externalId).sort()).toEqual(['track-7', 'track-8'])
+    await repo.setTrackAvailabilities(
+      SOURCE_ID,
+      due.map((track) => ({
+        trackId: track.id,
+        status: track.externalId === 'track-7' ? ('available' as const) : ('unavailable' as const),
+        reason: track.externalId === 'track-7' ? null : ('membership_required' as const),
+        providerCode: '200',
+        providerDetails: {},
+        checkedAt: '2026-07-21T01:00:00.000Z',
+      })),
+    )
+
+    expect((await repo.getDetails(USER_ID, mine.id))?.tracks[0]).toMatchObject({ downloadStatus: 'available' })
+    expect((await repo.getDetails(OTHER_USER_ID, theirs.id))?.tracks.map((track) => track.downloadStatus)).toEqual([
+      'available',
+      'unavailable',
+    ])
+
+    // A removed source's answers are not shown; the next source of the service checks again.
+    await env.DB.prepare('UPDATE music_sources SET deleted_at = ? WHERE id = ?').bind(Date.now(), SOURCE_ID).run()
+    expect((await repo.getDetails(USER_ID, mine.id))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
   })
 })
 

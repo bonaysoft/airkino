@@ -3,9 +3,10 @@ import { type MusicFileTags, prepareMusicFile, supportsMusicFileTagging } from '
 import { fetchNeteaseMusicCover } from '@server/music-tags/cover-loader'
 import { MusicDownloadError, resolveMusicTrackDownload } from '@server/usecases/music-downloads'
 import type { ResolvedMusicResource } from '@server/usecases/ports'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
+import { problem } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const downloadKeyQuerySchema = z.object({
@@ -33,6 +34,13 @@ export function registerPublicMusicDownloadRoutes(routes: Hono<AppEnv>) {
       }
     },
   )
+}
+
+/** A song that cannot be fetched; a missing music source has its own type, which the app explains to members. */
+export function musicDownloadProblem(c: Context<AppEnv>, error: MusicDownloadError): Response {
+  return error.problemType === 'music-source-not-configured'
+    ? problem(c, error.status, 'music-source-not-configured', 'No music source is set up', error.message)
+    : problem(c, error.status, 'music-download-unavailable', 'The music download is unavailable')
 }
 
 export function redirectMusicResource(resource: ResolvedMusicResource, filename: string): Response {

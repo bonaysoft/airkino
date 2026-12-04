@@ -3,9 +3,10 @@ Feature: Music
   MusicBrainz and ListenBrainz catalogue) and Saved (the member's liked albums and songs, and the
   playlists synced from their music connectors). MusicBrainz is the only catalogue (ADR 0016): a
   member gets an album, a song or an artist's albums by requesting it, the way a film is got, and
-  the request fulfils itself from the indexers and the music connectors. A music connector such as
-  Netease only imports the member's playlists and serves songs as a source; whatever is downloaded
-  is filed in the library under its MusicBrainz album (IA D5).
+  the request fulfils itself from the indexers and the music sources. A music connector such as
+  Netease only imports the member's playlists; songs are fetched from the instance's music sources,
+  music service accounts the administrator signs in once, and whatever is downloaded is filed in
+  the library under its MusicBrainz album (IA D5).
   A persistent mini player plays the library's songs while the member moves around the app.
 
   @music/library-browse @web
@@ -113,20 +114,43 @@ Feature: Music
     Then a request for the song's MusicBrainz recording is made
     And a connector's song is never downloaded directly, outside a request
 
-  @music/song-from-connector @usecase
-  Scenario: A song request is fetched from a music connector
+  @music/sources-admin @web
+  Scenario: The administrator signs in a music service as the instance's music source
+    Given an administrator on the music sources next to the indexers
+    When they add NetEase Cloud Music and sign in to its paid account
+    Then the source is listed with its account, its health, its priority and whether it is on
+    And the page says that one account serves every member and that the service's terms limit sharing it
+    And a member who is not an administrator cannot see or change music sources
+
+  @music/song-from-source @usecase
+  Scenario: A song request is fetched from the music sources
     Given an approved request for a song
     When it is fulfilled
-    Then the music connectors are searched for the song, the requester's first, and the first song with the same title, artist, length and version that a connector serves in full is downloaded
+    Then the music sources that are on are searched in their order, and the first song with the same title, artist, length and version that a source serves in full is downloaded
     And the song is filed under its MusicBrainz album, and its download completes the request
-    And a song the library holds completes the request at once, and one no connector has waits and is searched again
+    And a song the library holds completes the request at once, and one no source has waits and is searched again
+    And a member's own NetEase link is never used to fetch audio
 
-  @music/album-from-connector @usecase
-  Scenario: An album no indexer has is fetched song by song from the music connectors
+  @music/album-from-source @usecase
+  Scenario: An album no indexer has is fetched song by song from the music sources
     Given an approved request for an album that no indexer lists
     When it is fulfilled
-    Then each song of the album the library does not hold is fetched from the music connectors, a few at a time
+    Then each song of the album the library does not hold is fetched from the music sources, a few at a time
     And the request is completed once the library holds every song of the album
+
+  @music/source-availability @usecase
+  Scenario: Whether a song can be fetched is checked once for the whole instance
+    Given a music source that is on
+    When the songs of synced playlists are checked
+    Then each song is checked with the source's account and every member sees the same result
+    And a source that must be signed in again is skipped, and its row says so
+
+  @music/playlist-song-download-source @web
+  Scenario: Downloading a playlist song uses the music source of its service
+    Given a member on a synced NetEase playlist
+    When they download one of its songs
+    Then the file comes through the NetEase music source
+    And without one the member is told the administrator has not set up a music source
 
   @music/artist-follow @usecase
   Scenario: Following an artist gets their albums

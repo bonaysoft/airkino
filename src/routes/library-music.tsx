@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { findMusicConnectorUiModule } from '@/features/music-connectors/registry'
 import {
+  ApiError,
   disableMusicCollectionSubscription,
   enableMusicCollectionSubscription,
   getMusicCollection,
@@ -396,6 +397,11 @@ function MusicTrackLocalDownload({ track, supported }: { track: MusicLibraryTrac
     try {
       await startLocalDownload(`music-track:${track.mediaKey}`)
     } catch (error) {
+      // No technical detail for members: only that the administrator has not set the service up.
+      if (error instanceof ApiError && error.problemType === 'music-source-not-configured') {
+        toast.error(t('musicSourceNotConfigured'))
+        return
+      }
       toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
     } finally {
       setSubmitting(false)

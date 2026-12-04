@@ -2,6 +2,7 @@ import {
   ARTIST_FOLLOW_SCOPES,
   BOOK_ANNOTATION_COLORS,
   BOOK_FORMATS,
+  CONNECTOR_LOGIN_PURPOSES,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
@@ -14,6 +15,7 @@ import {
   MEDIA_FILE_MEDIA_TYPES,
   METADATA_ADDON_IDS,
   type MemberNotificationEvent,
+  MUSIC_SOURCE_STATUSES,
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
@@ -711,24 +713,61 @@ export const importRefCache = sqliteTable('import_ref_cache', {
   resolvedAt: text('resolved_at').notNull(),
 })
 
-export const connectorLoginAttempts = sqliteTable('connector_login_attempts', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  kind: text('kind').notNull(),
-  method: text('method').notNull(),
-  stateEncrypted: text('state_encrypted'),
-  challengeJson: text('challenge_json'),
-  responseHash: text('response_hash'),
-  responseSubmittedAt: text('response_submitted_at'),
-  status: text('status', { enum: ['pending', 'connected', 'expired'] })
-    .notNull()
-    .default('pending'),
-  expiresAt: text('expires_at').notNull(),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-})
+export const connectorLoginAttempts = sqliteTable(
+  'connector_login_attempts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    /** A member's own connector, or the instance music source an administrator signs in. */
+    purpose: text('purpose', { enum: CONNECTOR_LOGIN_PURPOSES }).notNull().default('connector'),
+    method: text('method').notNull(),
+    stateEncrypted: text('state_encrypted'),
+    challengeJson: text('challenge_json'),
+    responseHash: text('response_hash'),
+    responseSubmittedAt: text('response_submitted_at'),
+    status: text('status', { enum: ['pending', 'connected', 'expired'] })
+      .notNull()
+      .default('pending'),
+    expiresAt: text('expires_at').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [check('connector_login_attempts_purpose_check', sql`${table.purpose} IN ('connector', 'music_source')`)],
+)
+
+/**
+ * A music service account the administrator signs in once for the whole instance (Admin ›
+ * Indexers › Music sources). Its account fetches the songs requests and members' downloads take
+ * from that service; one live source per platform.
+ */
+export const musicSources = sqliteTable(
+  'music_sources',
+  {
+    id: text('id').primaryKey(),
+    platform: text('platform').notNull(),
+    externalAccountId: text('external_account_id').notNull(),
+    displayName: text('display_name').notNull().default(''),
+    avatarUrl: text('avatar_url'),
+    credentialsEncrypted: text('credentials_encrypted').notNull(),
+    status: text('status', { enum: MUSIC_SOURCE_STATUSES }).notNull().default('connected'),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
+    /** Lower is searched first when a song is fetched. */
+    priority: integer('priority').notNull().default(1),
+    healthMessage: text('health_message'),
+    healthCheckedAt: integer('health_checked_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves finding a platform's live source; one live source per platform.
+    uniqueIndex('music_sources_platform_live_idx').on(table.platform).where(sql`${table.deletedAt} IS NULL`),
+    check('music_sources_status_check', sql`${table.status} IN ('connected', 'reauth_required', 'error')`),
+  ],
+)
 
 export const connectorSyncJobs = sqliteTable(
   'connector_sync_jobs',
@@ -873,15 +912,16 @@ export const musicCollectionTracks = sqliteTable(
   (table) => [uniqueIndex('music_collection_tracks_collection_position_idx').on(table.collectionId, table.position)],
 )
 
+/**
+ * Whether a music source's account can fetch a song in full: a cache of the service's answer,
+ * checked again after a few hours, shared by every member.
+ */
 export const musicTrackAvailability = sqliteTable(
   'music_track_availability',
   {
-    userId: text('user_id')
+    musicSourceId: text('music_source_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    connectorId: text('connector_id')
-      .notNull()
-      .references(() => connectors.id, { onDelete: 'cascade' }),
+      .references(() => musicSources.id, { onDelete: 'cascade' }),
     trackId: text('track_id')
       .notNull()
       .references(() => musicTracks.id, { onDelete: 'cascade' }),
@@ -907,8 +947,8 @@ export const musicTrackAvailability = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
-    uniqueIndex('music_track_availability_connector_track_idx').on(table.connectorId, table.trackId),
-    index('music_track_availability_connector_checked_idx').on(table.connectorId, table.checkedAt),
+    // Serves a song's answer for a source, and the upsert of a check.
+    uniqueIndex('music_track_availability_source_track_idx').on(table.musicSourceId, table.trackId),
   ],
 )
 
@@ -920,9 +960,8 @@ export const musicDownloadKeys = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    connectorId: text('connector_id')
-      .notNull()
-      .references(() => connectors.id, { onDelete: 'cascade' }),
+    /** The source whose account fetches the song; null only on keys that expired before sources existed. */
+    musicSourceId: text('music_source_id').references(() => musicSources.id, { onDelete: 'cascade' }),
     trackId: text('track_id')
       .notNull()
       .references(() => musicTracks.id, { onDelete: 'cascade' }),

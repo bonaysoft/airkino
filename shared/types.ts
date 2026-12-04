@@ -537,6 +537,51 @@ export type ConnectorCapability = 'library.import' | 'music.playlists.read' | 'm
 export type ConnectorAuthMode = string
 export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
 
+/** Whether an instance music source's sign-in still works (Admin › Indexers › Music sources). */
+export const MUSIC_SOURCE_STATUSES = ['connected', 'reauth_required', 'error'] as const
+export type MusicSourceStatus = (typeof MUSIC_SOURCE_STATUSES)[number]
+
+/** What a sign-in attempt signs in: a member's connector, or an administrator's instance music source. */
+export const CONNECTOR_LOGIN_PURPOSES = ['connector', 'music_source'] as const
+export type ConnectorLoginPurpose = (typeof CONNECTOR_LOGIN_PURPOSES)[number]
+
+/**
+ * A music service account the administrator signed in once for the whole instance. Its account
+ * fetches every song a request, an album or a member's Download takes from that service.
+ */
+export interface MusicSourceSummary {
+  id: string
+  platform: string
+  externalAccountId: string
+  displayName: string
+  avatarUrl: string | null
+  status: MusicSourceStatus
+  enabled: boolean
+  /** Lower is searched first. */
+  priority: number
+  healthMessage: string | null
+  healthCheckedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** A music service an administrator can sign in as a music source, and how. */
+export interface MusicSourcePlatformSummary {
+  platform: string
+  authModes: ConnectorAuthMode[]
+}
+
+export interface MusicSourceSignIn {
+  attempt: ConnectorLoginAttempt
+  source: MusicSourceSummary | null
+}
+
+export interface MusicSourceHealthCheck {
+  status: MusicSourceStatus
+  message: string | null
+  checkedAt: string
+}
+
 export interface DoubanConnectorInput {
   profileId: string
   enabled: boolean

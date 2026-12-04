@@ -101,7 +101,7 @@ describe('matchRecording [spec: music/playlist-songs-matched]', () => {
   })
 })
 
-describe('matchSourceSong [spec: music/song-from-connector]', () => {
+describe('matchSourceSong [spec: music/song-from-source]', () => {
   const recording = { title: '晴天', artists: ['周杰伦'], lengthMs: 269_000 }
   const offered = (title: string, overrides: Partial<{ artists: string[]; durationMs: number | null }> = {}) => ({
     id: title,

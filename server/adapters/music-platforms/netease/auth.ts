@@ -401,6 +401,12 @@ async function createRiskVerification(data: NeteaseRiskData, cookies: string[]) 
   }
 }
 
+/** The account the cookies sign in, or null when they no longer do. */
+export async function readAccount(cookies: string[]): Promise<ConnectedMusicAccount | null> {
+  const response = await weapiRequest<{ profile?: NeteaseProfile }>('/weapi/w/nuser/account/get', {}, cookies)
+  return toProfile(response.body.profile)
+}
+
 async function getAccount(cookies: string[]) {
   const response = await weapiRequest<{ profile?: NeteaseProfile }>('/weapi/w/nuser/account/get', {}, cookies)
   const profile = toProfile(response.body.profile)

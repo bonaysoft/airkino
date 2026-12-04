@@ -34,6 +34,7 @@ export async function startTraktLogin(deps: Deps, env: Env, userId: string): Pro
     id: crypto.randomUUID(),
     userId,
     kind: 'trakt',
+    purpose: 'connector',
     method: 'device',
     stateEncrypted: await encryptConnectorPayload(env.connectorCredentialsSecret, { deviceCode: code.deviceCode }),
     challenge,

@@ -72,6 +72,7 @@ import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
+import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
@@ -156,6 +157,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     libraryRepo: createLibraryRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
+    musicSourcesRepo: createMusicSourcesRepo(db),
     connectorSyncJobsRepo: createConnectorSyncJobsRepo(db),
     connectorSyncQueue: {
       async enqueue(input) {

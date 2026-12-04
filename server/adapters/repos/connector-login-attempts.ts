@@ -44,6 +44,7 @@ function toRecord(row: typeof connectorLoginAttempts.$inferSelect) {
     id: row.id,
     userId: row.userId,
     kind: row.kind,
+    purpose: row.purpose,
     method: row.method,
     stateEncrypted: row.stateEncrypted,
     challenge: row.challengeJson ? JSON.parse(row.challengeJson) : null,

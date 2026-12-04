@@ -657,7 +657,7 @@ describe('indexer activity [spec: indexing/indexer-activity]', () => {
   })
 })
 
-describe('music requests filled by sources [spec: music/album-from-connector]', () => {
+describe('music requests filled by sources [spec: music/album-from-source]', () => {
   const ALBUM = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
 
   it('fetches an album no indexer has from the music connectors, and a song from them alone', async () => {
