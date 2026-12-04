@@ -39,11 +39,10 @@ describe('player model', () => {
   })
 
   it('reads buffered stretches as shares and cycles subtitles [spec: playback/play-while-downloading]', () => {
-    const ranges = {
-      length: 2,
-      start: (index: number) => [0, 50][index] as number,
-      end: (index: number) => [20, 300][index] as number,
-    }
+    const ranges: Array<[number, number]> = [
+      [0, 20],
+      [50, 300],
+    ]
     expect(bufferedShares(ranges, 200)).toEqual([
       [0, 0.1],
       [0.25, 1],

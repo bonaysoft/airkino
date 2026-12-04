@@ -14,12 +14,74 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
+class FakeTextTrack extends EventTarget {
+  readonly cues = [] as unknown as TextTrackCueList
+  readonly activeCues = [] as unknown as TextTrackCueList
+  #mode: TextTrackMode = 'disabled'
+  constructor(
+    readonly element: HTMLTrackElement,
+    private readonly list: FakeTextTrackList,
+  ) {
+    super()
+  }
+  get id() {
+    return this.element.id
+  }
+  get kind() {
+    return this.element.kind
+  }
+  get label() {
+    return this.element.label
+  }
+  get language() {
+    return this.element.srclang
+  }
+  get mode() {
+    return this.#mode
+  }
+  set mode(value: TextTrackMode) {
+    if (value === this.#mode) return
+    this.#mode = value
+    queueMicrotask(() => this.list.dispatchEvent(new Event('change')))
+  }
+}
+
+class FakeTextTrackList extends EventTarget {
+  [index: number]: FakeTextTrack
+  length = 0
+  readonly #tracks = new Map<HTMLTrackElement, FakeTextTrack>()
+  constructor(private readonly media: HTMLMediaElement) {
+    super()
+  }
+  sync(): this {
+    const elements = [...this.media.querySelectorAll('track')]
+    for (let index = 0; index < this.length; index++) delete this[index]
+    elements.forEach((element, index) => {
+      let track = this.#tracks.get(element)
+      if (!track) {
+        track = new FakeTextTrack(element, this)
+        this.#tracks.set(element, track)
+      }
+      this[index] = track
+    })
+    this.length = elements.length
+    return this
+  }
+  getTrackById(id: string) {
+    return [...this.#tracks.values()].find((track) => track.id === id) ?? null
+  }
+  *[Symbol.iterator]() {
+    for (let index = 0; index < this.length; index++) yield this[index] as FakeTextTrack
+  }
+}
+
 const DUNE = 693134
 const SEVERANCE = 95396
 
 /**
  * jsdom has no media pipeline: this gives video elements a clock, play and pause, a length, and
- * text tracks built from their <track> children, the way a browser exposes them.
+ * text tracks built from their <track> children, the way a browser exposes them: a seek ends with
+ * `seeked`, and switching a track's mode raises `change` on the track list.
  */
 const media = { duration: 6000 }
 beforeAll(() => {
@@ -28,8 +90,25 @@ beforeAll(() => {
     if (!state.has(element)) state.set(element, { time: 0, paused: true })
     return state.get(element) as { time: number; paused: boolean }
   }
-  const trackModes = new WeakMap<HTMLTrackElement, TextTrackMode>()
+  const trackLists = new WeakMap<HTMLMediaElement, FakeTextTrackList>()
+  // Like Chromium and Firefox, which list no audio tracks.
+  const audioLists = new WeakMap<HTMLMediaElement, EventTarget>()
+  const noTracks = (element: HTMLMediaElement) => {
+    if (!audioLists.has(element))
+      audioLists.set(element, Object.assign(new EventTarget(), { length: 0, *[Symbol.iterator]() {} }))
+    return audioLists.get(element)
+  }
   Object.defineProperties(HTMLMediaElement.prototype, {
+    readyState: { configurable: true, get: () => HTMLMediaElement.HAVE_METADATA },
+    error: { configurable: true, get: () => null },
+    buffered: { configurable: true, get: () => ({ length: 0, start: () => 0, end: () => 0 }) },
+    seekable: { configurable: true, get: () => ({ length: 1, start: () => 0, end: () => media.duration }) },
+    audioTracks: {
+      configurable: true,
+      get(this: HTMLMediaElement) {
+        return noTracks(this)
+      },
+    },
     currentTime: {
       configurable: true,
       get(this: HTMLMediaElement) {
@@ -37,6 +116,7 @@ beforeAll(() => {
       },
       set(this: HTMLMediaElement, value: number) {
         of(this).time = value
+        queueMicrotask(() => this.dispatchEvent(new Event('seeked')))
       },
     },
     duration: { configurable: true, get: () => media.duration },
@@ -66,22 +146,20 @@ beforeAll(() => {
     textTracks: {
       configurable: true,
       get(this: HTMLMediaElement) {
-        return [...this.querySelectorAll('track')].map((element) => ({
-          id: element.id,
-          kind: element.kind,
-          label: element.label,
-          language: element.srclang,
-          get mode() {
-            return trackModes.get(element) ?? 'disabled'
-          },
-          set mode(value: TextTrackMode) {
-            trackModes.set(element, value)
-          },
-        }))
+        let list = trackLists.get(this)
+        if (!list) {
+          list = new FakeTextTrackList(this)
+          trackLists.set(this, list)
+        }
+        return list.sync()
       },
     },
   })
   Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true })
+  Object.defineProperty(HTMLVideoElement.prototype, 'requestPictureInPicture', {
+    configurable: true,
+    value: () => Promise.reject(new Error('jsdom has no picture in picture')),
+  })
   HTMLElement.prototype.setPointerCapture = () => {}
   HTMLElement.prototype.releasePointerCapture = () => {}
 })
@@ -114,10 +192,10 @@ describe('web player', () => {
       'Default audio',
     )
     fireEvent.click(within(subtitles).getByRole('menuitemradio', { name: 'Off' }))
-    expect(tracksButton).toHaveTextContent('Off')
+    await waitFor(() => expect(tracksButton).toHaveTextContent('Off'))
     // C switches subtitles back on; Escape closes the panel.
     fireEvent.keyDown(window, { key: 'c' })
-    expect(tracksButton).toHaveTextContent('简体中文')
+    await waitFor(() => expect(tracksButton).toHaveTextContent('简体中文'))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Subtitles' })).toBeNull()
 
@@ -183,8 +261,7 @@ describe('web player', () => {
     })
     fireEvent(video, new Event('progress'))
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
-    const stretch = scrub.querySelector('[style*="width: 20%"]')
-    expect(stretch).toHaveClass('bg-in-flight/55')
+    await waitFor(() => expect(scrub.querySelector('[style*="width: 20%"]')).toHaveClass('bg-in-flight/55'))
     // While it downloads the preview shows the time only, so hovering pulls no far pieces.
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
     fireEvent.pointerMove(scrub, { clientX: 100 })
@@ -202,6 +279,7 @@ describe('web player', () => {
     serveFilm({})
     renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
     const video = await screen.findByLabelText('Dune: Part Two', { selector: 'video' })
+    Object.defineProperty(video, 'error', { configurable: true, value: { code: 4, message: '' } })
     fireEvent(video, new Event('error'))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
   })
@@ -223,6 +301,7 @@ describe('web player for series', () => {
     expect(video.currentTime).toBe(90)
     video.currentTime = 45
     fireEvent(video, new Event('timeupdate'))
+    await screen.findByRole('button', { name: /Skip intro/ })
     fireEvent.keyDown(window, { key: 's' })
     expect(video.currentTime).toBe(90)
   })
@@ -277,7 +356,7 @@ describe('web player for series', () => {
     // Without credits markers the card comes half a minute before the end.
     video.currentTime = 2975
     fireEvent(video, new Event('timeupdate'))
-    expect(screen.getByRole('region', { name: 'Next episode' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Next episode' })).toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_500)
     })

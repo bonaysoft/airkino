@@ -1,33 +1,28 @@
-import { useState } from 'react'
+import { I18nProvider } from '@videojs/react/i18n'
+import { VideoPlayer as Player, Video, VideoSkin } from '@videojs/react/video'
+import '@videojs/react/video/skin.css'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
 /**
- * The browser's own player over one stream: an indexed file, or a download's file while it
- * downloads. The complete player (tracks, resume, keyboard) replaces it later (G18).
+ * Video.js's own skin over one stream: an indexed file, or a download's file while it downloads.
+ * The skin brings its own error dialog. The full-screen web player (web-player.tsx) draws
+ * Airkino's controls over the same engine.
  */
 export function VideoPlayer({ src, label, className }: { src: string; label: string; className?: string }) {
-  const { t } = useTranslation()
-  const [failed, setFailed] = useState(false)
+  const { i18n } = useTranslation()
   return (
-    <div className="grid gap-2">
-      {/* biome-ignore lint/a11y/useMediaCaption: archived releases carry no caption track to offer */}
-      <video
-        src={src}
-        controls
-        autoPlay
-        playsInline
-        preload="auto"
-        aria-label={label}
-        className={cn('aspect-video w-full rounded-lg bg-shade', className)}
-        onError={() => setFailed(true)}
-        onPlaying={() => setFailed(false)}
-      />
-      {failed ? (
-        <p role="alert" className="text-destructive text-sm">
-          {t('playerFailed')}
-        </p>
-      ) : null}
-    </div>
+    <I18nProvider locale={i18n.language}>
+      <Player>
+        <VideoSkin
+          className={cn(
+            'aspect-video w-full overflow-hidden rounded-lg bg-shade [--media-accent-color:var(--brand)] [--media-accent-text-color:var(--brand-ink)] [--media-border-radius:var(--radius-lg)] [--media-object-fit:contain]',
+            className,
+          )}
+        >
+          <Video src={src} autoPlay playsInline preload="auto" aria-label={label} />
+        </VideoSkin>
+      </Player>
+    </I18nProvider>
   )
 }

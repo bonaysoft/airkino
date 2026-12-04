@@ -1,5 +1,8 @@
 import type { ExternalSubtitle, PlaybackState } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
+import { Container, createPlayer, type MediaTextTrack, useActiveTextCues } from '@videojs/react'
+import { I18nProvider } from '@videojs/react/i18n'
+import { Video, videoFeatures } from '@videojs/react/video'
 import {
   ArrowLeft,
   Captions,
@@ -84,35 +87,26 @@ interface WebPlayerProps {
 type Panel = 'tracks' | 'episodes' | null
 
 interface TrackChoice {
-  /** "off", or the text track's index in video.textTracks. */
+  /** "off", or the track's id in the player's text track list. */
   key: string
   label: string
   note: string | null
-  language: string
 }
 
 interface AudioChoice {
-  index: number
+  id: string
   label: string
   note: string | null
   enabled: boolean
 }
 
-// The browser's audio track list (Safari; Chromium behind a flag). Not in the DOM typings.
-interface AudioTrackLike {
-  enabled: boolean
-  label: string
-  language: string
-  kind: string
-}
-interface AudioTrackListLike {
-  length: number
-  [index: number]: AudioTrackLike
-  addEventListener?(type: string, listener: () => void): void
-  removeEventListener?(type: string, listener: () => void): void
-}
+const SUBTITLES_OFF = 'off'
 
-const HIDE_CONTROLS_MS = 3_000
+// Video.js holds the media state (time, buffering, volume, tracks, full screen, picture in
+// picture, idle controls); this file draws Airkino's own controls over it.
+const { Player, usePlayer } = createPlayer({ features: videoFeatures })
+
+const isSubtitleTrack = (track: MediaTextTrack) => track.kind === 'subtitles' || track.kind === 'captions'
 
 /**
  * The web player (docs/redesign/prototypes/player.html): the video fills the screen, with
@@ -120,7 +114,18 @@ const HIDE_CONTROLS_MS = 3_000
  * from the shared play state, skip intro and next episode for series, keyboard control, and play
  * while downloading. Progress is saved to the play state Jellyfin clients share.
  */
-export function WebPlayer({
+export function WebPlayer(props: WebPlayerProps) {
+  const { i18n } = useTranslation()
+  return (
+    <I18nProvider locale={i18n.language}>
+      <Player>
+        <PlayerSurface {...props} />
+      </Player>
+    </I18nProvider>
+  )
+}
+
+function PlayerSurface({
   src,
   title,
   subtitle,
@@ -136,52 +141,50 @@ export function WebPlayer({
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const rootRef = useRef<HTMLDivElement>(null)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const [playing, setPlaying] = useState(false)
-  const [waiting, setWaiting] = useState(true)
-  const [failed, setFailed] = useState(false)
-  const [time, setTime] = useState(0)
-  const [duration, setDuration] = useState(playback?.durationSeconds ?? 0)
-  const [buffered, setBuffered] = useState<Array<[number, number]>>([])
-  const [volume, setVolume] = useState(1)
-  const [muted, setMuted] = useState(false)
+  const store = usePlayer()
+
+  const paused = usePlayer((state) => state.paused)
+  const waiting = usePlayer((state) => state.waiting || (!state.canPlay && !state.error))
+  const failed = usePlayer((state) => state.error !== null)
+  const time = usePlayer((state) => state.currentTime)
+  const mediaDuration = usePlayer((state) => state.duration)
+  const bufferedRanges = usePlayer((state) => state.buffered)
+  const volume = usePlayer((state) => state.volume)
+  const muted = usePlayer((state) => state.muted)
+  const fullscreen = usePlayer((state) => state.isFullscreen)
+  const pipAvailable = usePlayer((state) => state.pictureInPictureAvailability === 'available')
+  const userActive = usePlayer((state) => state.controlsVisible)
+  const textTrackList = usePlayer((state) => state.textTrackList)
+  const audioTrackList = usePlayer((state) => state.audioTrackList)
+
+  const duration = mediaDuration || playback?.durationSeconds || 0
+  const playing = !paused
   const [panel, setPanel] = useState<Panel>(null)
-  const [controlsVisible, setControlsVisible] = useState(true)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [textTracks, setTextTracks] = useState<TrackChoice[]>([])
-  const [textTrack, setTextTrack] = useState('off')
-  const [audioTracks, setAudioTracks] = useState<AudioChoice[]>([])
   const [nextDismissed, setNextDismissed] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
-  const hideTimer = useRef<number | null>(null)
   const resumed = useRef(false)
   const pickedSubtitle = useRef(false)
 
-  const video = () => videoRef.current
-
   // ── Saving progress ─────────────────────────────────────────────────────
   // The last place and length seen, kept outside React so the report on closing still has them
-  // after the video element is gone.
+  // after the media is detached.
   const position = useRef({ time: 0, duration: Number.NaN })
+  useEffect(() => {
+    if (mediaDuration > 0) position.current = { time, duration: mediaDuration }
+  }, [time, mediaDuration])
   const report = useCallback(
     (stopped: boolean, keepalive = false) => {
-      const element = videoRef.current
-      if (element) {
-        position.current = {
-          time: element.ended ? element.duration : element.currentTime,
-          duration: element.duration,
-        }
-      }
-      const { time: at, duration: length } = position.current
+      const { currentTime, duration: length, ended } = store.state
+      if (length > 0) position.current = { time: ended ? length : currentTime, duration: length }
+      const { time: at, duration: known } = position.current
       if (!playbackTitle || !resumed.current || !Number.isFinite(at) || at <= 0) return
       void reportPlayback(
         playbackTitle,
-        { positionSeconds: at, durationSeconds: Number.isFinite(length) ? length : null, stopped },
+        { positionSeconds: at, durationSeconds: Number.isFinite(known) ? known : null, stopped },
         { keepalive },
       ).catch(() => undefined)
     },
-    [playbackTitle],
+    [playbackTitle, store],
   )
 
   useEffect(() => {
@@ -202,158 +205,85 @@ export function WebPlayer({
   }, [report, queryClient])
 
   // ── Tracks ──────────────────────────────────────────────────────────────
-  const readTracks = useCallback(() => {
-    const element = videoRef.current
-    if (!element) return
-    const choices: TrackChoice[] = [{ key: 'off', label: t('playerSubtitlesOff'), note: null, language: '' }]
-    const textList = element.textTracks ?? []
-    for (let index = 0; index < textList.length; index++) {
-      const track = textList[index]
-      if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
-      const stored = subtitles.find((candidate) => `subtitle-${candidate.id}` === track.id)
-      choices.push({
-        key: String(index),
-        label: track.label || languageName(track.language, i18n.language) || t('playerTrackUnnamed'),
-        note: stored
-          ? t('playerSubtitleExternal', { format: stored.format.toUpperCase() })
-          : t('playerSubtitleEmbedded'),
-        language: track.language,
-      })
-    }
-    setTextTracks(choices)
-    // The chosen track is "hidden": its cues are drawn by the player, above the controls.
-    const showing = choices.find((choice) => choice.key !== 'off' && textList[Number(choice.key)]?.mode !== 'disabled')
-    setTextTrack(showing?.key ?? 'off')
+  const subtitleTracks = useMemo(() => textTrackList.filter(isSubtitleTrack), [textTrackList])
+  const textTracks = useMemo<TrackChoice[]>(
+    () => [
+      { key: SUBTITLES_OFF, label: t('playerSubtitlesOff'), note: null },
+      ...subtitleTracks.map((track) => {
+        const stored = subtitles.find((candidate) => `subtitle-${candidate.id}` === track.id)
+        return {
+          key: track.id,
+          label: track.label || languageName(track.language, i18n.language) || t('playerTrackUnnamed'),
+          note: stored
+            ? t('playerSubtitleExternal', { format: stored.format.toUpperCase() })
+            : t('playerSubtitleEmbedded'),
+        }
+      }),
+    ],
+    [subtitleTracks, subtitles, t, i18n.language],
+  )
+  const textTrack = subtitleTracks.find((track) => track.mode === 'showing')?.id ?? SUBTITLES_OFF
 
-    const list = (element as HTMLVideoElement & { audioTracks?: AudioTrackListLike }).audioTracks
-    const audio: AudioChoice[] = []
-    if (list) {
-      for (let index = 0; index < list.length; index++) {
-        const track = list[index]
-        audio.push({
-          index,
-          label:
-            track.label || languageName(track.language, i18n.language) || t('playerTrackNumber', { number: index + 1 }),
-          note: track.kind === 'commentary' ? t('playerAudioCommentary') : null,
-          enabled: track.enabled,
-        })
-      }
-    }
-    setAudioTracks(audio)
-  }, [subtitles, t, i18n.language])
+  const audioTracks = useMemo<AudioChoice[]>(
+    () =>
+      audioTrackList.map((track, index) => ({
+        id: track.id,
+        label:
+          track.label || languageName(track.language, i18n.language) || t('playerTrackNumber', { number: index + 1 }),
+        note: track.kind === 'commentary' ? t('playerAudioCommentary') : null,
+        enabled: track.enabled,
+      })),
+    [audioTrackList, t, i18n.language],
+  )
 
-  const selectTextTrack = useCallback((key: string) => {
-    const element = videoRef.current
-    if (!element) return
-    for (let index = 0; index < element.textTracks.length; index++) {
-      const track = element.textTracks[index]
-      if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
-      track.mode = String(index) === key ? 'hidden' : 'disabled'
-    }
-    setTextTrack(key)
-  }, [])
-
-  // The chosen subtitle's current lines, drawn above the control bar rather than under it.
-  const [cueLines, setCueLines] = useState<string[]>([])
-  useEffect(() => {
-    const track = textTrack === 'off' ? undefined : videoRef.current?.textTracks?.[Number(textTrack)]
-    if (!track) {
-      setCueLines([])
-      return
-    }
-    const onCueChange = () => {
-      const lines: string[] = []
-      const active = track.activeCues
-      for (let index = 0; index < (active?.length ?? 0); index++) {
-        const cue = active?.[index] as VTTCue | undefined
-        if (cue?.text) lines.push(cue.text.replace(/<[^>]+>/g, ''))
-      }
-      setCueLines(lines)
-    }
-    onCueChange()
-    track.addEventListener?.('cuechange', onCueChange)
-    return () => track.removeEventListener?.('cuechange', onCueChange)
-  }, [textTrack])
-
-  const selectAudioTrack = (index: number) => {
-    const list = (videoRef.current as (HTMLVideoElement & { audioTracks?: AudioTrackListLike }) | null)?.audioTracks
-    if (!list) return
-    for (let position = 0; position < list.length; position++) list[position].enabled = position === index
-    readTracks()
-  }
+  const selectTextTrack = useCallback(
+    (key: string) => store.selectSubtitlesTrack(key === SUBTITLES_OFF ? null : key),
+    [store],
+  )
 
   // The stored subtitle the file marks as default, else one in the reader's language.
   useEffect(() => {
-    if (pickedSubtitle.current || textTracks.length <= 1) return
+    if (pickedSubtitle.current || subtitleTracks.length === 0) return
     pickedSubtitle.current = true
-    const element = videoRef.current
-    if (!element) return
     const preferred =
       subtitles.find((candidate) => candidate.isDefault || candidate.isForced) ??
       subtitles.find((candidate) => matchesLanguage(candidate.language, i18n.language))
-    if (!preferred) return
-    for (let index = 0; index < element.textTracks.length; index++) {
-      if (element.textTracks[index].id === `subtitle-${preferred.id}`) selectTextTrack(String(index))
+    if (preferred && subtitleTracks.some((track) => track.id === `subtitle-${preferred.id}`)) {
+      selectTextTrack(`subtitle-${preferred.id}`)
     }
-  }, [textTracks, subtitles, i18n.language, selectTextTrack])
+  }, [subtitleTracks, subtitles, i18n.language, selectTextTrack])
 
-  useEffect(() => {
-    const element = videoRef.current
-    if (!element) return
-    // Not every engine (jsdom among them) lets a track list be listened to.
-    const tracks = element.textTracks as TextTrackList | undefined
-    tracks?.addEventListener?.('addtrack', readTracks)
-    tracks?.addEventListener?.('removetrack', readTracks)
-    const audio = (element as HTMLVideoElement & { audioTracks?: AudioTrackListLike }).audioTracks
-    audio?.addEventListener?.('addtrack', readTracks)
-    audio?.addEventListener?.('change', readTracks)
-    readTracks()
-    return () => {
-      tracks?.removeEventListener?.('addtrack', readTracks)
-      tracks?.removeEventListener?.('removetrack', readTracks)
-      audio?.removeEventListener?.('addtrack', readTracks)
-      audio?.removeEventListener?.('change', readTracks)
-    }
-  }, [readTracks])
+  // The chosen subtitle's current lines, drawn above the control bar rather than under it; the
+  // browser's own rendering of the cues is hidden (see the video's class).
+  const showingFilter = useCallback((track: MediaTextTrack) => track.id === textTrack, [textTrack])
+  const activeCues = useActiveTextCues(showingFilter)
+  const cueLines = textTrack === SUBTITLES_OFF ? [] : activeCues.map((cue) => cue.text.replace(/<[^>]+>/g, ''))
 
   // ── Controls ────────────────────────────────────────────────────────────
-  const showControls = useCallback(() => {
-    setControlsVisible(true)
-    if (hideTimer.current) window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setControlsVisible(false), HIDE_CONTROLS_MS)
-  }, [])
-  useEffect(
-    () => () => {
-      if (hideTimer.current) window.clearTimeout(hideTimer.current)
-    },
-    [],
-  )
+  // An open panel or a failed title keeps the controls up.
+  useEffect(() => {
+    if (panel === null && !failed) return
+    return store.requestControlsLock()
+  }, [panel, failed, store])
+
+  const showControls = useCallback(() => store.toggleControls(true), [store])
 
   const togglePlay = useCallback(() => {
-    const element = videoRef.current
-    if (!element) return
-    if (element.paused || element.ended) void element.play().catch(() => undefined)
-    else element.pause()
-  }, [])
+    if (store.state.paused || store.state.ended) void store.play().catch(() => undefined)
+    else store.pause()
+  }, [store])
 
-  const seekTo = useCallback((seconds: number) => {
-    const element = videoRef.current
-    if (!element) return
-    const end = Number.isFinite(element.duration) ? element.duration : seconds
-    element.currentTime = Math.min(Math.max(0, seconds), end)
-    setTime(element.currentTime)
-  }, [])
+  const seekTo = useCallback(
+    (seconds: number) => {
+      const length = store.state.duration
+      void store.seek(Math.min(Math.max(0, seconds), length > 0 ? length : seconds))
+    },
+    [store],
+  )
 
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
-    else void rootRef.current?.requestFullscreen?.().catch(() => undefined)
-  }, [])
-
-  useEffect(() => {
-    const onChange = () => setFullscreen(Boolean(document.fullscreenElement))
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
+    void (store.state.isFullscreen ? store.exitFullscreen() : store.requestFullscreen()).catch(() => undefined)
+  }, [store])
 
   const intro = playback?.intro ?? null
   const showSkip = inIntro(time, intro)
@@ -384,23 +314,20 @@ export function WebPlayer({
 
   const runCommand = useCallback(
     (command: PlayerCommand) => {
-      const element = videoRef.current
-      if (!element) return
       switch (command.type) {
         case 'toggle-play':
           togglePlay()
           break
         case 'seek-by':
-          seekTo(element.currentTime + command.seconds)
+          seekTo(store.state.currentTime + command.seconds)
           break
         case 'volume-by': {
-          const value = Math.min(1, Math.max(0, element.volume + command.delta))
-          element.volume = value
-          element.muted = value === 0
+          const value = store.setVolume(store.state.volume + command.delta)
+          store.setMuted(value === 0)
           break
         }
         case 'toggle-mute':
-          element.muted = !element.muted
+          store.setMuted(!store.state.muted)
           break
         case 'toggle-fullscreen':
           toggleFullscreen()
@@ -417,7 +344,7 @@ export function WebPlayer({
           goNext()
           break
         case 'skip-intro':
-          if (intro && inIntro(element.currentTime, intro)) seekTo(intro.end)
+          if (intro && inIntro(store.state.currentTime, intro)) seekTo(intro.end)
           break
         case 'escape':
           if (panel) setPanel(null)
@@ -425,7 +352,19 @@ export function WebPlayer({
       }
       showControls()
     },
-    [togglePlay, seekTo, toggleFullscreen, selectTextTrack, textTracks, textTrack, goNext, intro, panel, showControls],
+    [
+      store,
+      togglePlay,
+      seekTo,
+      toggleFullscreen,
+      selectTextTrack,
+      textTracks,
+      textTrack,
+      goNext,
+      intro,
+      panel,
+      showControls,
+    ],
   )
 
   useEffect(() => {
@@ -442,91 +381,43 @@ export function WebPlayer({
     return () => window.removeEventListener('keydown', onKey)
   }, [runCommand])
 
-  // ── Video events ────────────────────────────────────────────────────────
-  const onLoadedMetadata = () => {
-    const element = video()
-    if (!element) return
-    if (Number.isFinite(element.duration)) setDuration(element.duration)
-    if (!resumed.current) {
-      resumed.current = true
-      const position = playback?.positionSeconds ?? 0
-      if (position > 0 && (!Number.isFinite(element.duration) || position < element.duration - 5)) {
-        element.currentTime = position
-      }
-    }
-    readTracks()
-  }
-
-  const onProgress = () => {
-    const element = video()
-    if (element) setBuffered(bufferedShares(element.buffered, element.duration))
-  }
+  // ── Media events ────────────────────────────────────────────────────────
+  // Resume once the length is known, unless the saved place is at the very end.
+  useEffect(() => {
+    if (resumed.current || mediaDuration <= 0) return
+    resumed.current = true
+    const at = playback?.positionSeconds ?? 0
+    if (at > 0 && at < mediaDuration - 5) void store.seek(at)
+  }, [mediaDuration, playback, store])
 
   const onEnded = () => {
     report(true)
     if (next && !nextDismissed) goNext()
   }
 
-  const volumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
-  const VolumeIcon = volumeIcon
-  const currentSubtitle = textTracks.find((choice) => choice.key === textTrack && choice.key !== 'off')
-  const chromeVisible = controlsVisible || !playing || panel !== null || failed
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+  const currentSubtitle = textTracks.find((choice) => choice.key === textTrack && choice.key !== SUBTITLES_OFF)
+  const chromeVisible = userActive || panel !== null || failed
   const share = duration ? clampShare(time / duration) : 0
+  const buffered = useMemo(() => bufferedShares(bufferedRanges, mediaDuration), [bufferedRanges, mediaDuration])
 
   return (
-    <div
-      ref={rootRef}
+    <Container
       data-theme="dark"
       className={cn('fixed inset-0 z-50 overflow-hidden bg-shade text-ink', !chromeVisible && 'cursor-none')}
-      onPointerMove={showControls}
-      onPointerDown={showControls}
     >
-      {/* biome-ignore lint/a11y/useMediaCaption: stored subtitles are added as tracks below when the file has any */}
-      <video
-        ref={videoRef}
+      <Video
         src={src}
         poster={poster ?? undefined}
         autoPlay
         playsInline
         preload="auto"
         aria-label={subtitle ? `${title} · ${subtitle}` : title}
-        className="absolute inset-0 size-full object-contain"
+        className="absolute inset-0 size-full object-contain [&::cue]:bg-transparent [&::cue]:text-transparent"
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
-        onLoadedMetadata={onLoadedMetadata}
-        onDurationChange={() => {
-          const element = video()
-          if (element && Number.isFinite(element.duration)) setDuration(element.duration)
-        }}
-        onTimeUpdate={() => {
-          const element = video()
-          if (!element) return
-          position.current = { time: element.currentTime, duration: element.duration }
-          setTime(element.currentTime)
-        }}
-        onProgress={onProgress}
-        onPlay={() => setPlaying(true)}
-        onPause={() => {
-          setPlaying(false)
-          report(false)
-        }}
-        onPlaying={() => {
-          setWaiting(false)
-          setFailed(false)
-        }}
-        onWaiting={() => setWaiting(true)}
-        onCanPlay={() => setWaiting(false)}
+        onPause={() => report(false)}
         onEnded={onEnded}
-        onError={() => {
-          setFailed(true)
-          setWaiting(false)
-        }}
-        onVolumeChange={() => {
-          const element = video()
-          if (!element) return
-          setVolume(element.volume)
-          setMuted(element.muted)
-        }}
       >
         {subtitles.map((track) => (
           <track
@@ -538,7 +429,7 @@ export function WebPlayer({
             label={track.label}
           />
         ))}
-      </video>
+      </Video>
 
       <div
         aria-hidden="true"
@@ -672,10 +563,8 @@ export function WebPlayer({
                 value={muted ? 0 : volume}
                 aria-label={t('playerVolume')}
                 onChange={(event) => {
-                  const element = video()
-                  if (!element) return
-                  element.volume = Number(event.target.value)
-                  element.muted = element.volume === 0
+                  const value = store.setVolume(Number(event.target.value))
+                  store.setMuted(value === 0)
                 }}
                 className="w-0 accent-[var(--brand)] opacity-0 transition-all duration-200 focus-visible:w-24 focus-visible:opacity-100 group-hover/volume:w-24 group-hover/volume:opacity-100"
               />
@@ -702,16 +591,14 @@ export function WebPlayer({
                 <ListVideo aria-hidden="true" />
               </ControlButton>
             ) : null}
-            {typeof document !== 'undefined' && document.pictureInPictureEnabled ? (
+            {pipAvailable ? (
               <ControlButton
                 label={t('playerPictureInPicture')}
-                onClick={() => {
-                  if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined)
-                  else
-                    void video()
-                      ?.requestPictureInPicture()
-                      .catch(() => undefined)
-                }}
+                onClick={() =>
+                  void (
+                    store.state.isPictureInPicture ? store.exitPictureInPicture() : store.requestPictureInPicture()
+                  ).catch(() => undefined)
+                }
               >
                 <PictureInPicture2 aria-hidden="true" />
               </ControlButton>
@@ -742,7 +629,7 @@ export function WebPlayer({
           audio={audioTracks}
           text={textTracks}
           selectedText={textTrack}
-          onAudio={selectAudioTrack}
+          onAudio={(id) => store.selectAudioTrack(id)}
           onText={selectTextTrack}
         />
       ) : null}
@@ -791,7 +678,7 @@ export function WebPlayer({
           </div>
         </section>
       ) : null}
-    </div>
+    </Container>
   )
 }
 
@@ -965,7 +852,7 @@ function TracksPanel({
   audio: AudioChoice[]
   text: TrackChoice[]
   selectedText: string
-  onAudio: (index: number) => void
+  onAudio: (id: string) => void
   onText: (key: string) => void
 }) {
   const { t } = useTranslation()
@@ -976,11 +863,11 @@ function TracksPanel({
         {audio.length > 0 ? (
           audio.map((track) => (
             <TrackOption
-              key={track.index}
+              key={track.id}
               checked={track.enabled}
               label={track.label}
               note={track.note}
-              onSelect={() => onAudio(track.index)}
+              onSelect={() => onAudio(track.id)}
             />
           ))
         ) : (
