@@ -1,4 +1,4 @@
-import type { BookFormat, RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
+import type { RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
@@ -151,9 +151,8 @@ function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>
 
 export function useCreateRequest() {
   const { i18n } = useTranslation()
-  return useRequestMutation(
-    (input: { mediaKey: string; seasonNumber?: number; follow?: boolean; bookFormat?: BookFormat }) =>
-      createRequest(input, getTmdbLanguage(i18n.language)),
+  return useRequestMutation((input: Parameters<typeof createRequest>[0]) =>
+    createRequest(input, getTmdbLanguage(i18n.language)),
   )
 }
 

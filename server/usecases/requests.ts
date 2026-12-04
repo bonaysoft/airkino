@@ -1,8 +1,9 @@
 import { QUOTA_WINDOW_MS, quotaVerdict } from '@server/domain/request-quota'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import { getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
+import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
+  type ArtistFollowScope,
   type BookFormat,
   type OwnRequestPolicy,
   REQUEST_KINDS,
@@ -13,6 +14,7 @@ import {
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
+import { findArtistArtwork } from './music-artwork'
 import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -26,8 +28,10 @@ export interface RequestActor {
 export interface CreateRequestInput {
   mediaKey: string
   seasonNumber?: number
-  /** A series season only: fetch its episodes as they air. */
+  /** A series season only: fetch its episodes as they air. An artist is always followed. */
   follow?: boolean
+  /** An artist only: get their albums released from now on (the default), or every one. */
+  followScope?: ArtistFollowScope
   /** A book only: an ebook (the default) or an audiobook. */
   bookFormat?: BookFormat
 }
@@ -60,7 +64,8 @@ export class RequestQuotaExceededError extends Error {
 export class RequestSeasonMismatchError extends RequestStateConflictError {}
 
 export function requestKind(mediaKey: string): RequestKind {
-  const kind = getMediaKeyLibraryKind(mediaKey)
+  // A song or an artist to follow is a music request as well as an album (ADR 0016).
+  const kind = musicRequestTarget(mediaKey) ? 'music' : getMediaKeyLibraryKind(mediaKey)
   if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')
   return kind
 }
@@ -78,7 +83,11 @@ export async function createRequest(
   if (kind !== 'tv' && input.seasonNumber !== undefined) {
     throw new RequestItemInvalidError('Only a series takes a season.')
   }
-  if (kind !== 'tv' && input.follow) throw new RequestItemInvalidError('Only a series season can be followed.')
+  const artist = musicRequestTarget(input.mediaKey) === 'artist'
+  if (kind !== 'tv' && !artist && input.follow) {
+    throw new RequestItemInvalidError('Only a series season or an artist can be followed.')
+  }
+  if (!artist && input.followScope) throw new RequestItemInvalidError('Only an artist takes a follow scope.')
   if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
   if (await deps.neverGetRepo?.has(input.mediaKey)) {
     throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
@@ -98,7 +107,8 @@ export async function createRequest(
     display,
     createdAt: now,
     status: approved ? 'approved' : 'pending',
-    follow: input.follow ?? false,
+    follow: artist || (input.follow ?? false),
+    followScope: artist ? (input.followScope ?? 'new') : null,
   })
   if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
   if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
@@ -221,6 +231,14 @@ export async function setRequestFollow(
   const request = await getRequest(deps, actor, id)
   if (request.requestedByUserId !== actor.userId && !actor.isAdmin) {
     throw new RequestForbiddenError('Only the requester can change following.')
+  }
+  if (musicRequestTarget(request.mediaKey) === 'artist') {
+    // An artist request is the follow itself: stopping it withdraws the request.
+    if (follow) return request
+    if (!(await deps.requestsRepo.withdraw(id, request.requestedByUserId, Date.now(), ['pending', 'approved']))) {
+      throw new RequestStateConflictError('The artist is no longer followed.')
+    }
+    return { ...request, follow: false }
   }
   if (requestKind(request.mediaKey) !== 'tv') throw new RequestItemInvalidError('Only a series season can be followed.')
   if (request.status === 'rejected')
@@ -363,7 +381,21 @@ async function describeItem(
       imageUrl: book.coverUrl,
     }
   }
-  const album = await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)
+  const targets = await resolveMusicTargets(deps)
+  const target = musicRequestTarget(mediaKey)
+  if (target === 'artist') {
+    const artist = await deps.musicProvider.artist(targets, mediaKey)
+    const photos = await findArtistArtwork(deps, [
+      { key: artist.mediaKey, name: artist.name, deezerIds: artist.deezerIds },
+    ]).catch(() => null)
+    return { title: artist.name, year: null, imageUrl: photos?.get(artist.mediaKey)?.imageUrl ?? null }
+  }
+  if (target === 'song') {
+    const song = await deps.musicProvider.recording(targets, mediaKey)
+    const by = song.artists.map((artist) => artist.name).join(', ')
+    return { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: null }
+  }
+  const album = await deps.musicProvider.details(targets, mediaKey)
   return {
     title: album.title,
     year: album.releaseYear,

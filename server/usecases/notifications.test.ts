@@ -144,6 +144,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     downloadOwnerId: null,
     display: { title: 'Dune', year: '2021', imageUrl: null },
     follow: false,
+    followScope: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,

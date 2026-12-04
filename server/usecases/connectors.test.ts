@@ -69,7 +69,6 @@ function neteaseModule(input: { auth?: Record<string, unknown>; session?: Record
       kind: 'netease',
       authModes: ['qr', 'sms'],
       capabilities: ['music.playlists.read', 'music.tracks.download'],
-      dispatchIntervalSeconds: 10,
     },
     auth: input.auth ?? {},
     open: () => input.session ?? {},

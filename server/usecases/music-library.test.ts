@@ -70,7 +70,7 @@ function createDeps() {
                 downloadReason: null,
                 downloadProviderCode: null,
                 downloadCheckedAt: null,
-                downloadRecord: null,
+                request: null,
               })),
               subscription: null,
             }
@@ -84,7 +84,7 @@ function createDeps() {
       },
     },
     mediaSubscriptionsRepo: { find: async () => null },
-    downloadRecordsRepo: { listByResourceKeys: async () => [] },
+    requestsRepo: { listForRequester: async () => [] },
   }
   return { deps: deps as never as Deps, getTracks: () => tracks }
 }

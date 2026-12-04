@@ -56,6 +56,7 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       const record: RequestRecord & { deleted: boolean } = {
         ...input,
         bookFormat: input.bookFormat ?? null,
+        followScope: input.followScope ?? null,
         requesterName: input.requestedByUserId,
         status: input.status ?? 'pending',
         rejectionReason: null,
@@ -204,6 +205,15 @@ function createDeps() {
     })),
   }
   const musicProvider = {
+    artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', deezerIds: [], albums: [] })),
+    recording: vi.fn(async (mediaKey: string) => ({
+      mediaKey,
+      title: 'Paranoid Android',
+      artists: [{ id: null, name: 'Radiohead', joinPhrase: '' }],
+      durationMs: 383_000,
+      isrcs: [],
+      albumEditions: [],
+    })),
     details: vi.fn(async (mediaKey: string) => ({
       mediaKey,
       title: 'OK Computer',
@@ -342,6 +352,35 @@ describe('requests', () => {
     })
     expect(album.display).toEqual({ title: 'OK Computer', year: '1997', imageUrl: 'https://img.test/album.jpg' })
     expect(requestKind(album.mediaKey)).toBe('music')
+  })
+
+  it('requests a song, and follows an artist for new albums unless every album is asked for [spec: music/artist-follow]', async () => {
+    const { deps } = createDeps()
+    const song = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
+    })
+    expect(song).toMatchObject({ follow: false, followScope: null, display: { title: 'Paranoid Android · Radiohead' } })
+    expect(requestKind(song.mediaKey)).toBe('music')
+
+    const artist = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
+    })
+    expect(artist).toMatchObject({ follow: true, followScope: 'new', display: { title: 'Radiohead' } })
+    // Stopping the follow withdraws the artist request.
+    expect(await setRequestFollow(deps, alice, artist.id, false)).toMatchObject({ follow: false })
+    await expect(getRequest(deps, alice, artist.id)).rejects.toThrow()
+    await expect(
+      createRequest(deps, bob, {
+        mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
+        followScope: 'all',
+      }),
+    ).resolves.toMatchObject({ followScope: 'all' })
+    await expect(
+      createRequest(deps, alice, {
+        mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+        followScope: 'all',
+      }),
+    ).rejects.toThrow('Only an artist takes a follow scope.')
   })
 
   it('lets a missing catalog item fail the request', async () => {

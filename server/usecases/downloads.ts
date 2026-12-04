@@ -1,5 +1,5 @@
 import type { Env } from '@server/env'
-import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
+import { resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
@@ -66,33 +66,16 @@ export async function createDownload(
   const release = input.resourceRef.startsWith('torrent-ref:')
     ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, userId, input.resourceRef)
     : null
-  const musicKey = parseMusicTrackResourceRef(input.resourceRef)
-  if (!release && !musicKey) throw new ResourceConflictError('The resourceRef type is unsupported.')
-  if (input.requestId) {
-    if (!release) throw new ResourceConflictError('A request is fulfilled with a release download.')
-    await assertRequestFulfillable(deps, actor, input.requestId, release)
+  // A song is got by requesting it, never downloaded from its connector directly (ADR 0016).
+  if (!release) throw new ResourceConflictError('The resourceRef type is unsupported.')
+  if (input.requestId) await assertRequestFulfillable(deps, actor, input.requestId, release)
+  const unresolvedSpec = {
+    sourceType: release.sourceType,
+    uri: release.uri,
+    title: release.title,
+    category: release.category,
+    tags: downloadTags(release.tags),
   }
-  const track = musicKey ? await deps.musicCollectionsRepo.getTrackByMediaKey(musicKey) : null
-  if (musicKey && !track) throw new ResourceNotFoundError('Music track not found.')
-  if (track && track.musicbrainz.status !== 'matched') {
-    // Only a song matched to MusicBrainz is got, so whatever downloads is filed under its album.
-    throw new ResourceConflictError('This song is not matched to MusicBrainz, so it cannot be downloaded.')
-  }
-  const unresolvedSpec = release
-    ? {
-        sourceType: release.sourceType,
-        uri: release.uri,
-        title: release.title,
-        category: release.category,
-        tags: downloadTags(release.tags),
-      }
-    : {
-        sourceType: 'http' as const,
-        uri: `internal:music-track:${track?.id}`,
-        title: track?.title,
-        category: 'airkino:music',
-        tags: downloadTags([]),
-      }
   const resolvedInput = { ...unresolvedSpec, ...(await resolveDownloadSource(deps, unresolvedSpec)) }
   const spec = {
     sourceType: resolvedInput.sourceType,
@@ -111,13 +94,13 @@ export async function createDownload(
     idempotencyKey,
     requestHash,
     resourceRef: input.resourceRef,
-    resourceKind: release ? 'release' : 'music_track',
-    resourceKey: release?.mediaKey ?? musicKey ?? '',
+    resourceKind: 'release',
+    resourceKey: release.mediaKey ?? '',
     downloaderId: input.downloaderId,
     storageId: targetStorageId,
     infoHash: null,
     spec,
-    status: release ? 'submitting' : 'queued',
+    status: 'submitting',
     stage: null,
     externalTaskId: null,
     downstreamStatus: null,

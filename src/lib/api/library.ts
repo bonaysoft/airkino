@@ -12,7 +12,6 @@ import type {
   MusicCollectionDetails,
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
-  MusicSubscriptionInput,
   MusicSubscriptionMutationResult,
   RecentLibraryTitles,
 } from '@shared/types'
@@ -88,18 +87,18 @@ export async function removeMusicCollection(id: string) {
   })
 }
 
-export async function enableMusicCollectionSubscription(id: string, input: MusicSubscriptionInput) {
+export async function enableMusicCollectionSubscription(id: string) {
   return apiRequest<MusicSubscriptionMutationResult>(
     `/api/library/music/collections/${id}/subscription`,
-    'Failed to enable automatic downloads.',
-    { method: 'PUT', body: JSON.stringify(input) },
+    'Failed to turn on automatic requests.',
+    { method: 'PUT', body: JSON.stringify({}) },
   )
 }
 
 export async function disableMusicCollectionSubscription(id: string) {
   return apiRequest<MusicSubscriptionMutationResult>(
     `/api/library/music/collections/${id}/subscription`,
-    'Failed to disable automatic downloads.',
+    'Failed to turn off automatic requests.',
     { method: 'DELETE' },
   )
 }

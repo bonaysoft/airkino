@@ -31,7 +31,6 @@ describe('music connector contract', () => {
         kind: 'fake-music',
         authModes: ['qr'],
         capabilities: ['music.playlists.read', 'music.tracks.download'],
-        dispatchIntervalSeconds: 30,
       },
       auth: {},
       open: (credentials: unknown) => {

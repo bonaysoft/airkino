@@ -1,58 +1,30 @@
 import type {
-  DownloaderChoice,
   MusicAvailabilityReason,
   MusicCollectionSummary,
   MusicLibraryTrack,
   MusicSubscriptionSummary,
+  RequestStage,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  CalendarDays,
-  Disc3,
-  Download,
-  HardDriveDownload,
-  ListMusic,
-  LoaderCircle,
-  RadioTower,
-  Trash2,
-} from 'lucide-react'
+import { CalendarDays, Disc3, Download, ListMusic, LoaderCircle, RadioTower, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { toast } from 'sonner'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { useRequestComposer } from '@/components/requests/request-composer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { findMusicConnectorUiModule } from '@/features/music-connectors/registry'
-import { useDownloaderChoices } from '@/hooks/use-downloader-queries'
 import {
   disableMusicCollectionSubscription,
   enableMusicCollectionSubscription,
   getMusicCollection,
   listConnectors,
   removeMusicCollection,
-  submitMusicTrackDownload,
 } from '@/lib/api'
 import { startLocalDownload } from '@/lib/local-download'
 import { queryKeys } from '@/lib/query-keys'
@@ -66,13 +38,10 @@ export function MusicCollectionDetailPage() {
   const navigate = useNavigate()
   const { setTopbarOverride } = useOutletContext<AppOutletContext>()
   const queryClient = useQueryClient()
-  const downloaders = useDownloaderChoices()
   const connectors = useQuery({
     queryKey: queryKeys.connectors.root,
     queryFn: async () => (await listConnectors()).items,
   })
-  const [subscriptionDialogOpen, setSubscriptionDialogOpen] = useState(false)
-  const [subscriptionDownloaderId, setSubscriptionDownloaderId] = useState('')
   const collection = useQuery({
     queryKey: queryKeys.music.collection(collectionId),
     queryFn: async () => await getMusicCollection(collectionId),
@@ -88,15 +57,11 @@ export function MusicCollectionDetailPage() {
     onError: (error) => toast.error(error instanceof Error ? error.message : t('collectionRemoveFailed')),
   })
   const enableSubscription = useMutation({
-    mutationFn: () =>
-      enableMusicCollectionSubscription(collectionId, {
-        downloaderId: subscriptionDownloaderId,
-      }),
+    mutationFn: () => enableMusicCollectionSubscription(collectionId),
     onSuccess: async (item) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
-      setSubscriptionDialogOpen(false)
       toast.success(
-        t('musicSubscriptionEnabled', { count: item.queued }),
+        t('musicSubscriptionEnabled', { count: item.requested }),
         item.unmatched > 0 ? { description: t('musicSubscriptionUnmatched', { count: item.unmatched }) } : undefined,
       )
     },
@@ -104,9 +69,9 @@ export function MusicCollectionDetailPage() {
   })
   const disableSubscription = useMutation({
     mutationFn: () => disableMusicCollectionSubscription(collectionId),
-    onSuccess: async (item) => {
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
-      toast.success(t('musicSubscriptionDisabled', { count: item.canceled }))
+      toast.success(t('musicSubscriptionDisabled'))
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('musicSubscriptionDisableFailed')),
   })
@@ -131,9 +96,6 @@ export function MusicCollectionDetailPage() {
   }
 
   const item = collection.data
-  const httpDownloaders = (downloaders.data ?? []).filter(
-    (downloader) => downloader.enabled && downloader.supportedSourceTypes.includes('http'),
-  )
   const title = item.kind === 'favorites' ? t('favoriteSongs') : item.title
   const downloadableProviders = new Set(
     connectors.data
@@ -147,12 +109,6 @@ export function MusicCollectionDetailPage() {
   )
   const canSubscribe = item.kind === 'playlist' && downloadableProviders.has(item.provider)
 
-  function openSubscriptionDialog() {
-    const downloaderId = item.subscription?.downloaderId ?? httpDownloaders[0]?.id ?? ''
-    setSubscriptionDownloaderId(downloaderId)
-    setSubscriptionDialogOpen(true)
-  }
-
   return (
     <main className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
       <MusicCollectionHero
@@ -162,20 +118,9 @@ export function MusicCollectionDetailPage() {
         subscription={item.subscription}
         canSubscribe={canSubscribe}
         subscriptionPending={enableSubscription.isPending || disableSubscription.isPending}
-        onSubscriptionChange={(enabled) => (enabled ? openSubscriptionDialog() : disableSubscription.mutate())}
+        onSubscriptionChange={(enabled) => (enabled ? enableSubscription.mutate() : disableSubscription.mutate())}
         removing={remove.isPending}
         onRemove={() => remove.mutate()}
-      />
-
-      <MusicSubscriptionDialog
-        open={subscriptionDialogOpen}
-        downloaders={httpDownloaders}
-        downloaderId={subscriptionDownloaderId}
-        trackCount={item.tracks.length}
-        saving={enableSubscription.isPending}
-        onOpenChange={setSubscriptionDialogOpen}
-        onDownloaderChange={setSubscriptionDownloaderId}
-        onSubmit={() => enableSubscription.mutate()}
       />
 
       <section className="mt-7">
@@ -196,7 +141,7 @@ export function MusicCollectionDetailPage() {
                 <div className="truncate font-medium text-sm">{track.title}</div>
                 <div className="flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
                   <span className="truncate">{track.artists.join(', ') || t('unknownArtist')}</span>
-                  {downloadableProviders.has(track.provider) && track.musicbrainz.status !== 'matched' ? (
+                  {track.musicbrainz.status !== 'matched' ? (
                     <span
                       className={track.musicbrainz.status === 'not_found' ? 'shrink-0 text-destructive' : 'shrink-0'}
                     >
@@ -204,32 +149,27 @@ export function MusicCollectionDetailPage() {
                         ? t('musicNotOnMusicBrainz')
                         : t('musicMatchingMusicBrainz')}
                     </span>
-                  ) : downloadableProviders.has(track.provider) && track.downloadStatus === 'unavailable' ? (
+                  ) : track.downloadStatus === 'unavailable' && downloadableProviders.has(track.provider) ? (
                     <span className="shrink-0 text-destructive">
                       {track.downloadReason
                         ? t(musicAvailabilityReasonKeys[track.downloadReason])
                         : t('musicTrackUnavailable')}
                     </span>
-                  ) : downloadableProviders.has(track.provider) && track.downloadStatus === 'unknown' ? (
-                    <span className="shrink-0">
-                      {track.downloadReason
-                        ? t(musicAvailabilityReasonKeys[track.downloadReason])
-                        : t('musicTrackUnknown')}
-                    </span>
                   ) : null}
-                  {track.downloadRecord ? <MusicDownloadRecordBadge status={track.downloadRecord.status} /> : null}
                 </div>
               </div>
               <span className="hidden text-muted-foreground text-xs tabular-nums sm:block">
                 {formatDuration(track.durationMs)}
               </span>
-              <MusicTrackDownloadButton
-                track={track}
-                supported={downloadableProviders.has(track.provider)}
-                downloaders={httpDownloaders}
-                loadingDownloaders={downloaders.isLoading}
-                onSettled={() => queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })}
-              />
+              <div className="flex items-center gap-2">
+                <MusicTrackRequest
+                  track={track}
+                  onRequested={() =>
+                    queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
+                  }
+                />
+                <MusicTrackLocalDownload track={track} supported={downloadableProviders.has(track.provider)} />
+              </div>
             </div>
           ))}
         </div>
@@ -375,95 +315,9 @@ function MusicSubscriptionSwitch({
       className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-ink/12 px-3 text-sm text-ink/88 ring-1 ring-ink/10 backdrop-blur"
     >
       <RadioTower className="size-4" />
-      {compact ? <span className="sr-only">{t('automaticDownload')}</span> : <span>{t('automaticDownload')}</span>}
+      {compact ? <span className="sr-only">{t('automaticRequest')}</span> : <span>{t('automaticRequest')}</span>}
       <Switch id={switchId} checked={checked} disabled={pending} onCheckedChange={onCheckedChange} />
     </label>
-  )
-}
-
-function MusicSubscriptionDialog({
-  open,
-  downloaders,
-  downloaderId,
-  trackCount,
-  saving,
-  onOpenChange,
-  onDownloaderChange,
-  onSubmit,
-}: {
-  open: boolean
-  downloaders: DownloaderChoice[]
-  downloaderId: string
-  trackCount: number
-  saving: boolean
-  onOpenChange: (open: boolean) => void
-  onDownloaderChange: (value: string) => void
-  onSubmit: () => void
-}) {
-  const { t } = useTranslation()
-  const downloaderItems = downloaders.map((downloader) => ({
-    label: downloader.description || downloader.kind,
-    value: downloader.id,
-  }))
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t('enableAutomaticDownload')}</DialogTitle>
-          <DialogDescription>{t('automaticDownloadDescription', { count: trackCount })}</DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            onSubmit()
-          }}
-        >
-          <FieldGroup>
-            <Field>
-              <FieldLabel>{t('downloader')}</FieldLabel>
-              <Select
-                items={downloaderItems}
-                value={downloaderId}
-                onValueChange={(value) => onDownloaderChange(value ?? '')}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t('chooseDownloadDestination')} />
-                </SelectTrigger>
-                <SelectContent align="start" alignItemWithTrigger={false}>
-                  <SelectGroup>
-                    {downloaderItems.map((downloader) => (
-                      <SelectItem key={downloader.value} value={downloader.value}>
-                        {downloader.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              {downloaders.length === 0 ? <FieldDescription>{t('noHttpDownloaders')}</FieldDescription> : null}
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {t('cancel')}
-            </Button>
-            <Button type="submit" disabled={saving || !downloaderId}>
-              {saving ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : null}
-              {t('enable')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function MusicDownloadRecordBadge({ status }: { status: NonNullable<MusicLibraryTrack['downloadRecord']>['status'] }) {
-  const { t } = useTranslation()
-  return (
-    <Badge variant={status === 'failed' ? 'destructive' : status === 'accepted' ? 'default' : 'secondary'}>
-      {t(`musicRecordStatus_${status}`)}
-    </Badge>
   )
 }
 
@@ -500,128 +354,66 @@ function CollectionFact({ icon, label, value }: { icon: ReactNode; label: string
   )
 }
 
-function MusicTrackDownloadButton({
-  track,
-  supported,
-  downloaders,
-  loadingDownloaders,
-  onSettled,
-}: {
-  track: MusicLibraryTrack
-  supported: boolean
-  downloaders: DownloaderChoice[]
-  loadingDownloaders: boolean
-  onSettled: () => Promise<unknown>
-}) {
+/** A matched song is got by a request for its MusicBrainz recording; a requested one shows where it stands. */
+function MusicTrackRequest({ track, onRequested }: { track: MusicLibraryTrack; onRequested: () => unknown }) {
   const { t } = useTranslation()
-  const [submittingDownloaderId, setSubmittingDownloaderId] = useState<string | null>(null)
-  const [redownloadTarget, setRedownloadTarget] = useState<DownloaderChoice | null>(null)
-  // Only a song matched to MusicBrainz is got, so whatever downloads is filed under its album.
-  const matched = track.musicbrainz.status === 'matched'
-  const available = supported && matched && track.downloadStatus !== 'unavailable'
-  const submitting = submittingDownloaderId !== null
-  const dispatching = ['queued', 'resolving', 'submitting'].includes(track.downloadRecord?.status ?? '')
-  const label =
-    supported && !matched ? t('musicNotOnMusicBrainz') : !available ? t('musicDownloadUnavailable') : t('downloadTo')
+  const { requestItem, pending } = useRequestComposer()
+  const recordingKey = track.musicbrainz.status === 'matched' ? track.musicbrainz.recordingKey : null
+  if (!recordingKey) return null
+  if (track.request) {
+    return (
+      <Badge
+        variant={track.request.stage === 'failed' || track.request.stage === 'rejected' ? 'destructive' : 'secondary'}
+      >
+        {t(requestStageKeys[track.request.stage])}
+      </Badge>
+    )
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={pending}
+      onClick={() =>
+        requestItem({ mediaKey: recordingKey, kind: 'music', title: track.title }, { onSuccess: onRequested })
+      }
+    >
+      {t('titleGet')}
+    </Button>
+  )
+}
+
+/** Downloads the song to this device; it does not put it in the library. */
+function MusicTrackLocalDownload({ track, supported }: { track: MusicLibraryTrack; supported: boolean }) {
+  const { t } = useTranslation()
+  const [submitting, setSubmitting] = useState(false)
+  const available = supported && track.musicbrainz.status === 'matched' && track.downloadStatus !== 'unavailable'
+  const label = available ? t('downloadToLocal') : t('musicDownloadUnavailable')
 
   async function handleLocalDownload() {
-    setSubmittingDownloaderId('local')
+    setSubmitting(true)
     try {
       await startLocalDownload(`music-track:${track.mediaKey}`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
     } finally {
-      setSubmittingDownloaderId(null)
-    }
-  }
-
-  async function handleDownload(downloader: DownloaderChoice, force = false) {
-    setSubmittingDownloaderId(downloader.id)
-    try {
-      await submitMusicTrackDownload(track.mediaKey, {
-        downloaderId: downloader.id,
-        releaseId: track.release?.id,
-        force,
-      })
-      toast.success(t('downloadQueued'))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
-    } finally {
-      await onSettled()
-      setSubmittingDownloaderId(null)
+      setSubmitting(false)
     }
   }
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={!available || submitting}
-              title={label}
-              aria-label={label}
-            />
-          }
-        >
-          {submitting ? <LoaderCircle className="animate-spin" /> : <Download />}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('chooseDownloadDestination')}</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => void handleLocalDownload()}>
-              <Download />
-              <span>{t('downloadToLocal')}</span>
-            </DropdownMenuItem>
-            {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
-            {downloaders.map((downloader) => (
-              <DropdownMenuItem
-                key={downloader.id}
-                disabled={dispatching}
-                onClick={() => {
-                  if (track.downloadRecord?.status === 'accepted') {
-                    setRedownloadTarget(downloader)
-                    return
-                  }
-                  void handleDownload(downloader)
-                }}
-              >
-                <HardDriveDownload />
-                <span className="truncate">{downloader.description || downloader.kind}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Dialog open={redownloadTarget !== null} onOpenChange={(open) => !open && setRedownloadTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('musicRedownloadTitle')}</DialogTitle>
-            <DialogDescription>{t('musicRedownloadDescription')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRedownloadTarget(null)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={submitting}
-              onClick={() => {
-                if (!redownloadTarget) return
-                const downloader = redownloadTarget
-                setRedownloadTarget(null)
-                void handleDownload(downloader, true)
-              }}
-            >
-              {t('musicRedownloadConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      disabled={!available || submitting}
+      title={label}
+      aria-label={label}
+      onClick={() => void handleLocalDownload()}
+    >
+      {submitting ? <LoaderCircle className="animate-spin" /> : <Download />}
+    </Button>
   )
 }
 
@@ -655,6 +447,16 @@ function formatDuration(durationMs: number | null) {
   const totalSeconds = Math.round(durationMs / 1000)
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`
 }
+
+const requestStageKeys = {
+  pending: 'requestLinePending',
+  searching: 'requestLineSearching',
+  waiting: 'requestLineWaiting',
+  downloading: 'requestLineArriving',
+  completed: 'musicInLibrary',
+  failed: 'requestLineFailed',
+  rejected: 'requestLineRejected',
+} as const satisfies Record<RequestStage, string>
 
 const musicAvailabilityReasonKeys = {
   membership_required: 'musicAvailabilityReason_membership_required',

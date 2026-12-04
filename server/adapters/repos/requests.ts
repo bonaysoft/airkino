@@ -43,6 +43,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           bookFormat: input.bookFormat ?? null,
           status: input.status ?? 'pending',
           follow: input.follow ?? false,
+          followScope: input.followScope ?? null,
           displayJson: JSON.stringify(input.display),
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
@@ -283,6 +284,7 @@ function toRecord(row: {
     downloadOwnerId: download?.id ? download.userId : null,
     display: JSON.parse(request.displayJson) as RequestDisplay,
     follow: request.follow,
+    followScope: request.followScope,
     fulfilment: request.fulfilment,
     fulfilmentMessage: request.fulfilmentMessage,
     fulfilmentDetail:

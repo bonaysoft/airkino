@@ -68,7 +68,15 @@ describe('global search palette', () => {
       'Dune Remixes',
       'Dune',
     ])
-    expect(scopeCounts()).toEqual({ All: '9', 'Film & TV': '5', People: '1', Music: '2', Books: '1' })
+    expect(scopeCounts()).toEqual({
+      All: '9',
+      'Film & TV': '5',
+      People: '1',
+      Music: '2',
+      Artists: '0',
+      Songs: '0',
+      Books: '1',
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
     expect(optionTitles(list)).toEqual(['Dune 1', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5'])
@@ -214,6 +222,8 @@ function serveCatalog(results: {
   media: unknown[]
   people?: unknown[]
   music: unknown[]
+  artists?: unknown[]
+  songs?: unknown[]
   books: unknown[]
   /** Media keys the library holds. */
   held?: string[]
@@ -240,6 +250,8 @@ function serveCatalog(results: {
       })
     }),
     http.get('/api/catalog/albums', () => HttpResponse.json(page(results.music))),
+    http.get('/api/catalog/artists', () => HttpResponse.json({ items: results.artists ?? [] })),
+    http.get('/api/catalog/songs', () => HttpResponse.json({ items: results.songs ?? [] })),
     http.get('/api/catalog/books', () => HttpResponse.json(page(results.books))),
     // Detail pages are not under test here; they show their own error state.
     http.get('/api/catalog/movies/:id', () => HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 })),

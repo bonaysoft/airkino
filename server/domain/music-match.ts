@@ -74,7 +74,7 @@ function onAlbumNamed(candidate: RecordingCandidate, albumTitle: string | null):
 const TYPE_RANK: Record<string, number> = { album: 0, ep: 1, single: 2 }
 
 /** The album a matched recording is filed under: the connector's album when MusicBrainz has it, else its earliest studio album. */
-function pickAlbum(candidate: RecordingCandidate, albumTitle: string | null): string | null {
+export function pickAlbum(candidate: RecordingCandidate, albumTitle: string | null): string | null {
   const official = candidate.releases.filter(
     (release) => !release.status || release.status.toLowerCase() === 'official',
   )
@@ -110,4 +110,47 @@ export function matchRecording(song: SongToMatch, candidates: readonly Recording
   if (!best) return null
   const releaseGroupMbid = pickAlbum(best, song.albumTitle)
   return releaseGroupMbid ? { recordingMbid: best.mbid, releaseGroupMbid } : null
+}
+
+/** A song a music connector offers, as its search returns it. */
+export interface SourceSong {
+  title: string
+  artists: string[]
+  durationMs: number | null
+}
+
+/**
+ * The connector song that is this MusicBrainz recording, or null: the first, in the connector's
+ * order, with the same title, an artist in common, a length within five seconds and the same
+ * version marks. The same rules as matching a connector song to MusicBrainz, the other way round.
+ */
+export function matchSourceSong<T extends SourceSong>(
+  recording: { title: string; artists: string[]; lengthMs: number | null; disambiguation?: string | null },
+  songs: readonly T[],
+): T | null {
+  const candidate: RecordingCandidate = {
+    mbid: '',
+    title: recording.title,
+    disambiguation: recording.disambiguation ?? null,
+    artists: recording.artists,
+    lengthMs: recording.lengthMs,
+    releases: [],
+  }
+  const marks = versionMarks(recording.title, recording.disambiguation ?? null)
+  return (
+    songs.find((song) => {
+      const asked: SongToMatch = {
+        title: song.title,
+        artists: song.artists,
+        durationMs: song.durationMs,
+        albumTitle: null,
+      }
+      return (
+        sameTitle(asked, candidate) &&
+        sameArtist(asked, candidate) &&
+        sameLength(asked, candidate) &&
+        versionMarks(song.title) === marks
+      )
+    }) ?? null
+  )
 }

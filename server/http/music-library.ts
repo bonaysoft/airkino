@@ -38,9 +38,8 @@ const albumSchema = z.object({
   mediaKey: z.string().trim().min(1),
 })
 
-const musicSubscriptionSchema = z.object({
-  downloaderId: z.string().trim().min(1),
-})
+// Automatic requests take no settings: matched songs are requested as the member (ADR 0016).
+const musicSubscriptionSchema = z.object({}).strict()
 
 const favoriteTrackSchema = z.object({
   track: z.object({
@@ -142,12 +141,7 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
     zValidator('json', musicSubscriptionSchema),
     async (c) => {
       try {
-        const item = await enableMusicCollectionSubscription(
-          c.get('deps'),
-          c.get('user').id,
-          c.req.valid('param').id,
-          c.req.valid('json'),
-        )
+        const item = await enableMusicCollectionSubscription(c.get('deps'), c.get('user').id, c.req.valid('param').id)
         return c.json(item, 202)
       } catch (error) {
         const status = error instanceof MusicSubscriptionError ? error.status : 500

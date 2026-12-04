@@ -5,7 +5,6 @@ import {
   connectorSyncJobs,
   connectors,
   dispatchLanes,
-  downloadDispatchRecords,
   downloaders,
   downloads,
   downloadUploads,
@@ -25,7 +24,6 @@ import {
   session,
   signInLockouts,
   storages,
-  subscriptionDownloadRecords,
   user,
   verification,
 } from '@server/db/schema'
@@ -62,8 +60,6 @@ const tables = {
   musicTrackAvailability,
   musicDownloadKeys,
   mediaSubscriptions,
-  downloadDispatchRecords,
-  subscriptionDownloadRecords,
   dispatchLanes,
 }
 

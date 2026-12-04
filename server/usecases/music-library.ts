@@ -38,11 +38,8 @@ export async function removeMusicCollection(deps: Deps, userId: string, id: stri
   const collection = await deps.musicCollectionsRepo.get(userId, id)
   if (!collection) return false
   const subscription = await deps.mediaSubscriptionsRepo.find(userId, 'music_collection', id)
-  if (subscription?.enabled) {
-    const now = new Date().toISOString()
-    await deps.mediaSubscriptionsRepo.disable(userId, subscription.id, now)
-    await deps.downloadRecordsRepo.cancelUnwantedForSubscription(subscription.id, now)
-  }
+  if (subscription?.enabled)
+    await deps.mediaSubscriptionsRepo.disable(userId, subscription.id, new Date().toISOString())
   if (collection.connectorId) {
     await deps.musicCollectionsRepo.setLibraryAdded(userId, id, null)
     await deps.musicCollectionsRepo.replaceTracks(id, [])

@@ -1,9 +1,22 @@
 import type { LibraryTrack, MusicAlbumDetails, RequestSummary } from '@shared/types'
-import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
+import {
+  Check,
+  Clock3,
+  Download,
+  Ellipsis,
+  ExternalLink,
+  Heart,
+  Play,
+  Search,
+  Shuffle,
+  UserPlus,
+  UserRound,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
+import { toast } from 'sonner'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
 import { albumPath, albumQualityLabel, artistPath, formatLabel, totalMinutes } from '@/components/music/music-format'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
@@ -21,7 +34,12 @@ import {
   useMusicArtist,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
-import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
+import {
+  isRequestDownloadActive,
+  requestProgress,
+  useActivityRequests,
+  useWithdrawRequest,
+} from '@/hooks/use-request-queries'
 import { useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
@@ -298,6 +316,7 @@ function TrackList({
       key: `${disc}:${track.position}`,
       number: track.position,
       title: track.title,
+      recordingKey: track.recordingMediaKey,
       durationMs: track.lengthMs ?? file?.durationMs ?? null,
       file,
       favorite: favoriteTrackInput(album, {
@@ -316,6 +335,7 @@ function TrackList({
       key: file.id,
       number: file.trackNumber ?? 0,
       title: file.title,
+      recordingKey: null,
       durationMs: file.durationMs,
       file,
       favorite: favoriteTrackInput(album, {
@@ -342,7 +362,13 @@ function TrackList({
             key={row.key}
             number={row.number || null}
             title={row.title}
-            quality={file ? formatLabel(file.format) : null}
+            quality={
+              file ? (
+                formatLabel(file.format)
+              ) : row.recordingKey ? (
+                <GetSongButton mediaKey={row.recordingKey} title={row.title} />
+              ) : null
+            }
             durationMs={row.durationMs}
             current={current}
             playing={current && player.playing}
@@ -354,6 +380,23 @@ function TrackList({
         )
       })}
     </section>
+  )
+}
+
+/** A small Get it for one song the drive does not hold: asks for its MusicBrainz recording. */
+function GetSongButton({ mediaKey, title }: { mediaKey: string; title: string }) {
+  const { t } = useTranslation()
+  const { requestItem, pending } = useRequestComposer()
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-label={t('musicGetSong', { title })}
+      onClick={() => requestItem({ mediaKey, kind: 'music', title })}
+      className="rounded-full border border-line px-2.5 py-0.5 font-semibold text-[12px] text-ink-2 hover:bg-glass hover:text-ink disabled:opacity-70"
+    >
+      {t('titleGet')}
+    </button>
   )
 }
 
@@ -452,7 +495,7 @@ export function MusicArtistPage() {
           {artist.disambiguation ? <div className="mt-3 text-[15px] text-ink-2">{artist.disambiguation}</div> : null}
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{facts}</div>
           {artist.biography ? <ArtistBiography {...artist.biography} /> : null}
-          <div className="mt-6 flex gap-3">
+          <div className="mt-6 flex flex-wrap gap-3">
             {mine.length > 0 ? (
               <button
                 type="button"
@@ -463,6 +506,7 @@ export function MusicArtistPage() {
                 {t('musicPlay')}
               </button>
             ) : null}
+            <FollowArtist artistKey={key} name={artist.name} />
           </div>
         </div>
       </div>
@@ -498,6 +542,64 @@ export function MusicArtistPage() {
         </ArtistShelf>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Follow an artist: new albums are got as they come out, or with every earlier album too. The
+ * member picks which; once following, the button reads Following and unfollows.
+ */
+function FollowArtist({ artistKey, name }: { artistKey: string; name: string }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const requests = useActivityRequests(user.id)
+  const { requestItem, pending } = useRequestComposer()
+  const withdraw = useWithdrawRequest()
+  const following = requests.data?.items.find((item) => item.mediaKey === artistKey) ?? null
+
+  if (following) {
+    return (
+      <button
+        type="button"
+        aria-pressed="true"
+        disabled={withdraw.isPending}
+        title={following.followScope === 'all' ? t('musicFollowScopeAll') : t('musicFollowScopeNew')}
+        onClick={() =>
+          withdraw.mutate(following.id, {
+            onSuccess: () => toast.success(t('musicUnfollowed', { name })),
+            onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
+          })
+        }
+        className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}
+      >
+        <Check className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        {t('musicFollowing')}
+      </button>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={pending || requests.isPending}
+        render={
+          <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
+            <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            {t('musicFollow')}
+          </button>
+        }
+      />
+      <DropdownMenuContent align="start" sideOffset={8} className="w-64 rounded-xl p-1.5">
+        {(['new', 'all'] as const).map((followScope) => (
+          <DropdownMenuItem
+            key={followScope}
+            className="rounded-lg px-2.5 py-2 text-[14px]"
+            onClick={() => requestItem({ mediaKey: artistKey, kind: 'music', title: name, follow: true, followScope })}
+          >
+            {followScope === 'new' ? t('musicFollowScopeNew') : t('musicFollowScopeAll')}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

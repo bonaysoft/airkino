@@ -8,6 +8,7 @@ import type { NotificationMessage, NotificationPayload } from '@server/domain/no
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
+  ArtistFollowScope,
   BookDetails,
   BookDiscoveryInput,
   BookEditionSummary,
@@ -24,7 +25,6 @@ import type {
   CreateDownloadInput,
   DownloaderInput,
   DownloaderKind,
-  DownloadRecordStatus,
   DownloadUploadPartGrant,
   DownloadUploadStatus,
   HealthStatus,
@@ -64,6 +64,7 @@ import type {
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicArtistDetails,
+  MusicArtistSearchItem,
   MusicAvailabilityReason,
   MusicCollectionDetails,
   MusicCollectionKind,
@@ -78,6 +79,7 @@ import type {
   MusicReleaseKind,
   MusicReleaseSummary,
   MusicSearchItem,
+  MusicSongSearchItem,
   NodePublicKey,
   NotificationChannelConfig,
   NotificationChannelKind,
@@ -219,8 +221,10 @@ export interface RequestRecord {
   /** Who owns the linked download: the requester, or the administrator who picked it. */
   downloadOwnerId: string | null
   display: RequestDisplay
-  /** A followed season fetches newly aired episodes. */
+  /** A followed season fetches newly aired episodes; a followed artist gets their albums. */
   follow: boolean
+  /** A followed artist: which of their albums it gets. */
+  followScope: ArtistFollowScope | null
   fulfilment: RequestFulfilmentState | null
   fulfilmentMessage: string | null
   /** With `no-release`: what the last search found and why the rules turned it down. */
@@ -244,6 +248,7 @@ export interface NewRequestRecord {
   /** `approved` when the requester's policy approves on their behalf. */
   status?: 'pending' | 'approved'
   follow?: boolean
+  followScope?: ArtistFollowScope | null
 }
 
 export { REQUEST_LIST_GROUPS } from '@shared/types'
@@ -1147,7 +1152,7 @@ export interface MusicTrackInput
     | 'downloadReason'
     | 'downloadProviderCode'
     | 'downloadCheckedAt'
-    | 'downloadRecord'
+    | 'request'
     | 'release'
     | 'musicbrainz'
   > {
@@ -1175,7 +1180,7 @@ export type MusicTrackRecord = Omit<
   | 'downloadReason'
   | 'downloadProviderCode'
   | 'downloadCheckedAt'
-  | 'downloadRecord'
+  | 'request'
 >
 
 export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
@@ -1248,6 +1253,14 @@ export interface MusicCollectionsRepo {
     trackId: string,
     match: { recordingKey: string | null; albumKey: string | null; checkedAt: string },
   ): Promise<void>
+  /**
+   * Saves a song a music connector's search found for a MusicBrainz recording, tied to that
+   * recording and its album, and returns it; a song already saved is updated.
+   */
+  saveSourceTrack(
+    input: Omit<MusicTrackInput, 'release'>,
+    match: { recordingKey: string; albumKey: string; checkedAt: string },
+  ): Promise<MusicTrackRecord>
   /** The members' library collections that hold any of these songs. */
   listCollectionsWithTracks(trackIds: string[]): Promise<Array<{ userId: string; collectionId: string }>>
 }
@@ -1271,7 +1284,6 @@ export interface MediaSubscriptionRecord {
   userId: string
   subjectType: 'music_collection' | 'movie' | 'tv'
   subjectKey: string
-  downloaderId: string | null
   enabled: boolean
   lastEvaluatedAt: string | null
   createdAt: string
@@ -1285,81 +1297,9 @@ export interface MediaSubscriptionsRepo {
     subjectKey: string,
   ): Promise<MediaSubscriptionRecord | null>
   get(id: string): Promise<MediaSubscriptionRecord | null>
-  upsertMusicCollection(
-    userId: string,
-    collectionId: string,
-    input: { downloaderId: string; now: string },
-  ): Promise<MediaSubscriptionRecord>
+  upsertMusicCollection(userId: string, collectionId: string, input: { now: string }): Promise<MediaSubscriptionRecord>
   disable(userId: string, id: string, now: string): Promise<MediaSubscriptionRecord | null>
   markEvaluated(id: string, evaluatedAt: string): Promise<void>
-}
-
-export interface DownloadRecordConfig {
-  preferredQuality: MusicDownloadQuality
-  resolvedQuality: MusicDownloadQuality | null
-  releaseId: string | null
-  downloadId?: string
-}
-
-export interface DownloadRecordRecord {
-  id: string
-  userId: string
-  resourceKind: 'music_track' | 'movie' | 'tv_episode'
-  resourceKey: string
-  laneKey: string
-  generation: number
-  downloaderId: string | null
-  config: DownloadRecordConfig
-  status: DownloadRecordStatus
-  attemptCount: number
-  externalTaskId: string | null
-  firstAcceptedAt: string | null
-  lastAcceptedAt: string | null
-  manualRequestedAt: string | null
-  errorMessage: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface DownloadRecordsRepo {
-  listByResourceKeys(
-    userId: string,
-    resourceKind: DownloadRecordRecord['resourceKind'],
-    resourceKeys: string[],
-  ): Promise<DownloadRecordRecord[]>
-  get(id: string): Promise<DownloadRecordRecord | null>
-  create(record: DownloadRecordRecord): Promise<boolean>
-  createMany(records: DownloadRecordRecord[]): Promise<void>
-  linkSubscription(subscriptionId: string, downloadRecordId: string, createdAt: string): Promise<void>
-  linkSubscriptionMany(subscriptionId: string, downloadRecordIds: string[], createdAt: string): Promise<void>
-  update(
-    id: string,
-    generation: number,
-    patch: Partial<
-      Pick<
-        DownloadRecordRecord,
-        | 'laneKey'
-        | 'generation'
-        | 'downloaderId'
-        | 'config'
-        | 'status'
-        | 'attemptCount'
-        | 'externalTaskId'
-        | 'firstAcceptedAt'
-        | 'lastAcceptedAt'
-        | 'manualRequestedAt'
-        | 'errorMessage'
-        | 'updatedAt'
-      >
-    >,
-  ): Promise<DownloadRecordRecord | null>
-  claimNext(laneKey: string, claimedAt: string): Promise<DownloadRecordRecord | null>
-  isWanted(id: string): Promise<boolean>
-  cancelUnwantedForSubscription(subscriptionId: string, canceledAt: string): Promise<number>
-  hasQueued(laneKey: string): Promise<boolean>
-  listRecoverableLaneKeys(): Promise<string[]>
-  requeueStalled(laneKey: string | null, staleBefore: string, queuedAt: string): Promise<string[]>
-  requeueWaitingForEnabledSubscriptions(queuedAt: string): Promise<string[]>
 }
 
 export interface DispatchLaneRecord {
@@ -1378,10 +1318,6 @@ export interface DispatchLanesRepo {
     leaseExpiresAt: string,
   ): Promise<{ lane: DispatchLaneRecord; acquired: boolean }>
   release(key: string, owner: string, nextAllowedAt: string, releasedAt: string): Promise<void>
-}
-
-export interface DownloadDispatchQueue {
-  wake(laneKey: string, delaySeconds?: number): Promise<void>
 }
 
 export interface DownloadReconciliationQueue {
@@ -1663,6 +1599,10 @@ export interface MusicProvider {
   ): Promise<RecordingCandidate[]>
   /** Throws when MusicBrainz is unreachable through this target. */
   probe(target: SourceTarget): Promise<void>
+  /** Artists MusicBrainz finds by name, most relevant first. */
+  searchArtists(source: MusicSourceTargets, query: string): Promise<MusicArtistSearchItem[]>
+  /** Songs MusicBrainz finds for a search such as "title artist", most relevant first. */
+  searchSongs(source: MusicSourceTargets, query: string): Promise<MusicSongSearchItem[]>
 }
 
 export interface ImportedLibraryEntry {
@@ -1742,13 +1682,14 @@ export interface MusicConnectorSession {
   getReleases(releaseIds: string[]): Promise<ImportedMusicRelease[]>
   checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
   resolve(input: { trackId: string; quality: MusicDownloadQuality }): Promise<ResolvedMusicResource>
+  /** Songs the service finds for a search such as "title artist", in its order of relevance. */
+  searchSongs(query: string): Promise<ImportedMusicTrack[]>
 }
 
 export interface MusicConnectorDefinition {
   kind: string
   authModes: readonly ConnectorAuthMode[]
   capabilities: readonly ConnectorCapability[]
-  dispatchIntervalSeconds: number
 }
 
 export interface MusicConnectorModule {

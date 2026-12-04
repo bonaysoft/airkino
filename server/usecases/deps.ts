@@ -14,12 +14,10 @@ import type {
   ConnectorSyncQueue,
   ConnectorsRepo,
   DispatchLanesRepo,
-  DownloadDispatchQueue,
   DownloaderGateway,
   DownloaderHubGateway,
   DownloadersRepo,
   DownloadReconciliationQueue,
-  DownloadRecordsRepo,
   DownloadSourceContentGateway,
   DownloadsRepo,
   DownloadUploadsRepo,
@@ -99,12 +97,11 @@ export interface Deps {
   musicCollectionsRepo: MusicCollectionsRepo
   musicDownloadKeysRepo: MusicDownloadKeysRepo
   mediaSubscriptionsRepo: MediaSubscriptionsRepo
-  downloadRecordsRepo: DownloadRecordsRepo
   downloadsRepo: DownloadsRepo
   requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
+  /** Leases that keep one worker at a time on a connector login, a sync or a storage's token refresh. */
   dispatchLanesRepo: DispatchLanesRepo
-  downloadDispatchQueue: DownloadDispatchQueue
   downloadersRepo: DownloadersRepo
   instanceRegistrationsRepo: InstanceRegistrationsRepo
   instanceSettingsRepo: InstanceSettingsRepo

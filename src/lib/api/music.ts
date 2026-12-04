@@ -4,13 +4,14 @@ import type {
   CatalogAlbumEdition,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
+  MusicArtistSearchItem,
   MusicDiscoveryInput,
   MusicReleaseSummary,
   MusicSearchItem,
-  MusicTrackDownloadInput,
+  MusicSongSearchItem,
 } from '@shared/types'
 import { readChartEntries } from './charts'
-import { apiRequest, apiResourcePage, jsonBody, query } from './client'
+import { apiRequest, apiResourcePage, query } from './client'
 
 export async function searchMusicAlbums(input: {
   query?: string
@@ -87,8 +88,22 @@ export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbum
   }
 }
 
-export async function submitMusicTrackDownload(mediaKey: string, input: MusicTrackDownloadInput) {
-  const init = jsonBody({ resourceRef: `music-track:${mediaKey}`, downloaderId: input.downloaderId })
-  init.headers = { 'Idempotency-Key': crypto.randomUUID() }
-  return apiRequest('/api/downloads', 'Failed to submit music download.', init)
+/** Artists MusicBrainz knows by name, to follow. */
+export async function searchMusicArtists(q: string) {
+  return (
+    await apiRequest<{ items: MusicArtistSearchItem[] }>(
+      `/api/catalog/artists${query({ q })}`,
+      'Failed to search music artists.',
+    )
+  ).items
+}
+
+/** Songs (recordings) MusicBrainz knows by title, to get. */
+export async function searchMusicSongs(q: string) {
+  return (
+    await apiRequest<{ items: MusicSongSearchItem[] }>(
+      `/api/catalog/songs${query({ q })}`,
+      'Failed to search music songs.',
+    )
+  ).items
 }

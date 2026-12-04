@@ -3237,6 +3237,176 @@
         }
       }
     },
+    "/catalog/artists": {
+      "get": {
+        "operationId": "listMusicArtists",
+        "summary": "Find MusicBrainz artists by name, to open or follow",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistSearchCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/catalog/songs": {
+      "get": {
+        "operationId": "listSongs",
+        "summary": "Find MusicBrainz recordings to request as songs",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongSearchCollection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/catalog/artists/{mediaKey}": {
       "get": {
         "operationId": "getMusicArtist",
@@ -23519,6 +23689,143 @@
           }
         }
       },
+      "MusicArtistSearchCollection": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicArtistSearchItem"
+            }
+          }
+        }
+      },
+      "MusicArtistSearchItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mediaKey",
+          "name",
+          "type",
+          "country",
+          "disambiguation"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string",
+            "description": "`musicbrainz:artist:<mbid>`; request it to follow the artist."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disambiguation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SongSearchCollection": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongSearchItem"
+            }
+          }
+        }
+      },
+      "SongSearchItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mediaKey",
+          "title",
+          "artists",
+          "durationMs",
+          "disambiguation",
+          "album"
+        ],
+        "properties": {
+          "mediaKey": {
+            "type": "string",
+            "description": "`musicbrainz:recording:<mbid>`; request it to get the song."
+          },
+          "title": {
+            "type": "string"
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "disambiguation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album": {
+            "description": "The album the song is filed under when it is got.",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mediaKey",
+                  "title",
+                  "releaseYear"
+                ],
+                "properties": {
+                  "mediaKey": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "releaseYear": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "MusicArtist": {
         "type": "object",
         "required": [
@@ -25112,95 +25419,6 @@
           }
         }
       },
-      "MusicDownloadRecord": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "generation",
-          "downloaderId",
-          "preferredQuality",
-          "resolvedQuality",
-          "status",
-          "firstAcceptedAt",
-          "lastAcceptedAt",
-          "errorMessage",
-          "updatedAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "generation": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "downloaderId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "preferredQuality": {
-            "type": "string",
-            "enum": [
-              "standard",
-              "exhigh",
-              "lossless",
-              "hires"
-            ]
-          },
-          "resolvedQuality": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "standard",
-              "exhigh",
-              "lossless",
-              "hires",
-              null
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "resolving",
-              "waiting_source",
-              "submitting",
-              "accepted",
-              "failed",
-              "canceled"
-            ]
-          },
-          "firstAcceptedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "lastAcceptedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "errorMessage": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "LibraryResourceStateInput": {
         "type": "object",
         "additionalProperties": false,
@@ -25706,7 +25924,7 @@
           "downloadCheckedAt",
           "position",
           "addedAt",
-          "downloadRecord"
+          "request"
         ],
         "properties": {
           "id": {
@@ -25761,7 +25979,7 @@
             }
           },
           "musicbrainz": {
-            "description": "Whether the song is tied to MusicBrainz. Only a matched song is downloaded, and it is filed under the album named here.",
+            "description": "Whether the song is tied to MusicBrainz. Only a matched song is requested, and it is filed under the album named here.",
             "type": "object",
             "additionalProperties": false,
             "required": [
@@ -25830,10 +26048,24 @@
             ],
             "format": "date-time"
           },
-          "downloadRecord": {
+          "request": {
+            "description": "The member's request for the song's MusicBrainz recording, and where it stands.",
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MusicDownloadRecord"
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "stage"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "stage": {
+                    "type": "string"
+                  }
+                }
               },
               {
                 "type": "null"
@@ -25932,7 +26164,6 @@
         "required": [
           "id",
           "enabled",
-          "downloaderId",
           "lastEvaluatedAt",
           "createdAt",
           "updatedAt"
@@ -25943,12 +26174,6 @@
           },
           "enabled": {
             "type": "boolean"
-          },
-          "downloaderId": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "lastEvaluatedAt": {
             "type": [
@@ -25983,48 +26208,30 @@
         }
       },
       "MusicSubscriptionInput": {
+        "description": "Automatic requests take no settings: each matched song is requested as the member.",
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "downloaderId"
-        ],
-        "properties": {
-          "downloaderId": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
+        "properties": {}
       },
       "MusicSubscriptionUpdate": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "subscription",
-          "queued",
-          "waiting",
-          "skipped",
-          "canceled",
+          "requested",
           "unmatched"
         ],
         "properties": {
           "subscription": {
             "$ref": "#/components/schemas/MusicSubscription"
           },
-          "queued": {
-            "type": "integer"
-          },
-          "waiting": {
-            "type": "integer"
-          },
-          "skipped": {
-            "type": "integer"
-          },
-          "canceled": {
-            "type": "integer"
+          "requested": {
+            "type": "integer",
+            "description": "Songs requested now."
           },
           "unmatched": {
             "type": "integer",
-            "description": "Songs not matched to MusicBrainz, which are not downloaded."
+            "description": "Songs not matched to MusicBrainz, which are not requested."
           }
         }
       },
@@ -35310,6 +35517,7 @@
           "rejectionReason",
           "requester",
           "follow",
+          "followScope",
           "fulfilmentMessage",
           "fulfilmentDetail",
           "nextSearchAt",
@@ -35413,7 +35621,20 @@
             }
           },
           "follow": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "A followed season gets its episodes; a followed artist gets their albums."
+          },
+          "followScope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "new",
+              "all",
+              null
+            ],
+            "description": "A followed artist: their albums from the day of the follow (`new`), or every one (`all`)."
           },
           "fulfilmentMessage": {
             "type": [
@@ -35612,7 +35833,15 @@
           },
           "follow": {
             "type": "boolean",
-            "description": "A series season only: fetch its episodes as they air."
+            "description": "A series season only: fetch its episodes as they air. An artist is always followed."
+          },
+          "followScope": {
+            "type": "string",
+            "enum": [
+              "new",
+              "all"
+            ],
+            "description": "An artist only: get their albums released from now on (the default), or every one."
           },
           "bookFormat": {
             "type": "string",

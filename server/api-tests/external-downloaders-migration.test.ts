@@ -72,7 +72,7 @@ it('removes external downloaders and their downloads while leaving the Airkino d
     request('qbittorrent-request', 'qbittorrent-download'),
   ])
 
-  await applyD1Migrations(db, migrations.slice(removal))
+  await applyD1Migrations(db, migrations.slice(removal, removal + 1))
 
   const ids = async (table: string) =>
     (await db.prepare(`SELECT id FROM ${table} ORDER BY id`).all<{ id: string }>()).results.map((row) => row.id)

@@ -433,6 +433,41 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .where(eq(musicTracks.id, trackId))
     },
 
+    async saveSourceTrack(input, match) {
+      const now = new Date().toISOString()
+      const fields = {
+        mediaKey: input.mediaKey,
+        title: input.title,
+        artistsJson: JSON.stringify(input.artists),
+        coverUrl: input.coverUrl,
+        durationMs: input.durationMs,
+        isrcsJson: JSON.stringify(input.isrcs),
+        recordingKey: match.recordingKey,
+        albumKey: match.albumKey,
+        musicbrainzCheckedAt: match.checkedAt,
+        updatedAt: now,
+      }
+      await db
+        .insert(musicTracks)
+        .values({
+          id: crypto.randomUUID(),
+          provider: input.provider,
+          externalId: input.externalId,
+          createdAt: now,
+          ...fields,
+        })
+        .onConflictDoUpdate({ target: [musicTracks.provider, musicTracks.externalId], set: fields })
+      const rows = await db
+        .select({ track: musicTracks, release: musicReleases, releaseTrack: musicReleaseTracks })
+        .from(musicTracks)
+        .leftJoin(musicReleaseTracks, eq(musicReleaseTracks.trackId, musicTracks.id))
+        .leftJoin(musicReleases, eq(musicReleaseTracks.releaseId, musicReleases.id))
+        .where(eq(musicTracks.mediaKey, input.mediaKey))
+        .limit(1)
+      if (!rows[0]) throw new Error('The music track disappeared while it was saved.')
+      return toTrackRecord(rows[0].track, rows[0].release, rows[0].releaseTrack)
+    },
+
     async listCollectionsWithTracks(trackIds) {
       const found = new Map<string, { userId: string; collectionId: string }>()
       for (const ids of chunks(trackIds, D1_MAX_BOUND_PARAMETERS - 1)) {
@@ -577,7 +612,7 @@ function toTrack(
     downloadCheckedAt: downloadCheckedAt ?? null,
     position,
     addedAt,
-    downloadRecord: null,
+    request: null,
   }
 }
 
