@@ -4,6 +4,7 @@ import { createDeps } from './composition'
 import { registerAccountRoutes } from './http/account'
 import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
+import { registerBackgroundTaskRoutes } from './http/background-tasks'
 import { registerBookLibraryRoutes } from './http/book-library'
 import { registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
@@ -139,6 +140,7 @@ registerAvailabilityRoutes(routes)
 registerPlaybackRoutes(routes)
 registerAccountRoutes(routes)
 registerAppPasswordRoutes(routes)
+registerBackgroundTaskRoutes(routes)
 registerStorageScanRoutes(routes)
 registerStorageScanFileRoutes(routes)
 registerStremioSettingsRoutes(routes)

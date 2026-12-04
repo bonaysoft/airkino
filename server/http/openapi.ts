@@ -1,3 +1,4 @@
+import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
 import {
   AUDIO_PREFERENCES,
   AUDIOBOOK_FORMATS,
@@ -36,6 +37,7 @@ import {
   STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_STATUSES,
 } from '@shared/types'
+import { z } from 'zod'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 
@@ -435,6 +437,22 @@ type SessionOperation = readonly [
 ]
 
 const sessionOperations: SessionOperation[] = [
+  [
+    'get',
+    '/background-tasks',
+    'listBackgroundTasks',
+    'List background task schedules and latest runs',
+    'system',
+    'admin',
+  ],
+  [
+    'post',
+    '/background-tasks/{taskId}/runs',
+    'createBackgroundTaskRun',
+    'Queue a background task to run now',
+    'system',
+    'admin',
+  ],
   ['get', '/', 'getResourceServer', 'Get Resource Server discovery metadata', 'system', 'public'],
   ['get', '/health', 'getServiceHealth', 'Get service health', 'system', 'public'],
   ['get', '/openapi.json', 'getOpenApiDocument', 'Get the complete OpenAPI document', 'system', 'public'],
@@ -879,6 +897,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     putConnectorPlaylistSelection: '200',
     putMusicCollectionSubscription: '202',
     refreshMetadata: '202',
+    createBackgroundTaskRun: '202',
     searchMissingSubtitles: '202',
     deleteConnector: '204',
     deleteImportList: '204',
@@ -901,6 +920,8 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
 }
 
 const sessionResponseSchemaByOperation: Record<string, string> = {
+  listBackgroundTasks: 'BackgroundTaskCollection',
+  createBackgroundTaskRun: 'BackgroundTaskRun',
   getMediaSourceHealth: 'Health',
   getIndexerHealth: 'Health',
   getDownloaderHealth: 'Health',
@@ -1493,6 +1514,8 @@ function schemas() {
     },
   }
   return {
+    BackgroundTaskCollection: z.toJSONSchema(backgroundTaskCollectionSchema, { target: 'draft-2020-12' }),
+    BackgroundTaskRun: z.toJSONSchema(backgroundTaskRunSchema, { target: 'draft-2020-12' }),
     Problem: {
       type: 'object',
       required: ['type', 'title', 'status', 'detail', 'instance'],

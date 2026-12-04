@@ -1,45 +1,25 @@
 import { app } from '@server/app'
+import { backgroundTaskAction } from '@server/background-task-actions'
 import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server/composition'
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import { LiveHub } from '@server/durable-objects/live-hub'
 import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp, jellyfinWebResponse } from '@server/http/jellyfin'
 import { continueTrace } from '@server/observability/trace'
-import { backfillBookFiles } from '@server/usecases/book-files'
+import {
+  type BackgroundTaskMessage,
+  FREQUENT_CRON,
+  runCronTasks,
+  runManualTask,
+} from '@server/usecases/background-tasks'
 import { reconcileCollections } from '@server/usecases/collections'
 import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@server/usecases/connector-auth'
-import {
-  type ConnectorSyncMessage,
-  processConnectorSyncJob,
-  recoverQueuedConnectorSyncJobs,
-  syncEnabledConnectors,
-} from '@server/usecases/connectors'
-import { rerouteQueuedDownloads } from '@server/usecases/download-routing'
-import {
-  cancelLongPausedDownloads,
-  type DownloadReconciliationMessage,
-  processDownloadReconciliation,
-  recoverDownloadReconciliations,
-} from '@server/usecases/downloads'
-import { type ImportListSyncMessage, syncDueImportLists, syncImportList } from '@server/usecases/import-lists'
-import { probeEnabledIndexers } from '@server/usecases/indexers'
-import { syncLicense } from '@server/usecases/license'
-import { backfillMediaFiles } from '@server/usecases/media-files'
-import { backfillMediaServerCatalog } from '@server/usecases/media-server'
-import { purgeRemovedMembers } from '@server/usecases/members'
-import { refreshLibraryMetadata } from '@server/usecases/metadata'
-import { backfillMusicFiles } from '@server/usecases/music-files'
-import { matchMusicTracks } from '@server/usecases/music-matching'
-import {
-  checkInstanceHealth,
-  deliverDueNotifications,
-  deliverNotification,
-  type NotificationDeliveryMessage,
-} from '@server/usecases/notifications'
-import { fulfilDueRequests, fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
-import { processStorageScan, recoverStorageScans, type StorageScanMessage } from '@server/usecases/storage-scans'
-import { searchSubtitles } from '@server/usecases/subtitles'
-import { refreshZpanSessions } from '@server/usecases/zpan-authorization'
+import { type ConnectorSyncMessage, processConnectorSyncJob } from '@server/usecases/connectors'
+import { type DownloadReconciliationMessage, processDownloadReconciliation } from '@server/usecases/downloads'
+import { type ImportListSyncMessage, syncImportList } from '@server/usecases/import-lists'
+import { deliverNotification, type NotificationDeliveryMessage } from '@server/usecases/notifications'
+import { fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
+import { processStorageScan, type StorageScanMessage } from '@server/usecases/storage-scans'
 
 export { DownloaderHub, LiveHub }
 
@@ -51,9 +31,7 @@ type QueueMessage =
   | RequestFulfilmentMessage
   | NotificationDeliveryMessage
   | ImportListSyncMessage
-
-/** The frequent cron: indexer health probes and due request searches (wrangler.toml). */
-export const FREQUENT_CRON = '*/30 * * * *'
+  | BackgroundTaskMessage
 
 export default {
   async fetch(request: Request, env: RawEnv, ctx: ExecutionContext): Promise<Response> {
@@ -78,7 +56,11 @@ export default {
     ctx.waitUntil(
       resolveBackgroundEnv(rawEnv).then((env) => {
         if (!env) return
-        return controller.cron === FREQUENT_CRON ? runFrequent(env) : runScheduled(env)
+        return runCronTasks(
+          createDeps(env).backgroundTasksRepo,
+          backgroundTaskAction(env),
+          controller.cron === FREQUENT_CRON ? 'frequent' : 'maintenance',
+        )
       }),
     )
   },
@@ -91,6 +73,11 @@ export default {
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
       const tracedDeps = createDeps(env, trace)
+      if ('type' in message.body && message.body.type === 'background_task') {
+        await runManualTask(tracedDeps.backgroundTasksRepo, backgroundTaskAction(env), message.body, trace)
+        message.ack()
+        continue
+      }
       if ('type' in message.body && message.body.type === 'connector_login_poll') {
         const delay = await processConnectorLoginPoll(tracedDeps, env, message.body)
         if (delay)
@@ -167,7 +154,20 @@ export default {
           const more = await processStorageScan(tracedDeps, storageCredentialsSecret(env), message.body.scanId)
           if (more) await tracedDeps.storageScanQueue.enqueue({ scanId: message.body.scanId })
           // A finished scan can bring whole film series at once.
-          else await runCollectionRebuild(tracedDeps, { onlyWhenChanged: true })
+          else {
+            try {
+              await reconcileCollections(tracedDeps, { onlyWhenChanged: true })
+            } catch (error) {
+              console.error(
+                JSON.stringify({
+                  event: 'collections.rebuild.failed',
+                  errorClass: error instanceof Error ? error.name : 'UnknownError',
+                  traceId: trace.traceId,
+                  spanId: trace.spanId,
+                }),
+              )
+            }
+          }
           message.ack()
         } catch (error) {
           console.error(
@@ -241,116 +241,6 @@ async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
   if (env.PUBLIC_APP_ORIGIN) return env
   console.warn(JSON.stringify({ event: 'instance.origin.unknown' }))
   return undefined
-}
-
-async function runScheduled(env: Env): Promise<void> {
-  const deps = createDeps(env)
-  await purgeRemovedMembers(deps, Date.now())
-  await recoverQueuedConnectorSyncJobs(deps)
-  await syncEnabledConnectors(deps, env)
-  await syncDueImportLists(deps).catch((error: unknown) => {
-    console.error(
-      JSON.stringify({
-        event: 'import_list.schedule.failed',
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
-  })
-  await recoverDownloadReconciliations(deps)
-  await deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000)
-  await backfillMediaFiles(deps)
-  await backfillMusicFiles(deps)
-  await backfillBookFiles(deps)
-  await backfillMediaServerCatalog(deps, storageCredentialsSecret(env))
-  await recoverStorageScans(deps)
-  await refreshZpanSessions(deps, storageCredentialsSecret(env))
-  await refreshLibraryMetadata(deps, storageCredentialsSecret(env)).catch((error: unknown) => {
-    console.error(
-      JSON.stringify({
-        event: 'metadata.refresh.failed',
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
-  })
-  await runCollectionRebuild(deps, { onlyWhenChanged: false })
-  await runLicenseSync(env, deps)
-}
-
-/**
- * Every 30 minutes: probe the indexers, search the requests whose next search is due, rebuild
- * the collections when the library changed, look for subtitles for newly indexed videos and
- * those whose next subtitle search is due, check the instance's health for notifications, and
- * send notifications their queue message left behind.
- */
-async function runFrequent(env: Env): Promise<void> {
-  const deps = createDeps(env)
-  for (const [event, task] of [
-    ['indexer.probe.failed', () => probeEnabledIndexers(deps)],
-    ['request.due.failed', () => fulfilDueRequests(deps, env)],
-    ['collections.rebuild.failed', () => reconcileCollections(deps, { onlyWhenChanged: true })],
-    ['subtitles.run.failed', () => searchSubtitles(deps, storageCredentialsSecret(env))],
-    ['notification.health.failed', () => checkInstanceHealth(deps, storageCredentialsSecret(env))],
-    ['notification.due.failed', () => deliverDueNotifications(deps)],
-    ['download.pause_limit.failed', () => cancelLongPausedDownloads(deps, env)],
-    ['download.reroute.failed', () => rerouteQueuedDownloads(deps, env)],
-    ['music.match.failed', () => matchMusicTracks(deps)],
-  ] as const) {
-    try {
-      await task()
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          event,
-          errorClass: error instanceof Error ? error.name : 'UnknownError',
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      )
-    }
-  }
-}
-
-/**
- * Rebuilds TMDB film series and smart collections every six hours, so "Recently added" moves on
- * even when nothing new arrives.
- */
-async function runCollectionRebuild(
-  deps: ReturnType<typeof createDeps>,
-  options: { onlyWhenChanged: boolean },
-): Promise<void> {
-  try {
-    await reconcileCollections(deps, options)
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: 'collections.rebuild.failed',
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
-  }
-}
-
-/** Syncs the license last, so an unreachable cloud never holds up the other scheduled work. */
-async function runLicenseSync(env: Env, deps: ReturnType<typeof createDeps>): Promise<void> {
-  try {
-    const license = await syncLicense(deps, storageCredentialsSecret(env))
-    console.log(
-      JSON.stringify({
-        event: 'license.sync.completed',
-        edition: license.license?.edition,
-      }),
-    )
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: 'license.sync.failed',
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
-  }
 }
 
 function isConnectorSyncMessage(message: QueueMessage): message is ConnectorSyncMessage {

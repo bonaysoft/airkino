@@ -41,6 +41,7 @@ import { tvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
+import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -93,6 +94,7 @@ import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
 import { type TraceContext, traceCarrier } from './observability/trace'
+import type { BackgroundTaskMessage } from './usecases/background-tasks'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
@@ -143,6 +145,13 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   const secretSealer = createSecretSealer(() => storageCredentialsSecret(env))
   return {
+    backgroundTasksRepo: createBackgroundTasksRepo(db),
+    backgroundTaskQueue: {
+      async enqueue(taskId, runId) {
+        const message: BackgroundTaskMessage = { type: 'background_task', taskId, runId, ...traceCarrier(trace) }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
+      },
+    },
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
         await env.MEDIA_DOWNLOAD_DISPATCH.send(
