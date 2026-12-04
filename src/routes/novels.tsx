@@ -51,7 +51,7 @@ export function NovelsDiscoverPage() {
     { platform: cataloguePlatform ?? 'qidian', genre: genre || undefined, status, page },
     browsing,
   )
-  const ids = query || browsing || checkingCatalogue ? [] : chart ? [chart] : platformCharts
+  const ids = query || wantsCatalogue ? [] : chart ? [chart] : platformCharts
   const charts = useNovelCharts(ids)
   const search = useNovelSearch(query)
   const searchItems = (search.data ?? []).filter((item) => platform === 'all' || item.platform === platform)
@@ -73,7 +73,11 @@ export function NovelsDiscoverPage() {
   const pending =
     checkingCatalogue ||
     (browsing ? catalogue.isPending : query ? search.isPending : charts.some((result) => result.isPending))
-  const failed = browsing ? catalogue.isError : query ? search.isError : charts.some((result) => result.isError)
+  const failed = wantsCatalogue
+    ? !browsing || catalogue.isError
+    : query
+      ? search.isError
+      : charts.some((result) => result.isError)
   const hasItems = filtered.some((items) => items.length > 0)
 
   function withParams(changes: Record<string, string>) {
@@ -119,10 +123,10 @@ export function NovelsDiscoverPage() {
             )
           }}
         />
-        {cataloguePlatform && genres.data?.available ? (
+        {cataloguePlatform && (wantsCatalogue || genres.data?.available) ? (
           <Segments
             label={t('novelBrowseMode')}
-            value={browsing ? 'catalogue' : 'charts'}
+            value={wantsCatalogue ? 'catalogue' : 'charts'}
             options={[
               { value: 'charts', label: t('novelChartsView') },
               { value: 'catalogue', label: t('novelCatalogueView') },
@@ -191,7 +195,7 @@ export function NovelsDiscoverPage() {
       {!hasItems && !pending ? (
         <EmptyList>
           {failed
-            ? t(query ? 'novelSearchFailed' : 'novelChartsFailed')
+            ? t(query ? 'novelSearchFailed' : wantsCatalogue ? 'bookDiscoverFailed' : 'novelChartsFailed')
             : tag || browsing || (query && platform !== 'all')
               ? t('novelFilterEmpty')
               : query

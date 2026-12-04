@@ -10,6 +10,7 @@ const now = Date.now()
 const iso = (ago = 0) => new Date(now - ago).toISOString()
 
 const runtime = (configured: boolean): AppRuntimeConfig => ({
+  novelsEnabled: false,
   tmdb: { mode: 'managed', managedAvailable: configured, configured, language: 'en-US' },
   musicbrainz: { mode: 'managed', managedAvailable: configured, configured },
   openlibrary: { mode: 'custom', managedAvailable: false, configured },

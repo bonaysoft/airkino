@@ -83,7 +83,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('ratingGte', { type: 'number', minimum: 0, maximum: 10 }),
     ]
   if (operationId === 'listNovels') return [{ ...q, required: true }, language]
-  if (operationId === 'getNovel') return [language]
+  if (operationId === 'getNovel' || operationId === 'getNovelChart') return [language]
   if (operationId === 'listNovelGenres' || operationId === 'listNovelCatalogue') {
     const platform = query('platform', { type: 'string', enum: NOVEL_PLATFORMS }, true)
     if (operationId === 'listNovelGenres') return [platform]

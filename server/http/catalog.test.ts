@@ -124,7 +124,20 @@ const albumDetails: MusicAlbumDetails = {
   ],
 }
 
-function fixture(novelCatalogue?: Deps['novelCatalogue']) {
+function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>> = {}) {
+  const novelCatalogue = {
+    managed: async () => true,
+    chart: vi.fn(async () => [novelItem]),
+    novel: vi.fn(async (platform: string, id: string) => {
+      if (id === '404') throw new NovelProviderError('Novel not found.', 404)
+      if (id === '502') throw new NovelProviderError('down', 502)
+      return { ...novelItem, platform, id, mediaKey: `${platform}:novel:${id}`, chapterCount: 1 }
+    }),
+    genres: async () => [],
+    browse: async () => ({ items: [], page: 1, totalPages: 0 }),
+    search: vi.fn(async () => [novelItem]),
+    ...catalogueOverrides,
+  }
   const deps = {
     mediaSourcesRepo: {
       findEnabled: vi.fn(async () => ({ credentials: { apiKey: 'fixture' }, options: { language: 'en-US' } })),
@@ -232,13 +245,12 @@ function fixture(novelCatalogue?: Deps['novelCatalogue']) {
       batch: async () => [],
     },
     novelCatalogue,
+    metadataSettingsRepo: {
+      listAddons: async () => [{ id: 'daosearch', enabled: true, apiKey: null }],
+      getPreferences: async () => ({ language: null, localizedArtwork: true }),
+      getMemberLanguage: async () => null,
+    },
     novelProvider: {
-      chart: vi.fn(async () => [novelItem]),
-      novel: vi.fn(async (_baseUrl: string, platform: string, id: string) => {
-        if (id === '404') throw new NovelProviderError('Novel not found.', 404)
-        if (id === '502') throw new NovelProviderError('down', 502)
-        return { ...novelItem, platform, id, mediaKey: `${platform}:novel:${id}`, chapterCount: 1 }
-      }),
       chapters: vi.fn(async () => [
         {
           id: '1',
@@ -250,7 +262,6 @@ function fixture(novelCatalogue?: Deps['novelCatalogue']) {
           url: 'https://www.qidian.com/chapter/1010868264/1/',
         },
       ]),
-      search: vi.fn(async (_baseUrl: string, platform: string) => (platform === 'qidian' ? [novelItem] : [])),
     },
   }
   const app = new Hono<AppEnv>()
@@ -311,7 +322,7 @@ describe('catalog resources and parent relationships', () => {
     expect(search.status).toBe(200)
     const self = `https://airkino.test/api/catalog/novels/${encodeURIComponent('qidian:novel:1010868264')}`
     expect(await search.json()).toEqual({ items: [{ ...novelItem, links: { self, chapters: `${self}/chapters` } }] })
-    expect(deps.novelProvider.search).toHaveBeenCalledTimes(2)
+    expect(deps.novelCatalogue.search).toHaveBeenCalledWith('诡秘', null, undefined)
     expect((await request('/api/catalog/novels')).status).toBe(422)
 
     const novel = await request('/api/catalog/novels/qidian:novel:1010868264')
@@ -348,9 +359,9 @@ describe('catalog resources and parent relationships', () => {
     const response = await request('/api/catalog/novel-charts/qidian-monthly-tickets')
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ items: [novelItem] })
-    expect(deps.novelProvider.chart).toHaveBeenCalledWith('https://airmeta.test/v1/qidian', 'qidian', 'yuepiao')
+    expect(deps.novelCatalogue.chart).toHaveBeenCalledWith('qidian', 'yuepiao', null, undefined)
     expect((await request('/api/catalog/novel-charts/unknown')).status).toBe(422)
-    expect(deps.novelProvider.chart).toHaveBeenCalledTimes(1)
+    expect(deps.novelCatalogue.chart).toHaveBeenCalledTimes(1)
   })
 
   it('passes the requested page to the novel catalogue beyond page 50', async () => {

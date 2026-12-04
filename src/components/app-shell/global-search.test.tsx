@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -43,6 +43,24 @@ describe('global search palette', () => {
     }
   })
 
+  it('only exposes Novels when DaoSearch is enabled [spec: novels/visibility]', async () => {
+    serveCatalog({ media: [], people: [], music: [], books: [] })
+    let enabled = false
+    const config = vi.fn(() => HttpResponse.json({ novelsEnabled: enabled }))
+    server.use(http.get('/api/config', config))
+    const { queryClient } = renderApp('/downloads')
+    await waitFor(() => expect(config).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: 'Novels' })).not.toBeInTheDocument()
+    await openPalette()
+    expect(screen.queryByRole('button', { name: /^Novels/ })).not.toBeInTheDocument()
+    fireEvent.keyDown(searchInput(), { key: 'Escape' })
+    enabled = true
+    await queryClient.invalidateQueries({ queryKey: ['app-config'] })
+    expect(await screen.findByRole('link', { name: 'Novels' })).toHaveAttribute('href', '/novels/discover')
+    await openPalette()
+    expect(await screen.findByRole('button', { name: /^Novels/ })).toBeInTheDocument()
+  })
+
   it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results, novels/search-palette]', async () => {
     serveCatalog({
       media: [1, 2, 3, 4, 5].map((id) => movie(id, `Dune ${id}`)),
@@ -51,6 +69,7 @@ describe('global search palette', () => {
       books: [book('OL1W', 'Dune')],
       novels: [novel('1010868264', 'Dune Novel')],
     })
+    server.use(http.get('/api/config', () => HttpResponse.json({ novelsEnabled: true })))
     const { router } = renderApp('/downloads')
     await openPalette()
 

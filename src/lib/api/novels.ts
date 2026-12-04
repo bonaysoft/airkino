@@ -19,10 +19,10 @@ export async function searchNovels(text: string, language?: string) {
   ).items
 }
 
-export async function getNovelChart(id: NovelChartId, signal: AbortSignal) {
+export async function getNovelChart(id: NovelChartId, language: string, signal: AbortSignal) {
   return (
     await apiRequest<{ items: NovelSearchItem[] }>(
-      `/api/catalog/novel-charts/${id}`,
+      `/api/catalog/novel-charts/${id}${query({ language })}`,
       'Failed to load the novel chart.',
       {
         signal,

@@ -80,7 +80,7 @@ export const catalogOperations = [
     'BookEdition',
     'catalog',
   ],
-  ['/catalog/novels', 'listNovels', 'Search web novels on every platform AirMeta serves', 'NovelCollection', 'catalog'],
+  ['/catalog/novels', 'listNovels', 'Search web novels in DaoSearch', 'NovelCollection', 'catalog'],
   [
     '/catalog/novel-catalogue',
     'listNovelCatalogue',
@@ -102,7 +102,7 @@ export const catalogOperations = [
     'NovelCollection',
     'catalog',
   ],
-  ['/catalog/novels/{mediaKey}', 'getNovel', 'Get a web novel from its platform', 'Novel', 'catalog'],
+  ['/catalog/novels/{mediaKey}', 'getNovel', 'Get web novel details from DaoSearch', 'Novel', 'catalog'],
   [
     '/catalog/novels/{mediaKey}/chapters',
     'listNovelChapters',

@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
 import { useAuth } from '@/contexts/auth'
+import { useAppRuntimeConfig } from '@/hooks/use-admin-queries'
 import { useTitlesAvailability } from '@/hooks/use-availability-queries'
 import { useGlobalSearch } from '@/hooks/use-global-search'
 import { useCreateRequest } from '@/hooks/use-request-queries'
@@ -118,7 +119,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const [value, setValue] = useState('')
   const [selected, setSelected] = useState('')
   const [scope, setScope] = useState<Scope>('all')
-  const groups = pick ? PICK_GROUPS : RESULT_GROUPS
+  const novelsEnabled = useAppRuntimeConfig().data?.novelsEnabled === true
+  const groups = pick ? PICK_GROUPS : RESULT_GROUPS.filter((group) => group !== 'novels' || novelsEnabled)
   const scopes: Scope[] = ['all', ...groups]
   const [recent, setRecent] = useState(readRecentSearches)
   const create = useCreateRequest()
@@ -126,8 +128,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
   // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
-  const results = useGlobalSearch(query, getTmdbLanguage(i18n.language))
-  const pages = pick ? [] : visibleNavigationGroups(isAdmin).flatMap((group) => group.items)
+  const results = useGlobalSearch(query, getTmdbLanguage(i18n.language), novelsEnabled && !pick)
+  const pages = pick ? [] : visibleNavigationGroups(isAdmin, novelsEnabled).flatMap((group) => group.items)
   const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')
 
   function openAndRemember(open: () => void) {
