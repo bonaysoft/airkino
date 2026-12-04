@@ -320,11 +320,14 @@ async function startSongFromSources(
   return null
 }
 
-/** Connected music connectors that download songs: the requester's first, then the other members'. */
+/**
+ * Music connectors that download songs and are still signed in, the requester's first, then the
+ * other members'. One whose last sync failed is still a source: only a lost sign-in rules it out.
+ */
 async function sourceConnectors(deps: Deps, userId: string): Promise<ConnectorRecord[]> {
   const usable = (connector: ConnectorRecord) =>
     connector.enabled &&
-    connector.status === 'connected' &&
+    connector.status !== 'reauth_required' &&
     Boolean(connector.credentialsEncrypted) &&
     Boolean(deps.musicConnectors.get(connector.kind)?.definition.capabilities.includes('music.tracks.download'))
   const all = (await deps.connectorsRepo.listEnabled()).filter(usable)

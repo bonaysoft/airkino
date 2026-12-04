@@ -260,6 +260,19 @@ describe('song requests [spec: music/song-from-connector]', () => {
     // The requester's own connector is tried first.
     expect(tried).toEqual(['c-own', 'c-other'])
 
+    // A connector whose last sync failed is still a source; one that lost its sign-in is not.
+    vi.mocked(startSourceSongDownload).mockClear()
+    const statuses = await fixture({
+      connectors: [
+        { id: 'c-signed-out', userId: 'member-1', status: 'reauth_required' },
+        { id: 'c-sync-failed', userId: 'member-1', status: 'error' },
+      ],
+    })
+    await fulfilSongRequest(statuses.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.connector.id)).toEqual([
+      'c-sync-failed',
+    ])
+
     const none = await fixture({ search: async () => [neteaseSong('5', 'Another Song')] })
     expect(await fulfilSongRequest(none.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
       kind: 'waiting',
