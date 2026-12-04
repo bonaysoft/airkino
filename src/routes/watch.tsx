@@ -44,6 +44,7 @@ export function WatchMoviePage() {
         <WebPlayer
           key={action.version.links.stream}
           src={action.version.links.stream}
+          fileId={action.version.id}
           title={title || action.version.fileName}
           poster={poster}
           playbackTitle={{ kind: 'movie', tmdbId }}
@@ -177,6 +178,7 @@ export function WatchEpisodePage() {
       <WebPlayer
         key={src}
         src={src}
+        fileId={play.kind === 'play' ? play.version.id : null}
         title={seriesTitle}
         subtitle={subtitle}
         poster={episode?.stillUrl ?? series.data?.backdropUrl ?? null}

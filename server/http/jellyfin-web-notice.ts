@@ -1,8 +1,8 @@
 /**
  * The page at `/jellyfin/web/`. A Jellyfin server serves its web client there, and clients that
- * are only a shell around that web client (Jellyfin Desktop, Jellyfin Media Player, the official
- * phone apps) open it after they connect. Airkino has no Jellyfin web client, so the page says so
- * and names the clients that work.
+ * are only a shell around that web client open it after they connect. Jellyfin Desktop is sent on
+ * to Airkino itself, whose web player plays through Jellyfin Desktop's mpv. Anywhere else the page
+ * says Airkino has no Jellyfin web client and names the clients that work.
  */
 
 const COPY = {
@@ -11,7 +11,7 @@ const COPY = {
     title: '这里没有 Jellyfin 网页版',
     lead: 'Airkino 内置的 Jellyfin 服务器只给播放器 App 用，不提供 Jellyfin 网页版。',
     unsupported:
-      'Jellyfin 网页版、Jellyfin Desktop、Jellyfin Media Player 和 Jellyfin 官方手机 App 打开的都是服务器自带的网页版，所以用不了。',
+      'Jellyfin 网页版、Jellyfin Media Player 和 Jellyfin 官方手机 App 打开的都是服务器自带的网页版，所以用不了。Jellyfin Desktop 会直接打开 Airkino。',
     supportedTitle: '可以用这些 App',
     steps: '服务器地址填 {{server}}，用户名填你的 Airkino 用户名，密码填在 Airkino 设置里创建的应用密码。',
     back: '回到 Airkino',
@@ -21,7 +21,7 @@ const COPY = {
     title: 'There is no Jellyfin web app here',
     lead: 'The Jellyfin server built into Airkino is for player apps only. It does not serve the Jellyfin web app.',
     unsupported:
-      'Jellyfin Web, Jellyfin Desktop, Jellyfin Media Player and the official Jellyfin phone apps all open the web app a server serves, so they cannot be used here.',
+      'Jellyfin Web, Jellyfin Media Player and the official Jellyfin phone apps all open the web app a server serves, so they cannot be used here. Jellyfin Desktop opens Airkino itself.',
     supportedTitle: 'Use one of these apps',
     steps:
       'Enter {{server}} as the server, your Airkino username, and an app password created in Airkino settings as the password.',
@@ -29,7 +29,15 @@ const COPY = {
   },
 }
 
-const SUPPORTED_CLIENTS = ['Infuse', 'VidHub', 'SenPlayer', 'Swiftfin', 'Findroid', 'Jellyfin for Android TV']
+const SUPPORTED_CLIENTS = [
+  'Infuse',
+  'VidHub',
+  'SenPlayer',
+  'Swiftfin',
+  'Findroid',
+  'Jellyfin for Android TV',
+  'Jellyfin Desktop',
+]
 
 export function jellyfinWebNotice(request: Request, serverAddress: string): Response {
   const url = new URL(request.url)
@@ -41,6 +49,7 @@ export function jellyfinWebNotice(request: Request, serverAddress: string): Resp
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(copy.title)} · Airkino</title>
+<script>if (typeof window.NativeShell === 'object') location.replace(${JSON.stringify(`${url.origin}/`)})</script>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0c0b0a; color: #f3efe9;

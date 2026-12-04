@@ -148,6 +148,12 @@ body {
   min-width: 320px;
 }
 
+/* In Jellyfin Desktop, mpv draws the playing video under the page (mpv-video.tsx). */
+html.mpv-video,
+html.mpv-video body {
+  background: transparent;
+}
+
 button {
   cursor: pointer;
 }

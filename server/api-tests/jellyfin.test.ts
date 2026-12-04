@@ -440,6 +440,10 @@ describe('built-in Jellyfin server', () => {
     expect(html).toContain('这里没有 Jellyfin 网页版')
     expect(html).toContain(`<code>${SERVER}</code>`)
     for (const client of ['Infuse', 'VidHub', 'Swiftfin', 'Findroid']) expect(html).toContain(client)
+    // Jellyfin Desktop, which marks its pages with NativeShell, is sent on to Airkino itself.
+    expect(html).toContain(
+      `<script>if (typeof window.NativeShell === 'object') location.replace("${new URL(SERVER).origin}/")</script>`,
+    )
     expect(await (await send(finalUrl, { headers: { 'accept-language': 'en-US' } })).text()).toContain(
       'There is no Jellyfin web app here',
     )
