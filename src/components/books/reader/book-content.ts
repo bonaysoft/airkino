@@ -1,4 +1,5 @@
 import type { FoliateBook, FoliateDataDetail, FoliateLoadDetail, FoliateSection } from 'foliate-js/view.js'
+import { readAloudStyle } from './read-aloud'
 import type { ReaderPrefs } from './reader-prefs'
 
 const MARKUP_TYPES = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml'])
@@ -91,6 +92,7 @@ export function bookStyles(prefs: ReaderPrefs): string {
   const style = getComputedStyle(document.documentElement)
   const ink = style.getPropertyValue('--ink').trim()
   const link = style.getPropertyValue('--brand').trim()
+  const reading = style.getPropertyValue('--highlight-yellow').trim() || 'currentColor'
   // The book's frame must share the page's color scheme, or the browser paints it opaque white.
   const scheme = style.colorScheme || 'normal'
   const font =
@@ -104,5 +106,6 @@ a, a:any-link { color: ${link} !important; }
 p, li, blockquote, dd { line-height: ${prefs.lineHeight} !important; hyphens: auto; widows: 2; orphans: 2; }
 pre { white-space: pre-wrap !important; }
 ${font}
+${readAloudStyle(reading)}
 aside[epub|type~="footnote"], aside[epub|type~="endnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }`
 }

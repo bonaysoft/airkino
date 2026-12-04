@@ -370,6 +370,86 @@ test('a passage is highlighted, noted, listed and removed [spec: books/highlight
   await expect(browser.getByText('Select some text to highlight it or add a note.')).toBeVisible()
 })
 
+test('the book is read aloud sentence by sentence, marked as it goes and on into the next chapter [spec: books/read-aloud]', async ({
+  page: browser,
+}) => {
+  // A browser's voice, which says each sentence in a moment and keeps what it said.
+  await browser.addInitScript(() => {
+    const said: string[] = []
+    let queue: SpeechSynthesisUtterance[] = []
+    let speaking = false
+    const sayNext = () => {
+      const utterance = queue.shift()
+      if (!utterance) {
+        speaking = false
+        return
+      }
+      speaking = true
+      utterance.onstart?.(new Event('start') as SpeechSynthesisEvent)
+      setTimeout(() => {
+        said.push(utterance.text)
+        utterance.onend?.(new Event('end') as SpeechSynthesisEvent)
+        sayNext()
+      }, 40)
+    }
+    Object.assign(window, { said })
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        speak(utterance: SpeechSynthesisUtterance) {
+          queue.push(utterance)
+          if (!speaking) setTimeout(sayNext)
+        },
+        cancel() {
+          queue = []
+        },
+      },
+    })
+  })
+  await signIn(browser)
+  await holdBook(browser, null)
+  await browser.goto(readerPath)
+  await expect.poll(() => bookText(browser)).toContain('First chapter text.')
+
+  await browser.getByRole('button', { name: 'Read aloud' }).click()
+  const bar = browser.getByRole('toolbar', { name: 'Read aloud' })
+  await expect(bar).toBeVisible()
+  const said = () => browser.evaluate(() => (window as unknown as { said: string[] }).said)
+  await expect.poll(said).toContain('First chapter text.')
+  // The next chapter opens and is read on, its sentence marked in the page as it is read.
+  await expect.poll(said, { timeout: 10_000 }).toContain('Chapter Two')
+  await expect.poll(() => readAloudMarked(browser)).toBe(true)
+  await expect(browser.locator('header').getByText('Chapter Two', { exact: true })).toBeVisible()
+
+  await bar.getByRole('button', { name: 'Pause reading aloud' }).click()
+  const paused = (await said()).length
+  await browser.waitForTimeout(300)
+  expect((await said()).length).toBeLessThanOrEqual(paused + 1)
+  await bar.getByRole('button', { name: 'Resume reading aloud' }).click()
+  await expect.poll(async () => (await said()).length).toBeGreaterThan(paused + 1)
+
+  await bar.getByRole('button', { name: 'Stop reading aloud' }).click()
+  await expect(bar).toHaveCount(0)
+  await expect.poll(() => readAloudMarked(browser)).toBe(false)
+})
+
+/** Whether a page of the book marks a sentence as the one being read. */
+async function readAloudMarked(browser: Page): Promise<boolean> {
+  const marked = await Promise.all(
+    browser
+      .frames()
+      .filter((frame) => frame.url().startsWith('blob:'))
+      .map((frame) =>
+        frame
+          .evaluate(
+            () =>
+              (CSS as unknown as { highlights?: Map<string, unknown> }).highlights?.has('airkino-read-aloud') ?? false,
+          )
+          .catch(() => false),
+      ),
+  )
+  return marked.some(Boolean)
+}
+
 /** Where `text` sits on the screen, from its first letter to its last, in the book's page that shows it. */
 async function textOnScreen(browser: Page, text: string) {
   for (const frame of browser.frames().filter((item) => item.url().startsWith('blob:'))) {
