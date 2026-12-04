@@ -7,10 +7,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './i18n'
+import { inJellyfinDesktop } from './lib/jellyfin-desktop'
 import { applyTheme, watchTheme } from './lib/theme'
 
 applyTheme()
 watchTheme()
+// See html.jellyfin-desktop in globals.css.
+if (inJellyfinDesktop()) document.documentElement.classList.add('jellyfin-desktop')
 
 const root = document.getElementById('root')
 

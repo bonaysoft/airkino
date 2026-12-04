@@ -746,6 +746,8 @@ function PlayerSurface({
             share={share}
             buffered={buffered}
             live={Boolean(live)}
+            // mpv plays what the browser cannot, so the browser has no frame of it to preview.
+            framePreview={!live && !mpv}
             marks={[intro?.end ?? null, nextAt ?? null]}
             onSeek={seekTo}
           />
@@ -966,7 +968,8 @@ function ControlButton({
 
 /**
  * The scrub bar: played and buffered stretches (amber while the title downloads), markers for the
- * end of the opening and the start of the credits, and a frame preview where the pointer is.
+ * end of the opening and the start of the credits, and the time where the pointer is, with a
+ * frame there when `framePreview` is on.
  */
 function ScrubBar({
   src,
@@ -974,6 +977,7 @@ function ScrubBar({
   share,
   buffered,
   live,
+  framePreview,
   marks,
   onSeek,
 }: {
@@ -982,6 +986,7 @@ function ScrubBar({
   share: number
   buffered: Array<[number, number]>
   live: boolean
+  framePreview: boolean
   marks: Array<number | null>
   onSeek: (seconds: number) => void
 }) {
@@ -1001,13 +1006,13 @@ function ScrubBar({
   // The preview frame seeks a second, silent copy of the video, a few times a second at most.
   // While the title downloads it shows the time only, so hovering does not pull far pieces.
   useEffect(() => {
-    if (hover === null || live || !duration) return
+    if (hover === null || !framePreview || !duration) return
     const now = Date.now()
     if (now - lastPreview.current < 200) return
     lastPreview.current = now
     const preview = previewRef.current
     if (preview) preview.currentTime = hover * duration
-  }, [hover, live, duration])
+  }, [hover, framePreview, duration])
 
   const markShares = useMemo(
     () =>
@@ -1070,7 +1075,7 @@ function ScrubBar({
           className="pointer-events-none absolute bottom-[30px] -translate-x-1/2 text-center"
           style={{ left: `clamp(110px, ${hover * 100}%, calc(100% - 110px))` }}
         >
-          {live ? null : (
+          {framePreview ? (
             <video
               ref={previewRef}
               src={src}
@@ -1080,7 +1085,7 @@ function ScrubBar({
               aria-hidden="true"
               className="block aspect-video w-[208px] rounded-lg border-2 border-ink/85 bg-shade object-cover shadow-[0_10px_30px_color-mix(in_srgb,var(--shadow)_60%,transparent)]"
             />
-          )}
+          ) : null}
           <span className="mt-1.5 inline-block rounded-md bg-shade/60 px-2 py-0.5 font-bold text-[13px] tabular-nums">
             {formatClock(hover * duration)}
           </span>
