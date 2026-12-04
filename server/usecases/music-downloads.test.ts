@@ -10,6 +10,7 @@ import {
 } from '@server/usecases/ports'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startDownloadTask } from './agent-dispatch'
+import { rerouteQueuedDownloads } from './download-routing'
 import { resolveLocalMusicDownload, resolveMusicTrackDownload, startSourceSongDownload } from './music-downloads'
 
 vi.mock('./agent-dispatch', () => ({ startDownloadTask: vi.fn(async (_deps, _env, record) => record) }))
@@ -138,6 +139,71 @@ describe('music downloads', () => {
     expect(url.pathname).toBe('/api/music/tracks/track-1/content')
     expect(url.searchParams.get('key')).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(startDownloadTask).toHaveBeenCalledOnce()
+  })
+
+  it('records a song no quality serves, and returns the download a racing run created [spec: music/song-from-connector]', async () => {
+    const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=session-value'])
+    const availability = vi.fn(async () => undefined)
+    const raced = { id: 'raced' } as DownloadRecord
+    let lookups = 0
+    const deps = {
+      musicCollectionsRepo: { setTrackAvailabilities: availability },
+      downloadsRepo: {
+        findByIdempotency: async () => (lookups++ === 0 ? null : raced),
+        create: async () => false,
+      },
+      storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
+      musicDownloadKeysRepo: { create: async () => undefined },
+      musicConnectors: musicConnectors(async () => ({
+        url: 'https://m701.music.126.net/a.mp3',
+        headers: {},
+        quality: 'exhigh',
+        extension: 'mp3',
+      })),
+    } as never as Deps
+    const input = {
+      userId: 'requester-1',
+      connector: { ...connector, credentialsEncrypted: encrypted },
+      track,
+      idempotencyKey: 'request:r1:1',
+    }
+    const runEnv = { ...env, settings: { downloaderOrder: [] } } as never
+    expect(await startSourceSongDownload(deps, runEnv, input)).toBe(raced)
+
+    deps.musicConnectors = musicConnectors(async () => {
+      throw new MusicResourceUnavailableError('VIP only.')
+    }) as unknown as Deps['musicConnectors']
+    lookups = 0
+    await expect(startSourceSongDownload(deps, runEnv, input)).rejects.toBeInstanceOf(MusicResourceUnavailableError)
+    expect(availability).toHaveBeenCalled()
+  })
+
+  it('moves a queued song download to a downloader that is free [spec: music/song-from-connector]', async () => {
+    const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=session-value'])
+    vi.mocked(startDownloadTask).mockImplementationOnce(async (_deps, _env, record) => ({
+      ...record,
+      status: 'queued',
+    }))
+    vi.mocked(rerouteQueuedDownloads).mockResolvedValueOnce([{ id: 'moved' } as DownloadRecord])
+    const deps = {
+      musicCollectionsRepo: { setTrackAvailabilities: async () => undefined },
+      downloadsRepo: { findByIdempotency: async () => null, create: async () => true },
+      storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
+      musicDownloadKeysRepo: { create: async () => undefined },
+      musicConnectors: musicConnectors(async () => ({
+        url: 'https://m701.music.126.net/a.mp3',
+        headers: {},
+        quality: 'exhigh',
+        extension: 'mp3',
+      })),
+    } as never as Deps
+    const moved = await startSourceSongDownload(deps, { ...env, settings: { downloaderOrder: [] } } as never, {
+      userId: 'requester-1',
+      connector: { ...connector, credentialsEncrypted: encrypted },
+      track,
+      idempotencyKey: 'request:r1:2',
+    })
+    expect(moved).toEqual({ id: 'moved' })
   })
 
   it('rejects unsupported local providers and disconnected connectors before resolving audio', async () => {

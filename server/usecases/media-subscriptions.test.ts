@@ -9,7 +9,7 @@ import {
   SONGS_REQUESTED_PER_CHECK,
 } from './media-subscriptions'
 import type { MediaSubscriptionRecord, RequestRecord } from './ports'
-import { createRequest, RequestQuotaExceededError } from './requests'
+import { createRequest, RequestAlreadyOpenError, RequestQuotaExceededError } from './requests'
 
 vi.mock('./requests', async (original) => ({
   ...(await original<typeof import('./requests')>()),
@@ -177,6 +177,28 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
       requested: SONGS_REQUESTED_PER_CHECK,
     })
     expect(createRequest).toHaveBeenCalledTimes(SONGS_REQUESTED_PER_CHECK)
+  })
+
+  it('skips a song already requested elsewhere, and stops on an unexpected failure', async () => {
+    vi.mocked(createRequest)
+      .mockRejectedValueOnce(new RequestAlreadyOpenError('open'))
+      .mockImplementationOnce(async (_deps, _actor, input) => request(input.mediaKey))
+    const f = fixture([track('t1', 'rec-1'), track('t3', 'rec-3')])
+    expect(await enableMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')).toMatchObject({ requested: 1 })
+
+    vi.mocked(createRequest).mockRejectedValueOnce(new Error('D1 is down'))
+    await expect(enableMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')).rejects.toThrow('D1 is down')
+  })
+
+  it('offers automatic requests on synced playlists only', async () => {
+    const f = fixture([])
+    ;(f.deps.musicCollectionsRepo as unknown as { get: () => Promise<unknown> }).get = async () => ({
+      ...collection,
+      kind: 'album',
+    })
+    await expect(enableMusicCollectionSubscription(f.deps, 'user-1', 'playlist-1')).rejects.toMatchObject({
+      status: 400,
+    })
   })
 
   it('stops requesting when the member has used their weekly quota', async () => {

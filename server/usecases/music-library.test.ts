@@ -1,7 +1,13 @@
 import type { MusicCollectionDetails, MusicFavoriteTrackInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { listMusicCollections, removeFavoriteSong, saveMusicAlbum, setFavoriteSong } from './music-library'
+import {
+  listMusicCollections,
+  removeFavoriteSong,
+  removeMusicCollection,
+  saveMusicAlbum,
+  setFavoriteSong,
+} from './music-library'
 import type { MusicCollectionRecord, MusicTrackInput } from './ports'
 
 const track: MusicFavoriteTrackInput = {
@@ -195,5 +201,26 @@ describe('saved albums', () => {
       musicCollectionsRepo: { listLibrary: async () => [summary({ kind: 'playlist', provider: 'netease' })] },
     } as never as Deps
     await expect(listMusicCollections(deps, 'user-1', 'playlist')).resolves.toHaveLength(1)
+  })
+})
+
+describe('removing a synced playlist', () => {
+  it('turns its automatic requests off and keeps the playlist for its connector [spec: music/playlist-auto-download-matched]', async () => {
+    const disable = vi.fn(async () => null)
+    const setLibraryAdded = vi.fn(async () => undefined)
+    const replaceTracks = vi.fn(async () => undefined)
+    const deps = {
+      musicCollectionsRepo: {
+        get: async () => ({ id: 'playlist-1', connectorId: 'connector-1' }),
+        setLibraryAdded,
+        replaceTracks,
+      },
+      mediaSubscriptionsRepo: { find: async () => ({ id: 'subscription-1', enabled: true }), disable },
+    } as unknown as Deps
+
+    expect(await removeMusicCollection(deps, 'user-1', 'playlist-1')).toBe(true)
+    expect(disable).toHaveBeenCalledWith('user-1', 'subscription-1', expect.any(String))
+    expect(setLibraryAdded).toHaveBeenCalledWith('user-1', 'playlist-1', null)
+    expect(replaceTracks).toHaveBeenCalledWith('playlist-1', [])
   })
 })

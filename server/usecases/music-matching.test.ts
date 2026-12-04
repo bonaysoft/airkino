@@ -94,6 +94,14 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     expect(evaluateMusicCollectionSubscription).toHaveBeenCalledOnce()
   })
 
+  it('goes on with the other playlists when one fails to request its songs', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(evaluateMusicCollectionSubscription).mockRejectedValueOnce(new Error('quota store down'))
+    await expect(matchMusicTracks(fixture([], async () => []).deps, NOW)).resolves.toEqual({ matched: 0, notFound: 0 })
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('music.playlist.requests.failed'))
+    error.mockRestore()
+  })
+
   it('waits and asks again when MusicBrainz is busy, so one busy answer does not stop the run', async () => {
     let calls = 0
     const f = fixture([song('1', 'Paranoid Android'), song('2', 'Paranoid Android')], async () => {
