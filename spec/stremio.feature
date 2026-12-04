@@ -15,6 +15,12 @@ Feature: Stremio addon
     When Stremio asks for its streams and picks "Cached"
     Then it is redirected to a direct link from the storage
 
+  @stremio/cached-with-alternatives @usecase
+  Scenario: A cached title still offers its other releases
+    Given the media index holds one release of the film
+    When Stremio asks for its streams
+    Then the cached stream comes first, followed by the other releases that pass the rules, and the cached release is not offered again
+
   @stremio/live-stream @e2e
   Scenario: An uncached title streams while it downloads
     Given the media index does not hold the film
