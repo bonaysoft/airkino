@@ -316,20 +316,25 @@ export function catalogSchemas() {
     MusicArtistSearchItem: {
       type: 'object',
       additionalProperties: false,
-      required: ['mediaKey', 'name', 'type', 'country', 'disambiguation'],
+      required: ['mediaKey', 'name', 'type', 'country', 'disambiguation', 'photoUrl'],
       properties: {
         mediaKey: { type: 'string', description: '`musicbrainz:artist:<mbid>`; request it to follow the artist.' },
         name: { type: 'string' },
         type: { type: ['string', 'null'] },
         country: { type: ['string', 'null'] },
         disambiguation: { type: ['string', 'null'] },
+        photoUrl: {
+          type: ['string', 'null'],
+          format: 'uri',
+          description: "The artist's photo (Deezer's, by name), or null when none is known.",
+        },
       },
     },
     SongSearchCollection: list('SongSearchItem'),
     SongSearchItem: {
       type: 'object',
       additionalProperties: false,
-      required: ['mediaKey', 'title', 'artists', 'durationMs', 'disambiguation', 'album'],
+      required: ['mediaKey', 'title', 'artists', 'durationMs', 'disambiguation', 'album', 'coverUrl'],
       properties: {
         mediaKey: { type: 'string', description: '`musicbrainz:recording:<mbid>`; request it to get the song.' },
         title: { type: 'string' },
@@ -351,6 +356,12 @@ export function catalogSchemas() {
             },
             { type: 'null' },
           ],
+        },
+        coverUrl: {
+          type: ['string', 'null'],
+          format: 'uri',
+          description:
+            "The cover of the album the song is filed under: Deezer's when Deezer has that album by that artist, else the Cover Art Archive's; null without an album.",
         },
       },
     },

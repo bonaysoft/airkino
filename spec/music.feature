@@ -142,6 +142,7 @@ Feature: Music
     When a member searches Music
     Then the results list albums, artists and songs
     And an artist page offers Follow, and a song offers Get it
+    And each artist shows their photo and each song the cover of its album, where one is known
 
   @music/playlist-song-in-library @api
   Scenario: A song downloaded from a connector is filed in the library on its MusicBrainz album

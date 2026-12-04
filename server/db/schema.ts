@@ -1619,7 +1619,8 @@ export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
  * checked again.
  */
 export const musicArtwork = sqliteTable('music_artwork', {
-  // `musicbrainz:release-group:<mbid>`, `musicbrainz:release:<mbid>` or `musicbrainz:artist:<mbid>`.
+  // `musicbrainz:release-group:<mbid>`, `musicbrainz:release:<mbid>`, `musicbrainz:artist:<mbid>`, or
+  // `deezer:artist-name:<name>` for a photo looked up by name alone (a search result).
   key: text('key').primaryKey(),
   imageUrl: text('image_url'),
   thumbnailUrl: text('thumbnail_url'),

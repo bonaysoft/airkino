@@ -24232,7 +24232,8 @@
           "name",
           "type",
           "country",
-          "disambiguation"
+          "disambiguation",
+          "photoUrl"
         ],
         "properties": {
           "mediaKey": {
@@ -24259,6 +24260,14 @@
               "string",
               "null"
             ]
+          },
+          "photoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The artist's photo (Deezer's, by name), or null when none is known."
           }
         }
       },
@@ -24285,7 +24294,8 @@
           "artists",
           "durationMs",
           "disambiguation",
-          "album"
+          "album",
+          "coverUrl"
         ],
         "properties": {
           "mediaKey": {
@@ -24344,6 +24354,14 @@
                 "type": "null"
               }
             ]
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The cover of the album the song is filed under: Deezer's when Deezer has that album by that artist, else the Cover Art Archive's; null without an album."
           }
         }
       },

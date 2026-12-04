@@ -138,4 +138,56 @@ describe('music artwork', () => {
     const artist = await provider.artist({} as never, 'musicbrainz:artist:rh')
     expect(artist.albums[0]?.coverArt.frontThumbnailUrl).toBe(ART.thumbnailUrl)
   })
+
+  it('gives found artists their photo by name and found songs their album cover, one lookup each [spec: music/search-artists-songs]', async () => {
+    const artist = (name: string) => ({
+      mediaKey: `musicbrainz:artist:${name}`,
+      name,
+      type: null,
+      country: null,
+      disambiguation: null,
+      photoUrl: null,
+    })
+    const song = (title: string, album: { mediaKey: string; title: string; releaseYear: null } | null) => ({
+      mediaKey: `musicbrainz:recording:${title}`,
+      title,
+      artists: ['Radiohead'],
+      durationMs: null,
+      disambiguation: null,
+      album,
+      coverUrl: album ? 'caa-500' : null,
+    })
+    const ok = { mediaKey: query.key, title: 'OK Computer', releaseYear: null }
+    const inner = {
+      searchArtists: async () => [artist('Radiohead'), artist('Nobody')],
+      searchSongs: async () => [
+        song('Airbag', ok),
+        song('Lucky', ok),
+        song('Demo', null),
+        song('Other', { ...ok, mediaKey: 'musicbrainz:release-group:other', title: 'Other' }),
+      ],
+    } as unknown as MusicProvider
+    const { repo, rows } = memoryRepo()
+    const { deps, albumCovers } = depsWith(repo, ['deezer'], [ART, null])
+    const artistPhotos = vi.fn(async (artists: unknown[]) => artists.map((_, index) => (index === 0 ? ART : null)))
+    const provider = withMusicArtwork(inner, { ...deps, musicArtwork: { albumCovers, artistPhotos } as never })
+
+    const artists = await provider.searchArtists({} as never, 'radiohead')
+    expect(artists.map((item) => item.photoUrl)).toEqual([ART.thumbnailUrl, null])
+    expect(artistPhotos).toHaveBeenCalledTimes(1)
+    expect(artistPhotos.mock.calls[0]?.[0]).toEqual([
+      { key: 'deezer:artist-name:radiohead', name: 'Radiohead' },
+      { key: 'deezer:artist-name:nobody', name: 'Nobody' },
+    ])
+    // A name's answer is kept apart from the artist page's, which is kept under the MusicBrainz key.
+    expect(rows.has('musicbrainz:artist:Radiohead')).toBe(false)
+
+    const songs = await provider.searchSongs({} as never, 'radiohead')
+    expect(songs.map((item) => item.coverUrl)).toEqual([ART.thumbnailUrl, ART.thumbnailUrl, null, 'caa-500'])
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([
+      query,
+      { key: 'musicbrainz:release-group:other', title: 'Other', artist: 'Radiohead' },
+    ])
+  })
 })
