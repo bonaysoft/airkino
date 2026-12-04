@@ -12,6 +12,7 @@ import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { startSourceSongDownload } from './music-downloads'
+import { askWhileBusy } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
 import {
   type ConnectorRecord,
@@ -63,6 +64,7 @@ export async function fulfilSongRequest(
   if (parsed?.resourceType !== 'recording') return { kind: 'skipped' }
   const targets = await resolveMusicTargets(deps)
   const song = await wantedSong(deps, targets, parsed.mbid)
+  if (song === 'busy') return later(deps, request, now)
   if (!song) return wait(deps, request, now, 'no-release', now + interval)
   if (await libraryHolds(deps, song.albumKey, [song.recordingMbid])) {
     await completeRequest(deps, request, now)
@@ -79,14 +81,24 @@ export async function fulfilSongRequest(
   return { kind: 'started', downloadIds: [download.id] }
 }
 
-/** The recording, with the album it is filed under: the one MusicBrainz lists it on first by the album rules. */
-async function wantedSong(deps: Deps, targets: MusicSourceTargets, recordingMbid: string): Promise<WantedSong | null> {
-  const recording = await deps.musicProvider.recording(targets, buildMusicBrainzMediaKey('recording', recordingMbid))
+/**
+ * The recording, with the album it is filed under: the one MusicBrainz lists it on first by the
+ * album rules. `busy` when MusicBrainz stays busy.
+ */
+async function wantedSong(
+  deps: Deps,
+  targets: MusicSourceTargets,
+  recordingMbid: string,
+): Promise<WantedSong | null | 'busy'> {
+  const recording = await askWhileBusy(() =>
+    deps.musicProvider.recording(targets, buildMusicBrainzMediaKey('recording', recordingMbid)),
+  )
+  if (!recording) return 'busy'
   const artists = recording.artists.map((artist) => artist.name)
-  const candidates = await deps.musicProvider.findRecordings(targets, {
-    title: recording.title,
-    artist: artists[0] ?? null,
-  })
+  const candidates = await askWhileBusy(() =>
+    deps.musicProvider.findRecordings(targets, { title: recording.title, artist: artists[0] ?? null }),
+  )
+  if (!candidates) return 'busy'
   const candidate = candidates.find((item) => item.mbid === recordingMbid)
   const releaseGroupMbid = candidate ? pickAlbum(candidate, null) : null
   if (!candidate || !releaseGroupMbid) return null
@@ -124,7 +136,8 @@ export async function fulfilAlbumFromSources(
   interval: number,
 ): Promise<MusicFulfilment> {
   const targets = await resolveMusicTargets(deps)
-  const album = await deps.musicProvider.details(targets, request.mediaKey)
+  const album = await askWhileBusy(() => deps.musicProvider.details(targets, request.mediaKey))
+  if (!album) return later(deps, request, now)
   const albumKey = buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid)
   const albumArtists = album.artists.map((artist) => artist.name)
   const songs: WantedSong[] = album.media.flatMap((medium) =>
@@ -331,6 +344,21 @@ async function completeRequest(deps: Deps, request: RequestRecord, now: number):
   const completed = await deps.requestsRepo.transition(request.id, 'approved', { status: 'completed' }, now)
   if (completed)
     await notifyDownloadCompleted(deps, { id: request.id, idempotencyKey: `request:${request.id}` }, [request.id])
+}
+
+/** MusicBrainz stays busy: the request is looked at again soon, as it stands. */
+async function later(deps: Deps, request: RequestRecord, now: number): Promise<MusicFulfilment> {
+  await deps.requestsRepo.setFulfilment(
+    request.id,
+    {
+      fulfilment: request.fulfilment,
+      fulfilmentMessage: request.fulfilmentMessage,
+      lastSearchedAt: now,
+      nextSearchAt: now + SONG_PROGRESS_CHECK_MS,
+    },
+    now,
+  )
+  return { kind: 'skipped' }
 }
 
 async function wait(

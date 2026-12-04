@@ -9,7 +9,7 @@ import type {
   MusicTrackRequest,
 } from '@shared/types'
 import type { Deps } from './deps'
-import type { MediaSubscriptionRecord, RequestRecord } from './ports'
+import type { MediaSubscriptionRecord, RequestDisplay, RequestRecord } from './ports'
 import {
   createRequest,
   RequestAlreadyOpenError,
@@ -106,15 +106,15 @@ async function requestMatchedSongs(
 ): Promise<{ requested: number; unmatched: number }> {
   const collection = await deps.musicCollectionsRepo.getDetails(subscription.userId, subscription.subjectKey)
   if (!collection) throw new MusicSubscriptionError('Music collection was not found.', 404)
-  const recordingKeys = [
-    ...new Set(
-      collection.tracks.flatMap((track) =>
-        track.musicbrainz.status === 'matched' && track.musicbrainz.recordingKey
-          ? [track.musicbrainz.recordingKey]
-          : [],
-      ),
-    ),
-  ]
+  // Each song is shown as the playlist has it, so requesting it does not ask MusicBrainz again.
+  const songs = new Map<string, RequestDisplay>()
+  for (const track of collection.tracks) {
+    const key = track.musicbrainz.status === 'matched' ? track.musicbrainz.recordingKey : null
+    if (!key || songs.has(key)) continue
+    const by = track.artists.join(', ')
+    songs.set(key, { title: by ? `${track.title} · ${by}` : track.title, year: null, imageUrl: track.coverUrl })
+  }
+  const recordingKeys = [...songs.keys()]
   const unmatched = collection.tracks.filter((track) => track.musicbrainz.status !== 'matched').length
   const asked = await requestsByKey(deps, subscription.userId, recordingKeys)
   const actor = {
@@ -128,7 +128,7 @@ async function requestMatchedSongs(
     if (asked.has(mediaKey)) continue
     let request: RequestRecord
     try {
-      request = await createRequest(deps, actor, { mediaKey })
+      request = await createRequest(deps, actor, { mediaKey }, undefined, songs.get(mediaKey))
     } catch (error) {
       if (error instanceof RequestQuotaExceededError) break
       if (

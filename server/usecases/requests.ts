@@ -75,6 +75,8 @@ export async function createRequest(
   actor: RequestActor,
   input: CreateRequestInput,
   language?: string,
+  /** How the item is shown, when the caller already knows it; otherwise it is looked up. */
+  known?: RequestDisplay,
 ): Promise<RequestRecord> {
   const kind = requestKind(input.mediaKey)
   if (kind === 'tv' && input.seasonNumber === undefined) {
@@ -95,7 +97,7 @@ export async function createRequest(
   const now = Date.now()
   const policy = actor.isAdmin ? null : await deps.requestPoliciesRepo?.get(actor.userId)
   if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
-  const display = await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language)
+  const display = known ?? (await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language))
   const approved = actor.isAdmin || Boolean(policy?.autoApprove)
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),

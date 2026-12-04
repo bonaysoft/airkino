@@ -8,6 +8,7 @@ import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfil
 import {
   type ConnectorRecord,
   type ImportedMusicTrack,
+  MusicProviderError,
   MusicResourceUnavailableError,
   type RequestRecord,
 } from './ports'
@@ -271,6 +272,35 @@ describe('song requests [spec: music/song-from-connector]', () => {
     const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
     expect(outcome).toEqual({ kind: 'waiting', message: 'no-release' })
     expect(f.deps.musicCollectionsRepo.saveSourceTrack).not.toHaveBeenCalled()
+  })
+})
+
+describe('when MusicBrainz is busy [spec: music/song-from-connector]', () => {
+  it('asks again after a wait, and leaves the song for the next run as it stands when it stays busy', async () => {
+    vi.useFakeTimers()
+    try {
+      const f = await fixture()
+      const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
+      const recording = vi.mocked(f.deps.musicProvider.recording)
+      recording.mockRejectedValue(busy)
+      const pending = fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(await pending).toEqual({ kind: 'skipped' })
+      expect(recording).toHaveBeenCalledTimes(3)
+      expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
+        'request-1',
+        { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: NOW, nextSearchAt: NOW + 30 * 60 * 1000 },
+        NOW,
+      )
+
+      vi.mocked(f.deps.musicProvider.details).mockRejectedValue(busy)
+      const album = fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(await album).toEqual({ kind: 'skipped' })
+      expect(startSourceSongDownload).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
