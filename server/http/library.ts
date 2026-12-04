@@ -75,7 +75,9 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.get('/library/calendar-entries', zValidator('query', calendarQuerySchema), async (c) => {
-    const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'))
+    const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'), (refresh) => {
+      c.executionCtx.waitUntil(refresh())
+    })
     return c.json({ items })
   })
 

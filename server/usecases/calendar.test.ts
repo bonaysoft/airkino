@@ -3,7 +3,7 @@ import type { CalendarRange, MediaKind } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import type { Deps } from './deps'
-import type { LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
+import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
@@ -29,7 +29,7 @@ describe('calendar entries', () => {
     expect(entries.map((entry) => entry.id)).toEqual(['tmdb:movie:2:theatrical', 'tmdb:tv:1:s1e1'])
     expect(calls).toEqual([
       { userId: 'user-1' },
-      { language: 'en-US', kind: 'tv', id: 1, range: december },
+      { language: 'en-US', kind: 'tv', id: 1, range: { from: '2026-10-01', to: '2026-12-31' } },
       { language: 'en-US', kind: 'movie', id: 2, range: december },
     ])
   })
@@ -38,6 +38,41 @@ describe('calendar entries', () => {
     const { deps, calls } = depsWith([record('isbn:book:9780140328721', 'book', null)], {})
     await expect(listCalendarEntries(deps, 'user-1', december)).resolves.toEqual([])
     expect(calls).toEqual([{ userId: 'user-1' }])
+  })
+
+  it('reuses series schedules within a quarter and refreshes old dates outside the request', async () => {
+    const provider = {
+      'tv:1': schedule({ title: 'Show', episodes: [episode('2026-11-05', 1, 1), episode('2026-12-02', 1, 2)] }),
+    }
+    const { deps, calls, cache } = depsWith([record('tmdb:tv:1', 'tv', 1)], provider)
+    await listCalendarEntries(deps, 'user-1', december)
+    const november = { from: '2026-11-01', to: '2026-11-30' }
+    expect(await listCalendarEntries(deps, 'user-1', november)).toMatchObject({ length: 1, 0: { date: '2026-11-05' } })
+    expect(calls).toHaveLength(3)
+
+    for (const entry of cache.values()) entry.updatedAt -= 7 * 60 * 60 * 1000
+    provider['tv:1'] = schedule({ title: 'Show', episodes: [episode('2026-11-06', 1, 1)] })
+    const pending: Array<() => Promise<void>> = []
+    const stale = await listCalendarEntries(deps, 'user-1', november, (refresh) => pending.push(refresh))
+    expect(stale).toMatchObject({ length: 1, 0: { date: '2026-11-05' } })
+    expect(pending).toHaveLength(1)
+    await pending[0]()
+    expect(await listCalendarEntries(deps, 'user-1', november)).toMatchObject({ length: 1, 0: { date: '2026-11-06' } })
+  })
+
+  it('still reads the provider when the optional cache tables are unavailable', async () => {
+    const { deps } = depsWith([record('tmdb:movie:2', 'movie', 2)], {
+      'movie:2': schedule({ title: 'Film', releases: [{ date: '2026-12-02', release: 'theatrical' }] }),
+    })
+    const unavailable = async () => {
+      throw new Error('cache unavailable')
+    }
+    const entries = await listCalendarEntries(
+      { ...deps, calendarSchedulesRepo: { list: unavailable, save: unavailable } },
+      'user-1',
+      december,
+    )
+    expect(entries).toMatchObject({ length: 1, 0: { date: '2026-12-02' } })
   })
 
   it('leaves out a title the provider cannot return and keeps the rest [spec: calendar/unavailable-title]', async () => {
@@ -201,7 +236,15 @@ function depsWith(
   extra: { following?: Array<Partial<RequestRecord>>; files?: Array<Partial<MediaFileRecord>> } = {},
 ) {
   const calls: unknown[] = []
+  const cache = new Map<string, CalendarScheduleRecord>()
   const deps = {
+    calendarSchedulesRepo: {
+      list: async (keys: string[], oldest: number) =>
+        [...cache.values()].filter((record) => keys.includes(record.key) && record.updatedAt >= oldest),
+      save: async (records: CalendarScheduleRecord[]) => {
+        for (const entry of records) cache.set(entry.key, entry)
+      },
+    },
     libraryRepo: {
       listAll: async (userId: string) => {
         calls.push({ userId })
@@ -231,5 +274,5 @@ function depsWith(
       },
     },
   }
-  return { deps: deps as never as Deps, calls }
+  return { deps: deps as never as Deps, calls, cache }
 }

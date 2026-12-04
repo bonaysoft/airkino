@@ -1466,6 +1466,17 @@ export interface SourceTarget {
   originalLanguage?: boolean
 }
 
+export interface CalendarScheduleRecord {
+  key: string
+  schedule: MediaSchedule
+  updatedAt: number
+}
+
+export interface CalendarSchedulesRepo {
+  list(keys: string[], oldest: number): Promise<CalendarScheduleRecord[]>
+  save(records: CalendarScheduleRecord[], oldest: number): Promise<void>
+}
+
 /** AirMeta, the metadata mirror the official mode reads. */
 export interface MetadataCloud {
   /** The base URL the cloud mirrors this provider's API at, or undefined when it does not. */

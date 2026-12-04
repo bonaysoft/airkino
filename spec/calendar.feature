@@ -34,6 +34,20 @@ Feature: Calendar
     When they open the calendar for that month
     Then both films appear on their release dates with the correct library status
 
+  @calendar/reuse-schedules @api
+  Scenario: Changing the calendar period reuses schedules and shows current availability
+    Given a member has opened the calendar for their saved films
+    And the library acquires one of those films
+    When the member switches to a period containing that film's release
+    Then the calendar shows the release as available without waiting for the metadata provider again
+
+  @calendar/background-refresh @api
+  Scenario: The calendar stays available while a schedule is refreshed
+    Given a member has previously viewed a release whose schedule is due for a refresh
+    When they open its calendar period and the metadata source is slow
+    Then the last known release date is shown immediately
+    And the revised date is shown after the refresh completes
+
   @calendar/unavailable-title @usecase
   Scenario: A title the metadata provider cannot return does not break the calendar
     Given a user whose library holds a title the metadata provider can no longer return

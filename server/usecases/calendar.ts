@@ -1,6 +1,7 @@
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/domain/calendar'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
+import { type DeferCalendarRefresh, readCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
@@ -29,14 +30,28 @@ export async function listCalendarEntries(
   deps: Deps,
   userId: string,
   input: CalendarRange & { language?: string },
+  defer?: DeferCalendarRefresh,
 ): Promise<CalendarEntry[]> {
   const titles = await calendarTitles(deps, userId)
   if (titles.length === 0) return []
 
   const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
   const range = { from: input.from, to: input.to }
-  const movieIds = titles.filter((title) => title.kind === 'movie').map((title) => title.tmdbId)
-  const seriesIds = titles.filter((title) => title.kind === 'tv').map((title) => title.tmdbId)
+  const schedules = await readCalendarSchedules(deps, source, titles, range, defer)
+  const inRange = ({ date }: { date: string }) => date >= range.from && date <= range.to
+  const airing = titles.flatMap((title) => {
+    const schedule = schedules.get(title.mediaKey)
+    if (!schedule) return []
+    const releases = schedule.releases.filter(inRange)
+    const episodes = schedule.episodes.filter(inRange)
+    return releases.length > 0 || episodes.length > 0
+      ? [{ ...title, schedule: { ...schedule, releases, episodes } }]
+      : []
+  })
+  if (airing.length === 0) return []
+
+  const movieIds = airing.filter((title) => title.kind === 'movie').map((title) => title.tmdbId)
+  const seriesIds = airing.filter((title) => title.kind === 'tv').map((title) => title.tmdbId)
   const [movieFiles, episodeFiles] = await Promise.all([
     movieIds.length > 0 ? deps.mediaFilesRepo.listByTitles('movie', movieIds) : Promise.resolve([]),
     seriesIds.length > 0 ? deps.mediaFilesRepo.listByTitles('series', seriesIds) : Promise.resolve([]),
@@ -50,63 +65,38 @@ export async function listCalendarEntries(
     heldEpisodes.set(file.tmdbId, held)
   }
 
-  // A title the provider can no longer return (removed upstream, or a transient failure)
-  // is left out, so one bad library item does not take down the whole calendar.
-  const settled = await Promise.allSettled(
-    titles.map(
-      async (title): Promise<Omit<ScheduledTitle, 'airTimes'>> => ({
-        mediaKey: title.mediaKey,
-        kind: title.kind,
-        tmdbId: title.tmdbId,
-        schedule: await deps.mediaProvider.schedule(source, title.kind, title.tmdbId, range),
-        held: {
-          film: title.kind === 'movie' && heldFilms.has(title.tmdbId),
-          episodes: (title.kind === 'tv' && heldEpisodes.get(title.tmdbId)) || new Set(),
-        },
-        followed: title.followed.has(null)
-          ? 'all'
-          : new Set([...title.followed].filter((season): season is number => season !== null)),
-      }),
-    ),
+  const scheduled = airing.map(
+    (title): Omit<ScheduledTitle, 'airTimes'> => ({
+      mediaKey: title.mediaKey,
+      kind: title.kind,
+      tmdbId: title.tmdbId,
+      schedule: title.schedule,
+      held: {
+        film: title.kind === 'movie' && heldFilms.has(title.tmdbId),
+        episodes: (title.kind === 'tv' && heldEpisodes.get(title.tmdbId)) || new Set(),
+      },
+      followed: title.followed.has(null)
+        ? 'all'
+        : new Set([...title.followed].filter((season): season is number => season !== null)),
+    }),
   )
-  const scheduled = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
-  const failures = settled.flatMap((result, index) =>
-    result.status === 'rejected' ? [{ mediaKey: titles[index].mediaKey, reason: result.reason as unknown }] : [],
-  )
-  if (failures.length > 0) {
-    console.warn(
-      JSON.stringify({
-        event: 'calendar.schedule.unavailable',
-        failed: failures.length,
-        total: titles.length,
-        mediaKeys: failures.slice(0, 20).map((failure) => failure.mediaKey),
-        errorClass: failures[0].reason instanceof Error ? failures[0].reason.name : 'UnknownError',
-      }),
-    )
-  }
-  if (scheduled.length === 0 && failures.length > 0) throw failures[0].reason
-  return buildCalendarEntries(await withAirTimes(deps, scheduled, range), range)
+  return buildCalendarEntries(await withAirTimes(deps, scheduled), range)
 }
 
 /**
  * Each series with an episode in the range, up to `MAX_AIR_TIME_SERIES`, gets the times its
  * episodes air from TVmaze through AirMeta, when AirMeta lists it.
  */
-async function withAirTimes(
-  deps: Deps,
-  scheduled: Array<Omit<ScheduledTitle, 'airTimes'>>,
-  range: CalendarRange,
-): Promise<ScheduledTitle[]> {
+async function withAirTimes(deps: Deps, scheduled: Array<Omit<ScheduledTitle, 'airTimes'>>): Promise<ScheduledTitle[]> {
   const none = new Map<string, string>()
-  const baseUrl = (await addonSources(deps, 'tvmaze'))?.tvmaze
-  if (!baseUrl) return scheduled.map((title) => ({ ...title, airTimes: none }))
   const airing = scheduled
     .flatMap((title) => {
       const ids = title.schedule.externalIds
-      const inRange = title.schedule.episodes.some((episode) => episode.date >= range.from && episode.date <= range.to)
-      return ids && inRange ? [{ title, ids }] : []
+      return ids && title.schedule.episodes.length > 0 ? [{ title, ids }] : []
     })
     .slice(0, MAX_AIR_TIME_SERIES)
+  const baseUrl = airing.length > 0 ? (await addonSources(deps, 'tvmaze'))?.tvmaze : undefined
+  if (!baseUrl) return scheduled.map((title) => ({ ...title, airTimes: none }))
   const times = new Map(
     await Promise.all(
       airing.map(async ({ title, ids }) => [title, await deps.airTimes.airTimes(baseUrl, ids)] as const),

@@ -579,7 +579,7 @@ describe('TMDB release schedule', () => {
     expect(url.toString()).toBe(
       'https://api.themoviedb.org/3/movie/101?language=zh-CN&append_to_response=release_dates',
     )
-    expect(init.cf).toEqual({ cacheTtl: 21600, cacheEverything: true })
+    expect(init.cf).toEqual({ cacheTtl: 300, cacheEverything: true })
   })
 
   it('places a film without regional dates on its primary release date', async () => {

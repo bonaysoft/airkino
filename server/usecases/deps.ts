@@ -11,6 +11,7 @@ import type {
   BookAnnotationsRepo,
   BookLibraryRepo,
   BookProvider,
+  CalendarSchedulesRepo,
   CollectionsRepo,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
@@ -102,6 +103,7 @@ export interface Deps {
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
+  calendarSchedulesRepo: CalendarSchedulesRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
   musicSourcesRepo: MusicSourcesRepo
