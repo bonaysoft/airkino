@@ -6654,6 +6654,7 @@ function livePath() {
       parameters: [...parameters],
       responses: {
         '101': { description: 'WebSocket session upgraded' },
+        '200': { description: 'WebSocket upgrade established' },
         '426': problemResponse('WebSocket upgrade required'),
         ...errors,
       },

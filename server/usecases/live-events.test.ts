@@ -4,9 +4,19 @@ import {
   NO_LISTENER_PAUSE_MS,
   PROGRESS_EVENT_INTERVAL_MS,
   resetLiveEventThrottle,
+  withLiveDownloaders,
   withLiveDownloads,
+  withLiveRequests,
+  withLiveStorageScans,
 } from './live-events'
-import type { DownloadRecord, DownloadsRepo, LiveEventsGateway } from './ports'
+import type {
+  DownloadersRepo,
+  DownloadRecord,
+  DownloadsRepo,
+  LiveEventsGateway,
+  RequestsRepo,
+  StorageScansRepo,
+} from './ports'
 
 const base: DownloadRecord = {
   id: 'download-1',
@@ -126,5 +136,105 @@ describe('withLiveDownloads [spec: downloads/live-progress-push]', () => {
 
     await expect(report({ status: 'completed' })).resolves.toBeUndefined()
     expect(stored.status).toBe('completed')
+  })
+})
+
+describe('withLiveDownloads, writes other than a node report', () => {
+  it('says which download was created, deleted or failed with its downloader, and remembers what it read', async () => {
+    const inner = {
+      create: async () => true,
+      delete: async () => true,
+      failUnfinished: async () => [{ ...base, id: 'download-2' }],
+      get: async () => base,
+      findById: async () => base,
+      update: async (_userId: string, _id: string, _at: string, patch: Partial<DownloadRecord>) => ({
+        ...base,
+        ...patch,
+      }),
+    } as unknown as DownloadsRepo
+    const downloads = withLiveDownloads(inner, live)
+
+    await downloads.create(base)
+    await downloads.delete('user-1', 'download-1', base.updatedAt)
+    await downloads.failUnfinished('downloader-1', 'gone', base.updatedAt)
+    await downloads.get('user-1', 'download-1')
+    await downloads.update('user-1', 'download-1', base.updatedAt, { downloadedBytes: 10 })
+    await downloads.findById('download-1')
+    await downloads.update('user-1', 'download-1', base.updatedAt, { error: 'x' })
+
+    expect(published.map((event) => [event.type, 'id' in event ? event.id : null])).toEqual([
+      ['download.changed', 'download-1'],
+      ['download.changed', 'download-1'],
+      ['download.changed', 'download-2'],
+      ['download.progress', 'download-1'],
+      ['download.changed', 'download-1'],
+    ])
+  })
+
+  it('says nothing for a write that did not happen, and wraps nothing without a LiveHub', async () => {
+    const inner = {
+      create: async () => false,
+      delete: async () => false,
+      update: async () => null,
+    } as unknown as DownloadsRepo
+    const downloads = withLiveDownloads(inner, live)
+
+    await downloads.create(base)
+    await downloads.delete('user-1', 'download-1', base.updatedAt)
+    await downloads.update('user-1', 'download-1', base.updatedAt, { status: 'completed' })
+
+    expect(published).toEqual([])
+    expect(withLiveDownloads(inner, undefined)).toBe(inner)
+  })
+})
+
+describe('withLiveRequests, withLiveStorageScans and withLiveDownloaders', () => {
+  it('tell members a request changed only when a write took effect', async () => {
+    const inner = {
+      create: async () => ({ id: 'r1' }),
+      withdraw: async () => false,
+      completeForDownload: async () => [],
+      moveDownload: async () => undefined,
+    } as unknown as RequestsRepo
+    const requests = withLiveRequests(inner, live)
+
+    await requests.create({} as never)
+    await requests.withdraw('r1', 'user-1', 0)
+    await requests.completeForDownload('download-1', 0)
+    await requests.moveDownload('a', 'b', 0)
+
+    expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
+    expect(withLiveRequests(inner, undefined)).toBe(inner)
+  })
+
+  it('tell administrators which scan or downloader changed', async () => {
+    const scans = withLiveStorageScans(
+      { create: async () => undefined, update: async () => null } as unknown as StorageScansRepo,
+      live,
+    )
+    await scans.create({ id: 's1' } as never)
+    await scans.update('s1', 0, {} as never)
+    const downloaders = withLiveDownloaders(
+      {
+        update: async () => ({ id: 'd1' }),
+        delete: async () => true,
+        bindNode: async () => null,
+        recordNodePresence: async () => undefined,
+      } as unknown as DownloadersRepo,
+      live,
+    )
+    await downloaders.update('d1', {} as never, '')
+    await downloaders.delete('d2', '')
+    await downloaders.bindNode({ downloaderId: 'd3' } as never)
+    await downloaders.recordNodePresence('d4', {} as never)
+
+    expect(vi.mocked(live.publish).mock.calls).toEqual([
+      [{ type: 'storage-scan.changed', id: 's1' }, 'admins'],
+      [{ type: 'downloader.changed', id: 'd1' }, 'admins'],
+      [{ type: 'downloader.changed', id: 'd2' }, 'admins'],
+      [{ type: 'downloader.changed', id: 'd4' }, 'admins'],
+    ])
+    expect(withLiveStorageScans({} as StorageScansRepo, undefined)).toEqual({})
+    expect(withLiveDownloaders({} as DownloadersRepo, undefined)).toEqual({})
   })
 })
