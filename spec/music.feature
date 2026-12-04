@@ -190,6 +190,7 @@ Feature: Music
     And each song gets its cover from the country's Apple Music chart, or else from Deezer, which is looked up once a song and kept, as far as each can be read
     And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
     And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
+    And Discover's opening and Songs views start with a rail of the songs most played in the country of the browser's language, named with its source, whose All opens that country's chart
 
   @music/chart-opens-musicbrainz @web
   Scenario: A chart entry opens its MusicBrainz album or artist

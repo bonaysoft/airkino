@@ -6,6 +6,7 @@ import {
 } from '@shared/music-charts'
 import { sameMusicName } from '@shared/music-names'
 import type { LibraryAlbum, MusicChartItem, MusicChartStanding } from '@shared/types'
+import type { TFunction } from 'i18next'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -55,6 +56,25 @@ const COUNTRY_CHARTS: Partial<Record<ChartKind, MusicChartId>> = {
 
 const genreId = (key: string) => MUSIC_CHART_GENRES.find((genre) => genre.key === key)?.id ?? 0
 
+const isSpotifyCountry = (code: string) =>
+  SPOTIFY_CHART_COUNTRIES.includes(code as (typeof SPOTIFY_CHART_COUNTRIES)[number])
+
+/**
+ * The charted country of the browser's first language that names or implies one: `ja` is Japan,
+ * `zh-TW` Taiwan, `zh-CN` and `zh` mainland China, `en` the United States.
+ */
+export function localChartCountry(languages: readonly string[]): string | null {
+  for (const language of languages) {
+    try {
+      const region = new Intl.Locale(language).maximize().region?.toLowerCase()
+      if (region && MUSIC_CHART_COUNTRIES.includes(region as (typeof MUSIC_CHART_COUNTRIES)[number])) return region
+    } catch {
+      // Not a language tag: try the next one.
+    }
+  }
+  return null
+}
+
 /**
  * Music → Discover, laid out like Films & Series → Discover: Deezer's new releases and top albums,
  * songs and artists as rails, each genre's too; choosing a genre, or a country for Apple Music's
@@ -94,9 +114,7 @@ export function MusicDiscoverPage() {
   const clearTo = kind === 'all' ? musicTabPaths.discover : `${musicTabPaths.discover}?kind=${kind}`
   const countryChart = region ? COUNTRY_CHARTS[gridKind] : undefined
   // Spotify's daily chart, from kworb.net, says how songs move; Apple's chart is there when it cannot be read.
-  const spotify =
-    countryChart === 'songs-country' &&
-    SPOTIFY_CHART_COUNTRIES.includes(region as (typeof SPOTIFY_CHART_COUNTRIES)[number])
+  const spotify = countryChart === 'songs-country' && isSpotifyCountry(region)
 
   return (
     <>
@@ -159,9 +177,30 @@ interface Chart {
   chartId: MusicChartId
   kind: ChartKind
   genre?: number
+  country?: string
+  /** The chart shown instead when this one cannot be read. */
+  fallback?: Chart
 }
 
-function chartsFor(kind: DiscoverKind, t: (key: string) => string): Chart[] {
+/**
+ * The songs people play most where the browser's language is spoken: Spotify's daily chart there,
+ * or Apple Music's where Spotify does not chart, such as mainland China.
+ */
+function localSongs(country: string, regionName: string, t: TFunction): Chart {
+  const chart = (source: string, chartId: MusicChartId): Chart => ({
+    key: 'local-songs',
+    title: t('musicLocalSongs', { region: regionName, source }),
+    more: `${musicTabPaths.discover}?${new URLSearchParams({ kind: 'songs', region: country })}`,
+    chartId,
+    kind: 'songs',
+    country,
+  })
+  const apple = chart('Apple Music', 'songs-country')
+  return isSpotifyCountry(country) ? { ...chart('Spotify', 'songs-spotify'), fallback: apple } : apple
+}
+
+function chartsFor(kind: DiscoverKind, t: TFunction, local: Chart | null): Chart[] {
+  const near = local ? [local] : []
   const more = (query: Record<string, string>) => `${musicTabPaths.discover}?${new URLSearchParams(query)}`
   const top = (of: ChartKind, title: string): Chart => ({
     key: `top-${of}`,
@@ -192,12 +231,13 @@ function chartsFor(kind: DiscoverKind, t: (key: string) => string): Chart[] {
     case 'albums':
       return [fresh, top('albums', t('musicTopAlbums')), ...genres]
     case 'songs':
-      return [top('songs', t('musicTopSongs')), ...genres]
+      return [...near, top('songs', t('musicTopSongs')), ...genres]
     case 'artists':
       return [top('artists', t('musicTopArtists')), ...genres]
     default:
       return [
         fresh,
+        ...near,
         top('albums', t('musicTopAlbums')),
         top('songs', t('musicTopSongs')),
         top('artists', t('musicTopArtists')),
@@ -207,10 +247,14 @@ function chartsFor(kind: DiscoverKind, t: (key: string) => string): Chart[] {
 }
 
 function DiscoverRails({ kind }: { kind: DiscoverKind }) {
-  const { t } = useTranslation()
-  const charts = chartsFor(kind, t)
+  const { t, i18n } = useTranslation()
+  const country = localChartCountry(navigator.languages ?? [navigator.language])
+  const regionName = country && new Intl.DisplayNames([i18n.language], { type: 'region' }).of(country.toUpperCase())
+  const local =
+    country && kind !== 'albums' && kind !== 'artists' ? localSongs(country, regionName || country, t) : null
+  const charts = chartsFor(kind, t, local)
   // The genre tiles follow the top charts on the opening view.
-  const tilesAt = kind === 'all' ? 4 : -1
+  const tilesAt = kind === 'all' ? charts.findIndex((chart) => chart.key === 'top-artists') + 1 : -1
   return (
     <div className="pb-14">
       {charts.map((chart, index) => (
@@ -244,8 +288,9 @@ function GenreTiles() {
 function ChartRail({ chart }: { chart: Chart }) {
   const { t } = useTranslation()
   const marks = useHeldAlbums()
-  const query = useMusicChart(chart.chartId, { genre: chart.genre, pageSize: RAIL_SIZE })
+  const query = useMusicChart(chart.chartId, { genre: chart.genre, country: chart.country, pageSize: RAIL_SIZE })
   const items = query.data?.pages[0]?.results ?? []
+  if (query.error && chart.fallback) return <ChartRail chart={chart.fallback} />
   if (!query.isLoading && items.length === 0) return null
   return (
     <Rail

@@ -10,6 +10,7 @@ import type {
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { localChartCountry } from '@/routes/music-discover'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -766,6 +767,38 @@ describe('Music → Discover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
     await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=pop'))
     expect(screen.queryByRole('button', { name: 'Country or region' })).toBeNull()
+  })
+
+  it("opens with the songs most played in the browser's country, Spotify's or else Apple Music's [spec: music/charts-spotify-by-country]", async () => {
+    serveLibrary()
+    serveCharts()
+    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    const first = renderApp('/music/discover', { role: 'user' })
+    const local = await screen.findByRole('region', { name: 'Top songs in United States · Spotify' })
+    await waitFor(() => expect(cardTitles(local)).toEqual(['songs-spotify us', 'Falling', 'Debut']))
+    expect(within(local).getByText('Radiohead · ▲3')).toBeInTheDocument()
+    expect(within(local).getByRole('link', { name: 'All' })).toHaveAttribute(
+      'href',
+      '/music/discover?kind=songs&region=us',
+    )
+    first.unmount()
+
+    // Korea's Spotify chart cannot be read here: the rail shows Apple Music's and says so.
+    languages.mockReturnValue(['ko-KR'])
+    renderApp('/music/discover?kind=songs', { role: 'user' })
+    const korea = await screen.findByRole('region', { name: 'Top songs in South Korea · Apple Music' })
+    await waitFor(() => expect(cardTitles(korea)).toEqual(['songs-country kr']))
+    languages.mockRestore()
+  })
+
+  it("finds the charted country of the browser's languages [spec: music/charts-spotify-by-country]", () => {
+    expect(localChartCountry(['zh-CN'])).toBe('cn')
+    expect(localChartCountry(['zh'])).toBe('cn')
+    expect(localChartCountry(['zh-TW'])).toBe('tw')
+    expect(localChartCountry(['zh-Hant'])).toBe('tw')
+    expect(localChartCountry(['ja'])).toBe('jp')
+    expect(localChartCountry(['not a tag!', 'eo', 'en-GB'])).toBe('gb')
+    expect(localChartCountry(['eo'])).toBeNull()
   })
 
   it('opens a charted album, song or artist at its MusicBrainz page [spec: music/chart-opens-musicbrainz]', async () => {
