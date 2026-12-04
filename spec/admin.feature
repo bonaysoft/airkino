@@ -214,19 +214,26 @@ Feature: Admin connectors
     When it serves requests
     Then the generated instance secret is stored in D1 and every request derives the same secrets from it
 
-  @admin/overview-attention @web
-  Scenario: The overview lists what needs the administrator, each with a way in
-    Given requests waiting for approval, a request automatic fulfilment could not satisfy, and unidentified files
+  @admin/overview-architecture @web
+  Scenario: The overview shows how the instance fits together
+    Given an instance with members, metadata sources, indexers, download nodes and storage
     When an administrator opens Admin › Overview
-    Then each appears under "Needs you" with a link to the page that handles it
-    And the overview also shows the library and its storages, running downloads, and titles added recently
+    Then the architecture shows them around Airkino with their known states and links to manage them
+    And member activity shows when the member was last active
 
-  @admin/overview-setup-checklist @web
-  Scenario: A new instance's overview shows the setup steps in order
-    Given an instance with no storage, download node, indexer or metadata source
+  @admin/overview-setup @web
+  Scenario: The overview leads to setup for missing services
+    Given an instance with no storage, download node, indexer or available metadata source
     When the administrator opens Admin › Overview
-    Then it shows the setup steps in order: storage, download node or hosted download, indexer, metadata sources
-    And each step links to its page until it is marked done, and sections with nothing in them are left out
+    Then each missing service is marked as needing setup and links to its settings
+
+  @admin/overview-activity @web
+  Scenario: The architecture highlights work as it happens
+    Given recent service activity and a download reporting an upload to storage
+    When the administrator watches the overview
+    Then the latest activity is named and its connection briefly lights up
+    And the upload connection shows activity while the task is transferring
+    And quiet connections have no moving lights
 
   @admin/download-nodes @web
   Scenario: Admin › Downloads › Nodes shows what each node is doing

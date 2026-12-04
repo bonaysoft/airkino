@@ -30,12 +30,14 @@ export function useStorageChoices() {
 }
 
 /** The latest scans, refreshed as they move on (polled while one runs and the live connection is down). */
-export function useStorageScans() {
+export function useStorageScans(poll = true) {
   return useQuery({
     queryKey: queryKeys.storageScans,
     queryFn: () => listStorageScans({ page: 1, pageSize: 20 }),
     refetchInterval: (query) =>
-      !isLiveConnected() && query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running')
+      poll &&
+      !isLiveConnected() &&
+      query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running')
         ? 3000
         : false,
   })
