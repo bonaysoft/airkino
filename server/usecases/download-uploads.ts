@@ -157,7 +157,7 @@ export async function submitDownloadManifest(
       resultName: current.resultName ?? placements[0].fileName,
     })
   } else {
-    await completeDownloadIfArchived(deps, claims.userId, current, storage.bucket, Date.now())
+    await completeDownloadIfArchived(deps, claims.userId, current.id, storage.bucket, Date.now())
   }
   return entries
 }
@@ -264,14 +264,16 @@ export async function completeDownloadUpload(
   parts: DownloadUploadPartRecord[],
 ): Promise<{ session: DownloadUploadSession; created: boolean }> {
   const { download, upload } = await loadScopedUpload(deps, claims, downloadId, uploadId)
-  if (upload.status === 'completed') {
-    return { session: toSession(upload), created: false }
-  }
   if (upload.status === 'canceled') {
     throw new ResourceConflictError('Cannot complete a canceled upload session.')
   }
-
   const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
+  if (upload.status === 'completed') {
+    // A retry after the download could not be completed completes it now.
+    await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, upload.completedAt ?? Date.now())
+    return { session: toSession(upload), created: false }
+  }
+
   const gateway = requireStorageGateway(deps, config.kind)
   const completedResult = await gateway.completeMultipartUpload(config, {
     objectKey: upload.objectKey,
@@ -288,25 +290,34 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  await completeDownloadIfArchived(deps, claims.userId, download, storage.bucket, now)
+  await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
   await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, updatedUpload))
 
   return { session: toSession(updatedUpload), created: true }
 }
 
+/** A download that ended is not completed by a late upload. */
+const ENDED_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['completed', 'canceled', 'failed']
+
+/** How often completing a download is tried again after the node's progress reports moved it on. */
+const COMPLETE_ATTEMPTS = 5
+
 /**
  * Completes the download once every file it archives is uploaded: as many
  * uploads as the largest fileCount its uploads declared (one when none did).
  * The download's result is its first archived file; its sizes cover them all.
+ * The node keeps reporting progress while the storage finishes a file, so the
+ * download is read again for each attempt: a lost completion would leave it
+ * running forever, with its player waiting on a node that let the torrent go.
  */
 async function completeDownloadIfArchived(
   deps: Deps,
   userId: string,
-  download: DownloadRecord,
+  downloadId: string,
   bucket: string,
   now: number,
 ): Promise<void> {
-  const uploads = await requireDownloadUploadsRepo(deps).listByDownload(download.id)
+  const uploads = await requireDownloadUploadsRepo(deps).listByDownload(downloadId)
   const live = uploads.filter((upload) => upload.status !== 'canceled')
   const archived = live
     .filter((upload) => upload.status === 'completed')
@@ -316,22 +327,29 @@ async function completeDownloadIfArchived(
   if (!primary || archived.length < expected) return
 
   const archivedBytes = archived.reduce((sum, upload) => sum + upload.totalBytes, 0)
-  const completed = await deps.downloadsRepo.update(userId, download.id, download.updatedAt, {
-    status: 'completed',
-    stage: 'uploading',
-    downloadedBytes: Math.max(download.downloadedBytes, archivedBytes),
-    storageUploadedBytes: archivedBytes,
-    totalBytes: archivedBytes,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: primary.objectKey,
-    resultName: primary.fileName,
-    resultTargetFolder: bucket,
-    completedAt: new Date(now).toISOString(),
-  })
-  if (completed) await releaseDownloadStream(deps, completed)
-  await settleRequestForDownload(deps, completed)
-  if (completed) await scheduleUpgradeSearch(deps, completed.id)
+  for (let attempt = 0; attempt < COMPLETE_ATTEMPTS; attempt++) {
+    const download = await deps.downloadsRepo.get(userId, downloadId)
+    if (!download || ENDED_STATUSES.includes(download.status)) return
+    const completed = await deps.downloadsRepo.update(userId, download.id, download.updatedAt, {
+      status: 'completed',
+      stage: 'uploading',
+      downloadedBytes: Math.max(download.downloadedBytes, archivedBytes),
+      storageUploadedBytes: archivedBytes,
+      totalBytes: archivedBytes,
+      downloadBps: 0,
+      storageUploadBps: 0,
+      resultObjectId: primary.objectKey,
+      resultName: primary.fileName,
+      resultTargetFolder: bucket,
+      completedAt: new Date(now).toISOString(),
+    })
+    if (!completed) continue
+    await releaseDownloadStream(deps, completed)
+    await settleRequestForDownload(deps, completed)
+    await scheduleUpgradeSearch(deps, completed.id)
+    return
+  }
+  throw new StaleWriteError()
 }
 
 export async function cancelDownloadUpload(

@@ -247,6 +247,60 @@ describe('download upload usecases', () => {
     )
   })
 
+  it('completes the download when the node reports progress while the storage finishes the file [spec: downloads/stream-archived-handoff]', async () => {
+    const { deps, storageGateway, getDownload, setDownload, streamBuffer } = await createUploadDeps()
+    const created = await submitOne(deps)
+    // The node's task.progress frame lands while the storage assembles the parts.
+    storageGateway.completeMultipartUpload.mockImplementationOnce(async () => {
+      setDownload({ storageUploadedBytes: 100, updatedAt: '2026-11-30T00:00:05.000Z' })
+      return { etag: '"final-etag"' }
+    })
+
+    await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
+      { partNumber: 1, etag: '"e1"' },
+      { partNumber: 2, etag: '"e2"' },
+    ])
+
+    expect(getDownload().status).toBe('completed')
+    expect(getDownload().resultObjectId).toBe(plannedKey)
+    expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
+  })
+
+  it('completes a download left running when the node sends the finished file again [spec: downloads/stream-archived-handoff]', async () => {
+    const { deps, storageGateway, getDownload, setDownload } = await createUploadDeps()
+    const created = await submitOne(deps)
+    const parts = [
+      { partNumber: 1, etag: '"e1"' },
+      { partNumber: 2, etag: '"e2"' },
+    ]
+    await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, parts)
+    // A download that an earlier release lost the completion of.
+    setDownload({ status: 'running', resultObjectId: null, completedAt: null })
+
+    const replay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, parts)
+
+    expect(replay.created).toBe(false)
+    expect(storageGateway.completeMultipartUpload).toHaveBeenCalledTimes(1)
+    expect(getDownload().status).toBe('completed')
+    expect(getDownload().resultObjectId).toBe(plannedKey)
+  })
+
+  it('leaves a download canceled while the storage finished its file canceled', async () => {
+    const { deps, storageGateway, getDownload, setDownload } = await createUploadDeps()
+    const created = await submitOne(deps)
+    storageGateway.completeMultipartUpload.mockImplementationOnce(async () => {
+      setDownload({ status: 'canceled', updatedAt: '2026-11-30T00:00:05.000Z' })
+      return { etag: '"final-etag"' }
+    })
+
+    await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
+      { partNumber: 1, etag: '"e1"' },
+      { partNumber: 2, etag: '"e2"' },
+    ])
+
+    expect(getDownload().status).toBe('canceled')
+  })
+
   it('leaves junk files out and stores each kept file at its planned path under the prefix', async () => {
     const { deps, storageGateway } = await createUploadDeps()
     const entries = await submitDownloadManifest(deps, SECRET, claims, {
