@@ -79,8 +79,7 @@ function jellyfinClient(deviceId: string) {
   }
 }
 
-async function signIn(label: string, role: 'admin' | 'user') {
-  const userId = crypto.randomUUID()
+async function signIn(label: string, role: 'admin' | 'user', userId: string = crypto.randomUUID()) {
   const token = crypto.randomUUID()
   const now = new Date().toISOString()
   await env.DB.batch([
@@ -378,13 +377,33 @@ describe('built-in Jellyfin server', () => {
     expect((await client.signIn(person.name, 'wrong-password')).status).toBe(401)
     expect((await client.signIn('someone-else', appPassword.password)).status).toBe(401)
     const signedIn = await client.signIn(person.name.toUpperCase(), appPassword.password)
-    expect(signedIn).toEqual({ status: 200, userId: person.userId })
+    expect(signedIn).toEqual({ status: 200, userId: person.userId.replaceAll('-', '') })
     expect((await client.request('/Users/Me')).status).toBe(200)
 
     const revoked = await apiFetch(`/api/app-passwords/${appPassword.id}`, { method: 'DELETE', cookie: person.cookie })
     expect(revoked.status).toBe(204)
     expect((await client.request('/Users/Me')).status).toBe(401)
     expect((await jellyfinClient('tv-2').signIn(person.name, appPassword.password)).status).toBe(401)
+  })
+
+  it('gives a client a GUID user id that it can send back in any notation [spec: jellyfin/guid-user-id]', async () => {
+    // Accounts made by Better Auth have 32-character base62 ids, which no Jellyfin client takes for a user id.
+    const person = await signIn(`member-${crypto.randomUUID().slice(0, 8)}`, 'user', 'Xq7LbN2pR9sKdT4vW1yZ0aBcEfGhJmUo')
+    const appPassword = await createAppPassword(person.cookie)
+
+    const client = jellyfinClient('android-1')
+    const { status, userId } = await client.signIn(person.name, appPassword.password)
+    expect(status).toBe(200)
+    expect(userId).toMatch(/^[0-9a-f]{32}$/u)
+
+    const guid = userId as string
+    const dashed = `${guid.slice(0, 8)}-${guid.slice(8, 12)}-${guid.slice(12, 16)}-${guid.slice(16, 20)}-${guid.slice(20)}`
+    for (const id of [guid, dashed, dashed.toUpperCase()]) {
+      expect((await client.request(`/Users/${id}/Views`)).status).toBe(200)
+      expect((await client.request(`/Users/${id}`)).status).toBe(200)
+    }
+    const me = (await (await client.request('/Users/Me')).json()) as { Id: string }
+    expect(me.Id).toBe(guid)
   })
 
   it('shows and plays an archived film and episode without a scan [spec: jellyfin/archived-visible-without-scan]', async () => {

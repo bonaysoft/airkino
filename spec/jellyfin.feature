@@ -9,6 +9,13 @@ Feature: Jellyfin
     Then the sign-in succeeds
     And after the password is revoked, signing in with it fails
 
+  @jellyfin/guid-user-id @api
+  Scenario: A client takes the user id it is given and sends it back
+    Given an Airkino user whose account id is not a GUID
+    When a Jellyfin client signs in as that user
+    Then the user id it receives is a GUID
+    And the client lists that user's libraries with the id written with or without dashes, in either case
+
   @jellyfin/archived-visible-without-scan @api
   Scenario: Archived media plays without a library scan
     Given the Airkino downloader archived a film and an episode of a series to a storage
