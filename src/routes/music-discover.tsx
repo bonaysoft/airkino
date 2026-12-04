@@ -115,11 +115,14 @@ export function MusicDiscoverPage() {
   const countryChart = region ? COUNTRY_CHARTS[gridKind] : undefined
   // Spotify's daily chart, from kworb.net, says how songs move; Apple's chart is there when it cannot be read.
   const spotify = countryChart === 'songs-country' && isSpotifyCountry(region)
+  // The same read the grid makes, so the bar names the chart the grid shows, Apple's when Spotify's fails.
+  const spotifyChart = useMusicChart('songs-spotify', { country: region, pageSize: GRID_SIZE }, { enabled: spotify })
+  const source = !countryChart ? 'Deezer' : spotify && !spotifyChart.error ? 'Spotify' : 'Apple Music'
 
   return (
     <>
       <MusicHeader tab="discover" />
-      <FilterBar count={t('musicFromCatalog')}>
+      <FilterBar count={t('musicFromSource', { source })}>
         <Segments
           label={t('type')}
           value={kind}

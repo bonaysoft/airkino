@@ -749,11 +749,13 @@ describe('Music → Discover', () => {
     expect(screen.getByText('Radiohead · ▲3')).toBeInTheDocument()
     expect(screen.getByText('Radiohead · ▼2')).toBeInTheDocument()
     expect(screen.getByText('Radiohead · New')).toBeInTheDocument()
+    expect(screen.getByText('From Spotify')).toBeInTheDocument()
 
     // Korea's Spotify chart cannot be read here, so its songs come from Apple Music.
     fireEvent.click(screen.getByRole('button', { name: 'Country or region' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'South Korea' }))
     expect(await screen.findByText('songs-country kr')).toBeInTheDocument()
+    expect(screen.getByText('From Apple Music')).toBeInTheDocument()
     expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
     expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
 

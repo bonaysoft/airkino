@@ -189,6 +189,7 @@ Feature: Music
     Then Spotify's daily songs there are read from kworb.net through AirMeta, each with its move since the day before, or new or back on the chart
     And each song gets its cover from the country's Apple Music chart or from Deezer, and its album from Deezer when Deezer has the very song, as far as each can be read
     And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And Discover names the chart it shows: Spotify, or Apple Music when Spotify's cannot be read
     And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
     And Discover's opening and Songs views start with a rail of the songs most played in the country of the browser's language, named with its source, whose All opens that country's chart
 

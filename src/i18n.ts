@@ -1327,7 +1327,7 @@ const resources = {
       musicSearchResults: '“{{query}}” 的搜索结果',
       musicDiscoverFailed: '没能读取音乐目录。',
       musicDiscoverNoMatch: '没有符合这些条件的音乐。',
-      musicFromCatalog: '来自 Deezer',
+      musicFromSource: '来自 {{source}}',
       musicChartGenre: {
         pop: '流行',
         'hip-hop': '说唱',
@@ -3806,7 +3806,7 @@ const resources = {
       musicSearchResults: 'Results for “{{query}}”',
       musicDiscoverFailed: "The music catalogue couldn't be read.",
       musicDiscoverNoMatch: 'No music matches these filters.',
-      musicFromCatalog: 'From Deezer',
+      musicFromSource: 'From {{source}}',
       musicChartGenre: {
         pop: 'Pop',
         'hip-hop': 'Hip-hop',
