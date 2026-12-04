@@ -212,8 +212,31 @@ describe('the streams of a title', () => {
     ])
     const ticket = await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)
     expect(ticket).toMatchObject({ kind: 'play', userId: 'user-1', storageId: 'storage-1', objectKey: 'library/a.mkv' })
-    expect(search).not.toHaveBeenCalled()
+    expect(search).toHaveBeenCalled()
     expect(deps.mediaFilesRepo.list).toHaveBeenCalledWith({ imdbId: 'tt1727587', page: 1, pageSize: 20 })
+  })
+
+  it('offers the other releases after the cached one, never the cached release again [spec: stremio/cached-with-alternatives]', async () => {
+    const { deps } = fixture({
+      files: [mediaFile({ infoHash: HASH_A.toUpperCase() })],
+      releases: [
+        { title: 'Sintel 2010 1080p WEB-DL x264', infoHash: HASH_A, seeders: 90 },
+        { title: 'Sintel 2010 720p WEB-DL x264', infoHash: HASH_B, seeders: 20 },
+      ],
+    })
+    const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
+    expect(streams.map((stream) => stream.name)).toEqual(['Airkino\n⚡ 已缓存', 'Airkino\n▶ 边下边播'])
+    expect(await verifyStremioTicket(secret, streams[1]?.url.split('/').pop() as string)).toMatchObject({
+      kind: 'live',
+      infoHash: HASH_B,
+    })
+  })
+
+  it('keeps the cached stream when the indexers cannot be searched', async () => {
+    const { deps, search } = fixture({ files: [mediaFile()] })
+    search.mockRejectedValue(new Error('indexer down'))
+    const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
+    expect(streams.map((stream) => stream.name)).toEqual(['Airkino\n⚡ 已缓存'])
   })
 
   it('looks an episode up by its season and episode, and skips films under the same id', async () => {

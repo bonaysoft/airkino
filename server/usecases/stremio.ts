@@ -1,7 +1,7 @@
 // The built-in Stremio addon (ADR 0004). Stremio asks for the streams of a film
-// or an episode by its IMDb id. What the media index holds is offered as cached
-// and plays from its storage; otherwise the enabled indexers are searched and
-// the best releases are offered to stream while they download on an Airkino
+// or an episode by its IMDb id. What the media index holds is offered first, as
+// cached, and plays from its storage; the enabled indexers are searched too, and
+// the best other releases are offered to stream while they download on an Airkino
 // downloader. Such a download is archived and indexed when it finishes, so the
 // next request finds it cached.
 
@@ -160,9 +160,10 @@ export interface StreamLinks {
 }
 
 /**
- * The streams of a film or episode: what the media index holds first, as cached,
- * and otherwise the best releases the enabled indexers find, to stream while they
- * download. A title the addon cannot read gets no streams.
+ * The streams of a film or episode: what the media index holds first, as cached, then the
+ * user's active downloads of it and the best releases the enabled indexers find, to stream
+ * while they download. A release already cached is not offered again. A title the addon
+ * cannot read gets no streams.
  */
 export async function listStremioStreams(
   deps: Deps,
@@ -172,9 +173,9 @@ export async function listStremioStreams(
   const title = parseStremioId(input.type, input.id)
   if (!title) return []
   const cached = await cachedStreams(deps, ticketSecret, input.userId, title, input.links)
-  if (cached.length > 0) return cached
   try {
-    return await liveStreams(deps, ticketSecret, input.userId, title, input.links)
+    const live = await liveStreams(deps, ticketSecret, input.userId, title, input.links, cached.hashes)
+    return [...cached.streams, ...live]
   } catch (error) {
     // Stremio shows an empty list as "no streams"; an error page would only say less.
     console.warn(
@@ -184,7 +185,7 @@ export async function listStremioStreams(
         message: error instanceof Error ? error.message : String(error),
       }),
     )
-    return []
+    return cached.streams
   }
 }
 
@@ -194,7 +195,7 @@ async function cachedStreams(
   userId: string,
   title: StremioTitleId,
   links: StreamLinks,
-): Promise<StremioStream[]> {
+): Promise<{ streams: StremioStream[]; hashes: string[] }> {
   const { items } = await deps.mediaFilesRepo.list({
     imdbId: title.imdbId,
     ...(title.type === 'series' ? { seasonNumber: title.season ?? 0, episodeNumber: title.episode ?? 0 } : {}),
@@ -202,7 +203,8 @@ async function cachedStreams(
     pageSize: 20,
   })
   const files = items.filter((file) => file.mediaType === (title.type === 'movie' ? 'movie' : 'series'))
-  return Promise.all(
+  const hashes = files.flatMap((file) => (file.infoHash ? [file.infoHash.toLowerCase()] : []))
+  const streams = await Promise.all(
     files.map(async (file) => {
       const ticket: Omit<PlayTicket, 'exp'> = {
         kind: 'play',
@@ -223,6 +225,7 @@ async function cachedStreams(
       }
     }),
   )
+  return { streams, hashes }
 }
 
 async function liveStreams(
@@ -231,6 +234,7 @@ async function liveStreams(
   userId: string,
   title: StremioTitleId,
   links: StreamLinks,
+  cachedHashes: readonly string[],
 ): Promise<StremioStream[]> {
   const source = await resolveSourceTarget(deps, 'tmdb')
   const found = await deps.mediaProvider.findByImdbId(source, title.imdbId)
@@ -238,7 +242,7 @@ async function liveStreams(
   const mediaKey = buildTmdbMediaKey(found.kind, found.tmdbId)
   const viewer = await stremioViewer(deps, userId)
   const active = await activeDownloadStreams(deps, ticketSecret, viewer, title, mediaKey, found.title, links)
-  const activeHashes = new Set(active.hashes)
+  const offered = new Set([...cachedHashes, ...active.hashes])
 
   // The same plan and rules as automatic fulfilment, so the first stream is the release a
   // request would get. Stremio Web plays in a browser, so browser-playable releases go first too.
@@ -256,7 +260,7 @@ async function liveStreams(
     })
     ranked = outcome.choice ?? []
   } catch (error) {
-    if (active.streams.length === 0) throw error
+    if (active.streams.length === 0 && cachedHashes.length === 0) throw error
     console.warn(
       JSON.stringify({
         event: 'stremio.live_streams.search_failed',
@@ -269,7 +273,7 @@ async function liveStreams(
   const candidates = ranked
     .map(({ release }) => ({ release, magnet: releaseMagnet(release) }))
     .filter((candidate): candidate is { release: IndexerSearchItem; magnet: { uri: string; infoHash: string } } =>
-      Boolean(candidate.magnet && !activeHashes.has(candidate.magnet.infoHash)),
+      Boolean(candidate.magnet && !offered.has(candidate.magnet.infoHash)),
     )
     .slice(0, LIVE_CANDIDATE_LIMIT)
 
