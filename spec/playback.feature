@@ -8,7 +8,8 @@ Feature: Playing
     Given a film in the library whose version the browser plays, with a subtitle file stored next to it
     When a member plays it
     Then it plays full screen with the stored subtitle as a track they can switch, and audio tracks the browser reports
-    And until it can play a spinner stands in the middle of the picture, where its play and seek buttons come once it can
+    And until it can play a spinner stands over the title's picture, where its play and seek buttons come once it can
+    And its Back returns to the page it was opened from, whose own Back then leaves in one press
     And hovering the scrub bar shows the time and a frame there, and clicking it seeks
     And Space pauses, the arrow keys seek ten seconds, M mutes and C switches subtitles
 
@@ -19,7 +20,7 @@ Feature: Playing
     Then Jellyfin Desktop's mpv plays the file under the page, with its first audio track, behind the same controls, with no external player needed
     And the title page offers Play for every version, and names Jellyfin Desktop where it would name the browser
     And the controls, keys and saved place work as in a browser, and the stored subtitle is drawn by the page
-    And the scrub preview shows the time without a frame, and nothing the page drew before stays over the video
+    And the scrub preview shows the time without a frame, and nothing drawn before, by the page or by mpv for an earlier title, stays over the video
     And there is no picture in picture or casting, and leaving stops mpv
 
   @playback/keyboard @domain

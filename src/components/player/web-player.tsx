@@ -39,6 +39,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { usePlayAddress } from '@/hooks/use-availability-queries'
+import { useLeaveBack } from '@/hooks/use-leave-back'
 import { type PlaybackTitle, reportPlayback } from '@/lib/api'
 import { inJellyfinDesktop } from '@/lib/jellyfin-desktop'
 import { formatClock } from '@/lib/players'
@@ -170,6 +171,7 @@ function PlayerSurface({
 }: WebPlayerProps) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const leaveBack = useLeaveBack()
   const queryClient = useQueryClient()
   const store = usePlayer()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -570,7 +572,8 @@ function PlayerSurface({
       data-theme="dark"
       className={cn(
         'fixed inset-0 z-50 overflow-hidden text-ink',
-        mpv ? 'bg-transparent' : 'bg-shade',
+        // mpv-video.tsx clears the page once mpv shows the video under it.
+        'bg-shade [html.mpv-video_&]:bg-transparent',
         !chromeVisible && 'cursor-none',
       )}
     >
@@ -579,8 +582,11 @@ function PlayerSurface({
           <MpvVideo
             ref={videoRef}
             src={mpvAddress.data.url}
+            // The empty element shows the poster while mpv loads, as a browser's does, and hides
+            // once mpv shows the video under the page.
+            poster={poster ?? undefined}
             aria-label={subtitle ? `${title} · ${subtitle}` : title}
-            className="absolute inset-0 size-full [&::cue]:bg-transparent [&::cue]:text-transparent"
+            className="absolute inset-0 size-full object-contain [&::cue]:bg-transparent [&::cue]:text-transparent [html.mpv-video_&]:invisible"
             onPause={() => report(false)}
             onEnded={onEnded}
           >
@@ -684,7 +690,7 @@ function PlayerSurface({
       <div className={cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0')}>
         {/* Top bar */}
         <div data-interactive className="absolute inset-x-0 top-0 flex items-center gap-4 px-4 py-[22px] sm:px-7">
-          <Link to={backHref} replace aria-label={t('back')} className={ghostClassName}>
+          <Link to={backHref} replace onClick={leaveBack} aria-label={t('back')} className={ghostClassName}>
             <ArrowLeft className="size-5" strokeWidth={1.8} aria-hidden="true" />
           </Link>
           <div className="min-w-0">
