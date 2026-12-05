@@ -1,3 +1,4 @@
+import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { metadataAddonsProvider, pickFanartLogo } from './metadata-addons'
 
@@ -14,6 +15,13 @@ function stubFetch(handler: (url: string, init?: RequestInit) => Response | Prom
 }
 
 describe('OMDb', () => {
+  it('reports an exhausted personal key as an OMDb upstream error', async () => {
+    stubFetch(() => new Response(null, { status: 429 }))
+    await expect(metadataAddonsProvider.omdbRatings(omdb('personal-key'), 'tt15239678')).rejects.toBeInstanceOf(
+      ResourceUpstreamError,
+    )
+  })
+
   it('reads the IMDb, Rotten Tomatoes and Metacritic scores', async () => {
     const fetch = stubFetch(() =>
       Response.json({

@@ -34,6 +34,7 @@ const BATCH_TIMEOUT_MS = 8000
 const UNREACHABLE_TTL_MS = 60 * 1000
 // How long AirMeta is left alone after a 429 that names no Retry-After: its budget is per minute.
 const DEFAULT_RETRY_AFTER_SECONDS = 60
+const MAX_RETRY_AFTER_SECONDS = 15 * 60
 
 interface CachedListing {
   providers: MetadataProviderId[]
@@ -56,16 +57,22 @@ export function metadataBusyError(response: Response): MetadataBusyError | null 
 }
 
 /** Throws the busy error when AirMeta answered 429; drops the body first. */
-export async function throwIfMetadataBusy(response: Response): Promise<void> {
+export async function throwIfMetadataBusy(
+  response: Response,
+  requestUrl: URL | string,
+  origin = AIRMETA_ORIGIN,
+): Promise<void> {
   const busy = metadataBusyError(response)
-  if (!busy) return
+  if (!busy || new URL(response.url || requestUrl).origin !== origin) return
   await response.body?.cancel()
   throw busy
 }
 
 function retryAfterSeconds(header: string | null): number {
   const seconds = Number(header)
-  return header && Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : DEFAULT_RETRY_AFTER_SECONDS
+  return header && Number.isFinite(seconds) && seconds > 0
+    ? Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS)
+    : DEFAULT_RETRY_AFTER_SECONDS
 }
 
 /**
@@ -85,14 +92,15 @@ export function createMetadataCloud(
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
     providers() {
-      listingRead ??= listProviders(origin, fetchImpl, now, cacheListing).finally(() => {
+      listingRead ??= listProviders(origin, fetchImpl, now, cacheListing, onBusy).finally(() => {
         listingRead = null
       })
       return listingRead
     },
     batch: async (reads) => {
-      const { results, busySeconds } = await readBatches(origin, fetchImpl, reads)
-      if (busySeconds !== null) await reportBusy(onBusy, busySeconds)
+      const results = await readBatches(origin, fetchImpl, reads)
+      const busySeconds = results.reduce((max, result) => Math.max(max, result.retryAfterSeconds ?? 0), 0)
+      if (busySeconds > 0) await reportBusy(onBusy, busySeconds)
       return results
     },
   }
@@ -109,39 +117,39 @@ async function reportBusy(onBusy: MetadataBusyListener | undefined, seconds: num
 /**
  * Reads every path through `POST /v1/batch`, fifty to a request sent side by side, keeping their
  * order. A request AirMeta refuses or never answers fails only its own reads: each comes back with
- * the refusal's status (429 when the budget is spent), or 502 when there was no answer. Also says
- * for how long AirMeta asked to be left alone when it refused a request or any read in one.
+ * the refusal's status (429 when the budget is spent), or 502 when there was no answer.
  */
 async function readBatches(
   origin: string,
   fetchImpl: typeof fetch,
   reads: MetadataRead[],
-): Promise<{ results: MetadataReadResult[]; busySeconds: number | null }> {
+): Promise<MetadataReadResult[]> {
   const chunks: MetadataRead[][] = []
   for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
-  const busy: number[] = []
   const answers = await Promise.all(
     chunks.map((chunk) =>
       readBatch(origin, fetchImpl, chunk).catch((error: unknown) => {
         console.warn(`AirMeta batch failed: ${String(error)}`)
         if (error instanceof BatchRefused) {
-          if (error.busySeconds !== null) busy.push(error.busySeconds)
-          return chunk.map((): MetadataReadResult => ({ status: error.status, body: null }))
+          return chunk.map(
+            (): MetadataReadResult => ({
+              status: error.status,
+              body: null,
+              ...(error.busySeconds !== undefined ? { retryAfterSeconds: error.busySeconds } : {}),
+            }),
+          )
         }
         return chunk.map((): MetadataReadResult => ({ status: 502, body: null }))
       }),
     ),
   )
-  const results = answers.flat()
-  // A read inside a batch that AirMeta refused for budget carries no Retry-After of its own.
-  if (results.some((result) => result.status === 429)) busy.push(DEFAULT_RETRY_AFTER_SECONDS)
-  return { results, busySeconds: busy.length > 0 ? Math.max(...busy) : null }
+  return answers.flat()
 }
 
 class BatchRefused extends Error {
   constructor(
     readonly status: number,
-    readonly busySeconds: number | null,
+    readonly busySeconds: number | undefined,
   ) {
     super(`AirMeta batch refused: ${status}`)
   }
@@ -158,15 +166,21 @@ async function readBatch(
     body: JSON.stringify({ requests: reads.map((read) => ({ path: `/v1/${read.provider}/${read.path}` })) }),
     signal: AbortSignal.timeout(BATCH_TIMEOUT_MS),
   })
+  const fromAirMeta = !response.url || new URL(response.url).origin === origin
   if (!response.ok) {
     await response.body?.cancel()
-    throw new BatchRefused(response.status, metadataBusyError(response)?.retryAfterSeconds ?? null)
+    throw new BatchRefused(response.status, fromAirMeta ? metadataBusyError(response)?.retryAfterSeconds : undefined)
   }
   const payload = (await response.json()) as { responses?: unknown }
   const answers = Array.isArray(payload.responses) ? payload.responses : []
   return reads.map((_, index) => {
     const answer = answers[index] as { status?: unknown; body?: unknown } | undefined
-    return { status: typeof answer?.status === 'number' ? answer.status : 502, body: answer?.body ?? null }
+    const status = typeof answer?.status === 'number' ? answer.status : 502
+    return {
+      status,
+      body: answer?.body ?? null,
+      ...(fromAirMeta && status === 429 ? { retryAfterSeconds: DEFAULT_RETRY_AFTER_SECONDS } : {}),
+    }
   })
 }
 
@@ -175,6 +189,7 @@ async function listProviders(
   fetchImpl: typeof fetch,
   now: () => number,
   cache: boolean,
+  onBusy: MetadataBusyListener | undefined,
 ): Promise<MetadataProviderId[]> {
   // Uncached, every read asks AirMeta again: for a stand-in that comes and goes between tests.
   const cached = cache ? listings.get(origin) : undefined
@@ -183,7 +198,15 @@ async function listProviders(
   try {
     const response = await fetchImpl(`${origin}/v1/providers`, { headers: { Accept: 'application/json' } })
     if (response.ok) providers = parseProviders(await response.json())
-    else await response.body?.cancel()
+    else {
+      const busy = !response.url || new URL(response.url).origin === origin ? metadataBusyError(response) : null
+      await response.body?.cancel()
+      if (busy) {
+        await reportBusy(onBusy, busy.retryAfterSeconds)
+        if (cached) cached.expiresAt = now() + busy.retryAfterSeconds * 1000
+        return cached?.providers ?? []
+      }
+    }
   } catch (error) {
     console.warn(`AirMeta providers could not be read: ${String(error)}`)
   }

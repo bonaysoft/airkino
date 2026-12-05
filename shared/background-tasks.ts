@@ -3,7 +3,7 @@ import { z } from 'zod'
 export const BACKGROUND_TASK_AREAS = ['discovery', 'library', 'system'] as const
 export type BackgroundTaskArea = (typeof BACKGROUND_TASK_AREAS)[number]
 
-export const BACKGROUND_TASK_STATUSES = ['queued', 'running', 'succeeded', 'failed'] as const
+export const BACKGROUND_TASK_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'deferred'] as const
 export const BACKGROUND_TASK_TRIGGERS = ['scheduled', 'manual'] as const
 export const BACKGROUND_TASK_FAILURES = ['execution', 'dispatch', 'interrupted'] as const
 

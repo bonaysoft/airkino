@@ -275,11 +275,24 @@ async function deferWhileMetadataBusy(
   error?: unknown,
 ): Promise<boolean> {
   const now = Date.now()
-  if (error !== undefined && !(await noteMetadataBusy(deps, error, now))) return false
-  const until = await metadataCooldownUntil(deps, now)
-  if (until === null) return false
-  await env.MEDIA_DOWNLOAD_DISPATCH.send(message.body, { delaySeconds: Math.ceil((until - now) / 1000) })
-  message.ack()
+  let delaySeconds = 60
+  try {
+    if (error !== undefined && !(await noteMetadataBusy(deps, error, now))) return false
+    const until = await metadataCooldownUntil(deps, now)
+    if (until === null) return false
+    delaySeconds = Math.min(43_200, Math.ceil((until - now) / 1000))
+    await env.MEDIA_DOWNLOAD_DISPATCH.send(message.body, { delaySeconds })
+    message.ack()
+  } catch (deferError) {
+    console.warn(
+      JSON.stringify({
+        event: 'metadata.queue.defer_failed',
+        messageId: message.id,
+        errorClass: deferError instanceof Error ? deferError.name : 'UnknownError',
+      }),
+    )
+    message.retry({ delaySeconds })
+  }
   return true
 }
 

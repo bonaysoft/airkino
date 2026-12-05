@@ -19,6 +19,7 @@ import {
   MusicProviderError,
   type SpotifyChartQuery,
 } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 export type MusicChartDeps = Partial<
   Pick<
@@ -165,7 +166,7 @@ async function guard<T>(name: string, code: string, load: () => Promise<T>): Pro
   try {
     return await load()
   } catch (error) {
-    if (error instanceof MusicProviderError) throw error
+    if (error instanceof MusicProviderError || error instanceof MetadataBusyError) throw error
     throw new MusicProviderError(`${name} could not be reached: ${String(error)}`, 502, code)
   }
 }

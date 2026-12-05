@@ -200,7 +200,7 @@ export async function queueBackgroundTask(repo: BackgroundTasksRepo, queue: Back
   try {
     await queue.enqueue(taskId, run.id)
   } catch {
-    await repo.finish(taskId, run.id, 'queued', Date.now(), 'dispatch')
+    await repo.finish(taskId, run.id, 'queued', Date.now(), { status: 'failed', failure: 'dispatch' })
     return { kind: 'unavailable' } as const
   }
   return { kind: 'accepted', run } as const
@@ -227,15 +227,25 @@ export async function runCronTasks(
   cooldown: MetadataCooldownGate,
   cadence: Cadence,
 ) {
+  const deferred = new Map<string, string>()
+  if (cadence === 'frequent') {
+    const runs = (await repo.list()).filter((run) => run.status === 'deferred' && run.trigger === 'scheduled')
+    if (runs.length > 0 && (await cooldown.until()) === null) {
+      for (const run of runs) deferred.set(run.taskId, run.id)
+    }
+  }
   for (const [taskId, task] of definitions) {
-    const steps = task[cadence]
+    const maintenanceKey = task.maintenanceRunKey ?? taskId
+    const previousRunId = cadence === 'frequent' && !task.frequent ? deferred.get(maintenanceKey) : undefined
+    const mode = previousRunId ? 'maintenance' : cadence
+    const steps = task[mode]
     if (!steps) continue
     const trace = continueTrace({})
     const now = Date.now()
     const run = newRun('scheduled', now)
-    const runKey = cadence === 'maintenance' ? (task.maintenanceRunKey ?? taskId) : taskId
-    if (await repo.claim(runKey, run, now - ACTIVE_TIMEOUT_MS)) {
-      await executeTask(repo, execute, cooldown, taskId, run.id, steps, cadence, trace, runKey)
+    const runKey = mode === 'maintenance' ? maintenanceKey : taskId
+    if (await repo.claim(runKey, run, now - ACTIVE_TIMEOUT_MS, previousRunId)) {
+      await executeTask(repo, execute, cooldown, taskId, run.id, steps, mode, trace, runKey)
     }
   }
 }
@@ -262,19 +272,25 @@ async function executeTask(
     try {
       await execute(step, mode, trace)
     } catch (error) {
-      if (await cooldown.note(error)) busy = true
-      errors.push({ step, errorClass: error instanceof Error ? error.name : 'UnknownError' })
+      if (await cooldown.note(error)) {
+        busy = true
+        skipped.push(step)
+      } else {
+        errors.push({ step, errorClass: error instanceof Error ? error.name : 'UnknownError' })
+      }
     }
   }
   const failure = errors.length > 0 ? 'execution' : null
-  await repo.finish(runKey, runId, 'running', Date.now(), failure)
+  const deferred = skipped.length > 0
+  const status = deferred ? 'deferred' : failure ? 'failed' : 'succeeded'
+  await repo.finish(runKey, runId, 'running', Date.now(), { status, failure })
   const record = JSON.stringify({
     event: 'background_task.completed',
     taskId,
     runId,
-    status: failure ? 'failed' : 'succeeded',
+    status,
     errors: failure ? errors : undefined,
-    skipped: skipped.length > 0 ? skipped : undefined,
+    skipped: deferred ? skipped : undefined,
     traceId: trace.traceId,
     spanId: trace.spanId,
   })

@@ -132,8 +132,8 @@ describe('AirMeta', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(answers).toHaveLength(120)
     expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/49' } })
-    expect(answers[50]).toEqual({ status: 429, body: null })
-    expect(answers[99]).toEqual({ status: 429, body: null })
+    expect(answers[50]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
+    expect(answers[99]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
     expect(answers[100]).toEqual({ status: 502, body: null })
   })
 })
@@ -150,8 +150,8 @@ describe('AirMeta saying it is busy', () => {
     const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '90' } }))
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy })
     expect(await cloud.batch([...reads])).toEqual([
-      { status: 429, body: null },
-      { status: 429, body: null },
+      { status: 429, body: null, retryAfterSeconds: 90 },
+      { status: 429, body: null, retryAfterSeconds: 90 },
     ])
     expect(onBusy).toHaveBeenCalledExactlyOnceWith(90)
   })
@@ -169,7 +169,7 @@ describe('AirMeta saying it is busy', () => {
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy })
     expect(await cloud.batch([...reads])).toEqual([
       { status: 200, body: { id: 1 } },
-      { status: 429, body: { status: 429 } },
+      { status: 429, body: { status: 429 }, retryAfterSeconds: 60 },
     ])
     expect(onBusy).toHaveBeenCalledExactlyOnceWith(60)
   })
@@ -187,6 +187,25 @@ describe('AirMeta saying it is busy', () => {
     )
     expect(metadataBusyError(new Response(null, { status: 429 }))?.retryAfterSeconds).toBe(60)
     expect(metadataBusyError(new Response(null, { status: 503 }))).toBeNull()
+  })
+
+  it('caps a long Retry-After at fifteen minutes', () => {
+    const response = new Response(null, { status: 429, headers: { 'Retry-After': '999999' } })
+    expect(metadataBusyError(response)?.retryAfterSeconds).toBe(900)
+  })
+
+  it('keeps the last listing across a 429 and reports the cooldown', async () => {
+    let now = 0
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(listing))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '45' } }))
+    const onBusy = vi.fn()
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, () => now, { onBusy })
+    expect(await cloud.providers()).toEqual(['tmdb', 'musicbrainz'])
+    now += 10 * 60_000
+    expect(await cloud.providers()).toEqual(['tmdb', 'musicbrainz'])
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(45)
   })
 
   it("shares one listing read among one request's callers that ask at the same time", async () => {

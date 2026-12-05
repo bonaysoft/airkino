@@ -26471,7 +26471,8 @@
                             "queued",
                             "running",
                             "succeeded",
-                            "failed"
+                            "failed",
+                            "deferred"
                           ]
                         },
                         "trigger": {
@@ -26574,7 +26575,8 @@
               "queued",
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "deferred"
             ]
           },
           "trigger": {

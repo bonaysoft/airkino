@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test'
+import { createBackgroundTasksRepo } from '@server/adapters/repos/background-tasks'
 import { app } from '@server/app'
-import type { BackgroundTaskMessage } from '@server/usecases/background-tasks'
+import { createDb } from '@server/db/client'
+import { type BackgroundTaskMessage, runCronTasks } from '@server/usecases/background-tasks'
 import worker from '@server/worker'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
 import { expect, it, vi } from 'vitest'
@@ -91,4 +93,37 @@ it('reports a dispatch failure and allows another attempt', async () => {
     backgroundTaskCollectionSchema.parse(await response.json()).items.find(({ id }) => id === 'search-subtitles')?.run,
   ).toMatchObject({ status: 'failed', failure: 'dispatch' })
   expect((await run()).status).toBe(202)
+})
+
+it('reports the deferred run and resumes maintenance on a frequent pass [spec: admin/background-yields-when-busy]', async () => {
+  const repo = createBackgroundTasksRepo(createDb(env))
+  const admin = await signIn('admin')
+  const execute = vi.fn()
+  const busy = { until: async () => Date.now() + 60_000, note: async () => false }
+  const idle = { ...busy, until: async () => null }
+
+  await runCronTasks(repo, execute, busy, 'maintenance')
+  expect(execute).not.toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
+  const response = await app.fetch(
+    new Request('https://airkino.test/api/background-tasks', {
+      headers: { cookie: admin },
+    }),
+    env,
+  )
+  expect(response.status).toBe(200)
+  const { items } = backgroundTaskCollectionSchema.parse(await response.json())
+  expect(items.find(({ id }) => id === 'refresh-library-metadata')?.run).toMatchObject({
+    status: 'deferred',
+    trigger: 'scheduled',
+    failure: null,
+  })
+
+  execute.mockClear()
+  await runCronTasks(repo, execute, idle, 'frequent')
+  expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
+  expect(execute).not.toHaveBeenCalledWith('refresh-zpan-sessions', 'maintenance', expect.anything())
+  expect((await repo.list()).find(({ taskId }) => taskId === 'refresh-library-metadata')).toMatchObject({
+    status: 'succeeded',
+    failure: null,
+  })
 })

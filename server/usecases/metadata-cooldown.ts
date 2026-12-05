@@ -9,9 +9,7 @@ type CooldownDeps = Pick<Deps, 'instanceSettingsRepo'>
  */
 export async function holdMetadataCooldown(deps: CooldownDeps, retryAfterSeconds: number, now: number) {
   const until = now + retryAfterSeconds * 1000
-  const current = await metadataCooldownUntil(deps, now)
-  if (current !== null && current >= until) return
-  await deps.instanceSettingsRepo.set('metadata_busy_until', String(until), now)
+  await deps.instanceSettingsRepo.extendMetadataCooldown(until, now)
 }
 
 /** When AirMeta's cooldown ends (epoch ms), or null when it is not cooling down. */

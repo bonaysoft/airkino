@@ -18,7 +18,7 @@ export function createBackgroundTasksRepo(db: ReturnType<typeof createDb>): Back
         finishedAt: row.finishedAt,
       }))
     },
-    async claim(taskId, run, staleBefore) {
+    async claim(taskId, run, staleBefore, previousRunId) {
       const { id: runId, ...state } = run
       const row = { ...state, runId, updatedAt: run.queuedAt }
       const claimed = await db
@@ -29,7 +29,12 @@ export function createBackgroundTasksRepo(db: ReturnType<typeof createDb>): Back
           set: row,
           setWhere: and(
             isNull(backgroundTasks.deletedAt),
-            or(inArray(backgroundTasks.status, ['succeeded', 'failed']), lte(backgroundTasks.updatedAt, staleBefore)),
+            previousRunId === undefined
+              ? or(
+                  inArray(backgroundTasks.status, ['succeeded', 'failed', 'deferred']),
+                  lte(backgroundTasks.updatedAt, staleBefore),
+                )
+              : and(eq(backgroundTasks.runId, previousRunId), eq(backgroundTasks.status, 'deferred')),
           ),
         })
         .returning({ id: backgroundTasks.id })
@@ -51,10 +56,10 @@ export function createBackgroundTasksRepo(db: ReturnType<typeof createDb>): Back
         .returning({ id: backgroundTasks.id })
       return started.length > 0
     },
-    async finish(taskId, runId, expected, finishedAt, failure) {
+    async finish(taskId, runId, expected, finishedAt, outcome) {
       await db
         .update(backgroundTasks)
-        .set({ status: failure ? 'failed' : 'succeeded', failure, finishedAt, updatedAt: finishedAt })
+        .set({ ...outcome, finishedAt, updatedAt: finishedAt })
         .where(
           and(
             eq(backgroundTasks.id, taskId),

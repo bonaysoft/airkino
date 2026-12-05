@@ -1,4 +1,4 @@
-import { MetadataBusyError } from '@server/usecases/resource-errors'
+import { MetadataBusyError, ResourceUpstreamError } from '@server/usecases/resource-errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTmdbMediaProvider, listMediaGenres, resetTmdbGenreLists, tmdbMediaProvider } from './tmdb'
 
@@ -903,7 +903,7 @@ describe('title card summaries', () => {
   it('reads one path per title and preserves partial batch successes', async () => {
     const batch = vi.fn(async () => [
       { status: 200, body: film },
-      { status: 429, body: null },
+      { status: 429, body: null, retryAfterSeconds: 45 },
       { status: 404, body: null },
       { status: 200, body: { id: 45 } },
     ])
@@ -949,7 +949,7 @@ describe('title card summaries', () => {
           logoUrl: expect.stringContaining('/logo.png'),
         },
       },
-      { status: 'rejected', reason: new MetadataBusyError(60) },
+      { status: 'rejected', reason: new MetadataBusyError(45) },
       { status: 'rejected', reason: new Error('TMDB request failed: 404') },
       { status: 'rejected', reason: new Error('TMDB summary has invalid title data.') },
     ])
@@ -974,4 +974,43 @@ describe('title card summaries', () => {
     )
     expect(results).toMatchObject([{ status: 'fulfilled', value: { title: 'Localized film', genres: ['Drama'] } }])
   })
+})
+
+it('treats a custom TMDB origin rate limit as an upstream error', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 429 })),
+  )
+  try {
+    await expect(
+      tmdbMediaProvider.summary({ baseUrl: 'https://custom-tmdb.test/3', language: 'en-US' }, 'movie', 603),
+    ).rejects.toBeInstanceOf(ResourceUpstreamError)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('recognizes a rate limit from the configured AirMeta origin on each TMDB read', async () => {
+  const origin = 'https://metadata.airkino.test'
+  const source = { baseUrl: `${origin}/v1/tmdb`, language: 'en-US' }
+  const range = { from: '2026-12-01', to: '2026-12-31' }
+  const provider = createTmdbMediaProvider(undefined, origin)
+  const error = new MetadataBusyError(45)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '45' } })),
+  )
+
+  await Promise.all([
+    expect(provider.season(source, 603, 1)).rejects.toEqual(error),
+    expect(provider.searchPeople(source, 'Carrie-Anne Moss')).rejects.toEqual(error),
+    expect(provider.schedule(source, 'movie', 603, range)).rejects.toEqual(error),
+    expect(provider.imdbId(source, 'movie', 603)).rejects.toEqual(error),
+    expect(provider.findByImdbId(source, 'tt0133093')).rejects.toEqual(error),
+    expect(provider.list(source, '42')).rejects.toEqual(error),
+    expect(provider.probe(source)).rejects.toEqual(error),
+    expect(provider.schedules?.(source, [{ kind: 'movie', id: 603, range }])).resolves.toEqual([
+      { status: 'rejected', reason: error },
+    ]),
+  ])
 })

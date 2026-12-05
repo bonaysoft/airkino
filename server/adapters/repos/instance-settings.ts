@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { instanceSettings } from '@server/db/schema'
 import type { InstanceSettingKey, InstanceSettingsRepo } from '@server/usecases/ports'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -25,6 +25,18 @@ export function createInstanceSettingsRepo(db: Db): InstanceSettingsRepo {
         .insert(instanceSettings)
         .values({ key, value, updatedAt: now })
         .onConflictDoUpdate({ target: instanceSettings.key, set: { value, updatedAt: now } })
+    },
+
+    async extendMetadataCooldown(until, now) {
+      const value = String(until)
+      await db
+        .insert(instanceSettings)
+        .values({ key: 'metadata_busy_until', value, updatedAt: now })
+        .onConflictDoUpdate({
+          target: instanceSettings.key,
+          set: { value, updatedAt: now },
+          setWhere: sql`cast(${instanceSettings.value} as integer) < ${until}`,
+        })
     },
 
     async delete(keys) {

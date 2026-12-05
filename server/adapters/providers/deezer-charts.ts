@@ -1,5 +1,6 @@
 import type { MetadataCloud, MetadataReadResult, MusicChartProvider, MusicChartQuery } from '@server/usecases/ports'
 import { MusicProviderError } from '@server/usecases/ports'
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import type { MusicChartItem, MusicReleaseType, ResourcePage } from '@shared/types'
 
 interface DeezerImageSet {
@@ -64,6 +65,7 @@ export function toMusicChartItem(entry: DeezerEntry): MusicChartItem | null {
 
 /** A Deezer list's entries, or a failure when Deezer could not be read. */
 function entriesOf(result: MetadataReadResult | undefined): { entries: DeezerEntry[]; total: number | undefined } {
+  if (result?.retryAfterSeconds !== undefined) throw new MetadataBusyError(result.retryAfterSeconds)
   const body = result?.body as DeezerList | null | undefined
   // Deezer reports its own errors with a 200.
   if (result?.status !== 200 || !body || body.error || !Array.isArray(body.data)) {

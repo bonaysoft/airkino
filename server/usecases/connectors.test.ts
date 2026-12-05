@@ -162,7 +162,7 @@ function createSyncDeps(
     },
     importItemsRepo: memoryImportItems(),
     importRefCache,
-    instanceSettingsRepo: { getMany: async () => ({}) },
+    instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown: vi.fn() },
     mediaSourcesRepo: {
       findEnabled: async () => ({
         id: 'media-source-1',
@@ -389,8 +389,8 @@ describe('syncConnector', () => {
     let settings = {}
     Object.assign(deps.instanceSettingsRepo, {
       getMany: async () => settings,
-      set: async (_key: string, value: string) => {
-        settings = { metadata_busy_until: value }
+      extendMetadataCooldown: async (until: number) => {
+        settings = { metadata_busy_until: String(until) }
       },
     })
     Object.assign(deps.connectorsRepo, {
@@ -1025,6 +1025,48 @@ describe('connector sync job lifecycle', () => {
     expect(complete).toHaveBeenCalledWith('job-1', expect.any(String), result, expect.any(String))
     await expect(getConnectorSyncJob(deps, 'user-1', 'job-1')).resolves.toMatchObject({ id: 'job-1', result })
     await expect(getConnectorSyncJob(deps, 'user-2', 'job-1')).resolves.toBeNull()
+  })
+
+  it('requeues a busy Douban sync when heartbeat renewal loses the lease', async () => {
+    vi.useFakeTimers()
+    const busy = new MetadataBusyError(60)
+    let rejectEntries!: (reason: Error) => void
+    const entries = new Promise<ImportedLibraryEntry[]>((_resolve, reject) => {
+      rejectEntries = reject
+    })
+    let startReading!: () => void
+    const reading = new Promise<void>((resolve) => {
+      startReading = resolve
+    })
+    const { deps } = createSyncDeps([], {}, () => {
+      startReading()
+      return entries
+    })
+    const requeue = vi.fn()
+    const fail = vi.fn()
+    const renew = vi.fn(async () => false)
+    Object.assign(deps, {
+      connectorSyncJobsRepo: {
+        get: async () => ({ id: 'job-1', connectorId: 'connector-1', status: 'queued' }),
+        claim: async () => true,
+        renew,
+        requeue,
+        fail,
+      },
+    })
+    const run = processConnectorSyncJob(deps, env, {
+      type: 'connector_sync',
+      userId: 'user-1',
+      connectorId: 'connector-1',
+      jobId: 'job-1',
+    })
+    await reading
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(renew).toHaveBeenCalledOnce()
+    rejectEntries(busy)
+    await expect(run).rejects.toBe(busy)
+    expect(requeue).toHaveBeenCalledWith('job-1', expect.any(String))
+    expect(fail).not.toHaveBeenCalled()
   })
 
   it('records failures and ignores duplicate queue deliveries', async () => {

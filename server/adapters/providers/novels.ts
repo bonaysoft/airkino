@@ -17,13 +17,13 @@ interface AirMetaChapter {
   vip?: boolean
 }
 
-async function read<T>(url: string): Promise<T> {
+async function read<T>(url: string, metadataOrigin?: string): Promise<T> {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null)
   if (!response) throw new NovelProviderError('The novel platform could not be reached.', 502)
-  await throwIfMetadataBusy(response)
+  await throwIfMetadataBusy(response, url, metadataOrigin)
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 404) throw new NovelProviderError('Novel not found.', 404)
@@ -51,12 +51,19 @@ export function toNovelChapters(platform: NovelPlatform, novelId: string, chapte
   )
 }
 
-export const airMetaNovels: NovelProvider = {
-  async chapters(baseUrl, platform, id) {
-    const list = await read<{ chapters?: AirMetaChapter[] }>(`${baseUrl}/novels/${encodeURIComponent(id)}/chapters`)
-    return toNovelChapters(platform, id, Array.isArray(list.chapters) ? list.chapters : [])
-  },
+export function createAirMetaNovels(metadataOrigin?: string): NovelProvider {
+  return {
+    async chapters(baseUrl, platform, id) {
+      const list = await read<{ chapters?: AirMetaChapter[] }>(
+        `${baseUrl}/novels/${encodeURIComponent(id)}/chapters`,
+        metadataOrigin,
+      )
+      return toNovelChapters(platform, id, Array.isArray(list.chapters) ? list.chapters : [])
+    },
+  }
 }
+
+export const airMetaNovels = createAirMetaNovels()
 
 /**
  * Followed novels' chapter directories through AirMeta's batch endpoint, at the path a single
