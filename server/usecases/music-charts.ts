@@ -1,5 +1,5 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import { parseMediaKey, parseMusicBrainzArtistKey } from '@shared/media-key'
+import { parseMediaKey } from '@shared/media-key'
 import type { MusicChartId } from '@shared/music-charts'
 import {
   MUSIC_ID_SOURCES,
@@ -12,7 +12,6 @@ import {
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import { findFanartArtistPhotos, MAX_FANART_PHOTOS } from './music-artwork'
 import {
   type MusicChartProvider,
   type MusicChartQuery,
@@ -31,7 +30,6 @@ export type MusicChartDeps = Partial<
     Deps,
     | 'metadataCloud'
     | 'metadataSettingsRepo'
-    | 'metadataAddons'
     | 'musicCharts'
     | 'musicCountryCharts'
     | 'spotifyCharts'
@@ -59,19 +57,14 @@ export const MUSIC_CHART_FRESHNESS_MS: Record<MusicChartId, number> = {
   'songs-spotify': DAY_MS,
 }
 
-/** How many resolved entries a chart snapshot holds (matches AirMeta's 50-item batch). */
+/** How many resolved entries a chart snapshot holds. */
 export const MUSIC_CHART_SNAPSHOT_SIZE = 50
 
 const REFRESH_LANE_KEY = 'music-chart-snapshots'
 const REFRESH_LEASE_MS = 10 * 60 * 1000
+const CHART_BUILD_LEASE_MS = 60_000
 const REFRESH_INTERVAL_MS = 60_000
 const CHART_READ_BUDGET = 50
-
-/** One chart feed, plus the maximum enrichment reads per entry. Spotify also reads one Apple feed. */
-function enrichmentLimit(chartId: MusicChartId): number {
-  if (chartId === 'songs-spotify') return Math.floor((CHART_READ_BUDGET - 2) / 3)
-  return CHART_READ_BUDGET - 1 - (chartId === 'artists-top' ? MAX_FANART_PHOTOS : 0)
-}
 
 export interface MusicChartRefreshResult {
   refreshed: number
@@ -109,7 +102,7 @@ export function readCountryMusicChart(
   query: MusicCountryChartQuery & ChartPaging,
 ): Promise<ResourcePage<MusicChartItem>> {
   const chartId = query.kind === 'songs' ? 'songs-country' : 'albums-country'
-  return readChartThroughSnapshot(deps, { chartId, scope: query.country }, query)
+  return readChartThroughSnapshot(deps, { chartId, scope: query.country.toLowerCase() }, query)
 }
 
 export function readSpotifyChart(
@@ -171,7 +164,7 @@ export async function refreshMusicChartSnapshots(
         entries: page.results,
         totalResults: page.totalResults,
         refreshedAt,
-        nextRefreshAt: refreshedAt + MUSIC_CHART_FRESHNESS_MS[target.chartId],
+        nextRefreshAt: nextRefreshAt(target, page.results, refreshedAt, target.refreshedAt === null),
         now: refreshedAt,
       })
       return {
@@ -254,7 +247,7 @@ async function claimChartBuild(deps: MusicChartDeps, key: MusicChartSnapshotKey)
     laneKey,
     owner,
     new Date(now).toISOString(),
-    new Date(now + REFRESH_LEASE_MS).toISOString(),
+    new Date(now + (key.chartId === 'songs-spotify' ? REFRESH_LEASE_MS : CHART_BUILD_LEASE_MS)).toISOString(),
   )
   if (!lease.acquired) return null
   return async () => {
@@ -307,7 +300,7 @@ async function readColdChart(
       refreshedAt,
       lastReadAt: now,
       now: refreshedAt,
-      nextRefreshAt: refreshedAt + MUSIC_CHART_FRESHNESS_MS[key.chartId],
+      nextRefreshAt: nextRefreshAt(key, page.results, refreshedAt, true),
     })
     return snapshotPage(page.results.slice(offset, offset + paging.pageSize), page.totalResults, paging)
   } finally {
@@ -369,7 +362,11 @@ function chartPaging(snapshotScope: string) {
 }
 
 export async function buildChartSnapshot(deps: MusicChartDeps, key: MusicChartSnapshotKey, matchIds = true) {
-  return enrichChart(deps, key, await fetchChartList(deps, key), matchIds)
+  const page = await fetchChartList(deps, key)
+  if (key.chartId !== 'songs-spotify') return page
+  // One chart, one Apple feed, and up to three enrichment reads per song.
+  const limit = matchIds ? Math.floor((CHART_READ_BUDGET - 2) / 3) : 8
+  return enrichSpotifyChart(deps, chartPaging(key.scope).scope, page, limit, matchIds)
 }
 
 async function fetchChartList(deps: MusicChartDeps, { chartId, scope: snapshotScope }: MusicChartSnapshotKey) {
@@ -386,8 +383,7 @@ async function fetchChartList(deps: MusicChartDeps, { chartId, scope: snapshotSc
     case 'albums-country':
     case 'songs-country': {
       const charts = deps.musicCountryCharts
-      if (!charts || !(await addonSources(deps, 'applemusic')))
-        throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
+      if (!charts) throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
       return guard('Apple Music', 'APPLE_MUSIC_FAILED', () =>
         charts.chart({
           ...paging,
@@ -415,25 +411,15 @@ function currentCooldownUntil(deps: MusicChartDeps, now: number): Promise<number
     : Promise.resolve(null)
 }
 
-async function enrichChart(
-  deps: MusicChartDeps,
-  key: MusicChartSnapshotKey,
-  page: ResourcePage<MusicChartItem>,
-  matchIds: boolean,
-): Promise<ResourcePage<MusicChartItem>> {
-  const limit = enrichmentLimit(key.chartId)
-  if (key.chartId === 'songs-spotify')
-    return enrichSpotifyChart(deps, chartPaging(key.scope).scope, page, matchIds ? limit : 8, matchIds)
-  if (!matchIds) return page
-  const resolved = await withPageKeys(deps, page, limit)
-  const results = resolved.results
-  if (key.chartId !== 'artists-top') return { ...resolved, results }
-  const missing = results.flatMap((item) => {
-    const mbid = !item.thumbnailUrl ? parseMusicBrainzArtistKey(item.pageKey) : null
-    return mbid ? [{ key: item.pageKey, mbid }] : []
-  })
-  const photos = await findFanartArtistPhotos(deps, missing)
-  return { ...resolved, results: results.map((item) => ({ ...item, ...photos.get(item.pageKey) })) }
+function nextRefreshAt(
+  { chartId }: MusicChartSnapshotKey,
+  entries: MusicChartItem[],
+  refreshedAt: number,
+  firstBuild: boolean,
+) {
+  const pendingIds =
+    firstBuild && chartId !== 'songs-spotify' && entries.some((entry) => entry.pageKey === entry.mediaKey)
+  return refreshedAt + (pendingIds ? HOUR_MS : MUSIC_CHART_FRESHNESS_MS[chartId])
 }
 
 async function enrichSpotifyChart(
@@ -496,22 +482,12 @@ function withPageKey(item: MusicChartItem, match: MusicIdMatch | null): MusicCha
   return mbid ? { ...item, pageKey: `musicbrainz:${type}:${mbid}` } : item
 }
 
-/** The page with each entry keyed by its MusicBrainz match. */
-async function withPageKeys(
-  deps: MusicChartDeps,
-  page: ResourcePage<MusicChartItem>,
-  limit: number,
-): Promise<ResourcePage<MusicChartItem>> {
-  const matches = await matchEntries(deps, page.results.slice(0, limit))
-  return { ...page, results: page.results.map((item, index) => withPageKey(item, matches[index])) }
-}
-
 async function read(
   deps: MusicChartDeps,
   load: (charts: MusicChartProvider) => Promise<ResourcePage<MusicChartItem>>,
 ): Promise<ResourcePage<MusicChartItem>> {
   const charts = deps.musicCharts
-  if (!charts || !(await addonSources(deps, 'deezer'))) {
+  if (!charts) {
     throw new MusicProviderError('Deezer cannot be read now.', 503, 'DEEZER_UNAVAILABLE')
   }
   return guard('Deezer', 'DEEZER_FAILED', () => load(charts))
