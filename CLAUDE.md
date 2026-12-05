@@ -24,6 +24,18 @@ halves meet only through `@shared`; both cross-import directions are forbidden b
 dependency-cruiser. Use `@server/` for cross-directory server imports, `./` for
 same-directory siblings.
 
+## API cost
+
+Every request spends two quotas: a self-hosted owner's Workers and D1 usage, and
+AirMeta's upstream budget, which the AirMeta operator pays. So a page renders from one
+to three API calls composed on the server, and a list never requests details per item.
+What Airkino reads from AirMeta is kept in D1 and views read the kept copy; a view calls
+AirMeta only for what was never read, in one capped batch. Background refreshers keep
+failures with a retry time, run one at a time under a D1 lease, are capped per run, and
+stop while `metadataCooldownUntil` holds. A 429 from AirMeta becomes `MetadataBusyError`
+(503 `metadata-busy`), never a retry. The reasons and the stores are in
+[ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md).
+
 ## Outside sources
 
 Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that

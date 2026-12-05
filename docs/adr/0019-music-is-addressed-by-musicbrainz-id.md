@@ -1,6 +1,6 @@
 # ADR 0019: Songs, albums and artists are addressed by their MusicBrainz id
 
-- Status: accepted
+- Status: accepted; the "keeps no copy" rule of decision 4 superseded by [ADR 0020](0020-views-read-what-the-instance-keeps.md) (Airkino keeps resolved artwork in D1)
 - Date: 2026-12-04
 
 ## Context
