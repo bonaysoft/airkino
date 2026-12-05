@@ -5,9 +5,9 @@ import { useAuth } from '@/contexts/auth'
 import { useRequests, useWithdrawRequest } from '@/hooks/use-request-queries'
 
 /** The member's live author follows (Books › Saved › Authors and each author page). */
-export function useFollowedAuthors() {
+export function useFollowedAuthors(enabled = true) {
   const { user } = useAuth()
-  return useRequests({ group: 'authors' }, user.id)
+  return useRequests({ group: 'authors' }, user.id, enabled)
 }
 
 /** Stops following an author: their follow request is withdrawn. */

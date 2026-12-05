@@ -89,9 +89,9 @@ export function useNovelsEnabled(): boolean {
 }
 
 /** The novels the member follows; not asked for while Novels is hidden. */
-export function useNovelFollows() {
+export function useNovelFollows(active = true) {
   const enabled = useNovelsEnabled()
-  return useQuery({ queryKey: queryKeys.novels.follows, queryFn: listNovelFollows, enabled })
+  return useQuery({ queryKey: queryKeys.novels.follows, queryFn: listNovelFollows, enabled: active && enabled })
 }
 
 /** Follows or stops following a novel, keeping the Following list current. */

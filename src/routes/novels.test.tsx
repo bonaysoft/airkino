@@ -154,12 +154,14 @@ describe('Novels', () => {
   it('lists the saved novels in Saved', async () => {
     serveNovel([KEY])
     const detail = vi.fn(() => HttpResponse.json(novel))
-    server.use(http.get('/api/catalog/novels/:mediaKey', detail))
+    const follows = vi.fn(() => HttpResponse.json({ items: [] }))
+    server.use(http.get('/api/catalog/novels/:mediaKey', detail), http.get('/api/novel-follows', follows))
     renderApp('/novels/saved')
     expect(await screen.findByRole('heading', { level: 1, name: 'Novels' })).toBeInTheDocument()
     expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /诡秘之主/ })).toHaveAttribute('href', '/novels/qidian-1010868264')
     expect(detail).not.toHaveBeenCalled()
+    expect(follows).not.toHaveBeenCalled()
   })
 
   it('shows available charts in rank order and opens a full chart [spec: novels/discover-charts]', async () => {

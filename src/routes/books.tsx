@@ -177,9 +177,7 @@ export function BooksSavedPage() {
   const view = pick(params.get('view'), SAVED_VIEWS, 'books')
   const { items, loading } = useLibrary()
   const saved = items.filter((item) => item.kind === 'book' && item.savedAt)
-  const library = useLibraryBooks()
-  const authors = useFollowedAuthors()
-  const held = new Map((library.data ?? []).map((book) => [book.mediaKey, book]))
+  const authors = useFollowedAuthors(view === 'authors')
   const follows = (authors.data?.pages ?? []).flatMap((page) => page.items)
   const authorTotal = authors.data?.pages[0]?.total
   const count =
@@ -217,21 +215,13 @@ export function BooksSavedPage() {
       {view === 'authors' ? (
         <FollowedAuthors follows={follows} query={authors} />
       ) : (
-        <SavedBooks saved={saved} loading={loading} held={held} />
+        <SavedBooks saved={saved} loading={loading} />
       )}
     </>
   )
 }
 
-function SavedBooks({
-  saved,
-  loading,
-  held,
-}: {
-  saved: LibraryStateItem[]
-  loading: boolean
-  held: Map<string, LibraryBook>
-}) {
+function SavedBooks({ saved, loading }: { saved: LibraryStateItem[]; loading: boolean }) {
   const { t } = useTranslation()
   return (
     <>
@@ -250,7 +240,7 @@ function SavedBooks({
       {saved.length > 0 ? (
         <PosterGrid label={t('filmsTabSaved')}>
           {saved.map((item) => {
-            const own = held.get(item.mediaKey)
+            const own = item.heldBook
             return own ? (
               <BookPoster
                 key={item.mediaKey}

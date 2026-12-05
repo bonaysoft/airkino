@@ -28,6 +28,7 @@ function fixture() {
         rows.set(row.mediaKey, row)
       },
     },
+    bookLibraryRepo: { listFiles: async () => [], listProgress: async () => [] },
     playStateRepo: { listTitleMarks: async () => [] },
     instanceSettingsRepo: {
       getMany: async () => ({ metadata_busy_until: String(cooldown) }),

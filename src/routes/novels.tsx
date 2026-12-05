@@ -293,7 +293,7 @@ export function NovelsSavedPage() {
   const novelsEnabled = useNovelsEnabled()
   const view: SavedView = novelsEnabled && params.get('view') === 'following' ? 'following' : 'saved'
   const { items, loading } = useLibrary()
-  const follows = useNovelFollows()
+  const follows = useNovelFollows(view === 'following')
   const saved = items.filter((item) => item.kind === 'novel' && item.savedAt)
   const count = view === 'saved' ? (loading ? null : saved.length) : (follows.data?.length ?? null)
   return (

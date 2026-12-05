@@ -10,6 +10,7 @@ import type {
   LibraryStateItem,
   MediaSearchItem,
 } from '@shared/types'
+import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
 import type { LibraryRecord, TmdbTitleRef } from './ports'
 import { listReadingCards, warmReadingCards } from './reading-cards'
@@ -60,7 +61,11 @@ export async function listLibrary(
 export async function listLibraryStates(deps: Deps, userId: string): Promise<LibraryStateItem[]> {
   await syncWatchedFromPlayback(deps, userId)
   const rows = await deps.libraryRepo.listAll(userId)
-  const cards = await listReadingCards(deps, rows)
+  const [cards, heldBooks] = await Promise.all([
+    listReadingCards(deps, rows),
+    rows.some(({ kind, savedAt }) => kind === 'book' && savedAt) ? listLibraryBooks(deps, userId) : [],
+  ])
+  const heldByKey = new Map(heldBooks.map((book) => [book.mediaKey, book]))
   return rows.map((row) => ({
     mediaKey: row.mediaKey,
     id: row.tmdbId,
@@ -69,6 +74,7 @@ export async function listLibraryStates(deps: Deps, userId: string): Promise<Lib
     watchedAt: row.watchedAt,
     updatedAt: row.updatedAt,
     readingCard: cards.get(row.mediaKey)?.card ?? undefined,
+    heldBook: row.kind === 'book' ? heldByKey.get(row.mediaKey) : undefined,
   }))
 }
 

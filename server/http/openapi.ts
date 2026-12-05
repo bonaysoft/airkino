@@ -2086,6 +2086,7 @@ function schemas() {
         watchedAt: nullableDateTime,
         updatedAt: dateTime,
         readingCard: { $ref: '#/components/schemas/ReadingCard' },
+        heldBook: { $ref: '#/components/schemas/LibraryBook' },
       },
     },
     ReadingCard: {

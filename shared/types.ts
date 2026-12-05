@@ -705,6 +705,7 @@ export interface LibraryStateItem {
   watchedAt: string | null
   updatedAt: string
   readingCard?: ReadingCard
+  heldBook?: LibraryBook
 }
 
 export interface LibraryPageInput {
