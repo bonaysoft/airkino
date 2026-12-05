@@ -5,7 +5,7 @@ import { getMusicSourceItem } from '@server/usecases/music-source-items'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { isMusicSourceId } from '@shared/music-source'
-import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails } from '@shared/types'
+import type { CatalogAlbum, CatalogAlbumEdition, MusicAlbumDetails, MusicAlbumOverview } from '@shared/types'
 import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -40,6 +40,8 @@ const keySchema = (type: 'release-group' | 'release' | 'recording') =>
     .trim()
     .refine((value) => parseMusicBrainzMediaKey(value)?.resourceType === type, `A ${type} identifier is required`)
 const albumParams = z.object({ mediaKey: keySchema('release-group') })
+/** `link` leaves the preferred edition out and links to it, so the album is one MusicBrainz read. */
+const albumView = z.object({ edition: z.enum(['embed', 'link']).default('embed') })
 const editionParams = z.object({ mediaKey: keySchema('release') })
 const discParams = editionParams.extend({ discNumber: z.coerce.number().int().positive() })
 const trackParams = discParams.extend({ trackNumber: z.coerce.number().int().positive() })
@@ -91,8 +93,14 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     }
   })
 
-  routes.get('/albums/:mediaKey', zValidator('param', albumParams), async (c) => {
+  routes.get('/albums/:mediaKey', zValidator('param', albumParams), zValidator('query', albumView), async (c) => {
     try {
+      if (c.req.valid('query').edition === 'link') {
+        const album = await c
+          .get('deps')
+          .musicProvider.album(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey)
+        return c.json(albumOverviewRepresentation(c, album))
+      }
       return c.json(
         albumRepresentation(
           c,
@@ -320,6 +328,24 @@ function albumRepresentation(
     }),
     aliases,
     preferredEdition: edition,
+  }
+}
+
+/** An album whose preferred edition is linked rather than embedded; its aliases are the edition's. */
+function albumOverviewRepresentation(c: Context<AppEnv>, item: MusicAlbumOverview): CatalogAlbum {
+  const { preferredEditionKey, ...summary } = item
+  const album = catalogItem(c, { ...summary, releaseDate: item.firstReleaseDate, country: null })
+  return {
+    ...album,
+    resourceType: 'release-group',
+    aliases: [],
+    preferredEdition: null,
+    links: preferredEditionKey
+      ? {
+          ...album.links,
+          preferredEdition: catalogHref(c, `/album-editions/${encodeURIComponent(preferredEditionKey)}`),
+        }
+      : album.links,
   }
 }
 

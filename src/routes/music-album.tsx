@@ -48,7 +48,7 @@ import {
   useActivityRequests,
   useWithdrawRequest,
 } from '@/hooks/use-request-queries'
-import { useMusicAlbumDetails } from '@/hooks/use-resource-queries'
+import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
@@ -60,8 +60,8 @@ import { usePlayAlbum } from './music'
  */
 export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
   const { t } = useTranslation()
-  const details = useMusicAlbumDetails(key)
-  const album = details.data ?? null
+  const details = useMusicAlbumPage(key)
+  const album = details.album
   const albumKey = album ? albumKeyOf(album) : null
   const { user } = useAuth()
   const requests = useActivityRequests(user.id)
@@ -87,9 +87,10 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
   const minutes = totalMinutes(
     held?.album.durationMs || listed.reduce((total, item) => total + (item.track.lengthMs ?? 0), 0),
   )
+  const counted = details.tracks === 'ready' || tracks.length > 0
   const meta = [
     album.releaseYear,
-    t('musicTrackCount', { count: listed.length || tracks.length }),
+    counted ? t('musicTrackCount', { count: listed.length || tracks.length }) : null,
     minutes ? t('musicMinutes', { count: minutes }) : null,
     albumQualityLabel(held?.album.formats ?? [], tracks),
   ]
@@ -136,7 +137,7 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
           <AlbumActions album={album} albumKey={albumKey} tracks={tracks} request={request} artistKey={artistKey} />
         </div>
       </div>
-      <TrackList album={album} listed={listed} tracks={tracks} />
+      <AlbumTracks state={details.tracks} onRetry={details.retryTracks} album={album} listed={listed} tracks={tracks} />
       {artistKey ? <MoreByArtist artistKey={artistKey} artist={album.artist ?? ''} current={albumKey} /> : null}
     </div>
   )
@@ -296,6 +297,46 @@ export function RequestState({ request, arrivingHint }: { request: RequestSummar
       {request.stage === 'completed' ? t('musicFiling') : t('titleAwaitingRelease')}
     </span>
   )
+}
+
+/**
+ * The track list once the album's edition is read: rows while it is, and when it cannot be, a
+ * notice with a retry above whatever the drive holds of the album.
+ */
+function AlbumTracks({
+  state,
+  onRetry,
+  ...list
+}: { state: AlbumTracksState; onRetry: () => void } & Parameters<typeof TrackList>[0]) {
+  const { t } = useTranslation()
+  if (state === 'loading' && list.tracks.length === 0) {
+    return (
+      <section aria-label={t('trackList')} aria-busy="true" className="space-y-2 px-4 pb-10 sm:px-[56px]">
+        {Array.from({ length: 6 }, (_, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows have no identity
+          <Skeleton key={index} className="h-10 w-full rounded-lg bg-glass" />
+        ))}
+      </section>
+    )
+  }
+  if (state === 'failed') {
+    return (
+      <>
+        <div role="alert" className="flex items-center gap-3 px-4 pb-4 text-[14px] text-ink-2 sm:px-[56px]">
+          {t('musicTracksUnavailable')}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-full border border-line px-3 py-1 font-semibold text-[13px] text-ink hover:bg-glass"
+          >
+            {t('tryAgain')}
+          </button>
+        </div>
+        {list.tracks.length > 0 ? <TrackList {...list} /> : null}
+      </>
+    )
+  }
+  return <TrackList {...list} />
 }
 
 /**

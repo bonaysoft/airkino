@@ -1,12 +1,18 @@
-import type { BookDiscoveryInput } from '@shared/types'
+import { parseMediaKey } from '@shared/media-key'
+import type { BookDiscoveryInput, MusicAlbumDetails } from '@shared/types'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
 import {
+  albumDetails,
   discoverBooks,
   getBookDetails,
+  getMusicAlbum,
   getMusicAlbumDetails,
+  getMusicAlbumEdition,
   type MusicChartId,
+  preferredEditionKey,
   readMusicChart,
   searchBooks,
 } from '@/lib/api'
@@ -56,4 +62,55 @@ export function useMusicAlbumDetails(mediaKey: string, options?: { enabled?: boo
     enabled: mediaKey.length > 0 && options?.enabled !== false,
     placeholderData: keepPreviousData,
   })
+}
+
+/** Where an album page's track list stands while the album itself has been read. */
+export type AlbumTracksState = 'loading' | 'ready' | 'failed'
+
+/**
+ * The album an album page shows. An edition key is one read. An album key shows from the album's
+ * own read and fills in its tracks from its preferred edition's, read after it, so the page opens
+ * on one MusicBrainz read and a failed track read leaves the album on the page.
+ */
+export function useMusicAlbumPage(mediaKey: string): {
+  album: MusicAlbumDetails | null
+  isPending: boolean
+  error: unknown
+  tracks: AlbumTracksState
+  retryTracks: () => void
+} {
+  const isEdition = parseMediaKey(mediaKey)?.resourceType === 'release'
+  const edition = useMusicAlbumDetails(mediaKey, { enabled: isEdition })
+  const album = useQuery({
+    queryKey: queryKeys.music.album(mediaKey),
+    queryFn: async () => await getMusicAlbum(mediaKey),
+    enabled: !isEdition && mediaKey.length > 0,
+    placeholderData: keepPreviousData,
+  })
+  const embedded = album.data?.preferredEdition ?? null
+  const editionKey = album.data && !embedded ? preferredEditionKey(album.data) : null
+  const preferred = useQuery({
+    queryKey: queryKeys.music.edition(editionKey ?? ''),
+    queryFn: async () => await getMusicAlbumEdition(editionKey ?? ''),
+    enabled: editionKey !== null,
+  })
+  const header = album.data
+  const read = embedded ?? preferred.data ?? null
+  const details = useMemo(() => (header ? albumDetails(header, read) : null), [header, read])
+  if (isEdition) {
+    return {
+      album: edition.data ?? null,
+      isPending: edition.isPending,
+      error: edition.error,
+      tracks: 'ready',
+      retryTracks: () => undefined,
+    }
+  }
+  return {
+    album: details,
+    isPending: album.isPending,
+    error: album.error,
+    tracks: editionKey === null ? 'ready' : preferred.isError ? 'failed' : preferred.data ? 'ready' : 'loading',
+    retryTracks: () => void preferred.refetch(),
+  }
 }

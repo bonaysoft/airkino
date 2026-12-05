@@ -10,6 +10,7 @@ import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMe
 import { musicNameKey } from '@shared/music-names'
 import type {
   MusicAlbumDetails,
+  MusicAlbumOverview,
   MusicAlbumSearchItem,
   MusicAlias,
   MusicArtistCredit,
@@ -306,6 +307,27 @@ export async function getMusicAlbumDetails(targets: MusicSourceTargets, mediaKey
   return {
     ...detailsFromRelease(mediaKey, release, releaseGroup),
     genres: genreNames(releaseGroup.genres),
+  }
+}
+
+/**
+ * An album from its release-group read alone: what it is, and which edition is its preferred one,
+ * whose tracks are read apart. One MusicBrainz read, the first of the two `getMusicAlbumDetails`
+ * makes, so a page can show the album before its tracks arrive.
+ */
+export async function getMusicAlbum(targets: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview> {
+  const parts = parseMusicBrainzAlbumMediaKey(mediaKey)
+  if (parts?.resourceType !== 'release-group') {
+    throw new MusicProviderError('An album identifier is required.', 400, 'INVALID_ALBUM_ID')
+  }
+  const releaseGroup = await lookupReleaseGroup(targets.musicbrainz, parts.id)
+  const summary = toMusicAlbumSearchItem(releaseGroup, releaseGroupCoverArt(releaseGroup.id ?? ''))
+  if (!summary) throw new MusicProviderError('MusicBrainz album response is invalid.', 502, 'MUSIC_PROVIDER_FAILED')
+  const preferred = selectPreferredRelease(releaseGroup.releases ?? [])
+  return {
+    ...summary,
+    genres: genreNames(releaseGroup.genres),
+    preferredEditionKey: preferred?.id ? buildMusicBrainzMediaKey('release', preferred.id) : null,
   }
 }
 
@@ -878,6 +900,7 @@ export const musicBrainzMusicProvider: MusicProvider = {
   search: (targets, input) => searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }),
   discover: (targets, input) => discoverMusicAlbums(targets, input),
   details: (targets, mediaKey) => getMusicAlbumDetails(targets, mediaKey),
+  album: (targets, mediaKey) => getMusicAlbum(targets, mediaKey),
   artist: (targets, mediaKey) => getMusicArtist(targets, mediaKey),
   async editions(targets, mediaKey, page, pageSize) {
     const key = parseMusicBrainzMediaKey(mediaKey)

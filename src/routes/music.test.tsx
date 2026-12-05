@@ -296,6 +296,56 @@ describe('Music', () => {
     expect(screen.queryByRole('button', { name: 'Shuffle' })).toBeNull()
   })
 
+  it('shows the album before its tracks, and keeps it when they cannot be read [spec: music/album-page-tracks-after]', async () => {
+    serveLibrary()
+    const full = catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])
+    const editionKey = full.preferredEdition.mediaKey
+    let answer!: (ok: boolean) => void
+    const editionReads: string[] = []
+    server.use(
+      http.get('/api/catalog/albums/:key', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('edition')).toBe('link')
+        return HttpResponse.json({
+          ...full,
+          aliases: [],
+          preferredEdition: null,
+          links: {
+            preferredEdition: `https://airkino.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}`,
+          },
+        })
+      }),
+      http.get('/api/catalog/album-editions/:key', async ({ params }) => {
+        editionReads.push(String(params.key))
+        const ok = await new Promise<boolean>((resolve) => {
+          answer = resolve
+        })
+        return ok
+          ? HttpResponse.json(full.preferredEdition)
+          : HttpResponse.json({ title: 'The music provider is unavailable' }, { status: 502 })
+      }),
+    )
+    renderApp(`/music/albums/${BLUE}`, { role: 'user' })
+
+    // The album shows from its own read while its tracks are still being read.
+    expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Track list' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    await waitFor(() => expect(editionReads).toEqual([editionKey]))
+
+    // A failed track read leaves the album on the page, with a way to try again.
+    answer(false)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The tracks of this album cannot be read right now.')
+    expect(screen.getByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(editionReads).toHaveLength(2))
+    answer(true)
+    expect(await screen.findByText('Planet Telex')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Track list' })).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(/1997 · 1 song/)).toBeInTheDocument()
+  })
+
   it('keeps the mini player and its song across pages [spec: music/mini-player]', async () => {
     serveLibrary()
     server.use(
