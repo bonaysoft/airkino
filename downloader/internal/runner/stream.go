@@ -53,9 +53,10 @@ var (
 )
 
 type streamWant struct {
-	fileIdx int
-	offset  int64
-	length  int64
+	readerID string
+	fileIdx  int
+	offset   int64
+	length   int64
 }
 
 // overlaps reports whether two wants share bytes of one file: a player that
@@ -116,32 +117,39 @@ func (s *streamer) want(w streamWant) error {
 		s.wants[i].at = now
 		return nil
 	}
-	wants := []streamWant{w}
+	wants := make([]wantedSpan, 0, maxStreamWants+1)
+	matched := false
 	for _, held := range s.wants {
-		if len(wants) == maxStreamWants {
-			break
+		if now.Sub(held.at) >= streamWantTTL {
+			continue
 		}
-		if now.Sub(held.at) < streamWantTTL && !held.want.overlaps(w) {
-			wants = append(wants, held.want)
+		if w.readerID != "" && held.want.readerID == w.readerID {
+			// Advancing a reader keeps its rank. A fresh seek has its own ID
+			// even when its readahead overlaps an earlier reader's window.
+			held.want = w
+			held.at = now
+			matched = true
+		} else if w.readerID == "" && held.want.readerID == "" && held.want.overlaps(w) {
+			continue
 		}
+		wants = append(wants, held)
 	}
+	if !matched {
+		wants = append([]wantedSpan{{want: w, at: now}}, wants...)
+	}
+	wants = wants[:min(len(wants), maxStreamWants)]
 	ranges := make([]engine.FileRange, len(wants))
-	for i, want := range wants {
-		ranges[i] = engine.FileRange{FileIndex: want.fileIdx, Offset: want.offset, Length: want.length}
+	for i, held := range wants {
+		ranges[i] = engine.FileRange{FileIndex: held.want.fileIdx, Offset: held.want.offset, Length: held.want.length}
 	}
 	spans, err := s.engine.PrioritizeRanges(s.downloadID, ranges)
 	if err != nil {
 		return err
 	}
-	kept := make([]wantedSpan, len(wants))
-	for i, want := range wants {
-		at := now
-		if i > 0 {
-			at = s.wants[s.indexOf(want)].at
-		}
-		kept[i] = wantedSpan{want: want, span: spans[i], at: at}
+	for i, span := range spans {
+		wants[i].span = span
 	}
-	s.wants = kept
+	s.wants = wants
 	s.wake()
 	return nil
 }

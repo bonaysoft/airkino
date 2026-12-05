@@ -255,6 +255,12 @@ jobs:
       - name: E2E (real stack)
         run: pnpm e2e:ci
 
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-${{ matrix.group }}
+          path: test-results/
+
   # Time from the first job's start to the last job's end, so runner queueing
   # before the run does not count, but a job waiting on another does. A rerun
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are

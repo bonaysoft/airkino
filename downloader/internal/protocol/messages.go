@@ -117,6 +117,7 @@ type TaskStream struct {
 type StreamWant struct {
 	Type       string `json:"type"`
 	DownloadID string `json:"downloadId"`
+	ReaderID   string `json:"readerId,omitempty"`
 	FileIdx    int    `json:"fileIdx"`
 	Offset     int64  `json:"offset"`
 	Length     int64  `json:"length"`

@@ -101,6 +101,7 @@ describe('opening a stream', () => {
     await expect(open(f.deps, { range: 'bytes=20-45' })).rejects.toMatchObject({ reason: 'piece-timeout' })
     expect(f.hub.waitForPiece).toHaveBeenCalledWith('downloader-1', {
       downloadId: 'download-1',
+      readerId: expect.any(String),
       fileIdx: 1,
       offset: 6,
       piece: 1,

@@ -551,6 +551,7 @@ export class DownloaderHub {
     const message = JSON.stringify({
       type: 'stream.want',
       downloadId: wait.downloadId,
+      readerId: wait.readerId,
       fileIdx: wait.fileIdx,
       offset: wait.offset,
       length: STREAM_READAHEAD_BYTES,

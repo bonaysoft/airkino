@@ -355,9 +355,16 @@ describe('streaming a download while it downloads', () => {
     )
     await expect(opened).rejects.toMatchObject({ reason: 'piece-timeout' })
     expect(instance.agent.wants.length).toBeGreaterThanOrEqual(3)
-    expect(new Set(instance.agent.wants.map((want) => JSON.stringify(want)))).toEqual(
-      new Set([JSON.stringify({ type: 'stream.want', downloadId, fileIdx: 1, offset: 6, length: 32 * 1024 * 1024 })]),
-    )
+    const [firstWant] = instance.agent.wants
+    expect(firstWant).toEqual({
+      type: 'stream.want',
+      downloadId,
+      readerId: expect.any(String),
+      fileIdx: 1,
+      offset: 6,
+      length: 32 * 1024 * 1024,
+    })
+    for (const want of instance.agent.wants) expect(want).toEqual(firstWant)
   })
 
   it('deletes the buffered pieces of a canceled download at once [spec: downloads/stream-buffer-cleanup]', async () => {
