@@ -362,31 +362,27 @@ describe('song requests [spec: music/song-from-source]', () => {
 })
 
 describe('when MusicBrainz is busy [spec: music/song-from-source]', () => {
-  it('asks again after a wait, and leaves the song for the next run as it stands when it stays busy', async () => {
-    vi.useFakeTimers()
-    try {
-      const f = await fixture()
-      const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
-      const recording = vi.mocked(f.deps.musicProvider.recording)
-      recording.mockRejectedValue(busy)
-      const pending = fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
-      await vi.advanceTimersByTimeAsync(7_000)
-      expect(await pending).toEqual({ kind: 'skipped' })
-      expect(recording).toHaveBeenCalledTimes(3)
-      expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
-        'request-1',
-        { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: NOW, nextSearchAt: NOW + 30 * 60 * 1000 },
-        NOW,
-      )
+  it('asks once, and leaves the song for the next run as it stands when MusicBrainz cannot answer', async () => {
+    const f = await fixture()
+    const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
+    const recording = vi.mocked(f.deps.musicProvider.recording)
+    recording.mockRejectedValue(busy)
+    expect(await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+      kind: 'skipped',
+    })
+    expect(recording).toHaveBeenCalledOnce()
+    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
+      'request-1',
+      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: NOW, nextSearchAt: NOW + 30 * 60 * 1000 },
+      NOW,
+    )
 
-      vi.mocked(f.deps.musicProvider.details).mockRejectedValue(busy)
-      const album = fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)
-      await vi.advanceTimersByTimeAsync(7_000)
-      expect(await album).toEqual({ kind: 'skipped' })
-      expect(startSourceSongDownload).not.toHaveBeenCalled()
-    } finally {
-      vi.useRealTimers()
-    }
+    vi.mocked(f.deps.musicProvider.details).mockRejectedValue(busy)
+    expect(await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)).toEqual({
+      kind: 'skipped',
+    })
+    expect(f.deps.musicProvider.details).toHaveBeenCalledOnce()
+    expect(startSourceSongDownload).not.toHaveBeenCalled()
   })
 })
 

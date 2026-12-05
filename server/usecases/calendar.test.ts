@@ -1,10 +1,11 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { CalendarRange, MediaKind } from '@shared/types'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
 import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
@@ -310,6 +311,8 @@ describe('calendar entries', () => {
     let batched = 0
     const withBatch = {
       ...withTvmaze,
+      // AirMeta is not cooling down.
+      instanceSettingsRepo: { getMany: async () => ({}) },
       mediaProvider: {
         ...deps.mediaProvider,
         schedules: async () => {
@@ -329,6 +332,66 @@ describe('calendar entries', () => {
     await warmCalendarTitle(withBatch, 'user-1', { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 })
     expect(batched).toBe(1)
     expect(cache.size).toBe(1)
+  })
+
+  it('leaves AirMeta alone while it is busy, and shows schedules without air times then [spec: admin/background-yields-when-busy]', async () => {
+    const stored = new Map<string, string>()
+    const instanceSettingsRepo = {
+      getMany: async (keys: string[]) =>
+        Object.fromEntries(keys.flatMap((key) => (stored.has(key) ? [[key, stored.get(key)]] : []))),
+      set: async (key: string, value: string) => void stored.set(key, value),
+    }
+    const { deps } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Busy',
+        externalIds: { tvdb: 81189, imdb: null },
+        episodes: [episode('2026-12-02', 1, 1)],
+      }),
+    })
+    const airTimes = vi.fn(async () => {
+      throw new MetadataBusyError(60)
+    })
+    const busy = {
+      ...deps,
+      instanceSettingsRepo,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['tmdb', 'tvmaze'],
+      },
+      airTimes: { airTimes },
+    } as never as Deps
+
+    const entries = await listCalendarEntries(busy, 'user-1', december)
+    expect(entries).toMatchObject([{ id: 'tmdb:tv:1:s1e1' }])
+    expect(entries[0]).not.toHaveProperty('airTime', expect.any(String))
+    expect(airTimes).toHaveBeenCalledOnce()
+    expect(Number(stored.get('metadata_busy_until'))).toBeGreaterThan(Date.now())
+
+    // A title saved now is warmed by a later pass, not while AirMeta cools down.
+    const schedules = vi.fn()
+    await warmCalendarTitle(
+      { ...busy, mediaProvider: { ...deps.mediaProvider, schedules } } as never as Deps,
+      'user-1',
+      {
+        mediaKey: 'tmdb:movie:2',
+        kind: 'movie',
+        tmdbId: 2,
+      },
+    )
+    expect(schedules).not.toHaveBeenCalled()
+
+    // A warm that AirMeta refuses holds the cooldown rather than reporting a cache failure.
+    stored.clear()
+    const refused = vi.fn(async () => {
+      throw new MetadataBusyError(90)
+    })
+    await warmCalendarTitle(
+      { ...busy, mediaProvider: { ...deps.mediaProvider, schedules: refused } } as never as Deps,
+      'user-1',
+      { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 },
+    )
+    expect(refused).toHaveBeenCalledOnce()
+    expect(Number(stored.get('metadata_busy_until'))).toBeGreaterThan(Date.now() + 80_000)
   })
 
   it('serves cached titles immediately and defers missing titles and legacy air-time fills when defer is provided', async () => {

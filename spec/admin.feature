@@ -275,3 +275,10 @@ Feature: Admin connectors
     Then its latest result shows a manual run without moving its schedule
     And a task already waiting or running cannot be started again
     And a regular member cannot read or start background tasks
+
+  @admin/background-yields-when-busy @usecase
+  Scenario: Background work pauses while the metadata service is busy
+    Given the metadata service said it is busy for a minute
+    When a scheduled job would read metadata within that minute
+    Then it reads nothing from the metadata service
+    And it resumes on its next run after the minute

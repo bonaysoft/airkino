@@ -91,11 +91,12 @@ describe('Apple Music charts [spec: music/charts-by-country]', () => {
     })
   })
 
-  it('reads a chart Apple had not built yet once more', async () => {
+  it('reads a chart once, and reports one Apple had not built yet rather than asking AirMeta again', async () => {
     const { cloud, reads } = cloudWith({ status: 502, body: null }, feed([ALBUM]))
-    const page = await createAppleMusicCharts(cloud).chart({ country: 'jp', kind: 'songs', page: 1, pageSize: 20 })
-    expect(reads).toHaveLength(2)
-    expect(page.results).toHaveLength(1)
+    await expect(
+      createAppleMusicCharts(cloud).chart({ country: 'jp', kind: 'songs', page: 1, pageSize: 20 }),
+    ).rejects.toMatchObject({ status: 502 })
+    expect(reads).toHaveLength(1)
   })
 
   it('reports a chart that cannot be read', async () => {

@@ -50,8 +50,10 @@ import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
 import { ManagedDownloaderError } from './usecases/downloaders'
 import { ProRequiredError } from './usecases/editions'
+import { noteMetadataBusy } from './usecases/metadata-cooldown'
 import { StaleWriteError } from './usecases/ports'
 import {
+  MetadataBusyError,
   ResourceConflictError,
   ResourceNotFoundError,
   ResourceUnavailableError,
@@ -157,7 +159,22 @@ stremio.use('*', withDependencies)
 registerStremioAddonRoutes(stremio)
 app.route('/stremio', stremio)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))
-app.onError((error, c) => {
+app.onError(async (error, c) => {
+  if (error instanceof MetadataBusyError) {
+    await noteMetadataBusy(c.get('deps'), error, Date.now()).catch((cause: unknown) =>
+      console.warn(`AirMeta busy signal could not be recorded: ${String(cause)}`),
+    )
+    const response = problem(
+      c,
+      503,
+      'metadata-busy',
+      'The metadata service is busy',
+      'Metadata is busy right now; try again shortly.',
+      { retryAfter: error.retryAfterSeconds },
+    )
+    response.headers.set('Retry-After', String(error.retryAfterSeconds))
+    return response
+  }
   if (error instanceof ProRequiredError) {
     const { requirement } = error
     return problem(

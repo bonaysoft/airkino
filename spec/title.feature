@@ -77,3 +77,10 @@ Feature: Title page
     When an external player opens the address without the member's session
     Then it plays the file from its storage
     And an address that was tampered with or has expired plays nothing
+
+  @title/metadata-busy @api
+  Scenario: A busy metadata service is reported, not hammered
+    Given the metadata service answers that it is busy
+    When a member opens a title
+    Then they are told metadata is busy and to try again shortly
+    And the metadata service is asked only once

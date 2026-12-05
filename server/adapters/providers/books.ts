@@ -1,3 +1,4 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { type BookProvider, BookProviderError, type OpenLibraryAuthor } from '@server/usecases/ports'
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import type {
@@ -438,6 +439,7 @@ async function fetchOpenLibraryJson<T>(input: URL | string, options: { notFoundS
     const message = error instanceof Error ? error.message : 'Network request failed.'
     throw new BookProviderError(`Open Library request failed: ${message}`, 502)
   }
+  await throwIfMetadataBusy(response)
 
   if (response.status === 404) {
     const status = options.notFoundStatus ?? 404

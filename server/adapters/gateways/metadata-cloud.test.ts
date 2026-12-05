@@ -1,7 +1,14 @@
 import { METADATA_PROVIDER_SOURCES } from '@server/usecases/metadata-addon-state'
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AIRMETA_ORIGIN, createMetadataCloud, PROVIDER_IDS, resetMetadataCloudListings } from './metadata-cloud'
+import {
+  AIRMETA_ORIGIN,
+  createMetadataCloud,
+  metadataBusyError,
+  PROVIDER_IDS,
+  resetMetadataCloudListings,
+} from './metadata-cloud'
 
 afterEach(() => {
   resetMetadataCloudListings()
@@ -128,6 +135,70 @@ describe('AirMeta', () => {
     expect(answers[50]).toEqual({ status: 429, body: null })
     expect(answers[99]).toEqual({ status: 429, body: null })
     expect(answers[100]).toEqual({ status: 502, body: null })
+  })
+})
+
+describe('AirMeta saying it is busy', () => {
+  const reads = [
+    { provider: 'tmdb', path: 'movie/1' },
+    { provider: 'tmdb', path: 'movie/2' },
+  ] as const
+
+  it('a refused batch reports the Retry-After it named', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const onBusy = vi.fn()
+    const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '90' } }))
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy })
+    expect(await cloud.batch([...reads])).toEqual([
+      { status: 429, body: null },
+      { status: 429, body: null },
+    ])
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(90)
+  })
+
+  it('a 429 inside a batch reports a minute, and the other answers come back intact', async () => {
+    const onBusy = vi.fn()
+    const fetch = vi.fn(async () =>
+      Response.json({
+        responses: [
+          { status: 200, body: { id: 1 } },
+          { status: 429, body: { status: 429 } },
+        ],
+      }),
+    )
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy })
+    expect(await cloud.batch([...reads])).toEqual([
+      { status: 200, body: { id: 1 } },
+      { status: 429, body: { status: 429 } },
+    ])
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(60)
+  })
+
+  it('reports nothing when AirMeta answered every read', async () => {
+    const onBusy = vi.fn()
+    const fetch = vi.fn(async () => Response.json({ responses: [{ status: 200, body: {} }, { status: 404 }] }))
+    await createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy }).batch([...reads])
+    expect(onBusy).not.toHaveBeenCalled()
+  })
+
+  it('turns a direct 429 into the busy error, a minute when Retry-After is missing', () => {
+    expect(metadataBusyError(new Response(null, { status: 429, headers: { 'Retry-After': '30' } }))).toEqual(
+      new MetadataBusyError(30),
+    )
+    expect(metadataBusyError(new Response(null, { status: 429 }))?.retryAfterSeconds).toBe(60)
+    expect(metadataBusyError(new Response(null, { status: 503 }))).toBeNull()
+  })
+
+  it("shares one listing read among one request's callers that ask at the same time", async () => {
+    const fetch = vi.fn(async () => Response.json(listing))
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { cacheListing: false })
+    const lists = await Promise.all([cloud.providers(), cloud.providers(), cloud.providers()])
+    expect(lists).toEqual([
+      ['tmdb', 'musicbrainz'],
+      ['tmdb', 'musicbrainz'],
+      ['tmdb', 'musicbrainz'],
+    ])
+    expect(fetch).toHaveBeenCalledOnce()
   })
 })
 

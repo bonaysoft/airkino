@@ -4,6 +4,7 @@ import type { Deps } from './deps'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { matchMusicTracks } from './music-matching'
 import { MusicProviderError, type MusicTrackRecord } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./media-sources', () => ({
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' }, coverArt: { baseUrl: 'caa' } }),
@@ -102,27 +103,21 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     error.mockRestore()
   })
 
-  it('waits and asks again when MusicBrainz is busy, so one busy answer does not stop the run', async () => {
-    let calls = 0
-    const f = fixture([song('1', 'Paranoid Android'), song('2', 'Paranoid Android')], async () => {
-      calls += 1
-      if (calls === 2) throw new MusicProviderError('busy', 502, 'MUSICBRAINZ_REQUEST_FAILED')
-      return [paranoid]
+  it('asks MusicBrainz once per song and leaves the rest for the next run when it cannot answer', async () => {
+    const f = fixture([song('1', 'Paranoid Android'), song('2', 'Airbag')], async () => {
+      throw new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
     })
-    const pause = vi.fn(async () => undefined)
-    expect(await matchMusicTracks(f.deps, NOW, 50, pause)).toEqual({ matched: 2, notFound: 0 })
-    expect(f.findRecordings).toHaveBeenCalledTimes(3)
-    expect(pause).toHaveBeenCalledOnce()
+    expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 0, notFound: 0 })
+    expect(f.findRecordings).toHaveBeenCalledOnce()
+    expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
   })
 
-  it('leaves the rest unchecked when MusicBrainz stays unreachable', async () => {
+  it('stops the run when AirMeta says it is busy, so the cooldown decides when to ask again', async () => {
     const f = fixture([song('1', 'Paranoid Android'), song('2', 'Airbag')], async () => {
-      throw new MusicProviderError('busy', 429, 'MUSICBRAINZ_REQUEST_FAILED')
+      throw new MetadataBusyError(60)
     })
-    const pause = vi.fn(async () => undefined)
-    expect(await matchMusicTracks(f.deps, NOW, 50, pause)).toEqual({ matched: 0, notFound: 0 })
-    expect(f.findRecordings).toHaveBeenCalledTimes(3)
-    expect(pause).toHaveBeenCalledTimes(2)
+    await expect(matchMusicTracks(f.deps, NOW)).rejects.toBeInstanceOf(MetadataBusyError)
+    expect(f.findRecordings).toHaveBeenCalledOnce()
     expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
   })
 })

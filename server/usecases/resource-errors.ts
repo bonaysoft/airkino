@@ -12,3 +12,11 @@ export class NoArchivableFilesError extends ResourceConflictError {
     super('The download has no media files to archive.')
   }
 }
+
+/** The metadata service (AirMeta) refused a read because this client's budget is spent. */
+export class MetadataBusyError extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super(`The metadata service is busy; try again in ${retryAfterSeconds} s.`)
+    this.name = 'MetadataBusyError'
+  }
+}

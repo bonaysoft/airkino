@@ -1,3 +1,4 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { pickAlbum, type RecordingCandidate } from '@server/domain/music-match'
 import {
   type MusicArtistLookup,
@@ -512,7 +513,10 @@ async function fetchMusicBrainzJson(url: URL): Promise<unknown> {
   for (let attempt = 0; ; attempt += 1) {
     const response = await sendMusicBrainz(url)
     const wait = retryAfterMs(response)
-    if (response.status !== 503 || attempt >= MIRROR_BUSY_RETRIES || wait === null) return readMusicBrainz(response)
+    if (response.status !== 503 || attempt >= MIRROR_BUSY_RETRIES || wait === null) {
+      await throwIfMetadataBusy(response)
+      return readMusicBrainz(response)
+    }
     await new Promise((resolve) => setTimeout(resolve, wait))
   }
 }
@@ -571,6 +575,7 @@ async function fetchListenBrainzJson(url: URL): Promise<unknown> {
     )
   }
 
+  await throwIfMetadataBusy(response)
   if (!response.ok) {
     const status = response.status === 429 ? 429 : 502
     throw new MusicProviderError(

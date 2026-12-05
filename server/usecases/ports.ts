@@ -703,6 +703,8 @@ export type InstanceSettingKey =
   | 'stremio_live_stream_limit'
   | 'downloader_order'
   | 'pause_limit_minutes'
+  /** Until when (epoch ms) background work leaves AirMeta alone after it said it was busy. */
+  | 'metadata_busy_until'
 
 export interface InstanceSettingsRepo {
   /** The stored values of these keys; a key without a value is left out. */

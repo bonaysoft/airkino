@@ -1,9 +1,9 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { episodeKey } from '@server/domain/calendar'
 import type { AirTimeProvider } from '@server/usecases/ports'
 
 // Air times are an extra on the calendar; a slow TVmaze is skipped rather than waited on.
 const TIMEOUT_MS = 4000
-const EDGE_CACHE_TTL_SECONDS = 3600
 
 interface TvmazeEpisode {
   season?: number
@@ -11,12 +11,11 @@ interface TvmazeEpisode {
   airstamp?: string | null
 }
 
-function get(url: string, init?: RequestInit): Promise<Response | null> {
-  return fetch(url, {
-    ...init,
-    cf: { cacheTtl: EDGE_CACHE_TTL_SECONDS, cacheEverything: true },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  } as RequestInit).catch(() => null)
+/** The answer, or null when TVmaze did not answer in time; throws when AirMeta says it is busy. */
+async function get(url: string, init?: RequestInit): Promise<Response | null> {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
+  if (response) await throwIfMetadataBusy(response)
+  return response
 }
 
 /**

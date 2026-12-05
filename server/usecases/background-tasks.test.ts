@@ -1,8 +1,19 @@
 import { continueTrace } from '@server/observability/trace'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
-import { expect, it, vi } from 'vitest'
-import { listBackgroundTasks, queueBackgroundTask, runCronTasks, runManualTask } from './background-tasks'
-import type { BackgroundTasksRepo } from './ports'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  listBackgroundTasks,
+  type MetadataCooldownGate,
+  queueBackgroundTask,
+  runCronTasks,
+  runManualTask,
+} from './background-tasks'
+import { holdMetadataCooldown, metadataCooldownGate } from './metadata-cooldown'
+import type { BackgroundTasksRepo, InstanceSettingsRepo } from './ports'
+import { MetadataBusyError } from './resource-errors'
+
+// AirMeta is not cooling down.
+const idle: MetadataCooldownGate = { until: async () => null, note: async () => false }
 
 function repository() {
   return {
@@ -70,9 +81,9 @@ it('starts a queued run only while it can acquire it', async () => {
   const trace = continueTrace({})
   const task = { type: 'background_task', taskId: 'probe-indexers', runId: 'run' } as const
   repo.start.mockResolvedValueOnce(false)
-  await runManualTask(repo, execute, task, trace)
-  await runManualTask(repo, execute, task, trace)
-  await runManualTask(repo, execute, { ...task, taskId: 'missing' }, trace)
+  await runManualTask(repo, execute, idle, task, trace)
+  await runManualTask(repo, execute, idle, task, trace)
+  await runManualTask(repo, execute, idle, { ...task, taskId: 'missing' }, trace)
   expect(execute).toHaveBeenCalledExactlyOnceWith(task.taskId, 'manual', trace)
   expect(repo.finish).toHaveBeenCalledExactlyOnceWith(task.taskId, task.runId, 'running', expect.any(Number), null)
 })
@@ -80,7 +91,7 @@ it('starts a queued run only while it can acquire it', async () => {
 it('continues sibling steps and later tasks after a scheduled failure', async () => {
   const repo = repository()
   const execute = vi.fn().mockRejectedValueOnce(new TypeError('upstream failed')).mockResolvedValue(undefined)
-  await runCronTasks(repo, execute, 'frequent')
+  await runCronTasks(repo, execute, idle, 'frequent')
   expect(execute).toHaveBeenCalledTimes(10)
   expect(execute).toHaveBeenNthCalledWith(1, 'probe-indexers', 'frequent', expect.any(Object))
   expect(execute).toHaveBeenNthCalledWith(2, 'check-instance-health', 'frequent', expect.any(Object))
@@ -100,7 +111,13 @@ it('runs one repair job for the library, including unfinished scans', async () =
   const repo = repository()
   const execute = vi.fn()
   const trace = continueTrace({})
-  await runManualTask(repo, execute, { type: 'background_task', taskId: 'repair-library-index', runId: 'run' }, trace)
+  await runManualTask(
+    repo,
+    execute,
+    idle,
+    { type: 'background_task', taskId: 'repair-library-index', runId: 'run' },
+    trace,
+  )
   expect(execute.mock.calls.map(([step]) => step)).toEqual([
     'backfill-media-files',
     'backfill-music-files',
@@ -120,7 +137,7 @@ it('runs one repair job for the library, including unfinished scans', async () =
 it('runs the recovery pass for the download queue on the maintenance schedule', async () => {
   const repo = repository()
   const execute = vi.fn()
-  await runCronTasks(repo, execute, 'maintenance')
+  await runCronTasks(repo, execute, idle, 'maintenance')
   expect(execute).toHaveBeenCalledWith('recover-download-reconciliations', 'maintenance', expect.any(Object))
   expect(execute).not.toHaveBeenCalledWith('cancel-paused-downloads', expect.any(String), expect.any(Object))
   expect(repo.finish).toHaveBeenCalledWith(
@@ -166,3 +183,87 @@ it('shows download maintenance as running whenever either pass is still active',
   ])
   expect((await listBackgroundTasks(repo, now)).find(({ id }) => id === first)?.run).toEqual(done)
 })
+
+function instanceSettings(): InstanceSettingsRepo {
+  const values = new Map<string, string>()
+  return {
+    async getMany(keys) {
+      return Object.fromEntries(keys.flatMap((key) => (values.has(key) ? [[key, values.get(key) as string]] : [])))
+    },
+    async getOrInsert(key, value) {
+      if (!values.has(key)) values.set(key, value)
+      return values.get(key) as string
+    },
+    async set(key, value) {
+      values.set(key, value)
+    },
+    async delete(keys) {
+      for (const key of keys) values.delete(key)
+    },
+  }
+}
+
+const METADATA_STEPS = [
+  'fulfil-requests',
+  'rebuild-collections',
+  'match-music',
+  'check-followed-novels',
+  'sync-connectors',
+  'sync-import-lists',
+  'backfill-media-files',
+  'backfill-music-files',
+  'backfill-book-files',
+  'backfill-media-server-catalog',
+  'refresh-library-metadata',
+]
+
+describe('background work while AirMeta is busy [spec: admin/background-yields-when-busy]', () => {
+  it('skips every step that reads AirMeta until the cooldown ends, then runs them again', async () => {
+    const settings = { instanceSettingsRepo: instanceSettings() }
+    let now = Date.UTC(2026, 11, 5, 8)
+    const gate = metadataCooldownGate(settings, () => now)
+    // The steps that would read AirMeta, as the requests they would send it.
+    const airMetaReads: string[] = []
+    const execute = vi.fn(async (step: string) => {
+      if (METADATA_STEPS.includes(step)) airMetaReads.push(step)
+    })
+
+    await holdMetadataCooldown(settings, 60, now)
+    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
+    for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
+      await runManualTask(repository(), execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
+    }
+    expect(airMetaReads).toEqual([])
+    // Work that does not read AirMeta goes on.
+    expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
+    expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'manual', expect.any(Object))
+
+    now += 60_000
+    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
+    expect(new Set(airMetaReads)).toEqual(new Set(METADATA_STEPS))
+  })
+
+  it('stops reading AirMeta for the rest of a run once a step is told it is busy', async () => {
+    const settings = { instanceSettingsRepo: instanceSettings() }
+    const now = Date.UTC(2026, 11, 5, 8)
+    const gate = metadataCooldownGate(settings, () => now)
+    const execute = vi.fn(async (step: string) => {
+      if (step === 'backfill-media-files') throw new MetadataBusyError(120)
+    })
+    const repo = repository()
+    await runManualTask(
+      repo,
+      execute,
+      gate,
+      { type: 'background_task', taskId: 'repair-library-index', runId: 'run' },
+      trace(),
+    )
+    expect(execute.mock.calls.map(([step]) => step)).toEqual(['backfill-media-files', 'recover-storage-scans'])
+    expect(await gate.until()).toBe(now + 120_000)
+    expect(repo.finish).toHaveBeenCalledWith('repair-library-index', 'run', 'running', expect.any(Number), 'execution')
+  })
+})
+
+function trace() {
+  return continueTrace({})
+}

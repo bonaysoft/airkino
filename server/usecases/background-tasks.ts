@@ -95,6 +95,32 @@ const tasks = {
   },
 } as const satisfies Record<string, TaskDefinition<string>>
 
+/**
+ * The steps that read AirMeta. While it is cooling down after a 429 they are skipped, and the
+ * next run picks them up; the other steps of the same task still run.
+ */
+const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskStep>([
+  'fulfil-requests',
+  'rebuild-collections',
+  'match-music',
+  'check-followed-novels',
+  'sync-connectors',
+  'sync-import-lists',
+  'backfill-media-files',
+  'backfill-music-files',
+  'backfill-book-files',
+  'backfill-media-server-catalog',
+  'refresh-library-metadata',
+])
+
+/** AirMeta's shared cooldown as the runner sees it (see usecases/metadata-cooldown). */
+export interface MetadataCooldownGate {
+  /** When the cooldown ends (epoch ms), or null when AirMeta may be read. */
+  until(): Promise<number | null>
+  /** Holds the cooldown when `error` is AirMeta saying it is busy; tells whether it was. */
+  note(error: unknown): Promise<boolean>
+}
+
 type StepsOf<T> = T extends TaskDefinition<infer Step> ? Step : never
 export type BackgroundTaskStep = StepsOf<(typeof tasks)[keyof typeof tasks]>
 export type BackgroundTaskMode = Cadence | 'manual'
@@ -183,6 +209,7 @@ export async function queueBackgroundTask(repo: BackgroundTasksRepo, queue: Back
 export async function runManualTask(
   repo: BackgroundTasksRepo,
   execute: TaskAction,
+  cooldown: MetadataCooldownGate,
   { taskId, runId }: BackgroundTaskMessage,
   trace: TraceContext,
 ) {
@@ -191,10 +218,15 @@ export async function runManualTask(
   if (!steps) return
   const now = Date.now()
   if (!(await repo.start(taskId, runId, now, now - ACTIVE_TIMEOUT_MS))) return
-  await executeTask(repo, execute, taskId, runId, steps, 'manual', trace)
+  await executeTask(repo, execute, cooldown, taskId, runId, steps, 'manual', trace)
 }
 
-export async function runCronTasks(repo: BackgroundTasksRepo, execute: TaskAction, cadence: Cadence) {
+export async function runCronTasks(
+  repo: BackgroundTasksRepo,
+  execute: TaskAction,
+  cooldown: MetadataCooldownGate,
+  cadence: Cadence,
+) {
   for (const [taskId, task] of definitions) {
     const steps = task[cadence]
     if (!steps) continue
@@ -203,7 +235,7 @@ export async function runCronTasks(repo: BackgroundTasksRepo, execute: TaskActio
     const run = newRun('scheduled', now)
     const runKey = cadence === 'maintenance' ? (task.maintenanceRunKey ?? taskId) : taskId
     if (await repo.claim(runKey, run, now - ACTIVE_TIMEOUT_MS)) {
-      await executeTask(repo, execute, taskId, run.id, steps, cadence, trace, runKey)
+      await executeTask(repo, execute, cooldown, taskId, run.id, steps, cadence, trace, runKey)
     }
   }
 }
@@ -211,6 +243,7 @@ export async function runCronTasks(repo: BackgroundTasksRepo, execute: TaskActio
 async function executeTask(
   repo: BackgroundTasksRepo,
   execute: TaskAction,
+  cooldown: MetadataCooldownGate,
   taskId: string,
   runId: string,
   steps: readonly BackgroundTaskStep[],
@@ -219,10 +252,17 @@ async function executeTask(
   runKey = taskId,
 ) {
   const errors: { step: BackgroundTaskStep; errorClass: string }[] = []
+  const skipped: BackgroundTaskStep[] = []
+  let busy = steps.some((step) => METADATA_STEPS.has(step)) && (await cooldown.until()) !== null
   for (const step of steps) {
+    if (busy && METADATA_STEPS.has(step)) {
+      skipped.push(step)
+      continue
+    }
     try {
       await execute(step, mode, trace)
     } catch (error) {
+      if (await cooldown.note(error)) busy = true
       errors.push({ step, errorClass: error instanceof Error ? error.name : 'UnknownError' })
     }
   }
@@ -234,6 +274,7 @@ async function executeTask(
     runId,
     status: failure ? 'failed' : 'succeeded',
     errors: failure ? errors : undefined,
+    skipped: skipped.length > 0 ? skipped : undefined,
     traceId: trace.traceId,
     spanId: trace.spanId,
   })

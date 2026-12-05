@@ -106,6 +106,7 @@ import type { ImportListSyncMessage } from './usecases/import-lists'
 import { resolveRuntime } from './usecases/instance-settings'
 import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
 import { resolveSourceTarget } from './usecases/media-sources'
+import { holdMetadataCooldown } from './usecases/metadata-cooldown'
 import { withMusicArtwork } from './usecases/music-artwork'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
@@ -142,8 +143,10 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
+  const instanceSettingsRepo = createInstanceSettingsRepo(db)
   const metadataCloud = createMetadataCloud(config.metadataOrigin, fetch, Date.now, {
     cacheListing: config.metadataListingCache !== false,
+    onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
   })
   const musicArtwork = createDeezerArtwork(metadataCloud)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
@@ -213,7 +216,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     dispatchLanesRepo: createDispatchLanesRepo(db),
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
-    instanceSettingsRepo: createInstanceSettingsRepo(db),
+    instanceSettingsRepo,
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: {
       cloud: createCloud(cloudOrigin),
