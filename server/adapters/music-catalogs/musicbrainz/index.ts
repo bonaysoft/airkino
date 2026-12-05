@@ -712,9 +712,15 @@ function mergeCoverArt(primary: MusicCoverArt, secondary: MusicCoverArt): MusicC
 }
 
 export const musicBrainzMusicProvider = {
-  search: (targets, input, _artworkLimit?: number, _options?: MetadataReadOptions, metadataOrigin?: MetadataDestination) =>
-    searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }, metadataOrigin),
-  details: (targets, mediaKey, metadataOrigin?: MetadataDestination) => getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
+  search: (
+    targets,
+    input,
+    _artworkLimit?: number,
+    _options?: MetadataReadOptions,
+    metadataOrigin?: MetadataDestination,
+  ) => searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }, metadataOrigin),
+  details: (targets, mediaKey, metadataOrigin?: MetadataDestination) =>
+    getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
   album: (targets, mediaKey, metadataOrigin?: MetadataDestination) => getMusicAlbum(targets, mediaKey, metadataOrigin),
   artist: (targets, mediaKey, options?: { includeAlbums?: boolean }, metadataOrigin?: MetadataDestination) =>
     getMusicArtist(targets, mediaKey, metadataOrigin, options?.includeAlbums),
