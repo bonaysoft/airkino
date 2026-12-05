@@ -4593,6 +4593,8 @@
                 "movies-popular",
                 "series-popular",
                 "books-trending",
+                "books-douban-top250",
+                "books-douban-new",
                 "album-editions-popular",
                 "recordings-popular",
                 "albums-top",
@@ -4691,6 +4693,8 @@
                 "movies-popular",
                 "series-popular",
                 "books-trending",
+                "books-douban-top250",
+                "books-douban-new",
                 "album-editions-popular",
                 "recordings-popular",
                 "albums-top",
@@ -27195,6 +27199,8 @@
               "movies-popular",
               "series-popular",
               "books-trending",
+              "books-douban-top250",
+              "books-douban-new",
               "album-editions-popular",
               "recordings-popular",
               "albums-top",
@@ -27240,7 +27246,8 @@
               "listenbrainz",
               "deezer",
               "applemusic",
-              "kworb"
+              "kworb",
+              "doubanbook"
             ]
           },
           "links": {

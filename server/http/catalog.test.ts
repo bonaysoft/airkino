@@ -630,6 +630,39 @@ describe('catalog resources and parent relationships', () => {
     expect(entries).not.toHaveProperty('pagination.totalItems')
   })
 
+  it("serves Douban's Top 250 and new books, each book at its Douban id [spec: books/douban-charts]", async () => {
+    const { request, deps } = fixture()
+    deps.metadataCloud.providers = async () => ['doubanbook']
+    const doubanList = vi.fn(async (_base: string, _list: string, start: number) =>
+      Array.from({ length: 25 }, (_, index) => ({
+        id: String(1000 + start + index),
+        title: `书 ${start + index + 1}`,
+        authors: ['作者'],
+        year: 2001,
+        coverUrl: null,
+        rating: 9,
+        votes: 100,
+      })),
+    )
+    Object.assign(deps, { bookAddons: { doubanList } })
+    expect(await (await request('/charts/books-douban-top250')).json()).toMatchObject({ source: 'doubanbook' })
+    const response = await request('/charts/books-douban-top250/entries?page=2&pageSize=24')
+    expect(response.status).toBe(200)
+    expect(doubanList.mock.calls.map(([, list, start]) => [list, start])).toEqual([
+      ['top250', 0],
+      ['top250', 25],
+    ])
+    const entries = (await response.json()) as { items: unknown[]; pagination: unknown }
+    expect(entries.items).toHaveLength(24)
+    expect(entries.items[0]).toMatchObject({
+      rank: 25,
+      item: { mediaKey: 'doubanbook:book:1024', title: '书 25', links: { self: expect.stringContaining('/books/') } },
+    })
+    expect(entries.pagination).toEqual({ page: 2, pageSize: 24, totalItems: 250, totalPages: 11 })
+    expect((await request('/charts/books-douban-new/entries')).status).toBe(200)
+    expect(doubanList).toHaveBeenLastCalledWith('https://airmeta.test/v1/doubanbook', 'latest', 0)
+  })
+
   it('serves Deezer charts by genre, with their totals [spec: music/charts-from-deezer]', async () => {
     const { request, deps } = fixture()
     expect(await (await request('/charts/albums-top')).json()).toMatchObject({

@@ -31,7 +31,7 @@ interface DoubanSubjectResponse {
   summary?: string | null
 }
 
-interface DoubanSearchResponse {
+interface DoubanListResponse {
   items?: Array<{
     id?: string
     title?: string
@@ -120,23 +120,47 @@ function toDoubanEdition(subject: DoubanSubjectResponse): DoubanBookEdition | nu
   }
 }
 
+const YEAR = /^(1[5-9]\d{2}|20\d{2})(?:[-./年]|$)/
+
 /**
- * A search hit's `info` reads `author / [translator /] publisher / year`; the first part names the
- * authors, sometimes with what they did (`著`, `原著`, `编`).
+ * A list row's `info` reads `author / [translator /] publisher / year` in a search and the Top 250,
+ * `author / date / publisher / price` in new books: the first part names the authors, sometimes
+ * with their country (`[日]`) or what they did (`著`, `原著`, `编`); the first part that starts
+ * with a year dates the edition.
  */
 function parseInfo(info: string | null | undefined): { authors: string[]; year: number | null } {
   const parts = (info ?? '')
     .split(' / ')
     .map((part) => part.trim())
     .filter(Boolean)
-  const last = parts.at(-1)?.match(/^(1[5-9]\d{2}|20\d{2})/)
-  const first = parts.length > (last ? 1 : 0) ? parts[0] : ''
+  const dated = parts.findIndex((part) => YEAR.test(part))
+  const first = dated === 0 ? '' : (parts[0] ?? '')
   const authors = first
+    .replace(/^[[(（【][^\])）】]*[\])）】]\s*/u, '')
     .split(/\s+/)
     .map((name) => name.replace(/(原著|主编|编著|著|编|译)$/, '').trim())
     .filter(Boolean)
     .slice(0, 1)
-  return { authors, year: last ? Number(last[1]) : null }
+  const year = dated >= 0 ? parts[dated].match(YEAR)?.[1] : undefined
+  return { authors, year: year ? Number(year) : null }
+}
+
+function toDoubanHits(body: DoubanListResponse | null): DoubanBookHit[] {
+  return (body?.items ?? []).flatMap((item): DoubanBookHit[] => {
+    const id = text(item.id)
+    const title = text(item.title)
+    if (!id || !/^\d+$/.test(id) || !title) return []
+    return [
+      {
+        id,
+        title,
+        ...parseInfo(item.info),
+        coverUrl: text(item.cover),
+        rating: positive(item.rating),
+        votes: positive(item.votes),
+      },
+    ]
+  })
 }
 
 function toGoogleVolume(volume: GoogleVolume): GoogleBooksVolume | null {
@@ -210,22 +234,18 @@ export const bookAddonsProvider: BookAddonsProvider = {
     return edition
   },
   async doubanSearch(baseUrl, query) {
-    const { body } = await readJson<DoubanSearchResponse>(`${baseUrl}/search?q=${encodeURIComponent(query)}`)
-    return (body?.items ?? []).flatMap((item): DoubanBookHit[] => {
-      const id = text(item.id)
-      const title = text(item.title)
-      if (!id || !/^\d+$/.test(id) || !title) return []
-      return [
-        {
-          id,
-          title,
-          ...parseInfo(item.info),
-          coverUrl: text(item.cover),
-          rating: positive(item.rating),
-          votes: positive(item.votes),
-        },
-      ]
-    })
+    const { body } = await readJson<DoubanListResponse>(`${baseUrl}/search?q=${encodeURIComponent(query)}`)
+    return toDoubanHits(body)
+  },
+  async doubanList(baseUrl, list, start) {
+    const path = list === 'top250' ? `top250?start=${start}` : 'latest'
+    const { status, body } = await readJson<DoubanListResponse>(`${baseUrl}/${path}`)
+    if (!body) throw new BookProviderError(`Douban Book request failed: ${status}`, 502)
+    // A list row's cover is Douban's smallest; a card shows its large one.
+    return toDoubanHits(body).map((hit) => ({
+      ...hit,
+      coverUrl: hit.coverUrl?.replace('/s/public/', '/l/public/') ?? null,
+    }))
   },
   async googleByIsbn(baseUrl, isbn) {
     const wanted = toIsbn13(isbn)

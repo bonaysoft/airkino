@@ -1861,6 +1861,9 @@ export interface DoubanBookEdition {
 }
 
 /** One book a Douban search finds. */
+/** The Douban book lists Discover shows: the Top 250 and new books (新书速递). */
+export type DoubanBookList = 'top250' | 'latest'
+
 export interface DoubanBookHit {
   id: string
   title: string
@@ -1897,6 +1900,11 @@ export interface BookAddonsProvider {
   doubanByIsbn(baseUrl: string, isbn: string): Promise<DoubanBookEdition | null>
   doubanBook(baseUrl: string, id: string): Promise<DoubanBookEdition>
   doubanSearch(baseUrl: string, query: string): Promise<DoubanBookHit[]>
+  /**
+   * A Douban book list AirMeta keeps warm, in its order: the Top 250 from `start` (twenty-five a
+   * page), or new books (新书速递, one page). Throws a `BookProviderError` when it cannot be read.
+   */
+  doubanList(baseUrl: string, list: DoubanBookList, start: number): Promise<DoubanBookHit[]>
   googleByIsbn(baseUrl: string, isbn: string): Promise<GoogleBooksVolume | null>
   /**
    * A Douban cover image, read with the Referer Douban's image host asks for (it refuses pages of

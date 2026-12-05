@@ -643,7 +643,10 @@ export function catalogSchemas() {
         defaultPeriod: string,
         genres: { type: 'boolean', description: 'The chart takes a Deezer genre id as genre.' },
         countries: { type: 'boolean', description: 'The chart needs a country, by its two-letter storefront code.' },
-        source: { type: 'string', enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer', 'applemusic', 'kworb'] },
+        source: {
+          type: 'string',
+          enum: ['tmdb', 'openlibrary', 'listenbrainz', 'deezer', 'applemusic', 'kworb', 'doubanbook'],
+        },
         links,
       },
     },

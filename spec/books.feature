@@ -1,6 +1,6 @@
 Feature: Books
   Books has the same three tabs as Films & Series and Music: Library (the books the drive holds),
-  Discover (the Open Library catalogue) and Saved (the books the member saved). A book can be held
+  Discover (Open Library's and Douban Book's lists) and Saved (the books the member saved). A book can be held
   as an ebook, an audiobook or both. An ebook is read in the browser by default and can also be
   downloaded as its file. An audiobook plays in the persistent mini player. Getting a book
   follows the book rules of the fulfilment rules, and each format is asked for on its own.
@@ -90,6 +90,22 @@ Feature: Books
     Given the drive holds no books
     When a member opens Books
     Then they are taken to the Discover tab
+
+  @books/discover-rails-and-grid @web
+  Scenario: Discover shows book charts as rails, and becomes a grid once a chart, subject or language is chosen
+    Given a member on the Books Discover tab
+    When it opens
+    Then it shows Open Library's trending books, the books the member is reading, Douban's new books and Top 250, a tile for each subject and each subject's books as rails, each with a link to see all of it
+    And a member whose browser's first language is Chinese sees Douban's lists first
+    And every book opens its clean address at once, and a book the drive holds says where the member is in it
+    And choosing a chart, a subject, a language or a period replaces the rails with one grid, kept in the address, and clearing the filters brings the rails back
+
+  @books/douban-charts @usecase
+  Scenario: Douban's Top 250 and new books are charts read from AirMeta's warmed lists
+    Given Douban Book is turned on
+    When a member opens Douban's Top 250 or new books (新书速递)
+    Then each book is listed with its cover in Douban's order, at its Douban id, without waiting on a match to Open Library
+    And while Douban Book is turned off the lists are not read and Discover leaves them out
 
   @books/edition-facts @usecase
   Scenario: A book shows what Douban Book and Google Books know of its editions

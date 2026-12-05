@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
 import {
   albumDetails,
+  type DoubanBookChart,
   discoverBooks,
   getBookDetails,
   getMusicAlbum,
@@ -13,18 +14,36 @@ import {
   getMusicAlbumEdition,
   type MusicChartId,
   preferredEditionKey,
+  readDoubanBookChart,
   readMusicChart,
   searchBooks,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-export function useBookSearch(query: string, discovery: Omit<BookDiscoveryInput, 'page'>) {
+export function useBookSearch(
+  query: string,
+  discovery: Omit<BookDiscoveryInput, 'page'>,
+  options?: { enabled?: boolean },
+) {
   return useInfiniteQuery({
     queryKey: query ? queryKeys.books.search(query) : queryKeys.books.discover(discovery),
     queryFn: async ({ pageParam }) =>
       query ? searchBooks({ query, page: pageParam }) : discoverBooks({ ...discovery, page: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
+    enabled: options?.enabled !== false,
+  })
+}
+
+/** One page after another of a Douban book list; it fails while Douban Book is turned off. */
+export function useDoubanBookChart(chart: DoubanBookChart, pageSize: number, options?: { enabled?: boolean }) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.books.douban(chart, pageSize),
+    queryFn: async ({ pageParam }) => readDoubanBookChart(chart, { page: pageParam, pageSize }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
+    enabled: options?.enabled !== false,
+    retry: false,
   })
 }
 

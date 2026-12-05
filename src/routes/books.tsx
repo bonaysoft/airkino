@@ -1,5 +1,5 @@
-import type { BookFormat, BookTrendingPeriod, LibraryBook } from '@shared/types'
-import { useEffect, useMemo, useRef } from 'react'
+import type { BookFormat, LibraryBook } from '@shared/types'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { bookPath, isFinished, lastFormat, progressPercent } from '@/components/books/book-format'
@@ -15,7 +15,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
-import { useBookDetails, useBookSearch } from '@/hooks/use-resource-queries'
+import { useBookDetails } from '@/hooks/use-resource-queries'
 
 const FORMAT_FILTERS = ['all', 'ebook', 'audiobook'] as const
 const STATE_FILTERS = ['reading', 'finished', 'unread'] as const
@@ -158,115 +158,6 @@ function sortBooks(books: LibraryBook[], sort: BookSort): LibraryBook[] {
     return copy.sort((a, b) => last(b).localeCompare(last(a)) || b.addedAt.localeCompare(a.addedAt))
   }
   return copy.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
-}
-
-const DISCOVER_PERIODS = ['daily', 'weekly', 'monthly', 'yearly'] as const
-const DISCOVER_SUBJECTS = [
-  'fiction',
-  'science_fiction',
-  'fantasy',
-  'mystery_and_detective_stories',
-  'romance',
-  'history',
-  'biography',
-  'business',
-] as const
-
-/** Books → Discover: what is popular on Open Library, or by subject; a book the drive holds says so. */
-export function BooksDiscoverPage() {
-  const { t } = useTranslation()
-  const [params, setParams] = useSearchParams()
-  const query = params.get('q')?.trim() ?? ''
-  const subject = pick(params.get('subject'), [...DISCOVER_SUBJECTS, ''] as const, '')
-  const period = pick(params.get('period'), DISCOVER_PERIODS, 'weekly') as BookTrendingPeriod
-  const discovery = useMemo(
-    () => ({
-      mode: subject ? ('subject' as const) : ('trending' as const),
-      period,
-      subject: subject || undefined,
-      pageSize: 24,
-    }),
-    [subject, period],
-  )
-  const search = useBookSearch(query, discovery)
-  const items = search.data?.pages.flatMap((page) => page.results) ?? []
-  const library = useLibraryBooks()
-  const held = new Map((library.data ?? []).map((book) => [book.mediaKey, book]))
-  const sentinel = useRef<HTMLDivElement | null>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = search
-
-  useEffect(() => {
-    const node = sentinel.current
-    if (!node || !hasNextPage) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage()
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
-
-  function update(key: string, value: string, fallback: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (value && value !== fallback) next.set(key, value)
-        else next.delete(key)
-        return next
-      },
-      { replace: true },
-    )
-  }
-
-  return (
-    <>
-      <BooksHeader tab="discover" />
-      {query ? (
-        <FilterBar>
-          <span className="font-semibold text-[15px] text-ink">{t('musicSearchResults', { query })}</span>
-        </FilterBar>
-      ) : (
-        <FilterBar>
-          <FilterMenu
-            label={t('bookSubjectFilter')}
-            anyLabel={t('bookTrending')}
-            value={subject}
-            options={DISCOVER_SUBJECTS.map((value) => ({ value, label: t(`bookSubjects.${value}`) }))}
-            onChange={(value) => update('subject', value, '')}
-          />
-          {subject ? null : (
-            <FilterMenu
-              label={t('musicPeriod')}
-              value={period}
-              options={DISCOVER_PERIODS.map((value) => ({ value, label: t(`bookPeriod.${value}`) }))}
-              onChange={(value) => update('period', value, 'weekly')}
-            />
-          )}
-        </FilterBar>
-      )}
-      {search.isPending ? <PosterGridSkeleton /> : null}
-      {search.error ? <EmptyList>{t('bookDiscoverFailed')}</EmptyList> : null}
-      {search.data && items.length === 0 ? <EmptyList>{t('bookDiscoverEmpty')}</EmptyList> : null}
-      {items.length > 0 ? (
-        <PosterGrid label={t('filmsTabDiscover')}>
-          {items.map((item) => {
-            const own = held.get(item.mediaKey)
-            return (
-              <BookPoster
-                key={item.mediaKey}
-                to={bookPath(item.mediaKey)}
-                mediaKey={item.mediaKey}
-                title={item.title}
-                author={item.authors[0] ?? null}
-                coverUrl={item.coverUrl}
-                sub={own ? libraryLine(own, null, t) : item.firstPublishYear ? String(item.firstPublishYear) : null}
-              />
-            )
-          })}
-        </PosterGrid>
-      ) : null}
-      <div ref={sentinel} aria-hidden="true" className="h-px" />
-    </>
-  )
 }
 
 /** Books → Saved: the books the member bookmarked, held or not. */
