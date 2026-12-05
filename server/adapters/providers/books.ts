@@ -20,8 +20,17 @@ interface OpenLibraryTrendingResponse {
 }
 
 interface OpenLibrarySubjectResponse {
-  works?: OpenLibrarySearchDoc[]
+  works?: OpenLibrarySubjectWork[]
   work_count?: number
+}
+
+/** A subject listing's work: unlike search and trending, it names the cover `cover_id` and lists `authors` as objects. */
+interface OpenLibrarySubjectWork {
+  key?: string
+  title?: string
+  authors?: Array<{ name?: string }>
+  first_publish_year?: number
+  cover_id?: number | null
 }
 
 interface OpenLibrarySearchDoc {
@@ -147,7 +156,10 @@ export async function discoverBooks(
     if (!Number.isInteger(payload.work_count) || (payload.work_count as number) < 0) {
       throw new BookProviderError('Open Library subject response is missing an exact result count.', 502)
     }
-    const results = (payload.works ?? []).map(toBookSearchItem).filter((item): item is BookSearchItem => item !== null)
+    const results = (payload.works ?? [])
+      .map(subjectWorkToSearchDoc)
+      .map(toBookSearchItem)
+      .filter((item): item is BookSearchItem => item !== null)
     return toResourcePage(results, input.page, input.pageSize, payload.work_count)
   }
 
@@ -314,6 +326,16 @@ function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {
     aliases: uniqueStrings(doc.alternative_title ?? [])
       .filter((title) => title !== doc.title)
       .slice(0, 8),
+  }
+}
+
+function subjectWorkToSearchDoc(work: OpenLibrarySubjectWork): OpenLibrarySearchDoc {
+  return {
+    key: work.key,
+    title: work.title,
+    author_name: (work.authors ?? []).map((author) => author.name).filter((name): name is string => Boolean(name)),
+    first_publish_year: work.first_publish_year,
+    cover_i: typeof work.cover_id === 'number' ? work.cover_id : undefined,
   }
 }
 
