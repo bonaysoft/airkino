@@ -108,6 +108,7 @@ import type {
   PersonSearchItem,
   PlayerPreferences,
   PlaylistTitle,
+  ReadingCard,
   RequestDownload,
   RequestFulfilmentState,
   RequestListGroup,
@@ -3804,4 +3805,29 @@ export interface BackgroundTasksRepo {
 
 export interface BackgroundTaskQueue {
   enqueue(taskId: string, runId: string): Promise<void>
+}
+
+export interface ReadingCardRecord {
+  mediaKey: string
+  card: ReadingCard | null
+  retryAt: number
+  updatedAt: number
+}
+
+export interface ReadingCardsRepo {
+  list(keys: string[]): Promise<ReadingCardRecord[]>
+  save(record: ReadingCardRecord): Promise<void>
+}
+
+export interface BookIdentityRecord {
+  mediaKey: string
+  workKey: string | null
+  doubanAuthorIds: string[] | null
+  retryAt: number
+  updatedAt: number
+}
+
+export interface BookIdentitiesRepo {
+  list(keys: string[]): Promise<BookIdentityRecord[]>
+  save(record: BookIdentityRecord): Promise<void>
 }

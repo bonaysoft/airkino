@@ -30604,8 +30604,121 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "readingCard": {
+            "$ref": "#/components/schemas/ReadingCard"
           }
         }
+      },
+      "ReadingCard": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "title",
+              "coverUrl",
+              "authors",
+              "firstPublishYear"
+            ],
+            "properties": {
+              "kind": {
+                "const": "book"
+              },
+              "title": {
+                "type": "string"
+              },
+              "coverUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "authorRefs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "firstPublishYear": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "title",
+              "coverUrl",
+              "author",
+              "platform",
+              "status"
+            ],
+            "properties": {
+              "kind": {
+                "const": "novel"
+              },
+              "title": {
+                "type": "string"
+              },
+              "coverUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string",
+                "enum": [
+                  "qidian",
+                  "jjwxc"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "serializing",
+                  "finished",
+                  null
+                ]
+              },
+              "attributionUrl": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "LibraryStateCollection": {
         "type": "object",

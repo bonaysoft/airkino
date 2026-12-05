@@ -1,11 +1,10 @@
 import { novelPath } from '@shared/novels'
-import type { NovelPlatform, NovelSearchItem, NovelStatus } from '@shared/types'
+import type { LibraryStateItem, NovelPlatform, NovelSearchItem, NovelStatus } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { BookPoster } from '@/components/books/books-chrome'
 import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { KindHeader } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useNovel } from '@/hooks/use-novel-queries'
 
 export type NovelsTab = 'discover' | 'saved'
 
@@ -46,7 +45,11 @@ export function wordsLabel(words: number | null, language: string, t: Translate)
 }
 
 /** A novel's poster: the cover with the save mark, the title, the author and its platform. */
-export function NovelPoster({ novel }: { novel: NovelSearchItem }) {
+export function NovelPoster({
+  novel,
+}: {
+  novel: Pick<NovelSearchItem, 'mediaKey' | 'title' | 'author' | 'coverUrl' | 'platform' | 'status' | 'attributionUrl'>
+}) {
   const { t } = useTranslation()
   return (
     <div className="min-w-0">
@@ -64,10 +67,9 @@ export function NovelPoster({ novel }: { novel: NovelSearchItem }) {
   )
 }
 
-/** A saved novel: its details are read from its platform first. */
-export function SavedNovelPoster({ mediaKey }: { mediaKey: string }) {
-  const details = useNovel(mediaKey)
-  if (!details.data) {
+export function SavedNovelPoster({ item }: { item: LibraryStateItem }) {
+  const card = item.readingCard
+  if (card?.kind !== 'novel') {
     return (
       <div aria-busy="true">
         <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
@@ -75,5 +77,5 @@ export function SavedNovelPoster({ mediaKey }: { mediaKey: string }) {
       </div>
     )
   }
-  return <NovelPoster novel={details.data} />
+  return <NovelPoster novel={{ ...card, mediaKey: item.mediaKey }} />
 }

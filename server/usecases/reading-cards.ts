@@ -1,0 +1,74 @@
+import type { BookDetails, ReadingCard } from '@shared/types'
+import { getBook } from './books'
+import type { Deps } from './deps'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
+import { claimMetadataRead } from './metadata-read-lease'
+import { getNovel } from './novels'
+import type { LibraryRecord } from './ports'
+
+const HOUR_MS = 3_600_000
+const FRESH_MS = 7 * 24 * HOUR_MS
+const MAX_REFRESH = 4
+
+export function readingBookCard({ title, coverUrl, authors, authorRefs, firstPublishYear }: BookDetails): ReadingCard {
+  return { kind: 'book', title, coverUrl, authors, authorRefs, firstPublishYear }
+}
+
+export async function listReadingCards(deps: Deps, rows: LibraryRecord[]) {
+  const titles = rows.filter(({ kind, savedAt }) => savedAt && (kind === 'book' || kind === 'novel'))
+  const kept = (await deps.readingCardsRepo?.list(titles.map(({ mediaKey }) => mediaKey))) ?? []
+  const byKey = new Map(kept.map((record) => [record.mediaKey, record]))
+  const now = Date.now()
+  warmReadingCards(
+    deps,
+    titles.filter(({ mediaKey }) => {
+      const record = byKey.get(mediaKey)
+      return !record || (record.retryAt <= now && (!record.card || record.updatedAt <= now - FRESH_MS))
+    }),
+  )
+  return byKey
+}
+
+export function warmReadingCards(deps: Deps, rows: LibraryRecord[]) {
+  const repo = deps.readingCardsRepo
+  if (!repo || !rows.length) return
+  deps.defer?.(async () => {
+    const now = Date.now()
+    if (await metadataCooldownUntil(deps, now)) return
+    const release = await claimMetadataRead(deps.dispatchLanesRepo, 'reading-cards')
+    if (!release) return
+    try {
+      const selected = rows.slice(0, MAX_REFRESH)
+      const kept = new Map(
+        (await repo.list(selected.map(({ mediaKey }) => mediaKey))).map((record) => [record.mediaKey, record]),
+      )
+      for (const { kind, mediaKey } of selected) {
+        if (await metadataCooldownUntil(deps, Date.now())) break
+        const previous = kept.get(mediaKey)
+        if (previous && (previous.retryAt > now || (previous.card && previous.updatedAt > now - FRESH_MS))) continue
+        let card: ReadingCard
+        try {
+          if (kind === 'book') {
+            card = readingBookCard(await getBook(deps, mediaKey))
+          } else {
+            const { title, coverUrl, author, platform, status, attributionUrl } = await getNovel(deps, mediaKey)
+            card = { kind: 'novel', title, coverUrl, author, platform, status, attributionUrl }
+          }
+        } catch (error) {
+          const busy = await noteMetadataBusy(deps, error, Date.now())
+          await repo.save({
+            mediaKey,
+            card: previous?.card ?? null,
+            updatedAt: previous?.updatedAt ?? now,
+            retryAt: now + HOUR_MS,
+          })
+          if (busy) break
+          continue
+        }
+        await repo.save({ mediaKey, card, updatedAt: Date.now(), retryAt: 0 })
+      }
+    } finally {
+      await release()
+    }
+  })
+}

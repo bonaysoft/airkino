@@ -12,6 +12,7 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import type { LibraryRecord, TmdbTitleRef } from './ports'
+import { listReadingCards, warmReadingCards } from './reading-cards'
 import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
 export async function listLibrary(
@@ -59,6 +60,7 @@ export async function listLibrary(
 export async function listLibraryStates(deps: Deps, userId: string): Promise<LibraryStateItem[]> {
   await syncWatchedFromPlayback(deps, userId)
   const rows = await deps.libraryRepo.listAll(userId)
+  const cards = await listReadingCards(deps, rows)
   return rows.map((row) => ({
     mediaKey: row.mediaKey,
     id: row.tmdbId,
@@ -66,6 +68,7 @@ export async function listLibraryStates(deps: Deps, userId: string): Promise<Lib
     savedAt: row.savedAt,
     watchedAt: row.watchedAt,
     updatedAt: row.updatedAt,
+    readingCard: cards.get(row.mediaKey)?.card ?? undefined,
   }))
 }
 
@@ -259,6 +262,7 @@ function titleRef(row: LibraryRecord): TmdbTitleRef {
 type WarmOptions = { language?: string; prefetch?: false }
 
 function warmLibraryTitle(deps: Deps, userId: string, row: LibraryRecord, options: WarmOptions) {
+  if (row.savedAt && (row.kind === 'book' || row.kind === 'novel')) warmReadingCards(deps, [row])
   if (options.prefetch !== false && (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
     warmTitleSummaries(deps, [titleRef(row)], { userId, language: options.language })
   }

@@ -19,6 +19,7 @@ import { getBook } from './books'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
+import { readingBookCard } from './reading-cards'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** How many unindexed book uploads one backfill run indexes. */
@@ -102,7 +103,10 @@ export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; 
 async function indexedBook(deps: Deps, mediaKey: string, now = Date.now()): Promise<BookLibraryBookRecord> {
   const known = await deps.bookLibraryRepo.findBook(mediaKey)
   if (known) return known
-  return deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, await getBook(deps, mediaKey)), now)
+  const details = await getBook(deps, mediaKey)
+  const book = await deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, details), now)
+  await deps.readingCardsRepo?.save({ mediaKey, card: readingBookCard(details), updatedAt: now, retryAt: 0 })
+  return book
 }
 
 function bookRecord(

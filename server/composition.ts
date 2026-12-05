@@ -44,6 +44,7 @@ import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
+import { createBookIdentitiesRepo } from './adapters/repos/book-identities'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -87,6 +88,7 @@ import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createProofReplayRepo } from './adapters/repos/proof-replays'
+import { createReadingCardsRepo } from './adapters/repos/reading-cards'
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
@@ -183,6 +185,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     nodeProofVerifier: createNodeProofVerifier(),
     proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
+    bookIdentitiesRepo: createBookIdentitiesRepo(db),
+    readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
     defer,
     calendarSchedulesRepo: createCalendarSchedulesRepo(db),

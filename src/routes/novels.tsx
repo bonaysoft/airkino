@@ -1,4 +1,5 @@
 import { NOVEL_CHART_IDS, type NovelChartId, novelPath } from '@shared/novels'
+import type { LibraryStateItem } from '@shared/types'
 import { NOVEL_PLATFORMS, type NovelFollow, type NovelSearchItem } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
@@ -316,7 +317,7 @@ export function NovelsSavedPage() {
   )
 }
 
-function SavedNovels({ saved, loading }: { saved: Array<{ mediaKey: string }>; loading: boolean }) {
+function SavedNovels({ saved, loading }: { saved: LibraryStateItem[]; loading: boolean }) {
   const { t } = useTranslation()
   return (
     <>
@@ -335,7 +336,7 @@ function SavedNovels({ saved, loading }: { saved: Array<{ mediaKey: string }>; l
       {saved.length > 0 ? (
         <PosterGrid label={t('filmsTabSaved')}>
           {saved.map((item) => (
-            <SavedNovelPoster key={item.mediaKey} mediaKey={item.mediaKey} />
+            <SavedNovelPoster key={item.mediaKey} item={item} />
           ))}
         </PosterGrid>
       ) : null}

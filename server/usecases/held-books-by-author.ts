@@ -9,7 +9,9 @@ import { normalizeName } from './books'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
-import type { OpenLibraryAuthor } from './ports'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
+import { claimMetadataRead } from './metadata-read-lease'
+import type { BookIdentityRecord, OpenLibraryAuthor } from './ports'
 
 /** How many of an Open Library author's works are read to tell which held books are theirs. */
 const HELD_WORKS_LIMIT = 500
@@ -32,29 +34,78 @@ export async function listHeldBooksByAuthor(deps: Deps, userId: string, id: stri
   const candidates = library.filter((book) => book.authors.some(named)).slice(0, HELD_CANDIDATES)
   if (candidates.length === 0) return []
   const workKeys = await identity.workKeys()
-  const douban = identity.doubanIds.size > 0 ? await doubanBase(deps) : null
-  const creditsDouban = async (read: () => Promise<{ authorRefs: Array<{ id: string | null }> } | null>) =>
-    Boolean((await read().catch(() => null))?.authorRefs.some((ref) => ref.id && identity.doubanIds.has(ref.id)))
-  const confirmed = await Promise.all(
-    candidates.map(async (book) => {
-      const key = parseMediaKey(book.mediaKey)
-      if (key?.provider === 'openlibrary') return workKeys.has(book.mediaKey)
-      const addons = deps.bookAddons
-      if (key?.provider === 'doubanbook') {
-        return douban && addons ? creditsDouban(() => addons.doubanBook(douban, key.id)) : false
+  const otherKeys = candidates.flatMap(({ mediaKey }) => {
+    const provider = parseMediaKey(mediaKey)?.provider
+    return provider === 'isbn' || provider === 'doubanbook' ? [mediaKey] : []
+  })
+  const repo = deps.bookIdentitiesRepo
+  const kept = new Map(((await repo?.list(otherKeys)) ?? []).map((record) => [record.mediaKey, record]))
+  const due = otherKeys.filter((key) => {
+    const record = kept.get(key)
+    return !record || (record.retryAt > 0 && record.retryAt <= Date.now())
+  })
+  if (due.length && (await metadataCooldownUntil(deps, Date.now())) === null) {
+    await keepBookIdentities(deps, due.slice(0, 8), kept)
+    if (due.length > 8) {
+      deps.defer?.(() => keepBookIdentities(deps, due.slice(8, 16), new Map()))
+    }
+  }
+  return candidates.filter(({ mediaKey }) => {
+    if (workKeys.has(mediaKey)) return true
+    const match = kept.get(mediaKey)
+    return Boolean(
+      (match?.workKey && workKeys.has(match.workKey)) ||
+        match?.doubanAuthorIds?.some((id) => identity.doubanIds.has(id)),
+    )
+  })
+}
+
+async function keepBookIdentities(deps: Deps, keys: string[], kept: Map<string, BookIdentityRecord>) {
+  const repo = deps.bookIdentitiesRepo
+  if ((await metadataCooldownUntil(deps, Date.now())) !== null) return
+  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'book-identities')
+  if (!release) return
+  try {
+    for (const record of (await repo?.list(keys)) ?? []) kept.set(record.mediaKey, record)
+    const douban = await doubanBase(deps)
+    for (const mediaKey of keys) {
+      const now = Date.now()
+      if ((await metadataCooldownUntil(deps, now)) !== null) break
+      const previous = kept.get(mediaKey)
+      if (previous && (previous.retryAt === 0 || previous.retryAt > now)) continue
+      const key = parseMediaKey(mediaKey)
+      if (!key) continue
+      const isbn = key.provider === 'isbn'
+      const record: BookIdentityRecord = {
+        mediaKey,
+        workKey: previous?.workKey ?? null,
+        doubanAuthorIds: previous?.doubanAuthorIds ?? null,
+        retryAt: 0,
+        updatedAt: now,
       }
-      if (key?.provider === 'isbn') {
-        const match = await deps.bookIds?.match({ source: 'isbn', id: key.id }).catch(() => undefined)
-        const work = match?.openLibraryWork
-          ? buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: match.openLibraryWork })
-          : null
-        if (work && workKeys.has(work)) return true
-        return douban && addons ? creditsDouban(() => addons.doubanByIsbn(douban, key.id)) : false
+      try {
+        if (isbn && !record.workKey) {
+          const match = await deps.bookIds?.match({ source: 'isbn', id: key.id })
+          if (match?.openLibraryWork) {
+            record.workKey = buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: match.openLibraryWork })
+          } else if (match === undefined && deps.bookIds) record.retryAt = now + 3_600_000
+        }
+        if (douban && deps.bookAddons && record.doubanAuthorIds === null) {
+          const book = isbn
+            ? await deps.bookAddons.doubanByIsbn(douban, key.id)
+            : await deps.bookAddons.doubanBook(douban, key.id)
+          record.doubanAuthorIds = book?.authorRefs.flatMap(({ id }) => (id ? [id] : [])) ?? []
+        }
+      } catch (error) {
+        await noteMetadataBusy(deps, error, now)
+        record.retryAt = now + 3_600_000
       }
-      return false
-    }),
-  )
-  return candidates.filter((_, index) => confirmed[index])
+      kept.set(mediaKey, record)
+      await repo?.save(record)
+    }
+  } finally {
+    await release()
+  }
 }
 
 /** The names an author goes by, the Douban ids that credit them, and (read on demand) their Open Library works. */

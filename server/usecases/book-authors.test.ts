@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getBookAuthor, listBookAuthorWorks } from './book-authors'
 import type { Deps } from './deps'
 import { listHeldBooksByAuthor } from './held-books-by-author'
+import type { BookIdentityRecord } from './ports'
 import {
   BookProviderError,
   type DoubanAuthorWorks,
@@ -116,7 +117,15 @@ function authorDeps(
       doubanIds: options.doubanIds ?? [],
     })),
   }
+  const matches = new Map<string, BookIdentityRecord>()
   const deps = {
+    instanceSettingsRepo: { getMany: async () => ({}) },
+    bookIdentitiesRepo: {
+      list: async (keys: string[]) => [...matches.values()].filter(({ mediaKey }) => keys.includes(mediaKey)),
+      save: async (record: BookIdentityRecord) => {
+        matches.set(record.mediaKey, record)
+      },
+    },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
       baseUrl: (provider: string) => `https://metadata.airkino.test/v1/${provider}`,
@@ -292,6 +301,13 @@ describe('authors told apart by id [spec: books/author-by-id]', () => {
     ]
     const books = await listHeldBooksByAuthor(withLibrary(deps, library), 'user-1', 'OL7044246A')
     expect(books.map((book) => book.mediaKey)).toEqual(['isbn:book:9787536692930', 'isbn:book:9787229100605'])
+    expect(deps.bookIds?.match).toHaveBeenCalledTimes(3)
+    expect(deps.bookAddons?.doubanByIsbn).toHaveBeenCalledTimes(3)
+    vi.mocked(deps.bookIds!.match).mockClear()
+    vi.mocked(deps.bookAddons!.doubanByIsbn).mockClear()
+    expect(await listHeldBooksByAuthor(withLibrary(deps, library), 'user-1', 'OL7044246A')).toEqual(books)
+    expect(deps.bookIds?.match).not.toHaveBeenCalled()
+    expect(deps.bookAddons?.doubanByIsbn).not.toHaveBeenCalled()
   })
 })
 

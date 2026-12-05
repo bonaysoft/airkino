@@ -1,5 +1,5 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import type { BookFormat, LibraryBook, RequestSummary } from '@shared/types'
+import type { BookFormat, LibraryBook, LibraryStateItem, RequestSummary } from '@shared/types'
 import { UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +25,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
-import { useBookDetails } from '@/hooks/use-resource-queries'
 
 const FORMAT_FILTERS = ['all', 'ebook', 'audiobook'] as const
 const STATE_FILTERS = ['reading', 'finished', 'unread'] as const
@@ -229,7 +228,7 @@ function SavedBooks({
   loading,
   held,
 }: {
-  saved: Array<{ mediaKey: string }>
+  saved: LibraryStateItem[]
   loading: boolean
   held: Map<string, LibraryBook>
 }) {
@@ -263,7 +262,7 @@ function SavedBooks({
                 sub={libraryLine(own, null, t)}
               />
             ) : (
-              <SavedBookPoster key={item.mediaKey} mediaKey={item.mediaKey} />
+              <SavedBookPoster key={item.mediaKey} item={item} />
             )
           })}
         </PosterGrid>
@@ -356,10 +355,9 @@ function AuthorAvatar({ url }: { url: string | null }) {
 }
 
 /** A saved book the drive does not hold: its details are read from Open Library first. */
-export function SavedBookPoster({ mediaKey }: { mediaKey: string }) {
-  const details = useBookDetails(mediaKey)
-  const book = details.data
-  if (!book) {
+function SavedBookPoster({ item }: { item: LibraryStateItem }) {
+  const { mediaKey, readingCard: book } = item
+  if (book?.kind !== 'book') {
     return (
       <div aria-busy="true">
         <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />

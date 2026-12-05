@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from 'vitest'
+import { getBook } from './books'
+import type { Deps } from './deps'
+import { listLibraryStates, saveLibraryState } from './library'
+import { getNovel } from './novels'
+import type { LibraryRecord, ReadingCardRecord } from './ports'
+import { MetadataBusyError } from './resource-errors'
+
+vi.mock('./books', () => ({ getBook: vi.fn() }))
+vi.mock('./novels', () => ({ getNovel: vi.fn() }))
+
+function fixture() {
+  const cards = new Map<string, ReadingCardRecord>()
+  const rows = new Map<string, LibraryRecord>()
+  const jobs: Array<() => Promise<void>> = []
+  let cooldown = 0
+  const deps = {
+    readingCardsRepo: {
+      list: async (keys: string[]) => [...cards.values()].filter(({ mediaKey }) => keys.includes(mediaKey)),
+      save: async (record: ReadingCardRecord) => {
+        cards.set(record.mediaKey, record)
+      },
+    },
+    libraryRepo: {
+      listAll: async () => [...rows.values()],
+      get: async (_member: string, key: string) => rows.get(key) ?? null,
+      insert: async (row: LibraryRecord) => {
+        rows.set(row.mediaKey, row)
+      },
+    },
+    playStateRepo: { listTitleMarks: async () => [] },
+    instanceSettingsRepo: {
+      getMany: async () => ({ metadata_busy_until: String(cooldown) }),
+      extendMetadataCooldown: async (until: number) => {
+        cooldown = until
+      },
+    },
+    defer: (job: () => Promise<void>) => jobs.push(job),
+  } as unknown as Deps
+  return { deps, cards, rows, jobs }
+}
+
+describe('saved reading cards', () => {
+  it('keeps book and novel display fields on save and makes zero provider reads from subsequent list views', async () => {
+    const { deps, jobs } = fixture()
+    vi.mocked(getBook)
+      .mockReset()
+      .mockResolvedValue({ title: 'Book', authors: ['Author'], coverUrl: null, firstPublishYear: 1986 } as Awaited<
+        ReturnType<typeof getBook>
+      >)
+    vi.mocked(getNovel)
+      .mockReset()
+      .mockResolvedValue({
+        title: 'Novel',
+        author: 'Writer',
+        coverUrl: null,
+        platform: 'qidian',
+        status: 'finished',
+      } as Awaited<ReturnType<typeof getNovel>>)
+
+    await saveLibraryState(deps, 'member', { kind: 'book', mediaKey: 'openlibrary:work:OL1W' })
+    await saveLibraryState(deps, 'member', { kind: 'novel', mediaKey: 'qidian:novel:1' })
+    for (const job of jobs.splice(0)) await job()
+    expect(getBook).toHaveBeenCalledTimes(1)
+    expect(getNovel).toHaveBeenCalledTimes(1)
+    vi.mocked(getBook).mockClear()
+    vi.mocked(getNovel).mockClear()
+
+    const list = () => listLibraryStates(deps, 'member')
+    const first = await list()
+    expect(first).toMatchObject([
+      { readingCard: { kind: 'book', title: 'Book', authors: ['Author'], firstPublishYear: 1986 } },
+      { readingCard: { kind: 'novel', title: 'Novel', author: 'Writer', platform: 'qidian' } },
+    ])
+    expect(await list()).toEqual(first)
+    expect(jobs).toHaveLength(0)
+    expect(getBook).not.toHaveBeenCalled()
+    expect(getNovel).not.toHaveBeenCalled()
+  })
+
+  it('keeps failures and pauses legacy backfill while AirMeta is cooling down', async () => {
+    const { deps, rows, cards, jobs } = fixture()
+    for (let index = 1; index <= 7; index++) {
+      const mediaKey = `qidian:novel:${index}`
+      rows.set(mediaKey, { mediaKey, kind: 'novel', savedAt: '2026-12-05T00:00:00Z' } as LibraryRecord)
+    }
+    vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
+
+    await listLibraryStates(deps, 'member')
+    expect(getNovel).not.toHaveBeenCalled()
+    await jobs.shift()?.()
+    expect(getNovel).toHaveBeenCalledTimes(1)
+    expect(cards.get('qidian:novel:1')).toMatchObject({ card: null, retryAt: expect.any(Number) })
+
+    await listLibraryStates(deps, 'member')
+    await jobs.shift()?.()
+    expect(getNovel).toHaveBeenCalledTimes(1)
+  })
+})
