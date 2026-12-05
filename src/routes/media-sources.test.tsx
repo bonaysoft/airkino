@@ -11,7 +11,7 @@ import type {
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -214,6 +214,21 @@ describe('MediaSourcesPage', () => {
     expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeDisabled()
     expect(within(dialog).getByText("AirMeta doesn't offer this source yet")).toBeInTheDocument()
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeChecked()
+  })
+
+  it('keeps the DaoSearch switch on and skips its sample when the proxy is unavailable', async () => {
+    const samples = vi.fn(sampleFor)
+    useSourcesApi({ samples })
+    server.use(
+      http.get('/api/metadata/addons', () =>
+        HttpResponse.json({ items: [...addons, { ...addons[0], id: 'daosearch', enabled: true }] }),
+      ),
+    )
+    renderApp('/admin/media-sources')
+    const dao = await screen.findByRole('article', { name: 'DaoSearch' })
+    expect(await within(dao).findByText("AirMeta doesn't offer this source yet")).toBeInTheDocument()
+    expect(within(dao).getByRole('switch')).toBeChecked()
+    expect(samples).not.toHaveBeenCalledWith('daosearch')
   })
 
   it('reads a sample through each source and reads it again after the connection changes, showing why a read failed [spec: admin/metadata-source-sample]', async () => {

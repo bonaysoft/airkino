@@ -12,7 +12,7 @@ export const novelsTabPaths: Record<NovelsTab, string> = {
   saved: '/novels/saved',
 }
 
-export function NovelsHeader({ tab }: { tab: NovelsTab }) {
+export function NovelsHeader({ tab, discover = true }: { tab: NovelsTab; discover?: boolean }) {
   const { t } = useTranslation()
   const tabs: Array<[NovelsTab, string]> = [
     ['discover', t('filmsTabDiscover')],
@@ -21,7 +21,9 @@ export function NovelsHeader({ tab }: { tab: NovelsTab }) {
   return (
     <KindHeader
       title={t('navNovels')}
-      tabs={tabs.map(([key, label]) => ({ to: novelsTabPaths[key], label, current: key === tab }))}
+      tabs={tabs
+        .filter(([key]) => discover || key !== 'discover')
+        .map(([key, label]) => ({ to: novelsTabPaths[key], label, current: key === tab }))}
     />
   )
 }

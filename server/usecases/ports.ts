@@ -1451,6 +1451,7 @@ export type MetadataProviderId =
   | 'qidian'
   | 'jjwxc'
   | 'doubanbook'
+  | 'daosearch'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1737,17 +1738,16 @@ export interface NovelProvider {
 }
 
 export interface NovelCatalogueProvider {
-  proxyAvailable(options?: MetadataReadOptions): Promise<boolean>
-  chart(platform: NovelPlatform, board: string, key: string | null, language?: string): Promise<NovelSearchItem[]>
-  genres(platform: NovelPlatform, key: string | null): Promise<Array<{ zh: string; en: string | null }>>
-  browse(input: NovelCatalogueInput, key: string | null, language?: string): Promise<NovelCataloguePage>
+  chart(platform: NovelPlatform, board: string, target: AddonTarget, language?: string): Promise<NovelSearchItem[]>
+  genres(platform: NovelPlatform, target: AddonTarget): Promise<Array<{ zh: string; en: string | null }>>
+  browse(input: NovelCatalogueInput, target: AddonTarget, language?: string): Promise<NovelCataloguePage>
   search(
     query: string,
-    key: string | null,
+    target: AddonTarget,
     language?: string,
     options?: MetadataReadOptions,
   ): Promise<NovelSearchItem[]>
-  novel(platform: NovelPlatform, id: string, key: string | null, language?: string): Promise<NovelDetails>
+  novel(platform: NovelPlatform, id: string, target: AddonTarget, language?: string): Promise<NovelDetails>
 }
 
 /**
@@ -1815,6 +1815,7 @@ export class NovelProviderError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message)
     this.name = 'NovelProviderError'

@@ -116,7 +116,7 @@ export async function checkFollowedNovels(deps: Deps, origin: string | undefined
   for (const [index, { watch, novel }] of readable.entries()) {
     const chapters = lists[index] ?? null
     const details = chapters
-      ? await access.catalogue.novel(novel.platform, novel.id, access.key).catch(() => null)
+      ? await access.catalogue.novel(novel.platform, novel.id, access.target).catch(() => null)
       : null
     await checkNovel(deps, repo, watch, details && chapters ? { novel: details, chapters } : null, origin, now)
   }

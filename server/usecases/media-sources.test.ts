@@ -169,6 +169,20 @@ describe('resolveSourceTarget', () => {
 })
 
 describe('getAppRuntimeConfig', () => {
+  it('exposes novels only when the saved switch has a usable connection', async () => {
+    const deps = depsWith({}, cloud())
+    const record = { id: 'daosearch' as const, enabled: true, apiKey: null as string | null, updatedAt: null }
+    deps.metadataSettingsRepo = { listAddons: async () => [record] } as Deps['metadataSettingsRepo']
+    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
+    deps.metadataCloud = cloud(['daosearch'])
+    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: true })
+    deps.metadataCloud = cloud()
+    record.apiKey = 'test-key'
+    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: true })
+    record.enabled = false
+    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
+  })
+
   it('offers the proxy connection only for providers the cloud lists', async () => {
     await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
       tmdb: { connection: 'proxy', proxyAvailable: false, configured: false, language: 'en-US' },

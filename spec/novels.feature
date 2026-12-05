@@ -53,11 +53,14 @@ Feature: Novels
 
   @novels/daosearch-access @usecase
   Scenario: An administrator chooses the source of the novel catalogue
-    Given AirMeta offers proxy access to DaoSearch and the administrator turns it on
-    Then a member can browse without an API key of their own
+    Given AirMeta lists DaoSearch as a mirrored provider
+    And DaoSearch is off by default
+    When the administrator turns it on without a key
+    Then a member can browse through the AirMeta DaoSearch mirror
     When the administrator saves their DaoSearch API key
-    Then the catalogue uses the administrator's key
+    Then the catalogue connects directly to DaoSearch with the administrator's key
     And removing it returns the catalogue to proxy access
+    And when AirMeta no longer lists DaoSearch, the saved switch stays on and members cannot open the catalogue
     And original platforms only supply chapter lists
 
   @novels/visibility @web
