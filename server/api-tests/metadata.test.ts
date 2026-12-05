@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test'
+import { resetMetadataCloudListings } from '@server/adapters/gateways/metadata-cloud'
 import { createMediaServerCatalog } from '@server/adapters/repos/media-server-catalog'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
@@ -9,7 +10,10 @@ import { sessionCookie, sessionInsert } from './sessions'
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetMetadataCloudListings()
+})
 
 const cloudEnv = {
   AIRMETA_ORIGIN: 'https://metadata.airkino.test',

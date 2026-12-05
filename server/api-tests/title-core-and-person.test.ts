@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test'
+import { resetMetadataCloudListings } from '@server/adapters/gateways/metadata-cloud'
 import { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from '@server/adapters/providers/tmdb'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +9,7 @@ const AIRMETA = 'https://title-core.airkino.test'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetMetadataCloudListings()
   resetTmdbGenreLists()
   resetTmdbTitleCoreMemo()
 })
@@ -125,7 +127,7 @@ describe('title core and extras split', () => {
       }),
     )
 
-    // Core request: 1 TMDB details read + 1 memoised genre list read; zero extras or add-ons.
+    // Core resolves the proxy, then reads one movie and its genres.
     const core = await request('/api/catalog/movies/693134?language=en-US', cookie)
     expect(core.status).toBe(200)
     const coreBody = (await core.json()) as Record<string, unknown>
@@ -138,6 +140,7 @@ describe('title core and extras split', () => {
     })
     expect(coreBody).not.toHaveProperty('externalRatings')
     expect(airmetaReads.map((path) => path.split('?')[0])).toEqual([
+      '/v1/providers',
       '/v1/tmdb/movie/693134',
       '/v1/tmdb/genre/movie/list',
     ])
@@ -192,6 +195,7 @@ describe('title core and extras split', () => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
         airmetaReads.push(`${url.pathname}${url.search}`)
+        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
         if (url.pathname === '/v1/tmdb/movie/129') {
           return Response.json({
             id: 129,
@@ -223,7 +227,7 @@ describe('title core and extras split', () => {
       title: '千と千尋の神隠し',
       overview: '日本語のあらすじ',
     })
-    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/tmdb/movie/129'])
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/providers', '/v1/tmdb/movie/129'])
   })
 
   it('lists series seasons from one AirMeta read without enrichment or add-ons', async () => {
@@ -235,6 +239,7 @@ describe('title core and extras split', () => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
         airmetaReads.push(`${url.pathname}${url.search}`)
+        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
         if (url.pathname === '/v1/tmdb/tv/95396') {
           return Response.json({
             id: 95396,
@@ -265,7 +270,7 @@ describe('title core and extras split', () => {
         },
       ],
     })
-    expect(airmetaReads).toEqual(['/v1/tmdb/tv/95396?language=en-US'])
+    expect(airmetaReads).toEqual(['/v1/providers', '/v1/tmdb/tv/95396?language=en-US'])
   })
 })
 
@@ -278,6 +283,7 @@ describe('a person page is read once [spec: people/one-read]', () => {
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
+        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
         if (url.pathname.startsWith('/v1/tmdb/genre/')) {
           return Response.json({ genres: [{ id: 878, name: 'Science Fiction' }] })
         }
