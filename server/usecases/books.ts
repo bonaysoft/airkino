@@ -1,3 +1,4 @@
+import { isBookMediaKey } from '@shared/book-address'
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import type {
   BookCover,
@@ -150,33 +151,101 @@ export async function discoverBooks(deps: Deps, input: BookDiscoveryInput): Prom
 /**
  * A book from Open Library, with what Douban Book and Google Books know of its editions by ISBN:
  * the Chinese title for a reader in Chinese, a description, a reader score, the page count,
- * publisher, translators and series. A Douban book (`doubanbook:book:<id>`) is read through its
- * ISBN from Open Library when Open Library has that edition, and from Douban alone otherwise.
+ * publisher, translators and series.
+ *
+ * A book named by its ISBN (`isbn:book:<isbn13>`) or its Douban id (`doubanbook:book:<id>`) is
+ * looked up in AirMeta's id map: one Open Library holds answers as that Open Library work, so the
+ * page moves to the work's address. One Open Library does not hold is read from Douban Book, or
+ * Google Books by its ISBN, and goes by its ISBN-13, or by its Douban id when it has no ISBN.
  */
 export async function getBook(deps: Deps, mediaKey: string, language?: string): Promise<BookDetails> {
   const [source, bases] = await Promise.all([resolveSourceTarget(deps, 'openlibrary'), bookAddonBases(deps)])
   const key = parseMediaKey(mediaKey)
-  if (key?.provider !== 'doubanbook') {
+  if (key?.provider === 'openlibrary') {
     const book = await deps.bookProvider.details(source, mediaKey)
     return addEditionFacts(deps, book, bases, language, null)
   }
-  if (key.resourceType !== 'book' || !/^\d+$/.test(key.id) || !deps.bookAddons) {
-    throw new BookProviderError(`Unsupported book media key: ${mediaKey}`, 400)
-  }
-  if (!bases.douban) throw new BookProviderError('Douban Book is turned off.', 404)
-  const edition = await deps.bookAddons.doubanBook(bases.douban, key.id)
-  const openLibrary = edition.isbn
-    ? await deps.bookProvider.details(source, `isbn:book:${edition.isbn}`).catch((error: unknown) => {
-        if (error instanceof BookProviderError && error.status === 404) return null
-        throw error
-      })
-    : null
-  if (openLibrary) {
+  if (!key || !isBookMediaKey(mediaKey)) throw new BookProviderError(`Unsupported book media key: ${mediaKey}`, 400)
+  const douban = key.provider === 'doubanbook'
+  if (douban && (!bases.douban || !deps.bookAddons)) throw new BookProviderError('Douban Book is turned off.', 404)
+  const match = deps.bookIds
+    ? await deps.bookIds.match({ source: douban ? 'douban' : 'isbn', id: key.id }).catch(() => undefined)
+    : undefined
+  if (match === null) throw new BookProviderError('Book not found.', 404)
+  // A Douban book Open Library holds still opens when Douban cannot be read; its edition only adds facts.
+  const edition =
+    douban && bases.douban && deps.bookAddons
+      ? await deps.bookAddons
+          .doubanBook(bases.douban, key.id)
+          .catch((error: unknown) => (match?.openLibraryWork ? null : Promise.reject(error)))
+      : null
+  const isbn = douban ? (match?.isbn13[0] ?? edition?.isbn ?? null) : key.id
+  const work = match?.openLibraryWork
+    ? await deps.bookProvider.details(
+        source,
+        buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: match.openLibraryWork }),
+      )
+    : // Without AirMeta's answer, Open Library is asked for the ISBN itself.
+      match === undefined && isbn
+      ? await openLibraryByIsbn(deps, source, isbn)
+      : null
+  if (work) {
     // The book is known to Open Library: it goes by Open Library's work from here on.
-    const canonical = openLibrary.workKey ?? openLibrary.editionKey ?? openLibrary.mediaKey
-    return addEditionFacts(deps, { ...openLibrary, mediaKey: canonical }, bases, language, edition)
+    const canonical = work.workKey ?? (work.mediaKey.startsWith('openlibrary:work:') ? work.mediaKey : mediaKey)
+    return addEditionFacts(deps, { ...work, mediaKey: canonical }, bases, language, edition)
   }
-  return addEditionFacts(deps, doubanBookDetails(mediaKey, edition), bases, language, edition)
+  // Open Library does not hold the book: it goes by its ISBN-13, or its Douban id without one.
+  const ownKey = isbn ? buildMediaKey({ provider: 'isbn', resourceType: 'book', id: isbn }) : mediaKey
+  const known =
+    edition ?? (bases.douban && deps.bookAddons && isbn ? await deps.bookAddons.doubanByIsbn(bases.douban, isbn) : null)
+  if (known) return addEditionFacts(deps, doubanBookDetails(ownKey, known), bases, language, known)
+  const google = bases.google && deps.bookAddons && isbn ? await deps.bookAddons.googleByIsbn(bases.google, isbn) : null
+  if (google) return mergeEditionFacts(googleBookDetails(ownKey, google), language, null, google)
+  throw new BookProviderError('Book not found.', 404)
+}
+
+/** Open Library's edition with this ISBN, with what Douban Book and Google Books know of it. */
+export async function getBookEdition(deps: Deps, isbn: string, language?: string): Promise<BookDetails> {
+  const [source, bases] = await Promise.all([resolveSourceTarget(deps, 'openlibrary'), bookAddonBases(deps)])
+  const book = await deps.bookProvider.details(
+    source,
+    buildMediaKey({ provider: 'isbn', resourceType: 'book', id: isbn }),
+  )
+  return addEditionFacts(deps, book, bases, language, null)
+}
+
+async function openLibraryByIsbn(
+  deps: Deps,
+  source: Awaited<ReturnType<typeof resolveSourceTarget>>,
+  isbn: string,
+): Promise<BookDetails | null> {
+  return deps.bookProvider
+    .details(source, buildMediaKey({ provider: 'isbn', resourceType: 'book', id: isbn }))
+    .catch((error: unknown) => {
+      if (error instanceof BookProviderError && error.status === 404) return null
+      throw error
+    })
+}
+
+function googleBookDetails(mediaKey: string, volume: GoogleBooksVolume): BookDetails {
+  const covers: BookCover[] = volume.coverUrl ? [{ source: 'googlebooks', size: 'medium', url: volume.coverUrl }] : []
+  return {
+    mediaKey,
+    title: volume.title,
+    authors: volume.authors,
+    languages: volume.language ? [volume.language] : [],
+    firstPublishYear: yearOf(volume.publishedDate),
+    coverUrl: volume.coverUrl,
+    isbnCandidates: volume.isbns,
+    editionKeys: [],
+    aliases: [],
+    description: volume.description,
+    subjects: [],
+    covers,
+    workKey: null,
+    editionKey: null,
+    editions: [],
+  }
 }
 
 function doubanBookDetails(mediaKey: string, edition: DoubanBookEdition): BookDetails {

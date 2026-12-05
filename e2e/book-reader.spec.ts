@@ -225,7 +225,7 @@ async function imagesSettled(browser: Page): Promise<boolean> {
   return settled.some(Boolean)
 }
 
-const readerPath = `/books/${encodeURIComponent(KEY)}/read`
+const readerPath = `/books/${KEY.split(':')[2]}/read`
 
 test('an EPUB opens where the member stopped, and a page turn saves the new place [spec: books/read-in-browser]', async ({
   page: browser,
@@ -620,7 +620,7 @@ test('a PDF has its outline as contents, a search of its text and a page bar [sp
 }) => {
   await signIn(browser)
   await holdPdf(browser)
-  await browser.goto(`/books/${encodeURIComponent(PDF_KEY)}/read`)
+  await browser.goto(`/books/${PDF_KEY.split(':')[2]}/read`)
   const pageLabel = browser.getByTestId('pdf-page-number')
   await expect(pageLabel).toHaveText('Page 1 of 3')
 
@@ -691,7 +691,7 @@ async function holdFile(browser: Page, format: string, body: Buffer) {
     }
     return route.continue()
   })
-  return `/books/${encodeURIComponent(key)}/read`
+  return `/books/${key.split(':')[2]}/read`
 }
 
 /** A FictionBook with two titled sections. */

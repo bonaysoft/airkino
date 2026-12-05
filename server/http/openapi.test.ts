@@ -146,7 +146,7 @@ describe('resource OpenAPI contract', () => {
     expect(parameter(paths['/catalog/books/{mediaKey}'].get, 'mediaKey').schema).toEqual({
       type: 'string',
       minLength: 1,
-      pattern: '^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$',
+      pattern: '^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$',
     })
 
     expect(parameter(paths['/catalog/books'].get, 'q').required).toBe(false)

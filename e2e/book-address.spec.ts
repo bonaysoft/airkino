@@ -1,0 +1,436 @@
+import { type ChildProcess, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, type Page, test } from '@playwright/test'
+import { ensurePro } from './support/pro'
+import { type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
+
+// Books have one clean address. 三体 is an Open Library work: every list links it at
+// /books/OL17267881W, and its ISBN and Douban addresses move there. 王兴's 身体与命运 is a book Open
+// Library does not hold: it has its own page at its ISBN, is saved and got there, and the real
+// node built from downloader/ files its ebook into Books › Library under that ISBN. Stood in for:
+// AirMeta (its id map and its Open Library and Douban Book mirrors), the indexer and S3.
+
+const THREE_BODY = 'OL17267881W'
+const THREE_BODY_ISBN = '9787536692930'
+const LACKING_ISBN = '9787309188189'
+const LACKING_KEY = `isbn:book:${LACKING_ISBN}`
+const EBOOK_FILE = '身体与命运.epub'
+const SCREENSHOTS = process.env.E2E_SCREENSHOTS ?? 'test-results/book-address'
+
+test.describe.configure({ timeout: 6 * 60_000 })
+
+async function shot(page: Page, name: string) {
+  mkdirSync(SCREENSHOTS, { recursive: true })
+  await page.screenshot({ path: `${SCREENSHOTS}/${name}.png` })
+}
+
+function d1(sql: string) {
+  const result = spawnSync(
+    'pnpm',
+    [
+      'exec',
+      'wrangler',
+      'd1',
+      'execute',
+      'airkino',
+      '--local',
+      '--persist-to',
+      String(process.env.E2E_PERSIST),
+      '--command',
+      sql,
+    ],
+    { encoding: 'utf8' },
+  )
+  expect(result.status, result.stderr).toBe(0)
+}
+
+test('books have one clean address, and a book Open Library does not know is got and read at its ISBN [spec: books/clean-address, books/not-in-open-library]', async ({
+  page,
+}) => {
+  const workDir = mkdtempSync(join(tmpdir(), 'airkino-book-e2e-'))
+  const ebook = makeEpub(workDir)
+  const seeder = await startSeeder(workDir, ebook, 16 * 1024, 8 * 1024 * 1024)
+  const outside = await startOutsideServices(ebook, seeder)
+  let agent: ChildProcess | null = null
+  const agentLog: string[] = []
+  try {
+    await signIn(page)
+    await ensurePro(page)
+    const api = page.request
+    const knaben = await api.patch('/api/indexers/builtin-knaben', {
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
+    })
+    expect(knaben.status()).toBe(200)
+    const storage = await api.post('/api/storages', {
+      data: {
+        name: 'Books E2E S3',
+        kind: 's3',
+        endpoint: `${outside.origin}/s3`,
+        bucket: 'media',
+        region: 'us-east-1',
+        prefix: 'library',
+        forcePathStyle: true,
+        isDefault: true,
+        isEnabled: true,
+        credentials: { accessKeyId: 'e2e-access', secretAccessKey: 'e2e-secret-key' },
+      },
+    })
+    expect(storage.status(), await storage.text()).toBe(201)
+    const storageId = (await storage.json()).id as string
+    const downloader = await api.post('/api/downloaders', {
+      data: { description: 'Books E2E node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true },
+    })
+    expect(downloader.status()).toBe(201)
+    const downloaderId = (await downloader.json()).id as string
+    const joinCode = await api.post(`/api/downloaders/${downloaderId}/join-codes`)
+    expect(joinCode.status()).toBe(201)
+    const { instanceUrl, joinCode: code } = await joinCode.json()
+    agent = startAgent(workDir, `${instanceUrl}#${code}`, agentLog)
+    await expect
+      .poll(async () => (await (await api.get(`/api/downloaders/${downloaderId}/health`)).json()).status, {
+        timeout: 60_000,
+      })
+      .toBe('online')
+
+    // An earlier spec may have left the Worker's cloud listing cached without Open Library; it
+    // expires within a minute, after which books are read from this spec's mirror.
+    await expect
+      .poll(
+        async () =>
+          (await api.get(`/api/catalog/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)).status(),
+        {
+          timeout: 90_000,
+          intervals: [3_000],
+        },
+      )
+      .toBe(200)
+
+    // 三体's ISBN and Douban addresses move to its Open Library work, in place.
+    for (const address of [THREE_BODY_ISBN, 'douban-2567698']) {
+      await page.goto('/books/discover')
+      await page.goto(`/books/${address}`)
+      await expect(page).toHaveURL(new RegExp(`/books/${THREE_BODY}$`))
+      await expect(page.getByRole('heading', { level: 1, name: 'The Three-Body Problem' })).toBeVisible()
+      await page.goBack()
+      await expect(page).toHaveURL(/\/books\/discover$/)
+    }
+    // An address built from the media key is not a book's.
+    await page.goto(`/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)
+    await expect(page.getByText('Media not found.')).toBeVisible()
+
+    // Discover links 三体 at its clean address, and so does search.
+    await page.goto('/books/discover')
+    const discovered = page.getByRole('link', { name: /Three-Body/ }).first()
+    await expect(discovered).toHaveAttribute('href', `/books/${THREE_BODY}`)
+    await shot(page, 'discover')
+    await discovered.click()
+    await expect(page).toHaveURL(new RegExp(`/books/${THREE_BODY}$`))
+    await shot(page, 'three-body-page')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Remove from Saved' })).toBeVisible()
+
+    await page
+      .getByRole('button', { name: /Search movies, series, music, books/ })
+      .first()
+      .click()
+    await page.keyboard.type('三体')
+    const result = page.getByRole('option', { name: /The Three-Body Problem/ }).first()
+    await expect(result).toBeVisible({ timeout: 30_000 })
+    await shot(page, 'search')
+    await result.click()
+    await expect(page).toHaveURL(new RegExp(`/books/${THREE_BODY}$`))
+
+    // Saved links it at its clean address.
+    await page.goto('/books/saved')
+    await expect(page.getByRole('link', { name: /Three-Body/ }).first()).toHaveAttribute('href', `/books/${THREE_BODY}`)
+    await shot(page, 'saved')
+
+    // A book Open Library does not hold opens at its ISBN, from what Douban Book knows of it.
+    await page.goto(`/books/${LACKING_ISBN}`)
+    await expect(page.getByRole('heading', { level: 1, name: '身体与命运' })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/books/${LACKING_ISBN}$`))
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Remove from Saved' })).toBeVisible()
+    await shot(page, 'not-in-open-library')
+    await page.getByRole('button', { name: 'Get the ebook' }).click()
+    await expect
+      .poll(
+        async () => {
+          const body = await (await api.get('/api/requests?include=download&page=1&pageSize=20')).json()
+          const request = body.items.find((item: { mediaKey: string }) => item.mediaKey === LACKING_KEY)
+          if (request?.status === 'pending') await api.put(`/api/requests/${request.id}/approval`)
+          return request?.status
+        },
+        { timeout: 120_000, intervals: [2_000] },
+      )
+      .toBe('completed')
+    expect(outside.searched.some((query) => query.includes('身体与命运'))).toBe(true)
+    expect(outside.objects.has(`/s3/media/library/Ebooks/王兴/身体与命运 (2025)/${EBOOK_FILE}`)).toBe(true)
+
+    // 三体 is held as well, filed as a download would file it.
+    const now = Date.now()
+    d1(
+      `INSERT INTO book_library_books (id, book_key, title, authors_json, first_publish_year, cover_url, subjects_json, created_at, updated_at) VALUES ('e2e-three-body', 'openlibrary:work:${THREE_BODY}', 'The Three-Body Problem', '["Liu Cixin"]', 2008, NULL, '[]', ${now}, ${now}); INSERT INTO book_library_files (id, book_id, format, file_format, part_number, title, storage_id, object_key, file_name, size_bytes, download_id, created_at, deleted_at) VALUES ('e2e-three-body-epub', 'e2e-three-body', 'ebook', 'epub', NULL, 'The Three-Body Problem', '${storageId}', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'The Three-Body Problem.epub', 4096, NULL, ${now}, NULL)`,
+    )
+
+    // Books › Library lists both, each at its own clean address, and the ebook reads in the browser.
+    await page.goto('/books')
+    const library = page.getByRole('region', { name: 'Library' })
+    await expect(library.getByRole('link', { name: /Three-Body/ }).first()).toHaveAttribute(
+      'href',
+      `/books/${THREE_BODY}`,
+    )
+    const lacking = library.getByRole('link', { name: /身体与命运/ }).first()
+    await expect(lacking).toHaveAttribute('href', `/books/${LACKING_ISBN}`)
+    await shot(page, 'library')
+    await lacking.click()
+    await expect(page).toHaveURL(new RegExp(`/books/${LACKING_ISBN}$`))
+    await page
+      .getByRole('button', { name: /Read in the browser|Start reading|Continue reading/ })
+      .first()
+      .click()
+    await expect(page).toHaveURL(new RegExp(`/books/${LACKING_ISBN}/read`))
+    // foliate-js shows the book's page in a frame of its own.
+    await expect
+      .poll(
+        async () => {
+          const texts = await Promise.all(
+            page
+              .frames()
+              .filter((frame) => frame.url().startsWith('blob:'))
+              .map((frame) => frame.evaluate(() => document.body?.innerText ?? '').catch(() => '')),
+          )
+          return texts.join('\n')
+        },
+        { timeout: 30_000 },
+      )
+      .toContain('第一章')
+    await shot(page, 'reader')
+    await expect
+      .poll(async () => {
+        const held = await (await api.get(`/api/book-library/books/${encodeURIComponent(LACKING_KEY)}`)).json()
+        return held.book.progress.length
+      })
+      .toBeGreaterThan(0)
+  } catch (error) {
+    if (agentLog.length) console.error(`--- agent log ---\n${agentLog.join('')}`)
+    throw error
+  } finally {
+    agent?.kill('SIGKILL')
+    seeder.process.kill('SIGKILL')
+    await outside.close()
+    rmSync(workDir, { recursive: true, force: true })
+  }
+})
+
+/** A small EPUB of 身体与命运, packed with `zip` (the mimetype first and stored). */
+function makeEpub(workDir: string): Video {
+  const root = join(workDir, 'epub')
+  mkdirSync(join(root, 'META-INF'), { recursive: true })
+  mkdirSync(join(root, 'OEBPS'), { recursive: true })
+  writeFileSync(join(root, 'mimetype'), 'application/epub+zip')
+  writeFileSync(
+    join(root, 'META-INF/container.xml'),
+    '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+  )
+  writeFileSync(
+    join(root, 'OEBPS/content.opf'),
+    '<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">airkino-book-e2e</dc:identifier><dc:title>身体与命运</dc:title><dc:language>zh</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>',
+  )
+  const page = (title: string, body: string) =>
+    `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title></head><body>${body}</body></html>`
+  writeFileSync(
+    join(root, 'OEBPS/nav.xhtml'),
+    page(
+      '目录',
+      '<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol><li><a href="one.xhtml">第一章</a></li></ol></nav>',
+    ),
+  )
+  const filler = Array.from({ length: 400 }, (_, i) => `<p>第 ${i + 1} 段：身体与命运。</p>`).join('')
+  writeFileSync(join(root, 'OEBPS/one.xhtml'), page('第一章', `<h1>第一章</h1>${filler}`))
+  const path = join(workDir, EBOOK_FILE)
+  for (const args of [
+    ['-X0', path, 'mimetype'],
+    ['-Xr9', path, 'META-INF', 'OEBPS'],
+  ]) {
+    const zipped = spawnSync('zip', ['-q', ...args], { cwd: root, encoding: 'utf8' })
+    if (zipped.status !== 0) throw new Error(`zip failed: ${zipped.error ?? zipped.stderr}`)
+  }
+  return { path, size: statSync(path).size }
+}
+
+interface OutsideServices {
+  origin: string
+  searched: string[]
+  /** What the storage holds, by its path. */
+  objects: Map<string, Buffer>
+  close: () => Promise<void>
+}
+
+const threeBodyDoc = {
+  key: `/works/${THREE_BODY}`,
+  title: 'The Three-Body Problem',
+  author_name: ['Liu Cixin'],
+  first_publish_year: 2008,
+  isbn: [THREE_BODY_ISBN],
+}
+
+/**
+ * The indexer, AirMeta (its id map, Open Library and Douban Book) and S3, on the port the e2e
+ * runner reserved, since the Worker reads the cloud's address from its configuration.
+ */
+async function startOutsideServices(ebook: Video, seeder: Seeder): Promise<OutsideServices> {
+  const port = Number(process.env.E2E_OUTSIDE_PORT)
+  if (!Number.isInteger(port) || port <= 0) throw new Error('E2E_OUTSIDE_PORT must be set by scripts/run-e2e.mjs.')
+  const sockets = new Set<Socket>()
+  const parts = new Map<string, Map<number, Buffer>>()
+  const state: OutsideServices = {
+    origin: `http://outside.localtest.me:${port}`,
+    searched: [],
+    objects: new Map(),
+    close: async () => {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((done) => server.close(() => done()))
+    },
+  }
+  const server: Server = createServer((req, res) => void handle(req, res).catch(() => res.destroy()))
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  return state
+
+  function ids(path: string): { status: number; body: unknown } {
+    const lacking = { openlibrary: null, isbn13: [LACKING_ISBN], via: null, title: '身体与命运', author: '王兴' }
+    const known = { openlibrary: { work: THREE_BODY, author: 'OL7044246A' }, isbn13: [THREE_BODY_ISBN], via: 'isbn' }
+    if (path === `/v1/ids/isbn/work/${THREE_BODY_ISBN}` || path === '/v1/ids/douban/work/2567698') {
+      return { status: 200, body: { ...known, title: '三体', author: '刘慈欣' } }
+    }
+    if (path === `/v1/ids/isbn/work/${LACKING_ISBN}`) return { status: 200, body: lacking }
+    return { status: 404, body: null }
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://outside')
+    const path = decodeURIComponent(url.pathname)
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    const body = Buffer.concat(chunks)
+    const json = (status: number, payload: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(payload))
+    }
+    if (path === '/knaben') {
+      state.searched.push((JSON.parse(body.toString() || '{}') as { query?: string }).query ?? '')
+      return json(200, {
+        hits: [
+          {
+            id: 'airkino-book-e2e',
+            title: '王兴 - 身体与命运 (2025) EPUB',
+            hash: seeder.infoHash,
+            magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(EBOOK_FILE)}&x.pe=${seeder.peer}`,
+            bytes: ebook.size,
+            seeders: 12,
+            peers: 1,
+            categoryId: [9000000],
+          },
+        ],
+      })
+    }
+    if (path === '/v1/providers') {
+      return json(200, {
+        providers: [
+          { id: 'openlibrary', name: 'Open Library', basePath: '/v1/openlibrary' },
+          { id: 'doubanbook', name: 'Douban Book', basePath: '/v1/doubanbook' },
+          { id: 'googlebooks', name: 'Google Books', basePath: '/v1/googlebooks' },
+        ],
+      })
+    }
+    if (path === '/v1/batch') {
+      const { requests } = JSON.parse(body.toString() || '{}') as { requests?: Array<{ path: string }> }
+      return json(200, { responses: (requests ?? []).map((read) => ids(read.path.split('?')[0])) })
+    }
+    if (path.startsWith('/v1/ids/')) {
+      const answer = ids(path)
+      return json(answer.status, answer.body)
+    }
+    if (path === `/v1/openlibrary/works/${THREE_BODY}.json`) {
+      return json(200, {
+        key: `/works/${THREE_BODY}`,
+        title: 'The Three-Body Problem',
+        authors: [{ author: { key: '/authors/OL7044246A' } }],
+        first_publish_date: '2008',
+        subjects: ['Science fiction'],
+      })
+    }
+    if (path === `/v1/openlibrary/works/${THREE_BODY}/editions.json`) return json(200, { entries: [], size: 0 })
+    if (path === '/v1/openlibrary/authors/OL7044246A.json') return json(200, { name: 'Liu Cixin' })
+    if (path.startsWith('/v1/openlibrary/trending/') || path.startsWith('/v1/openlibrary/subjects/')) {
+      return json(200, { works: [threeBodyDoc], work_count: 1 })
+    }
+    if (path === '/v1/openlibrary/search.json') {
+      const query = `${url.searchParams.get('q') ?? ''} ${url.searchParams.get('author') ?? ''}`
+      const found = /三体|Three|Liu/i.test(query)
+      return json(200, { docs: found ? [threeBodyDoc] : [], numFound: found ? 1 : 0 })
+    }
+    if (path === `/v1/doubanbook/isbn/${LACKING_ISBN}`) {
+      return json(200, {
+        id: '38991222',
+        title: '身体与命运',
+        authors: [{ name: '王兴' }],
+        publisher: '复旦大学出版社',
+        publishDate: '2025-3',
+        isbn: LACKING_ISBN,
+        summary: '一部关于身体与命运的历史。',
+      })
+    }
+    if (path.startsWith('/v1/doubanbook/search')) return json(200, { items: [] })
+    if (path.startsWith('/v1/')) return json(404, {})
+    if (!path.startsWith('/s3')) return json(404, {})
+
+    // S3, path style: multipart uploads are kept, and stored objects are served with ranges.
+    if (req.method === 'POST' && url.searchParams.has('uploads')) {
+      const uploadId = `book-${parts.size + 1}`
+      parts.set(uploadId, new Map())
+      res.writeHead(200, { 'Content-Type': 'application/xml' })
+      return res.end(`<InitiateMultipartUploadResult><UploadId>${uploadId}</UploadId></InitiateMultipartUploadResult>`)
+    }
+    if (req.method === 'PUT' && url.searchParams.has('partNumber')) {
+      parts.get(url.searchParams.get('uploadId') ?? '')?.set(Number(url.searchParams.get('partNumber')), body)
+      res.writeHead(200, { ETag: `"part-${url.searchParams.get('partNumber')}"` })
+      return res.end()
+    }
+    if (req.method === 'POST' && url.searchParams.has('uploadId')) {
+      const uploaded = parts.get(url.searchParams.get('uploadId') ?? '') ?? new Map<number, Buffer>()
+      state.objects.set(path, Buffer.concat([...uploaded.entries()].sort(([a], [b]) => a - b).map(([, part]) => part)))
+      res.writeHead(200, { 'Content-Type': 'application/xml' })
+      return res.end('<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>')
+    }
+    const object = state.objects.get(path)
+    if (!object) return res.writeHead(404).end()
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+    const headers = { 'Content-Type': 'application/epub+zip', 'Accept-Ranges': 'bytes' }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, { ...headers, 'Content-Length': String(object.length) })
+      return res.end()
+    }
+    if (range) {
+      const start = Number(range[1] || 0)
+      const end = range[2] ? Math.min(Number(range[2]), object.length - 1) : object.length - 1
+      res.writeHead(206, {
+        ...headers,
+        'Content-Length': String(end - start + 1),
+        'Content-Range': `bytes ${start}-${end}/${object.length}`,
+      })
+      return res.end(object.subarray(start, end + 1))
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': String(object.length) })
+    return res.end(object)
+  }
+}

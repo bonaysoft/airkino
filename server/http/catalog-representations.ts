@@ -14,7 +14,7 @@ export function catalogItem<T extends CatalogSummary>(c: Context<AppEnv>, item: 
       ? parts.resourceType === 'movie'
         ? 'movies'
         : 'series'
-      : parts?.provider === 'openlibrary' || parts?.provider === 'doubanbook'
+      : parts?.provider === 'openlibrary' || parts?.provider === 'doubanbook' || parts?.provider === 'isbn'
         ? parts.resourceType === 'edition'
           ? 'book-editions'
           : 'books'

@@ -1,14 +1,24 @@
+import { bookAddress } from '@shared/book-address'
 import type { BookFormat, LibraryBook } from '@shared/types'
 
-/** The page of an Open Library work; `audio` opens it on its audiobook. */
+/**
+ * A book's address under /books: its clean id (`OL27448W`, an ISBN-13 or `douban-<id>`). A key
+ * that is no book's (an edition, say) has no page and leads to Books.
+ */
+function bookBase(mediaKey: string): string {
+  const address = bookAddress(mediaKey)
+  return address ? `/books/${address}` : '/books'
+}
+
+/** The page of a book; `audio` opens it on its audiobook. */
 export function bookPath(mediaKey: string, format?: BookFormat): string {
-  const path = `/books/${encodeURIComponent(mediaKey)}`
+  const path = bookBase(mediaKey)
   return format === 'audiobook' ? `${path}?f=audio` : path
 }
 
 /** The in-browser reader of a held book's ebook. */
 export function readerPath(mediaKey: string, fileId?: string): string {
-  const path = `/books/${encodeURIComponent(mediaKey)}/read`
+  const path = `${bookBase(mediaKey)}/read`
   return fileId ? `${path}?file=${encodeURIComponent(fileId)}` : path
 }
 

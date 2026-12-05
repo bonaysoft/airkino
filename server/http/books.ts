@@ -1,5 +1,12 @@
 import { zValidator } from '@hono/zod-validator'
-import { discoverBooks, getBook, listBookEditions, readDoubanCover, searchBooks } from '@server/usecases/books'
+import {
+  discoverBooks,
+  getBook,
+  getBookEdition,
+  listBookEditions,
+  readDoubanCover,
+  searchBooks,
+} from '@server/usecases/books'
 import { BookProviderError } from '@server/usecases/ports'
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails } from '@shared/types'
@@ -26,7 +33,9 @@ const bookQuery = paging
   )
 export const mediaKeyParamsSchema = z.object({ mediaKey: z.string().trim().min(1) })
 const workParams = z.object({ mediaKey: z.string().regex(/^openlibrary:work:OL[0-9]+W$/) })
-const bookParams = z.object({ mediaKey: z.string().regex(/^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$/) })
+const bookParams = z.object({
+  mediaKey: z.string().regex(/^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$/),
+})
 /** The reader's language: a Chinese reader sees a book's Chinese title when Douban Book knows it. */
 const readerQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
@@ -102,7 +111,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       try {
         const { isbn, language } = c.req.valid('query')
-        const item = await getBook(c.get('deps'), `isbn:book:${isbn}`, language)
+        const item = await getBookEdition(c.get('deps'), isbn, language)
         return c.json({ items: [bookRepresentation(c, item)] })
       } catch (error) {
         return bookProviderErrorResponse(c, error)
@@ -139,8 +148,8 @@ export function registerBookCoverRoutes(routes: Hono<AppEnv>) {
 
 function bookRepresentation(c: Context<AppEnv>, item: BookDetails) {
   const key = parseMediaKey(item.mediaKey)
-  const mediaKey = key?.provider === 'isbn' ? item.editionKey : item.mediaKey
-  if (!mediaKey) throw new BookProviderError('Book edition has no canonical identifier.', 502)
+  // Open Library's edition of an ISBN goes by that edition; a book Open Library lacks goes by its ISBN.
+  const mediaKey = key?.provider === 'isbn' ? (item.editionKey ?? item.mediaKey) : item.mediaKey
   const result = catalogItem(c, { ...item, mediaKey })
   if (item.workKey && mediaKey !== item.workKey)
     result.links.book = catalogHref(c, `/books/${encodeURIComponent(item.workKey)}`)

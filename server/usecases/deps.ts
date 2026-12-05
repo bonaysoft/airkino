@@ -10,6 +10,7 @@ import type {
   BackgroundTasksRepo,
   BookAddonsProvider,
   BookAnnotationsRepo,
+  BookIdMap,
   BookLibraryRepo,
   BookProvider,
   CalendarSchedulesRepo,
@@ -194,6 +195,8 @@ export interface Deps {
   spotifyCharts?: SpotifyChartProvider
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
+  /** AirMeta's map of ISBNs and Douban books to Open Library works. */
+  bookIds?: BookIdMap
   airTimes: AirTimeProvider
   /** Web novels from 起点 and 晋江, read through AirMeta. */
   novelProvider: NovelProvider

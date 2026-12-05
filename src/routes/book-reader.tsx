@@ -1,3 +1,4 @@
+import { bookKeyFromAddress } from '@shared/book-address'
 import { ArrowLeft, Download } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +21,8 @@ const SAVE_AFTER_MS = 1_500
  */
 export function BookReaderPage() {
   const { t } = useTranslation()
-  const { key = '' } = useParams()
+  const { key: address = '' } = useParams()
+  const key = bookKeyFromAddress(address) ?? ''
   const [params] = useSearchParams()
   const library = useLibraryBook(key)
   const details = library.data ?? null

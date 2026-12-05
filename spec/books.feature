@@ -104,3 +104,17 @@ Feature: Books
     When the results load
     Then the books Douban Book finds are listed with their covers, each work once, alongside Open Library's
     And a Douban book Open Library also has opens as Open Library's work
+
+  @books/clean-address @web
+  Scenario: Books have one clean address
+    Given a book Open Library holds as a work
+    When a member opens it from Discover, search, Saved, Library, a request, a download or the player
+    Then its address is /books/<Open Library work id>, with no provider prefix
+    And /books/<ISBN> and /books/douban-<Douban id> open AirMeta's Open Library work for that book in place of the address they were opened at
+
+  @books/not-in-open-library @api
+  Scenario: A book Open Library does not know has its own page and can be got and read
+    Given a book AirMeta finds no Open Library work for
+    When a member opens it by its ISBN, or by its Douban id when it has no ISBN
+    Then its page shows what Douban Book or Google Books knows of it at /books/<ISBN-13>
+    And it can be saved, asked for as an ebook or an audiobook, filed into Books › Library under that ISBN and read with its place kept

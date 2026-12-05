@@ -1531,6 +1531,26 @@ export interface MusicIdMap {
   match(queries: MusicIdQuery[]): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
+/** A book by its ISBN-13 or its Douban id, the ids AirMeta maps to Open Library. */
+export interface BookIdQuery {
+  source: 'isbn' | 'douban'
+  id: string
+}
+
+/** What AirMeta knows of a book: its Open Library work (null while Open Library does not hold it) and ISBN-13s. */
+export interface BookIdMatch {
+  openLibraryWork: string | null
+  isbn13: string[]
+  title: string | null
+  author: string | null
+}
+
+/** AirMeta's map of ISBNs and Douban books to Open Library works. */
+export interface BookIdMap {
+  /** The book's match; null where the id names no book, undefined where AirMeta could not answer. */
+  match(query: BookIdQuery): Promise<BookIdMatch | null | undefined>
+}
+
 export interface MetadataReadResult {
   status: number
   body: unknown

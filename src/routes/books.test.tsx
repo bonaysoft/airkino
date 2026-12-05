@@ -13,7 +13,7 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const KEY = 'openlibrary:work:OL17267881W'
-const path = `/books/${encodeURIComponent(KEY)}`
+const path = '/books/OL17267881W'
 
 /** foliate-js, as far as the reader drives it: it opens at the place it is given and reports page turns. */
 const foliate = vi.hoisted(() => ({
@@ -94,9 +94,9 @@ vi.mock('foliate-js/footnotes.js', () => ({
   },
 }))
 
-function catalogBook(): BookDetails & { links: Record<string, string> } {
+function catalogBook(mediaKey = KEY): BookDetails & { links: Record<string, string> } {
   return {
-    mediaKey: KEY,
+    mediaKey,
     title: 'The Three-Body Problem',
     authors: ['Liu Cixin'],
     languages: ['eng'],
@@ -664,6 +664,61 @@ describe('books', () => {
     renderApp(`${path}?f=audio`, { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'Get the audiobook' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: KEY, bookFormat: 'audiobook' }]))
+  })
+
+  it('gives each book one clean address, and moves an ISBN or Douban address to its Open Library work [spec: books/clean-address]', async () => {
+    serveBook()
+    const asked: string[] = []
+    server.use(
+      http.get('/api/catalog/books/:key', ({ params }) => {
+        asked.push(String(params.key))
+        return HttpResponse.json(catalogBook())
+      }),
+    )
+    const { router } = renderApp('/books', { role: 'user' })
+    const grid = await screen.findByRole('region', { name: 'Library' })
+    expect(within(grid).getByRole('link', { name: /Three-Body/ })).toHaveAttribute('href', '/books/OL17267881W')
+
+    for (const address of ['9787536692930', 'douban-2567698']) {
+      await act(async () => {
+        await router.navigate('/books/OL1W')
+        await router.navigate(`/books/${address}?f=audio`)
+      })
+      await waitFor(() => expect(router.state.location.pathname).toBe('/books/OL17267881W'))
+      expect(router.state.location.search).toBe('?f=audio')
+      expect(router.state.historyAction).toBe('REPLACE')
+    }
+    expect(asked).toEqual(expect.arrayContaining(['isbn:book:9787536692930', 'doubanbook:book:2567698']))
+
+    // An address built from the media key itself is not a book's.
+    await act(async () => {
+      await router.navigate(`/books/${encodeURIComponent(KEY)}`)
+    })
+    expect(await screen.findByText('Media not found.')).toBeInTheDocument()
+  })
+
+  it('opens and gets a book Open Library does not hold at its ISBN [spec: books/not-in-open-library]', async () => {
+    const lacking = 'isbn:book:9787309188189'
+    const asked: Array<Record<string, unknown>> = []
+    server.use(
+      http.get('/api/catalog/books/:key', () =>
+        HttpResponse.json({ ...catalogBook(lacking), title: '身体与命运', workKey: null, editions: [] }),
+      ),
+      http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 12 } })),
+      http.get('/api/book-library/books/:key', () => HttpResponse.json({ title: 'Not found' }, { status: 404 })),
+      http.get('/api/requests', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0 } }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
+    )
+    const { router } = renderApp('/books/9787309188189', { role: 'user' })
+    await screen.findByRole('heading', { level: 1, name: '身体与命运' })
+    expect(router.state.location.pathname).toBe('/books/9787309188189')
+    fireEvent.click(await screen.findByRole('button', { name: 'Get the ebook' }))
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: lacking, bookFormat: 'ebook' }]))
   })
 
   it("lists the library with each book's formats and place, and filters by format [spec: books/library]", async () => {

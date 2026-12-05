@@ -1,3 +1,4 @@
+import { bookKeyFromAddress } from '@shared/book-address'
 import type { DownloadSearchTarget, MediaKind } from '@shared/types'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Inbox, LoaderCircle, RefreshCw, SlidersHorizontal } from 'lucide-react'
@@ -6,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router'
 import type { AppOutletContext } from '@/components/app-shell/types'
+import { bookPath } from '@/components/books/book-format'
 import { albumPath } from '@/components/music/music-format'
 import { ReleaseSearchSurface } from '@/components/release-search-dialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -70,14 +72,14 @@ export function MediaReleaseSearchPage({ kind }: { kind: MediaKind }) {
 
 export function BookReleaseSearchPage() {
   const { key, target } = useParams()
-  const mediaKey = key ?? ''
+  const mediaKey = bookKeyFromAddress(key ?? '') ?? ''
   const parsedTarget = getBookReleaseTarget(target)
   const details = useBookDetails(mediaKey, { enabled: Boolean(parsedTarget) })
   const rawBook = details.data ?? null
   const book = rawBook?.mediaKey === mediaKey ? rawBook : null
   const waitingForCurrentBook = details.isFetching && Boolean(rawBook) && !book
   const { t } = useTranslation()
-  const parentPath = mediaKey ? `/books/${encodeURIComponent(mediaKey)}` : '/books'
+  const parentPath = mediaKey ? bookPath(mediaKey) : '/books'
   const context = useMemo<ReleaseSearchContext | null>(() => {
     if (!book || !parsedTarget) return null
     return getBookReleaseSearchContext(book, parsedTarget)

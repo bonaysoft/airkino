@@ -22,7 +22,7 @@ import { credentialsSecret, respondWithStream, streamError } from './download-st
 import { problem, requireMergePatch } from './protocol'
 
 const bookKeyParamsSchema = z.object({
-  mediaKey: z.string().trim().refine(isBookKey, 'An Open Library work identifier is required'),
+  mediaKey: z.string().trim().refine(isBookKey, 'A book identifier is required'),
 })
 const progressParamsSchema = bookKeyParamsSchema.extend({ format: z.enum(BOOK_FORMATS) })
 const progressSchema = z

@@ -2242,7 +2242,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$"
+              "pattern": "^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$"
             }
           },
           {
@@ -25771,7 +25771,7 @@
             "properties": {
               "mediaKey": {
                 "type": "string",
-                "pattern": "^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$"
+                "pattern": "^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$"
               }
             }
           }
@@ -33358,7 +33358,7 @@
         "properties": {
           "mediaKey": {
             "type": "string",
-            "pattern": "^openlibrary:work:"
+            "pattern": "^(?:openlibrary:work:|isbn:book:|doubanbook:book:)"
           },
           "title": {
             "type": "string"

@@ -3,6 +3,7 @@ import type { RequestKind, RequestQuotaProblem, RequestSummary } from '@shared/t
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
+import { bookPath } from '@/components/books/book-format'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { requestProgress } from '@/hooks/use-request-queries'
 import { ApiError } from '@/lib/api'
@@ -18,7 +19,7 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
     if (request.kind === 'movie') return `/movies/${tmdbId}`
     return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}?s=${request.seasonNumber}`
   }
-  if (request.kind === 'book') return `/books/${encodeURIComponent(request.mediaKey)}`
+  if (request.kind === 'book') return bookPath(request.mediaKey)
   const target = musicRequestTarget(request.mediaKey)
   if (target === 'artist') return artistPath(request.mediaKey)
   if (target === 'song') return songPath(request.mediaKey) ?? '/music'

@@ -1,6 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
+import { isBookMediaKey } from '@shared/book-address'
 import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm'
 
@@ -273,7 +274,7 @@ function toRecord(row: {
     requesterName: row.requesterName,
     mediaKey: request.mediaKey,
     seasonNumber: request.seasonNumber,
-    bookFormat: request.bookFormat ?? (request.mediaKey.startsWith('openlibrary:') ? 'ebook' : null),
+    bookFormat: request.bookFormat ?? (isBookMediaKey(request.mediaKey) ? 'ebook' : null),
     status: request.status,
     rejectionReason: request.rejectionReason,
     downloadId: request.downloadId,

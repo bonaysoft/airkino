@@ -1,6 +1,7 @@
 import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
+import { createAirMetaBookIds } from './adapters/gateways/airmeta-book-ids'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
@@ -278,6 +279,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     musicCountryCharts: createAppleMusicCharts(metadataCloud),
     spotifyCharts: createKworbCharts(metadataCloud),
     musicIds: createAirMetaMusicIds(metadataCloud),
+    bookIds: createAirMetaBookIds(metadataCloud),
     airTimes: tvmazeAirTimes,
     novelProvider: airMetaNovels,
     novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),

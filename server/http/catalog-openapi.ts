@@ -33,7 +33,7 @@ export function catalogPathParameter(operationId: string, name: string): object 
   if (['getNovel', 'listNovelChapters'].includes(operationId))
     return { name, in: 'path', required: true, schema: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN } }
   const prefixes: Record<string, string> = {
-    getBook: '(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)',
+    getBook: '(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)',
     listBookEditions: 'openlibrary:work:OL[0-9]+W',
     getBookEdition: 'openlibrary:edition:OL[0-9]+M',
     getAlbum: 'musicbrainz:release-group:',
@@ -245,7 +245,10 @@ export function catalogSchemas() {
         {
           type: 'object',
           properties: {
-            mediaKey: { type: 'string', pattern: '^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$' },
+            mediaKey: {
+              type: 'string',
+              pattern: '^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$',
+            },
           },
         },
       ],
