@@ -8,6 +8,7 @@ import type { NotificationMessage, NotificationPayload } from '@server/domain/no
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
+import type { MusicChartId } from '@shared/music-charts'
 import type {
   ArtistFollowScope,
   AuthorFollowFormat,
@@ -1743,6 +1744,39 @@ export interface SpotifyChartProvider {
    * Cover Art Archive, else the very song's on the country's Apple Music chart, else on Deezer.
    */
   covers(query: SpotifySongCoverQuery): Promise<MusicChartItem[]>
+}
+
+export interface MusicChartSnapshotKey {
+  chartId: MusicChartId
+  scope: string
+}
+
+export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
+  id: string
+  entries: MusicChartItem[]
+  totalResults: number
+  refreshedAt: number
+  nextRefreshAt: number
+  lastErrorAt: number | null
+  consecutiveFailures: number
+}
+
+/** Kept snapshots of resolved music charts in D1, so views read locally without asking AirMeta. */
+export interface MusicChartSnapshotsRepo {
+  get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
+  listKeys(): Promise<MusicChartSnapshotKey[]>
+  listDue(now: number, limit: number): Promise<MusicChartSnapshotRecord[]>
+  save(input: {
+    id: string
+    chartId: MusicChartId
+    scope: string
+    entries: MusicChartItem[]
+    totalResults: number
+    refreshedAt: number
+    nextRefreshAt: number
+    now: number
+  }): Promise<void>
+  recordFailure(input: { chartId: MusicChartId; scope: string; nextRefreshAt: number; failedAt: number }): Promise<void>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */

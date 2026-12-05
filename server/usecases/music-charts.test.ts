@@ -1,7 +1,24 @@
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { readCountryMusicChart, readMusicChart, readNewMusicReleases, readSpotifyChart } from './music-charts'
-import { MusicProviderError } from './ports'
+import { holdMetadataCooldown } from './metadata-cooldown'
+import {
+  MUSIC_CHART_FRESHNESS_MS,
+  MUSIC_CHART_SNAPSHOT_SIZE,
+  readCountryMusicChart,
+  readKeptChartSnapshot,
+  readMusicChart,
+  readNewMusicReleases,
+  readSpotifyChart,
+  refreshMusicChartSnapshots,
+} from './music-charts'
+import {
+  type DispatchLanesRepo,
+  type InstanceSettingsRepo,
+  type MusicChartSnapshotRecord,
+  type MusicChartSnapshotsRepo,
+  MusicProviderError,
+} from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const PAGE: ResourcePage<MusicChartItem> = { results: [], page: 1, totalPages: 1, totalResults: 0 }
 const query = { kind: 'albums', genreId: 0, page: 1, pageSize: 20 } as const
@@ -283,5 +300,456 @@ describe('artist photos on a chart [spec: music/artist-photo-deezer-first]', () 
       null,
     ])
     expect(fanartArtist).toHaveBeenCalledTimes(1)
+  })
+})
+
+function inMemorySnapshots(): MusicChartSnapshotsRepo & { store: Map<string, MusicChartSnapshotRecord> } {
+  const store = new Map<string, MusicChartSnapshotRecord>()
+  const k = (chartId: string, scope: string) => `${chartId}:${scope}`
+  return {
+    store,
+    async get({ chartId, scope }) {
+      return store.get(k(chartId, scope)) ?? null
+    },
+    async listKeys() {
+      return [...store.values()].map(({ chartId, scope }) => ({ chartId, scope }))
+    },
+    async listDue(now, limit) {
+      if (limit <= 0) return []
+      return [...store.values()]
+        .filter((row) => row.nextRefreshAt <= now)
+        .sort((a, b) => a.nextRefreshAt - b.nextRefreshAt)
+        .slice(0, limit)
+    },
+    async save({ id, chartId, scope, entries, totalResults, refreshedAt, nextRefreshAt }) {
+      store.set(k(chartId, scope), {
+        id,
+        chartId,
+        scope,
+        entries,
+        totalResults,
+        refreshedAt,
+        nextRefreshAt,
+        lastErrorAt: null,
+        consecutiveFailures: 0,
+      })
+    },
+    async recordFailure({ chartId, scope, nextRefreshAt, failedAt }) {
+      const current = store.get(k(chartId, scope))
+      if (!current) return
+      store.set(k(chartId, scope), {
+        ...current,
+        lastErrorAt: failedAt,
+        consecutiveFailures: current.consecutiveFailures + 1,
+        nextRefreshAt,
+      })
+    },
+  }
+}
+
+function inMemorySettings(): InstanceSettingsRepo {
+  const values = new Map<string, string>()
+  return {
+    async getMany(keys) {
+      return Object.fromEntries(keys.flatMap((key) => (values.has(key) ? [[key, values.get(key) as string]] : [])))
+    },
+    async getOrInsert(key, value) {
+      if (!values.has(key)) values.set(key, value)
+      return values.get(key) as string
+    },
+    async set(key, value) {
+      values.set(key, value)
+    },
+    async extendMetadataCooldown(until) {
+      const current = Number(values.get('metadata_busy_until') ?? '0')
+      if (!Number.isFinite(current) || until > current) values.set('metadata_busy_until', String(until))
+    },
+    async delete(keys) {
+      for (const key of keys) values.delete(key)
+    },
+  }
+}
+
+function inMemoryLanes(): DispatchLanesRepo {
+  let activeOwner: string | null = null
+  let expiresAt: string | null = null
+  return {
+    async acquire(key, owner, acquiredAt, leaseExpiresAt) {
+      if (activeOwner && expiresAt && expiresAt > acquiredAt) {
+        return {
+          acquired: false,
+          lane: { key, leaseOwner: activeOwner, leaseExpiresAt: expiresAt, nextAllowedAt: null, updatedAt: acquiredAt },
+        }
+      }
+      activeOwner = owner
+      expiresAt = leaseExpiresAt
+      return {
+        acquired: true,
+        lane: { key, leaseOwner: owner, leaseExpiresAt, nextAllowedAt: null, updatedAt: acquiredAt },
+      }
+    },
+    async release(_key, owner) {
+      if (activeOwner === owner) {
+        activeOwner = null
+        expiresAt = null
+      }
+    },
+  }
+}
+
+describe('music chart snapshots and background refresh', () => {
+  const NOW = Date.UTC(2026, 11, 5, 12, 0, 0)
+
+  it('reads kept snapshots without asking AirMeta, and builds uncached charts once in one bounded pass', async () => {
+    const repo = inMemorySnapshots()
+    const providers = vi.fn(async () => ['deezer', 'applemusic', 'kworb'])
+    const albums = Array.from({ length: 30 }, (_, index) => entry('deezer', 'album', `deezer:album:${index + 1}`))
+    const chart = vi.fn(async () => pageOf(albums))
+    const newReleases = vi.fn(async () => pageOf([entry('deezer', 'album', 'deezer:album:new')]))
+    const countryChart = vi.fn(async () => pageOf([entry('applemusic', 'album', 'applemusic:album:1')]))
+    const spotifyChart = vi.fn(async () => pageOf([entry('kworb', 'track', 'spotify:track:1')]))
+    const covers = vi.fn(async ({ songs }: { songs: { item: MusicChartItem }[] }) =>
+      songs.map((song) => ({ ...song.item, thumbnailUrl: 'https://cover.test/1.jpg' })),
+    )
+    const deps = {
+      musicCharts: { chart, newReleases },
+      musicCountryCharts: { chart: countryChart },
+      spotifyCharts: { chart: spotifyChart, covers },
+      metadataCloud: { baseUrl: (p: string) => `https://airmeta/v1/${p}`, providers, batch: async () => [] } as never,
+      musicChartSnapshotsRepo: repo,
+      instanceSettingsRepo: inMemorySettings(),
+    }
+
+    expect(await readKeptChartSnapshot(deps, { chartId: 'albums-top', scope: '0' })).toBeNull()
+
+    // First view of an uncached chart builds a single bounded pass (50 entries) and keeps it.
+    const first = await readMusicChart(deps, { kind: 'albums', genreId: 0, page: 1, pageSize: 20 })
+    expect(first.results).toHaveLength(20)
+    expect(first.totalResults).toBe(30)
+    expect(first.totalPages).toBe(2)
+    expect(chart).toHaveBeenCalledTimes(1)
+    expect(chart).toHaveBeenCalledWith({ kind: 'albums', genreId: 0, page: 1, pageSize: MUSIC_CHART_SNAPSHOT_SIZE })
+    expect(await readKeptChartSnapshot(deps, { chartId: 'albums-top', scope: '0' })).toHaveLength(30)
+
+    // Subsequent views — different pages and page sizes — read only the kept snapshot, making 0 AirMeta calls.
+    providers.mockClear()
+    chart.mockClear()
+    const second = await readMusicChart(deps, { kind: 'albums', genreId: 0, page: 2, pageSize: 20 })
+    expect(second.results).toHaveLength(10)
+    expect(second.results[0]?.mediaKey).toBe('deezer:album:21')
+    expect(providers).not.toHaveBeenCalled()
+    expect(chart).not.toHaveBeenCalled()
+
+    // New releases, Apple Music country charts, and Spotify charts keep snapshots on first request too.
+    await readNewMusicReleases(deps, { page: 1, pageSize: 10 })
+    await readCountryMusicChart(deps, { country: 'us', kind: 'albums', page: 1, pageSize: 10 })
+    const spotify = await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 10 })
+    expect(spotify.results[0]?.thumbnailUrl).toBe('https://cover.test/1.jpg')
+    expect(repo.store.get('albums-new:')?.nextRefreshAt).toBeGreaterThan(
+      (repo.store.get('albums-new:')?.refreshedAt ?? 0) + MUSIC_CHART_FRESHNESS_MS['albums-top'],
+    )
+    providers.mockClear()
+    newReleases.mockClear()
+    countryChart.mockClear()
+    spotifyChart.mockClear()
+    covers.mockClear()
+    await readNewMusicReleases(deps, { page: 1, pageSize: 5 })
+    await readCountryMusicChart(deps, { country: 'us', kind: 'albums', page: 1, pageSize: 1 })
+    await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 1 })
+    expect(providers).not.toHaveBeenCalled()
+    expect(newReleases).not.toHaveBeenCalled()
+    expect(countryChart).not.toHaveBeenCalled()
+    expect(spotifyChart).not.toHaveBeenCalled()
+    expect(covers).not.toHaveBeenCalled()
+  })
+
+  it('keeps pages beyond the shared prefix without cutting off chart entries', async () => {
+    const albums = Array.from({ length: 73 }, (_, index) => entry('deezer', 'album', `deezer:album:${index + 1}`))
+    const chart = vi.fn(async ({ page, pageSize }: { page: number; pageSize: number }) => ({
+      results: albums.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      totalPages: Math.ceil(albums.length / pageSize),
+      totalResults: albums.length,
+    }))
+    const { deps } = depsWith(['deezer'])
+    const chartDeps = {
+      ...deps,
+      musicCharts: { chart, newReleases: vi.fn(async () => PAGE) },
+      musicChartSnapshotsRepo: inMemorySnapshots(),
+    }
+    expect(await readMusicChart(chartDeps, query)).toMatchObject({ totalResults: 73, totalPages: 4 })
+    const thirdPage = { ...query, page: 3 }
+    const first = await readMusicChart(chartDeps, thirdPage)
+    expect(first.results.map((item) => item.mediaKey)).toEqual(albums.slice(40, 60).map((item) => item.mediaKey))
+    expect(await readMusicChart(chartDeps, thirdPage)).toEqual(first)
+    expect(chart).toHaveBeenCalledTimes(2)
+  })
+
+  it('bounds each refresh run, orders oldest due first, and follows each chart cadence', async () => {
+    const repo = inMemorySnapshots()
+    const built: string[] = []
+    const deps = {
+      musicCharts: {
+        chart: vi.fn(async (q: { kind: string; genreId: number }) => {
+          built.push(`${q.kind}:${q.genreId}`)
+          return pageOf([entry('deezer', 'album', `deezer:album:${q.genreId}`)])
+        }),
+        newReleases: vi.fn(async () => {
+          built.push('new')
+          return pageOf([entry('deezer', 'album', 'deezer:album:new')])
+        }),
+      },
+      musicCountryCharts: {
+        chart: vi.fn(async (q: { country: string; kind: string }) => {
+          built.push(`apple:${q.kind}:${q.country}`)
+          return pageOf([entry('applemusic', 'album', `applemusic:album:${q.country}`)])
+        }),
+      },
+      spotifyCharts: {
+        chart: vi.fn(async (q: { country: string }) => {
+          built.push(`spotify:${q.country}`)
+          return pageOf([entry('kworb', 'track', `spotify:track:${q.country}`)])
+        }),
+        covers: vi.fn(async ({ songs }: { songs: { item: MusicChartItem }[] }) => songs.map((s) => s.item)),
+      },
+      metadataCloud: {
+        baseUrl: (p: string) => `https://airmeta/v1/${p}`,
+        providers: async () => ['deezer', 'applemusic', 'kworb'],
+        batch: async () => [],
+      } as never,
+      musicChartSnapshotsRepo: repo,
+      dispatchLanesRepo: inMemoryLanes(),
+      instanceSettingsRepo: inMemorySettings(),
+    }
+
+    const core = [
+      { chartId: 'albums-new' as const, scope: '' },
+      { chartId: 'albums-top' as const, scope: '0' },
+      { chartId: 'songs-top' as const, scope: '0' },
+      { chartId: 'artists-top' as const, scope: '0' },
+      { chartId: 'albums-country' as const, scope: 'us' },
+      { chartId: 'songs-country' as const, scope: 'cn' },
+      { chartId: 'songs-spotify' as const, scope: 'jp' },
+    ]
+    let clock = NOW
+    const first = await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 3, core })
+    expect(first).toEqual({ refreshed: 3, failed: 0, acquired: true, coolingDown: false })
+    expect(built).toEqual(['new', 'albums:0', 'tracks:0'])
+    expect(repo.store.get('albums-new:')?.nextRefreshAt).toBe(NOW + MUSIC_CHART_FRESHNESS_MS['albums-new'])
+    expect(repo.store.get('albums-top:0')?.nextRefreshAt).toBe(NOW + MUSIC_CHART_FRESHNESS_MS['albums-top'])
+
+    const second = await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 3, core })
+    expect(second).toEqual({ refreshed: 3, failed: 0, acquired: true, coolingDown: false })
+    expect(built).toEqual(['new', 'albums:0', 'tracks:0', 'artists:0', 'apple:albums:us', 'apple:songs:cn'])
+
+    const third = await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 3, core })
+    expect(third).toEqual({ refreshed: 1, failed: 0, acquired: true, coolingDown: false })
+    expect(built.at(-1)).toBe('spotify:jp')
+
+    // All snapshots are fresh: another run does nothing.
+    built.length = 0
+    expect(await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 3, core })).toEqual({
+      refreshed: 0,
+      failed: 0,
+      acquired: true,
+      coolingDown: false,
+    })
+    expect(built).toEqual([])
+
+    // After 1 day, daily charts are due while weekly new releases stays fresh.
+    clock = NOW + MUSIC_CHART_FRESHNESS_MS['albums-top']
+    const nextDay = await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 10, core })
+    expect(nextDay).toEqual({ refreshed: 6, failed: 0, acquired: true, coolingDown: false })
+    expect(built).not.toContain('new')
+
+    // Without a repo or with limit 0, no work runs.
+    expect(await refreshMusicChartSnapshots({}, { now: () => clock })).toEqual({
+      refreshed: 0,
+      failed: 0,
+      acquired: false,
+      coolingDown: false,
+    })
+    expect(await refreshMusicChartSnapshots(deps, { now: () => clock, limit: 0, core })).toEqual({
+      refreshed: 0,
+      failed: 0,
+      acquired: true,
+      coolingDown: false,
+    })
+  })
+
+  it('runs only one refresh at a time via its lane lease and releases it after finishing', async () => {
+    const repo = inMemorySnapshots()
+    const lanes = inMemoryLanes()
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let releaseChart!: () => void
+    const blocking = new Promise<void>((resolve) => {
+      releaseChart = resolve
+    })
+    const chart = vi.fn(async () => {
+      markStarted()
+      await blocking
+      return pageOf([entry('deezer', 'album', 'deezer:album:1')])
+    })
+    const deps = {
+      musicCharts: { chart, newReleases: vi.fn(async () => PAGE) },
+      metadataCloud: {
+        baseUrl: (p: string) => `https://airmeta/v1/${p}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      } as never,
+      musicChartSnapshotsRepo: repo,
+      dispatchLanesRepo: lanes,
+    }
+    const core = [{ chartId: 'albums-top' as const, scope: '0' }]
+    const firstRun = refreshMusicChartSnapshots(deps, { now: () => NOW, limit: 1, core })
+    await started
+    const concurrent = await refreshMusicChartSnapshots(deps, { now: () => NOW, limit: 1, core })
+    expect(concurrent).toEqual({ refreshed: 0, failed: 0, acquired: false, coolingDown: false })
+    expect(chart).toHaveBeenCalledTimes(1)
+
+    releaseChart()
+    expect(await firstRun).toEqual({ refreshed: 1, failed: 0, acquired: true, coolingDown: false })
+
+    // After release, a later run can acquire the lease again.
+    const after = await refreshMusicChartSnapshots(deps, {
+      now: () => NOW + MUSIC_CHART_FRESHNESS_MS['albums-top'],
+      limit: 1,
+      core,
+    })
+    expect(after).toEqual({ refreshed: 1, failed: 0, acquired: true, coolingDown: false })
+  })
+
+  it('yields to AC1 cooldown before starting, mid-run on 429/busy, and backs off on non-busy failures', async () => {
+    const repo = inMemorySnapshots()
+    const settings = inMemorySettings()
+    let clock = NOW
+    const chart = vi.fn(async (q: { genreId: number }) => {
+      if (q.genreId === 1) throw new MetadataBusyError(90)
+      if (q.genreId === 2) throw new MusicProviderError('rate limited', 429, 'DEEZER_FAILED')
+      if (q.genreId === 3) throw new MusicProviderError('down', 502, 'DEEZER_FAILED')
+      return pageOf([entry('deezer', 'album', `deezer:album:${q.genreId}`)])
+    })
+    const deps = {
+      musicCharts: { chart, newReleases: vi.fn(async () => PAGE) },
+      metadataCloud: {
+        baseUrl: (p: string) => `https://airmeta/v1/${p}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      } as never,
+      musicChartSnapshotsRepo: repo,
+      dispatchLanesRepo: inMemoryLanes(),
+      instanceSettingsRepo: settings,
+    }
+
+    // Active cooldown skips the entire run with 0 reads.
+    await holdMetadataCooldown({ instanceSettingsRepo: settings }, 60, clock)
+    const skipped = await refreshMusicChartSnapshots(deps, {
+      now: () => clock,
+      limit: 4,
+      core: [{ chartId: 'albums-top', scope: '0' }],
+    })
+    expect(skipped).toEqual({ refreshed: 0, failed: 0, acquired: false, coolingDown: true })
+    expect(chart).not.toHaveBeenCalled()
+
+    // Once cooldown ends, hitting MetadataBusyError mid-run records cooldown and stops immediately.
+    clock += 60_000
+    const midBusy = await refreshMusicChartSnapshots(deps, {
+      now: () => clock,
+      limit: 4,
+      core: [
+        { chartId: 'albums-top', scope: '0' },
+        { chartId: 'albums-top', scope: '1' },
+        { chartId: 'albums-top', scope: '4' },
+      ],
+    })
+    expect(midBusy).toEqual({ refreshed: 1, failed: 0, acquired: true, coolingDown: true })
+    expect(chart).toHaveBeenCalledTimes(2)
+    expect(repo.store.has('albums-top:4')).toBe(false)
+
+    // A provider-local 429 does not extend the AirMeta-wide cooldown.
+    clock += 90_000
+    chart.mockClear()
+    const busy429 = await refreshMusicChartSnapshots(deps, {
+      now: () => clock,
+      limit: 4,
+      core: [
+        { chartId: 'albums-top', scope: '2' },
+        { chartId: 'albums-top', scope: '7' },
+      ],
+    })
+    expect(busy429).toEqual({ refreshed: 1, failed: 1, acquired: true, coolingDown: false })
+    expect(chart).toHaveBeenCalledTimes(2)
+
+    // Non-busy failure on an existing due snapshot records backoff and continues to the next chart.
+    await repo.save({
+      id: 'existing-3',
+      chartId: 'albums-top',
+      scope: '3',
+      entries: [entry('deezer', 'album', 'deezer:album:old')],
+      totalResults: 1,
+      refreshedAt: NOW - 10_000,
+      nextRefreshAt: NOW,
+      now: NOW - 10_000,
+    })
+    const withFailure = await refreshMusicChartSnapshots(deps, {
+      now: () => clock,
+      limit: 4,
+      core: [{ chartId: 'albums-top', scope: '4' }],
+    })
+    expect(withFailure).toEqual({ refreshed: 1, failed: 1, acquired: true, coolingDown: false })
+    const failedRow = repo.store.get('albums-top:3')
+    expect(failedRow?.consecutiveFailures).toBe(1)
+    expect(failedRow?.nextRefreshAt).toBe(clock + 60 * 60 * 1000)
+
+    // A batch can report busy while still returning partial results. Keep the last complete snapshot.
+    const busyInBatch = vi.fn(async () => {
+      await holdMetadataCooldown({ instanceSettingsRepo: settings }, 120, clock)
+      return pageOf([entry('deezer', 'album', 'deezer:album:5')])
+    })
+    const afterBatchBusy = await refreshMusicChartSnapshots(
+      { ...deps, musicCharts: { chart: busyInBatch, newReleases: vi.fn(async () => PAGE) } },
+      {
+        now: () => clock,
+        limit: 4,
+        core: [
+          { chartId: 'albums-top', scope: '5' },
+          { chartId: 'albums-top', scope: '6' },
+        ],
+      },
+    )
+    expect(afterBatchBusy).toEqual({ refreshed: 0, failed: 0, acquired: true, coolingDown: true })
+    expect(busyInBatch).toHaveBeenCalledTimes(1)
+    expect(repo.store.has('albums-top:5')).toBe(false)
+    expect(repo.store.has('albums-top:6')).toBe(false)
+  })
+
+  it('propagates MetadataBusyError from id matching and Spotify cover resolution', async () => {
+    const busy = new MetadataBusyError(45)
+    const depsWithBusyIds = {
+      ...depsWith(
+        ['deezer'],
+        vi.fn(async () => pageOf([entry('deezer', 'album', 'deezer:album:1')])),
+      ).deps,
+      musicIds: {
+        match: vi.fn(async () => {
+          throw busy
+        }),
+      },
+    }
+    await expect(readMusicChart(depsWithBusyIds, query)).rejects.toBe(busy)
+
+    const depsWithBusyCovers = {
+      ...depsWith(['kworb']).deps,
+      spotifyCharts: {
+        chart: vi.fn(async () => pageOf([entry('kworb', 'track', 'spotify:track:1')])),
+        covers: vi.fn(async () => {
+          throw busy
+        }),
+      },
+    }
+    await expect(readSpotifyChart(depsWithBusyCovers, { country: 'jp', page: 1, pageSize: 20 })).rejects.toBe(busy)
   })
 })

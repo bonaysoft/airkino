@@ -57,6 +57,7 @@ import type {
   MusicArtworkProvider,
   MusicArtworkRepo,
   MusicChartProvider,
+  MusicChartSnapshotsRepo,
   MusicCollectionsRepo,
   MusicCountryChartProvider,
   MusicDownloadKeysRepo,
@@ -202,6 +203,8 @@ export interface Deps {
   musicCountryCharts?: MusicCountryChartProvider
   /** Spotify's country song charts from kworb.net, read through AirMeta. */
   spotifyCharts?: SpotifyChartProvider
+  /** Kept music chart snapshots in D1, refreshed in the background. */
+  musicChartSnapshotsRepo?: MusicChartSnapshotsRepo
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
   /** AirMeta's map of ISBNs and Douban books to Open Library works. */

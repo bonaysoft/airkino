@@ -38,7 +38,7 @@ it('lists both schedules for a shared task and marks an abandoned run interrupte
   }
   repo.list.mockResolvedValue([{ taskId: 'rebuild-collections', ...run }])
   const tasks = await listBackgroundTasks(repo, now)
-  expect(tasks).toHaveLength(13)
+  expect(tasks).toHaveLength(14)
   expect(tasks.find(({ id }) => id === 'rebuild-collections')).toEqual({
     id: 'rebuild-collections',
     area: 'library',
@@ -95,7 +95,7 @@ it('continues sibling steps and later tasks after a scheduled failure', async ()
   const repo = repository()
   const execute = vi.fn().mockRejectedValueOnce(new TypeError('upstream failed')).mockResolvedValue(undefined)
   await runCronTasks(repo, execute, idle, 'frequent')
-  expect(execute).toHaveBeenCalledTimes(10)
+  expect(execute).toHaveBeenCalledTimes(11)
   expect(execute).toHaveBeenNthCalledWith(1, 'probe-indexers', 'frequent', expect.any(Object))
   expect(execute).toHaveBeenNthCalledWith(2, 'check-instance-health', 'frequent', expect.any(Object))
   expect(repo.finish).toHaveBeenNthCalledWith(
@@ -214,6 +214,7 @@ const METADATA_STEPS = [
   'rebuild-collections',
   'match-music',
   'check-followed-novels',
+  'refresh-music-charts',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',

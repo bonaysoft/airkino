@@ -38,6 +38,12 @@ const tasks = {
     canRunManually: true,
     frequent: ['check-followed-novels'],
   },
+  // Each chart follows its own cadence (daily charts daily, new releases weekly); a pass refreshes a bounded batch.
+  'refresh-music-charts': {
+    area: 'discovery',
+    canRunManually: true,
+    frequent: ['refresh-music-charts'],
+  },
   'deliver-notifications': {
     area: 'system',
     canRunManually: false,
@@ -104,6 +110,7 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'rebuild-collections',
   'match-music',
   'check-followed-novels',
+  'refresh-music-charts',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',

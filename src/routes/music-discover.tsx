@@ -7,7 +7,7 @@ import {
 import { sameMusicName } from '@shared/music-names'
 import type { LibraryAlbum, MusicChartItem, MusicChartStanding } from '@shared/types'
 import type { TFunction } from 'i18next'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { GenreTile } from '@/components/music/genre-tile'
@@ -261,7 +261,7 @@ function DiscoverRails({ kind }: { kind: DiscoverKind }) {
   return (
     <div className="pb-14">
       {charts.map((chart, index) => (
-        <div key={chart.key}>
+        <div key={`${kind}:${chart.key}`}>
           {index === tilesAt ? <GenreTiles /> : null}
           <ChartRail chart={chart} />
         </div>
@@ -287,34 +287,61 @@ function GenreTiles() {
   )
 }
 
-function ChartRail({ chart }: { chart: Chart }) {
+function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) {
   const { t } = useTranslation()
   const marks = useHeldAlbums()
-  const query = useMusicChart(chart.chartId, { genre: chart.genre, country: chart.country, pageSize: RAIL_SIZE })
-  const items = query.data?.pages[0]?.results ?? []
-  if (query.error && chart.fallback) return <ChartRail chart={chart.fallback} />
-  if (!query.isLoading && items.length === 0) return null
-  return (
-    <Rail
-      title={chart.title}
-      action={
-        <Link to={chart.more} className="font-semibold text-[14px] text-ink-2 hover:text-ink">
-          {t('filmsAll')}
-        </Link>
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [visible, setVisible] = useState(eager)
+
+  useEffect(() => {
+    if (visible) return
+    const node = containerRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisible(true)
+        observer.disconnect()
       }
-    >
-      {query.isLoading
-        ? Array.from({ length: 8 }, (_, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-            <div key={index} className="w-[168px] flex-none">
-              <Skeleton
-                className={`aspect-square w-full bg-glass ${chart.kind === 'artists' ? 'rounded-full' : 'rounded-[10px]'}`}
-              />
-              <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
-            </div>
-          ))
-        : items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)}
-    </Rail>
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [visible])
+
+  const query = useMusicChart(
+    chart.chartId,
+    { genre: chart.genre, country: chart.country, pageSize: RAIL_SIZE },
+    { enabled: visible },
+  )
+  const items = query.data?.pages[0]?.results ?? []
+  if (visible && query.error && chart.fallback) return <ChartRail chart={chart.fallback} eager />
+  if (visible && !query.isPending && items.length === 0) return null
+  const loading = !visible || query.isPending
+  return (
+    <div ref={containerRef}>
+      <Rail
+        title={chart.title}
+        action={
+          <Link to={chart.more} className="font-semibold text-[14px] text-ink-2 hover:text-ink">
+            {t('filmsAll')}
+          </Link>
+        }
+      >
+        {loading
+          ? Array.from({ length: 8 }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+              <div key={index} className="w-[168px] flex-none">
+                <Skeleton
+                  className={`aspect-square w-full bg-glass ${chart.kind === 'artists' ? 'rounded-full' : 'rounded-[10px]'}`}
+                />
+                <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
+              </div>
+            ))
+          : items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)}
+      </Rail>
+    </div>
   )
 }
 

@@ -167,10 +167,20 @@ function archiveArt(releaseGroup: string): Art {
   return { imageUrl: `${ARCHIVE}/${releaseGroup}/front`, thumbnailUrl: `${ARCHIVE}/${releaseGroup}/front-500` }
 }
 
+async function artworkBatch(cloud: Pick<MetadataCloud, 'batch'>, reads: MetadataRead[]) {
+  const results = await cloud.batch(reads).catch((error: unknown) => {
+    if (error instanceof MetadataBusyError) throw error
+    return []
+  })
+  const retryAfter = Math.max(0, ...results.map((result) => result.retryAfterSeconds ?? 0))
+  if (retryAfter > 0) throw new MetadataBusyError(retryAfter)
+  return results
+}
+
 /** Whether the archive holds art for each release group: it redirects to the index when it does. */
 async function archived(cloud: Pick<MetadataCloud, 'batch'>, releaseGroups: string[]): Promise<Set<string>> {
   if (releaseGroups.length === 0) return new Set()
-  const results = await cloud.batch(releaseGroups.map(archiveIndex)).catch(() => [])
+  const results = await artworkBatch(cloud, releaseGroups.map(archiveIndex))
   return new Set(
     releaseGroups.filter((_, index) => {
       const status = results[index]?.status ?? 0
@@ -204,7 +214,7 @@ export function createKworbCharts(cloud: Pick<MetadataCloud, 'batch'>): SpotifyC
       const groups = [...new Set(songs.flatMap((song) => (song.releaseGroup ? [song.releaseGroup] : [])))]
       const [held, [apple]] = await Promise.all([
         archived(cloud, groups),
-        withAppleMusic ? cloud.batch([appleSongs(country)]).catch(() => []) : Promise.resolve([]),
+        withAppleMusic ? artworkBatch(cloud, [appleSongs(country)]) : Promise.resolve([]),
       ])
       const charted = appleSongsIn(apple)
       let found = songs.map(({ item, releaseGroup }) =>
@@ -214,7 +224,7 @@ export function createKworbCharts(cloud: Pick<MetadataCloud, 'batch'>): SpotifyC
       )
       const bare = found.filter((item) => !item.thumbnailUrl)
       if (!withDeezer || bare.length === 0) return found
-      const exact = await cloud.batch(bare.map(exactSearch)).catch(() => [])
+      const exact = await artworkBatch(cloud, bare.map(exactSearch))
       found = found.map((item) => {
         const index = bare.indexOf(item)
         return index < 0 ? item : withArt(item, deezerArt(exactMatch(item, tracksIn(exact[index]))))
