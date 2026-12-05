@@ -35,6 +35,34 @@ Feature: Indexing
     When the administrator adds a title to Never get and removes another
     Then the list shows the change
 
+  @indexing/knaben-form @web
+  Scenario: Adding a public indexer offers its default address
+    Given an instance with no indexers
+    When an administrator chooses Knaben, YTS, TorrentsCSV or SubsPlease in the add form
+    Then the form fills in the selected indexer's default address
+    And the indexer is created only when the administrator submits the form
+
+  @indexing/public-sources @api
+  Scenario: Configured public indexers provide releases to the normal search flow
+    Given an administrator added YTS, TorrentsCSV and SubsPlease
+    When a member searches for releases
+    Then search returns each source's downloadable releases in the same format
+    And the administrator can check each indexer's connection
+
+  @indexing/torznab-form @web
+  Scenario: Jackett is configured through the Torznab form
+    Given an administrator opens the add indexer form
+    When they open the type menu
+    Then Knaben, YTS, TorrentsCSV and SubsPlease come first, followed by Prowlarr and Torznab
+    And choosing Torznab prefills the Jackett aggregate endpoint and submits a Torznab indexer
+    And editing a previously saved Jackett indexer keeps its address and API key
+
+  @indexing/expand-indexer-types @api
+  Scenario: Adding public indexer types preserves existing settings and check history
+    Given an indexer has configured media kinds, a priority, and a saved connection check
+    When the public indexer types migration is applied
+    Then the indexer, its preferences, and its check are preserved
+
   @indexing/indexer-health @web
   Scenario: Each indexer shows its health history, priority and use
     Given indexers with a day of health probes and a week of searches
@@ -45,7 +73,7 @@ Feature: Indexing
   Scenario: Indexers tab has a single add button in the top bar and no duplicate heading
     Given an administrator on the Indexers tab of Admin › Indexing
     When the page renders
-    Then there is only one "Add Prowlarr / Jackett / Torznab" button, in the top bar
+    Then there is only one "Add indexer" button, in the top bar
     And there is no duplicate "Indexers" heading below the top bar so content starts immediately under it
 
   @indexing/indexer-activity @usecase

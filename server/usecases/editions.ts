@@ -12,7 +12,7 @@ import {
   type ProRequirement,
   usagePeriod,
 } from '@shared/editions'
-import { BUILTIN_KNABEN_INDEXER_ID, HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import type { Deps } from './deps'
 
 /** An action Community does not allow: one more item past a limit, or a Pro feature. */
@@ -137,9 +137,7 @@ async function countedNames(deps: Deps, limit: EditionLimit): Promise<string[]> 
     case 'members':
       return deps.membersRepo ? (await deps.membersRepo.list()).map((member) => member.name || member.email) : []
     case 'indexers':
-      return (await deps.indexersRepo.list())
-        .filter((item) => item.id !== BUILTIN_KNABEN_INDEXER_ID)
-        .map((item) => item.description || item.kind)
+      return (await deps.indexersRepo.list()).map((item) => item.description || item.kind)
     case 'notificationChannels':
       return deps.notificationsRepo ? (await deps.notificationsRepo.listChannels()).map((item) => item.label) : []
     case 'listLinks':

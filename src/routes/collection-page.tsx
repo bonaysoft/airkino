@@ -44,7 +44,8 @@ function CollectionView({ collectionKey }: { collectionKey: { id: string } | { t
   if (collection.isPending) return <StageSkeleton />
   if (!collection.data) {
     return (
-      <div className="grid min-h-[60vh] place-items-center px-4 text-ink-2">
+      <div className="relative grid min-h-[60vh] place-items-center px-4 pt-16 text-ink-2">
+        <TopBar />
         {collection.error instanceof ApiError && collection.error.status === 404
           ? t('collectionNotFound')
           : t('collectionFailed')}

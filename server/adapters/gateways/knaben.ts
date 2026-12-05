@@ -1,5 +1,5 @@
 import { type IndexerGateway, IndexerSearchError, type IndexerSearchInput } from '@server/usecases/ports'
-import { DEFAULT_KNABEN_ENDPOINT, type IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types'
 
 const KNABEN_SEARCH_TIMEOUT_MS = 15_000
 const KNABEN_PROBE_TIMEOUT_MS = 10_000
@@ -29,11 +29,11 @@ interface KnabenSearchResponse {
 
 export const knabenIndexerGateway: IndexerGateway = {
   async search(config, input) {
-    return searchKnaben(config.endpoint || DEFAULT_KNABEN_ENDPOINT, input)
+    return searchKnaben(config.endpoint, input)
   },
 
   async probe(config) {
-    const endpoint = config.endpoint || DEFAULT_KNABEN_ENDPOINT
+    const endpoint = config.endpoint
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {

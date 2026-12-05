@@ -645,6 +645,7 @@ function SampleLine(
     )
   }
   const title = addon === 'fanart' ? t('metadataFanartLogo') : sample.title
+  const isLogo = sample.imageShape === 'logo'
   const meta = addon
     ? [
         addon === 'fanart'
@@ -666,10 +667,11 @@ function SampleLine(
             src={sample.imageUrl}
             alt=""
             referrerPolicy="no-referrer"
+            data-theme={isLogo ? 'dark' : undefined}
             className={cn(
               'flex-none rounded-[5px]',
               sampleArtSize(sample.imageShape),
-              sample.imageShape === 'logo' ? 'object-contain' : 'object-cover',
+              isLogo ? 'bg-ground-raise object-contain p-1' : 'object-cover',
             )}
           />
         ) : (

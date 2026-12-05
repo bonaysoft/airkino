@@ -44,7 +44,7 @@ Success means a member goes from "I want this" to playing it, in the browser or 
 
 - **Media kinds:** films, series and anime (TMDB), music (MusicBrainz/ListenBrainz), books (Open Library). All three are first-class.
 - **Acquisition:** a request is the single way to get something not yet in the library. Approval is a per-user policy, and an approved request is fulfilled automatically. Manual release search is the administrator's override.
-- **Torrent search is opt-in:** no indexer is enabled on a new instance. The administrator enables the built-in Knaben adapter or adds Prowlarr. Upstream failures degrade gracefully.
+- **Torrent search is opt-in.** A new instance starts with an empty indexer list. The administrator adds an indexer. Upstream failures degrade gracefully.
 - **Playback:**
   - Archived media plays from a short-lived storage link.
   - A file still downloading is streamed through the Worker from verified pieces buffered in R2 (play while downloading).

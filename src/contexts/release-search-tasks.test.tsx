@@ -81,7 +81,7 @@ describe('release search tasks', () => {
     expect(toastMocks.info.mock.calls[0]?.[1]).toMatchObject({ toasterId: 'release-search' })
   })
 
-  it('points to the indexers settings when no indexer is enabled [spec: admin/builtin-knaben-opt-in]', async () => {
+  it('points to the indexers settings when no indexer is enabled [spec: admin/knaben-opt-in]', async () => {
     mockedSearchMediaReleases.mockRejectedValue(
       new ApiError('No enabled indexers are configured.', 503, 'INDEXER_NOT_CONFIGURED'),
     )
@@ -91,7 +91,7 @@ describe('release search tasks', () => {
 
     await waitFor(() => expect(toastMocks.error).toHaveBeenCalled())
     expect(toastMocks.error.mock.calls[0]?.[1]).toMatchObject({
-      description: expect.stringContaining('System > Indexers'),
+      description: expect.stringContaining('Admin > Indexing'),
     })
   })
 

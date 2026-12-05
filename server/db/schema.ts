@@ -433,7 +433,12 @@ export const indexers = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [check('indexers_kind_check', sql`${table.kind} IN ('prowlarr', 'knaben', 'jackett', 'torznab')`)],
+  (table) => [
+    check(
+      'indexers_kind_check',
+      sql`${table.kind} IN ('prowlarr', 'knaben', 'jackett', 'torznab', 'yts', 'torrentscsv', 'subsplease')`,
+    ),
+  ],
 )
 
 /** How fulfilment uses an indexer: its search order and the media kinds it is searched for. */

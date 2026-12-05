@@ -200,7 +200,6 @@ describe('Admin › Site', () => {
     const lists = within(community).getByText('Synced lists').closest('li') as HTMLElement
     expect(within(lists).getByText('0 / 1')).toBeInTheDocument()
     expect(lists).not.toHaveAttribute('data-full')
-    expect(within(community).getByText('(the built-in Knaben is not counted)', { exact: false })).toBeInTheDocument()
 
     const offer = screen.getByRole('region', { name: 'Unlock everything' })
     expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/billing')

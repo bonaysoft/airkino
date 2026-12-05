@@ -174,10 +174,7 @@ function UsageCell({ item, unlimited }: { item: EditionUsageItem; unlimited: boo
   const { t } = useTranslation()
   const isFull = !unlimited && item.max !== null && item.used >= item.max
   const ratio = item.max ? Math.min(1, item.used / item.max) : 0
-  const detail =
-    [item.names.join(t('listSeparator')), item.limit === 'indexers' ? t('editionKnabenNotCounted') : null]
-      .filter(Boolean)
-      .join(' ') || null
+  const detail = item.names.join(t('listSeparator'))
 
   return (
     <li
