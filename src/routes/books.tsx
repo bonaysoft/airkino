@@ -1,7 +1,6 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import type { BookFormat, LibraryBook, LibraryStateItem, Subscription } from '@shared/types'
-import { UserRound } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import type { BookFormat, LibraryBook, LibraryStateItem } from '@shared/types'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import {
@@ -13,7 +12,7 @@ import {
   progressPercent,
 } from '@/components/books/book-format'
 import { BookPoster, BooksHeader, booksTabPaths } from '@/components/books/books-chrome'
-import { followLine, useFollowedAuthors, useUnfollowAuthor } from '@/components/books/follow-author'
+import { FollowedGrid } from '@/components/follows/followed-grid'
 import {
   EmptyList,
   FilterBar,
@@ -24,6 +23,7 @@ import {
 } from '@/components/title/films-chrome'
 import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
+import { useSubscriptions } from '@/hooks/use-subscription-queries'
 
 const FORMAT_FILTERS = ['all', 'ebook', 'audiobook'] as const
 const STATE_FILTERS = ['reading', 'finished', 'unread'] as const
@@ -176,8 +176,7 @@ export function BooksSavedPage() {
   const view = pick(params.get('view'), SAVED_VIEWS, 'books')
   const { items, loading } = useLibrary()
   const saved = items.filter((item) => item.kind === 'book' && item.savedAt)
-  const authors = useFollowedAuthors(view === 'authors')
-  const follows = authors.data ?? []
+  const authors = useSubscriptions('author', view === 'authors')
   const authorTotal = authors.data?.length
   const count =
     view === 'authors'
@@ -212,7 +211,16 @@ export function BooksSavedPage() {
         />
       </FilterBar>
       {view === 'authors' ? (
-        <FollowedAuthors follows={follows} query={authors} />
+        <FollowedGrid
+          subject="author"
+          query={authors}
+          label={t('bookSavedViewAuthors')}
+          pathOf={(follow) => {
+            const id = bookAuthorIdFromKey(follow.subjectKey)
+            return id ? authorPath(id) : booksTabPaths.saved
+          }}
+          empty={t('bookFollowedAuthorsEmpty')}
+        />
       ) : (
         <SavedBooks saved={saved} loading={loading} />
       )}
@@ -257,73 +265,6 @@ function SavedBooks({ saved, loading }: { saved: LibraryStateItem[]; loading: bo
         </PosterGrid>
       ) : null}
     </>
-  )
-}
-
-/** Books → Saved → Authors: the authors the member follows, each to open or stop following. */
-function FollowedAuthors({
-  follows,
-  query,
-}: {
-  follows: Subscription[]
-  query: ReturnType<typeof useFollowedAuthors>
-}) {
-  const { t } = useTranslation()
-  const { unfollow, pending } = useUnfollowAuthor()
-  if (query.isPending) return <PosterGridSkeleton />
-  if (follows.length === 0) {
-    return <EmptyList>{query.error ? t('bookFollowedAuthorsFailed') : t('bookFollowedAuthorsEmpty')}</EmptyList>
-  }
-  return (
-    <section
-      aria-label={t('bookSavedViewAuthors')}
-      className="grid grid-cols-2 gap-x-3 gap-y-6 px-4 pt-3 pb-10 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:gap-x-[18px] sm:gap-y-8 sm:px-[56px] sm:pt-4 sm:pb-14"
-    >
-      {follows.map((follow) => {
-        const id = bookAuthorIdFromKey(follow.subjectKey)
-        return (
-          <div key={follow.id} className="min-w-0 text-center">
-            <Link to={id ? authorPath(id) : booksTabPaths.saved} className="group/author block">
-              <AuthorAvatar url={follow.imageUrl} />
-              <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{follow.title}</b>
-            </Link>
-            <span className="mt-0.5 block truncate text-[13px] text-ink-3">{followLine(follow, t)}</span>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => unfollow(follow)}
-              className="mt-2 h-8 rounded-full bg-glass px-3.5 font-semibold text-[13px] text-ink transition-colors hover:bg-glass-hover disabled:opacity-60"
-            >
-              {t('bookAuthorUnfollow')}
-            </button>
-          </div>
-        )
-      })}
-    </section>
-  )
-}
-
-function AuthorAvatar({ url }: { url: string | null }) {
-  const [failed, setFailed] = useState(false)
-  const frame =
-    'block aspect-square w-full overflow-hidden rounded-full bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-[400ms] ease-out-quint group-hover/author:-translate-y-1'
-  if (!url || failed) {
-    return (
-      <span className={`${frame} grid place-items-center text-ink-3`}>
-        <UserRound className="size-1/3" strokeWidth={1.4} aria-hidden="true" />
-      </span>
-    )
-  }
-  return (
-    <span className={frame}>
-      <img
-        src={url}
-        alt=""
-        referrerPolicy="no-referrer"
-        className="size-full object-cover object-top"
-        onError={() => setFailed(true)}
-      />
-    </span>
   )
 }
 

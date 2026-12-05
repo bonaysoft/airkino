@@ -49,7 +49,9 @@ describe('series page', () => {
     fireEvent.click(tabs[2] as HTMLElement)
     await waitFor(() => expect(router.state.location.search).toBe('?s=3'))
     expect(await screen.findByText('Season 3 has not aired yet')).toBeInTheDocument()
-    expect(screen.getByText('Follow the series to get new episodes as soon as they air.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Follow the series to hear of its new seasons, or to have them requested.'),
+    ).toBeInTheDocument()
 
     // The old season address opens the same season in the tabs.
     await act(() => router.navigate(`/series/${SEVERANCE}/seasons/2`))
@@ -192,19 +194,13 @@ describe('series page', () => {
     )
   })
 
-  it('follows an airing series through its newest season, and offers no Follow once it has ended [spec: series/follow]', async () => {
-    let availability: TitleAvailability = noAvailability(KEY)
-    const writes: unknown[] = []
-    serveSeries(series({ status: 'Returning Series' }), () => availability)
+  it('follows an airing series to be told of new seasons or to request them, and offers no Follow once it has ended [spec: series/follow, follows/choice]', async () => {
+    const requested: unknown[] = []
+    serveSeries(series({ status: 'Returning Series' }), noAvailability(KEY))
     serveSeason(1, [episode(1)], seasonAvailability(1, {}))
     server.use(
       http.post('/api/requests', async ({ request }) => {
-        writes.push(await request.json())
-        availability = {
-          ...availability,
-          state: 'requested',
-          requests: [{ id: 'r-1', status: 'pending', seasonNumber: 2, rejectionReason: null }],
-        }
+        requested.push(await request.json())
         return HttpResponse.json({ id: 'r-1' }, { status: 201 })
       }),
     )
@@ -213,13 +209,30 @@ describe('series page', () => {
     const follow = await screen.findByRole('button', { name: 'Follow' })
     expect(follow).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('Airing')).toBeInTheDocument()
+    await waitFor(() => expect(follow).toBeEnabled())
     fireEvent.click(follow)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'true'))
-    fireEvent.click(screen.getByRole('button', { name: 'Follow' }))
+    // Being told of new seasons is chosen; a series has no scope to pick.
+    expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new seasons' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Request new seasons' }))
+    expect(screen.queryByRole('menuitemradio', { name: 'Earlier ones too' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Follow' }))
+    const following = await screen.findByRole('button', { name: 'Following' })
+    await waitFor(() => expect(following).toHaveAttribute('aria-pressed', 'true'))
+    expect(following).toHaveAttribute('title', 'Requests new seasons')
+
+    // From Follow, the member changes how they follow it, then stops.
+    fireEvent.click(following)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tell me of new seasons' }))
+    await waitFor(() => expect(followWrites.at(-1)).toEqual({ change: KEY, mode: 'notify' }))
+    // The menu stays open on a change, so the member can stop from it too.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'false'))
-    // Following requests the newest aired season; stopping keeps it.
-    expect(writes).toEqual([{ mediaKey: KEY, seasonNumber: 2 }])
-    expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }, { unfollow: KEY }])
+    expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }, { change: KEY, mode: 'notify' }, { unfollow: KEY }])
+    // Following requests no season: the follow does that as new seasons air.
+    expect(requested).toEqual([])
     view.unmount()
 
     serveSeries(series({ status: 'Ended' }), noAvailability(KEY))
@@ -227,6 +240,23 @@ describe('series page', () => {
     expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
     expect(screen.queryByText('Airing')).toBeNull()
+  })
+
+  it('clears the new seasons of a followed series when its page opens [spec: follows/saved]', async () => {
+    serveSeries(series({ status: 'Returning Series' }), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    follows = [seriesFollow(KEY, 'Severance', { mode: 'notify', newCount: 1 })]
+    const seen: string[] = []
+    server.use(
+      http.post('/api/subscriptions/:key/seen', ({ params }) => {
+        seen.push(decodeURIComponent(String(params.key)))
+        follows = [{ ...(follows[0] as Subscription), newCount: 0 }]
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+    expect(await screen.findByRole('button', { name: 'Following' })).toHaveAttribute('title', 'Nothing new')
+    expect(seen).toEqual([KEY])
   })
 
   it('gets the chosen seasons of an ended series, then shows the request on the page and in My requests [spec: requests/get-series]', async () => {
@@ -318,7 +348,7 @@ describe('series page', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get 1 season · 10 episodes' }))
     await waitFor(() => expect(posted).toEqual([{ mediaKey: KEY, seasonNumber: 2 }]))
-    await waitFor(() => expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }]))
+    await waitFor(() => expect(followWrites).toEqual([{ follow: KEY, mode: 'notify' }]))
   })
 
   it('says once, beside the button, that the weekly quota refused the seasons, and stays open [spec: users/quota-at-control]', async () => {
@@ -367,18 +397,6 @@ describe('series page', () => {
     expect(await within(dialog).findByText(/You have used this week’s 2 season requests/)).toBeInTheDocument()
     expect(within(dialog).queryByText(/approved automatically/)).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'Get 2 seasons · 19 episodes' })).toBeDisabled()
-  })
-
-  it('says beside Follow when the weekly quota refuses it [spec: users/quota-at-control]', async () => {
-    serveSeries(series({ status: 'Returning Series' }), noAvailability(KEY))
-    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
-    const toastError = vi.spyOn(await import('sonner').then((module) => module.toast), 'error')
-    server.use(http.post('/api/requests', () => HttpResponse.json(quotaProblem(), { status: 429 })))
-    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Follow' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/You have used this week’s 1 season requests/)
-    expect(toastError).not.toHaveBeenCalled()
   })
 
   it('shows series core details while extras are pending, then merges ratings and fallback logo as they arrive', async () => {
@@ -469,23 +487,17 @@ function serveSeries(
     http.get('/api/subscriptions', () => HttpResponse.json({ items: follows })),
     http.put('/api/subscriptions/:key', async ({ request, params }) => {
       const subjectKey = decodeURIComponent(String(params.key))
-      followWrites.push({ follow: subjectKey, ...((await request.json()) as object) })
-      const follow: Subscription = {
-        id: `s-${subjectKey}`,
-        subject: 'series',
-        subjectKey,
-        mode: 'auto',
-        scope: null,
-        bookFormats: null,
-        title: media.title,
-        subtitle: null,
-        imageUrl: null,
-        newCount: 0,
-        endedAt: null,
-        createdAt: '2026-12-04T00:00:00Z',
-      }
+      const body = (await request.json()) as Partial<Subscription>
+      followWrites.push({ follow: subjectKey, ...body })
+      const follow = seriesFollow(subjectKey, media.title, { mode: body.mode ?? 'notify' })
       follows = [follow]
       return HttpResponse.json(follow)
+    }),
+    http.patch('/api/subscriptions/:key', async ({ request, params }) => {
+      const body = (await request.json()) as Partial<Subscription>
+      followWrites.push({ change: decodeURIComponent(String(params.key)), ...body })
+      follows = follows.map((follow) => ({ ...follow, ...body }))
+      return HttpResponse.json(follows[0])
     }),
     http.delete('/api/subscriptions/:key', ({ params }) => {
       followWrites.push({ unfollow: decodeURIComponent(String(params.key)) })
@@ -497,6 +509,24 @@ function serveSeries(
 
 let follows: Subscription[] = []
 let followWrites: unknown[] = []
+
+function seriesFollow(subjectKey: string, title: string, extra: Partial<Subscription> = {}): Subscription {
+  return {
+    id: `s-${subjectKey}`,
+    subject: 'series',
+    subjectKey,
+    mode: 'notify',
+    scope: null,
+    bookFormats: null,
+    title,
+    subtitle: null,
+    imageUrl: null,
+    newCount: 0,
+    endedAt: null,
+    createdAt: '2026-12-04T00:00:00Z',
+    ...extra,
+  }
+}
 
 function serveSeason(seasonNumber: number, episodes: MediaEpisode[], availability: SeasonAvailability) {
   const details: MediaSeasonDetails = {

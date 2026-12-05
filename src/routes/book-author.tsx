@@ -1,37 +1,19 @@
 import { bookAuthorKey, parseBookAuthorId } from '@shared/book-address'
-import {
-  AUTHOR_FOLLOW_FORMATS,
-  type AuthorFollowFormat,
-  type BookAuthorBiography,
-  type LibraryBook,
-  type Subscription,
-} from '@shared/types'
-import { Check, UserPlus, UserRound } from 'lucide-react'
+import type { BookAuthorBiography, LibraryBook } from '@shared/types'
+import { UserRound } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
-import { toast } from 'sonner'
 import { authorPath, bookPath, lastFormat, leadAuthor } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
-import { followLine, useUnfollowAuthor } from '@/components/books/follow-author'
+import { FollowControl } from '@/components/follows/follow-control'
 import { EmptyList, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBooksByAuthor } from '@/hooks/use-book-queries'
 import { useBookAuthor, useBookAuthorWorks } from '@/hooks/use-resource-queries'
-import { useFollow } from '@/hooks/use-subscription-queries'
+import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
-import { primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
+import { TopBar } from '@/routes/title-page'
 
 /**
  * An author (`/books/authors/:id`), like a music artist's page: their photo, name, life years and
@@ -46,6 +28,7 @@ export function BookAuthorPage() {
   const navigate = useNavigate()
   const author = valid ? (details.data ?? null) : null
   const state = useLibraryBooksByAuthor(details.isPlaceholderData ? '' : (author?.id ?? ''))
+  useMarkFollowSeen(state.data?.follow)
   // Only the answer for this address names where it lives; a placeholder is the previous author's.
   const canonical = author && !details.isPlaceholderData && author.id !== id ? author.id : null
   useEffect(() => {
@@ -63,6 +46,7 @@ export function BookAuthorPage() {
       </>
     )
   }
+  const followKey = bookAuthorKey(author.id)
   const years = author.birthYear ? `${author.birthYear}–${author.deathYear ?? ''}` : null
   const facts = [years, ...author.alternateNames.slice(0, 2)].filter(Boolean).join(' · ')
 
@@ -93,12 +77,15 @@ export function BookAuthorPage() {
           {facts ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{facts}</div> : null}
           {author.biography ? <AuthorBiography biography={author.biography} /> : null}
           <div className="mt-6 flex gap-3">
-            <FollowAuthor
-              authorId={author.id}
-              name={author.name}
-              following={state.data?.follow ?? null}
-              loading={state.isPending}
-            />
+            {followKey ? (
+              <FollowControl
+                subject="author"
+                subjectKey={followKey}
+                name={author.name}
+                follow={state.data ? state.data.follow : undefined}
+                look="pill"
+              />
+            ) : null}
           </div>
         </div>
       </div>
@@ -160,94 +147,6 @@ function AuthorBooks({ id, mine }: { id: string; mine: LibraryBook[] }) {
         </div>
       ) : null}
     </>
-  )
-}
-
-/**
- * Follow an author, like an artist: their new books are got as they come out, or every earlier one
- * too, in the formats the member picks (an ebook unless they choose otherwise). Once following, the
- * button reads Following and unfollows.
- */
-function FollowAuthor({
-  authorId,
-  name,
-  following,
-  loading,
-}: {
-  authorId: string
-  name: string
-  following: Subscription | null
-  loading: boolean
-}) {
-  const { t } = useTranslation()
-  const follow = useFollow()
-  const pending = follow.isPending
-  const { unfollow, pending: unfollowing } = useUnfollowAuthor()
-  const [format, setFormat] = useState<AuthorFollowFormat>('ebook')
-  const mediaKey = bookAuthorKey(authorId)
-  if (!mediaKey) return null
-
-  if (following) {
-    return (
-      <button
-        type="button"
-        aria-pressed="true"
-        disabled={unfollowing}
-        title={followLine(following, t)}
-        onClick={() => unfollow(following)}
-        className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}
-      >
-        <Check className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        {t('bookAuthorFollowing')}
-      </button>
-    )
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={pending || loading}
-        render={
-          <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
-            <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            {t('bookAuthorFollow')}
-          </button>
-        }
-      />
-      <DropdownMenuContent align="start" sideOffset={8} className="w-64 rounded-xl p-1.5">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('bookFollowFormat')}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={format} onValueChange={(value) => setFormat(value as AuthorFollowFormat)}>
-            {AUTHOR_FOLLOW_FORMATS.map((value) => (
-              <DropdownMenuRadioItem key={value} value={value} className="rounded-lg px-2.5 py-2 text-[14px]">
-                {t(`bookFollowFormat_${value}`)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t('bookFollowScope')}</DropdownMenuLabel>
-          {(['new', 'all'] as const).map((followScope) => (
-            <DropdownMenuItem
-              key={followScope}
-              className="rounded-lg px-2.5 py-2 text-[14px]"
-              onClick={() =>
-                // Following an author gets their books, as it did before follows could only tell.
-                follow.mutate(
-                  { subjectKey: mediaKey, mode: 'auto', scope: followScope, bookFormats: format },
-                  {
-                    onSuccess: () => toast.success(t('bookAuthorFollowed', { name })),
-                    onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
-                  },
-                )
-              }
-            >
-              {followScope === 'new' ? t('bookFollowScopeNew') : t('bookFollowScopeAll')}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

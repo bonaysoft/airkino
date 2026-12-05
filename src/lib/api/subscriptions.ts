@@ -17,7 +17,6 @@ export async function listSubscriptions(subject: SubscriptionSubject) {
 export function followSubject(subjectKey: string, input: SubscriptionInput = {}) {
   return apiRequest<Subscription>(path(subjectKey), 'Failed to follow.', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
 }
@@ -30,4 +29,12 @@ export function unfollowSubject(subjectKey: string): Promise<void> {
 /** The member looked: the follow's new works are no longer new. */
 export function markSubscriptionSeen(subjectKey: string): Promise<void> {
   return apiRequest(`${path(subjectKey)}/seen`, 'Failed to clear the new works.', { method: 'POST' })
+}
+
+/** Changes how a followed subject is followed. */
+export function changeSubscription(subjectKey: string, input: SubscriptionInput) {
+  return apiRequest<Subscription>(path(subjectKey), 'Failed to change the follow.', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
 }

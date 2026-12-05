@@ -41,7 +41,7 @@ Feature: Users and approval policy
   @users/quota-at-control @web
   Scenario: A member sees a used-up weekly quota where they asked
     Given a member whose weekly quota for a kind is used up
-    When they choose Request on a film, request seasons of a series, follow a series or request again
+    When they choose Request on a film, request seasons of a series or request again
     Then the reason and when another request fits appear beside that control, in their language, once
     And Request for a series says the quota is used up instead of promising an instant start, and stays open
 

@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useCreateSeasonRequests, useRequestPolicy } from '@/hooks/use-request-queries'
-import { useFollow } from '@/hooks/use-subscription-queries'
+import { useFollow, useSubscriptionOf } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { hasAired, isAiring, localToday, openSeasonRequest } from '@/lib/series'
@@ -23,7 +23,7 @@ export interface GetSeriesTarget {
 }
 
 /**
- * Getting a series (get.html): choose the seasons, follow new episodes when the series still
+ * Getting a series (get.html): choose the seasons, follow it for new seasons when it still
  * airs, and see whether the request starts at once or waits for an administrator.
  */
 export function GetSeriesDialog({ target, onClose }: { target: GetSeriesTarget | null; onClose: () => void }) {
@@ -65,6 +65,9 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
   const [selected, setSelected] = useState<Set<number> | null>(null)
   const [follow, setFollow] = useState(true)
   const followSeries = useFollow()
+  // A series the member follows already keeps how they follow it.
+  const followed = useSubscriptionOf('series', target.mediaKey)
+  const offerFollow = airing && followed === null
   const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
   const quota = policy.data?.weeklyQuotas?.tv
   const quotaUsed = quota !== undefined && quota.remaining === 0
@@ -89,8 +92,8 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 
   const submit = () => {
     setFailure(null)
-    // Following an airing series requests its later seasons as they air (ADR 0022).
-    if (airing && follow) followSeries.mutate({ subjectKey: target.mediaKey, mode: 'auto' })
+    // Following an airing series tells the member of its later seasons (ADR 0022).
+    if (offerFollow && follow) followSeries.mutate({ subjectKey: target.mediaKey, mode: 'notify' })
     create.mutate(
       {
         mediaKey: target.mediaKey,
@@ -187,16 +190,16 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
             ))}
           </fieldset>
         )}
-        {airing ? (
+        {offerFollow ? (
           <div className="mt-2 flex items-center gap-3.5 rounded-xl bg-glass p-3.5">
             <span className="min-w-0 flex-1">
-              <b className="block font-semibold text-[15px] text-ink">{t('follow')}</b>
+              <b className="block font-semibold text-[15px] text-ink">{t('followAction_series')}</b>
               <small className="mt-0.5 block text-[13px] text-ink-3">{t('getSeriesFollowHint')}</small>
             </span>
             <Switch
               checked={follow}
               onCheckedChange={setFollow}
-              aria-label={t('follow')}
+              aria-label={t('followAction_series')}
               className="data-checked:bg-brand data-unchecked:bg-glass-hover"
             />
           </div>

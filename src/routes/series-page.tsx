@@ -6,13 +6,12 @@ import type {
   SeasonAvailability,
   TitleAvailability,
 } from '@shared/types'
-import { Bell, BellRing, CircleCheck, Clock3, Download, Play, Star, Video } from 'lucide-react'
+import { CircleCheck, Clock3, Download, Play, Star, Video } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { toast } from 'sonner'
+import { FollowControl } from '@/components/follows/follow-control'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
-import { quotaRefusal } from '@/components/requests/request-status'
 import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -22,8 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails, useMediaExtras, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useSeriesPlayback } from '@/hooks/use-playback-queries'
-import { useCreateRequest } from '@/hooks/use-request-queries'
-import { useFollow, useSubscriptions, useUnfollow } from '@/hooks/use-subscription-queries'
+import { useMarkFollowSeen, useSubscriptionOf } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { timeLeft } from '@/lib/players'
 import {
@@ -33,7 +31,6 @@ import {
   firstHeldSeason,
   hasAired,
   isAiring,
-  latestAiredSeason,
   localToday,
   openSeasonRequest,
   orderedSeasons,
@@ -121,7 +118,9 @@ function SeriesStage({
   const airing = isAiring(media)
   const seasonCount = media.seasons.filter((season) => season.seasonNumber > 0).length
   const getSeasons = () => requestItem({ mediaKey: buildTmdbMediaKey('tv', media.id), kind: 'tv', title: media.title })
-  const followSeries = useFollowSeries(media, availability)
+  const mediaKey = buildTmdbMediaKey('tv', media.id)
+  const follow = useSubscriptionOf('series', mediaKey)
+  useMarkFollowSeen(follow)
 
   return (
     <section
@@ -185,7 +184,9 @@ function SeriesStage({
               </ActionSibling>
             )}
           />
-          {airing ? <FollowButton availability={availability} followSeries={followSeries} /> : null}
+          {airing || follow ? (
+            <FollowControl subject="series" subjectKey={mediaKey} name={media.title} follow={follow} look="icon" />
+          ) : null}
           {trailer ? (
             <ActionSibling label={t('trailer')} className="max-sm:hidden" onClick={() => setTrailerOpen(true)}>
               <Video className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
@@ -200,7 +201,6 @@ function SeriesStage({
             ) : null}
           </MoreMenu>
         </div>
-        <RequestRefusal message={followSeries.refusal} className="mt-3" />
 
         {media.overview ? (
           <>
@@ -325,106 +325,6 @@ function SeriesPrimaryAction({
   }
 }
 
-/**
- * Follow: new episodes are got as they air (series.html). Following rides on the member's
- * request for the newest season that has aired; turning it on without one requests that season.
- */
-function FollowButton({
-  availability,
-  followSeries,
-}: {
-  availability: TitleAvailability | undefined
-  followSeries: ReturnType<typeof useFollowSeries>
-}) {
-  const { t } = useTranslation()
-  const { follow, pending } = followSeries
-  const following = useSeriesFollowing(availability?.mediaKey ?? null)
-  return (
-    <ActionSibling
-      label={t('follow')}
-      title={following ? t('seriesFollowingHint') : t('seriesFollowHint')}
-      pressed={following}
-      aria-pressed={following}
-      disabled={pending || !availability}
-      onClick={() => follow(!following)}
-    >
-      {following ? (
-        <BellRing className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
-      ) : (
-        <Bell className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
-      )}
-    </ActionSibling>
-  )
-}
-
-/** Whether the member follows the series (ADR 0022). */
-function useSeriesFollowing(mediaKey: string | null): boolean {
-  const follows = useSubscriptions('series', mediaKey !== null)
-  return Boolean(follows.data?.some((follow) => follow.subjectKey === mediaKey && follow.endedAt === null))
-}
-
-/**
- * Following a series: its later seasons are requested as they air, and its newest aired season is
- * requested now when nobody has. A refusal for the weekly quota is kept for the control to show beside it.
- */
-function useFollowSeries(media: MediaDetails, availability: TitleAvailability | undefined) {
-  const { t, i18n } = useTranslation()
-  const followSubject = useFollow()
-  const unfollow = useUnfollow()
-  const create = useCreateRequest()
-  const mediaKey = buildTmdbMediaKey('tv', media.id)
-  const [refusal, setRefusal] = useState<string | null>(null)
-
-  const follow = async (on: boolean) => {
-    setRefusal(null)
-    try {
-      if (!on) {
-        await unfollow.mutateAsync(mediaKey)
-        toast.success(t('requestUnfollowed', { title: media.title }))
-        return
-      }
-      await followSubject.mutateAsync({ subjectKey: mediaKey, mode: 'auto' })
-      const latest = latestAiredSeason(media.seasons, localToday())
-      const requested = availability?.requests.some(
-        (request) => request.seasonNumber === latest && request.status !== 'rejected',
-      )
-      if (latest !== null && !requested) await create.mutateAsync({ mediaKey, seasonNumber: latest })
-      toast.success(t('seriesFollowed', { title: media.title }))
-    } catch (error) {
-      const quota = quotaRefusal(error, t, i18n.language)
-      if (quota) setRefusal(quota)
-      else toast.error(error instanceof Error ? error.message : t('requestSubmitFailed'))
-    }
-  }
-
-  return { follow, pending: followSubject.isPending || unfollow.isPending || create.isPending, refusal }
-}
-
-function FollowSeasonButton({
-  media,
-  availability,
-}: {
-  media: MediaDetails
-  availability: TitleAvailability | undefined
-}) {
-  const { t } = useTranslation()
-  const { follow, pending, refusal } = useFollowSeries(media, availability)
-  return (
-    <div className="mt-4">
-      <button
-        type="button"
-        disabled={pending || !availability}
-        onClick={() => follow(true)}
-        className="inline-flex h-[38px] items-center gap-2 rounded-[10px] bg-brand px-4 font-semibold text-[14px] text-brand-ink disabled:opacity-60"
-      >
-        <Bell className="size-4" strokeWidth={2} aria-hidden="true" />
-        {t('follow')}
-      </button>
-      <RequestRefusal message={refusal} className="mt-2.5" />
-    </div>
-  )
-}
-
 /** The season tabs and the chosen season's episodes; the chosen season is kept in the URL (?s=). */
 function Seasons({ media, availability }: { media: MediaDetails; availability: TitleAvailability | undefined }) {
   const { t } = useTranslation()
@@ -524,7 +424,8 @@ function SeasonEpisodes({
   const details = useSeasonDetails(media.id, season.seasonNumber, getTmdbLanguage(i18n.language))
   const seasonAvailability = useSeasonAvailability(media.id, season.seasonNumber)
   const playback = useSeriesPlayback(media.id)
-  const following = useSeriesFollowing(buildTmdbMediaKey('tv', media.id))
+  const mediaKey = buildTmdbMediaKey('tv', media.id)
+  const follow = useSubscriptionOf('series', mediaKey)
 
   if (!hasAired(season.airDate, today) && !seasonAvailability.data?.episodes.length) {
     return (
@@ -532,8 +433,12 @@ function SeasonEpisodes({
         <b className="mb-1.5 block text-[18px] text-ink">
           {t('seriesSeasonNotAiredTitle', { season: seasonName(season, t) })}
         </b>
-        {following ? t('seriesNotAiredFollowing') : t('seriesNotAiredFollowHint')}
-        {!following && isAiring(media) ? <FollowSeasonButton media={media} availability={availability} /> : null}
+        {follow ? t('seriesNotAiredFollowing') : t('seriesNotAiredFollowHint')}
+        {follow === null && isAiring(media) ? (
+          <div className="mt-4">
+            <FollowControl subject="series" subjectKey={mediaKey} name={media.title} follow={follow} look="pill" />
+          </div>
+        ) : null}
       </div>
     )
   }
