@@ -440,7 +440,10 @@ describe('metadata preferences', () => {
         save: async (records: unknown[]) => {
           saved.push(...records)
         },
-        listLanguages: async () => ['zh-CN'],
+      },
+      dispatchLanesRepo: {
+        acquire: async () => ({ acquired: true }),
+        release: async () => undefined,
       },
       mediaProvider: {
         ...deps.mediaProvider,
@@ -464,7 +467,8 @@ describe('metadata preferences', () => {
     } as never as Deps
 
     await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))
-    expect(saved.length).toBeGreaterThanOrEqual(2)
+    // 1 movie + 1 followed series across current and next quarter = 3 language-independent schedule records.
+    expect(saved).toHaveLength(3)
   })
 
   it('asks for a refresh of everything older than now', async () => {

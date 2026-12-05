@@ -628,17 +628,15 @@ export const library = sqliteTable(
   (table) => [uniqueIndex('library_user_media_key_idx').on(table.userId, table.mediaKey)],
 )
 
-// Replaceable provider data, keyed by source, language, title and (for series) the period read.
-export const calendarSchedules = sqliteTable(
-  'calendar_schedules',
-  {
-    key: text('key').primaryKey(),
-    schedule: text('schedule', { mode: 'json' }).$type<MediaSchedule>().notNull(),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  // Finds expired snapshots during cache writes.
-  (table) => [index('calendar_schedules_updated_at_idx').on(table.updatedAt)],
-)
+// Replaceable provider data, keyed by source, title and (for series) the quarter read.
+// A null schedule records a failed read until `retry_at` elapses.
+export const calendarSchedules = sqliteTable('calendar_schedule_snapshots', {
+  key: text('key').primaryKey(),
+  schedule: text('schedule', { mode: 'json' }).$type<MediaSchedule>(),
+  updatedAt: integer('updated_at').notNull(),
+  retryAt: integer('retry_at').notNull().default(0),
+  failureCount: integer('failure_count').notNull().default(0),
+})
 
 // Replaceable provider snapshots. The primary key serves card lookups by language and media key.
 export const titleSummaries = sqliteTable(

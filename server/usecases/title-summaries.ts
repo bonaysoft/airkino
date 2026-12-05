@@ -80,6 +80,26 @@ async function readSnapshots(deps: SummaryDeps, source: SourceTarget, titles: re
   return [...distinct].map(([key, title]) => ({ title, record: byKey.get(key) }))
 }
 
+/** Reads persisted summaries for `source`'s locale from D1 without calling the metadata provider. */
+export async function readStoredTitleSummaries(
+  deps: Pick<Deps, 'titleSummariesRepo'>,
+  source: SourceTarget,
+  mediaKeys: readonly string[],
+): Promise<Map<string, MediaSearchItem>> {
+  const results = new Map<string, MediaSearchItem>()
+  if (mediaKeys.length === 0 || !deps.titleSummariesRepo) return results
+  const distinct = [...new Set(mediaKeys)]
+  try {
+    const kept = await deps.titleSummariesRepo.list(summaryLocale(source), distinct)
+    for (const record of kept) {
+      if (record.summary) results.set(record.mediaKey, record.summary)
+    }
+  } catch (error) {
+    console.warn(JSON.stringify({ event: 'title-summaries.read.failed', errorClass: errorName(error) }))
+  }
+  return results
+}
+
 export function summaryValue(result: PromiseSettledResult<MediaSearchItem> | undefined) {
   return result?.status === 'fulfilled' ? result.value : undefined
 }

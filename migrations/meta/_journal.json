@@ -638,6 +638,13 @@
       "when": 1796446651023,
       "tag": "20261205045731_music_artworks_and_artist_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "6",
+      "when": 1796448049149,
+      "tag": "20261205052049_calendar_schedule_cache",
+      "breakpoints": true
     }
   ]
 }

@@ -87,3 +87,24 @@ Feature: Calendar
     Given a library with saved films and followed series
     When the scheduled metadata refresh runs
     Then their calendar schedules and air times are stored for the calendar to reuse
+
+  @calendar/failed-title-backoff @usecase
+  Scenario: A title whose schedule could not be read is not asked for on every view
+    Given a title whose schedule the metadata provider could not return
+    When the calendar is opened again before its retry time
+    Then the title is not read again
+    And the rest of the calendar shows as usual
+
+  @calendar/one-refresh @api
+  Scenario: Browsing many months refreshes each schedule once
+    Given a library whose schedules need refreshing
+    When a member opens several months in quick succession
+    Then each schedule is refreshed at most once
+    And every month shows what the instance already has without waiting
+
+  @calendar/language-shared @usecase
+  Scenario: A schedule read once serves every language
+    Given a schedule read while browsing in one language
+    When another member opens the calendar in another language
+    Then the schedule is not read again
+    And titles show in that member's language
