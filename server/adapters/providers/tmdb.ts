@@ -884,9 +884,19 @@ export async function getMediaSchedule(
   }
 }
 
+const SCHEDULE_BATCH_CHUNK = 50
+
+async function runSequentialBatches(cloud: MetadataCloud, reads: Array<{ provider: 'tmdb'; path: string }>) {
+  const answers = []
+  for (let start = 0; start < reads.length; start += SCHEDULE_BATCH_CHUNK) {
+    answers.push(...(await cloud.batch(reads.slice(start, start + SCHEDULE_BATCH_CHUNK))))
+  }
+  return answers
+}
+
 /**
  * Batched schedule lookup through AirMeta `POST /v1/batch` (50 reads per request),
- * cutting cold-start subrequests from `2N` down to `ceil(N / 50) * 2`.
+ * sent sequentially to stay inside AirMeta's burst rate limits.
  */
 export async function getMediaSchedulesBatch(
   cloud: MetadataCloud,
@@ -895,7 +905,8 @@ export async function getMediaSchedulesBatch(
 ): Promise<Array<PromiseSettledResult<MediaSchedule>>> {
   if (reads.length === 0) return []
   const langParam = encodeURIComponent(language)
-  const firstRound = await cloud.batch(
+  const firstRound = await runSequentialBatches(
+    cloud,
     reads.map(({ kind, id }) => ({
       provider: 'tmdb' as const,
       path:
@@ -970,7 +981,8 @@ export async function getMediaSchedulesBatch(
   }
 
   if (seasonPending.length > 0) {
-    const secondRound = await cloud.batch(
+    const secondRound = await runSequentialBatches(
+      cloud,
       seasonPending.map(({ id, seasonNumbers }) => ({
         provider: 'tmdb' as const,
         path: `tv/${id}?language=${langParam}&append_to_response=${encodeURIComponent(

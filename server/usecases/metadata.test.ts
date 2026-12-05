@@ -438,6 +438,7 @@ describe('metadata preferences', () => {
         save: async (records: unknown[]) => {
           saved.push(...records)
         },
+        listLanguages: async () => ['zh-CN'],
       },
       mediaProvider: {
         ...deps.mediaProvider,

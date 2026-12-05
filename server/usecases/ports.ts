@@ -1479,6 +1479,7 @@ export interface CalendarScheduleRecord {
 export interface CalendarSchedulesRepo {
   list(keys: string[], oldest: number): Promise<CalendarScheduleRecord[]>
   save(records: CalendarScheduleRecord[], oldest: number): Promise<void>
+  listLanguages?(): Promise<string[]>
 }
 
 /** AirMeta, the metadata mirror the official mode reads. */
