@@ -223,10 +223,18 @@ async function startOutsideServices(video: Video, seeder: Seeder): Promise<Outsi
         tv_results: [],
       })
     }
-    if (url.pathname === `/v1/tmdb/movie/${TMDB_ID}/external_ids`) return json(200, { imdb_id: IMDB_ID })
+    const moviePath = `/v1/tmdb/movie/${TMDB_ID}`
+    const movie = { id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01', runtime: 5 }
+    if (url.pathname === `${moviePath}/external_ids`) return json(200, { imdb_id: IMDB_ID })
     if (url.pathname === '/v1/tmdb/genre/movie/list') return json(200, { genres: [] })
-    if (url.pathname === `/v1/tmdb/movie/${TMDB_ID}`) {
-      return json(200, { id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01', runtime: 5 })
+    if (url.pathname === moviePath) return json(200, movie)
+    if (url.pathname === '/v1/batch' && req.method === 'POST') {
+      const { requests } = JSON.parse(Buffer.concat(chunks).toString()) as { requests: Array<{ path: string }> }
+      return json(200, {
+        responses: requests.map(({ path }) =>
+          new URL(path, url).pathname === moviePath ? { status: 200, body: movie } : { status: 404, body: null },
+        ),
+      })
     }
     if (!url.pathname.startsWith('/s3')) return json(404, {})
     if (req.method === 'POST' && url.searchParams.has('uploads')) {

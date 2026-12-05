@@ -17,8 +17,10 @@ import type {
 } from '@shared/types'
 import { ApiError, type ApiPage, apiRequest, query } from './client'
 
-export async function listLibrary(input: LibraryPageInput) {
-  const response = await apiRequest<ApiPage<LibraryMediaPage['items'][number]>>(
+export async function listLibrary(input: LibraryPageInput): Promise<LibraryMediaPage> {
+  const response = await apiRequest<
+    ApiPage<LibraryMediaPage['items'][number]> & { pagination: { totalItems: number; totalPages: number } }
+  >(
     `/api/library/items${query({
       page: input.page,
       pageSize: input.pageSize,
