@@ -176,6 +176,16 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
   const liked = [...likedSongs]
   const likes: string[] = []
   server.use(
+    http.get('/api/music-library/page-state/:key', ({ params }) =>
+      HttpResponse.json({
+        request: null,
+        heldAlbum: params.key === okKey ? album(okKey, 'OK Computer') : null,
+        tracks: params.key === okKey ? okTracks : [],
+        artistAlbums: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A')],
+        savedAlbums: [],
+        favoriteKeys: liked.map((track) => track.mediaKey),
+      }),
+    ),
     http.get('/api/music-library/albums', () =>
       HttpResponse.json({
         items: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A', { releaseYear: '2000', genres: ['electronic'] })],
@@ -279,13 +289,14 @@ describe('Music', () => {
     server.use(
       http.get('/api/catalog/albums/:key', ({ params }) =>
         params.key === okKey
-          ? HttpResponse.json(
-              catalogAlbum(OK, 'OK Computer', [
+          ? HttpResponse.json({
+              ...catalogAlbum(OK, 'OK Computer', [
                 ['Airbag', 't1'],
                 ['Paranoid Android', 't2'],
                 ['Subterranean Homesick Alien', null],
               ]),
-            )
+              relatedAlbums: [catalogAlbum(KID_A, 'Kid A', [])],
+            })
           : HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])),
       ),
       http.post('/api/requests', async ({ request }) => {
@@ -611,8 +622,15 @@ describe('Music', () => {
       http.get('/api/catalog/albums/:key', () =>
         HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])),
       ),
-      http.get('/api/requests', () =>
-        HttpResponse.json({ items: [request], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      http.get('/api/music-library/page-state/:key', () =>
+        HttpResponse.json({
+          request,
+          tracks: [],
+          heldAlbum: null,
+          artistAlbums: [],
+          savedAlbums: [],
+          favoriteKeys: [],
+        }),
       ),
     )
     renderApp(`/music/albums/${BLUE}`, { role: 'user' })
@@ -705,8 +723,8 @@ describe('Music', () => {
       followScope: 'new',
     }
     server.use(
-      http.get('/api/requests', () =>
-        HttpResponse.json({ items: [following], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      http.get('/api/music-library/page-state/:key', () =>
+        HttpResponse.json({ request: following, artistAlbums: [], savedAlbums: [] }),
       ),
       http.delete('/api/requests/:id', ({ params }) => {
         withdrawn.push(String(params.id))
@@ -1121,6 +1139,16 @@ describe('Music addresses', () => {
   function serveSongs() {
     const asked: unknown[] = []
     server.use(
+      http.get('/api/music-library/page-state/:key', ({ params }) =>
+        HttpResponse.json({
+          request: null,
+          heldAlbum: null,
+          artistAlbums: [],
+          savedAlbums: [],
+          favoriteKeys: [],
+          tracks: params.key === paranoidKey ? [{ ...okTracks[1], recordingKey: paranoidKey }] : [],
+        }),
+      ),
       http.get('/api/music-library/tracks', () =>
         HttpResponse.json({ items: [{ ...okTracks[1], recordingKey: paranoidKey }] }),
       ),

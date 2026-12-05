@@ -676,6 +676,13 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/music-library/albums', 'listLibraryAlbums', 'List the albums the drive holds, newest first', 'library'],
   ['get', '/music-library/artists', 'listLibraryArtists', 'List the artists with albums in the drive', 'library'],
   ['get', '/music-library/tracks', 'listLibraryTracks', 'List the songs the drive holds', 'library'],
+  [
+    'get',
+    '/music-library/page-state/{mediaKey}',
+    'getMusicPageState',
+    'Get a member’s music detail page state',
+    'library',
+  ],
   ['get', '/book-library/books', 'listLibraryBooks', 'List the books the drive holds, with your progress', 'library'],
   [
     'get',
@@ -1026,6 +1033,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listLibraryArtists: 'LibraryArtistCollection',
   listLibraryTracks: 'LibraryTrackCollection',
   getLibraryAlbum: 'LibraryAlbumDetails',
+  getMusicPageState: 'MusicPageState',
   listLibraryBooks: 'LibraryBookCollection',
   getLibraryBook: 'LibraryBookResponse',
   putBookProgress: 'BookProgress',
@@ -1197,6 +1205,10 @@ function sessionQueryParameters(operationId: string): object[] {
       queryParameter('from', { type: 'string', format: 'date' }, true),
       queryParameter('to', { type: 'string', format: 'date' }, true),
       language,
+    ],
+    getMusicPageState: [
+      queryParameter('requestedKey', { type: 'string' }),
+      queryParameter('artistKey', { type: 'string' }),
     ],
     listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
     listMusicProfiles: [
@@ -3786,6 +3798,19 @@ function schemas() {
       properties: {
         book: { $ref: '#/components/schemas/LibraryBook' },
         files: { type: 'array', items: { $ref: '#/components/schemas/LibraryBookFile' } },
+      },
+    },
+    MusicPageState: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['request', 'tracks', 'heldAlbum', 'artistAlbums', 'savedAlbums', 'favoriteKeys'],
+      properties: {
+        request: { anyOf: [{ $ref: '#/components/schemas/Request' }, { type: 'null' }] },
+        tracks: { type: 'array', items: { $ref: '#/components/schemas/LibraryTrack' } },
+        heldAlbum: { anyOf: [{ $ref: '#/components/schemas/LibraryAlbum' }, { type: 'null' }] },
+        artistAlbums: { type: 'array', items: { $ref: '#/components/schemas/LibraryAlbum' } },
+        savedAlbums: { type: 'array', items: { $ref: '#/components/schemas/MusicCollection' } },
+        favoriteKeys: { type: 'array', items: { type: 'string' } },
       },
     },
     LibraryAlbumDetails: {

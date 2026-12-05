@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { resolveMusicTargets } from '@server/usecases/media-sources'
 import { getMusicArtistPage } from '@server/usecases/music-artist'
-import { readMusicAlbum, readMusicRecording } from '@server/usecases/music-detail'
+import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from '@server/usecases/music-detail'
 import { getMusicSourceItem } from '@server/usecases/music-source-items'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
@@ -44,7 +44,10 @@ const keySchema = (type: 'release-group' | 'release' | 'recording') =>
     .refine((value) => parseMusicBrainzMediaKey(value)?.resourceType === type, `A ${type} identifier is required`)
 const albumParams = z.object({ mediaKey: keySchema('release-group') })
 /** `link` leaves the preferred edition out and links to it, so the album is one MusicBrainz read. */
-const albumView = z.object({ edition: z.enum(['embed', 'link']).default('embed') })
+const albumView = z.object({
+  edition: z.enum(['embed', 'link']).default('embed'),
+  include: z.literal('artist-albums').optional(),
+})
 const editionParams = z.object({ mediaKey: keySchema('release') })
 const discParams = editionParams.extend({ discNumber: z.coerce.number().int().positive() })
 const trackParams = discParams.extend({ trackNumber: z.coerce.number().int().positive() })
@@ -106,13 +109,9 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
           .musicProvider.album(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey)
         return c.json(albumOverviewRepresentation(c, album))
       }
-      return c.json(
-        albumRepresentation(
-          c,
-          await readMusicAlbum(c.get('deps'), c.req.valid('param').mediaKey),
-          c.req.valid('param').mediaKey,
-        ),
-      )
+      const mediaKey = c.req.valid('param').mediaKey
+      const item = await readMusicAlbum(c.get('deps'), mediaKey)
+      return c.json(await albumWithRelated(c, item, mediaKey, c.req.valid('query').include))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -146,21 +145,20 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
     }
   })
 
-  routes.get('/album-editions/:mediaKey', zValidator('param', editionParams), async (c) => {
-    try {
-      return c.json(
-        albumRepresentation(
-          c,
-          await c
-            .get('deps')
-            .musicProvider.details(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey),
-          c.req.valid('param').mediaKey,
-        ),
-      )
-    } catch (error) {
-      return musicProviderErrorResponse(c, error)
-    }
-  })
+  routes.get(
+    '/album-editions/:mediaKey',
+    zValidator('param', editionParams),
+    zValidator('query', albumView),
+    async (c) => {
+      try {
+        const mediaKey = c.req.valid('param').mediaKey
+        const item = await readMusicAlbum(c.get('deps'), mediaKey)
+        return c.json(await albumWithRelated(c, item, mediaKey, c.req.valid('query').include))
+      } catch (error) {
+        return musicProviderErrorResponse(c, error)
+      }
+    },
+  )
 
   routes.get('/album-editions/:mediaKey/discs', zValidator('param', editionParams), async (c) => {
     try {
@@ -273,6 +271,17 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
       }
     },
   )
+}
+
+async function albumWithRelated(
+  c: Context<AppEnv>,
+  item: MusicAlbumDetails,
+  mediaKey: string,
+  include?: 'artist-albums',
+) {
+  const album = albumRepresentation(c, item, mediaKey)
+  if (!include) return album
+  return { ...album, relatedAlbums: await readRelatedMusicAlbums(c.get('deps'), item) }
 }
 
 function albumRepresentation(

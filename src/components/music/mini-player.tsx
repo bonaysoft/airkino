@@ -16,7 +16,7 @@ import { albumPath, formatClock, songPath } from './music-format'
 export function MiniPlayer() {
   const { t } = useTranslation()
   const player = useMusicPlayer()
-  const favorites = useFavoriteSongs()
+  const favorites = useFavoriteSongs(undefined, Boolean(player.current))
   const track = player.current
   if (player.book) return <BookMiniPlayer />
   if (!track) return null

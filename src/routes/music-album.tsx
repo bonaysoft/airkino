@@ -1,4 +1,4 @@
-import type { LibraryTrack, MusicAlbumDetails, RequestSummary } from '@shared/types'
+import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary } from '@shared/types'
 import {
   Check,
   Clock3,
@@ -37,17 +37,11 @@ import {
   albumKeyOf,
   favoriteTrackInput,
   useFavoriteSongs,
-  useLibraryAlbum,
-  useLibraryAlbums,
   useMusicArtist,
+  useMusicPageState,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
-import {
-  isRequestDownloadActive,
-  requestProgress,
-  useActivityRequests,
-  useWithdrawRequest,
-} from '@/hooks/use-request-queries'
+import { isRequestDownloadActive, requestProgress, useWithdrawRequest } from '@/hooks/use-request-queries'
 import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
@@ -63,11 +57,11 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
   const details = useMusicAlbumPage(key)
   const album = details.album
   const albumKey = album ? albumKeyOf(album) : null
-  const { user } = useAuth()
-  const requests = useActivityRequests(user.id)
-  const request = requests.data?.items.find((item) => item.mediaKey === key || item.mediaKey === albumKey) ?? null
-  const library = useLibraryAlbum(albumKey, Boolean(request))
-  const held = library.data ?? null
+  const artistId = album?.artists.find((artist) => artist.id)?.id ?? null
+  const artistKey = artistId ? `musicbrainz:artist:${artistId}` : null
+  const state = useMusicPageState(albumKey, key, artistKey ?? undefined).data ?? null
+  const request = state?.request ?? null
+  const held = state?.heldAlbum ?? null
 
   if (details.isPending) return <AlbumSkeleton />
   if (!album || !albumKey) {
@@ -80,25 +74,23 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
       </>
     )
   }
-  const tracks = held?.tracks ?? []
+  const tracks = state?.tracks ?? []
   const listed = album.media.flatMap((medium) =>
     medium.tracks.map((track) => ({ disc: medium.position, track, discs: album.media.length })),
   )
   const minutes = totalMinutes(
-    held?.album.durationMs || listed.reduce((total, item) => total + (item.track.lengthMs ?? 0), 0),
+    held?.durationMs || listed.reduce((total, item) => total + (item.track.lengthMs ?? 0), 0),
   )
   const counted = details.tracks === 'ready' || tracks.length > 0
   const meta = [
     album.releaseYear,
     counted ? t('musicTrackCount', { count: listed.length || tracks.length }) : null,
     minutes ? t('musicMinutes', { count: minutes }) : null,
-    albumQualityLabel(held?.album.formats ?? [], tracks),
+    albumQualityLabel(held?.formats ?? [], tracks),
   ]
     .filter(Boolean)
     .join(' · ')
   const coverUrl = album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl
-  const artistId = album.artists.find((artist) => artist.id)?.id ?? null
-  const artistKey = artistId ? `musicbrainz:artist:${artistId}` : null
 
   return (
     <div className="relative">
@@ -134,11 +126,32 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
             )}
           </div>
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{meta}</div>
-          <AlbumActions album={album} albumKey={albumKey} tracks={tracks} request={request} artistKey={artistKey} />
+          <AlbumActions
+            album={album}
+            albumKey={albumKey}
+            tracks={tracks}
+            request={request}
+            artistKey={artistKey}
+            state={state}
+          />
         </div>
       </div>
-      <AlbumTracks state={details.tracks} onRetry={details.retryTracks} album={album} listed={listed} tracks={tracks} />
-      {artistKey ? <MoreByArtist artistKey={artistKey} artist={album.artist ?? ''} current={albumKey} /> : null}
+      <AlbumTracks
+        state={details.tracks}
+        onRetry={details.retryTracks}
+        album={album}
+        listed={listed}
+        tracks={tracks}
+        favoriteKeys={state?.favoriteKeys ?? []}
+      />
+      {artistKey ? (
+        <MoreByArtist
+          artistKey={artistKey}
+          artist={album.artist ?? ''}
+          albums={album.relatedAlbums ?? []}
+          heldAlbums={state?.artistAlbums ?? []}
+        />
+      ) : null}
     </div>
   )
 }
@@ -149,16 +162,18 @@ function AlbumActions({
   tracks,
   request,
   artistKey,
+  state,
 }: {
   album: MusicAlbumDetails
   albumKey: string
   tracks: LibraryTrack[]
   request: RequestSummary | null
   artistKey: string | null
+  state: MusicPageState | null
 }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
-  const saved = useSavedAlbums()
+  const saved = useSavedAlbums(state)
   const { requestItem, pending, refusalFor } = useRequestComposer()
   const liked = saved.has(album.mediaKey) || saved.has(albumKey)
   const likeKey = saved.has(albumKey) ? albumKey : album.mediaKey
@@ -347,14 +362,16 @@ function TrackList({
   album,
   listed,
   tracks,
+  favoriteKeys,
 }: {
   album: MusicAlbumDetails
   listed: Array<{ disc: number; track: MusicAlbumDetails['media'][number]['tracks'][number]; discs: number }>
   tracks: LibraryTrack[]
+  favoriteKeys: string[]
 }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
-  const favorites = useFavoriteSongs()
+  const favorites = useFavoriteSongs(favoriteKeys)
   const byPlace = new Map(tracks.map((track) => [`${track.discNumber}:${track.trackNumber}`, track]))
   const placed = new Set<string>()
   const rows = listed.map(({ disc, track }) => {
@@ -450,15 +467,20 @@ function GetSongButton({ mediaKey, title }: { mediaKey: string; title: string })
 }
 
 /** "<Artist> 的其他专辑": the artist's other albums, the drive's own first. */
-function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artist: string; current: string }) {
+function MoreByArtist({
+  artistKey,
+  artist,
+  albums,
+  heldAlbums,
+}: {
+  artistKey: string
+  artist: string
+  albums: NonNullable<MusicAlbumDetails['relatedAlbums']>
+  heldAlbums: MusicPageState['artistAlbums']
+}) {
   const { t } = useTranslation()
-  const details = useMusicArtist(artistKey)
-  const library = useLibraryAlbums()
-  const held = new Set((library.data ?? []).map((album) => album.mediaKey))
-  const others = (details.data?.albums ?? [])
-    .filter((album) => album.mediaKey !== current)
-    .sort((a, b) => Number(held.has(b.mediaKey)) - Number(held.has(a.mediaKey)))
-    .slice(0, 12)
+  const held = new Set(heldAlbums.map((album) => album.mediaKey))
+  const others = [...albums].sort((a, b) => Number(held.has(b.mediaKey)) - Number(held.has(a.mediaKey))).slice(0, 12)
   if (others.length === 0) return null
   return (
     <section aria-label={t('musicMoreBy', { artist })} className="pb-14">
@@ -496,11 +518,11 @@ function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artis
 export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const { t } = useTranslation()
   const details = useMusicArtist(key)
-  const library = useLibraryAlbums()
-  const saved = useSavedAlbums()
-  const playAlbum = usePlayAlbum()
   const artist = details.data ?? null
-  const mine = (library.data ?? []).filter((album) => album.artistKey === (artist?.mediaKey ?? key))
+  const state = useMusicPageState(artist?.mediaKey ?? null, key).data ?? null
+  const saved = useSavedAlbums(state)
+  const playAlbum = usePlayAlbum()
+  const mine = state?.artistAlbums ?? []
   const held = new Set(mine.map((album) => album.mediaKey))
   const others = (artist?.albums ?? []).filter((album) => !held.has(album.mediaKey))
 
@@ -557,7 +579,12 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
                 {t('musicPlay')}
               </button>
             ) : null}
-            <FollowArtist artistKey={key} name={artist.name} />
+            <FollowArtist
+              artistKey={key}
+              name={artist.name}
+              following={state?.request ?? null}
+              stateReady={state !== null}
+            />
           </div>
         </div>
       </div>
@@ -614,13 +641,20 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
  * Follow an artist: new albums are got as they come out, or with every earlier album too. The
  * member picks which; once following, the button reads Following and unfollows.
  */
-function FollowArtist({ artistKey, name }: { artistKey: string; name: string }) {
+function FollowArtist({
+  artistKey,
+  name,
+  following,
+  stateReady,
+}: {
+  artistKey: string
+  name: string
+  following: RequestSummary | null
+  stateReady: boolean
+}) {
   const { t } = useTranslation()
-  const { user } = useAuth()
-  const requests = useActivityRequests(user.id)
   const { requestItem, pending } = useRequestComposer()
   const withdraw = useWithdrawRequest()
-  const following = requests.data?.items.find((item) => item.mediaKey === artistKey) ?? null
 
   if (following) {
     return (
@@ -645,7 +679,7 @@ function FollowArtist({ artistKey, name }: { artistKey: string; name: string }) 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={pending || requests.isPending}
+        disabled={pending || !stateReady}
         render={
           <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
             <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />

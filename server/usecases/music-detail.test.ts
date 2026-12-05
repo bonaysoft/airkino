@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { readMusicAlbum, readMusicRecording } from './music-detail'
+import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from './music-detail'
+import { MetadataBusyError } from './resource-errors'
 
 const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 
@@ -30,8 +31,8 @@ describe('music detail source selection', () => {
     await expect(readMusicRecording(deps, `musicbrainz:recording:${id}`)).resolves.toMatchObject({
       title: 'Composed song',
     })
-    expect(album).toHaveBeenCalledExactlyOnceWith(id)
-    expect(recording).toHaveBeenCalledExactlyOnceWith(id)
+    expect(album).toHaveBeenCalledExactlyOnceWith(id, false)
+    expect(recording).toHaveBeenCalledExactlyOnceWith(id, false)
     expect(legacyAlbum).not.toHaveBeenCalled()
     expect(legacyRecording).not.toHaveBeenCalled()
   })
@@ -49,5 +50,19 @@ describe('music detail source selection', () => {
     })
     expect(album).not.toHaveBeenCalled()
     expect(recording).not.toHaveBeenCalled()
+  })
+  it('uses one gated discography for the related shelf and keeps optional failures separate', async () => {
+    const { deps } = fixture('managed')
+    const source = { artists: [{ id }], releaseGroupMbid: id } as never
+    const other = { releaseGroupMbid: 'another' }
+    const read = vi.fn(async () => ({ albums: [{ releaseGroupMbid: id }, other] }))
+    Object.assign(deps, { artistAlbums: { read } })
+    await expect(readRelatedMusicAlbums(deps, source)).resolves.toEqual([other])
+    expect(read).toHaveBeenCalledExactlyOnceWith(id, false)
+    read.mockRejectedValueOnce(new Error('offline'))
+    await expect(readRelatedMusicAlbums(deps, source)).resolves.toEqual([])
+    read.mockRejectedValueOnce(new MetadataBusyError(30))
+    await expect(readRelatedMusicAlbums(deps, source)).rejects.toBeInstanceOf(MetadataBusyError)
+    await expect(readRelatedMusicAlbums(deps, { artists: [] } as never)).resolves.toEqual([])
   })
 })

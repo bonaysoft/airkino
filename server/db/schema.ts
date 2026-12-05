@@ -836,6 +836,7 @@ export const connectorSyncJobs = sqliteTable(
 export const musicCollections = sqliteTable(
   'music_collections',
   {
+    coverRetryAt: integer('cover_retry_at').notNull().default(0),
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
@@ -1637,6 +1638,7 @@ export const musicLibraryAlbums = sqliteTable(
     id: text('id').primaryKey(),
     // The MusicBrainz release group, `musicbrainz:release-group:<mbid>`.
     albumKey: text('album_key').notNull(),
+    requestedKey: text('requested_key'),
     title: text('title').notNull(),
     artist: text('artist'),
     // The album's first credited artist, `musicbrainz:artist:<mbid>`.

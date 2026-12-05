@@ -146,6 +146,5 @@ export function withMusicSearchArtwork(provider: MusicProvider, deps: MusicArtwo
       withArtistPhotos(deps, await provider.searchArtists(source, query), limit, options),
     searchSongs: async (source, query, limit, options) =>
       withSongCovers(deps, await provider.searchSongs(source, query), limit, options),
-    discover: async (source, input) => pageWithCovers(deps, await provider.discover(source, input)),
   }
 }

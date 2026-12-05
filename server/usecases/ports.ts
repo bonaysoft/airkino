@@ -1291,6 +1291,7 @@ export interface MusicCollectionsRepo {
       title: string
       description: string | null
       coverUrl: string | null
+      coverRetryAt?: number
       ownerName: string | null
       trackCount: number
       libraryAddedAt: string | null
@@ -1678,14 +1679,17 @@ export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroun
 }
 
 export interface MusicDetailProvider {
-  album(mbid: string): Promise<MusicAlbumDetails & { degraded: boolean }>
-  recording(mbid: string): Promise<MusicRecordingDetails>
+  album(mbid: string, showDeezerArtwork?: boolean): Promise<MusicAlbumDetails & { degraded: boolean }>
+  recording(mbid: string, showDeezerArtwork?: boolean): Promise<MusicRecordingDetails>
   artist(mbid: string, language: string): Promise<Omit<MusicArtistDetails, 'albums'>>
   similar(mbid: string): Promise<NonNullable<MusicArtistDetails['similarArtists']>>
 }
 
 export interface ArtistAlbumsProvider {
-  read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
+  read(
+    mbid: string,
+    showDeezerArtwork?: boolean,
+  ): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
 }
 
 /** Where an artist's biography is read: AirMeta's mirrors, absent when AirMeta does not list one. */
@@ -2652,6 +2656,7 @@ export interface StremioTokensRepo {
 
 /** An album the music index holds, named by MusicBrainz (instance-wide). */
 export interface MusicLibraryAlbumRecord {
+  requestedKey?: string | null
   coverRetryAt?: number
   id: string
   albumKey: string
@@ -2693,6 +2698,8 @@ export interface MusicLibraryTrackRow extends MusicLibraryFileRecord {
 }
 
 export interface MusicLibraryRepo {
+  listSavedAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
+  updateSavedAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
   listAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
   updateAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
   /** Writes an album's MusicBrainz details, keeping its id when it is already indexed. */
@@ -2705,7 +2712,7 @@ export interface MusicLibraryRepo {
   findAlbum(albumKey: string): Promise<MusicLibraryAlbumRecord | null>
   getFile(id: string): Promise<MusicLibraryTrackRow | null>
   /** Every indexed track on an enabled storage, optionally of one album, in album and track order. */
-  listTracks(albumKey?: string): Promise<MusicLibraryTrackRow[]>
+  listTracks(albumKey?: string, recordingKey?: string): Promise<MusicLibraryTrackRow[]>
   /** Completed uploads of album downloads with no music index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
 }

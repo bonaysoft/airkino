@@ -128,6 +128,24 @@ describe('AirMeta music detail', () => {
     ])
   })
 
+  it('uses a CAA fallback when Deezer is unavailable', async () => {
+    const { provider } = fixture({
+      ...detail,
+      coverSource: 'deezer',
+      imageUrl: 'https://deezer.test/large',
+      thumbnailUrl: 'https://deezer.test/small',
+      recording: canonical,
+      title: 'Song',
+      artists: [],
+      length: null,
+      isrcs: [],
+      album: { releaseGroup: id, title: 'Album', year: null },
+    })
+    await expect(provider.recording(id, false)).resolves.toMatchObject({
+      album: { coverArt: { frontUrl: detail.fallbackImageUrl, frontThumbnailUrl: detail.fallbackImageUrl } },
+    })
+  })
+
   it.each([404, 429, 502])('maps HTTP %s', async (status) => {
     const provider = createAirMetaMusicDetail(
       root,

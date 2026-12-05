@@ -21,13 +21,15 @@ import {
   saveMusicAlbum,
   setFavoriteSong,
 } from '@server/usecases/music-library'
-import { parseMusicBrainzMediaKey } from '@shared/media-key'
+import { readMusicPageState } from '@server/usecases/music-page-state'
+import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { problem } from './protocol'
+import { requestRepresentation } from './requests'
 import { idParamsSchema } from './schemas'
 
 const collectionQuerySchema = z.object({
@@ -124,6 +126,24 @@ function registerMusicIndexRoutes(routes: Hono<AppEnv>) {
 
 export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
   registerMusicIndexRoutes(routes)
+  const musicKey = z.string().refine((key) => Boolean(parseMusicBrainzMediaKey(key) || parseMusicBrainzArtistKey(key)))
+  routes.get(
+    '/music-library/page-state/:mediaKey',
+    zValidator('param', z.object({ mediaKey: musicKey })),
+    zValidator('query', z.object({ requestedKey: musicKey.optional(), artistKey: musicKey.optional() })),
+    async (c) => {
+      const { requestedKey, artistKey } = c.req.valid('query')
+      const { request, ...state } = await readMusicPageState(
+        c.get('deps'),
+        c.get('user').id,
+        c.req.valid('param').mediaKey,
+        requestedKey,
+        artistKey,
+        libraryLinks(c),
+      )
+      return c.json({ ...state, request: request ? requestRepresentation(c, request, true) : null })
+    },
+  )
   routes.get('/library/music/collections', zValidator('query', collectionQuerySchema), async (c) => {
     const items = await listMusicCollections(c.get('deps'), c.get('user').id, c.req.valid('query').kind)
     return c.json({ items })

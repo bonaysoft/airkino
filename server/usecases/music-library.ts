@@ -8,8 +8,9 @@ import type {
 import type { Deps } from './deps'
 import { getMusicCollectionWithSubscription } from './media-subscriptions'
 import { readMusicAlbum } from './music-detail'
-import { completeAlbumCover } from './music-files'
+import { albumCoverRetryAt, completeAlbumCover } from './music-files'
 import type { MusicTrackInput } from './ports'
+import { ResourceUpstreamError } from './resource-errors'
 
 /** The member's playlists or saved albums; a saved MusicBrainz album shows Deezer's cover when it has one. */
 export async function listMusicCollections(
@@ -89,7 +90,15 @@ export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: s
 
 export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: string): Promise<MusicCollectionDetails> {
   const album = await readMusicAlbum(deps, mediaKey)
-  const now = new Date().toISOString()
+  if (album.degraded || !album.preferredRelease) {
+    const existing = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', mediaKey)
+    const details = existing && (await getMusicCollectionWithSubscription(deps, userId, existing.id))
+    if (details) return details
+    throw new ResourceUpstreamError('Complete album details are unavailable.')
+  }
+  const nowMs = Date.now()
+  const now = new Date(nowMs).toISOString()
+  const coverUrl = completeAlbumCover(album) ?? null
   const collection = await deps.musicCollectionsRepo.upsert(userId, {
     connectorId: null,
     kind: 'album',
@@ -97,7 +106,8 @@ export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: strin
     externalId: mediaKey,
     title: album.title,
     description: album.disambiguation,
-    coverUrl: completeAlbumCover(album) ?? null,
+    coverUrl,
+    coverRetryAt: albumCoverRetryAt(coverUrl, nowMs),
     ownerName: album.artist,
     trackCount: album.media.reduce((total, medium) => total + medium.tracks.length, 0),
     libraryAddedAt: now,

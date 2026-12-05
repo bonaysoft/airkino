@@ -10978,6 +10978,106 @@
         }
       }
     },
+    "/music-library/page-state/{mediaKey}": {
+      "get": {
+        "operationId": "getMusicPageState",
+        "summary": "Get a member’s music detail page state",
+        "tags": [
+          "library"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "mediaKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "requestedKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artistKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicPageState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/book-library/books": {
       "get": {
         "operationId": "listLibraryBooks",
@@ -35736,6 +35836,64 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryBookFile"
+            }
+          }
+        }
+      },
+      "MusicPageState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request",
+          "tracks",
+          "heldAlbum",
+          "artistAlbums",
+          "savedAlbums",
+          "favoriteKeys"
+        ],
+        "properties": {
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Request"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTrack"
+            }
+          },
+          "heldAlbum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryAlbum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artistAlbums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryAlbum"
+            }
+          },
+          "savedAlbums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicCollection"
+            }
+          },
+          "favoriteKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }

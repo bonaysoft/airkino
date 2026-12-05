@@ -35,7 +35,7 @@ export function createAirMetaArtistAlbums(
   fetchImpl: typeof fetch = fetch,
 ): ArtistAlbumsProvider {
   return {
-    async read(mbid) {
+    async read(mbid, showDeezerArtwork = true) {
       const url = new URL(`/v1/artists/${encodeURIComponent(mbid)}/albums`, origin)
       const response = await fetchImpl(url, {
         headers: { Accept: 'application/json' },
@@ -55,7 +55,7 @@ export function createAirMetaArtistAlbums(
         throw new MusicProviderError('Invalid artist albums response', 502, 'ARTIST_ALBUMS_FAILED')
       const { artist, items } = parsed.data
       return {
-        photoUrl: artist.imageUrl,
+        photoUrl: showDeezerArtwork ? artist.imageUrl : null,
         albums: items.map((item) => ({
           mediaKey: buildMusicBrainzMediaKey('release-group', item.releaseGroup),
           provider: 'musicbrainz',
@@ -73,8 +73,8 @@ export function createAirMetaArtistAlbums(
           secondaryTypes: [],
           disambiguation: null,
           coverArt: {
-            frontUrl: item.imageUrl,
-            frontThumbnailUrl: item.thumbnailUrl ?? item.imageUrl,
+            frontUrl: showDeezerArtwork ? item.imageUrl : null,
+            frontThumbnailUrl: showDeezerArtwork ? (item.thumbnailUrl ?? item.imageUrl) : null,
             backUrl: null,
             backThumbnailUrl: null,
           },

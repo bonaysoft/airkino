@@ -9,10 +9,8 @@ import { albumPath, artistPath, formatClock } from '@/components/music/music-for
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { useAuth } from '@/contexts/auth'
 import { useMusicPlayer } from '@/contexts/music-player'
-import { useLibraryTracks, useMusicRecording } from '@/hooks/use-music-queries'
-import { useActivityRequests } from '@/hooks/use-request-queries'
+import { useMusicPageState, useMusicRecording } from '@/hooks/use-music-queries'
 import { cn } from '@/lib/utils'
 import { AlbumSkeleton, RequestState } from '@/routes/music-album'
 import { ActionSibling, brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
@@ -25,11 +23,9 @@ export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
   const { t } = useTranslation()
   const recording = useMusicRecording(mediaKey)
   const song = recording.data ?? null
-  const { user } = useAuth()
-  const requests = useActivityRequests(user.id)
-  const request = requests.data?.items.find((item) => item.mediaKey === mediaKey) ?? null
-  const library = useLibraryTracks()
-  const held = library.data?.find((track) => track.recordingKey === mediaKey) ?? null
+  const state = useMusicPageState(song?.mediaKey ?? null, mediaKey).data
+  const request = state?.request ?? null
+  const held = state?.tracks[0] ?? null
   const player = useMusicPlayer()
   const { requestItem, pending, refusalFor } = useRequestComposer()
   const navigate = useNavigate()

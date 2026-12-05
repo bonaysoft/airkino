@@ -472,6 +472,7 @@ export interface MusicMedium {
 }
 
 export interface MusicAlbumDetails extends MusicAlbumSearchItem {
+  relatedAlbums?: MusicArtistDetails['albums']
   detailMediaKey: string
   releaseMbid: string | null
   preferredRelease: MusicReleaseSummary | null
@@ -680,6 +681,7 @@ export interface BookAnnotationPatch {
 }
 
 export interface CatalogAlbumEdition extends MusicAlbumSearchItem {
+  relatedAlbums?: MusicArtistDetails['albums']
   resourceType: 'release'
   albumMediaKey: string
   aliases: MusicAlias[]
@@ -691,6 +693,8 @@ export interface CatalogAlbumEdition extends MusicAlbumSearchItem {
 }
 
 export interface CatalogAlbum extends MusicAlbumSearchItem {
+  degraded?: boolean
+  relatedAlbums?: MusicArtistDetails['albums']
   resourceType: 'release-group'
   aliases: MusicAlias[]
   preferredEdition: CatalogAlbumEdition | null
@@ -3269,3 +3273,12 @@ export type LiveEvent =
   | { type: 'request.changed' }
   | { type: 'storage-scan.changed'; id: string }
   | { type: 'downloader.changed'; id: string }
+
+export interface MusicPageState {
+  request: RequestSummary | null
+  tracks: LibraryTrack[]
+  heldAlbum: LibraryAlbum | null
+  artistAlbums: LibraryAlbum[]
+  savedAlbums: MusicCollectionSummary[]
+  favoriteKeys: string[]
+}

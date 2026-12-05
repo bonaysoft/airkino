@@ -9,7 +9,12 @@ const num = z.number().nullable()
 const credit = z.object({ mbid: str, name: z.string(), joinPhrase: z.string() })
 const edition = z.object({ mbid: z.string(), title: z.string(), date: str, country: str, status: str })
 const images = z.object({ imageUrl: str, thumbnailUrl: str })
-const detail = images.extend({ requestedId: z.string(), degraded: z.boolean(), fallbackImageUrl: str })
+const detail = images.extend({
+  requestedId: z.string(),
+  degraded: z.boolean(),
+  fallbackImageUrl: str,
+  coverSource: z.enum(['deezer', 'caa']).nullable().optional(),
+})
 const album = detail.extend({
   releaseGroup: z.string(),
   title: z.string(),
@@ -54,10 +59,13 @@ const similar = z.object({
   items: z.array(images.extend({ deezerId: z.string(), name: z.string(), mbid: str })).max(20),
 })
 
-function cover(value: z.infer<typeof detail>, backUrl: string | null = null) {
+function cover(value: z.infer<typeof detail>, showDeezerArtwork: boolean, backUrl: string | null = null) {
+  const suppress = !showDeezerArtwork && value.coverSource === 'deezer'
+  const image = suppress ? null : value.imageUrl
+  const thumbnail = suppress ? null : value.thumbnailUrl
   return {
-    frontUrl: value.imageUrl ?? value.fallbackImageUrl,
-    frontThumbnailUrl: value.thumbnailUrl ?? value.imageUrl ?? value.fallbackImageUrl,
+    frontUrl: image ?? value.fallbackImageUrl,
+    frontThumbnailUrl: thumbnail ?? image ?? value.fallbackImageUrl,
     backUrl,
     backThumbnailUrl: null,
   }
@@ -89,7 +97,7 @@ export function createAirMetaMusicDetail(
     return parsed.data
   }
   return {
-    async album(mbid) {
+    async album(mbid, showDeezerArtwork = true) {
       const value = await read(`/v1/albums/${encodeURIComponent(mbid)}`, mbid, album)
       const mediaKey = key('release-group', value.releaseGroup)
       const preferred = value.preferredRelease
@@ -137,7 +145,7 @@ export function createAirMetaMusicDetail(
         primaryType: value.primaryType,
         secondaryTypes: value.secondaryTypes,
         disambiguation: null,
-        coverArt: cover(value, value.backImageUrl),
+        coverArt: cover(value, showDeezerArtwork, value.backImageUrl),
         releaseMbid: preferred?.mbid ?? null,
         preferredRelease: preferred && {
           ...asEdition(preferred),
@@ -152,7 +160,7 @@ export function createAirMetaMusicDetail(
         genres: value.genres,
       }
     },
-    async recording(mbid) {
+    async recording(mbid, showDeezerArtwork = true) {
       const value = await read(`/v1/recordings/${encodeURIComponent(mbid)}`, mbid, recording)
       const album = value.album
       return {
@@ -168,7 +176,7 @@ export function createAirMetaMusicDetail(
           title: album.title,
           releaseYear: album.year == null ? null : String(album.year),
           primaryType: null,
-          coverArt: cover(value),
+          coverArt: cover(value, showDeezerArtwork),
         },
       }
     },

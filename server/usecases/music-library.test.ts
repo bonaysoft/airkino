@@ -152,15 +152,40 @@ describe('saving a music album', () => {
     Object.assign(deps, {
       musicDetail: { album: read },
       mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
-      metadataCloud: { baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}` },
+      metadataCloud: {
+        providers: async () => ['deezer'],
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      },
     })
     const save = vi.spyOn(deps.musicCollectionsRepo, 'upsert')
 
     await saveMusicAlbum(deps, 'user-1', mediaKey)
 
-    expect(read).toHaveBeenCalledExactlyOnceWith(id)
+    expect(read).toHaveBeenCalledExactlyOnceWith(id, true)
     expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({ coverUrl: cover, externalId: mediaKey }))
     expect(getTracks()).toMatchObject([{ coverUrl: cover, release: { coverUrl: cover } }])
+  })
+
+  it('keeps existing saved tracks when the composed response is degraded or missing its edition', async () => {
+    const { deps } = createDeps()
+    const save = vi.spyOn(deps.musicCollectionsRepo, 'upsert')
+    const replace = vi.spyOn(deps.musicCollectionsRepo, 'replaceTracks')
+    const read = vi.fn(async () => ({ degraded: true, preferredRelease: {}, media: [] }))
+    Object.assign(deps, {
+      musicDetail: { album: read },
+      mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
+      metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://airmeta.test' },
+    })
+    const key = 'musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    await expect(saveMusicAlbum(deps, 'user-1', key)).rejects.toThrow('Complete album details')
+    await setFavoriteSong(deps, 'user-1', track, true)
+    save.mockClear()
+    replace.mockClear()
+    await expect(saveMusicAlbum(deps, 'user-1', key)).resolves.toMatchObject({ tracks: [{ mediaKey: track.mediaKey }] })
+    read.mockResolvedValueOnce({ degraded: false, preferredRelease: null as never, media: [] })
+    await expect(saveMusicAlbum(deps, 'user-1', key)).resolves.toMatchObject({ tracks: [{ mediaKey: track.mediaKey }] })
+    expect(save).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it('reads the album through the resolved MusicBrainz and Cover Art Archive targets', async () => {

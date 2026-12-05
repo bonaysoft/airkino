@@ -4,6 +4,7 @@ import {
   downloadUploads,
   type MusicLibraryAlbumRow,
   type MusicLibraryFileRow,
+  musicCollections,
   musicLibraryAlbums,
   musicLibraryFiles,
   musicTracks,
@@ -23,6 +24,24 @@ type Db = ReturnType<typeof createDb>
 
 export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
   return {
+    listSavedAlbumsDueForCover(now, limit) {
+      return db
+        .select({ id: musicCollections.id, albumKey: musicCollections.externalId })
+        .from(musicCollections)
+        .where(
+          and(
+            eq(musicCollections.kind, 'album'),
+            eq(musicCollections.provider, 'musicbrainz'),
+            isNotNull(musicCollections.libraryAddedAt),
+            lte(musicCollections.coverRetryAt, now),
+          ),
+        )
+        .orderBy(asc(musicCollections.coverRetryAt), asc(musicCollections.id))
+        .limit(limit)
+    },
+    async updateSavedAlbumCover(id, coverUrl, coverRetryAt) {
+      await db.update(musicCollections).set({ coverUrl, coverRetryAt }).where(eq(musicCollections.id, id))
+    },
     listAlbumsDueForCover(now, limit) {
       const held = db
         .select({ id: musicLibraryFiles.id })
@@ -52,6 +71,7 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
         .values({
           id: crypto.randomUUID(),
           albumKey: album.albumKey,
+          requestedKey: album.requestedKey,
           title: album.title,
           artist: album.artist,
           artistKey: album.artistKey,
@@ -66,6 +86,7 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
         .onConflictDoUpdate({
           target: musicLibraryAlbums.albumKey,
           set: {
+            requestedKey: album.requestedKey ?? undefined,
             title: album.title,
             artist: album.artist,
             artistKey: album.artistKey,
@@ -91,7 +112,10 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
     },
 
     async findAlbum(albumKey) {
-      const [row] = await db.select().from(musicLibraryAlbums).where(eq(musicLibraryAlbums.albumKey, albumKey))
+      const [row] = await db
+        .select()
+        .from(musicLibraryAlbums)
+        .where(or(eq(musicLibraryAlbums.albumKey, albumKey), eq(musicLibraryAlbums.requestedKey, albumKey)))
       return row ? toAlbum(row) : null
     },
 
@@ -100,8 +124,16 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
       return row ?? null
     },
 
-    listTracks(albumKey) {
-      return tracks(db, albumKey ? eq(musicLibraryAlbums.albumKey, albumKey) : undefined)
+    listTracks(albumKey, recordingKey) {
+      return tracks(
+        db,
+        and(
+          albumKey
+            ? or(eq(musicLibraryAlbums.albumKey, albumKey), eq(musicLibraryAlbums.requestedKey, albumKey))
+            : undefined,
+          recordingKey ? eq(musicLibraryFiles.recordingKey, recordingKey) : undefined,
+        ),
+      )
     },
 
     async listUnindexedArchivedFiles(limit) {
@@ -178,6 +210,7 @@ function toAlbum(row: MusicLibraryAlbumRow): MusicLibraryAlbumRecord {
   return {
     id: row.id,
     albumKey: row.albumKey,
+    requestedKey: row.requestedKey,
     title: row.title,
     artist: row.artist,
     artistKey: row.artistKey,

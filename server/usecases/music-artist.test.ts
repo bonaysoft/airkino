@@ -49,7 +49,7 @@ describe('composed artist page', () => {
     expect(artist).toHaveBeenCalledOnce()
     expect(artist).toHaveBeenCalledWith(requested, 'zh-CN')
     expect(similar).toHaveBeenCalledWith(canonical)
-    expect(discography).toHaveBeenCalledWith(canonical)
+    expect(discography).toHaveBeenCalledWith(canonical, true)
     expect(page).toMatchObject({
       mbid: canonical,
       photoUrl: expect.any(String),

@@ -5,6 +5,7 @@ import type {
   MusicFavoriteTrackInput,
   MusicIdSource,
   MusicIdType,
+  MusicPageState,
   MusicReleaseKind,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ import {
   getFavoriteSongs,
   getLibraryAlbum,
   getMusicArtist,
+  getMusicPageState,
   getMusicRecording,
   getMusicSourceItem,
   listLibraryAlbums,
@@ -90,15 +92,16 @@ export function useImportedPlaylists() {
 }
 
 /** The member's liked albums (saved album collections), and liking or unliking one. */
-export function useSavedAlbums() {
+export function useSavedAlbums(state?: MusicPageState | null) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const collections = useQuery({
     queryKey: queryKeys.music.library('album'),
     queryFn: async () => (await listMusicCollections('album')).items,
+    enabled: state === undefined,
   })
   const find = (mediaKey: string): MusicCollectionSummary | null =>
-    collections.data?.find((item) => item.externalId === mediaKey) ?? null
+    (state === undefined ? collections.data : state?.savedAlbums)?.find((item) => item.externalId === mediaKey) ?? null
   const mutation = useMutation({
     mutationFn: async (mediaKey: string) => {
       const saved = find(mediaKey)
@@ -106,7 +109,10 @@ export function useSavedAlbums() {
     },
     onSuccess: async (_result, mediaKey) => {
       const wasSaved = Boolean(find(mediaKey))
-      await queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') }),
+        queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
+      ])
       toast.success(wasSaved ? t('musicAlbumUnliked') : t('musicAlbumLiked'))
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('albumSaveFailed')),
@@ -120,20 +126,28 @@ export function useSavedAlbums() {
 }
 
 /** The member's liked songs, and liking or unliking one. */
-export function useFavoriteSongs() {
+export function useFavoriteSongs(favoriteKeys?: string[], enabled = true) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const favorites = useQuery({ queryKey: queryKeys.music.favorites, queryFn: getFavoriteSongs })
+  const favorites = useQuery({
+    queryKey: queryKeys.music.favorites,
+    queryFn: getFavoriteSongs,
+    enabled: enabled && favoriteKeys === undefined,
+  })
   const mutation = useMutation({
     mutationFn: ({ track, selected }: { track: MusicFavoriteTrackInput; selected: boolean }) =>
       setFavoriteSong(track, selected),
     onSuccess: async (_payload, variables) => {
-      await queryClient.invalidateQueries({ queryKey: ['music', 'library'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['music', 'library'] }),
+        queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
+      ])
       toast.success(variables.selected ? t('favoriteSongAdded') : t('favoriteSongRemoved'))
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('favoriteSongFailed')),
   })
-  const has = (mediaKey: string) => favorites.data?.tracks.some((track) => track.mediaKey === mediaKey) ?? false
+  const has = (mediaKey: string) =>
+    favoriteKeys?.includes(mediaKey) ?? favorites.data?.tracks.some((track) => track.mediaKey === mediaKey) ?? false
   return {
     favorites,
     has,
@@ -217,4 +231,13 @@ function releaseKind(value: string | null): MusicReleaseKind {
   if (normalized === 'album' || normalized === 'single' || normalized === 'ep' || normalized === 'broadcast')
     return normalized
   return normalized ? 'other' : 'unknown'
+}
+
+export function useMusicPageState(mediaKey: string | null, requestedKey?: string, artistKey?: string) {
+  return useQuery({
+    queryKey: ['music', 'drive', 'page', mediaKey, requestedKey, artistKey],
+    queryFn: () => getMusicPageState(mediaKey ?? '', requestedKey, artistKey),
+    enabled: Boolean(mediaKey),
+    refetchInterval: (query) => pollUnlessLive(query.state.data?.request?.stage === 'downloading' ? 15_000 : false)(),
+  })
 }

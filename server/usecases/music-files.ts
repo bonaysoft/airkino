@@ -18,7 +18,7 @@ import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { readMusicAlbum } from './music-detail'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
-import { MetadataBusyError, ResourceNotFoundError } from './resource-errors'
+import { MetadataBusyError, ResourceNotFoundError, ResourceUpstreamError } from './resource-errors'
 
 /** How many unindexed album uploads one backfill run indexes. */
 const BACKFILL_LIMIT = 30
@@ -148,8 +148,16 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
   const release = await claimMetadataRead(deps.dispatchLanesRepo, 'music-library-artwork-backfill')
   if (!release) return
   try {
-    const due = await repo.listAlbumsDueForCover(now, ARTWORK_BACKFILL_ALBUM_LIMIT)
-    for (const album of due) {
+    const [archived, saved] = await Promise.all([
+      repo.listAlbumsDueForCover(now, ARTWORK_BACKFILL_ALBUM_LIMIT),
+      repo.listSavedAlbumsDueForCover?.(now, ARTWORK_BACKFILL_ALBUM_LIMIT) ?? [],
+    ])
+    const due = archived.flatMap((album, index) => [
+      { ...album, update: repo.updateAlbumCover },
+      ...(saved[index] ? [{ ...saved[index], update: repo.updateSavedAlbumCover }] : []),
+    ])
+    due.push(...saved.slice(archived.length).map((album) => ({ ...album, update: repo.updateSavedAlbumCover })))
+    for (const album of due.slice(0, ARTWORK_BACKFILL_ALBUM_LIMIT)) {
       if (await isMetadataCoolingDown(deps, now)) break
       let cover: string | null | undefined
       try {
@@ -157,15 +165,19 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
       } catch (error) {
         if (error instanceof MetadataBusyError) {
           if (deps.instanceSettingsRepo) await noteMetadataBusy(deps, error, now)
-          await repo.updateAlbumCover(album.id, undefined, now + error.retryAfterSeconds * 1000)
+          await album.update?.(album.id, undefined, now + error.retryAfterSeconds * 1000)
           break
         }
       }
-      await repo.updateAlbumCover(album.id, cover, now + (cover ? COVER_REFRESH_MS : COVER_RETRY_MS))
+      await album.update?.(album.id, cover, albumCoverRetryAt(cover, now))
     }
   } finally {
     await release()
   }
+}
+
+export function albumCoverRetryAt(coverUrl: string | null | undefined, now: number): number {
+  return now + (coverUrl ? COVER_REFRESH_MS : COVER_RETRY_MS)
 }
 
 export function completeAlbumCover(album: MusicAlbumDetails & { degraded: boolean }): string | null | undefined {
@@ -183,14 +195,21 @@ async function isMetadataCoolingDown(deps: Deps, now: number): Promise<boolean> 
  */
 async function indexedAlbum(deps: Deps, mediaKey: string, now = Date.now()): Promise<MusicLibraryAlbumRecord> {
   const key = parseMusicBrainzMediaKey(mediaKey)
-  if (key?.resourceType === 'release-group') {
-    const known = await deps.musicLibraryRepo.findAlbum(mediaKey)
-    if (known && known.tracks.length > 0) return known
-  }
+  const known = await deps.musicLibraryRepo.findAlbum(mediaKey)
+  if (known && known.tracks.length > 0) return known
   const details = await readMusicAlbum(deps, mediaKey)
+  if (details.degraded || !details.preferredRelease) {
+    if (known) return known
+    throw new ResourceUpstreamError('Complete album details are unavailable.')
+  }
   const coverUrl = completeAlbumCover(details) ?? null
   return deps.musicLibraryRepo.upsertAlbum(
-    { ...albumRecord(details), coverUrl, coverRetryAt: now + (coverUrl ? COVER_REFRESH_MS : COVER_RETRY_MS) },
+    {
+      ...albumRecord(details),
+      coverUrl,
+      coverRetryAt: albumCoverRetryAt(coverUrl, now),
+      requestedKey: key?.resourceType === 'release-group' && details.mediaKey !== mediaKey ? mediaKey : null,
+    },
     now,
   )
 }
@@ -248,8 +267,12 @@ export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
 }
 
 /** Every track the drive holds, newest album first and in track order. */
-export async function listLibraryTracks(deps: Deps, links: MusicLibraryLinks): Promise<LibraryTrack[]> {
-  const rows = await deps.musicLibraryRepo.listTracks()
+export async function listLibraryTracks(
+  deps: Deps,
+  links: MusicLibraryLinks,
+  recordingKey?: string,
+): Promise<LibraryTrack[]> {
+  const rows = await deps.musicLibraryRepo.listTracks(undefined, recordingKey)
   return rows.map((row) => toTrack(row, links))
 }
 

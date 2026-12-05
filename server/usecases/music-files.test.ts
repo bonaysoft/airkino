@@ -117,7 +117,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
       return record
     },
     async findAlbum(key) {
-      return albums.find((item) => item.albumKey === key) ?? null
+      return albums.find((item) => item.albumKey === key || item.requestedKey === key) ?? null
     },
     async createFile(record) {
       if (files.some((file) => file.objectKey === record.objectKey)) return false
@@ -168,6 +168,15 @@ vi.mock('./media-sources', () => ({
 }))
 
 describe('music index', () => {
+  it('uses the indexed canonical album for later files addressed by a merged MBID', async () => {
+    const old = 'musicbrainz:release-group:11111111-1111-4111-8111-111111111111'
+    const { deps, detailsSpy, albums } = fakeDeps()
+    await indexArchivedMusicFile(deps, archived({ mediaKey: old }))
+    await indexArchivedMusicFile(deps, archived({ mediaKey: old, objectKey: 'second.flac' }))
+    expect(detailsSpy).toHaveBeenCalledOnce()
+    expect(albums).toMatchObject([{ albumKey: ALBUM_KEY, requestedKey: old }])
+  })
+
   it('places an album file on its track and reads MusicBrainz once per album [spec: music/album-auto-library]', async () => {
     const { deps, files, detailsSpy } = fakeDeps()
     expect(await albumArchiveFolder(deps, ALBUM_KEY)).toBe('Music/Radiohead/OK Computer (1997)')
@@ -379,7 +388,7 @@ describe('held album cover refresh', () => {
     const release = vi.fn(async () => {})
     Object.assign(deps, {
       musicDetail: { album: read },
-      metadataCloud: { baseUrl: () => 'mb' },
+      metadataCloud: { baseUrl: () => 'mb', providers: async () => ['deezer'] },
       instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown },
       dispatchLanesRepo: { acquire, release },
     })
@@ -391,9 +400,22 @@ describe('held album cover refresh', () => {
     const { deps, read, release, listAlbumsDueForCover, updateAlbumCover } = fixture()
     await backfillMusicArtwork(deps, 100)
     expect(listAlbumsDueForCover).toHaveBeenCalledWith(100, ARTWORK_BACKFILL_ALBUM_LIMIT)
-    expect(read).toHaveBeenCalledWith(GROUP)
+    expect(read).toHaveBeenCalledWith(GROUP, true)
     expect(updateAlbumCover).toHaveBeenCalledWith('held', 'https://cover/250', expect.any(Number))
     expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes covers on saved albums that have no archived files', async () => {
+    const { deps, listAlbumsDueForCover, updateAlbumCover } = fixture()
+    listAlbumsDueForCover.mockResolvedValueOnce([])
+    const updateSavedAlbumCover = vi.fn()
+    Object.assign(deps.musicLibraryRepo, {
+      listSavedAlbumsDueForCover: async () => [{ id: 'saved', albumKey: ALBUM_KEY }],
+      updateSavedAlbumCover,
+    })
+    await backfillMusicArtwork(deps, 100)
+    expect(updateSavedAlbumCover).toHaveBeenCalledExactlyOnceWith('saved', 'https://cover/250', expect.any(Number))
+    expect(updateAlbumCover).not.toHaveBeenCalled()
   })
 
   it('keeps the previous cover on degraded responses, missing editions and failures', async () => {

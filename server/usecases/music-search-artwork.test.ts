@@ -45,9 +45,7 @@ describe('search-only artwork batching', () => {
     await expect(provider.search({} as never, {} as never)).resolves.toMatchObject({
       results: [{ coverArt: { frontUrl: cover.imageUrl } }, track, { ...track, releaseMbid: null }],
     })
-    await expect(provider.discover({} as never, {} as never)).resolves.toMatchObject({
-      results: [{ coverArt: { frontUrl: cover.imageUrl } }],
-    })
+    await expect(provider.discover({} as never, {} as never)).resolves.toEqual({ results: [album] })
     await expect(provider.searchArtists({} as never, 'artist', 1)).resolves.toMatchObject([
       { photoUrl: cover.thumbnailUrl },
       { name: 'Other artist' },
@@ -56,7 +54,7 @@ describe('search-only artwork batching', () => {
       { coverUrl: cover.thumbnailUrl },
       { album: null },
     ])
-    expect(albumCovers).toHaveBeenCalledTimes(3)
+    expect(albumCovers).toHaveBeenCalledTimes(2)
     expect(artistPhotos).toHaveBeenCalledOnce()
   })
 
@@ -75,8 +73,12 @@ describe('search-only artwork batching', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       albumCovers.mockRejectedValueOnce(new MetadataBusyError(30)).mockRejectedValueOnce(new Error('down'))
-      await expect(provider.discover({} as never, {} as never)).resolves.toEqual({ results: [album] })
-      await expect(provider.discover({} as never, {} as never)).resolves.toEqual({ results: [album] })
+      await expect(provider.search({} as never, {} as never)).resolves.toMatchObject({
+        results: [album, track, { ...track, releaseMbid: null }],
+      })
+      await expect(provider.search({} as never, {} as never)).resolves.toMatchObject({
+        results: [album, track, { ...track, releaseMbid: null }],
+      })
       expect(extendMetadataCooldown).toHaveBeenCalledOnce()
       expect(warn).toHaveBeenCalledOnce()
     } finally {

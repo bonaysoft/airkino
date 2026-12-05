@@ -31,7 +31,7 @@ export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: 
     enabledAddons(deps),
   ])
   const [discography, similarArtists] = await Promise.all([
-    deps.artistAlbums?.read(artist.mbid),
+    deps.artistAlbums?.read(artist.mbid, Boolean(deezer)),
     deezer ? deps.musicDetail.similar(artist.mbid) : [],
   ])
   const fanart = Boolean(addons.targets.fanart)
