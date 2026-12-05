@@ -105,6 +105,64 @@ describe('Douban Book', () => {
   })
 })
 
+describe('Douban book lists', () => {
+  it('reads the Top 250 from a start, and new books, with their large covers', async () => {
+    const fetch = stubFetch((url) =>
+      Response.json({
+        title: url.includes('top250') ? '豆瓣读书 Top 250' : '豆瓣-新书速递',
+        items: url.includes('top250')
+          ? [
+              {
+                rank: 26,
+                id: '1003479',
+                title: '中国历代政治得失',
+                cover: 'https://img9.doubanio.com/view/subject/s/public/s1319205.jpg',
+                rating: 9.2,
+                votes: 85773,
+                info: '钱穆 / 生活·读书·新知三联书店 / 2001 / 12.00元',
+              },
+            ]
+          : [
+              {
+                rank: null,
+                id: '38176014',
+                title: '咚咚吊桥，坠落',
+                cover: 'https://img3.doubanio.com/view/subject/s/public/s35659678.jpg',
+                rating: 7.5,
+                votes: 288,
+                info: '[日] 绫辻行人 / 2026-10 / 新星出版社 / 56.00元 / 平装',
+              },
+              { id: '38632499', title: '白痴', cover: null, info: '[俄]陀思妥耶夫斯基 / 2026-10 / 江苏凤凰文艺出版社' },
+            ],
+      }),
+    )
+    const top = await bookAddonsProvider.doubanList(DOUBAN, 'top250', 25)
+    const latest = await bookAddonsProvider.doubanList(DOUBAN, 'latest', 0)
+
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([`${DOUBAN}/top250?start=25`, `${DOUBAN}/latest`])
+    expect(top).toEqual([
+      {
+        id: '1003479',
+        title: '中国历代政治得失',
+        authors: ['钱穆'],
+        year: 2001,
+        coverUrl: 'https://img9.doubanio.com/view/subject/l/public/s1319205.jpg',
+        rating: 9.2,
+        votes: 85773,
+      },
+    ])
+    expect(latest.map((hit) => [hit.id, hit.authors, hit.year, hit.coverUrl])).toEqual([
+      ['38176014', ['绫辻行人'], 2026, 'https://img3.doubanio.com/view/subject/l/public/s35659678.jpg'],
+      ['38632499', ['陀思妥耶夫斯基'], 2026, null],
+    ])
+  })
+
+  it('throws when the list cannot be read', async () => {
+    stubFetch(() => new Response('down', { status: 502 }))
+    await expect(bookAddonsProvider.doubanList(DOUBAN, 'latest', 0)).rejects.toMatchObject({ status: 502 })
+  })
+})
+
 describe('Google Books', () => {
   it('reads the volume of that ISBN, skipping ones that only mention it', async () => {
     const fetch = stubFetch(() =>

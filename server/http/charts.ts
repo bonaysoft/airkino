@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { discoverBooks } from '@server/usecases/books'
+import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
 import {
@@ -82,6 +82,12 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
           page: input.page,
           pageSize: input.pageSize,
         })
+      } else if (chart.source === 'doubanbook') {
+        result = await readDoubanBookChart(deps, {
+          list: chart.id === 'books-douban-top250' ? 'top250' : 'latest',
+          page: input.page,
+          pageSize: input.pageSize,
+        })
       } else if (chart.source === 'kworb') {
         if (!SPOTIFY_CHART_COUNTRIES.includes(input.country as (typeof SPOTIFY_CHART_COUNTRIES)[number])) {
           return problem(c, 422, 'validation-error', 'Spotify does not chart this country')
@@ -130,7 +136,10 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
     // ListenBrainz and Open Library do not report exact totals.
-    if (!['tmdb', 'deezer', 'applemusic', 'kworb'].includes(chart.source) || chart.id === 'screen-trending')
+    if (
+      !['tmdb', 'deezer', 'applemusic', 'kworb', 'doubanbook'].includes(chart.source) ||
+      chart.id === 'screen-trending'
+    )
       return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })
     return c.json({
       items,

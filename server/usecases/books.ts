@@ -12,7 +12,13 @@ import type {
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
-import { BookProviderError, type DoubanBookEdition, type DoubanBookHit, type GoogleBooksVolume } from './ports'
+import {
+  BookProviderError,
+  type DoubanBookEdition,
+  type DoubanBookHit,
+  type DoubanBookList,
+  type GoogleBooksVolume,
+} from './ports'
 
 /** How many of a book's Chinese ISBNs are looked up on Douban. */
 const DOUBAN_ISBN_LOOKUPS = 3
@@ -141,6 +147,49 @@ function doubanSearchItem(hit: DoubanBookHit): BookSearchItem {
     isbnCandidates: [],
     editionKeys: [],
     aliases: [],
+  }
+}
+
+/** Douban's Top 250 lists twenty-five books a page. */
+const TOP250_PAGE = 25
+const TOP250_SIZE = 250
+
+/**
+ * A Douban book list AirMeta keeps warm, paged as Airkino pages: the Top 250, or new books
+ * (新书速递), which is one page. Each book goes by its Douban id, so it opens without waiting on
+ * a match to Open Library; its page moves to the Open Library work when there is one.
+ */
+export async function readDoubanBookChart(
+  deps: Deps,
+  input: { list: DoubanBookList; page: number; pageSize: number },
+): Promise<ResourcePage<BookSearchItem>> {
+  const { douban } = await bookAddonBases(deps)
+  const addons = deps.bookAddons
+  if (!douban || !addons) throw new BookProviderError('Douban Book is turned off.', 404)
+  const from = (input.page - 1) * input.pageSize
+  if (input.list === 'latest') {
+    const hits = await addons.doubanList(douban, 'latest', 0)
+    return pageOf(hits.slice(from, from + input.pageSize), input, hits.length)
+  }
+  const to = Math.min(TOP250_SIZE, from + input.pageSize)
+  const first = Math.floor(from / TOP250_PAGE) * TOP250_PAGE
+  const starts: number[] = []
+  for (let start = first; start < to; start += TOP250_PAGE) starts.push(start)
+  const pages = await Promise.all(starts.map((start) => addons.doubanList(douban, 'top250', start)))
+  return pageOf(pages.flat().slice(from - first, to - first), input, TOP250_SIZE)
+}
+
+function pageOf(
+  hits: DoubanBookHit[],
+  input: { page: number; pageSize: number },
+  total: number,
+): ResourcePage<BookSearchItem> {
+  return {
+    // Douban's lists are of editions in Chinese.
+    results: hits.map((hit) => ({ ...doubanSearchItem(hit), languages: ['chi'] })),
+    page: input.page,
+    totalPages: Math.ceil(total / input.pageSize),
+    totalResults: total,
   }
 }
 

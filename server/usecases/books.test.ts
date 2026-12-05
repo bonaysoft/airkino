@@ -1,6 +1,6 @@
 import type { BookDetails, BookSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { discoverBooks, getBook, listBookEditions, readDoubanCover, searchBooks } from './books'
+import { discoverBooks, getBook, listBookEditions, readDoubanBookChart, readDoubanCover, searchBooks } from './books'
 import type { Deps } from './deps'
 import {
   type BookIdMatch,
@@ -95,6 +95,18 @@ function bookDeps(
     doubanByIsbn: vi.fn(async (_base: string, isbn: string) => (isbn === '9787536692930' ? doubanEdition() : null)),
     doubanBook: vi.fn(async () => doubanEdition()),
     doubanSearch: vi.fn(async (): Promise<DoubanBookHit[]> => []),
+    doubanList: vi.fn(
+      async (_base: string, list: string, start: number): Promise<DoubanBookHit[]> =>
+        Array.from({ length: list === 'top250' ? 25 : 19 }, (_, index) => ({
+          id: String(1000 + start + index),
+          title: `书 ${start + index + 1}`,
+          authors: ['作者'],
+          year: 2026,
+          coverUrl: `https://img1.doubanio.com/view/subject/l/public/s${start + index}.jpg`,
+          rating: null,
+          votes: null,
+        })),
+    ),
     googleByIsbn: vi.fn(async (): Promise<GoogleBooksVolume | null> => null),
     doubanCover: vi.fn(async () => new Response('jpeg')),
   }
@@ -391,5 +403,48 @@ describe('a book search in Chinese', () => {
     await searchBooks(deps, 'dune', 1, 20)
     await searchBooks(deps, '刘慈欣', 2, 20)
     expect(bookAddons.doubanSearch).not.toHaveBeenCalled()
+  })
+})
+
+describe("Douban's book lists [spec: books/douban-charts]", () => {
+  it('pages the Top 250 as Airkino pages it, each book at its Douban id with its cover through Airkino', async () => {
+    const { deps, bookAddons } = bookDeps()
+    const page = await readDoubanBookChart(deps, { list: 'top250', page: 2, pageSize: 24 })
+
+    // Books 25 to 48 sit on Douban's first two pages of twenty-five.
+    expect(bookAddons.doubanList.mock.calls.map(([base, list, start]) => [base, list, start])).toEqual([
+      ['https://metadata.airkino.test/v1/doubanbook', 'top250', 0],
+      ['https://metadata.airkino.test/v1/doubanbook', 'top250', 25],
+    ])
+    expect(page).toMatchObject({ page: 2, totalPages: 11, totalResults: 250 })
+    expect(page.results).toHaveLength(24)
+    expect(page.results[0]).toMatchObject({
+      mediaKey: 'doubanbook:book:1024',
+      title: '书 25',
+      authors: ['作者'],
+      languages: ['chi'],
+      firstPublishYear: 2026,
+      coverUrl: `/api/book-covers/douban?url=${encodeURIComponent('https://img1.doubanio.com/view/subject/l/public/s24.jpg')}`,
+    })
+    expect(page.results.at(-1)?.title).toBe('书 48')
+  })
+
+  it('reads new books as one page', async () => {
+    const { deps } = bookDeps()
+    await expect(readDoubanBookChart(deps, { list: 'latest', page: 1, pageSize: 24 })).resolves.toMatchObject({
+      totalPages: 1,
+      totalResults: 19,
+    })
+    await expect(readDoubanBookChart(deps, { list: 'latest', page: 2, pageSize: 24 })).resolves.toMatchObject({
+      results: [],
+    })
+  })
+
+  it('reads nothing while Douban Book is turned off', async () => {
+    const { deps, bookAddons } = bookDeps({ off: ['doubanbook'] })
+    await expect(readDoubanBookChart(deps, { list: 'top250', page: 1, pageSize: 24 })).rejects.toBeInstanceOf(
+      BookProviderError,
+    )
+    expect(bookAddons.doubanList).not.toHaveBeenCalled()
   })
 })

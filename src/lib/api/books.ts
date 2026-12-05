@@ -30,6 +30,13 @@ export async function discoverBooks(input: BookDiscoveryInput) {
   )
 }
 
+/** The Douban book lists AirMeta keeps warm: the Top 250 and new books (新书速递). */
+export type DoubanBookChart = 'top250' | 'new'
+
+export async function readDoubanBookChart(chart: DoubanBookChart, input: { page: number; pageSize: number }) {
+  return readChartEntries<BookSearchItem>(`books-douban-${chart}`, input)
+}
+
 export async function getBookDetails(mediaKey: string, language?: string) {
   const key = parseMediaKey(mediaKey)
   return apiRequest<BookDetails>(

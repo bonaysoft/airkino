@@ -18,6 +18,14 @@ export const chartDefinitions = [
     source: 'openlibrary',
   },
   {
+    id: 'books-douban-top250',
+    title: 'Douban Book Top 250',
+    itemTypes: ['book'],
+    periods: [],
+    source: 'doubanbook',
+  },
+  { id: 'books-douban-new', title: 'New books on Douban', itemTypes: ['book'], periods: [], source: 'doubanbook' },
+  {
     id: 'album-editions-popular',
     title: 'Most listened album editions',
     itemTypes: ['album-edition'],

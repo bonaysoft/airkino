@@ -112,6 +112,7 @@ export const queryKeys = {
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,
+    douban: (chart: string, pageSize: number) => ['books', 'douban', chart, pageSize] as const,
     details: (mediaKey: string) => ['books', 'details', mediaKey] as const,
     drive: {
       books: ['books', 'drive', 'books'] as const,
