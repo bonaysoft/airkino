@@ -76,7 +76,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
 
   for (const [scope, upstream] of [
     ['people', ['/v1/tmdb/search/person']],
-    ['music', ['/v1/providers', '/v1/search/albums']],
+    ['music', ['/v1/search/albums']],
     ['books', ['/v1/providers', '/v1/books/search']],
   ] as const) {
     resetMetadataCloudListings()
