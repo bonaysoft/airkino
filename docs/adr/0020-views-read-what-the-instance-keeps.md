@@ -1,6 +1,6 @@
 # ADR 0020: Views read what the instance keeps; AirMeta is read once, in bounded background work
 
-- Status: accepted
+- Status: accepted; decision 2 limited to what members hold by [ADR 0021](0021-airmeta-composes-public-metadata.md) (public metadata comes composed from AirMeta and is not kept)
 - Date: 2026-12-05
 
 ## Context
