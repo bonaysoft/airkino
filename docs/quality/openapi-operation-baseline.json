@@ -28993,6 +28993,10 @@
                 "minimum": 0
               }
             }
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "The chart is queued for preparation."
           }
         }
       },

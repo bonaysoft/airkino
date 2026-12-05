@@ -875,3 +875,42 @@ it('spends one cold fifty-entry chart per refresh when the next would exceed six
   expect(result.refreshed).toBe(1)
   expect(chart).toHaveBeenCalledTimes(1)
 })
+
+it('queues first use during cooldown and keeps a build that completes after a new cooldown starts', async () => {
+  const instanceSettingsRepo = inMemorySettings()
+  const musicChartSnapshotsRepo = inMemorySnapshots()
+  const dispatchLanesRepo = inMemoryLanes()
+  const entryPage = pageOf([entry('deezer', 'album', 'deezer:album:1')])
+  const chart = vi.fn(async () => {
+    await holdMetadataCooldown({ instanceSettingsRepo }, 60, Date.now())
+    return entryPage
+  })
+  const { deps } = depsWith(['deezer'], chart)
+  const options = { ...deps, instanceSettingsRepo, musicChartSnapshotsRepo, dispatchLanesRepo }
+  const first = await readMusicChart(options, query)
+  expect(first.results).toEqual(entryPage.results)
+  const other = { ...query, genreId: 132 }
+  expect(await readMusicChart(options, other)).toMatchObject({ results: [], pending: true })
+  expect(musicChartSnapshotsRepo.store.has('albums-top:132')).toBe(true)
+  expect((await readMusicChart(options, query)).results).toEqual(first.results)
+  expect(chart).toHaveBeenCalledTimes(1)
+})
+
+it('queues a busy build and yields to the same lane while a refresh owns it', async () => {
+  const instanceSettingsRepo = inMemorySettings()
+  const musicChartSnapshotsRepo = inMemorySnapshots()
+  const dispatchLanesRepo = inMemoryLanes()
+  const chart = vi.fn(async () => {
+    throw new MetadataBusyError(60)
+  })
+  const { deps } = depsWith(['deezer'], chart)
+  const options = { ...deps, instanceSettingsRepo, musicChartSnapshotsRepo, dispatchLanesRepo }
+  const now = Date.now()
+  const key = 'music-chart-snapshots'
+  await dispatchLanesRepo.acquire(key, 'refresh', new Date(now).toISOString(), new Date(now + 60_000).toISOString())
+  expect(await readMusicChart(options, query)).toMatchObject({ results: [], pending: true })
+  expect(chart).not.toHaveBeenCalled()
+  await dispatchLanesRepo.release(key, 'refresh', new Date(now).toISOString(), new Date(now).toISOString())
+  expect(await readMusicChart(options, query)).toMatchObject({ results: [], pending: true })
+  expect(chart).toHaveBeenCalledTimes(1)
+})
