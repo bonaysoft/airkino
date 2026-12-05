@@ -19,7 +19,7 @@ import { getBook } from './books'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
-import { readingBookCard } from './reading-cards'
+import { readingBookCard, refreshReadingCards, warmReadingCards } from './reading-cards'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** How many unindexed book uploads one backfill run indexes. */
@@ -75,6 +75,7 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
     downloadId: file.downloadId,
     createdAt: now,
   })
+  warmReadingCards(deps, [{ kind: 'book', mediaKey: file.mediaKey }], true)
   return true
 }
 
@@ -82,9 +83,13 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
 export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
   let indexed = 0
   let failed = 0
+  const indexedKeys = new Set<string>()
   for (const file of await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)) {
     try {
-      if (await indexArchivedBookFile(deps, file)) indexed += 1
+      if (await indexArchivedBookFile(deps, file)) {
+        indexed += 1
+        indexedKeys.add(file.mediaKey)
+      }
     } catch (error) {
       failed += 1
       console.warn(
@@ -95,6 +100,13 @@ export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; 
         }),
       )
     }
+  }
+  if (!deps.defer) {
+    await refreshReadingCards(
+      deps,
+      [...indexedKeys].map((mediaKey) => ({ kind: 'book', mediaKey })),
+      true,
+    )
   }
   return { indexed, failed }
 }

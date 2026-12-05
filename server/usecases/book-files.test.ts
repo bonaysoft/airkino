@@ -14,11 +14,13 @@ import {
 } from './book-files'
 import type { Deps } from './deps'
 import type {
+  BookIdentityRecord,
   BookLibraryBookRecord,
   BookLibraryFileRecord,
   BookLibraryFileRow,
   BookLibraryRepo,
   BookProgressRecord,
+  ReadingCardRecord,
 } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
@@ -131,6 +133,44 @@ describe('book index', () => {
     )
     getBook.mockRejectedValueOnce(new Error('down'))
     expect(await bookArchiveFolder(fakeDeps().deps, BOOK_KEY, 'ebook')).toBeNull()
+  })
+
+  it('keeps the held identity in deferred work after indexing an ISBN', async () => {
+    const mediaKey = 'isbn:book:9787536692930'
+    const { deps } = fakeDeps()
+    const jobs: (() => Promise<void>)[] = []
+    const match = vi.fn(async () => ({ openLibraryWork: 'OL17267881W', isbn13: ['9787536692930'] }))
+    const cards = new Map<string, ReadingCardRecord>()
+    const identities = new Map<string, BookIdentityRecord>()
+    const fixture = {
+      ...deps,
+      defer: (job: () => Promise<void>) => jobs.push(job),
+      instanceSettingsRepo: { getMany: async () => ({}) },
+      bookIds: { match },
+      readingCardsRepo: {
+        list: async () => [...cards.values()],
+        save: async (row: ReadingCardRecord) => {
+          cards.set(row.mediaKey, row)
+        },
+      },
+      bookIdentitiesRepo: {
+        list: async () => [...identities.values()],
+        save: async (row: BookIdentityRecord) => {
+          identities.set(row.mediaKey, row)
+        },
+      },
+    } as unknown as Deps
+    await indexArchivedBookFile(fixture, archived({ mediaKey }))
+    expect(match).not.toHaveBeenCalled()
+    expect(jobs).toHaveLength(1)
+    await jobs[0]()
+    expect(cards.get(mediaKey)?.card?.title).toBe('The Three-Body Problem')
+    expect(identities.get(mediaKey)?.workKey).toBe(BOOK_KEY)
+    expect(match).toHaveBeenCalledTimes(1)
+
+    await indexArchivedBookFile(fixture, archived({ mediaKey }))
+    await jobs[1]()
+    expect(match).toHaveBeenCalledTimes(1)
   })
 
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {

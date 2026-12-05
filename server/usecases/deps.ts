@@ -10,6 +10,7 @@ import type {
   BackgroundTasksRepo,
   BookAddonsProvider,
   BookAnnotationsRepo,
+  BookIdentitiesRepo,
   BookIdMap,
   BookLibraryRepo,
   BookProvider,
@@ -112,6 +113,7 @@ export interface Deps {
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
+  bookIdentitiesRepo?: BookIdentitiesRepo
   readingCardsRepo?: ReadingCardsRepo
   titleSummariesRepo: TitleSummariesRepo
   defer?: (work: () => Promise<void>) => void

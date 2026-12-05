@@ -1,4 +1,5 @@
 import type { BookDetails, ReadingCard } from '@shared/types'
+import { keepBookIdentities, needsBookIdentity } from './book-identities'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
@@ -29,46 +30,54 @@ export async function listReadingCards(deps: Deps, rows: LibraryRecord[]) {
   return byKey
 }
 
-export function warmReadingCards(deps: Deps, rows: LibraryRecord[]) {
+type ReadingCardTitle = Pick<LibraryRecord, 'kind' | 'mediaKey'>
+
+export function warmReadingCards(deps: Deps, rows: ReadingCardTitle[], held = false) {
+  if (!deps.readingCardsRepo || !rows.length) return
+  deps.defer?.(() => refreshReadingCards(deps, rows, held))
+}
+
+export async function refreshReadingCards(deps: Deps, rows: ReadingCardTitle[], held = false): Promise<void> {
   const repo = deps.readingCardsRepo
   if (!repo || !rows.length) return
-  deps.defer?.(async () => {
-    const now = Date.now()
-    if (await metadataCooldownUntil(deps, now)) return
-    const release = await claimMetadataRead(deps.dispatchLanesRepo, 'reading-cards')
-    if (!release) return
-    try {
-      const selected = rows.slice(0, MAX_REFRESH)
-      const kept = new Map(
-        (await repo.list(selected.map(({ mediaKey }) => mediaKey))).map((record) => [record.mediaKey, record]),
-      )
-      for (const { kind, mediaKey } of selected) {
-        if (await metadataCooldownUntil(deps, Date.now())) break
-        const previous = kept.get(mediaKey)
-        if (previous && (previous.retryAt > now || (previous.card && previous.updatedAt > now - FRESH_MS))) continue
-        let card: ReadingCard
-        try {
-          if (kind === 'book') {
-            card = readingBookCard(await getBook(deps, mediaKey))
-          } else {
-            const { title, coverUrl, author, platform, status, attributionUrl } = await getNovel(deps, mediaKey)
-            card = { kind: 'novel', title, coverUrl, author, platform, status, attributionUrl }
-          }
-        } catch (error) {
-          const busy = await noteMetadataBusy(deps, error, Date.now())
-          await repo.save({
-            mediaKey,
-            card: previous?.card ?? null,
-            updatedAt: previous?.updatedAt ?? now,
-            retryAt: now + HOUR_MS,
-          })
-          if (busy) break
-          continue
+  const now = Date.now()
+  if (await metadataCooldownUntil(deps, now)) return
+  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'reading-cards')
+  if (!release) return
+  try {
+    const selected = rows.slice(0, MAX_REFRESH)
+    const kept = new Map(
+      (await repo.list(selected.map(({ mediaKey }) => mediaKey))).map((record) => [record.mediaKey, record]),
+    )
+    for (const { kind, mediaKey } of selected) {
+      if (await metadataCooldownUntil(deps, Date.now())) break
+      const previous = kept.get(mediaKey)
+      if (previous && (previous.retryAt > now || (previous.card && previous.updatedAt > now - FRESH_MS))) continue
+      let card: ReadingCard
+      try {
+        if (kind === 'book') {
+          card = readingBookCard(await getBook(deps, mediaKey))
+        } else {
+          const { title, coverUrl, author, platform, status, attributionUrl } = await getNovel(deps, mediaKey)
+          card = { kind: 'novel', title, coverUrl, author, platform, status, attributionUrl }
         }
-        await repo.save({ mediaKey, card, updatedAt: Date.now(), retryAt: 0 })
+      } catch (error) {
+        const busy = await noteMetadataBusy(deps, error, Date.now())
+        await repo.save({
+          mediaKey,
+          card: previous?.card ?? null,
+          updatedAt: previous?.updatedAt ?? now,
+          retryAt: now + HOUR_MS,
+        })
+        if (busy) break
+        continue
       }
-    } finally {
-      await release()
+      await repo.save({ mediaKey, card, updatedAt: Date.now(), retryAt: 0 })
     }
-  })
+    if (held) {
+      await keepBookIdentities(deps, selected.map(({ mediaKey }) => mediaKey).filter(needsBookIdentity), new Map())
+    }
+  } finally {
+    await release()
+  }
 }

@@ -1994,3 +1994,13 @@ export const readingCards = sqliteTable('reading_cards', {
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),
 })
+
+export const bookIdentities = sqliteTable('book_identities', {
+  mediaKey: text('media_key').primaryKey(),
+  workKey: text('work_key'),
+  doubanAuthorIds: text('douban_author_ids', { mode: 'json' }).$type<string[]>(),
+  retryAt: integer('retry_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+})
