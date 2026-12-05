@@ -380,6 +380,10 @@ describe('music index', () => {
     const deps = {
       ...base.deps,
       musicArtworkRepo,
+      dispatchLanesRepo: {
+        acquire: async () => ({ acquired: true }),
+        release: async () => {},
+      },
       musicArtwork: { albumCovers, artistPhotos },
       metadataCloud: {
         baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
