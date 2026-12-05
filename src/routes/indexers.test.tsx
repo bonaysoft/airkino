@@ -4,7 +4,6 @@ import {
   type IndexerActivity,
   type IndexerSearchItem,
   type IndexerSummary,
-  type NeverGetEntry,
 } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
@@ -97,10 +96,9 @@ function release(id: string, title: string, seeders: number, sizeGb: number): In
   }
 }
 
-function serveIndexing(options: { neverGet?: NeverGetEntry[] } = {}) {
+function serveIndexing() {
   let rules: FulfilmentRules = structuredClone(DEFAULT_FULFILMENT_RULES)
   const saved: FulfilmentRules[] = []
-  const neverGet = [...(options.neverGet ?? [])]
   server.use(
     http.get('/api/indexers', () => HttpResponse.json({ items: [knabenFixture, prowlarr] })),
     http.get('/api/indexer-activity', () => HttpResponse.json({ items: activity() })),
@@ -123,23 +121,6 @@ function serveIndexing(options: { neverGet?: NeverGetEntry[] } = {}) {
           release('c', 'The.Zone.of.Interest.2023.1080p.BluRay.x265', 903, 9.4),
         ],
       })
-    }),
-    http.get('/api/never-get', () => HttpResponse.json({ items: neverGet })),
-    http.delete('/api/never-get/:key', ({ params }) => {
-      const index = neverGet.findIndex((entry) => entry.mediaKey === decodeURIComponent(String(params.key)))
-      if (index >= 0) neverGet.splice(index, 1)
-      return new HttpResponse(null, { status: 204 })
-    }),
-    http.put('/api/never-get/:key', async ({ params, request }) => {
-      const body = (await request.json()) as { title: string; note: string | null }
-      const entry = {
-        mediaKey: decodeURIComponent(String(params.key)),
-        title: body.title,
-        note: body.note,
-        createdAt: '2026-12-02T00:00:00.000Z',
-      }
-      neverGet.unshift(entry)
-      return HttpResponse.json(entry)
     }),
     http.get('/api/catalog/items', () =>
       HttpResponse.json({
@@ -336,30 +317,5 @@ describe('Indexing', () => {
     // Each change is saved.
     await waitFor(() => expect(saved.at(-1)?.video).toMatchObject({ maxSizeGb: 15, preferBrowserPlayable: false }))
     expect(saved.at(-1)?.video.tiers[0]).toBe('1080p')
-  })
-
-  it('adds a title to Never get and removes another [spec: indexing/never-get-list]', async () => {
-    serveIndexing({
-      neverGet: [
-        {
-          mediaKey: 'tmdb:movie:1',
-          title: 'The Hunger Games',
-          note: 'own the Blu-ray',
-          createdAt: '2026-11-01T00:00:00Z',
-        },
-      ],
-    })
-    renderApp('/admin/indexers?tab=rules')
-
-    expect(await screen.findByText('The Hunger Games · own the Blu-ray')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove The Hunger Games from the list' }))
-    await waitFor(() => expect(screen.queryByText('The Hunger Games · own the Blu-ray')).toBeNull())
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add to Never get' })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search titles' }), { target: { value: 'avengers' } })
-    fireEvent.click(await within(dialog).findByRole('button', { name: /Avengers: Doomsday/ }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add to Never get' })).toBeNull())
-    expect(await screen.findByText('Avengers: Doomsday')).toBeInTheDocument()
   })
 })

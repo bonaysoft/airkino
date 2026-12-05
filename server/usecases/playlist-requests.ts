@@ -14,7 +14,6 @@ import {
   createRequest,
   RequestAlreadyOpenError,
   RequestItemInvalidError,
-  RequestNeverGetError,
   RequestQuotaExceededError,
   requestStage,
 } from './requests'
@@ -128,13 +127,7 @@ async function requestMatchedSongs(
       request = await createRequest(deps, actor, { mediaKey }, undefined, songs.get(mediaKey))
     } catch (error) {
       if (error instanceof RequestQuotaExceededError) break
-      if (
-        error instanceof RequestAlreadyOpenError ||
-        error instanceof RequestNeverGetError ||
-        error instanceof RequestItemInvalidError
-      ) {
-        continue
-      }
+      if (error instanceof RequestAlreadyOpenError || error instanceof RequestItemInvalidError) continue
       throw error
     }
     requested += 1

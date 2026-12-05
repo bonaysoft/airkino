@@ -7,11 +7,12 @@ import type {
   TitleAvailability,
 } from '@shared/types'
 import { CircleCheck, Clock3, Download, Play, Star, Video } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { FollowControl } from '@/components/follows/follow-control'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { TextExcerpt } from '@/components/text-excerpt'
 import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -53,7 +54,6 @@ import {
   StageSkeleton,
   stageImage,
   TopBar,
-  useClamped,
 } from '@/routes/title-page'
 
 /**
@@ -110,9 +110,6 @@ function SeriesStage({
 }) {
   const { t } = useTranslation()
   const { requestItem } = useRequestComposer()
-  const [overviewOpen, setOverviewOpen] = useState(false)
-  const overviewRef = useRef<HTMLParagraphElement>(null)
-  const overviewClamped = useClamped(overviewRef, media.overview)
   const [trailerOpen, setTrailerOpen] = useState(false)
   const trailer = getPrimaryTrailer(media)
   const airing = isAiring(media)
@@ -139,7 +136,6 @@ function SeriesStage({
         className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),var(--ground)_30%,color-mix(in_srgb,var(--ground)_82%,transparent)_55%,color-mix(in_srgb,var(--ground)_15%,transparent)_85%)] sm:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_92%,transparent),color-mix(in_srgb,var(--ground)_60%,transparent)_38%,transparent_70%),linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_55%,transparent)_26%,transparent_55%)]"
       />
       <TopBar />
-
       <div className="w-full max-w-[640px]">
         <h1 className="mb-[18px] sm:mb-6">
           {media.logoUrl ? (
@@ -203,26 +199,13 @@ function SeriesStage({
         </div>
 
         {media.overview ? (
-          <>
-            <p
-              ref={overviewRef}
-              className={cn(
-                'mt-6 max-w-[60ch] text-[15px] text-ink-2 leading-[1.65] sm:text-[17px]',
-                !overviewOpen && 'max-sm:line-clamp-2 sm:line-clamp-3',
-              )}
-            >
-              {media.overview}
-            </p>
-            {overviewClamped || overviewOpen ? (
-              <button
-                type="button"
-                className="mt-1.5 font-semibold text-[14px] text-ink"
-                onClick={() => setOverviewOpen((open) => !open)}
-              >
-                {overviewOpen ? t('showLess') : t('titleOverviewMore')}
-              </button>
-            ) : null}
-          </>
+          <TextExcerpt
+            text={media.overview}
+            title={media.title}
+            label={t('textExcerptLabel')}
+            className="mt-6 max-w-[60ch]"
+            textClassName="text-[15px] leading-[1.65] max-sm:line-clamp-2 sm:text-[17px]"
+          />
         ) : null}
 
         <Credits media={media} />

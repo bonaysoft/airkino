@@ -35,6 +35,7 @@ function album(mediaKey: string, title: string, overrides: Partial<LibraryAlbum>
     coverUrl: `https://covers.test/${title}.jpg`,
     genres: ['art rock'],
     trackCount: 2,
+    listedTrackCount: 2,
     durationMs: 667000,
     formats: ['flac'],
     addedAt: '2026-12-01T00:00:00.000Z',
@@ -392,26 +393,26 @@ describe('Music', () => {
 
     const tracks = await screen.findByRole('region', { name: 'Track list' })
     await within(tracks).findByText('Paranoid Android')
-    // The second track's like.
-    fireEvent.click(within(tracks).getAllByRole('button', { name: 'Like' })[1])
+    // The second track's save.
+    fireEvent.click(within(tracks).getAllByRole('button', { name: 'Save' })[1])
     await waitFor(() => expect(likes).toEqual(['musicbrainz:recording:t2']))
 
     await act(() => router.navigate('/music/saved?view=songs'))
-    const saved = await screen.findByRole('region', { name: 'Liked songs' })
+    const saved = await screen.findByRole('region', { name: 'Songs' })
     expect(await within(saved).findByText('Paranoid Android')).toBeInTheDocument()
     fireEvent.click(await within(saved).findByRole('button', { name: 'Play Paranoid Android' }))
     const bar = await screen.findByRole('region', { name: 'Now playing' })
     expect(within(bar).getByText('Paranoid Android')).toBeInTheDocument()
   })
 
-  it("shows an artist's albums in the drive and the rest to get [spec: music/artist-page]", async () => {
+  it("shows an artist's albums, held or not, and narrows them to the missing ones [spec: music/artist-page]", async () => {
     serveLibrary()
     renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
     expect(screen.getByText(/Group · GB · 1991–/)).toBeInTheDocument()
-    const held = await screen.findByRole('region', { name: 'In the library · 2' })
-    expect(within(held).getAllByRole('link', { name: 'OK Computer' })).not.toHaveLength(0)
+    const albums = await screen.findByRole('region', { name: 'Albums & EPs' })
+    expect((await within(albums).findAllByRole('link', { name: 'OK Computer' })).length).toBeGreaterThan(0)
     const similar = screen.getByRole('region', { name: 'Similar artists' })
     expect(within(similar).getAllByRole('link', { name: 'Portishead' })[0]).toHaveAttribute(
       'href',
@@ -419,13 +420,15 @@ describe('Music', () => {
     )
     expect(within(similar).getByText('Unmatched artist')).toBeInTheDocument()
     expect(within(similar).queryByRole('link', { name: 'Unmatched artist' })).toBeNull()
-    const more = screen.getByRole('region', { name: 'More albums' })
-    expect(within(more).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
-    expect(within(more).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+    expect(within(albums).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
     // An album Deezer has no cover for shows the Cover Art Archive one AirMeta suggests.
     expect(
-      more.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
+      albums.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
     ).not.toBeNull()
+    // Narrowed to the albums the library lacks, the held ones leave.
+    fireEvent.click(within(albums).getByRole('button', { name: /^Missing/ }))
+    expect(within(albums).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+    expect(within(albums).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
     expect(screen.getByText(/an English rock band formed in Abingdon/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Wikipedia/ })).toHaveAttribute(
       'href',
@@ -708,11 +711,10 @@ describe('Music', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: recording }]))
 
-    // The artist page offers Follow and nothing else to get: being told of new albums is the default.
+    // The artist page offers Follow, where being told of new albums is the default.
     await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     const follow = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(follow).toBeEnabled())
-    expect(screen.queryByRole('button', { name: /Request/ })).toBeNull()
     fireEvent.click(follow)
     expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new albums' })).toHaveAttribute(
       'aria-checked',
@@ -754,9 +756,8 @@ describe('Music', () => {
     fireEvent.click(button)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Request new albums' }))
     await waitFor(() => expect(writes.at(-1)).toEqual({ change: { mode: 'auto' } }))
-    // Requesting them asks how far back.
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Earlier ones too' }))
-    await waitFor(() => expect(writes.at(-1)).toEqual({ change: { scope: 'all' } }))
+    // Nothing asks how far back: the earlier albums are requested from the page's Request.
+    expect(screen.queryByRole('menuitemradio', { name: 'Earlier ones too' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
     await waitFor(() => expect(writes.at(-1)).toEqual({ unfollow: RADIOHEAD }))
     expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()

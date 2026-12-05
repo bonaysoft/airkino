@@ -138,7 +138,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       {
         name: 'subscriptions',
         description:
-          "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading.",
+          "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading.",
       },
       {
         name: 'app-passwords',
@@ -556,9 +556,6 @@ const sessionOperations: SessionOperation[] = [
   ['patch', '/import-lists/{id}', 'updateImportList', 'Update a followed list', 'connectors'],
   ['delete', '/import-lists/{id}', 'deleteImportList', 'Stop following a list', 'connectors'],
   ['post', '/import-lists/{id}/syncs', 'createImportListSync', 'Sync a followed list now', 'connectors'],
-  ['get', '/me/never-get', 'listMyNeverGet', 'List the titles your imports never request', 'connectors'],
-  ['put', '/me/never-get/{mediaKey}', 'putMyNeverGet', 'Never request a title from your imports', 'connectors'],
-  ['delete', '/me/never-get/{mediaKey}', 'deleteMyNeverGet', 'Let your imports request a title again', 'connectors'],
   ['patch', '/connectors/{id}', 'updateConnector', 'Update a connector', 'connectors'],
   ['delete', '/connectors/{id}', 'deleteConnector', 'Delete a connector', 'connectors'],
   ['post', '/connector-sync-jobs', 'createConnectorSyncJob', 'Create a connector sync job', 'connectors'],
@@ -656,9 +653,6 @@ const sessionOperations: SessionOperation[] = [
     'configuration',
     'admin',
   ],
-  ['get', '/never-get', 'listNeverGet', 'List the titles that are never fetched', 'configuration', 'admin'],
-  ['put', '/never-get/{mediaKey}', 'putNeverGet', 'Never fetch a title', 'configuration', 'admin'],
-  ['delete', '/never-get/{mediaKey}', 'deleteNeverGet', 'Fetch a title again', 'configuration', 'admin'],
   [
     'put',
     '/request-policies/{userId}',
@@ -952,8 +946,6 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     createImportListSync: '202',
     deleteIndexer: '204',
     deleteMusicSource: '204',
-    deleteNeverGet: '204',
-    deleteMyNeverGet: '204',
     removeMember: '204',
     deletePlaylist: '204',
     removePlaylistEntry: '204',
@@ -1024,10 +1016,6 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getFulfilmentRules: 'FulfilmentRules',
   putFulfilmentRules: 'FulfilmentRules',
   getFulfilmentRulesPreview: 'FulfilmentRulesPreview',
-  listNeverGet: 'NeverGetCollection',
-  putNeverGet: 'NeverGetEntry',
-  listMyNeverGet: 'NeverGetCollection',
-  putMyNeverGet: 'NeverGetEntry',
   putRequestPolicy: 'RequestPolicy',
   listCollections: 'CollectionCollection',
   getCollection: 'CollectionDetails',
@@ -1091,8 +1079,6 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   createMusicSourceSignIn: '#/components/schemas/MusicSourceSignInInput',
   putMusicSourceChallengeResponse: '#/components/schemas/ConnectorLoginResponseInput',
   putFulfilmentRules: '#/components/schemas/FulfilmentRules',
-  putNeverGet: '#/components/schemas/NeverGetInput',
-  putMyNeverGet: '#/components/schemas/NeverGetInput',
   putBookProgress: '#/components/schemas/BookProgressInput',
   createBookAnnotation: '#/components/schemas/BookAnnotationInput',
   updateBookAnnotation: '#/components/schemas/BookAnnotationPatch',
@@ -1149,8 +1135,6 @@ function sessionPathParameter(operationId: string, name: string) {
     return pathParameter(name, { type: 'integer', minimum: 1 })
   if (name === 'seasonNumber') return pathParameter(name, { type: 'integer', minimum: 0 })
   if (name === 'tmdbCollectionId') return pathParameter(name, { type: 'integer', minimum: 1 })
-  if (name === 'mediaKey' && operationId.endsWith('MyNeverGet'))
-    return pathParameter(name, { type: 'string', pattern: '^tmdb:(movie|tv):[1-9][0-9]*$' })
   if (operationId === 'updateSubtitleSource')
     return pathParameter(name, { type: 'string', enum: ['assrt', 'opensubtitles'] })
   if (
@@ -2532,7 +2516,6 @@ function schemas() {
             watched: { type: 'integer' },
             unmatched: { type: 'integer' },
             requested: { type: 'integer' },
-            excluded: { type: 'integer', description: 'New titles not requested because they are on Never get.' },
           },
         },
         {
@@ -2722,12 +2705,11 @@ function schemas() {
             {
               type: 'object',
               additionalProperties: false,
-              required: ['scanned', 'added', 'requested', 'excluded', 'unmatched'],
+              required: ['scanned', 'added', 'requested', 'unmatched'],
               properties: {
                 scanned: { type: 'integer' },
                 added: { type: 'integer' },
                 requested: { type: 'integer' },
-                excluded: { type: 'integer' },
                 unmatched: { type: 'integer' },
               },
             },
@@ -3317,27 +3299,6 @@ function schemas() {
         releases: { type: 'array', items: { type: 'object', additionalProperties: true } },
       },
     },
-    NeverGetEntry: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['mediaKey', 'title', 'note', 'createdAt'],
-      properties: {
-        mediaKey: { type: 'string' },
-        title: { type: 'string' },
-        note: nullableString,
-        createdAt: dateTime,
-      },
-    },
-    NeverGetCollection: items('#/components/schemas/NeverGetEntry'),
-    NeverGetInput: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['title'],
-      properties: {
-        title: { type: 'string', minLength: 1, maxLength: 300 },
-        note: { type: ['string', 'null'], maxLength: 200 },
-      },
-    },
     RequestPolicy: {
       type: 'object',
       additionalProperties: false,
@@ -3546,6 +3507,7 @@ function schemas() {
         'coverUrl',
         'genres',
         'trackCount',
+        'listedTrackCount',
         'durationMs',
         'formats',
         'addedAt',
@@ -3559,6 +3521,7 @@ function schemas() {
         coverUrl: { type: ['string', 'null'], format: 'uri' },
         genres: { type: 'array', items: { type: 'string' } },
         trackCount: { type: 'integer', minimum: 0 },
+        listedTrackCount: { type: 'integer', minimum: 0 },
         durationMs: { type: 'integer', minimum: 0 },
         formats: { type: 'array', items: { type: 'string' } },
         addedAt: { type: 'string', format: 'date-time' },
@@ -5905,7 +5868,7 @@ function schemas() {
         bookFormat: {
           type: ['string', 'null'],
           enum: ['ebook', 'audiobook', null],
-          description: 'A book request: the format asked for. Null for anything else.',
+          description: 'A book request asked for in one format: that format. Null for a book asked for whole, in each format a release is found in, and for anything else.',
         },
         title: { type: 'string' },
         year: nullableString,

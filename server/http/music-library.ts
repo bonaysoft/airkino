@@ -133,7 +133,7 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
     zValidator('query', z.object({ requestedKey: musicKey.optional(), artistKey: musicKey.optional() })),
     async (c) => {
       const { requestedKey, artistKey } = c.req.valid('query')
-      const { request, ...state } = await readMusicPageState(
+      const { request, albumRequests, ...state } = await readMusicPageState(
         c.get('deps'),
         c.get('user').id,
         c.req.valid('param').mediaKey,
@@ -141,7 +141,11 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
         artistKey,
         libraryLinks(c),
       )
-      return c.json({ ...state, request: request ? requestRepresentation(c, request, true) : null })
+      return c.json({
+        ...state,
+        request: request ? requestRepresentation(c, request, true) : null,
+        albumRequests: albumRequests.map((item) => requestRepresentation(c, item, true)),
+      })
     },
   )
   routes.get('/library/music/collections', zValidator('query', collectionQuerySchema), async (c) => {

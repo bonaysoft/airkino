@@ -532,7 +532,7 @@ describe('download upload usecases', () => {
     }
   })
 
-  it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-audiobook]', async () => {
+  it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-whole]', async () => {
     const bookKey = 'openlibrary:work:OL82563W'
     const book = { id: 'b', bookKey, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
     for (const [category, findBook, objectKeys] of [

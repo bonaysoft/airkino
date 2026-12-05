@@ -43,8 +43,6 @@ export class RequestAlreadyOpenError extends ResourceConflictError {}
 export class RequestStateConflictError extends ResourceConflictError {}
 /** Only an administrator may do this. */
 export class RequestForbiddenError extends Error {}
-/** The administrator excluded this item (Indexing → Rules → Never get). */
-export class RequestNeverGetError extends Error {}
 /** The member has used up their weekly quota for this kind of request. */
 export class RequestQuotaExceededError extends Error {
   constructor(
@@ -89,9 +87,6 @@ export async function createRequest(
     throw new RequestItemInvalidError('Only a series takes a season.')
   }
   if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
-  if (await deps.neverGetRepo?.has(input.mediaKey)) {
-    throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
-  }
   const now = Date.now()
   const policy = actor.isAdmin ? null : await deps.requestPoliciesRepo?.get(actor.userId)
   if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
@@ -102,7 +97,7 @@ export async function createRequest(
     requestedByUserId: actor.userId,
     mediaKey: input.mediaKey,
     seasonNumber: input.seasonNumber ?? null,
-    // An ebook request stores no format, as every book request before audiobooks did.
+    // A book is asked for whole unless the audiobook alone is asked for.
     bookFormat: input.bookFormat === 'audiobook' ? 'audiobook' : null,
     display,
     createdAt: now,

@@ -191,6 +191,16 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         )
         .map(strip)
     },
+    async listOpenByKeyPrefix(prefixes) {
+      return [...rows.values()]
+        .filter(
+          (row) =>
+            !row.deleted &&
+            prefixes.some((prefix) => row.mediaKey.startsWith(prefix)) &&
+            (row.status === 'pending' || row.status === 'approved'),
+        )
+        .map(strip)
+    },
     async listByDownloads(downloadIds) {
       return [...rows.values()]
         .filter((row) => !row.deleted && row.downloadId !== null && downloadIds.includes(row.downloadId))

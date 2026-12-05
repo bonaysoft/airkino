@@ -48,7 +48,6 @@ import type {
   MediaSegmentsGateway,
   MediaServerCatalog,
   MediaSourcesRepo,
-  MemberNeverGetRepo,
   MembersRepo,
   MetadataAddonsProvider,
   MetadataCloud,
@@ -63,7 +62,6 @@ import type {
   MusicPlatform,
   MusicProvider,
   MusicSourcesRepo,
-  NeverGetRepo,
   NodeProofVerifier,
   NotificationQueue,
   NotificationsRepo,
@@ -172,9 +170,6 @@ export interface Deps {
   indexerGateways: Record<IndexerKind, IndexerGateway>
   indexerChecksRepo?: IndexerChecksRepo
   fulfilmentRulesRepo?: FulfilmentRulesRepo
-  neverGetRepo?: NeverGetRepo
-  /** Each member's own never-get list, which their imports respect. */
-  memberNeverGetRepo?: MemberNeverGetRepo
   requestPoliciesRepo?: RequestPoliciesRepo
   /** Admin › Users: the library's members. */
   membersRepo?: MembersRepo

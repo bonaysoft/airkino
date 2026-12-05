@@ -1,5 +1,5 @@
 import type { FulfilmentRules, FulfilmentTarget } from '@shared/fulfilment-rules'
-import type { IndexerActivity, IndexerSearchItem, NeverGetEntry } from '@shared/types'
+import type { IndexerActivity, IndexerSearchItem } from '@shared/types'
 import { apiRequest } from './client'
 
 export function getFulfilmentRules() {
@@ -22,21 +22,6 @@ export interface RulesPreview {
 /** A sample title and every release found for it; the page applies the rules to them. */
 export function getRulesPreview(kind: 'video' | 'music' | 'book') {
   return apiRequest<RulesPreview>(`/api/fulfilment-rules/preview?kind=${kind}`, 'Failed to load the preview.')
-}
-
-export async function listNeverGet(): Promise<NeverGetEntry[]> {
-  return (await apiRequest<{ items: NeverGetEntry[] }>('/api/never-get', 'Failed to load the list.')).items
-}
-
-export function addNeverGet(input: { mediaKey: string; title: string; note?: string | null }) {
-  return apiRequest<NeverGetEntry>(`/api/never-get/${encodeURIComponent(input.mediaKey)}`, 'Failed to add.', {
-    method: 'PUT',
-    body: JSON.stringify({ title: input.title, note: input.note ?? null }),
-  })
-}
-
-export function removeNeverGet(mediaKey: string): Promise<void> {
-  return apiRequest(`/api/never-get/${encodeURIComponent(mediaKey)}`, 'Failed to remove.', { method: 'DELETE' })
 }
 
 export async function listIndexerActivity(): Promise<IndexerActivity[]> {

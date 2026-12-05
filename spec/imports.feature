@@ -31,18 +31,14 @@ Feature: Imports
     And when its policy is to request, titles new to the list are requested once
     And an IMDb list link is not read; the member is told to import it through MDBList
 
-  @imports/never-get @usecase
-  Scenario: An import never requests a title on the never-get list
-    Given a title an administrator put on Never get, or the member put on their own Never get
-    When an import with the request policy brings that title in
-    Then the title is saved but not requested, now or on any later sync
-
-  @imports/never-get-from-title @web
-  Scenario: A member puts a film or series on their own Never get from its page
-    Given a signed-in member on a film or series page, whether or not the library holds it
-    When they choose "Never get" in its More menu
-    Then the title is on their own Never get, and the menu offers "Remove from Never get" to undo it
-    And for an administrator the item is "Never get (everyone)", which puts the title on the instance list every member's imports respect, and they can see and undo it there
+  @imports/first-import-requests-recent @domain
+  Scenario: A first import requests a short wanted list whole and a long one by its recent marks
+    Given a source whose policy is to request, synced for the first time
+    When it lists at most ten wanted titles the library does not hold
+    Then every one of them is requested
+    And when it lists more, only the ten marked most recently within the last thirty days are requested
+    And the rest are saved but never requested by a later sync
+    And a later sync requests only titles marked within the last thirty days, or ones its source gives no date for
 
   @imports/settings @web
   Scenario: Settings › Imports lists the sources with their policy

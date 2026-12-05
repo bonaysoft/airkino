@@ -276,7 +276,6 @@ describe('syncConnector', () => {
       watched: 1,
       unmatched: 1,
       requested: 0,
-      excluded: 0,
     })
     expect(synced).toEqual([{ id: 'connector-1', result, error: null }])
     expect(inserted.find((record) => record.tmdbId === 11)).toMatchObject({
@@ -989,7 +988,6 @@ describe('connector sync job lifecycle', () => {
       watched: 0,
       unmatched: 0,
       requested: 0,
-      excluded: 0,
     }
     let job = {
       id: 'job-1',

@@ -15,15 +15,15 @@ import {
   Video,
 } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { TextExcerpt } from '@/components/text-excerpt'
 import { ExternalRatings } from '@/components/title/external-ratings'
-import { NeverGetMenuItem } from '@/components/title/never-get-item'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
@@ -167,9 +167,6 @@ function TitleStage({
   const { t } = useTranslation()
   const { refusalFor } = useRequestComposer()
   const [versionId, setVersionId] = useState<string | null>(null)
-  const [overviewOpen, setOverviewOpen] = useState(false)
-  const overviewRef = useRef<HTMLParagraphElement>(null)
-  const overviewClamped = useClamped(overviewRef, media.overview)
   const [trailerOpen, setTrailerOpen] = useState(false)
   const action = titleAction(availability, versionId)
   const playable = action.kind === 'play' || action.kind === 'playExternal'
@@ -194,7 +191,6 @@ function TitleStage({
         className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,var(--ground),var(--ground)_30%,color-mix(in_srgb,var(--ground)_82%,transparent)_55%,color-mix(in_srgb,var(--ground)_15%,transparent)_85%)] sm:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_92%,transparent),color-mix(in_srgb,var(--ground)_60%,transparent)_38%,transparent_70%),linear-gradient(0deg,var(--ground),color-mix(in_srgb,var(--ground)_55%,transparent)_26%,transparent_55%)]"
       />
       <TopBar />
-
       <div className="w-full max-w-[620px]">
         <h1 className="mb-[18px] sm:mb-[26px]">
           {media.logoUrl ? (
@@ -248,26 +244,13 @@ function TitleStage({
         ) : null}
 
         {media.overview ? (
-          <>
-            <p
-              ref={overviewRef}
-              className={cn(
-                'mt-6 max-w-[60ch] text-[15px] text-ink-2 leading-[1.65] sm:text-[17px]',
-                !overviewOpen && 'max-sm:line-clamp-2 sm:line-clamp-3',
-              )}
-            >
-              {media.overview}
-            </p>
-            {overviewClamped || overviewOpen ? (
-              <button
-                type="button"
-                className="mt-1.5 font-semibold text-[14px] text-ink"
-                onClick={() => setOverviewOpen((open) => !open)}
-              >
-                {overviewOpen ? t('showLess') : t('titleOverviewMore')}
-              </button>
-            ) : null}
-          </>
+          <TextExcerpt
+            text={media.overview}
+            title={media.title}
+            label={t('textExcerptLabel')}
+            className="mt-6 max-w-[60ch]"
+            textClassName="text-[15px] leading-[1.65] max-sm:line-clamp-2 sm:text-[17px]"
+          />
         ) : null}
 
         <Credits media={media} />
@@ -275,25 +258,6 @@ function TitleStage({
       {trailerOpen && trailer ? <VideoPlayerDialog video={trailer} onClose={() => setTrailerOpen(false)} /> : null}
     </section>
   )
-}
-
-/** Whether a line-clamped block hides part of its text, rechecked when it resizes. */
-export function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
-  const [clamped, setClamped] = useState(false)
-  useEffect(() => {
-    const element = ref.current
-    // Measured again whenever the text changes, since a new text may fit where the old one did not.
-    if (!text || !element || typeof ResizeObserver === 'undefined') {
-      setClamped(false)
-      return
-    }
-    const measure = () => setClamped(element.scrollHeight > element.clientHeight + 1)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [ref, text])
-  return clamped
 }
 
 export function QualityBadge({ children }: { children: ReactNode }) {
@@ -500,8 +464,6 @@ export function MoreMenu({
               {t('openOnImdb')}
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuSeparator />
-          <NeverGetMenuItem media={media} scope={isAdmin ? 'instance' : 'member'} />
           {isAdmin ? (
             <>
               <DropdownMenuSeparator />

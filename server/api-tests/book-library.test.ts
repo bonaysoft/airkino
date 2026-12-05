@@ -168,7 +168,8 @@ async function configureInstance() {
 }
 
 /**
- * A member asks for one format of the book; once approved, the release an administrator picks
+ * A member asks for the book: whole for an ebook, which files a release picked by hand as the format
+ * its title names, or for the audiobook alone. Once approved, the release an administrator picks
  * downloads on the Airkino downloader, which archives `files` to the storage.
  */
 async function archiveBook(
@@ -181,11 +182,11 @@ async function archiveBook(
   const asked = await apiFetch('/api/requests', {
     method: 'POST',
     cookie: member.cookie,
-    body: JSON.stringify({ mediaKey, bookFormat }),
+    body: JSON.stringify(bookFormat === 'audiobook' ? { mediaKey, bookFormat } : { mediaKey }),
   })
   expect(asked.status).toBe(201)
   const request = (await asked.json()) as RequestSummary
-  expect(request.bookFormat).toBe(bookFormat)
+  expect(request.bookFormat).toBe(bookFormat === 'audiobook' ? 'audiobook' : null)
   const { cookie } = instance.admin
   expect((await apiFetch(`/api/requests/${request.id}/approval`, { method: 'PUT', cookie })).status).toBe(200)
   const assigned = nextWsMessage(instance.ws)

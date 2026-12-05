@@ -22,14 +22,18 @@ function fixture() {
       discNumber: 1,
       trackNumber: 1,
       format: 'flac',
-      album: { id: 'album', albumKey: album, artistKey: artist, genres: [], createdAt: 0 },
+      album: { id: 'album', albumKey: album, artistKey: artist, genres: [], tracks: [], createdAt: 0 },
     },
   ])
   const listLibrary = vi.fn(async () => [{ externalId: alias }, { externalId: song }])
   const find = vi.fn(async () => ({ id: 'favorites' }))
   const getDetails = vi.fn(async () => ({ tracks: [{ mediaKey: song }] }))
   const deps = {
-    requestsRepo: { listForRequester, listForItems: listForRequester },
+    requestsRepo: {
+      listForRequester,
+      listForItems: listForRequester,
+      listOpenByKeyPrefix: vi.fn(async () => []),
+    },
     subscriptionsRepo: {
       get: vi.fn(async () => ({
         id: 'follow',
@@ -93,7 +97,8 @@ describe('music detail member state', () => {
       heldAlbum: null,
       artistAlbums: [{ mediaKey: album }],
       savedAlbums: [{ externalId: alias }, { externalId: song }],
-      tracks: [],
+      // The artist's held tracks, so each album row shows how much of it is held.
+      tracks: [{ id: 'file', recordingKey: song, albumKey: album }],
       favoriteKeys: [],
     })
     expect(f.find).not.toHaveBeenCalled()

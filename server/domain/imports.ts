@@ -72,7 +72,7 @@ export type ImportedStatus = 'saved' | 'watched'
 
 /**
  * Whether a title still has to be requested, or why it never will be: `none` when the source's
- * policy only saves or the title is watched, `requested`, or `skipped` (never-get, held, or
+ * policy only saves or the title is watched, `requested`, or `skipped` (held, or
  * already asked for). A title whose request was refused by the weekly quota stays `null`, so a
  * later sync tries again.
  */
@@ -89,7 +89,7 @@ export interface ImportItemPlan {
   save: boolean
   /** Mark the title watched in the member's library. */
   watch: boolean
-  /** Ask for the title (subject to never-get, the library and the quota). */
+  /** Ask for the title (subject to the library and the quota). */
   request: boolean
   /** The request state to record when nothing is requested. */
   requestState: ImportRequestState | null
@@ -113,4 +113,49 @@ export function planImportItem(
   if (previous?.requestState) return { save, watch, request: false, requestState: previous.requestState }
   if (policy === 'save') return { save, watch, request: false, requestState: 'none' }
   return { save, watch, request: true, requestState: null }
+}
+
+/** How many wanted titles a first import requests on its own; past it, only recent ones are. */
+export const IMPORT_FIRST_REQUESTS = 10
+/** How recently a title must have been marked wanted for a sync to request it on its own. */
+export const IMPORT_RECENT_MS = 30 * 24 * 60 * 60 * 1000
+
+/** A wanted title a sync may request: when it was marked, and whether an earlier sync chose it already. */
+export interface ImportRequestCandidate {
+  mediaKey: string
+  /** When the source says it was marked wanted; null when it does not say. */
+  at: string | null
+  /** Chosen by an earlier sync and held back by the quota, so it is asked for again. */
+  retry: boolean
+}
+
+/**
+ * Which wanted titles a sync requests, so an import of a long backlog does not spend the quota on
+ * titles marked years ago. A first import requests every wanted title when there are at most ten,
+ * and otherwise the ten marked most recently within the last thirty days. A later sync requests
+ * the titles marked within the last thirty days, and those its source gives no date for (a list
+ * adds them as it goes); an older title is one a source matched late, not one newly wanted. A
+ * title an earlier sync chose is always asked for again.
+ */
+export function chooseImportRequests(
+  candidates: readonly ImportRequestCandidate[],
+  firstSync: boolean,
+  now: number,
+): Set<string> {
+  const chosen = new Set(candidates.filter((item) => item.retry).map((item) => item.mediaKey))
+  const fresh = candidates.filter((item) => !item.retry)
+  if (firstSync && fresh.length <= IMPORT_FIRST_REQUESTS) {
+    for (const item of fresh) chosen.add(item.mediaKey)
+    return chosen
+  }
+  const since = now - IMPORT_RECENT_MS
+  const recent = fresh
+    .flatMap((item) => {
+      const at = item.at ? Date.parse(item.at) : Number.NaN
+      return Number.isFinite(at) && at >= since ? [{ mediaKey: item.mediaKey, at }] : []
+    })
+    .sort((a, b) => b.at - a.at)
+  for (const item of firstSync ? recent.slice(0, IMPORT_FIRST_REQUESTS) : recent) chosen.add(item.mediaKey)
+  if (!firstSync) for (const item of fresh) if (item.at === null) chosen.add(item.mediaKey)
+  return chosen
 }

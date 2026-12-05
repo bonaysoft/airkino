@@ -93,6 +93,9 @@ export function ReleaseSearchDialog({
   progress,
   onClose,
   onSearch,
+  canSearchMore,
+  onSearchMore,
+  requestId,
 }: {
   media: ReleaseSearchMedia
   query: string
@@ -102,6 +105,10 @@ export function ReleaseSearchDialog({
   progress?: ReleaseSearchProgress | null
   onClose: () => void
   onSearch: () => void
+  canSearchMore?: boolean
+  onSearchMore?: () => void
+  /** The approved request a download from this search fulfils. */
+  requestId?: string
 }) {
   const isDesktop = useIsDesktop()
   useFixedBodyScrollLock(!isDesktop)
@@ -115,6 +122,9 @@ export function ReleaseSearchDialog({
       error={error}
       progress={progress}
       onSearch={onSearch}
+      canSearchMore={canSearchMore}
+      onSearchMore={onSearchMore}
+      requestId={requestId}
       layout="dialog"
     />
   )

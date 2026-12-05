@@ -7,6 +7,7 @@
 import { readEpisode } from '@server/domain/media-file'
 import type { Env } from '@server/env'
 import {
+  audiobookFormat,
   DEFAULT_FULFILMENT_RULES,
   type FulfilmentRules,
   type FulfilmentTarget,
@@ -20,7 +21,13 @@ import {
   type VideoTier,
 } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
-import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
+import {
+  BOOK_FORMATS,
+  type BookFormat,
+  type FulfilmentMessage,
+  type IndexerMediaKind,
+  type IndexerSearchItem,
+} from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
@@ -91,6 +98,7 @@ async function searchPlan(
   deps: Deps,
   request: Pick<RequestRecord, 'mediaKey' | 'seasonNumber'> & { bookFormat?: RequestRecord['bookFormat'] },
   episode?: { number: number; episodeCount: number | null },
+  bookFormat: BookFormat = request.bookFormat ?? 'ebook',
 ): Promise<SearchPlan> {
   const kind = requestKind(request.mediaKey)
   if (kind === 'movie' || kind === 'tv') {
@@ -137,7 +145,7 @@ async function searchPlan(
     year: book.firstPublishYear ? String(book.firstPublishYear) : null,
     imageUrl: book.coverUrl,
   }
-  if (request.bookFormat === 'audiobook') {
+  if (bookFormat === 'audiobook') {
     // Audiobooks are filed under Audio/Audiobook (3030); some indexers only find them by name.
     return {
       display,
@@ -151,13 +159,9 @@ async function searchPlan(
     }
   }
   return {
-    display: {
-      title: book.title,
-      year: book.firstPublishYear ? String(book.firstPublishYear) : null,
-      imageUrl: book.coverUrl,
-    },
+    display,
     mediaKind: 'book',
-    target: { kind: 'book' },
+    target: { kind: 'book', bookFormat: 'ebook' },
     inputs: [
       { query, searchType: 'booksearch', categories: [7000, 7020] },
       { query, searchType: 'booksearch' },
@@ -175,8 +179,12 @@ export async function searchRequestReleases(
   if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can pick a release.')
   const request = await liveRequest(deps, requestId)
   const plan = await searchPlan(deps, request)
+  // A book asked for whole is offered in either format.
+  const inputs = wholeBook(request)
+    ? [...plan.inputs, ...(await searchPlan(deps, request, undefined, 'audiobook')).inputs]
+    : plan.inputs
   // `choose` never accepts, so every indexer is searched and every release comes back.
-  const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, () => null)
+  const outcome = await searchIndexersInPriority(deps, plan.mediaKind, inputs, () => null)
   return { request, target: plan.target, releases: outcome.releases }
 }
 
@@ -236,15 +244,15 @@ export async function fulfilRequest(
   if (!request || (request.status !== 'approved' && request.status !== 'completed')) return { kind: 'skipped' }
   const rules = await getFulfilmentRules(deps)
   const interval = RETRY_INTERVAL_MS[rules.video.retryEvery]
-  if (await deps.neverGetRepo?.has(request.mediaKey)) {
-    return settle(deps, request, now, { kind: 'waiting', message: 'never-get' }, null)
-  }
   try {
     if (request.status === 'approved' && request.seasonNumber !== null && requestKind(request.mediaKey) === 'tv') {
       return await fulfilSeason(deps, env, request, rules, now)
     }
     const music = musicRequestTarget(request.mediaKey)
     if (music && request.status === 'completed') return { kind: 'skipped' }
+    if (request.status === 'completed' && wholeBook(request)) {
+      return await fetchMissingFormat(deps, env, request, now, interval)
+    }
     if (request.status === 'completed') {
       // Upgrades run only on Pro, even when they were turned on before the licence ended.
       if (!(await isPro(deps))) return { kind: 'skipped' }
@@ -256,12 +264,23 @@ export async function fulfilRequest(
     if (music === 'album' && (await fillingSongBySong(deps, request))) {
       return await fulfilAlbumFromSources(deps, env, request, now, interval)
     }
-    const plan = await searchPlan(deps, request)
+    let plan = await searchPlan(deps, request)
     let outcome: FulfilmentSearchOutcome<NonNullable<ReturnType<typeof pickRelease>>>
     try {
       outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
         pickRelease(rules, plan.target, releases),
       )
+      // A book asked for whole is got in whichever format is found first: the ebook, else the audiobook.
+      if (!outcome.choice && outcome.answered && wholeBook(request)) {
+        const audiobook = await searchPlan(deps, request, undefined, 'audiobook')
+        const found = await searchIndexersInPriority(deps, audiobook.mediaKind, audiobook.inputs, (releases) =>
+          pickRelease(rules, audiobook.target, releases),
+        )
+        if (found.choice || !found.answered) {
+          plan = audiobook
+          outcome = found
+        }
+      }
     } catch (error) {
       // An instance with no music indexer gets its albums from the music connectors alone.
       if (music === 'album' && error instanceof IndexerNotConfiguredError) {
@@ -285,7 +304,7 @@ export async function fulfilRequest(
       const detail = message === 'no-release' ? summarizeRejections(rules, plan.target, outcome.releases) : null
       return settle(deps, request, now, { kind: 'waiting', message }, now + interval, detail)
     }
-    const download = await startDownload(deps, env, request, outcome.choice, `${now}`)
+    const download = await startDownload(deps, env, request, outcome.choice, `${now}`, plan.target.bookFormat)
     await deps.requestsRepo.attachDownload(request.id, download.id, now, {
       title: outcome.choice.release.title,
       indexerId: outcome.indexerId,
@@ -620,9 +639,25 @@ function upgradeTiers(rules: FulfilmentRules, current: VideoTier | null): Fulfil
  */
 export async function scheduleUpgradeSearch(deps: Deps, downloadId: string): Promise<void> {
   const rules = await getFulfilmentRules(deps)
-  if (!rules.video.upgrade) return
   for (const request of await deps.requestsRepo.listByDownloads([downloadId])) {
     if (request.status !== 'completed') continue
+    if (wholeBook(request)) {
+      // A book asked for whole looks for the format it still lacks, on the rules' interval.
+      if ((await missingFormats(deps, request.mediaKey)).length === 0) continue
+      const now = Date.now()
+      await deps.requestsRepo.setFulfilment(
+        request.id,
+        {
+          fulfilment: null,
+          fulfilmentMessage: null,
+          lastSearchedAt: request.lastSearchedAt,
+          nextSearchAt: now + RETRY_INTERVAL_MS[rules.video.retryEvery],
+        },
+        now,
+      )
+      continue
+    }
+    if (!rules.video.upgrade) continue
     const kind = requestKind(request.mediaKey)
     if (kind !== 'movie' && kind !== 'tv') continue
     if (!isUpgrade(rules.video, (request.release?.grade ?? null) as VideoTier | null, rules.video.upgradeCeiling))
@@ -641,12 +676,90 @@ export async function scheduleUpgradeSearch(deps: Deps, downloadId: string): Pro
   }
 }
 
+// ─── Books asked for whole ──────────────────────────────────────────────────
+
+/** How long after a book arrives its missing format is still looked for. */
+export const MISSING_FORMAT_SEARCH_MS = 30 * 24 * 60 * 60 * 1000
+
+/** A book request that names no format, which gets the book in every format a release is found in. */
+function wholeBook(request: Pick<RequestRecord, 'mediaKey' | 'bookFormat'>): boolean {
+  return request.bookFormat === null && requestKind(request.mediaKey) === 'book'
+}
+
+async function missingFormats(deps: Deps, mediaKey: string): Promise<BookFormat[]> {
+  const held = new Set((await deps.bookLibraryRepo.listFiles(mediaKey)).map((file) => file.format))
+  return BOOK_FORMATS.filter((format) => !held.has(format))
+}
+
+/**
+ * A completed book asked for whole looks for the format the library still lacks, until
+ * MISSING_FORMAT_SEARCH_MS after it arrived; then it stops, as a book that was never released in
+ * that format would never be found.
+ */
+async function fetchMissingFormat(
+  deps: Deps,
+  env: Env,
+  request: RequestRecord,
+  now: number,
+  interval: number,
+): Promise<FulfilmentOutcome> {
+  const stop = () =>
+    deps.requestsRepo.setFulfilment(
+      request.id,
+      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null },
+      now,
+    )
+  const [format] = await missingFormats(deps, request.mediaKey)
+  const arrived = request.downloadId
+    ? (await deps.downloadsRepo.get(request.downloadOwnerId ?? request.requestedByUserId, request.downloadId))
+        ?.completedAt
+    : null
+  if (!format || !arrived || now - Date.parse(arrived) > MISSING_FORMAT_SEARCH_MS) {
+    await stop()
+    return { kind: 'skipped' }
+  }
+  const rules = await getFulfilmentRules(deps)
+  const plan = await searchPlan(deps, request, undefined, format)
+  const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
+    pickRelease(rules, plan.target, releases),
+  )
+  if (!outcome.choice) {
+    await deps.requestsRepo.setFulfilment(
+      request.id,
+      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: now + interval },
+      now,
+    )
+    return { kind: 'skipped' }
+  }
+  const download = await startDownload(deps, env, request, outcome.choice, `${now}:${format}`, format)
+  await deps.requestsRepo.attachDownload(request.id, download.id, now, {
+    title: outcome.choice.release.title,
+    indexerId: outcome.indexerId,
+    grade: outcome.choice.grade,
+    nextSearchAt: null,
+  })
+  return { kind: 'started', downloadIds: [download.id] }
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 /** Starts the chosen release's download for the requester; it plays while it downloads. */
-async function startDownload(deps: Deps, env: Env, request: RequestRecord, choice: ReleasePick, attempt: string) {
+async function startDownload(
+  deps: Deps,
+  env: Env,
+  request: RequestRecord,
+  choice: ReleasePick,
+  attempt: string,
+  format: BookFormat | null = null,
+) {
   const magnet = releaseMagnet(choice.release)
   if (!magnet) throw new ResourceConflictError('The release has no magnet link.')
+  // The category files a book's download as the format it is: the one searched for, or for a release
+  // picked by hand on a book asked for whole, the one its title names.
+  const bookFormat =
+    format ??
+    request.bookFormat ??
+    (requestKind(request.mediaKey) === 'book' ? (audiobookFormat(choice.release.title) ? 'audiobook' : 'ebook') : null)
   return startStreamingDownload(
     deps,
     env,
@@ -656,7 +769,7 @@ async function startDownload(deps: Deps, env: Env, request: RequestRecord, choic
       magnet: magnet.uri,
       title: choice.release.title,
       mediaKey: request.mediaKey,
-      ...(request.bookFormat ? { category: `airkino:${request.bookFormat}` } : {}),
+      ...(bookFormat ? { category: `airkino:${bookFormat}` } : {}),
     },
   )
 }

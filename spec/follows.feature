@@ -8,7 +8,7 @@ Feature: Follows
     Given a member on an artist's, an author's or a series' page they do not follow
     When they choose Follow (关注 for an artist or author, 追更 for a series)
     Then being told of new works is chosen, and requesting them can be chosen instead
-    And requesting an artist's or author's works asks whether earlier ones are requested too, and an author's which formats
+    And a new follow requests only works that come out after it; the earlier ones are requested from the page's Request
     And once followed, Follow shows that it is followed and how, and can change that or stop following
     And no page creates a request for an artist or an author
 

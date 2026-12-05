@@ -640,7 +640,6 @@ async function importLibraryEntries(
     watched: outcome.watched,
     unmatched,
     requested: outcome.requested,
-    excluded: outcome.excluded,
   }
 }
 

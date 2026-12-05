@@ -1,10 +1,13 @@
-import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary } from '@shared/types'
+import type { LibraryTrack, MusicAlbumDetails, MusicArtistDetails, MusicPageState, RequestSummary } from '@shared/types'
 import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { FollowControl } from '@/components/follows/follow-control'
+import { AlbumReleaseDialog } from '@/components/music/album-release-dialog'
+import { ArtistDiscography, type DiscographyEntry } from '@/components/music/artist-discography'
+import { ArtistRequestDialog } from '@/components/music/artist-request-dialog'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
 import {
   albumPath,
@@ -16,6 +19,7 @@ import {
 } from '@/components/music/music-format'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ScrollRow } from '@/components/scroll-row'
+import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -513,8 +517,12 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const saved = useSavedAlbums(state)
   const playAlbum = usePlayAlbum()
   const mine = state?.artistAlbums ?? []
-  const held = new Set(mine.map((album) => album.mediaKey))
-  const others = (artist?.albums ?? []).filter((album) => !held.has(album.mediaKey))
+  const entries = discographyEntries(artist?.albums ?? [], mine, state?.albumRequests ?? [])
+  const { requestItem } = useRequestComposer()
+  const [requesting, setRequesting] = useState(false)
+  const [choosing, setChoosing] = useState<DiscographyEntry | null>(null)
+  const { isAdmin } = useAuth()
+  const missing = entries.filter((entry) => !entry.held && !entry.request).length
 
   if (details.isPending) return <AlbumSkeleton />
   if (!artist) {
@@ -557,7 +565,16 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
           </h1>
           {artist.disambiguation ? <div className="mt-3 text-[15px] text-ink-2">{artist.disambiguation}</div> : null}
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{facts}</div>
-          {artist.biography ? <ArtistBiography {...artist.biography} /> : null}
+          {artist.biography ? (
+            <TextExcerpt
+              text={artist.biography.summary}
+              title={artist.name}
+              label={t('textExcerptLabel')}
+              source={{ label: t('musicArtistBioWikipedia'), url: artist.biography.url }}
+              className="mt-4"
+              textClassName="text-[14px] leading-[1.55]"
+            />
+          ) : null}
           <div className="mt-6 flex flex-wrap gap-3">
             {mine.length > 0 ? (
               <button
@@ -567,6 +584,16 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
               >
                 <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
                 {t('musicPlay')}
+              </button>
+            ) : null}
+            {missing > 0 ? (
+              <button
+                type="button"
+                onClick={() => setRequesting(true)}
+                className={cn(primaryClassName, mine.length > 0 ? quietClassName : brandClassName)}
+              >
+                <Download className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                {t('titleGet')}
               </button>
             ) : null}
             <FollowControl
@@ -579,24 +606,17 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
           </div>
         </div>
       </div>
-      {mine.length > 0 ? (
-        <ArtistShelf title={t('musicArtistInLibrary', { count: mine.length })}>
-          {mine.map((album) => (
-            <AlbumCard
-              key={album.mediaKey}
-              to={albumPath(album.mediaKey)}
-              title={album.title}
-              subtitle={album.releaseYear}
-              coverUrl={album.coverUrl}
-              liked={saved.has(album.mediaKey)}
-              onLike={() => saved.toggle(album.mediaKey)}
-              onPlay={() => void playAlbum(album.mediaKey)}
-            />
-          ))}
-        </ArtistShelf>
-      ) : null}
+      <ArtistDiscography
+        entries={entries}
+        liked={(mediaKey) => saved.has(mediaKey)}
+        onLike={(mediaKey) => saved.toggle(mediaKey)}
+        onPlay={(mediaKey) => void playAlbum(mediaKey)}
+        onRequest={(entry) => requestItem({ mediaKey: entry.mediaKey, kind: 'music', title: entry.title })}
+        tracks={state?.tracks ?? []}
+        onChooseRelease={isAdmin ? setChoosing : undefined}
+      />
       {artist.similarArtists?.length ? (
-        <ArtistShelf title={t('musicSimilarArtists')}>
+        <ArtistRow title={t('musicSimilarArtists')}>
           {artist.similarArtists.map((similar) => (
             <ArtistCard
               key={similar.deezerId}
@@ -604,28 +624,70 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
               name={similar.name}
               subtitle=""
               coverUrl={similar.thumbnailUrl ?? similar.imageUrl}
+              className="w-[120px] flex-none snap-start sm:w-[150px]"
             />
           ))}
-        </ArtistShelf>
+        </ArtistRow>
       ) : null}
-      {others.length > 0 ? (
-        <ArtistShelf title={mine.length > 0 ? t('musicArtistMoreAlbums') : t('musicArtistAlbums')}>
-          {others.map((album) => (
-            <AlbumCard
-              key={album.mediaKey}
-              to={albumPath(album.mediaKey)}
-              title={album.title}
-              subtitle={[album.releaseYear, album.primaryType === 'EP' ? 'EP' : null].filter(Boolean).join(' · ')}
-              coverUrl={album.coverArt.frontThumbnailUrl}
-              fallbackCoverUrl={album.fallbackImageUrl}
-              liked={saved.has(album.mediaKey)}
-              onLike={() => saved.toggle(album.mediaKey)}
-            />
-          ))}
-        </ArtistShelf>
+      {choosing ? (
+        <AlbumReleaseDialog
+          albumKey={choosing.mediaKey}
+          requestId={choosing.request?.status === 'approved' ? choosing.request.id : undefined}
+          onClose={() => setChoosing(null)}
+        />
       ) : null}
+      <ArtistRequestDialog
+        open={requesting}
+        artist={{ mediaKey: key, name: artist.name, photoUrl: portrait }}
+        following={state?.follow?.mode ?? null}
+        entries={entries}
+        onClose={() => setRequesting(false)}
+      />
     </div>
   )
+}
+
+/**
+ * The artist's albums and EPs with where the library stands on each, newest first: what
+ * MusicBrainz lists, and the albums the library holds that it does not.
+ */
+function discographyEntries(
+  albums: MusicArtistDetails['albums'],
+  held: MusicPageState['artistAlbums'],
+  requests: MusicPageState['albumRequests'],
+): DiscographyEntry[] {
+  const holding = new Map(held.map((album) => [album.mediaKey, album]))
+  const requested = new Map(requests.map((request) => [request.mediaKey, request]))
+  const listed = new Set(albums.map((album) => album.mediaKey))
+  const entries: DiscographyEntry[] = [
+    ...albums.map((album) => ({
+      mediaKey: album.mediaKey,
+      title: album.title,
+      year: album.releaseYear,
+      isEp: album.primaryType === 'EP',
+      coverUrl: holding.get(album.mediaKey)?.coverUrl ?? album.coverArt.frontThumbnailUrl,
+      fallbackCoverUrl: album.fallbackImageUrl ?? null,
+      held: holding.has(album.mediaKey),
+      heldTracks: holding.get(album.mediaKey)?.trackCount ?? 0,
+      listedTracks: holding.get(album.mediaKey)?.listedTrackCount ?? 0,
+      request: requested.get(album.mediaKey) ?? null,
+    })),
+    ...held
+      .filter((album) => !listed.has(album.mediaKey))
+      .map((album) => ({
+        mediaKey: album.mediaKey,
+        title: album.title,
+        year: album.releaseYear,
+        isEp: false,
+        coverUrl: album.coverUrl,
+        fallbackCoverUrl: null,
+        held: true,
+        heldTracks: album.trackCount,
+        listedTracks: album.listedTrackCount,
+        request: null,
+      })),
+  ]
+  return entries.sort((a, b) => (b.year ?? '').localeCompare(a.year ?? ''))
 }
 
 /**
@@ -660,31 +722,13 @@ function ArtistBackdrop({ backgroundUrl, photoUrl }: { backgroundUrl: string | n
   )
 }
 
-/** The Wikipedia summary, three lines until the member opens it, with a link to the full article. */
-function ArtistBiography({ summary, url }: { summary: string; url: string }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+/** Artists in one row that scrolls sideways, as the similar artists beneath the albums. */
+function ArtistRow({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mt-4 max-w-[680px] text-[14px] text-ink-2 leading-[1.55]">
-      <p className={cn(!open && 'line-clamp-3')}>{summary}</p>
-      <div className="mt-1.5 flex gap-4 font-semibold text-[13px]">
-        <button type="button" className="text-ink hover:underline" onClick={() => setOpen(!open)}>
-          {open ? t('musicArtistBioLess') : t('musicArtistBioMore')}
-        </button>
-        <a href={url} target="_blank" rel="noreferrer" className="text-ink-3 hover:underline">
-          {t('musicArtistBioWikipedia')}
-        </a>
-      </div>
-    </div>
-  )
-}
-
-function ArtistShelf({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h2 className="px-4 pt-2 font-bold text-[20px] text-ink sm:px-[56px]">{title}</h2>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-5 px-4 pt-4 pb-12 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-x-[18px] sm:gap-y-7 sm:px-[56px]">
-        {children}
+    <section aria-label={title} className="pb-12">
+      <h2 className="px-4 pt-2 pb-4 font-bold text-[20px] text-ink sm:px-[56px]">{title}</h2>
+      <div className="px-4 sm:px-[56px]">
+        <ScrollRow className="gap-[18px] pb-2">{children}</ScrollRow>
       </div>
     </section>
   )

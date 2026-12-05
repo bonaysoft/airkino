@@ -485,32 +485,6 @@ export const fulfilmentRules = sqliteTable('fulfilment_rules', {
   updatedAt: integer('updated_at').notNull(),
 })
 
-/** Titles that are never requested or fetched, even from an imported list. */
-export const neverGet = sqliteTable('never_get', {
-  mediaKey: text('media_key').primaryKey(),
-  title: text('title').notNull(),
-  note: text('note'),
-  createdAt: integer('created_at').notNull(),
-})
-
-/**
- * A member's own never-get list (the "More" menu on a film or series page): their imports never
- * request these titles. The instance-wide list above applies to everyone.
- */
-export const memberNeverGet = sqliteTable(
-  'member_never_get',
-  {
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    title: text('title').notNull(),
-    note: text('note'),
-    createdAt: integer('created_at').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.mediaKey] })],
-)
-
 /**
  * A member's request policy (G13): whether their requests are approved without an administrator,
  * and how many of each kind they may make in seven days (null: no limit).

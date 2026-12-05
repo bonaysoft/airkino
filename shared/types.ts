@@ -464,6 +464,8 @@ export interface LibraryAlbum {
   coverUrl: string | null
   genres: string[]
   trackCount: number
+  /** How many tracks its release lists, so the drive's share of it shows; 0 when none was read. */
+  listedTrackCount: number
   durationMs: number
   /** The audio formats of its files, such as `flac`. */
   formats: string[]
@@ -777,8 +779,6 @@ export interface LibraryImportSyncResult {
   unmatched: number
   /** Requests started for new titles under the source's `request` policy (absent on older results). */
   requested?: number
-  /** New titles not requested because they are on the never-get list. */
-  excluded?: number
 }
 
 /**
@@ -2025,14 +2025,6 @@ export interface RequestRelease {
   browserPlayable: boolean
 }
 
-/** A title that is never requested or fetched. */
-export interface NeverGetEntry {
-  mediaKey: string
-  title: string
-  note: string | null
-  createdAt: string
-}
-
 /** Why an approved request has no download yet: no release passes the rules, or one could not start. */
 export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
 /**
@@ -2090,7 +2082,6 @@ export const FULFILMENT_MESSAGES = [
   'no-downloader',
   'no-storage',
   'start-failed',
-  'never-get',
 ] as const
 export type FulfilmentMessage = (typeof FULFILMENT_MESSAGES)[number]
 
@@ -2140,7 +2131,7 @@ export interface RequestSummary {
   mediaKey: string
   kind: RequestKind
   seasonNumber: number | null
-  /** A book request: the format asked for. */
+  /** A book asked for in one format; null for a book asked for whole, and for anything else. */
   bookFormat: BookFormat | null
   title: string
   year: string | null
@@ -3149,8 +3140,6 @@ export interface ImportListSyncResult {
   /** Titles new to Airkino's copy of the list, saved to the member's library. */
   added: number
   requested: number
-  /** New titles not requested because they are on the never-get list. */
-  excluded: number
   /** Titles no film or series could be found for. */
   unmatched: number
 }
@@ -3206,9 +3195,12 @@ export interface MusicPageState {
   request: RequestSummary | null
   /** An artist page: the member's follow of the artist (ADR 0022). */
   follow: Subscription | null
+  /** An album's or a song's held tracks; on an artist page, the held tracks of the artist's albums. */
   tracks: LibraryTrack[]
   heldAlbum: LibraryAlbum | null
   artistAlbums: LibraryAlbum[]
   savedAlbums: MusicCollectionSummary[]
   favoriteKeys: string[]
+  /** An artist page: the library's open album requests, to mark the artist's albums being got. */
+  albumRequests: RequestSummary[]
 }
