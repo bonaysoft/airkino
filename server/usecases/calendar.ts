@@ -8,11 +8,6 @@ import { addonSources } from './metadata-addon-state'
 
 /** The most followed requests one calendar reads. */
 const MAX_FOLLOWED_REQUESTS = 500
-/**
- * The most series one calendar reads air times for. Each costs two TVmaze reads, so the
- * calendar stays well inside the Workers subrequest limit; the rest show their dates only.
- */
-const MAX_AIR_TIME_SERIES = 15
 
 interface CalendarTitle {
   mediaKey: string
@@ -84,25 +79,19 @@ export async function listCalendarEntries(
 }
 
 /**
- * Each series with an episode in the range, up to `MAX_AIR_TIME_SERIES`, gets the times its
- * episodes air from TVmaze through AirMeta, when AirMeta lists it.
+ * Uses the air times cached alongside each series' schedule when AirMeta serves TVmaze.
  */
 async function withAirTimes(deps: Deps, scheduled: Array<Omit<ScheduledTitle, 'airTimes'>>): Promise<ScheduledTitle[]> {
   const none = new Map<string, string>()
-  const airing = scheduled
-    .flatMap((title) => {
-      const ids = title.schedule.externalIds
-      return ids && title.schedule.episodes.length > 0 ? [{ title, ids }] : []
-    })
-    .slice(0, MAX_AIR_TIME_SERIES)
-  const baseUrl = airing.length > 0 ? (await addonSources(deps, 'tvmaze'))?.tvmaze : undefined
-  if (!baseUrl) return scheduled.map((title) => ({ ...title, airTimes: none }))
-  const times = new Map(
-    await Promise.all(
-      airing.map(async ({ title, ids }) => [title, await deps.airTimes.airTimes(baseUrl, ids)] as const),
-    ),
+  const hasCachedTimes = scheduled.some(
+    (title) => title.schedule.airTimes && Object.keys(title.schedule.airTimes).length > 0,
   )
-  return scheduled.map((title) => ({ ...title, airTimes: times.get(title) ?? none }))
+  const tvmazeAvailable = hasCachedTimes ? Boolean((await addonSources(deps, 'tvmaze'))?.tvmaze) : false
+  if (!tvmazeAvailable) return scheduled.map((title) => ({ ...title, airTimes: none }))
+  return scheduled.map((title) => ({
+    ...title,
+    airTimes: title.schedule.airTimes ? new Map(Object.entries(title.schedule.airTimes)) : none,
+  }))
 }
 
 /** Saved or watched films and series, then followed series, each title once. */

@@ -2,6 +2,7 @@ import type { MediaSchedule } from '@server/domain/calendar'
 import type { CalendarRange, MediaKind } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 import { listCalendarEntries } from './calendar'
+import { warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
 import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
 
@@ -205,6 +206,129 @@ describe('calendar entries', () => {
   it('rejects a film or series row without its TMDB id', async () => {
     const { deps } = depsWith([record('tmdb:tv:3', 'tv', null)], {})
     await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('missing tmdb_id')
+  })
+
+  it('reuses cached TVmaze air times across calendar reads without calling TVmaze again [spec: calendar/air-time-cached]', async () => {
+    const ids = { tvdb: 81189, imdb: 'tt0903747' }
+    const { deps } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Known',
+        externalIds: ids,
+        episodes: [episode('2026-11-05', 1, 1), episode('2026-12-02', 1, 2)],
+      }),
+    })
+    let airTimeCalls = 0
+    const withTvmaze = {
+      ...deps,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['tmdb', 'tvmaze'],
+      },
+      airTimes: {
+        airTimes: async () => {
+          airTimeCalls += 1
+          return new Map([
+            ['s1e1', '2026-11-05T02:00:00.000Z'],
+            ['s1e2', '2026-12-02T02:00:00.000Z'],
+          ])
+        },
+      },
+    } as never as Deps
+
+    const decEntries = await listCalendarEntries(withTvmaze, 'user-1', december)
+    expect(decEntries).toMatchObject([{ id: 'tmdb:tv:1:s1e2', airTime: '2026-12-02T02:00:00.000Z' }])
+    const novEntries = await listCalendarEntries(withTvmaze, 'user-1', { from: '2026-11-01', to: '2026-11-30' })
+    expect(novEntries).toMatchObject([{ id: 'tmdb:tv:1:s1e1', airTime: '2026-11-05T02:00:00.000Z' }])
+    expect(airTimeCalls).toBe(1)
+  })
+
+  it('reuses adjacent quarter caches for a week that crosses a quarter boundary', async () => {
+    const { deps, calls } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Show',
+        episodes: [episode('2026-12-30', 1, 1), episode('2027-01-02', 1, 2)],
+      }),
+    })
+
+    await listCalendarEntries(deps, 'user-1', december)
+    await listCalendarEntries(deps, 'user-1', { from: '2027-01-01', to: '2027-01-31' })
+    const providerCallsBefore = calls.filter((call) => 'kind' in (call as object)).length
+    expect(providerCallsBefore).toBe(2)
+
+    const crossQuarterWeek = await listCalendarEntries(deps, 'user-1', { from: '2026-12-28', to: '2027-01-03' })
+    expect(crossQuarterWeek.map((entry) => entry.id)).toEqual(['tmdb:tv:1:s1e1', 'tmdb:tv:1:s1e2'])
+    expect(calls.filter((call) => 'kind' in (call as object)).length).toBe(2)
+  })
+
+  it('backfills air times once for legacy cached schedules and warms a single title', async () => {
+    const { deps, cache } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Legacy',
+        externalIds: { tvdb: 81189, imdb: null },
+        episodes: [episode('2026-12-02', 1, 1)],
+      }),
+    })
+    const key = JSON.stringify([
+      'https://cloud.airkino.test/tmdb/3',
+      'en-US',
+      'tmdb:tv:1',
+      { from: '2026-10-01', to: '2026-12-31' },
+    ])
+    cache.set(key, {
+      key,
+      schedule: schedule({
+        title: 'Legacy',
+        externalIds: { tvdb: 81189, imdb: null },
+        episodes: [episode('2026-12-02', 1, 1)],
+      }),
+      updatedAt: Date.now(),
+    })
+    let airTimeCalls = 0
+    const withTvmaze = {
+      ...deps,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['tmdb', 'tvmaze'],
+      },
+      airTimes: {
+        airTimes: async () => {
+          airTimeCalls += 1
+          return new Map([['s1e1', '2026-12-02T02:00:00.000Z']])
+        },
+      },
+    } as never as Deps
+
+    expect(await listCalendarEntries(withTvmaze, 'user-1', december)).toMatchObject([
+      { id: 'tmdb:tv:1:s1e1', airTime: '2026-12-02T02:00:00.000Z' },
+    ])
+    expect(await listCalendarEntries(withTvmaze, 'user-1', december)).toMatchObject([
+      { id: 'tmdb:tv:1:s1e1', airTime: '2026-12-02T02:00:00.000Z' },
+    ])
+    expect(airTimeCalls).toBe(1)
+
+    cache.clear()
+    let batched = 0
+    const withBatch = {
+      ...withTvmaze,
+      mediaProvider: {
+        ...deps.mediaProvider,
+        schedules: async () => {
+          batched += 1
+          return [
+            {
+              status: 'fulfilled' as const,
+              value: schedule({
+                title: 'Warmed',
+                releases: [{ date: '2026-12-10', release: 'theatrical' }],
+              }),
+            },
+          ]
+        },
+      },
+    } as never as Deps
+    await warmCalendarTitle(withBatch, 'user-1', { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 })
+    expect(batched).toBe(1)
+    expect(cache.size).toBe(1)
   })
 })
 

@@ -15,6 +15,7 @@ import {
   type MetadataSampleProvider,
 } from '@shared/types'
 import { doubanCoverPath } from './books'
+import { warmCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
 import { getAppRuntimeConfig, resolveMusicTargets, resolveSourceTarget } from './media-sources'
@@ -167,6 +168,7 @@ export async function refreshLibraryMetadata(
   if (records.length < REFRESH_BATCH_LIMIT && failed === 0) {
     await deps.metadataSettingsRepo.savePreferences({ lastRefreshedAt: now.toISOString() })
   }
+  await warmCalendarSchedules(deps, now)
   return { refreshed, failed }
 }
 

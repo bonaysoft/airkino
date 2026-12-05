@@ -75,3 +75,15 @@ Feature: Calendar
     Given a series TVmaze does not know, or AirMeta does not list TVmaze or cannot be reached
     When the user opens the calendar
     Then the episode appears on its air date without a time
+
+  @calendar/air-time-cached @usecase
+  Scenario: Cached schedules reuse TVmaze air times without calling TVmaze again
+    Given a user has opened the calendar for a series whose air times TVmaze knows
+    When they open another period in the same quarter
+    Then the cached episode air times are shown without calling TVmaze again
+
+  @calendar/refresh-warm @usecase
+  Scenario: Scheduled metadata refresh warms calendar schedules ahead of page loads
+    Given a library with saved films and followed series
+    When the scheduled metadata refresh runs
+    Then their calendar schedules and air times are stored for the calendar to reuse

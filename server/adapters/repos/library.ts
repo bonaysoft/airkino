@@ -2,7 +2,7 @@ import type { createDb } from '@server/db/client'
 import { type LibraryItem, library } from '@server/db/schema'
 import type { LibraryRecord, LibraryRepo } from '@server/usecases/ports'
 import type { LibraryFilterKind, LibraryFilterStatus } from '@shared/types'
-import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -19,6 +19,28 @@ export function createLibraryRepo(db: Db): LibraryRepo {
 
     async listAll(userId) {
       return db.select().from(library).where(eq(library.userId, userId))
+    },
+
+    async listAllActiveCalendarTitles() {
+      const rows = await db
+        .selectDistinct({
+          mediaKey: library.mediaKey,
+          kind: library.kind,
+          tmdbId: library.tmdbId,
+        })
+        .from(library)
+        .where(
+          and(
+            inArray(library.kind, ['movie', 'tv']),
+            isNotNull(library.tmdbId),
+            or(isNotNull(library.savedAt), isNotNull(library.watchedAt)),
+          ),
+        )
+      return rows.flatMap((row) =>
+        (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId
+          ? [{ mediaKey: row.mediaKey, kind: row.kind, tmdbId: row.tmdbId }]
+          : [],
+      )
     },
 
     async listPage(userId, filter, page, pageSize) {

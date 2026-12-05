@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { tmdbMediaProvider } from './tmdb'
+import { createTmdbMediaProvider, tmdbMediaProvider } from './tmdb'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -677,5 +677,95 @@ describe('TMDB release schedule', () => {
     await expect(tmdbMediaProvider.schedule(source, 'tv', 204, december)).rejects.toThrow(
       'TMDB schedule response is missing the title.',
     )
+  })
+
+  it('skips the season request for an ended series whose last_air_date precedes the range', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        id: 205,
+        name: 'Old Ended Show',
+        status: 'Ended',
+        last_air_date: '2018-07-01',
+        next_episode_to_air: null,
+        seasons: [{ season_number: 1, air_date: '2018-05-01' }],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    await expect(tmdbMediaProvider.schedule(source, 'tv', 205, december)).resolves.toMatchObject({
+      title: 'Old Ended Show',
+      episodes: [],
+      ended: true,
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('batches TMDB schedule reads through AirMeta /v1/batch when using the managed source', async () => {
+    const batch = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          status: 200,
+          body: {
+            id: 101,
+            title: 'Batched Film',
+            release_dates: {
+              results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: '2026-12-11' }] }],
+            },
+          },
+        },
+        {
+          status: 200,
+          body: {
+            id: 201,
+            name: 'Batched Active Show',
+            seasons: [{ season_number: 1, air_date: '2026-11-01' }],
+          },
+        },
+        {
+          status: 200,
+          body: {
+            id: 205,
+            name: 'Batched Ended Show',
+            status: 'Ended',
+            last_air_date: '2019-01-01',
+            next_episode_to_air: null,
+            seasons: [{ season_number: 1, air_date: '2018-01-01' }],
+          },
+        },
+        { status: 404, body: null },
+      ])
+      .mockResolvedValueOnce([
+        {
+          status: 200,
+          body: {
+            external_ids: { tvdb_id: 123, imdb_id: null },
+            'season/1': { episodes: [{ episode_number: 3, air_date: '2026-12-10', name: 'Ep 3' }] },
+          },
+        },
+      ])
+    const provider = createTmdbMediaProvider({
+      baseUrl: (id) => `https://airmeta.test/v1/${id}`,
+      providers: async () => ['tmdb'],
+      batch,
+    })
+    const managed = { baseUrl: 'https://airmeta.test/v1/tmdb', language: 'en-US' }
+    const results = await provider.schedules?.(managed, [
+      { kind: 'movie', id: 101, range: december },
+      { kind: 'tv', id: 201, range: december },
+      { kind: 'tv', id: 205, range: december },
+      { kind: 'movie', id: 404, range: december },
+    ])
+    expect(batch).toHaveBeenCalledTimes(2)
+    expect(batch.mock.calls[1]?.[0]).toHaveLength(1)
+    expect(results?.[0]).toMatchObject({ status: 'fulfilled', value: { title: 'Batched Film' } })
+    expect(results?.[1]).toMatchObject({
+      status: 'fulfilled',
+      value: { title: 'Batched Active Show', episodes: [{ date: '2026-12-10', seasonNumber: 1, episodeNumber: 3 }] },
+    })
+    expect(results?.[2]).toMatchObject({
+      status: 'fulfilled',
+      value: { title: 'Batched Ended Show', episodes: [], ended: true },
+    })
+    expect(results?.[3]?.status).toBe('rejected')
   })
 })
