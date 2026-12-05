@@ -31,7 +31,6 @@ export default defineConfig({
       command: `E2E_APP_PORT=${appPort} E2E_PERSIST=${persistPath} pnpm e2e:server`,
       url: `${baseURL}/api/health`,
       timeout: 120_000,
-      stdout: 'pipe',
       reuseExistingServer: false,
     },
   ],

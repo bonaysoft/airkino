@@ -255,13 +255,6 @@ jobs:
       - name: E2E (real stack)
         run: pnpm e2e:ci
 
-      - name: Reproduce seek stalls with clean stores
-        if: matrix.group == 'streaming'
-        run: |
-          for attempt in 1 2 3 4 5; do
-            pnpm e2e stream-while-downloading --output "test-results/seek-${attempt}"
-          done
-
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
