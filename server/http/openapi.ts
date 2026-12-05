@@ -5868,7 +5868,8 @@ function schemas() {
         bookFormat: {
           type: ['string', 'null'],
           enum: ['ebook', 'audiobook', null],
-          description: 'A book request asked for in one format: that format. Null for a book asked for whole, in each format a release is found in, and for anything else.',
+          description:
+            'A book request asked for in one format: that format. Null for a book asked for whole, in each format a release is found in, and for anything else.',
         },
         title: { type: 'string' },
         year: nullableString,
