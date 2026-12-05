@@ -414,11 +414,7 @@ function toTitleSummary(source: SourceTarget, kind: MediaKind, id: number, paylo
   }
 }
 
-async function getCardSummary(
-  source: SourceTarget,
-  kind: MediaKind,
-  id: number,
-): Promise<MediaSearchItem> {
+async function getCardSummary(source: SourceTarget, kind: MediaKind, id: number): Promise<MediaSearchItem> {
   const target = { ...source, ...toTarget(source) }
   const response = await fetchTmdb(target, new URL(`${target.baseUrl}/${summaryPath(target, kind, id)}`))
   return toTitleSummary(target, kind, id, (await response.json()) as TmdbDetailsResponse)

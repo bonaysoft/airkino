@@ -19,6 +19,8 @@ const titles: MediaSearchItem[] = [741001, 741002, 741003].map((id, index) => ({
 test('Saved, Home and Downloads use their list responses for card details', async ({ page }, testInfo) => {
   await signIn(page)
   await page.goto('/settings')
+  // A live connection resync is independent of the requests needed to render the cards.
+  await page.routeWebSocket('**/api/live', (socket) => socket.close({ code: 1001 }))
   await page.route('https://image.tmdb.org/**', (route) => route.fulfill({ status: 204 }))
   await page.route('**/api/charts/screen-trending/entries?*', (route) =>
     route.fulfill({ json: { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 } } }),

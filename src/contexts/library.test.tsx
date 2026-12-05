@@ -10,7 +10,7 @@ import { LibraryProvider, useLibrary } from './library'
 // useTranslation/toast are UI chrome; the logic under test is the react-query
 // cache reconciliation, exercised through the real api client + a stateful MSW
 // backend (the context invalidates and refetches after each mutation).
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function libraryItem(id: number, savedAt: string | null, watchedAt: string | null): LibraryStateItem {
@@ -25,7 +25,8 @@ function mockLibraryBackend(initial: LibraryStateItem[] = []) {
     http.get('/api/library/states', () => HttpResponse.json({ items: [...store.values()] })),
     http.put('/api/library/items/:mediaKey', async ({ params, request }) => {
       const mediaKey = decodeURIComponent(params.mediaKey as string)
-      const body = (await request.json()) as { status: 'saved' | 'watched' }
+      const body = (await request.json()) as { status: 'saved' | 'watched'; language: string }
+      expect(body.language).toBe('en-US')
       const existing = store.get(mediaKey)
       const item = libraryItem(
         Number(mediaKey.split(':')[2]),
@@ -33,7 +34,7 @@ function mockLibraryBackend(initial: LibraryStateItem[] = []) {
         body.status === 'watched' ? now : (existing?.watchedAt ?? null),
       )
       store.set(mediaKey, item)
-      return HttpResponse.json({ item })
+      return HttpResponse.json(item)
     }),
     http.delete('/api/library/items/:mediaKey', ({ params }) => {
       const mediaKey = decodeURIComponent(params.mediaKey as string)
