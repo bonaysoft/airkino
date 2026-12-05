@@ -56,7 +56,7 @@ export function createAirMetaNovels(metadataOrigin?: MetadataDestination): Novel
   return {
     async chapters(baseUrl, platform, id) {
       const list = await read<{ chapters?: AirMetaChapter[] }>(
-        `${baseUrl}/novels/${encodeURIComponent(id)}/chapters`,
+        `${baseUrl}/${platform}/${encodeURIComponent(id)}/chapters`,
         metadataOrigin,
       )
       return toNovelChapters(platform, id, Array.isArray(list.chapters) ? list.chapters : [])
@@ -75,7 +75,10 @@ export function createAirMetaNovelChapterLists(cloud: Pick<MetadataCloud, 'batch
     async read(novels) {
       if (novels.length === 0) return []
       const answers = await cloud.batch(
-        novels.map(({ platform, id }) => ({ provider: platform, path: `novels/${encodeURIComponent(id)}/chapters` })),
+        novels.map(({ platform, id }) => ({
+          provider: 'novels',
+          path: `${platform}/${encodeURIComponent(id)}/chapters`,
+        })),
       )
       return novels.map(({ platform, id }, index) => {
         const answer = answers[index]

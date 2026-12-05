@@ -3,8 +3,7 @@ import { airMetaNovels, createAirMetaNovelChapterLists } from './novels'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const QIDIAN = 'https://airmeta.airkino.test/v1/qidian'
-const JJWXC = 'https://airmeta.airkino.test/v1/jjwxc'
+const CATALOGUE = 'https://airmeta.airkino.test/v1/novels'
 
 function stubFetch(handler: (url: string) => Response) {
   const fetch = vi.fn(async (input: string | URL) => handler(input.toString()))
@@ -15,7 +14,7 @@ function stubFetch(handler: (url: string) => Response) {
 describe('AirMeta novels', () => {
   it('lists the chapters in order with their volume, and leaves out one without an id or title', async () => {
     stubFetch((url) => {
-      expect(url).toBe(`${JJWXC}/novels/4472787/chapters`)
+      expect(url).toBe(`${CATALOGUE}/jjwxc/4472787/chapters`)
       return Response.json({
         platform: 'jjwxc',
         novelId: '4472787',
@@ -27,7 +26,7 @@ describe('AirMeta novels', () => {
         ],
       })
     })
-    await expect(airMetaNovels.chapters(JJWXC, 'jjwxc', '4472787')).resolves.toEqual([
+    await expect(airMetaNovels.chapters(CATALOGUE, 'jjwxc', '4472787')).resolves.toEqual([
       {
         id: '1',
         volume: null,
@@ -51,18 +50,18 @@ describe('AirMeta novels', () => {
 
   it('reports missing, unreachable and incomplete chapter lists', async () => {
     stubFetch(() => new Response('{}', { status: 404 }))
-    await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 404 })
+    await expect(airMetaNovels.chapters(CATALOGUE, 'qidian', '1')).rejects.toMatchObject({ status: 404 })
     stubFetch(() => new Response('{}', { status: 502 }))
-    await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
+    await expect(airMetaNovels.chapters(CATALOGUE, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
         throw new TypeError('network')
       }),
     )
-    await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
+    await expect(airMetaNovels.chapters(CATALOGUE, 'qidian', '1')).rejects.toMatchObject({ status: 502 })
     stubFetch(() => Response.json({}))
-    await expect(airMetaNovels.chapters(QIDIAN, 'qidian', '1')).resolves.toEqual([])
+    await expect(airMetaNovels.chapters(CATALOGUE, 'qidian', '1')).resolves.toEqual([])
   })
 })
 
@@ -70,8 +69,8 @@ describe('AirMeta chapter directories in a batch', () => {
   it("reads followed novels' chapter lists in one batch, a list that could not be read as null", async () => {
     const batch = vi.fn(async (reads: Array<{ provider: string; path: string }>) =>
       reads.map(({ path }) => {
-        if (path === 'novels/1/chapters') return { status: 200, body: { chapters: [{ id: 'c1', title: '第一章' }] } }
-        if (path === 'novels/2/chapters') return { status: 200, body: {} }
+        if (path === 'qidian/1/chapters') return { status: 200, body: { chapters: [{ id: 'c1', title: '第一章' }] } }
+        if (path === 'jjwxc/2/chapters') return { status: 200, body: {} }
         return { status: 404, body: null }
       }),
     )
@@ -84,9 +83,9 @@ describe('AirMeta chapter directories in a batch', () => {
       { platform: 'qidian', id: '3' },
     ])
     expect(batch).toHaveBeenCalledExactlyOnceWith([
-      { provider: 'qidian', path: 'novels/1/chapters' },
-      { provider: 'jjwxc', path: 'novels/2/chapters' },
-      { provider: 'qidian', path: 'novels/3/chapters' },
+      { provider: 'novels', path: 'qidian/1/chapters' },
+      { provider: 'novels', path: 'jjwxc/2/chapters' },
+      { provider: 'novels', path: 'qidian/3/chapters' },
     ])
     expect(read[0]).toMatchObject([{ id: 'c1', title: '第一章', url: 'https://www.qidian.com/chapter/1/c1/' }])
     expect(read.slice(1)).toEqual([null, null])

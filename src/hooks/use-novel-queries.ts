@@ -83,7 +83,7 @@ export function useNovelChapters(mediaKey: string | null) {
 }
 
 /** The novels the member follows, with their new chapters. */
-/** Whether Novels shows at all: it is hidden while DaoSearch is off. */
+/** Whether Novels shows at all: it is shown when AirMeta serves its catalogue. */
 export function useNovelsEnabled(): boolean {
   return useAppRuntimeConfig().data?.novelsEnabled === true
 }

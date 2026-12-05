@@ -56,7 +56,7 @@ export function startGlobalSearch(
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),
     novels: async () => {
       const access = await novelCatalogueAccess(deps, options)
-      return result('novels', access ? await access.catalogue.search(q, access.target, language, options) : [])
+      return result('novels', access ? await access.catalogue.search(q, access.baseUrl, language, options) : [])
     },
   }
 

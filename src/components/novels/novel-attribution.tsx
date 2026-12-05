@@ -7,7 +7,7 @@ export function NovelAttribution({ href }: { href: string }) {
       onClick={(event) => event.stopPropagation()}
       className="text-xs text-ink-2 underline underline-offset-2 hover:text-ink"
     >
-      DaoSearch
+      {URL.parse(href)?.hostname}
     </a>
   )
 }

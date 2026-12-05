@@ -161,7 +161,7 @@ export interface NovelSearchItem {
   words: number | null
   /** The novel's page on its platform. */
   url: string
-  /** The catalogue page to credit when the metadata comes from DaoSearch. */
+  /** The source page to credit when AirMeta enriches the metadata. */
   attributionUrl?: string
 }
 
@@ -1471,9 +1471,6 @@ export const METADATA_ADDON_IDS = [
   'bangumi',
   'tvmaze',
   'anizip',
-  'qidian',
-  'jjwxc',
-  'daosearch',
   'doubanbook',
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
@@ -1516,9 +1513,6 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'bangumi',
   'tvmaze',
   'anizip',
-  'qidian',
-  'jjwxc',
-  'daosearch',
   'doubanbook',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]

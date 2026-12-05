@@ -80,8 +80,10 @@ function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelCh
     .join(' · ')
   // The list knows whether the latest chapter is paid, which decides where 晋江 serves it.
   const lastChapter = chapters?.at(-1)
-  const latest = novel.latestChapter ?? (novel.attributionUrl ? lastChapter : undefined)
-  const latestUrl = chapters?.find((chapter) => chapter.id === latest?.id)?.url ?? latest?.url
+  const latest = novel.latestChapter ?? lastChapter
+  const latestUrl =
+    chapters?.find((chapter) => chapter.id === latest?.id)?.url ??
+    (novel.platform === 'jjwxc' ? novel.url : latest?.url)
   return (
     <div className="relative isolate grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-6 sm:grid-cols-[200px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] sm:pb-9 lg:grid-cols-[260px_1fr] lg:gap-11">
       {novel.coverUrl ? (

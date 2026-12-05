@@ -34,7 +34,6 @@ import {
 } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { readMusicChart } from './music-charts'
-import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 import { MetadataBusyError, ResourceConflictError } from './resource-errors'
 
@@ -48,7 +47,6 @@ const SAMPLE_BANGUMI_ID = 400602
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
 // 诡秘之主 on 起点 and 高攀 on 晋江.
-const SAMPLE_NOVEL_IDS = { qidian: '1010868264', jjwxc: '4472787' } as const
 // 《三体》 on Douban Book, and The Three-Body Problem's English edition on Google Books.
 const SAMPLE_DOUBAN_BOOK_ID = '2567698'
 
@@ -323,26 +321,6 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       const airing = await deps.animeEpisodes.airing(sources.anizip as string, SAMPLE_ANIME.tmdbId, 1)
       if (!airing) throw new Error('ani.zip has no mapping for the sample anime.')
       return plainSample(SAMPLE_ANIME.title, airing.date, null, 'poster')
-    }
-    case 'daosearch': {
-      const access = await novelCatalogueAccess(deps)
-      if (!access) throw new Error('DaoSearch is unavailable.')
-      const novel = await access.catalogue.novel('qidian', SAMPLE_NOVEL_IDS.qidian, access.target, language)
-      return {
-        ...plainSample(novel.title, novel.author || null, novel.coverUrl, 'poster'),
-        attributionUrl: novel.attributionUrl,
-      }
-    }
-    case 'qidian':
-    case 'jjwxc': {
-      const sources = await keylessSample(deps, provider)
-      const [chapter] = await deps.novelProvider.chapters(
-        sources[provider] as string,
-        provider,
-        SAMPLE_NOVEL_IDS[provider],
-      )
-      if (!chapter) throw new Error('No chapters are available for the sample novel.')
-      return plainSample(chapter.title, chapter.volume, null, 'poster')
     }
   }
 }

@@ -108,20 +108,20 @@ function memoryRepo() {
   return { repo, follows, watches }
 }
 
-function setup(listed: string[] = ['qidian', 'jjwxc']) {
+function setup() {
   const store = memoryRepo()
   const source = {
     details: new Map<string, NovelDetails>(),
     chapters: new Map<string, NovelChapter[]>(),
     unreadable: new Set<string>(),
-    /** Novels DaoSearch cannot describe now. */
+    /** Novels AirMeta cannot describe now. */
     undescribed: new Set<string>(),
   }
   const described = (platform: NovelPlatform, id: string) =>
     source.details.get(`${platform}:novel:${id}`) ?? details(platform, id)
   const novelCatalogue = {
     novel: vi.fn(async (platform: NovelPlatform, id: string) => {
-      if (source.undescribed.has(`${platform}:novel:${id}`)) throw new Error('DaoSearch is down')
+      if (source.undescribed.has(`${platform}:novel:${id}`)) throw new Error('AirMeta is down')
       return described(platform, id)
     }),
   }
@@ -138,19 +138,18 @@ function setup(listed: string[] = ['qidian', 'jjwxc']) {
       }),
     ),
   }
-  const addons = [{ id: 'daosearch', enabled: true, apiKey: null, updatedAt: '' }]
+  const providers = vi.fn<() => Promise<string[]>>(async () => ['novels'])
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => [...listed, 'daosearch'],
+      providers,
     },
-    metadataSettingsRepo: { listAddons: async () => addons },
     novelProvider,
     novelCatalogue,
     novelChapterLists,
     novelFollowsRepo: store.repo,
   } as never as Deps
-  return { deps, source, addons, novelChapterLists, novelCatalogue, ...store }
+  return { deps, source, providers, novelChapterLists, novelCatalogue, ...store }
 }
 
 beforeEach(() => notify.mockClear())
@@ -274,33 +273,33 @@ describe('the follow check', () => {
     expect((await listNovelFollows(deps, 'alice'))[0]?.endedAt).toBe(new Date(T0 + HOUR).toISOString())
   })
 
-  it('waits an hour on a novel AirMeta could not read, and for a platform it does not serve', async () => {
+  it('waits an hour on novels AirMeta could not read on either platform', async () => {
     const { deps, source, watches, novelChapterLists, follows } = setup()
     await followNovel(deps, 'alice', 'qidian:novel:1', T0)
     await followNovel(deps, 'alice', 'jjwxc:novel:2', T0)
     source.unreadable.add('qidian:novel:1')
-    const served = {
-      ...deps,
-      metadataCloud: { ...deps.metadataCloud, providers: async () => ['qidian', 'daosearch'] },
-    } as Deps
-    await checkFollowedNovels(served, 'https://airkino.test', T0 + HOUR)
-    expect(novelChapterLists.read).toHaveBeenCalledWith([{ platform: 'qidian', id: '1' }])
+    source.unreadable.add('jjwxc:novel:2')
+    await checkFollowedNovels(deps, 'https://airkino.test', T0 + HOUR)
+    expect(novelChapterLists.read).toHaveBeenCalledWith([
+      { platform: 'qidian', id: '1' },
+      { platform: 'jjwxc', id: '2' },
+    ])
     expect(watches.get('qidian:novel:1')?.checkedAt).toBe(T0 + HOUR)
-    expect(watches.get('jjwxc:novel:2')?.checkedAt).toBe(T0)
+    expect(watches.get('jjwxc:novel:2')?.checkedAt).toBe(T0 + HOUR)
     expect(follows[0]?.title).toBe('书1')
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('does nothing while DaoSearch is off, and waits on a novel DaoSearch cannot describe now', async () => {
-    const { deps, source, addons, watches, novelChapterLists } = setup()
+  it('does nothing while AirMeta does not offer the catalogue and waits on a novel it cannot describe', async () => {
+    const { deps, source, providers, watches, novelChapterLists } = setup()
     await followNovel(deps, 'alice', 'qidian:novel:1', T0)
-    addons[0] = { ...addons[0], enabled: false } as (typeof addons)[number]
+    providers.mockResolvedValue([])
     source.chapters.set('qidian:novel:1', chapters(3))
     await checkFollowedNovels(deps, 'https://airkino.test', T0 + HOUR)
     expect(novelChapterLists.read).not.toHaveBeenCalled()
     expect(watches.get('qidian:novel:1')?.checkedAt).toBe(T0)
 
-    addons[0] = { ...addons[0], enabled: true } as (typeof addons)[number]
+    providers.mockResolvedValue(['novels'])
     source.undescribed.add('qidian:novel:1')
     await checkFollowedNovels(deps, 'https://airkino.test', T0 + HOUR)
     expect(watches.get('qidian:novel:1')).toMatchObject({ checkedAt: T0 + HOUR, chapterCount: 0 })

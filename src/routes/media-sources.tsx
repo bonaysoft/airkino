@@ -17,7 +17,6 @@ import {
   BookMarked,
   BookOpen,
   CalendarClock,
-  Feather,
   Film,
   Globe,
   Image as ImageIcon,
@@ -25,7 +24,6 @@ import {
   LoaderCircle,
   Music,
   RefreshCw,
-  ScrollText,
   Sparkles,
   Star,
   TriangleAlert,
@@ -91,9 +89,6 @@ const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?
   fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
   tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },
   anizip: { name: 'ani.zip', icon: <ListOrdered /> },
-  qidian: { name: '起点中文网', icon: <ScrollText /> },
-  jjwxc: { name: '晋江文学城', icon: <Feather /> },
-  daosearch: { name: 'DaoSearch', icon: <BookOpen /> },
   doubanbook: { name: 'Douban Book', icon: <BookMarked /> },
   airmeta: { name: 'AirMeta', icon: <Globe /> },
   omdb: { name: 'OMDb', icon: <Star />, last: true },
@@ -173,7 +168,6 @@ const KEY_SITES: Partial<Record<MediaSourceKind | MetadataAddonId, string>> = {
   omdb: 'https://www.omdbapi.com/apikey.aspx',
   fanart: 'https://fanart.tv/get-an-api-key/',
   mdblist: 'https://mdblist.com/preferences/',
-  daosearch: 'https://daosearch.io/developers',
 }
 
 /** The key field: the stored key's ending stands in the placeholder, so typing replaces it. */
@@ -467,8 +461,7 @@ function AddonCard({
   const hasKey = Boolean(addon?.keyHint)
   const available = addon?.available ?? false
   const enabled = addon?.enabled ?? false
-  const proxyUnavailable = id === 'daosearch' && addon?.connection === null && !addon.servedByAirMeta
-  const sample = useSample(id, available && (!addon?.requiresKey || hasKey) && (id !== 'daosearch' || enabled))
+  const sample = useSample(id, available && (!addon?.requiresKey || hasKey))
   const save = useMutation({
     mutationFn: (patch: { enabled?: boolean; apiKey?: string }) => updateMetadataAddon(id, patch),
     onSuccess: async (_, patch) => {
@@ -478,13 +471,6 @@ function AddonCard({
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.addons })
       await queryClient.resetQueries({ queryKey: queryKeys.metadata.sample(id) })
-      if (id === 'daosearch') {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.appConfig })
-        await queryClient.invalidateQueries({
-          predicate: ({ queryKey }) =>
-            queryKey[0] === 'novels' || (queryKey[0] === 'global-search' && queryKey[1] === 'novels'),
-        })
-      }
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })
@@ -494,11 +480,7 @@ function AddonCard({
     addon?.connection === 'proxy' ? 'airmeta' : addon?.connection === 'direct' ? (hasKey ? 'key' : 'direct') : null
   const configurable = Boolean(addon?.takesKey)
   const switchable = addon?.switchable ?? true
-  const options: ReadWayOption[] = addon?.servedByAirMeta
-    ? [{ way: 'airmeta' }, { way: 'key' }]
-    : id === 'daosearch'
-      ? [{ way: 'airmeta', unavailable: t('metadataWayUnavailable_airmeta') }, { way: 'key' }]
-      : [{ way: 'key' }]
+  const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
 
   return (
     <SourceCardShell
@@ -513,9 +495,7 @@ function AddonCard({
         )
       }
       status={
-        proxyUnavailable ? (
-          <DotLabel tone="off">{t('metadataWayUnavailable_airmeta')}</DotLabel>
-        ) : enabled ? (
+        enabled ? (
           <SampleStatus sample={sample.data} loading={loading} latency />
         ) : addon && !available ? (
           <DotLabel tone="off">
@@ -564,13 +544,12 @@ function AddonCard({
               pending={save.isPending}
               onOpenChange={setOpen}
               onSave={(next, apiKey) =>
-                // DaoSearch is enabled separately with its switch.
                 save.mutate(
                   next === 'airmeta'
                     ? { apiKey: '' }
                     : {
                         apiKey: apiKey ?? '',
-                        ...(id !== 'daosearch' && switchable && !enabled ? { enabled: true } : {}),
+                        ...(switchable && !enabled ? { enabled: true } : {}),
                       },
                 )
               }
@@ -704,7 +683,7 @@ function SampleLine(
           rel="noopener noreferrer"
           className="text-xs text-ink-2 underline"
         >
-          DaoSearch
+          {URL.parse(sample.attributionUrl)?.hostname}
         </a>
       ) : null}
     </Line>

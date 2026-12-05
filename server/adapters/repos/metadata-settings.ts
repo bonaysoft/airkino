@@ -1,9 +1,8 @@
 import type { createDb } from '@server/db/client'
 import { memberMetadataPreferences, metadataAddons, metadataPreferences } from '@server/db/schema'
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
-import type { MetadataAddonRecord, MetadataSettingsRepo } from '@server/usecases/ports'
-import type { MetadataPreferences } from '@shared/types'
-import { eq } from 'drizzle-orm'
+import type { MetadataSettingsRepo } from '@server/usecases/ports'
+import { METADATA_ADDON_IDS, type MetadataPreferences } from '@shared/types'
+import { eq, inArray } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -17,7 +16,7 @@ const DEFAULT_PREFERENCES: MetadataPreferences = {
   refreshRequestedAt: null,
 }
 
-export function createMetadataSettingsRepo(db: Db, credentialsSecret: string): MetadataSettingsRepo {
+export function createMetadataSettingsRepo(db: Db): MetadataSettingsRepo {
   const getPreferences = async (): Promise<MetadataPreferences> => {
     const [row] = await db.select().from(metadataPreferences).where(eq(metadataPreferences.id, PREFERENCES_ID))
     if (!row) return { ...DEFAULT_PREFERENCES }
@@ -32,25 +31,15 @@ export function createMetadataSettingsRepo(db: Db, credentialsSecret: string): M
 
   return {
     async listAddons() {
-      const rows = await db.select().from(metadataAddons)
-      return Promise.all(
-        rows.map(async (row): Promise<MetadataAddonRecord> => {
-          const key =
-            row.id === 'daosearch' && row.apiKey
-              ? await decryptConnectorPayload(credentialsSecret, row.apiKey).catch(() => null)
-              : row.apiKey
-          return { ...row, apiKey: typeof key === 'string' ? key : null }
-        }),
-      )
+      return db
+        .select()
+        .from(metadataAddons)
+        .where(inArray(metadataAddons.id, [...METADATA_ADDON_IDS]))
     },
 
     async saveAddon(id, input) {
       const updatedAt = new Date().toISOString()
-      const apiKey =
-        id === 'daosearch' && input.apiKey
-          ? await encryptConnectorPayload(credentialsSecret, input.apiKey)
-          : input.apiKey
-      const values = { enabled: input.enabled, apiKey, updatedAt }
+      const values = { enabled: input.enabled, apiKey: input.apiKey, updatedAt }
       await db
         .insert(metadataAddons)
         .values({ id, ...values })

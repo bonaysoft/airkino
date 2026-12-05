@@ -1,15 +1,8 @@
 import { countNewChapters, NOVEL_CHECK_INTERVAL_MS } from '@server/domain/novel-follows'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { novelPath, parseNovelMediaKey } from '@shared/novels'
-import {
-  NOVEL_PLATFORMS,
-  type NovelChapter,
-  type NovelDetails,
-  type NovelFollow,
-  type NovelPlatform,
-} from '@shared/types'
+import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
 import type { Deps } from './deps'
-import { addonSources } from './metadata-addon-state'
 import { notify } from './notifications'
 import { getNovel, listNovelChapters, novelCatalogueAccess } from './novels'
 import type { NovelFollowRecord, NovelFollowsRepo, NovelWatchRecord } from './ports'
@@ -95,10 +88,8 @@ function watchOf(mediaKey: string, chapters: NovelChapter[], now: number): Novel
 
 /**
  * The follow check: reads the chapter directory of every followed novel not checked within the
- * hour, in one batch through AirMeta, and its status from DaoSearch, and tells each novel's followers
- * once of the chapters that appeared since. A novel that turned finished is told once and ends its
- * follows. A novel that could not be read now waits an hour like the rest; one whose platform AirMeta
- * does not serve now waits for it. While DaoSearch is off, Novels is hidden and nothing is checked.
+ * hour through AirMeta, and tells its followers once about new chapters or the end of the serial.
+ * An unavailable catalogue pauses the check until the next run.
  */
 export async function checkFollowedNovels(deps: Deps, origin: string | undefined, now = Date.now()) {
   const repo = deps.novelFollowsRepo
@@ -107,27 +98,18 @@ export async function checkFollowedNovels(deps: Deps, origin: string | undefined
   if (!access) return
   const due = await repo.listDueWatches(now - NOVEL_CHECK_INTERVAL_MS, CHECK_LIMIT)
   if (due.length === 0) return
-  const served = await servedPlatforms(deps)
   const readable = due.flatMap((watch) => {
     const novel = parseNovelMediaKey(watch.mediaKey)
-    return novel && served.has(novel.platform) ? [{ watch, novel }] : []
+    return novel ? [{ watch, novel }] : []
   })
   const lists = await deps.novelChapterLists.read(readable.map(({ novel }) => novel))
   for (const [index, { watch, novel }] of readable.entries()) {
     const chapters = lists[index] ?? null
     const details = chapters
-      ? await access.catalogue.novel(novel.platform, novel.id, access.target).catch(() => null)
+      ? await access.catalogue.novel(novel.platform, novel.id, access.baseUrl).catch(() => null)
       : null
     await checkNovel(deps, repo, watch, details && chapters ? { novel: details, chapters } : null, origin, now)
   }
-}
-
-async function servedPlatforms(deps: Deps): Promise<Set<NovelPlatform>> {
-  const platforms = new Set<NovelPlatform>()
-  for (const platform of NOVEL_PLATFORMS) {
-    if ((await addonSources(deps, platform))?.[platform]) platforms.add(platform)
-  }
-  return platforms
 }
 
 async function checkNovel(

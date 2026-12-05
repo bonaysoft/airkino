@@ -83,15 +83,6 @@ it('turns the novel events on for member channels saved before they existed, so 
     await sessionInsert(db, userId, token).run()
     return sessionCookie(token)
   }
-  const daoSearch = await app.fetch(
-    new Request(`${ORIGIN}/api/metadata/addons/daosearch`, {
-      method: 'PATCH',
-      headers: { cookie: await session('admin'), 'content-type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: true, apiKey: 'dao-test-5678' }),
-    }),
-    migratedEnv,
-  )
-  expect(daoSearch.status).toBe(200)
   const followed = await app.fetch(
     new Request(`${ORIGIN}/api/novel-follows/${key}`, { method: 'PUT', headers: { cookie: await session('member') } }),
     migratedEnv,

@@ -165,17 +165,19 @@ describe('resolveSourceTarget', () => {
 })
 
 describe('getAppRuntimeConfig', () => {
-  it('exposes novels only when the saved switch has a usable connection', async () => {
+  it('exposes novels when AirMeta lists the unified catalogue', async () => {
     const deps = depsWith({}, cloud())
-    const record = { id: 'daosearch' as const, enabled: true, apiKey: null as string | null, updatedAt: null }
-    deps.metadataSettingsRepo = { listAddons: async () => [record] } as Deps['metadataSettingsRepo']
+    deps.novelCatalogue = {
+      chart: vi.fn(),
+      genres: vi.fn(),
+      browse: vi.fn(),
+      search: vi.fn(),
+      novel: vi.fn(),
+    }
     await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
-    deps.metadataCloud = cloud(['daosearch'])
+    deps.metadataCloud = cloud(['novels'])
     await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: true })
-    deps.metadataCloud = cloud()
-    record.apiKey = 'test-key'
-    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: true })
-    record.enabled = false
+    deps.metadataCloud = cloud([])
     await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
   })
 
