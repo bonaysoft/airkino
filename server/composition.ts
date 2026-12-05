@@ -25,6 +25,7 @@ import { createMusicPlatformRegistry } from './adapters/music-platforms/registry
 import { aniZipEpisodes } from './adapters/providers/anizip'
 import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
+import { bookAddonsProvider } from './adapters/providers/book-addons'
 import { openLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
@@ -263,6 +264,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     indexerGateways,
     mediaProvider: tmdbMediaProvider,
     bookProvider: openLibraryBookProvider,
+    bookAddons: bookAddonsProvider,
     musicProvider: withMusicArtwork(musicBrainzMusicProvider, {
       metadataCloud,
       musicArtwork,

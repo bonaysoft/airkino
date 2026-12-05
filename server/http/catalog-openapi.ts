@@ -33,7 +33,7 @@ export function catalogPathParameter(operationId: string, name: string): object 
   if (['getNovel', 'listNovelChapters'].includes(operationId))
     return { name, in: 'path', required: true, schema: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN } }
   const prefixes: Record<string, string> = {
-    getBook: 'openlibrary:work:OL[0-9]+W',
+    getBook: '(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)',
     listBookEditions: 'openlibrary:work:OL[0-9]+W',
     getBookEdition: 'openlibrary:edition:OL[0-9]+M',
     getAlbum: 'musicbrainz:release-group:',
@@ -108,7 +108,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       pageSize,
     ]
   if (operationId === 'listBookEditionsByIsbn')
-    return [query('isbn', { type: 'string', pattern: '^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$' }, true)]
+    return [query('isbn', { type: 'string', pattern: '^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$' }, true), language]
   if (operationId === 'listAlbums')
     return [
       q,
@@ -136,6 +136,8 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
   if (
     [
       'getPerson',
+      'getBook',
+      'getBookEdition',
       'listPersonCredits',
       'listSeriesSeasons',
       'getSeriesSeason',
@@ -230,7 +232,12 @@ export function catalogSchemas() {
     BookSummary: {
       allOf: [
         ref('BookMetadata'),
-        { type: 'object', properties: { mediaKey: { type: 'string', pattern: '^openlibrary:work:OL[0-9]+W$' } } },
+        {
+          type: 'object',
+          properties: {
+            mediaKey: { type: 'string', pattern: '^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$' },
+          },
+        },
       ],
     },
     Book: {

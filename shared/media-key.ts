@@ -95,6 +95,7 @@ export function getMediaKeyLibraryKind(value: string): LibraryKind | null {
     return 'music'
   }
   if (parts.provider === 'isbn' && parts.resourceType === 'book') return 'book'
+  if (parts.provider === 'doubanbook' && parts.resourceType === 'book' && /^\d+$/.test(parts.id)) return 'book'
   if (parts.provider === 'openlibrary' && (parts.resourceType === 'work' || parts.resourceType === 'edition')) {
     return 'book'
   }

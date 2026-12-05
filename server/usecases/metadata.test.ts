@@ -238,6 +238,17 @@ describe('metadata add-ons', () => {
       { id: 'qidian', ...unserved },
       { id: 'jjwxc', ...unserved },
       { id: 'daosearch', enabled: false, ...keyed, ...off },
+      // Douban Book is read only through AirMeta; Google Books has a public API. Both keep a switch.
+      { id: 'doubanbook', ...unserved, switchable: true },
+      {
+        id: 'googlebooks',
+        enabled: true,
+        takesKey: false,
+        switchable: true,
+        available: true,
+        requiresKey: false,
+        ...off,
+      },
     ])
     await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
       'Deezer is read only through AirMeta, which does not serve it now.',
@@ -284,6 +295,8 @@ describe('metadata add-ons', () => {
       { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'daosearch', enabled: false, requiresKey: true, servedByAirMeta: false },
+      { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
+      { id: 'googlebooks', enabled: true, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'fanart', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)
@@ -595,6 +608,57 @@ describe('readMetadataSample', () => {
         'kworb',
       ),
     ).resolves.toMatchObject({ ok: false, message: 'kworb.net has no Spotify chart for Japan.' })
+  })
+
+  it('reads samples from Douban Book and Google Books', async () => {
+    const { deps: base } = createDeps([], {}, [...MEDIA_PROVIDERS, 'doubanbook', 'googlebooks'])
+    const doubanBook = vi.fn(async (_baseUrl: string, _id: string) => ({
+      title: '三体',
+      rating: 8.9,
+      authors: ['刘慈欣'],
+      coverUrl: 'https://img1.doubanio.com/s2768378.jpg',
+    }))
+    const googleByIsbn = vi.fn(async (_baseUrl: string, _isbn: string) => ({
+      title: 'The Three-Body Problem',
+      authors: ['Cixin Liu'],
+      coverUrl: 'https://books.google/cover.jpg',
+    }))
+    const withBooks = (bookAddons: unknown) =>
+      ({ ...(base as never as Record<string, unknown>), bookAddons }) as never as Deps
+    const deps = withBooks({ doubanBook, googleByIsbn })
+
+    await expect(readMetadataSample(deps, 'doubanbook')).resolves.toMatchObject({
+      ok: true,
+      title: '三体',
+      subtitle: '8.9 · 刘慈欣',
+      imageUrl: `/api/book-covers/douban?url=${encodeURIComponent('https://img1.doubanio.com/s2768378.jpg')}`,
+    })
+    expect(doubanBook).toHaveBeenCalledWith('https://metadata.airkino.test/v1/doubanbook', '2567698')
+    await expect(readMetadataSample(deps, 'googlebooks')).resolves.toMatchObject({
+      ok: true,
+      title: 'The Three-Body Problem',
+      subtitle: 'Cixin Liu',
+      imageUrl: 'https://books.google/cover.jpg',
+    })
+    expect(googleByIsbn).toHaveBeenCalledWith('https://metadata.airkino.test/v1/googlebooks', '9780765382030')
+
+    doubanBook.mockResolvedValueOnce({ title: '三体', rating: null, authors: [], coverUrl: null } as never)
+    await expect(readMetadataSample(deps, 'doubanbook')).resolves.toMatchObject({
+      ok: true,
+      subtitle: null,
+      imageUrl: null,
+    })
+    googleByIsbn.mockResolvedValueOnce({ title: 'Untitled', authors: [], coverUrl: null } as never)
+    await expect(readMetadataSample(deps, 'googlebooks')).resolves.toMatchObject({ ok: true, subtitle: null })
+    googleByIsbn.mockResolvedValueOnce(null as never)
+    await expect(readMetadataSample(deps, 'googlebooks')).resolves.toMatchObject({
+      ok: false,
+      message: 'Google Books has no volume for the sample ISBN.',
+    })
+    await expect(readMetadataSample(withBooks(undefined), 'doubanbook')).resolves.toMatchObject({
+      ok: false,
+      message: 'Douban Book cannot be read here.',
+    })
   })
 
   it('shows the original title when the display language is each title’s own', async () => {

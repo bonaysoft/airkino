@@ -6,7 +6,7 @@ import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
 import { registerBackgroundTaskRoutes } from './http/background-tasks'
 import { registerBookLibraryRoutes } from './http/book-library'
-import { registerBookRoutes } from './http/books'
+import { registerBookCoverRoutes, registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerCollectionRoutes } from './http/collections'
 import { registerConnectorRoutes } from './http/connectors'
@@ -112,6 +112,7 @@ registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
 registerBookLibraryRoutes(routes)
 registerNovelFollowRoutes(routes)
+registerBookCoverRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)
 registerIndexerRoutes(routes)

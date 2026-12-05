@@ -1,5 +1,7 @@
 import type { BookDiscoveryInput } from '@shared/types'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { getTmdbLanguage } from '@/i18n'
 import {
   discoverBooks,
   getBookDetails,
@@ -20,10 +22,13 @@ export function useBookSearch(query: string, discovery: Omit<BookDiscoveryInput,
   })
 }
 
+/** A book in the reader's language: a Chinese reader gets its Chinese title when Douban Book knows it. */
 export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }) {
+  const { i18n } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
   return useQuery({
-    queryKey: queryKeys.books.details(mediaKey),
-    queryFn: async () => await getBookDetails(mediaKey),
+    queryKey: [...queryKeys.books.details(mediaKey), language],
+    queryFn: async () => await getBookDetails(mediaKey, language),
     enabled: mediaKey.length > 0 && options?.enabled !== false,
     placeholderData: keepPreviousData,
   })

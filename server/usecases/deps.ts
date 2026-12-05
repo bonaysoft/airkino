@@ -8,6 +8,7 @@ import type {
   ArtistProfileProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
+  BookAddonsProvider,
   BookAnnotationsRepo,
   BookLibraryRepo,
   BookProvider,
@@ -179,6 +180,8 @@ export interface Deps {
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   mediaProvider: MediaProvider
   bookProvider: BookProvider
+  /** Douban Book and Google Books, which add to what Open Library knows of a book. */
+  bookAddons?: BookAddonsProvider
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
   /** Deezer's album covers and artist photos, read through AirMeta. */

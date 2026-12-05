@@ -11,7 +11,7 @@ import {
   Play,
   Search,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -53,6 +53,14 @@ export function BookPage() {
   const format: BookFormat = params.get('f') === 'audio' ? 'audiobook' : 'ebook'
   const details = useBookDetails(key)
   const book = details.data ?? null
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  // A Douban book Open Library also has goes by Open Library's work, so requests and the library
+  // see one book.
+  const canonical = book && key.startsWith('doubanbook:') && book.mediaKey !== key ? book.mediaKey : null
+  useEffect(() => {
+    if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
+  }, [canonical, navigate, search])
   const { user } = useAuth()
   const requests = useActivityRequests(user.id)
   const request =
@@ -90,8 +98,23 @@ export function BookPage() {
   const progress = held?.book.progress.find((item) => item.format === format) ?? null
   // Details cached by an older API may lack subjects.
   const subject = held?.book.subjects[0] ?? book.subjects?.[0] ?? null
-  const meta = [book.firstPublishYear, subject, ...fileFacts(files, format, t)].filter(Boolean).join(' · ')
+  const meta = [
+    book.firstPublishYear,
+    subject,
+    book.pageCount ? t('bookPageCount', { count: book.pageCount }) : null,
+    book.publisher,
+    book.series,
+    ...fileFacts(files, format, t),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const author = book.authors[0] ?? null
+  const credits = [
+    author ?? t('unknown'),
+    book.translators?.length ? t('bookTranslatedBy', { names: book.translators.join(', ') }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="relative">
@@ -116,7 +139,8 @@ export function BookPage() {
           <h1 className="font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[52px]">
             {book.title}
           </h1>
-          <div className="mt-2.5 font-semibold text-[17px] text-ink">{author ?? t('unknown')}</div>
+          {book.originalTitle ? <div className="mt-2 text-[15px] text-ink-3">{book.originalTitle}</div> : null}
+          <div className="mt-2.5 font-semibold text-[17px] text-ink">{credits}</div>
           <fieldset aria-label={t('bookFormat')} className="mt-4 inline-flex rounded-[10px] border-0 bg-glass p-[3px]">
             {(['ebook', 'audiobook'] as const).map((value) => (
               <button
@@ -139,6 +163,7 @@ export function BookPage() {
             ))}
           </fieldset>
           {meta ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{meta}</div> : null}
+          {book.rating ? <BookRatingLine rating={book.rating} /> : null}
           {progress ? (
             <div className="mt-3.5 flex items-center gap-2.5 text-[13px] text-ink-2">
               <span className="h-1 w-[180px] overflow-hidden rounded-sm bg-glass">
@@ -173,6 +198,31 @@ export function BookPage() {
       </div>
       {format === 'audiobook' && held && files.length > 0 ? <ChapterList details={held} /> : null}
       {author ? <MoreByAuthor author={author} current={book.mediaKey} /> : null}
+    </div>
+  )
+}
+
+/** A reader score: `Douban 8.9 · 519,786 ratings`, linking to where it was given. */
+function BookRatingLine({ rating }: { rating: NonNullable<BookDetails['rating']> }) {
+  const { t, i18n } = useTranslation()
+  const votes = new Intl.NumberFormat(i18n.language).format(rating.votes)
+  const label = (
+    <>
+      <span className="font-semibold text-ink">{t(`bookRatingSource_${rating.source}`)}</span>{' '}
+      <span className="font-semibold text-ink">{rating.value.toFixed(1)}</span>
+      <span className="text-ink-3">/{rating.scale}</span>
+      <span className="text-ink-3"> · {t('bookRatingVotes', { count: rating.votes, votes })}</span>
+    </>
+  )
+  return (
+    <div className="mt-1.5 text-[14px] tabular-nums">
+      {rating.url ? (
+        <a href={rating.url} target="_blank" rel="noreferrer" className="hover:underline">
+          {label}
+        </a>
+      ) : (
+        label
+      )}
     </div>
   )
 }
@@ -428,14 +478,16 @@ function BookActions({
               className={menuItemClassName}
               onClick={() =>
                 window.open(
-                  `https://openlibrary.org/works/${book.mediaKey.split(':').at(-1)}`,
+                  book.mediaKey.startsWith('doubanbook:')
+                    ? `https://book.douban.com/subject/${book.mediaKey.split(':').at(-1)}/`
+                    : `https://openlibrary.org/works/${book.mediaKey.split(':').at(-1)}`,
                   '_blank',
                   'noopener,noreferrer',
                 )
               }
             >
               <ExternalLink strokeWidth={1.8} />
-              {t('bookOpenOpenLibrary')}
+              {t(book.mediaKey.startsWith('doubanbook:') ? 'bookOpenDouban' : 'bookOpenOpenLibrary')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

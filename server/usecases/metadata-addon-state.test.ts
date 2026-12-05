@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { addonSources, isOn, LISTENBRAINZ_DIRECT_API_BASE, servedByAirMeta, toAddon } from './metadata-addon-state'
+import {
+  addonSources,
+  GOOGLE_BOOKS_DIRECT_API_BASE,
+  isOn,
+  LISTENBRAINZ_DIRECT_API_BASE,
+  servedByAirMeta,
+  toAddon,
+} from './metadata-addon-state'
 import type { MetadataAddonRecord } from './ports'
 
 const SERVER = join(import.meta.dirname, '..')
@@ -74,6 +81,25 @@ describe('add-on state', () => {
       tvmaze: 'https://airmeta.test/v1/tvmaze',
     })
     await expect(addonSources(depsWith([]), 'anizip')).resolves.toBeNull()
+  })
+
+  it('keeps a switch on Douban Book and Google Books, on until turned off, and stops reading one turned off', async () => {
+    expect(toAddon('doubanbook', undefined, true)).toMatchObject({ enabled: true, switchable: true, takesKey: false })
+    expect(toAddon('doubanbook', undefined, false)).toMatchObject({ enabled: false, available: false })
+    expect(toAddon('googlebooks', undefined, false)).toMatchObject({ enabled: true, switchable: true })
+    await expect(addonSources(depsWith(['doubanbook']), 'doubanbook')).resolves.toEqual({
+      doubanbook: 'https://airmeta.test/v1/doubanbook',
+    })
+    await expect(
+      addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook'),
+    ).resolves.toBeNull()
+    await expect(
+      addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook', { evenIfOff: true }),
+    ).resolves.toEqual({ doubanbook: 'https://airmeta.test/v1/doubanbook' })
+    await expect(addonSources(depsWith(null), 'googlebooks')).resolves.toEqual({
+      googlebooks: GOOGLE_BOOKS_DIRECT_API_BASE,
+    })
+    await expect(addonSources(depsWith(null, [record('googlebooks', false)]), 'googlebooks')).resolves.toBeNull()
   })
 
   it("reads ListenBrainz's public API when AirMeta does not serve it", async () => {

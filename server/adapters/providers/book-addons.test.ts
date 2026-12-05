@@ -1,0 +1,179 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bookAddonsProvider, toIsbn13 } from './book-addons'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const DOUBAN = 'https://airmeta.airkino.test/v1/doubanbook'
+const GOOGLE = 'https://airmeta.airkino.test/v1/googlebooks'
+
+function stubFetch(handler: (url: string) => Response) {
+  const fetch = vi.fn(async (input: string | URL, _init?: RequestInit) => handler(input.toString()))
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+// Trimmed from AirMeta's answer for subject/2567698.
+const threeBody = {
+  id: '2567698',
+  title: '三体',
+  subtitle: null,
+  originalTitle: null,
+  authors: [{ id: '4561353', personageId: null, name: '刘慈欣', path: 'author/4561353' }],
+  translators: [],
+  publisher: '重庆出版社',
+  publishDate: '2008-1',
+  pages: 302,
+  isbn: '9787536692930',
+  series: { id: '38', name: '中国科幻基石丛书' },
+  rating: 8.9,
+  votes: 519786,
+  cover: 'https://img9.doubanio.com/view/subject/l/public/s2768378.jpg',
+  summary: '文化大革命如火如荼进行的同时……',
+}
+
+describe('Douban Book', () => {
+  it('reads a book by ISBN in Airkino’s shape', async () => {
+    const fetch = stubFetch(() => Response.json(threeBody))
+    await expect(bookAddonsProvider.doubanByIsbn(DOUBAN, '7536692935')).resolves.toEqual({
+      id: '2567698',
+      title: '三体',
+      subtitle: null,
+      originalTitle: null,
+      authors: ['刘慈欣'],
+      translators: [],
+      publisher: '重庆出版社',
+      publishDate: '2008-1',
+      pages: 302,
+      isbn: '9787536692930',
+      series: '中国科幻基石丛书',
+      rating: 8.9,
+      votes: 519786,
+      coverUrl: 'https://img9.doubanio.com/view/subject/l/public/s2768378.jpg',
+      summary: '文化大革命如火如荼进行的同时……',
+    })
+    expect(fetch).toHaveBeenCalledWith(`${DOUBAN}/isbn/9787536692930`, expect.anything())
+  })
+
+  it('ignores the other book Douban sends for an ISBN it does not know', async () => {
+    stubFetch(() => Response.json({ ...threeBody, isbn: '9787536692930' }))
+    await expect(bookAddonsProvider.doubanByIsbn(DOUBAN, '9780000000002')).resolves.toBeNull()
+  })
+
+  it('answers null when AirMeta cannot be read', async () => {
+    stubFetch(() => new Response('down', { status: 502 }))
+    await expect(bookAddonsProvider.doubanByIsbn(DOUBAN, '9787536692930')).resolves.toBeNull()
+    await expect(bookAddonsProvider.doubanSearch(DOUBAN, '三体')).resolves.toEqual([])
+  })
+
+  it('throws not found for a Douban book that does not exist', async () => {
+    stubFetch(() => new Response('{}', { status: 404 }))
+    await expect(bookAddonsProvider.doubanBook(DOUBAN, '1')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('reads the author and year of each search hit', async () => {
+    stubFetch(() =>
+      Response.json({
+        title: 'search',
+        items: [
+          {
+            id: '3266609',
+            title: '流浪地球',
+            cover: 'c.jpg',
+            rating: 8.4,
+            votes: 65015,
+            info: '刘慈欣 / 长江文艺出版社 / 2008',
+          },
+          {
+            id: '35424675',
+            title: '吞食者',
+            cover: null,
+            rating: null,
+            votes: null,
+            info: '刘慈欣 原著 / 谢倩雪 / 中信出版社 / 2021',
+          },
+          { id: '36740590', title: '赡养人类', cover: null, rating: 8.2, votes: 2026, info: '刘慈欣 / 2015' },
+          { id: 'x', title: 'Not a book', info: '' },
+        ],
+      }),
+    )
+    const hits = await bookAddonsProvider.doubanSearch(DOUBAN, '刘慈欣')
+    expect(hits.map((hit) => [hit.id, hit.authors, hit.year])).toEqual([
+      ['3266609', ['刘慈欣'], 2008],
+      ['35424675', ['刘慈欣'], 2021],
+      ['36740590', ['刘慈欣'], 2015],
+    ])
+  })
+})
+
+describe('Google Books', () => {
+  it('reads the volume of that ISBN, skipping ones that only mention it', async () => {
+    const fetch = stubFetch(() =>
+      Response.json({
+        items: [
+          { id: 'other', volumeInfo: { title: 'Mentions it', industryIdentifiers: [] } },
+          {
+            id: 'TiZHrgEACAAJ',
+            volumeInfo: {
+              title: 'The Three-Body Problem',
+              authors: ['Cixin Liu'],
+              publisher: 'Tor',
+              pageCount: 416,
+              averageRating: 4,
+              ratingsCount: 120,
+              language: 'en',
+              industryIdentifiers: [
+                { type: 'ISBN_10', identifier: '0765382032' },
+                { type: 'ISBN_13', identifier: '9780765382030' },
+              ],
+              imageLinks: { thumbnail: 'http://books.google.com/books/content?id=TiZHrgEACAAJ&img=1' },
+            },
+          },
+        ],
+      }),
+    )
+    await expect(bookAddonsProvider.googleByIsbn(GOOGLE, '9780765382030')).resolves.toMatchObject({
+      id: 'TiZHrgEACAAJ',
+      pageCount: 416,
+      averageRating: 4,
+      isbns: ['9780765382030'],
+      coverUrl: 'https://books.google.com/books/content?id=TiZHrgEACAAJ&img=1',
+    })
+    expect(fetch).toHaveBeenCalledWith(`${GOOGLE}/volumes?q=isbn:9780765382030`, expect.anything())
+  })
+})
+
+describe('ISBN-13', () => {
+  it('converts an ISBN-10 and rejects anything else', () => {
+    expect(toIsbn13('7-5366-9293-5')).toBe('9787536692930')
+    expect(toIsbn13('986120606X')).toBe('9789861206066')
+    expect(toIsbn13('9787536692930')).toBe('9787536692930')
+    expect(toIsbn13('12345')).toBeNull()
+  })
+})
+
+describe('Douban covers', () => {
+  const cover = 'https://img3.doubanio.com/view/subject/l/public/s2768378.jpg'
+
+  it("reads a cover with Douban's Referer and lets browsers keep it", async () => {
+    const fetch = stubFetch(() => new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } }))
+    const response = await bookAddonsProvider.doubanCover(cover)
+    expect(response?.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(response?.headers.get('Cache-Control')).toContain('immutable')
+    expect(await response?.text()).toBe('jpeg')
+    expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Referer: 'https://book.douban.com/' } })
+  })
+
+  it('reads nothing but Douban covers', async () => {
+    const fetch = stubFetch(() => new Response('x', { headers: { 'Content-Type': 'image/jpeg' } }))
+    await expect(bookAddonsProvider.doubanCover('https://example.com/a.jpg')).resolves.toBeNull()
+    await expect(
+      bookAddonsProvider.doubanCover('https://img3.doubanio.com.evil.test/view/subject/l/public/a.jpg'),
+    ).resolves.toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('answers null when Douban refuses', async () => {
+    stubFetch(() => new Response('teapot', { status: 418 }))
+    await expect(bookAddonsProvider.doubanCover(cover)).resolves.toBeNull()
+  })
+})

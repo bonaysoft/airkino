@@ -15,7 +15,7 @@ export interface MediaSearchItem {
 }
 
 export interface BookCover {
-  source: 'openlibrary'
+  source: 'openlibrary' | 'doubanbook' | 'googlebooks'
   size: 'small' | 'medium' | 'large'
   url: string
 }
@@ -69,6 +69,24 @@ export interface BookDetails extends BookSearchItem {
   workKey: string | null
   editionKey: string | null
   editions: BookEditionSummary[]
+  /** The title as Open Library gives it, when the shown title is another one (a Chinese reader's, from Douban). */
+  originalTitle?: string | null
+  /** A reader score from Douban (out of 10) or Google Books (out of 5), with how many readers gave it. */
+  rating?: BookRating | null
+  pageCount?: number | null
+  publisher?: string | null
+  translators?: string[]
+  /** The series the edition belongs to, as Douban names it. */
+  series?: string | null
+}
+
+export interface BookRating {
+  source: 'doubanbook' | 'googlebooks'
+  value: number
+  /** The score's top: 10 on Douban, 5 on Google Books. */
+  scale: number
+  votes: number
+  url: string | null
 }
 
 /** The platforms a web novel can come from: where it first appeared and is updated (ADR 0018). */
@@ -1349,6 +1367,8 @@ export const METADATA_ADDON_IDS = [
   'qidian',
   'jjwxc',
   'daosearch',
+  'doubanbook',
+  'googlebooks',
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
@@ -1399,6 +1419,8 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'qidian',
   'jjwxc',
   'daosearch',
+  'doubanbook',
+  'googlebooks',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 

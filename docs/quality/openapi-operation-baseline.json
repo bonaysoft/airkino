@@ -2242,7 +2242,17 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "pattern": "^openlibrary:work:OL[0-9]+W$"
+              "pattern": "^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
             }
           }
         ],
@@ -2434,6 +2444,16 @@
               "type": "string",
               "pattern": "^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$"
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
           }
         ],
         "responses": {
@@ -2518,6 +2538,16 @@
               "type": "string",
               "minLength": 1,
               "pattern": "^openlibrary:edition:OL[0-9]+M$"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
             }
           }
         ],
@@ -14260,6 +14290,92 @@
         }
       }
     },
+    "/book-covers/douban": {
+      "get": {
+        "operationId": "getDoubanBookCover",
+        "summary": "Read a Douban Book cover, which Douban serves only to its own pages, through Airkino",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cover image",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/torrents": {
       "get": {
         "operationId": "listTorrents",
@@ -25641,7 +25757,7 @@
             "properties": {
               "mediaKey": {
                 "type": "string",
-                "pattern": "^openlibrary:work:OL[0-9]+W$"
+                "pattern": "^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$"
               }
             }
           }
@@ -28270,7 +28386,7 @@
               "string",
               "null"
             ],
-            "format": "uri"
+            "format": "uri-reference"
           },
           "isbnCandidates": {
             "type": "array",
@@ -28319,6 +28435,86 @@
             "items": {
               "$ref": "#/components/schemas/BookEditionSummary"
             }
+          },
+          "originalTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rating": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source",
+                  "value",
+                  "scale",
+                  "votes",
+                  "url"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "doubanbook",
+                      "googlebooks"
+                    ]
+                  },
+                  "value": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "scale": {
+                    "type": "number",
+                    "enum": [
+                      5,
+                      10
+                    ]
+                  },
+                  "votes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uri"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pageCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "translators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -28333,7 +28529,11 @@
         "properties": {
           "source": {
             "type": "string",
-            "const": "openlibrary"
+            "enum": [
+              "openlibrary",
+              "doubanbook",
+              "googlebooks"
+            ]
           },
           "size": {
             "type": "string",
@@ -31015,7 +31215,9 @@
               "anizip",
               "qidian",
               "jjwxc",
-              "daosearch"
+              "daosearch",
+              "doubanbook",
+              "googlebooks"
             ]
           },
           "enabled": {
@@ -31112,7 +31314,9 @@
               "anizip",
               "qidian",
               "jjwxc",
-              "daosearch"
+              "daosearch",
+              "doubanbook",
+              "googlebooks"
             ]
           },
           "latencyMs": {

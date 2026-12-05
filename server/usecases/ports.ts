@@ -1447,6 +1447,8 @@ export type MetadataProviderId =
   | 'bangumi'
   | 'qidian'
   | 'jjwxc'
+  | 'doubanbook'
+  | 'googlebooks'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1804,6 +1806,71 @@ export interface BookProvider {
   ): Promise<ResourcePage<BookEditionSummary>>
   /** Throws when Open Library is unreachable through this target. */
   probe(source: SourceTarget): Promise<void>
+}
+
+/** A Douban Book edition, as AirMeta's mirror of its page gives it. */
+export interface DoubanBookEdition {
+  id: string
+  title: string
+  subtitle: string | null
+  originalTitle: string | null
+  authors: string[]
+  translators: string[]
+  publisher: string | null
+  publishDate: string | null
+  pages: number | null
+  isbn: string | null
+  series: string | null
+  /** Out of 10; null while too few readers rated it. */
+  rating: number | null
+  votes: number | null
+  coverUrl: string | null
+  summary: string | null
+}
+
+/** One book a Douban search finds. */
+export interface DoubanBookHit {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  coverUrl: string | null
+  rating: number | null
+  votes: number | null
+}
+
+/** A Google Books volume. */
+export interface GoogleBooksVolume {
+  id: string
+  title: string
+  authors: string[]
+  publisher: string | null
+  publishedDate: string | null
+  description: string | null
+  pageCount: number | null
+  /** Out of 5. */
+  averageRating: number | null
+  ratingsCount: number | null
+  isbns: string[]
+  language: string | null
+  coverUrl: string | null
+}
+
+/**
+ * Reads Douban Book (only through AirMeta) and Google Books. Lookups by ISBN and searches never
+ * throw: a book either source cannot answer for comes back null or empty. Reading a Douban book by
+ * its own id throws a `BookProviderError`, since a page shows that book alone.
+ */
+export interface BookAddonsProvider {
+  doubanByIsbn(baseUrl: string, isbn: string): Promise<DoubanBookEdition | null>
+  doubanBook(baseUrl: string, id: string): Promise<DoubanBookEdition>
+  doubanSearch(baseUrl: string, query: string): Promise<DoubanBookHit[]>
+  googleByIsbn(baseUrl: string, isbn: string): Promise<GoogleBooksVolume | null>
+  /**
+   * A Douban cover image, read with the Referer Douban's image host asks for (it refuses pages of
+   * other sites); null for a URL that is not a Douban cover or that cannot be read.
+   */
+  doubanCover(url: string): Promise<Response | null>
 }
 
 export class MusicProviderError extends Error {

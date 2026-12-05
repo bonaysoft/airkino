@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { discoverBooks, getBook, listBookEditions, searchBooks } from '@server/usecases/books'
+import { discoverBooks, getBook, listBookEditions, readDoubanCover, searchBooks } from '@server/usecases/books'
 import { BookProviderError } from '@server/usecases/ports'
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails } from '@shared/types'
@@ -26,6 +26,9 @@ const bookQuery = paging
   )
 export const mediaKeyParamsSchema = z.object({ mediaKey: z.string().trim().min(1) })
 const workParams = z.object({ mediaKey: z.string().regex(/^openlibrary:work:OL[0-9]+W$/) })
+const bookParams = z.object({ mediaKey: z.string().regex(/^(?:openlibrary:work:OL[0-9]+W|doubanbook:book:[0-9]+)$/) })
+/** The reader's language: a Chinese reader sees a book's Chinese title when Douban Book knows it. */
+const readerQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
 
 export function registerBookRoutes(routes: Hono<AppEnv>) {
@@ -48,9 +51,10 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     }
   })
 
-  routes.get('/books/:mediaKey', zValidator('param', workParams), async (c) => {
+  routes.get('/books/:mediaKey', zValidator('param', bookParams), zValidator('query', readerQuery), async (c) => {
     try {
-      return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey)))
+      const { language } = c.req.valid('query')
+      return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey, language)))
     } catch (error) {
       return bookProviderErrorResponse(c, error)
     }
@@ -91,12 +95,14 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
             .string()
             .trim()
             .regex(/^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$/),
+          language: z.string().trim().min(2).max(35).optional(),
         })
         .strict(),
     ),
     async (c) => {
       try {
-        const item = await getBook(c.get('deps'), `isbn:book:${c.req.valid('query').isbn}`)
+        const { isbn, language } = c.req.valid('query')
+        const item = await getBook(c.get('deps'), `isbn:book:${isbn}`, language)
         return c.json({ items: [bookRepresentation(c, item)] })
       } catch (error) {
         return bookProviderErrorResponse(c, error)
@@ -104,13 +110,31 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     },
   )
 
-  routes.get('/book-editions/:mediaKey', zValidator('param', editionParams), async (c) => {
-    try {
-      return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey)))
-    } catch (error) {
-      return bookProviderErrorResponse(c, error)
-    }
-  })
+  routes.get(
+    '/book-editions/:mediaKey',
+    zValidator('param', editionParams),
+    zValidator('query', readerQuery),
+    async (c) => {
+      try {
+        const { language } = c.req.valid('query')
+        return c.json(bookRepresentation(c, await getBook(c.get('deps'), c.req.valid('param').mediaKey, language)))
+      } catch (error) {
+        return bookProviderErrorResponse(c, error)
+      }
+    },
+  )
+}
+
+/** Douban covers, which Douban's image host serves only to its own pages, read through Airkino. */
+export function registerBookCoverRoutes(routes: Hono<AppEnv>) {
+  routes.get(
+    '/book-covers/douban',
+    zValidator('query', z.object({ url: z.string().url().max(300) }).strict()),
+    async (c) => {
+      const cover = await readDoubanCover(c.get('deps'), c.req.valid('query').url)
+      return cover ?? problem(c, 404, 'not-found', 'Cover not found')
+    },
+  )
 }
 
 function bookRepresentation(c: Context<AppEnv>, item: BookDetails) {

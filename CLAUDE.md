@@ -30,8 +30,9 @@ Airkino reads no outside metadata service (metadata, artwork, charts, schedules)
 is not listed on Admin › Metadata › Sources, because the administrator must see every
 outside service their instance uses. A source that takes a key has a switch and its key
 setting; one that needs no credentials is on by default and cannot be turned off (it
-shows as unavailable while AirMeta does not serve it). Bangumi keeps a switch, off by
-default, because it changes the names titles show. Before code reads a new one:
+shows as unavailable while AirMeta does not serve it), unless it changes what titles show:
+Bangumi (off by default), Douban Book and Google Books (on by default) keep a switch.
+Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`
    (`server/usecases/metadata-addon-state.ts`) to the row that controls it: a primary

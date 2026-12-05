@@ -14,6 +14,7 @@ import {
   type MetadataSample,
   type MetadataSampleProvider,
 } from '@shared/types'
+import { doubanCoverPath } from './books'
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
 import { getAppRuntimeConfig, resolveMusicTargets, resolveSourceTarget } from './media-sources'
@@ -48,6 +49,9 @@ const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
 // 诡秘之主 on 起点 and 高攀 on 晋江.
 const SAMPLE_NOVEL_IDS = { qidian: '1010868264', jjwxc: '4472787' } as const
+// 《三体》 on Douban Book, and The Three-Body Problem's English edition on Google Books.
+const SAMPLE_DOUBAN_BOOK_ID = '2567698'
+const SAMPLE_BOOK_ISBN = '9780765382030'
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   daily: 24 * 60 * 60 * 1000,
@@ -325,6 +329,23 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       if (!first) throw new Error('TVmaze has no air times for the sample series.')
       return plainSample(SAMPLE_SERIES.title, first.slice(0, 10), null, 'poster')
     }
+    case 'doubanbook': {
+      const sources = await keylessSample(deps, 'doubanbook')
+      if (!deps.bookAddons) throw new Error('Douban Book cannot be read here.')
+      const book = await deps.bookAddons.doubanBook(sources.doubanbook as string, SAMPLE_DOUBAN_BOOK_ID)
+      return plainSample(
+        book.title,
+        book.rating ? `${book.rating.toFixed(1)} · ${book.authors.join(', ')}` : null,
+        doubanCoverPath(book.coverUrl),
+        'poster',
+      )
+    }
+    case 'googlebooks': {
+      const sources = await keylessSample(deps, 'googlebooks')
+      const volume = await deps.bookAddons?.googleByIsbn(sources.googlebooks as string, SAMPLE_BOOK_ISBN)
+      if (!volume) throw new Error('Google Books has no volume for the sample ISBN.')
+      return plainSample(volume.title, volume.authors.join(', ') || null, volume.coverUrl, 'poster')
+    }
     case 'anizip': {
       const sources = await keylessSample(deps, 'anizip')
       const airing = await deps.animeEpisodes.airing(sources.anizip as string, SAMPLE_ANIME.tmdbId, 1)
@@ -365,7 +386,7 @@ function plainSample(
 
 /** Where a keyless add-on's card reads its sample. */
 async function keylessSample(deps: Deps, id: Parameters<typeof addonSources>[1]) {
-  const sources = await addonSources(deps, id)
+  const sources = await addonSources(deps, id, { evenIfOff: true })
   if (!sources) throw new Error(`AirMeta does not serve ${ADDON_NAMES[id]} now.`)
   return sources
 }
