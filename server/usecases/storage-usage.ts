@@ -5,8 +5,8 @@ import { resolveStorageConfig } from './storages'
 
 /**
  * How full each enabled storage is: the bytes films, series and unidentified files take in the
- * libraries, and the drive's own quota where it reports one. A drive that cannot be reached
- * reports no quota rather than failing the page.
+ * libraries, and the drive's own quota where it reports one (or the configured capacity limit on S3).
+ * A drive that cannot be reached reports no quota rather than failing the page.
  */
 export async function storageUsage(deps: Deps, credentialsSecret: string): Promise<StorageUsageReport> {
   if (!deps.storagesRepo) throw new ResourceUnavailableError('Storages repository is not configured.')
@@ -15,15 +15,19 @@ export async function storageUsage(deps: Deps, credentialsSecret: string): Promi
     storages.map(async (storage) => {
       const bytes = usage.storages.find((entry) => entry.storageId === storage.id)
       const quota = await readQuota(deps, credentialsSecret, storage.id, storage.kind)
+      const byKind = {
+        movie: bytes?.movie ?? 0,
+        series: bytes?.series ?? 0,
+        unidentified: bytes?.unidentified ?? 0,
+      }
+      const totalBytes = quota?.totalBytes ?? (storage.kind === 's3' ? storage.capacityBytes : null)
+      const usedBytes =
+        quota?.usedBytes ?? (totalBytes !== null ? byKind.movie + byKind.series + byKind.unidentified : null)
       return {
         storageId: storage.id,
-        totalBytes: quota?.totalBytes ?? null,
-        usedBytes: quota?.usedBytes ?? null,
-        byKind: {
-          movie: bytes?.movie ?? 0,
-          series: bytes?.series ?? 0,
-          unidentified: bytes?.unidentified ?? 0,
-        },
+        totalBytes,
+        usedBytes,
+        byKind,
       }
     }),
   )

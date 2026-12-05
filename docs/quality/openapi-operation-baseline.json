@@ -36021,6 +36021,13 @@
               "null"
             ]
           },
+          "capacityBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
           "forcePathStyle": {
             "type": "boolean"
           },
@@ -40050,6 +40057,13 @@
             ],
             "maxLength": 512
           },
+          "capacityBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
           "forcePathStyle": {
             "type": "boolean"
           },
@@ -40094,6 +40108,13 @@
               "null"
             ],
             "maxLength": 512
+          },
+          "capacityBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
           },
           "forcePathStyle": {
             "type": "boolean"

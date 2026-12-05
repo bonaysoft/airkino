@@ -1565,6 +1565,7 @@ export interface StorageSummary extends StorageChoice {
   bucket: string
   region: string
   prefix: string | null
+  capacityBytes: number | null
   forcePathStyle: boolean
   credentialsConfigured: boolean
   healthMessage: string | null
@@ -1593,6 +1594,7 @@ export interface StorageInput {
   bucket?: string
   region?: string
   prefix?: string | null
+  capacityBytes?: number | null
   forcePathStyle?: boolean
   isDefault?: boolean
   isEnabled?: boolean
@@ -1605,6 +1607,7 @@ export interface StoragePatch {
   bucket?: string
   region?: string
   prefix?: string | null
+  capacityBytes?: number | null
   forcePathStyle?: boolean
   isDefault?: boolean
   isEnabled?: boolean

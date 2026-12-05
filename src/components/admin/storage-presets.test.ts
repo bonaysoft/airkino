@@ -3,8 +3,10 @@ import {
   buildR2Endpoint,
   buildRegionEndpoint,
   buildWizardStorageInput,
+  capacityBytesToInput,
   createWizardForm,
   extractB2Region,
+  parseCapacityInput,
   parseRcloneConfig,
   resolveWizardEndpoint,
   resolveWizardPrefix,
@@ -75,5 +77,31 @@ describe('storage-presets', () => {
     expect(onedrive?.form.bucket).toBe('drives/d99')
 
     expect(parseRcloneConfig('not a config', false)).toBeNull()
+  })
+
+  it('converts and validates S3 capacity limit inputs in GB and TB', () => {
+    expect(capacityBytesToInput(null)).toEqual({ value: '', unit: 'GB' })
+    expect(capacityBytesToInput(500_000_000_000)).toEqual({ value: '500', unit: 'GB' })
+    expect(capacityBytesToInput(2_000_000_000_000)).toEqual({ value: '2', unit: 'TB' })
+    expect(capacityBytesToInput(1_500_000_000_000)).toEqual({ value: '1.5', unit: 'TB' })
+
+    expect(parseCapacityInput('', 'GB')).toEqual({ bytes: null, valid: true })
+    expect(parseCapacityInput('500', 'GB')).toEqual({ bytes: 500_000_000_000, valid: true })
+    expect(parseCapacityInput('1.5', 'TB')).toEqual({ bytes: 1_500_000_000_000, valid: true })
+    expect(parseCapacityInput('0', 'GB')).toEqual({ bytes: null, valid: false })
+    expect(parseCapacityInput('-10', 'TB')).toEqual({ bytes: null, valid: false })
+    expect(parseCapacityInput('abc', 'GB')).toEqual({ bytes: null, valid: false })
+
+    const s3 = createWizardForm('s3_r2', true)
+    s3.r2AccountId = 'acc999'
+    s3.bucket = 'movies'
+    s3.accessKeyId = 'ak'
+    s3.secretAccessKey = 'sk'
+    s3.capacityLimit = '2'
+    s3.capacityUnit = 'TB'
+    expect(buildWizardStorageInput(s3).capacityBytes).toBe(2_000_000_000_000)
+
+    s3.capacityLimit = ''
+    expect(buildWizardStorageInput(s3).capacityBytes).toBeUndefined()
   })
 })

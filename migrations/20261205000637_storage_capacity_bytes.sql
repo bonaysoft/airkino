@@ -1,0 +1,1 @@
+ALTER TABLE `storages` ADD `capacity_bytes` integer;

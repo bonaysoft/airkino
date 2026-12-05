@@ -2152,6 +2152,7 @@ export interface StorageRecord {
   bucket: string
   region: string
   prefix: string | null
+  capacityBytes: number | null
   credentialsEncrypted: string
   options: StorageOptions
   isDefault: boolean
@@ -2178,6 +2179,7 @@ export interface CreateStorageRecordInput {
   bucket: string
   region: string
   prefix: string | null
+  capacityBytes: number | null
   credentialsEncrypted: string
   options: StorageOptions
   isDefault: boolean
@@ -2192,6 +2194,7 @@ export interface UpdateStorageRecordInput {
   bucket: string
   region: string
   prefix: string | null
+  capacityBytes: number | null
   /** Absent keeps the stored credentials, so an edit never undoes a refresh token rotated meanwhile. */
   credentialsEncrypted?: string
   options: StorageOptions

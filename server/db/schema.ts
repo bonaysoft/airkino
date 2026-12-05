@@ -1030,6 +1030,8 @@ export const storages = sqliteTable(
     bucket: text('bucket').notNull(),
     region: text('region').notNull().default('auto'),
     prefix: text('prefix'),
+    /** Optional administrator-configured capacity limit in bytes for storages that report no quota (S3). */
+    capacityBytes: integer('capacity_bytes'),
     credentialsEncrypted: text('credentials_encrypted').notNull(),
     optionsJson: text('options_json').notNull().default('{}'),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),

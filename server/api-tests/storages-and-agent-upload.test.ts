@@ -1887,4 +1887,100 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(storages.items.map((item) => item.id)).toEqual([storage.id])
     expect((await apiFetch(`/api/downloaders/${downloader.id}`, { cookie: user.cookie })).status).toBe(200)
   })
+
+  it('supports optional capacityBytes on S3 storages, reports it in usage, and validates invalid values [spec: storages/s3-capacity-limit]', async () => {
+    const { cookie } = await createAuthedUser('capacity-admin', 'admin')
+    const mergePatch = { 'content-type': 'application/merge-patch+json' }
+
+    // Rejects non-positive capacityBytes on POST.
+    const invalidCreate = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Bad S3',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'media',
+        capacityBytes: 0,
+        credentials: { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' },
+      }),
+    })
+    expect(invalidCreate.status).toBe(422)
+
+    // Rejects capacityBytes on non-S3 storage creation.
+    const invalidNonS3Create = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Bad GDrive',
+        kind: 'google_drive',
+        capacityBytes: 500_000_000_000,
+        credentials: { clientId: 'cid', clientSecret: 'csec', refreshToken: 'rtok' },
+      }),
+    })
+    expect(invalidNonS3Create.status).toBe(422)
+
+    // Creates an S3 storage with a 1 TB capacity limit.
+    const createRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Capped S3',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'media',
+        capacityBytes: 1_000_000_000_000,
+        credentials: { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' },
+      }),
+    })
+    expect(createRes.status).toBe(201)
+    let etag = createRes.headers.get('ETag')!
+    const created = (await createRes.json()) as { id: string; capacityBytes: number | null }
+    expect(created.capacityBytes).toBe(1_000_000_000_000)
+
+    // Usage endpoint reports totalBytes and usedBytes for the capped S3 storage.
+    const usageRes = await apiFetch('/api/storage-usage', { cookie })
+    expect(usageRes.status).toBe(200)
+    const usageBody = (await usageRes.json()) as {
+      storages: Array<{ storageId: string; totalBytes: number | null; usedBytes: number | null }>
+    }
+    expect(usageBody.storages.find((entry) => entry.storageId === created.id)).toMatchObject({
+      storageId: created.id,
+      totalBytes: 1_000_000_000_000,
+      usedBytes: 0,
+    })
+
+    // Updates capacityBytes via PATCH.
+    const updateRes = await apiFetch(`/api/storages/${created.id}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { ...mergePatch, 'If-Match': etag },
+      body: JSON.stringify({ capacityBytes: 2_000_000_000_000 }),
+    })
+    expect(updateRes.status).toBe(200)
+    etag = updateRes.headers.get('ETag')!
+    expect(((await updateRes.json()) as { capacityBytes: number | null }).capacityBytes).toBe(2_000_000_000_000)
+
+    // Clears capacityBytes back to null.
+    const clearRes = await apiFetch(`/api/storages/${created.id}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { ...mergePatch, 'If-Match': etag },
+      body: JSON.stringify({ capacityBytes: null }),
+    })
+    expect(clearRes.status).toBe(200)
+    expect(((await clearRes.json()) as { capacityBytes: number | null }).capacityBytes).toBeNull()
+
+    // Usage endpoint now reports null quota again.
+    const clearedUsageRes = await apiFetch('/api/storage-usage', { cookie })
+    expect(clearedUsageRes.status).toBe(200)
+    const clearedUsage = (await clearedUsageRes.json()) as {
+      storages: Array<{ storageId: string; totalBytes: number | null; usedBytes: number | null }>
+    }
+    expect(clearedUsage.storages.find((entry) => entry.storageId === created.id)).toMatchObject({
+      storageId: created.id,
+      totalBytes: null,
+      usedBytes: null,
+    })
+  })
 })

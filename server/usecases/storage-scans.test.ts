@@ -31,6 +31,7 @@ async function storageRecord(): Promise<StorageRecord> {
     bucket: 'media',
     region: 'auto',
     prefix: null,
+    capacityBytes: null,
     credentialsEncrypted: await encryptConnectorPayload(SECRET, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
     options: { forcePathStyle: true },
     isDefault: true,
