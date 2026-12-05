@@ -51,6 +51,44 @@ describe('TMDB genre lists', () => {
     ])
   })
 
+  it('shares the reads under way across every kind of call one request makes', async () => {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      if (url.pathname.includes('/genre/')) return Response.json(genres)
+      return Response.json({
+        ...title(1),
+        page: 1,
+        total_pages: 1,
+        total_results: 1,
+        results: [{ ...title(1), media_type: 'movie' }],
+        parts: [title(1), title(2)],
+        cast: [{ ...title(1), media_type: 'movie' }],
+        crew: [],
+      })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const provider = createTmdbMediaProvider()
+    await Promise.allSettled([
+      provider.search(airmeta, 'film'),
+      provider.searchPage(airmeta, { query: 'film', page: 1 } as never),
+      provider.chartPage(airmeta, { kind: 'movie', chart: 'popular', page: 1 } as never),
+      provider.trending(airmeta),
+      provider.popular(airmeta, 'movie'),
+      provider.discover(airmeta, { kind: 'movie', page: 1 } as never),
+      provider.genres(airmeta, 'movie'),
+      provider.summary(airmeta, 'movie', 1),
+      provider.details(airmeta, 'movie', 1, 'US'),
+      provider.collection(airmeta, 10),
+      provider.personCredits(airmeta, 7),
+    ])
+    const genreReads = fetch.mock.calls
+      .map(([input]) => new URL(input.toString()))
+      .filter((url) => url.pathname.includes('/genre/'))
+      .map((url) => `${url.pathname}?${url.searchParams}`)
+    expect(genreReads.length).toBe(new Set(genreReads).size)
+    expect(genreReads).toContain('/v1/tmdb/genre/movie/list?language=en-US')
+  })
+
   it('reads a list again after a day, and after a failed read', async () => {
     const { fetch, genreReads } = stub()
     let now = 0
