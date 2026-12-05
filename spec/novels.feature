@@ -60,7 +60,7 @@ Feature: Novels
     When the administrator saves their DaoSearch API key
     Then the catalogue connects directly to DaoSearch with the administrator's key
     And removing it returns the catalogue to proxy access
-    And proxy access is unavailable when AirMeta no longer lists DaoSearch
+    And when AirMeta no longer lists DaoSearch, the saved switch stays on and members cannot open the catalogue
     And original platforms only supply chapter lists
 
   @novels/visibility @web

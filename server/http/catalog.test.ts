@@ -445,6 +445,17 @@ describe('catalog resources and parent relationships', () => {
     expect(response.headers.get('Retry-After')).toBe('15')
   })
 
+  it('returns the upstream retry interval when direct DaoSearch is throttled', async () => {
+    const { request } = fixture({
+      genres: async () => {
+        throw new NovelProviderError('Throttled', 429, 25)
+      },
+    })
+    const response = await request('/api/catalog/novel-genres?platform=qidian')
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('25')
+  })
+
   it('passes the requested page to the novel catalogue beyond page 50', async () => {
     const browse = vi.fn(async () => ({ items: [], page: 51, totalPages: 51 }))
     const { request } = fixture({

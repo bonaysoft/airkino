@@ -466,7 +466,9 @@ function AddonCard({
   const [open, setOpen] = useState(false)
   const hasKey = Boolean(addon?.keyHint)
   const available = addon?.available ?? false
-  const sample = useSample(id, available && (!addon?.requiresKey || hasKey))
+  const enabled = addon?.enabled ?? false
+  const proxyUnavailable = id === 'daosearch' && addon?.connection === null && !addon.servedByAirMeta
+  const sample = useSample(id, available && (!addon?.requiresKey || hasKey) && (id !== 'daosearch' || enabled))
   const save = useMutation({
     mutationFn: (patch: { enabled?: boolean; apiKey?: string }) => updateMetadataAddon(id, patch),
     onSuccess: async (_, patch) => {
@@ -486,7 +488,6 @@ function AddonCard({
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })
-  const enabled = addon?.enabled ?? false
   const loading = sample.isFetching || save.isPending
   const needsKey = Boolean(addon?.requiresKey && !hasKey)
   const way: ReadWay | null =
@@ -512,7 +513,9 @@ function AddonCard({
         )
       }
       status={
-        enabled ? (
+        proxyUnavailable ? (
+          <DotLabel tone="off">{t('metadataWayUnavailable_airmeta')}</DotLabel>
+        ) : enabled ? (
           <SampleStatus sample={sample.data} loading={loading} latency />
         ) : addon && !available ? (
           <DotLabel tone="off">

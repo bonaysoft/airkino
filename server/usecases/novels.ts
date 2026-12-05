@@ -1,14 +1,14 @@
 import { type NovelChartId, parseNovelMediaKey } from '@shared/novels'
 import type { NovelCatalogueInput, NovelChapter, NovelDetails, NovelPlatform, NovelSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { addonSources, enabledAddons } from './metadata-addon-state'
+import { addonSources, enabledAddonTarget } from './metadata-addon-state'
 import { type MetadataReadOptions, NovelProviderError } from './ports'
 
 export async function novelCatalogueAccess(deps: Deps, options?: MetadataReadOptions) {
   const catalogue = deps.novelCatalogue
   if (!catalogue) return null
-  const { targets } = await enabledAddons(deps, options)
-  return targets.daosearch ? { catalogue, target: targets.daosearch } : null
+  const target = await enabledAddonTarget(deps, 'daosearch', options)
+  return target ? { catalogue, target } : null
 }
 
 export async function listNovelGenres(deps: Deps, platform: NovelPlatform) {

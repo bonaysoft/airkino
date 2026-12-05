@@ -123,7 +123,10 @@ function novelProviderErrorResponse(c: Context<AppEnv>, error: unknown) {
   }
   if (!(error instanceof NovelProviderError)) throw error
   if (error.status === 404) return problem(c, 404, 'not-found', 'Novel not found')
-  if (error.status === 429) return problem(c, 429, 'rate-limited', 'The novel catalogue rate limit has been reached')
+  if (error.status === 429) {
+    if (error.retryAfterSeconds !== undefined) c.header('Retry-After', String(error.retryAfterSeconds))
+    return problem(c, 429, 'rate-limited', 'The novel catalogue rate limit has been reached')
+  }
   if (error.status === 400) return problem(c, 422, 'validation', 'Invalid novel catalogue criteria')
   if (error.status === 503) return problem(c, 503, 'upstream-unavailable', 'The novel source is unavailable')
   return problem(c, 502, 'upstream-unavailable', 'The novel platform is unavailable')

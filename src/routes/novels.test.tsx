@@ -1,7 +1,7 @@
 import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -60,6 +60,20 @@ function enableNovels(enabled = true) {
     ),
   )
 }
+
+beforeEach(() => enableNovels())
+
+it.each([
+  '/novels/discover',
+  '/novels/qidian-1010868264',
+])('skips catalogue requests at %s while unavailable', async (path) => {
+  enableNovels(false)
+  const readCatalogue = vi.fn(() => HttpResponse.json({}, { status: 503 }))
+  server.use(http.get('/api/catalog/*', readCatalogue))
+  renderApp(path)
+  expect(await screen.findByText('The novel catalogue is unavailable.')).toBeInTheDocument()
+  expect(readCatalogue).not.toHaveBeenCalled()
+})
 
 function serveNovel(saved: string[] = []) {
   const puts: string[] = []

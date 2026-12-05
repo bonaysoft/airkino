@@ -102,8 +102,8 @@ export async function addonRecords(deps: AddonDeps): Promise<Map<MetadataAddonId
 }
 
 /** The add-ons AirMeta serves: it lists every provider the add-on reads. */
-export async function servedByAirMeta(deps: AddonDeps, options?: MetadataReadOptions): Promise<Set<MetadataAddonId>> {
-  const providers = await deps.metadataCloud?.providers(options)
+export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddonId>> {
+  const providers = await deps.metadataCloud?.providers()
   const listed = new Set<MetadataProviderId>(providers ?? [])
   const served = new Set(
     METADATA_ADDON_IDS.filter((id) => {
@@ -178,12 +178,25 @@ export function addonTarget(
   return baseUrl ? { baseUrl, apiKey: null } : null
 }
 
+/** Resolves one keyed add-on without consulting AirMeta when the saved key selects direct access. */
+export async function enabledAddonTarget(
+  deps: AddonDeps,
+  id: KeyedAddonId,
+  options?: MetadataReadOptions,
+): Promise<AddonTarget | null> {
+  const record = (await addonRecords(deps)).get(id)
+  if (!isOn(id, record, true)) return null
+  const apiKey = record?.apiKey ?? null
+  if (apiKey) return addonTarget(deps, id, apiKey, false)
+  const served = (await deps.metadataCloud?.providers(options))?.includes(id) ?? false
+  return addonTarget(deps, id, null, served)
+}
+
 /** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
 export async function enabledAddons(
   deps: AddonDeps,
-  options?: MetadataReadOptions,
 ): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: BangumiTarget | null }> {
-  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps, options)])
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
   const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
   for (const id of KEYED_ADDON_IDS) {
     const record = records.get(id)

@@ -13,6 +13,7 @@ import {
   type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
+import { enabledAddonTarget } from './metadata-addon-state'
 import {
   type MediaSourceRecord,
   type MetadataProviderId,
@@ -200,11 +201,11 @@ async function isProxyAvailable(deps: Deps, kind: MediaSourceKind, options?: Met
 }
 
 export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig> {
-  const [tmdb, musicbrainz, openlibrary, addons] = await Promise.all([
+  const [tmdb, musicbrainz, openlibrary, novelTarget] = await Promise.all([
     runtimeConfigFor(deps, 'tmdb'),
     runtimeConfigFor(deps, 'musicbrainz'),
     runtimeConfigFor(deps, 'openlibrary'),
-    deps.metadataSettingsRepo?.listAddons(),
+    enabledAddonTarget(deps, 'daosearch'),
   ])
   const { language: _musicLanguage, ...music } = musicbrainz
   const { language: _bookLanguage, ...books } = openlibrary
@@ -212,7 +213,7 @@ export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig>
     tmdb,
     musicbrainz: music,
     openlibrary: books,
-    novelsEnabled: addons?.some((addon) => addon.id === 'daosearch' && addon.enabled) ?? false,
+    novelsEnabled: Boolean(novelTarget),
   }
 }
 

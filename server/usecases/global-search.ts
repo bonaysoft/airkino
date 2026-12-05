@@ -12,9 +12,8 @@ import { type AvailabilityLinks, getTitleAvailability } from './availability'
 import { searchBooks } from './books'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
-import { addonRecords } from './metadata-addon-state'
 import { musicSearch } from './music-search'
-import { searchNovels } from './novels'
+import { novelCatalogueAccess } from './novels'
 import type { MetadataReadOptions } from './ports'
 
 /** Starts only the requested catalogs. Related catalogs share target and provider reads. */
@@ -56,8 +55,8 @@ export function startGlobalSearch(
     },
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),
     novels: async () => {
-      const enabled = (await addonRecords(deps)).get('daosearch')?.enabled
-      return result('novels', enabled ? await searchNovels(deps, q, language, options) : [])
+      const access = await novelCatalogueAccess(deps, options)
+      return result('novels', access ? await access.catalogue.search(q, access.target, language, options) : [])
     },
   }
 

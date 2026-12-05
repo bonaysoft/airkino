@@ -84,6 +84,27 @@ describe('DaoSearch catalogue', () => {
     await expect(provider.genres('qidian', proxy)).rejects.toMatchObject({ status: 502 })
   })
 
+  it.each([
+    ['25', 25],
+    ['Tue, 01 Dec 2026 00:00:45 GMT', 45],
+    ['invalid', undefined],
+  ])('preserves a direct Retry-After of %s without signaling AirMeta', async (header, seconds) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T00:00:00Z'))
+    const outgoing = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => Response.json({}, { status: 429, headers: { 'Retry-After': header } }))
+    const onBusy = vi.fn()
+    try {
+      await expect(createNovelCatalogue(outgoing).search('test', direct, undefined, { onBusy })).rejects.toMatchObject({
+        status: 429,
+        retryAfterSeconds: seconds,
+      })
+      expect(onBusy).not.toHaveBeenCalled()
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it.each([proxy, direct])('follows book redirects within $baseUrl', async (target) => {
     const canonical = `${target.baseUrl}/books/qidian/1010868264`
     const fetch = vi

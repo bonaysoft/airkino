@@ -101,6 +101,16 @@ function toItem(novel: PartnerNovel, language?: string): NovelSearchItem {
   }
 }
 
+function readRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined
+  if (/^\d+$/.test(header)) {
+    const seconds = Number(header)
+    return Number.isSafeInteger(seconds) ? seconds : undefined
+  }
+  const time = Date.parse(header)
+  return Number.isFinite(time) ? Math.max(0, Math.ceil((time - Date.now()) / 1000)) : undefined
+}
+
 export function createNovelCatalogue(fetchImpl = fetch): NovelCatalogueProvider {
   async function read<T>(path: string, target: AddonTarget, schema: z.ZodType<T>, options?: MetadataReadOptions) {
     const { baseUrl, apiKey } = target
@@ -148,7 +158,11 @@ export function createNovelCatalogue(fetchImpl = fetch): NovelCatalogueProvider 
         await options?.onBusy?.(busy.retryAfterSeconds)
         throw busy
       }
-      throw new NovelProviderError('The novel catalogue could not answer.', response.status)
+      throw new NovelProviderError(
+        'The novel catalogue could not answer.',
+        response.status,
+        response.status === 429 ? readRetryAfter(response.headers.get('Retry-After')) : undefined,
+      )
     }
     const result = schema.safeParse(await response.json().catch(() => null))
     if (!result.success) throw new NovelProviderError('The novel catalogue returned an invalid response.', 502)

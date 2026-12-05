@@ -1,6 +1,7 @@
 import { NOVEL_CHART_IDS, type NovelChartId, novelPath } from '@shared/novels'
 import type { LibraryStateItem } from '@shared/types'
 import { NOVEL_PLATFORMS, type NovelFollow, type NovelSearchItem } from '@shared/types'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -23,6 +24,7 @@ import {
 } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { useLibrary } from '@/contexts/library'
+import { useAppRuntimeConfig } from '@/hooks/use-admin-queries'
 import {
   useNovelCatalogue,
   useNovelCharts,
@@ -36,6 +38,13 @@ import {
 export function LegacyNovelsAddress() {
   const { search, hash } = useLocation()
   return <Navigate to={{ pathname: novelsTabPaths.discover, search, hash }} replace />
+}
+
+export function NovelsAccess({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const config = useAppRuntimeConfig()
+  if (config.isPending) return null
+  return config.data?.novelsEnabled ? children : <EmptyList>{t('novelCatalogueUnavailable')}</EmptyList>
 }
 
 const ALL_PLATFORMS = ['all', ...NOVEL_PLATFORMS] as const
@@ -298,7 +307,7 @@ export function NovelsSavedPage() {
   const count = view === 'saved' ? (loading ? null : saved.length) : (follows.data?.length ?? null)
   return (
     <>
-      <NovelsHeader tab="saved" />
+      <NovelsHeader tab="saved" discover={novelsEnabled} />
       <FilterBar count={count === null ? null : t('novelCount', { count })}>
         {novelsEnabled ? (
           <Segments<SavedView>

@@ -76,7 +76,9 @@ describe('novels', () => {
       'en-US',
     )
     configure(true, 'project-test-key')
+    providers.mockClear()
     await getNovelChart(deps, 'jjwxc-all-time', 'en-US')
+    expect(providers).not.toHaveBeenCalled()
     expect(catalogue.chart).toHaveBeenCalledWith(
       'jjwxc',
       'totalscore',
