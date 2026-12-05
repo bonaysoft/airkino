@@ -150,6 +150,88 @@ describe('imports', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
+  it('pauses a Douban sync on an AirMeta 429 and resumes the same job without repeating a match', async () => {
+    const airMeta = 'https://airmeta.airkino.test'
+    await env.DB.prepare(
+      `UPDATE media_sources SET options_json = '{"mode":"managed","language":"en-US"}' WHERE kind = 'tmdb'`,
+    ).run()
+    const films = new Map([
+      ['First Film', 9301],
+      ['Second Film', 9302],
+      ['Third Film', 9303],
+    ])
+    const searches: string[] = []
+    let busy = true
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname === 'movie.douban.com') {
+        const items =
+          url.pathname.endsWith('/wish') && url.searchParams.get('start') === '0'
+            ? [...films].map(
+                ([title, id]) =>
+                  `<div class="item comment-item"><a title="${title}" href="https://movie.douban.com/subject/${id}/" class="nbg"></a></div>`,
+              )
+            : []
+        return new Response(`<div class="grid-view">${items.join('')}</div></div><div class="aside">`)
+      }
+      if (url.origin === airMeta) {
+        if (url.pathname === '/v1/providers') {
+          return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        }
+        if (url.pathname.includes('/genre/')) return json({ genres: [] })
+        if (url.pathname === '/v1/tmdb/search/multi') {
+          const title = url.searchParams.get('query') ?? ''
+          searches.push(title)
+          if (title === 'Second Film' && busy) {
+            return new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
+          }
+          const id = films.get(title)
+          return json({ results: id ? [{ id, title, media_type: 'movie' }] : [] })
+        }
+      }
+      return new Response(null, { status: 404 })
+    })
+
+    const created = await api('/api/connectors', member, {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'douban', profileId: 'douban-test' }),
+    })
+    expect(created.status).toBe(201)
+    const { id: connectorId } = (await created.json()) as { id: string }
+    const queued = await api('/api/connector-sync-jobs', member, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'douban-sync' },
+      body: JSON.stringify({ connectorId }),
+    })
+    expect(queued.status).toBe(201)
+    const { id } = (await queued.json()) as { id: string }
+    const readJob = async () => (await api(`/api/connector-sync-jobs/${id}`, member)).json()
+
+    expect(await drain('connector_sync')).toBe(1)
+    expect(searches).toEqual(['First Film', 'Second Film'])
+    expect(await readJob()).toMatchObject({ status: 'queued', error: null })
+    expect((await libraryStates(member)).size).toBe(0)
+
+    expect(await drain('connector_sync')).toBe(1)
+    expect(searches).toEqual(['First Film', 'Second Film'])
+    expect(await readJob()).toMatchObject({ status: 'queued' })
+
+    busy = false
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 46_000)
+    try {
+      expect(await drain('connector_sync')).toBe(1)
+    } finally {
+      clock.mockRestore()
+    }
+    expect(searches).toEqual(['First Film', 'Second Film', 'Second Film', 'Third Film'])
+    expect(await readJob()).toMatchObject({ status: 'completed', result: { saved: 3, unmatched: 0 } })
+    expect([...(await libraryStates(member)).keys()].sort()).toEqual([
+      'tmdb:movie:9301',
+      'tmdb:movie:9302',
+      'tmdb:movie:9303',
+    ])
+  })
+
   it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in [spec: imports/trakt-sync]', async () => {
     const unconfigured = await api(
       '/api/trakt-logins',

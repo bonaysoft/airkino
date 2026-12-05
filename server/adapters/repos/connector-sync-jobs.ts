@@ -88,6 +88,19 @@ export function createConnectorSyncJobsRepo(db: Db): ConnectorSyncJobsRepo {
       return rows.length === 1
     },
 
+    async requeue(id, leaseOwner) {
+      await db
+        .update(connectorSyncJobs)
+        .set({ status: 'queued', leaseOwner: null, leaseExpiresAt: null })
+        .where(
+          and(
+            eq(connectorSyncJobs.id, id),
+            eq(connectorSyncJobs.status, 'running'),
+            eq(connectorSyncJobs.leaseOwner, leaseOwner),
+          ),
+        )
+    },
+
     async complete(id, leaseOwner, result, completedAt) {
       const rows = await db
         .update(connectorSyncJobs)

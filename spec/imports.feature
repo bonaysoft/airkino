@@ -2,6 +2,19 @@ Feature: Imports
   Members bring what they want to watch from other services into Airkino (Settings › Imports).
   Each source either only saves new titles or also requests them.
 
+  @imports/douban-match-once @usecase
+  Scenario: A Douban sync looks up only entries it has not matched before
+    Given a Douban library whose entries were matched in an earlier sync
+    When it syncs again with no new entries
+    Then no title is looked up again
+    And the library stays as it was
+
+  @imports/douban-new-entries @usecase
+  Scenario: New Douban entries are matched on the next sync
+    Given a Douban library synced before
+    When new entries appear
+    Then only the new entries are looked up
+
   @imports/trakt-sync @api
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app

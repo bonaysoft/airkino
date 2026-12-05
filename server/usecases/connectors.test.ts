@@ -12,6 +12,7 @@ import {
   recoverQueuedConnectorSyncJobs,
   saveConnectorPlaylistSelection,
   syncConnector,
+  syncEnabledConnectors,
   updateConnector,
 } from './connectors'
 import type { Deps } from './deps'
@@ -19,9 +20,12 @@ import type {
   ConnectorRecord,
   ConnectorSyncJobRecord,
   ImportedLibraryEntry,
+  ImportRefCache,
+  ImportRefResolution,
   LibraryRecord,
   MusicTrackRecord,
 } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const connectorRecord: ConnectorRecord = {
   id: 'connector-1',
@@ -41,7 +45,10 @@ const connectorRecord: ConnectorRecord = {
   updatedAt: '2026-06-01T00:00:00.000Z',
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 it('applies connector mutations against the latest record', async () => {
   const updateState = vi.fn(async () => ({ ...connectorRecord, enabled: false }))
@@ -112,6 +119,7 @@ interface SyncFixture {
   deps: Deps
   inserted: LibraryRecord[]
   synced: Array<{ id: string; result: unknown; error: string | null }>
+  search: ReturnType<typeof vi.fn<Deps['mediaProvider']['search']>>
 }
 
 function createSyncDeps(
@@ -121,6 +129,20 @@ function createSyncDeps(
 ): SyncFixture {
   const inserted: LibraryRecord[] = []
   const synced: SyncFixture['synced'] = []
+  const search = vi.fn<Deps['mediaProvider']['search']>(async (_source, query) => searchResults[query] ?? [])
+  const cache = new Map<string, ImportRefResolution>()
+  const importRefCache: ImportRefCache = {
+    get: async (refs) =>
+      new Map(
+        refs.flatMap((ref) => {
+          const resolution = cache.get(ref)
+          return resolution ? [[ref, resolution]] : []
+        }),
+      ),
+    put: async (items, resolvedAt) => {
+      for (const { ref, mediaKey } of items) cache.set(ref, { mediaKey, resolvedAt })
+    },
+  }
   const deps = {
     connectorsRepo: {
       get: async () => connectorRecord,
@@ -132,6 +154,8 @@ function createSyncDeps(
       douban: { fetchEntries: fetchEntries ?? (async () => entries) },
     },
     importItemsRepo: memoryImportItems(),
+    importRefCache,
+    instanceSettingsRepo: { getMany: async () => ({}) },
     mediaSourcesRepo: {
       findEnabled: async () => ({
         id: 'media-source-1',
@@ -147,16 +171,14 @@ function createSyncDeps(
         updatedAt: '2026-06-01T00:00:00.000Z',
       }),
     },
-    mediaProvider: {
-      search: async (_source: unknown, query: string) => searchResults[query] ?? [],
-    },
+    mediaProvider: { search },
     libraryRepo: {
       get: async () => null,
       insert: async (record: LibraryRecord) => inserted.push(record),
     },
     playStateRepo: { listTitleItemIds: async () => [] },
   }
-  return { deps: deps as never as Deps, inserted, synced }
+  return { deps: deps as never as Deps, inserted, synced, search }
 }
 
 const env = {} as Env
@@ -185,6 +207,40 @@ function memoryImportItems() {
 }
 
 describe('syncConnector', () => {
+  it('reuses Douban matches on an unchanged sync [spec: imports/douban-match-once]', async () => {
+    const { deps, inserted, search } = createSyncDeps(
+      [{ sourceId: 'd1', status: 'wish', title: 'Saved Movie', aliases: [], year: '2020', markedAt: null }],
+      { 'Saved Movie': [mediaItem(11, 'Saved Movie')] },
+    )
+    const sync = () => syncConnector(deps, env, 'user-1', 'connector-1')
+    await expect(sync()).resolves.toMatchObject({ imported: 1, saved: 1 })
+    const library = [...inserted]
+    search.mockClear()
+
+    await expect(sync()).resolves.toMatchObject({ imported: 0, saved: 0, watched: 0, unmatched: 0 })
+    expect(search).not.toHaveBeenCalled()
+    expect(inserted).toEqual(library)
+  })
+
+  it('looks up only new Douban subject IDs [spec: imports/douban-new-entries]', async () => {
+    const entries: ImportedLibraryEntry[] = [
+      { sourceId: 'd1', status: 'wish', title: 'Saved Movie', aliases: [], year: '2020', markedAt: null },
+    ]
+    const { deps, inserted, search } = createSyncDeps(entries, {
+      'Saved Movie': [mediaItem(11, 'Saved Movie')],
+      'New Movie': [mediaItem(22, 'New Movie')],
+    })
+    const sync = () => syncConnector(deps, env, 'user-1', 'connector-1')
+    await sync()
+    search.mockClear()
+    entries[0] = { ...entries[0], title: 'Renamed Movie', status: 'collect' }
+    entries.push({ sourceId: 'd2', status: 'wish', title: 'New Movie', aliases: [], year: '2020', markedAt: null })
+
+    await expect(sync()).resolves.toMatchObject({ imported: 1, saved: 1, watched: 1, unmatched: 0 })
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['New Movie'])
+    expect(inserted.map((record) => record.mediaKey)).toEqual(['tmdb:movie:11', 'tmdb:movie:11', 'tmdb:movie:22'])
+  })
+
   it('imports Douban wish and collect entries through the connector abstraction', async () => {
     const entries: ImportedLibraryEntry[] = [
       { sourceId: 'd1', status: 'wish', title: 'Saved Movie', aliases: [], year: '2020', markedAt: null },
@@ -240,6 +296,98 @@ describe('syncConnector', () => {
 
     expect(result).toMatchObject({ imported: 0, unmatched: 1 })
     expect(inserted).toEqual([])
+  })
+
+  it('retries a Douban miss after 30 days and keeps the recovered match', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { deps, search } = createSyncDeps(
+      [{ sourceId: 'd1', status: 'wish', title: 'Missing', aliases: ['Local Title'], year: '2020', markedAt: null }],
+      {},
+    )
+    const sync = () => syncConnector(deps, env, 'user-1', 'connector-1')
+    await expect(sync()).resolves.toMatchObject({ imported: 0, unmatched: 1 })
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['Missing', 'Local Title'])
+    search.mockClear()
+
+    vi.setSystemTime(new Date('2026-01-30T23:59:59Z'))
+    await expect(sync()).resolves.toMatchObject({ imported: 0, unmatched: 1 })
+    expect(search).not.toHaveBeenCalled()
+
+    vi.setSystemTime(new Date('2026-01-31T00:00:00Z'))
+    search.mockResolvedValueOnce([]).mockResolvedValueOnce([mediaItem(11, 'Local Title')])
+    await expect(sync()).resolves.toMatchObject({ imported: 1, unmatched: 0 })
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['Missing', 'Local Title'])
+    search.mockClear()
+
+    vi.setSystemTime(new Date('2026-03-15T00:00:00Z'))
+    await expect(sync()).resolves.toMatchObject({ imported: 0, unmatched: 0 })
+    expect(search).not.toHaveBeenCalled()
+  })
+
+  it('limits each Douban sync and keeps the previous import until the full profile is resolved', async () => {
+    const entries: ImportedLibraryEntry[] = [
+      { sourceId: 'd1', status: 'wish', title: 'Saved Movie', aliases: [], year: '2020', markedAt: null },
+    ]
+    const { deps, search } = createSyncDeps(entries, { 'Saved Movie': [mediaItem(11, 'Saved Movie')] })
+    const sync = () => syncConnector(deps, env, 'user-1', 'connector-1')
+    const source = { connectorId: 'connector-1' }
+    await sync()
+    search.mockClear()
+
+    entries.splice(
+      0,
+      1,
+      ...Array.from(
+        { length: 51 },
+        (_, index): ImportedLibraryEntry => ({
+          sourceId: `new-${index}`,
+          status: 'wish',
+          title: `Missing ${index}`,
+          aliases: [],
+          year: null,
+          markedAt: null,
+        }),
+      ),
+    )
+    await expect(sync()).resolves.toMatchObject({ scanned: 51, unmatched: 50 })
+    expect(search).toHaveBeenCalledTimes(50)
+    expect((await deps.importItemsRepo.list(source)).has('tmdb:movie:11')).toBe(true)
+    search.mockClear()
+
+    await expect(sync()).resolves.toMatchObject({ scanned: 51, unmatched: 51 })
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['Missing 50'])
+    expect((await deps.importItemsRepo.list(source)).size).toBe(0)
+  })
+
+  it('yields to a cooldown started elsewhere before looking up the next alias', async () => {
+    const { deps, search, synced } = createSyncDeps(
+      [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: ['Alias'], year: '2020', markedAt: null }],
+      { Alias: [mediaItem(11, 'Alias')] },
+    )
+    let settings = {}
+    Object.assign(deps.instanceSettingsRepo, {
+      getMany: async () => settings,
+      set: async (_key: string, value: string) => {
+        settings = { metadata_busy_until: value }
+      },
+    })
+    Object.assign(deps.connectorsRepo, {
+      listEnabled: async () => [connectorRecord],
+    })
+    search.mockImplementationOnce(async () => {
+      settings = { metadata_busy_until: String(Date.now() + 60_000) }
+      return []
+    })
+
+    await expect(syncEnabledConnectors(deps, env)).rejects.toBeInstanceOf(MetadataBusyError)
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['Film'])
+    expect(synced).toEqual([])
+
+    settings = {}
+    await syncEnabledConnectors(deps, env)
+    expect(search.mock.calls.map(([, query]) => query)).toEqual(['Film', 'Film', 'Alias'])
+    expect(synced[0].result).toMatchObject({ imported: 1, unmatched: 0 })
   })
 
   it('records importer errors and rethrows them', async () => {
@@ -811,6 +959,7 @@ describe('connector sync job lifecycle', () => {
       },
       libraryImporters: { douban: { fetchEntries: async () => [] } },
       importItemsRepo: memoryImportItems(),
+      importRefCache: { get: async () => new Map() },
       mediaSourcesRepo: {
         findEnabled: async () => ({ credentials: { apiKey: 'key' }, options: {} }),
       },

@@ -310,7 +310,7 @@ function listDeps(
     importListSyncQueue: { enqueue: async (input: { userId: string; listId: string }) => void queued.push(input) },
     importRefCache: {
       get: async (refs: readonly string[]) =>
-        new Map(refs.filter((ref) => cache.has(ref)).map((ref) => [ref, cache.get(ref) ?? null])),
+        new Map(refs.filter((ref) => cache.has(ref)).map((ref) => [ref, { mediaKey: cache.get(ref) ?? null }])),
       put: async (entries: Array<{ ref: string; mediaKey: string | null }>) => {
         for (const entry of entries) cache.set(entry.ref, entry.mediaKey)
       },

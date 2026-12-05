@@ -182,6 +182,7 @@ async function fetchList(deps: Deps, list: ImportListRecord): Promise<{ title: s
  * Turns entries into TMDB titles. Letterboxd films are looked up once and cached; at most RESOLVE_BUDGET new look-ups run at a time.
  */
 async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
+  const now = new Date().toISOString()
   const titles: TmdbTitleRef[] = []
   const refs = entries.flatMap((entry) => (entry.type === 'tmdb' ? [] : [refOf(entry)]))
   const cached = await deps.importRefCache.get(refs)
@@ -195,7 +196,7 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
       continue
     }
     const ref = refOf(entry)
-    let mediaKey = cached.get(ref)
+    let mediaKey = cached.get(ref)?.mediaKey
     if (mediaKey === undefined) {
       if (budget <= 0) {
         pending += 1
@@ -212,7 +213,7 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
       }
       mediaKey = found ? buildTmdbMediaKey(found.kind, found.tmdbId) : null
       fresh.push({ ref, mediaKey })
-      cached.set(ref, mediaKey)
+      cached.set(ref, { mediaKey, resolvedAt: now })
     }
     if (!mediaKey) {
       unmatched += 1
@@ -221,7 +222,7 @@ async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
     const parsed = parseTmdbMediaKey(mediaKey)
     if (parsed) titles.push(parsed)
   }
-  if (fresh.length > 0) await deps.importRefCache.put(fresh, new Date().toISOString())
+  if (fresh.length > 0) await deps.importRefCache.put(fresh, now)
   // Run again only while look-ups make progress, so a site that keeps refusing cannot loop.
   return { titles, unmatched, pending, more: pending > 0 && fresh.length > 0 }
 }
