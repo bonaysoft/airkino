@@ -173,6 +173,10 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     musicProvider: {
       search: vi.fn(async () => ({ results: [album], page: 1, totalResults: 99, totalPages: 5 })),
       details: vi.fn(async () => albumDetails),
+      album: vi.fn(async () => {
+        const { media: _media, aliases: _aliases, preferredRelease: _preferred, ...summary } = albumDetails
+        return { ...summary, genres: ['jazz'], preferredEditionKey: editionKey }
+      }),
       editions: vi.fn(async () => ({ results: [edition], page: 1, totalResults: 1, totalPages: 1 })),
       recording: vi.fn(async () => ({
         mediaKey: recordingKey,
@@ -509,6 +513,24 @@ describe('catalog resources and parent relationships', () => {
     })
     expect((await request(`/api/catalog/album-editions/${editionKey}/discs/3/tracks`)).status).toBe(404)
     expect((await request(`/api/catalog/albums/${editionKey}`)).status).toBe(422)
+  })
+
+  it('links an album to its preferred edition on request, reading only the album [spec: music/album-page-tracks-after]', async () => {
+    const { request, deps } = fixture()
+    const resource = await (await request(`/api/catalog/albums/${albumKey}?edition=link`)).json()
+    expect(resource).toMatchObject({
+      mediaKey: albumKey,
+      resourceType: 'release-group',
+      genres: ['jazz'],
+      aliases: [],
+      preferredEdition: null,
+      links: {
+        self: `https://airkino.test/api/catalog/albums/${encodeURIComponent(albumKey)}`,
+        preferredEdition: `https://airkino.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}`,
+      },
+    })
+    expect(deps.musicProvider.details).not.toHaveBeenCalled()
+    expect((await request(`/api/catalog/albums/${albumKey}?edition=other`)).status).toBe(422)
   })
 
   it('addresses recordings independently of the disc positions that reference them', async () => {

@@ -434,6 +434,16 @@ export interface MusicAlbumDetails extends MusicAlbumSearchItem {
   genres?: string[]
 }
 
+/**
+ * An album as its release-group read gives it, without tracks: its preferred edition, which has
+ * them, is read apart (`preferredEditionKey`, a `musicbrainz:release:` key).
+ */
+export interface MusicAlbumOverview extends MusicAlbumSearchItem {
+  /** The album's genres on MusicBrainz, most voted first. */
+  genres: string[]
+  preferredEditionKey: string | null
+}
+
 /** A MusicBrainz artist with their albums and EPs, newest first. */
 export interface MusicArtistDetails {
   mediaKey: string

@@ -61,7 +61,45 @@ export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbum
     `/api/catalog/${isEdition ? 'album-editions' : 'albums'}/${encodeURIComponent(mediaKey)}`,
     'Failed to load music album details.',
   )
-  const edition = 'preferredEdition' in resource ? resource.preferredEdition : resource
+  return albumDetails(resource, 'preferredEdition' in resource ? resource.preferredEdition : resource)
+}
+
+/**
+ * An album without its tracks, from one MusicBrainz read: its preferred edition is linked as
+ * `links.preferredEdition` and read with `getMusicAlbumEdition`.
+ */
+export async function getMusicAlbum(mediaKey: string): Promise<CatalogAlbum> {
+  return apiRequest<CatalogAlbum>(
+    `/api/catalog/albums/${encodeURIComponent(mediaKey)}?edition=link`,
+    'Failed to load music album details.',
+  )
+}
+
+/** An album edition with its discs and tracks. */
+export async function getMusicAlbumEdition(mediaKey: string): Promise<CatalogAlbumEdition> {
+  return apiRequest<CatalogAlbumEdition>(
+    `/api/catalog/album-editions/${encodeURIComponent(mediaKey)}`,
+    'Failed to load music album details.',
+  )
+}
+
+/** The edition key an album links as its preferred edition, if it has one. */
+export function preferredEditionKey(album: CatalogAlbum): string | null {
+  if (album.preferredEdition) return album.preferredEdition.mediaKey
+  const link = album.links.preferredEdition
+  if (!link) return null
+  const key = decodeURIComponent(link.slice(link.lastIndexOf('/') + 1))
+  return parseMediaKey(key)?.resourceType === 'release' ? key : null
+}
+
+/**
+ * An album as the pages use it, from the album (or edition) read and, once read, its preferred
+ * edition, which brings the tracks, aliases and the edition's own cover.
+ */
+export function albumDetails(
+  resource: CatalogAlbum | CatalogAlbumEdition,
+  edition: CatalogAlbumEdition | null,
+): MusicAlbumDetails {
   const preferredRelease: MusicReleaseSummary | null = edition
     ? {
         mediaKey: edition.mediaKey,
@@ -84,7 +122,8 @@ export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbum
     country: edition?.country ?? null,
     barcode: edition?.barcode ?? null,
     formats: edition?.formats ?? [],
-    aliases: resource.aliases,
+    aliases: edition?.aliases ?? resource.aliases,
+    coverArt: edition?.coverArt ?? resource.coverArt,
     media: edition?.discs ?? [],
   }
 }

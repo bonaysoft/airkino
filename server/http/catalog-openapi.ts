@@ -121,6 +121,16 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       pageSize,
     ]
   if (operationId === 'listBookEditions' || operationId === 'listAlbumEditions') return [page, pageSize]
+  if (operationId === 'getAlbum')
+    return [
+      query('edition', {
+        type: 'string',
+        enum: ['embed', 'link'],
+        default: 'embed',
+        description:
+          'link leaves the preferred edition out (preferredEdition is null and aliases are empty) and links to it as links.preferredEdition, so the album is read in one MusicBrainz request.',
+      }),
+    ]
   if (operationId === 'listChartEntries')
     return [
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   discoverMusicAlbums,
+  getMusicAlbum,
   getMusicAlbumDetails,
   getMusicArtist,
   musicBrainzMusicProvider,
@@ -306,6 +307,30 @@ describe('music provider', () => {
     expect(item.detailMediaKey).toBe(`musicbrainz:release-group:${releaseGroupMbid}`)
     expect(item.releaseMbid).toBe(releaseMbid)
     expect(item.releases.map((release) => release.mbid)).toEqual([releaseMbid])
+  })
+
+  it('reads an album page from fixed MusicBrainz paths, the album from one read [spec: music/album-page-tracks-after]', async () => {
+    const fetch = mockDetailsFetch()
+    vi.stubGlobal('fetch', fetch)
+
+    const album = await getMusicAlbum(directMusic, `musicbrainz:release-group:${releaseGroupMbid}`)
+
+    // AirMeta keeps and pre-warms these exact paths, so they carry no varying parameter.
+    const releaseGroupPath = `https://musicbrainz.org/ws/2/release-group/${releaseGroupMbid}?fmt=json&inc=artist-credits%2Breleases%2Bgenres`
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([releaseGroupPath])
+    expect(album).toMatchObject({
+      mediaKey: `musicbrainz:release-group:${releaseGroupMbid}`,
+      title: 'Blue Train',
+      artist: 'John Coltrane',
+      genres: ['jazz', 'hard bop'],
+      preferredEditionKey: `musicbrainz:release:${releaseMbid}`,
+    })
+
+    fetch.mockClear()
+    await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `https://musicbrainz.org/ws/2/release/${releaseMbid}?fmt=json&inc=artist-credits%2Brelease-groups%2Bmedia%2Brecordings%2Bisrcs%2Baliases`,
+    ])
   })
 
   it('reads an artist and their studio albums and EPs, newest first [spec: music/artist-page]', async () => {

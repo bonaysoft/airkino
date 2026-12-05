@@ -39,6 +39,13 @@ Feature: Music
     And the other offers Get it, which asks for the album, and then says how far the request has come
     And both list the artist's other albums
 
+  @music/album-page-tracks-after @web
+  Scenario: An album page shows the album before its tracks, and keeps it when they cannot be read
+    Given an album whose tracks MusicBrainz is slow to give, or cannot give right now
+    When a member opens its album page
+    Then its cover, title, artist and year show from one MusicBrainz read, and its tracks fill in after
+    And when its tracks cannot be read the album stays on the page, saying so, with Try again
+
   @music/mini-player @web
   Scenario: The mini player stays while the member moves around the app
     Given a member who plays an album from its page

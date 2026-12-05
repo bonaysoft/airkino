@@ -187,6 +187,10 @@ export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps
       const album = await provider.details(source, mediaKey)
       return (await withCovers(deps, [album]))[0] ?? album
     },
+    async album(source, mediaKey) {
+      const album = await provider.album(source, mediaKey)
+      return (await withCovers(deps, [album]))[0] ?? album
+    },
     async artist(source, mediaKey) {
       const artist = await provider.artist(source, mediaKey)
       return { ...artist, albums: await withCovers<MusicAlbumSearchItem>(deps, artist.albums) }

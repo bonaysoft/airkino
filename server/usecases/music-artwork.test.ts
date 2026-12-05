@@ -98,6 +98,7 @@ describe('music artwork', () => {
     const inner = {
       search: async () => ({ results: [album, song, loose], page: 1, totalPages: 1, totalResults: 3 }),
       details: async () => album,
+      album: async () => ({ ...album, genres: [], preferredEditionKey: 'musicbrainz:release:okrel' }),
       artist: async () => ({ name: 'Radiohead', albums: [album] }),
     } as unknown as MusicProvider
     const { deps, albumCovers } = depsWith(['deezer'], [ART, ART])
@@ -111,6 +112,10 @@ describe('music artwork', () => {
     ])
     await expect(provider.details({} as never, query.key)).resolves.toMatchObject({
       coverArt: { frontUrl: ART.imageUrl },
+    })
+    await expect(provider.album({} as never, query.key)).resolves.toMatchObject({
+      coverArt: { frontUrl: ART.imageUrl },
+      preferredEditionKey: 'musicbrainz:release:okrel',
     })
     const artist = await provider.artist({} as never, 'musicbrainz:artist:rh')
     expect(artist.albums[0]?.coverArt.frontThumbnailUrl).toBe(ART.thumbnailUrl)

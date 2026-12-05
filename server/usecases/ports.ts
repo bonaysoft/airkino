@@ -65,6 +65,7 @@ import type {
   MetadataLanguage,
   MetadataPreferences,
   MusicAlbumDetails,
+  MusicAlbumOverview,
   MusicAlbumSearchItem,
   MusicArtistDetails,
   MusicArtistSearchItem,
@@ -1910,6 +1911,11 @@ export interface MusicProvider {
   search(source: MusicSourceTargets, input: MusicSearchInput): Promise<ResourcePage<MusicAlbumSearchItem>>
   discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
+  /**
+   * An album (`musicbrainz:release-group:<mbid>`) from one read, without tracks: `details` less the
+   * second read of its preferred edition, which the caller reads apart when it wants the tracks.
+   */
+  album(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview>
   /** A MusicBrainz artist (`musicbrainz:artist:<mbid>`) with their albums. */
   artist(source: MusicSourceTargets, mediaKey: string): Promise<MusicArtistLookup>
   editions(
