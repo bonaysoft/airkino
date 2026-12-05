@@ -1,6 +1,6 @@
 # ADR 0018: Web novels are a kind of their own, addressed by their origin platform and followed by chapter
 
-- Status: accepted
+- Status: accepted; following a novel (decision 3) is a subscription under [ADR 0022](0022-requests-are-per-item-and-follows-are-subscriptions.md)
 - Date: 2026-12-04
 
 ## Context
