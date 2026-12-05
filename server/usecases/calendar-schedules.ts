@@ -9,10 +9,11 @@ import type { CalendarScheduleRecord, SourceTarget } from './ports'
 const FRESH_MS = 6 * 60 * 60 * 1000
 const ENDED_FRESH_MS = 7 * 24 * 60 * 60 * 1000
 const RETAIN_MS = 30 * 24 * 60 * 60 * 1000
-// Refresh a bounded number of titles within the Worker's post-response window.
-const REFRESH_LIMIT = 24
+// Refresh or backfill a bounded number of titles within the Worker's post-response window
+// (one AirMeta batch of 50, avoiding burst rate limits).
+const REFRESH_LIMIT = 50
 // Warm a bounded number of titles per scheduled metadata refresh pass.
-const WARM_LIMIT = 50
+const WARM_LIMIT = 100
 // At most this many series look up TVmaze air times in one fetch batch.
 const MAX_AIR_TIME_SERIES = 15
 const MAX_FOLLOWED_REQUESTS = 500
@@ -59,9 +60,17 @@ export async function readCalendarSchedules(
     .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
     .slice(0, REFRESH_LIMIT)
   const missing = requests.filter(({ key }) => !byKey.has(key))
-
-  const missingKeys = new Set(missing.map(({ key }) => key))
-  const { records, failures, airTimeLookups } = await fetchAndSaveSchedules(deps, source, missing, range, now, oldest)
+  const deferMissing = Boolean(defer && byKey.size > 0)
+  const syncMissing = deferMissing ? [] : missing
+  const missingKeys = new Set(syncMissing.map(({ key }) => key))
+  const { records, failures, airTimeLookups } = await fetchAndSaveSchedules(
+    deps,
+    source,
+    syncMissing,
+    range,
+    now,
+    oldest,
+  )
   for (const record of records) byKey.set(record.key, record)
   if (byKey.size === 0 && failures.length > 0) throw failures[0].reason
 
@@ -79,7 +88,7 @@ export async function readCalendarSchedules(
           })
           .slice(0, remainingAirTimeBudget)
       : []
-  if (needsAirTimes.length > 0) {
+  if (needsAirTimes.length > 0 && !deferMissing) {
     const filled = await attachAirTimes(deps, needsAirTimes, remainingAirTimeBudget)
     if (filled.changed.length > 0) {
       for (const record of filled.changed) byKey.set(record.key, record)
@@ -89,9 +98,22 @@ export async function readCalendarSchedules(
     }
   }
 
-  if (defer && stale.length > 0) {
+  const backgroundReads = deferMissing ? [...missing, ...stale].slice(0, REFRESH_LIMIT) : stale
+  if (defer && (backgroundReads.length > 0 || (deferMissing && needsAirTimes.length > 0))) {
     defer(async () => {
-      await fetchAndSaveSchedules(deps, source, stale, range, Date.now(), Date.now() - RETAIN_MS)
+      const bgNow = Date.now()
+      const bgOldest = bgNow - RETAIN_MS
+      if (backgroundReads.length > 0) {
+        await fetchAndSaveSchedules(deps, source, backgroundReads, range, bgNow, bgOldest)
+      }
+      if (deferMissing && needsAirTimes.length > 0) {
+        const filled = await attachAirTimes(deps, needsAirTimes, remainingAirTimeBudget)
+        if (filled.changed.length > 0) {
+          await deps.calendarSchedulesRepo
+            .save(filled.changed, bgOldest)
+            .catch((error: unknown) => logCacheFailure('write', error))
+        }
+      }
     })
   }
 
@@ -136,30 +158,42 @@ export async function warmCalendarSchedules(
   const today = nowDate.toISOString().slice(0, 10)
   const current = quarterContaining(today)
   const next = nextQuarter(current)
-  const requests = buildScheduleReads(source, titles, [current, next])
   const oldest = now - RETAIN_MS
-  const cached = await deps.calendarSchedulesRepo
-    .list(
-      requests.map(({ key }) => key),
-      oldest,
-    )
-    .catch((error: unknown) => {
-      logCacheFailure('read', error)
-      return []
-    })
-  const byKey = new Map(cached.map((record) => [record.key, record]))
-  const missing = requests.filter(({ key }) => !byKey.has(key))
-  const stale = requests
-    .filter(({ key }) => {
-      const record = byKey.get(key)
-      return record ? isStale(record, now) : false
-    })
-    .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
-  const batch = [...missing, ...stale].slice(0, WARM_LIMIT)
-  if (batch.length === 0) return { warmed: 0, failed: 0 }
+  const seenLanguages = (await deps.calendarSchedulesRepo.listLanguages?.().catch(() => [])) ?? []
+  const languages = [...new Set([...seenLanguages, source.language])]
 
-  const { records, failures } = await fetchAndSaveSchedules(deps, source, batch, current, now, oldest)
-  return { warmed: records.length, failed: failures.length }
+  let remaining = WARM_LIMIT
+  let warmed = 0
+  let failed = 0
+  for (const language of languages) {
+    if (remaining <= 0) break
+    const langSource = language === source.language ? source : { ...source, language }
+    const requests = buildScheduleReads(langSource, titles, [current, next])
+    const cached = await deps.calendarSchedulesRepo
+      .list(
+        requests.map(({ key }) => key),
+        oldest,
+      )
+      .catch((error: unknown) => {
+        logCacheFailure('read', error)
+        return []
+      })
+    const byKey = new Map(cached.map((record) => [record.key, record]))
+    const missing = requests.filter(({ key }) => !byKey.has(key))
+    const stale = requests
+      .filter(({ key }) => {
+        const record = byKey.get(key)
+        return record ? isStale(record, now) : false
+      })
+      .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
+    const batch = [...missing, ...stale].slice(0, remaining)
+    if (batch.length === 0) continue
+    const result = await fetchAndSaveSchedules(deps, langSource, batch, current, now, oldest)
+    warmed += result.records.length
+    failed += result.failures.length
+    remaining -= batch.length
+  }
+  return { warmed, failed }
 }
 
 /** Pre-warms a single title's schedule for the current quarter after a save or follow action. */

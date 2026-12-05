@@ -39,5 +39,14 @@ export function createCalendarSchedulesRepo(db: ReturnType<typeof createDb>): Ca
       if (first)
         await db.batch([first, ...rest, db.delete(calendarSchedules).where(lt(calendarSchedules.updatedAt, oldest))])
     },
+
+    async listLanguages() {
+      const rows = await db
+        .selectDistinct({ language: sql<string>`json_extract(${calendarSchedules.key}, '$[1]')` })
+        .from(calendarSchedules)
+      return rows
+        .map((row) => row.language)
+        .filter((lang): lang is string => typeof lang === 'string' && lang.length > 0)
+    },
   }
 }
