@@ -77,12 +77,12 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
 
   routes.get(
     '/albums',
-    zValidator('query', albumQuery, (result, c: Context<AppEnv>) => {
+    zValidator('query', albumQuery, (result, c) => {
       if (
         !result.success &&
         result.error.issues.some((issue) => issue.code === 'too_big' && issue.origin === 'string')
       ) {
-        return problem(c, 400, 'validation-error', 'Album search text must be at most 256 characters')
+        return c.json({ error: 'Album search text must be at most 256 characters' }, 400)
       }
     }),
     async (c) => {
