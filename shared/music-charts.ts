@@ -1,4 +1,4 @@
-/** Music charts served by Music → Discover and kept as snapshots in D1. */
+/** Music charts served by Music → Discover. */
 export const MUSIC_CHART_IDS = [
   'albums-top',
   'songs-top',

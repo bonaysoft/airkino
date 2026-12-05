@@ -9,7 +9,6 @@ import {
   type SourceTarget,
 } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import { musicNameKey } from '@shared/music-names'
 import type {
   MusicAlbumDetails,
   MusicAlbumOverview,
@@ -18,14 +17,11 @@ import type {
   MusicArtistCredit,
   MusicArtistSearchItem,
   MusicCoverArt,
-  MusicDiscoveryInput,
   MusicMedium,
   MusicRecordingDetails,
   MusicReleaseSummary,
-  MusicSearchItem,
   MusicSongSearchItem,
   MusicTrack,
-  MusicTrackSearchItem,
   ResourcePage,
 } from '@shared/types'
 
@@ -128,40 +124,6 @@ interface MusicBrainzTrack {
   }
 }
 
-interface ListenBrainzTopReleasesResponse {
-  payload?: {
-    releases?: ListenBrainzTopRelease[]
-  }
-}
-
-interface ListenBrainzTopRecordingsResponse {
-  payload?: {
-    recordings?: ListenBrainzTopRecording[]
-  }
-}
-
-interface ListenBrainzTopRelease {
-  release_mbid?: string
-  release_name?: string
-  artist_name?: string
-  artist_mbids?: string[]
-  caa_id?: number
-  caa_release_mbid?: string
-  listen_count?: number
-}
-
-interface ListenBrainzTopRecording {
-  recording_mbid?: string
-  recording_name?: string
-  track_name?: string
-  release_name?: string
-  artist_name?: string
-  artist_mbids?: string[]
-  caa_id?: number
-  caa_release_mbid?: string
-  listen_count?: number
-}
-
 // Image URLs the browser loads; the cover lookups themselves go to the configured target.
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
@@ -216,74 +178,6 @@ export async function searchMusicAlbums(
     .map((group) => toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? '')))
     .filter((item): item is MusicAlbumSearchItem => item !== null)
   return toResourcePage(results, page, pageSize)
-}
-
-export async function discoverMusicAlbums(
-  targets: MusicSourceTargets,
-  input: MusicDiscoveryInput,
-  metadataOrigin?: string,
-): Promise<ResourcePage<MusicSearchItem>> {
-  if (input.mode === 'genre') {
-    return searchMusicAlbums(
-      targets,
-      {
-        tag: input.genre,
-        releaseType: input.releaseType,
-        year: input.year,
-        page: input.page,
-        limit: input.pageSize,
-      },
-      metadataOrigin,
-    )
-  }
-
-  if (!targets.listenBrainzBaseUrl) {
-    throw new MusicProviderError('ListenBrainz cannot be read now.', 503, 'LISTENBRAINZ_UNAVAILABLE')
-  }
-  const url = new URL(
-    `${targets.listenBrainzBaseUrl}/stats/sitewide/${input.chartType === 'tracks' ? 'recordings' : 'releases'}`,
-  )
-  url.searchParams.set('count', String(input.pageSize))
-  url.searchParams.set('offset', String((input.page - 1) * input.pageSize))
-  url.searchParams.set('range', input.range)
-
-  if (input.chartType === 'tracks') {
-    const payload = (await fetchListenBrainzJson(url, metadataOrigin)) as ListenBrainzTopRecordingsResponse
-    if (payload.payload?.recordings !== undefined && !Array.isArray(payload.payload.recordings)) {
-      throw new MusicProviderError(
-        'ListenBrainz top recordings response has invalid recordings.',
-        502,
-        'LISTENBRAINZ_FAILED',
-      )
-    }
-    const results = (payload.payload?.recordings ?? [])
-      .map(toPopularMusicRecordingSearchItem)
-      .filter((item): item is MusicTrackSearchItem => item !== null)
-    return toResourcePage(results, input.page, input.pageSize)
-  }
-
-  const payload = (await fetchListenBrainzJson(url, metadataOrigin)) as ListenBrainzTopReleasesResponse
-  if (payload.payload?.releases !== undefined && !Array.isArray(payload.payload.releases)) {
-    throw new MusicProviderError('ListenBrainz top releases response has invalid releases.', 502, 'LISTENBRAINZ_FAILED')
-  }
-  const releases = payload.payload?.releases ?? []
-  const results = releases
-    .map(toPopularMusicAlbumSearchItem)
-    .filter((item): item is MusicAlbumSearchItem => item !== null)
-  // The chart counts each edition of an album apart; the page shows the album once. Whether a
-  // next page exists still follows the chart's own length.
-  return { ...toResourcePage(results, input.page, input.pageSize), results: oneEditionEach(results) }
-}
-
-/** The first of the albums with the same artist and title, which the chart ranks highest. */
-function oneEditionEach(items: MusicAlbumSearchItem[]): MusicAlbumSearchItem[] {
-  const seen = new Set<string>()
-  return items.filter((item) => {
-    const key = `${musicNameKey(item.artist ?? '')}\u0000${musicNameKey(item.title)}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
 }
 
 export async function getMusicAlbumDetails(
@@ -594,46 +488,6 @@ async function readMusicBrainz(response: Response): Promise<unknown> {
   return response.json()
 }
 
-async function fetchListenBrainzJson(url: URL, metadataOrigin?: string): Promise<unknown> {
-  let response: Response
-  try {
-    response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': MUSICBRAINZ_USER_AGENT,
-      },
-    })
-  } catch (error) {
-    throw new MusicProviderError(
-      error instanceof Error ? `ListenBrainz request failed: ${error.message}` : 'ListenBrainz request failed.',
-      502,
-      'LISTENBRAINZ_REQUEST_FAILED',
-    )
-  }
-
-  await throwIfMetadataBusy(response, url, metadataOrigin)
-  if (!response.ok) {
-    const status = response.status === 429 ? 429 : 502
-    throw new MusicProviderError(
-      `ListenBrainz request failed: ${response.status}`,
-      status,
-      'LISTENBRAINZ_REQUEST_FAILED',
-    )
-  }
-
-  try {
-    return await response.json()
-  } catch (error) {
-    throw new MusicProviderError(
-      error instanceof Error
-        ? `ListenBrainz returned invalid JSON: ${error.message}`
-        : 'ListenBrainz returned invalid JSON.',
-      502,
-      'LISTENBRAINZ_REQUEST_FAILED',
-    )
-  }
-}
-
 async function enqueueMusicBrainzRequest<T>(request: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const run = musicBrainzQueue.then(async () => {
     const now = Date.now()
@@ -711,83 +565,6 @@ function toMusicAlbumSearchItem(
   }
 }
 
-function toPopularMusicAlbumSearchItem(release: ListenBrainzTopRelease): MusicAlbumSearchItem | null {
-  if (!release.release_mbid || !MBID_PATTERN.test(release.release_mbid) || !release.release_name) return null
-  const artistName = release.artist_name?.trim() || null
-  const artistMbid = release.artist_mbids?.find((mbid) => MBID_PATTERN.test(mbid)) ?? null
-  const scoreLabel =
-    typeof release.listen_count === 'number' && Number.isFinite(release.listen_count)
-      ? compactNumber.format(release.listen_count)
-      : null
-
-  return {
-    mediaKey: buildMusicBrainzMediaKey('release', release.release_mbid),
-    provider: 'musicbrainz',
-    resourceType: 'release',
-    mbid: release.release_mbid,
-    releaseGroupMbid: release.release_mbid,
-    title: release.release_name,
-    artist: artistName,
-    artists: artistName ? [{ id: artistMbid, name: artistName, joinPhrase: '' }] : [],
-    firstReleaseDate: null,
-    releaseYear: null,
-    releaseDate: null,
-    country: null,
-    primaryType: 'Album',
-    secondaryTypes: [],
-    disambiguation: release.listen_count ? `${release.listen_count.toLocaleString()} listens` : null,
-    coverArt: getListenBrainzCoverArt(release),
-    scoreLabel,
-  }
-}
-
-function toPopularMusicRecordingSearchItem(recording: ListenBrainzTopRecording): MusicTrackSearchItem | null {
-  const title = recording.track_name ?? recording.recording_name
-  if (!recording.caa_release_mbid || !MBID_PATTERN.test(recording.caa_release_mbid) || !title) {
-    return null
-  }
-  const artistName = recording.artist_name?.trim() || null
-  const artistMbid = recording.artist_mbids?.find((mbid) => MBID_PATTERN.test(mbid)) ?? null
-  const scoreLabel =
-    typeof recording.listen_count === 'number' && Number.isFinite(recording.listen_count)
-      ? compactNumber.format(recording.listen_count)
-      : null
-
-  const recordingMbid =
-    recording.recording_mbid && MBID_PATTERN.test(recording.recording_mbid) ? recording.recording_mbid : null
-  const fallbackId = encodeURIComponent(`${recording.caa_release_mbid}:${title}:${artistName ?? ''}`)
-
-  return {
-    mediaKey: recordingMbid ? `musicbrainz:recording:${recordingMbid}` : `listenbrainz:recording:${fallbackId}`,
-    provider: 'musicbrainz',
-    resourceType: 'recording',
-    recordingMbid,
-    releaseMediaKey: buildMusicBrainzMediaKey('release', recording.caa_release_mbid),
-    releaseMbid: recording.caa_release_mbid,
-    title,
-    artist: artistName,
-    artists: artistName ? [{ id: artistMbid, name: artistName, joinPhrase: '' }] : [],
-    albumTitle: recording.release_name?.trim() || null,
-    coverArt: getListenBrainzCoverArt(recording),
-    durationMs: null,
-    isrcs: [],
-    scoreLabel,
-  }
-}
-
-function getListenBrainzCoverArt(release: ListenBrainzTopRelease): MusicCoverArt {
-  if (!release.caa_id || !release.caa_release_mbid || !MBID_PATTERN.test(release.caa_release_mbid)) {
-    return emptyCoverArt()
-  }
-  const base = `${COVER_ART_ARCHIVE_IMAGE_BASE}/release/${release.caa_release_mbid}/${release.caa_id}`
-  return {
-    frontUrl: `${base}.jpg`,
-    frontThumbnailUrl: `${base}-500.jpg`,
-    backUrl: null,
-    backThumbnailUrl: null,
-  }
-}
-
 function toResourcePage<T>(results: T[], page: number, pageSize: number, totalResults?: number): ResourcePage<T> {
   const count =
     totalResults ?? (results.length === pageSize ? page * pageSize + 1 : (page - 1) * pageSize + results.length)
@@ -798,11 +575,6 @@ function toResourcePage<T>(results: T[], page: number, pageSize: number, totalRe
     totalResults: count,
   }
 }
-
-const compactNumber = new Intl.NumberFormat('en', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
 
 function toArtistCredits(credits: MusicBrainzArtistCredit[]): MusicArtistCredit[] {
   return credits
@@ -941,7 +713,6 @@ function mergeCoverArt(primary: MusicCoverArt, secondary: MusicCoverArt): MusicC
 export const musicBrainzMusicProvider = {
   search: (targets, input, _artworkLimit?: number, _options?: MetadataReadOptions, metadataOrigin?: string) =>
     searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }, metadataOrigin),
-  discover: (targets, input, metadataOrigin?: string) => discoverMusicAlbums(targets, input, metadataOrigin),
   details: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
   album: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbum(targets, mediaKey, metadataOrigin),
   artist: (targets, mediaKey, options?: { includeAlbums?: boolean }, metadataOrigin?: string) =>
@@ -1117,7 +888,6 @@ export function createMusicBrainzMusicProvider(metadataOrigin?: string): MusicPr
   const provider = musicBrainzMusicProvider
   return {
     search: (targets, input) => provider.search(targets, input, undefined, undefined, metadataOrigin),
-    discover: (targets, input) => provider.discover(targets, input, metadataOrigin),
     details: (targets, key) => provider.details(targets, key, metadataOrigin),
     album: (targets, key) => provider.album(targets, key, metadataOrigin),
     artist: (targets, key, options) => provider.artist(targets, key, options, metadataOrigin),

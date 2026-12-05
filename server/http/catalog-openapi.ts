@@ -130,7 +130,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('releaseType', { type: 'string', enum: ['album', 'ep', 'single'], default: 'album' }),
       query('year', { type: 'string', pattern: '^(19|20)\\d{2}$' }),
       page,
-      pageSize,
+      query('pageSize', { type: 'integer', minimum: 1, maximum: 25, default: 20 }),
     ]
   if (
     operationId === 'listBookEditions' ||
@@ -153,11 +153,6 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
       query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
       query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
-      query('snapshot', {
-        type: 'string',
-        enum: ['kept'],
-        description: 'For Deezer, Apple Music, and Spotify charts, read a kept snapshot without queuing a refresh.',
-      }),
       language,
       page,
       pageSize,
@@ -768,7 +763,7 @@ export function catalogSchemas() {
     MusicChartItem: {
       type: 'object',
       description:
-        'A Deezer, Apple Music or Spotify (kworb.net) chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).',
+        'A Deezer, Apple Music, Spotify (kworb.net) or ListenBrainz chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).',
       required: [
         'mediaKey',
         'provider',
@@ -788,9 +783,10 @@ export function catalogSchemas() {
       properties: {
         mediaKey: {
           type: 'string',
-          pattern: '^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+)$',
+          pattern:
+            '^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+|listenbrainz:(album|track):[0-9a-f-]+)$',
         },
-        provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb'] },
+        provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb', 'listenbrainz'] },
         resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
         pageKey: {
           type: 'string',

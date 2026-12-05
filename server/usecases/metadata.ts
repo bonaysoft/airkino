@@ -33,7 +33,7 @@ import {
   toAddon,
 } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import { readKeptChartSnapshot } from './music-charts'
+import { readCountryMusicChart, readListenBrainzChart, readMusicChart, readSpotifyChart } from './music-charts'
 import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
@@ -205,9 +205,7 @@ export async function readMetadataSample(
   try {
     const sample = await readSample(deps, provider, language)
     const latencyMs = Date.now() - started
-    return sample
-      ? { ok: true, provider, ...sample, latencyMs }
-      : { ok: false, pending: true, provider, message: 'No chart sample has been refreshed yet.', latencyMs }
+    return { ok: true, provider, ...sample, latencyMs }
   } catch (error) {
     return {
       ok: false,
@@ -220,7 +218,7 @@ export async function readMetadataSample(
 
 type SampleBody = Omit<Extract<MetadataSample, { ok: true }>, 'ok' | 'provider' | 'latencyMs'>
 
-async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody | null> {
+async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody> {
   switch (provider) {
     case 'tmdb': {
       const source = await resolveSourceTarget(deps, 'tmdb', language)
@@ -297,27 +295,18 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
     }
     case 'deezer':
     case 'applemusic':
-    case 'kworb': {
-      const chart = {
-        deezer: { chartId: 'albums-top', scope: '0' },
-        applemusic: { chartId: 'albums-country', scope: 'us' },
-        kworb: { chartId: 'songs-spotify', scope: 'jp' },
-      } as const
-      const entries = await readKeptChartSnapshot(deps, chart[provider])
-      if (!entries) return null
-      const top = entries[0]
-      if (!top) throw new Error('The chart sample has no entries.')
-      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
-    }
+    case 'kworb':
     case 'listenbrainz': {
-      const sources = await keylessSample(deps, 'listenbrainz')
-      const page = await deps.musicProvider.discover(
-        { ...(await resolveMusicTargets(deps)), listenBrainzBaseUrl: sources.listenbrainz ?? null },
-        { mode: 'popular', range: 'week', chartType: 'albums', releaseType: 'album', page: 1, pageSize: 1 },
-      )
-      const top = page.results[0]
-      if (!top) throw new Error('ListenBrainz has no chart this week.')
-      return plainSample(top.title, top.artist, top.coverArt.frontThumbnailUrl ?? top.coverArt.frontUrl, 'square')
+      const paging = { page: 1, pageSize: 1 }
+      const charts = {
+        deezer: () => readMusicChart(deps, { ...paging, genreId: 0, kind: 'albums' }),
+        applemusic: () => readCountryMusicChart(deps, { ...paging, country: 'us', kind: 'albums' }),
+        kworb: () => readSpotifyChart(deps, { ...paging, country: 'jp' }),
+        listenbrainz: () => readListenBrainzChart(deps, { ...paging, range: 'week', kind: 'albums' }),
+      }
+      const [top] = (await charts[provider]()).results
+      if (!top) throw new Error('The chart has no entries.')
+      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }
     case 'wikipedia': {
       const sources = await keylessSample(deps, 'wikipedia')

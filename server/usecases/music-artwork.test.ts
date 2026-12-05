@@ -1,13 +1,6 @@
-import type { MusicAlbumSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  ARTWORK_FOUND_TTL_MS,
-  ARTWORK_MISSING_RETRY_MS,
-  findAlbumArtwork,
-  findArtistPhotos,
-  withMusicArtwork,
-} from './music-artwork'
-import type { InstanceSettingsRepo, MusicArtworkRecord, MusicArtworkRepo, MusicProvider } from './ports'
+import { ARTWORK_FOUND_TTL_MS, ARTWORK_MISSING_RETRY_MS, findAlbumArtwork, findArtistPhotos } from './music-artwork'
+import type { InstanceSettingsRepo, MusicArtworkRecord, MusicArtworkRepo } from './ports'
 import { MetadataBusyError } from './resource-errors'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
@@ -60,120 +53,6 @@ describe('music artwork', () => {
     await expect(findAlbumArtwork(failing.deps, [query])).resolves.toEqual(new Map())
   })
 
-  it("puts Deezer's cover in front of the Cover Art Archive's on catalogue albums, keeping the rest", async () => {
-    const album = {
-      mediaKey: query.key,
-      resourceType: 'release-group',
-      releaseGroupMbid: 'ok',
-      title: 'OK Computer',
-      artist: 'Radiohead',
-      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: 'back', backThumbnailUrl: null },
-    } as MusicAlbumSearchItem
-    const other = { ...album, mediaKey: 'musicbrainz:release-group:kid', releaseGroupMbid: 'kid', title: 'Kid A' }
-    const inner = {
-      discover: async () => ({ results: [album, other], page: 1, totalPages: 1, totalResults: 2 }),
-    } as unknown as MusicProvider
-    const { deps } = depsWith(['deezer'], [ART, null])
-    const page = await withMusicArtwork(inner, deps).discover({} as never, {} as never)
-    expect(page.results[0]?.coverArt).toEqual({
-      frontUrl: ART.imageUrl,
-      frontThumbnailUrl: ART.thumbnailUrl,
-      backUrl: 'back',
-      backThumbnailUrl: null,
-    })
-    expect(page.results[1]?.coverArt.frontUrl).toBe('caa')
-  })
-
-  it("covers search results, an album, an artist's albums, and a song by its release", async () => {
-    const album = {
-      mediaKey: query.key,
-      resourceType: 'release-group',
-      releaseGroupMbid: 'ok',
-      title: 'OK Computer',
-      artist: 'Radiohead',
-      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: null, backThumbnailUrl: null },
-    } as MusicAlbumSearchItem
-    const song = {
-      mediaKey: 'musicbrainz:recording:airbag',
-      resourceType: 'recording',
-      releaseMbid: 'okrel',
-      albumTitle: 'OK Computer',
-      artist: 'Radiohead',
-      coverArt: album.coverArt,
-    }
-    const loose = { ...song, mediaKey: 'musicbrainz:recording:loose', albumTitle: null }
-    const inner = {
-      search: async () => ({ results: [album, song, loose], page: 1, totalPages: 1, totalResults: 3 }),
-      details: async () => album,
-      album: async () => ({ ...album, genres: [], preferredEditionKey: 'musicbrainz:release:okrel' }),
-    } as unknown as MusicProvider
-    const { deps, albumCovers } = depsWith(['deezer'], [ART, ART])
-    const provider = withMusicArtwork(inner, deps)
-
-    const page = await provider.search({} as never, {} as never)
-    expect(page.results.map((item) => item.coverArt.frontUrl)).toEqual([ART.imageUrl, ART.imageUrl, 'caa'])
-    expect(albumCovers.mock.calls[0]?.[0]).toEqual([
-      query,
-      { key: 'musicbrainz:release:okrel', title: 'OK Computer', artist: 'Radiohead' },
-    ])
-    await expect(provider.details({} as never, query.key)).resolves.toMatchObject({
-      coverArt: { frontUrl: ART.imageUrl },
-    })
-    await expect(provider.album({} as never, query.key)).resolves.toMatchObject({
-      coverArt: { frontUrl: ART.imageUrl },
-      preferredEditionKey: 'musicbrainz:release:okrel',
-    })
-  })
-
-  it('gives found artists their photo by name and found songs their album cover, one lookup each [spec: music/search-artists-songs]', async () => {
-    const artist = (name: string) => ({
-      mediaKey: `musicbrainz:artist:${name}`,
-      name,
-      type: null,
-      country: null,
-      disambiguation: null,
-      photoUrl: null,
-    })
-    const song = (title: string, album: { mediaKey: string; title: string; releaseYear: null } | null) => ({
-      mediaKey: `musicbrainz:recording:${title}`,
-      title,
-      artists: ['Radiohead'],
-      durationMs: null,
-      disambiguation: null,
-      album,
-      coverUrl: album ? 'caa-500' : null,
-    })
-    const ok = { mediaKey: query.key, title: 'OK Computer', releaseYear: null }
-    const inner = {
-      searchArtists: async () => [artist('Radiohead'), artist('Nobody')],
-      searchSongs: async () => [
-        song('Airbag', ok),
-        song('Lucky', ok),
-        song('Demo', null),
-        song('Other', { ...ok, mediaKey: 'musicbrainz:release-group:other', title: 'Other' }),
-      ],
-    } as unknown as MusicProvider
-    const { deps, albumCovers } = depsWith(['deezer'], [ART, null])
-    const artistPhotos = vi.fn(async (artists: unknown[]) => artists.map((_, index) => (index === 0 ? ART : null)))
-    const provider = withMusicArtwork(inner, { ...deps, musicArtwork: { albumCovers, artistPhotos } as never })
-
-    const artists = await provider.searchArtists({} as never, 'radiohead')
-    expect(artists.map((item) => item.photoUrl)).toEqual([ART.thumbnailUrl, null])
-    expect(artistPhotos).toHaveBeenCalledTimes(1)
-    expect(artistPhotos.mock.calls[0]?.[0]).toEqual([
-      { key: 'deezer:artist-name:radiohead', name: 'Radiohead', mbid: null },
-      { key: 'deezer:artist-name:nobody', name: 'Nobody', mbid: null },
-    ])
-
-    const songs = await provider.searchSongs({} as never, 'radiohead')
-    expect(songs.map((item) => item.coverUrl)).toEqual([ART.thumbnailUrl, ART.thumbnailUrl, null, 'caa-500'])
-    expect(albumCovers).toHaveBeenCalledTimes(1)
-    expect(albumCovers.mock.calls[0]?.[0]).toEqual([
-      query,
-      { key: 'musicbrainz:release-group:other', title: 'Other', artist: 'Radiohead' },
-    ])
-  })
-
   it("takes an artist's photo from Deezer, and from fanart.tv only for an artist Deezer has none of [spec: music/artist-photo-deezer-first]", async () => {
     const { deps } = depsWith(['deezer', 'fanart'])
     const artistPhotos = vi.fn(async (artists: unknown[]) => artists.map((_, index) => (index === 0 ? ART : null)))
@@ -219,40 +98,6 @@ describe('music artwork', () => {
     expect(photos.size).toBe(0)
     expect(fanartArtist).not.toHaveBeenCalled()
   })
-})
-
-it('limits artwork reads to displayed music results', async () => {
-  const coverArt = { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null }
-  const albums = ['OK Computer', 'The Bends'].map((title) => ({
-    mediaKey: title,
-    resourceType: 'release-group',
-    title,
-    artist: 'Radiohead',
-    coverArt,
-  }))
-  const artists = ['Radiohead', 'Other'].map((name) => ({ mediaKey: name, name, photoUrl: null }))
-  const songs = albums.map((album) => ({ album, artists: ['Radiohead'], coverUrl: null }))
-  const inner = {
-    search: async () => ({ results: albums, totalResults: albums.length }),
-    searchArtists: async () => artists,
-    searchSongs: async () => songs,
-  } as unknown as MusicProvider
-  const { deps, albumCovers } = depsWith()
-  const artistPhotos = vi.fn(async () => [ART])
-  const provider = withMusicArtwork(inner, { ...deps, musicArtwork: { albumCovers, artistPhotos } as never })
-
-  const albumPage = await provider.search({} as never, { q: 'radiohead', page: 1, pageSize: 20 }, 1)
-  expect(albumPage.results.map((item) => item.coverArt.frontUrl)).toEqual([ART.imageUrl, null])
-  expect((await provider.searchArtists({} as never, 'radiohead', 1)).map((item) => item.photoUrl)).toEqual([
-    ART.thumbnailUrl,
-    null,
-  ])
-  expect((await provider.searchSongs({} as never, 'radiohead', 1)).map((item) => item.coverUrl)).toEqual([
-    ART.thumbnailUrl,
-    null,
-  ])
-  expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([1, 1])
-  expect(artistPhotos).toHaveBeenCalledWith([{ name: 'Radiohead', key: 'deezer:artist-name:radiohead', mbid: null }])
 })
 
 function memoryArtworkRepo(seed: MusicArtworkRecord[] = []): {

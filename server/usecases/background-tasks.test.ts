@@ -38,7 +38,7 @@ it('lists both schedules for a shared task and marks an abandoned run interrupte
   }
   repo.list.mockResolvedValue([{ taskId: 'rebuild-collections', ...run }])
   const tasks = await listBackgroundTasks(repo, now)
-  expect(tasks).toHaveLength(14)
+  expect(tasks).toHaveLength(13)
   expect(tasks.find(({ id }) => id === 'rebuild-collections')).toEqual({
     id: 'rebuild-collections',
     area: 'library',

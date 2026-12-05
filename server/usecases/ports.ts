@@ -8,7 +8,6 @@ import type { NotificationMessage, NotificationPayload } from '@server/domain/no
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
-import type { MusicChartId } from '@shared/music-charts'
 import type {
   ArtistFollowScope,
   AuthorFollowFormat,
@@ -81,7 +80,7 @@ import type {
   MusicCollectionKind,
   MusicCollectionProvider,
   MusicCollectionSummary,
-  MusicDiscoveryInput,
+  MusicDiscoveryRange,
   MusicDownloadQuality,
   MusicDownloadStatus,
   MusicIdSource,
@@ -91,7 +90,6 @@ import type {
   MusicRecordingDetails,
   MusicReleaseKind,
   MusicReleaseSummary,
-  MusicSearchItem,
   MusicSongSearchItem,
   MusicSourceStatus,
   NodePublicKey,
@@ -1726,63 +1724,17 @@ export interface SpotifyChartQuery {
   pageSize: number
 }
 
-/** A song of a Spotify chart to find a cover for, with the MusicBrainz album AirMeta files it under. */
-export interface SpotifySongCoverQuery {
-  country: string
-  songs: { item: MusicChartItem; releaseGroup: string | null }[]
-  /** Whether Deezer may be read for a song's cover. */
-  withDeezer: boolean
-  /** Whether the country's Apple Music chart may be read for a song's cover. */
-  withAppleMusic: boolean
-}
-
-/** Spotify's daily song chart of a country, read from kworb.net. */
 export interface SpotifyChartProvider {
-  /** One page of the chart, without covers. Throws MusicProviderError when kworb.net cannot be read. */
   chart(query: SpotifyChartQuery): Promise<ResourcePage<MusicChartItem>>
-  /**
-   * The songs, in order, each with a cover as far as one can be read: its MusicBrainz album's on the
-   * Cover Art Archive, else the very song's on the country's Apple Music chart, else on Deezer.
-   */
-  covers(query: SpotifySongCoverQuery): Promise<MusicChartItem[]>
 }
 
-export interface MusicChartSnapshotKey {
-  chartId: MusicChartId
-  scope: string
-}
-
-export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
-  id: string
-  entries: MusicChartItem[]
-  totalResults: number
-  refreshedAt: number | null
-  lastReadAt: number | null
-  nextRefreshAt: number
-  lastErrorAt: number | null
-  consecutiveFailures: number
-}
-
-/** Kept snapshots of resolved music charts in D1, so views read locally without asking AirMeta. */
-export interface MusicChartSnapshotsRepo {
-  enqueue(key: MusicChartSnapshotKey, id: string, now: number): Promise<void>
-  get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
-  listDue(now: number, limit: number, readSince: number, laneKey: string): Promise<MusicChartSnapshotKey[]>
-  markRead(key: MusicChartSnapshotKey, now: number): Promise<void>
-  save(input: {
-    id: string
-    chartId: MusicChartId
-    scope: string
-    entries: MusicChartItem[]
-    totalResults: number
-    refreshedAt: number
-    nextRefreshAt: number
-    lastReadAt?: number
-    now: number
-  }): Promise<void>
-  recordFailure(
-    input: MusicChartSnapshotKey & { id: string; nextRefreshAt: number; failedAt: number; lastReadAt?: number },
-  ): Promise<void>
+export interface ListenBrainzChartProvider {
+  chart(query: {
+    range: MusicDiscoveryRange
+    kind: 'albums' | 'tracks'
+    page: number
+    pageSize: number
+  }): Promise<ResourcePage<MusicChartItem>>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */
@@ -1823,7 +1775,6 @@ export interface MusicSourceTargets {
   musicbrainz: SourceTarget
   coverArt: SourceTarget
   /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself; null while it is off. */
-  listenBrainzBaseUrl: string | null
 }
 
 export interface MediaProvider {
@@ -2184,7 +2135,6 @@ export interface MusicProvider {
     artworkLimit?: number,
     options?: MetadataReadOptions,
   ): Promise<ResourcePage<MusicAlbumSearchItem>>
-  discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   /**
    * An album (`musicbrainz:release-group:<mbid>`) from one read, without tracks: `details` less the

@@ -1,11 +1,4 @@
-import { parseMusicBrainzArtistKey } from '@shared/media-key'
-import type {
-  MusicArtistSearchItem,
-  MusicCoverArt,
-  MusicSearchItem,
-  MusicSongSearchItem,
-  ResourcePage,
-} from '@shared/types'
+import type { MusicCoverArt, MusicSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources, enabledAddons } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
@@ -401,80 +394,10 @@ async function withCovers<T extends MusicSearchItem>(
   })
 }
 
-async function pageWithCovers<T extends MusicSearchItem>(
-  deps: MusicArtworkDeps,
-  page: ResourcePage<T>,
-  limit?: number,
-  options?: MetadataReadOptions,
-): Promise<ResourcePage<T>> {
-  return { ...page, results: await withCovers(deps, page.results, limit, options) }
-}
-
-/**
- * What a photo looked up by name alone is found under. A search result has no Deezer ids, and the
- * name's answer must not stand in for the artist page's, which reads the ids MusicBrainz links.
- */
-const artistNameKey = (name: string) => `deezer:artist-name:${name.trim().toLowerCase()}`
-
-/** Found artists with their photos, Deezer's looked up by name in one batch, else fanart.tv's. */
-async function withArtistPhotos(
-  deps: MusicArtworkDeps,
-  artists: MusicArtistSearchItem[],
-  limit?: number,
-  options?: MetadataReadOptions,
-) {
-  const queries = artists.slice(0, limit).map((artist) => ({
-    key: artistNameKey(artist.name),
-    name: artist.name,
-    mbid: parseMusicBrainzArtistKey(artist.mediaKey),
-  }))
-  // The palette resolves artwork with a single batch. Artist pages can read fanart.tv separately.
-  const photos = await (limit === undefined
-    ? findArtistPhotos(deps, queries)
-    : findArtistArtwork(deps, queries, options, true))
-  return artists.map((artist, index) => {
-    if (limit !== undefined && index >= limit) return artist
-    const photo = photos.get(artistNameKey(artist.name))
-    return photo ? { ...artist, photoUrl: photo.thumbnailUrl } : artist
-  })
-}
-
-/** Found songs with their album's Deezer cover in front of the Cover Art Archive's, in one batch. */
-async function withSongCovers(
-  deps: MusicArtworkDeps,
-  songs: MusicSongSearchItem[],
-  limit?: number,
-  options?: MetadataReadOptions,
-) {
-  const queries = songs
-    .slice(0, limit)
-    .flatMap((song): AlbumArtworkQuery[] =>
-      song.album ? [{ key: song.album.mediaKey, title: song.album.title, artist: song.artists[0] ?? null }] : [],
-    )
-  const covers = await findAlbumArtwork(deps, queries, limit !== undefined, options)
-  return songs.map((song, index) => {
-    if (limit !== undefined && index >= limit) return song
-    const cover = song.album && covers.get(song.album.mediaKey)
-    return cover ? { ...song, coverUrl: cover.thumbnailUrl } : song
-  })
-}
-
-/**
- * The music catalogue with Deezer's official covers in front of the Cover Art Archive's, on every
- * album it returns: search, discovery, an album, and an artist's albums. An album Deezer does
- * not have keeps its Cover Art Archive cover. Found artists get their photo (Deezer's, else fanart.tv's), and found songs
- * the cover of the album they are filed under, by the same rules.
- */
+/** Resolves covers on catalogue detail reads. */
 export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps): MusicProvider {
   return {
     ...provider,
-    search: async (source, input, limit, options) =>
-      pageWithCovers(deps, await provider.search(source, input), limit, options),
-    searchArtists: async (source, query, limit, options) =>
-      withArtistPhotos(deps, await provider.searchArtists(source, query), limit, options),
-    searchSongs: async (source, query, limit, options) =>
-      withSongCovers(deps, await provider.searchSongs(source, query), limit, options),
-    discover: async (source, input) => pageWithCovers(deps, await provider.discover(source, input)),
     async details(source, mediaKey) {
       const album = await provider.details(source, mediaKey)
       return (await withCovers(deps, [album]))[0] ?? album

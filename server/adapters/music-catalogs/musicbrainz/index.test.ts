@@ -1,17 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  discoverMusicAlbums,
-  getMusicAlbum,
-  getMusicAlbumDetails,
-  getMusicArtist,
-  musicBrainzMusicProvider,
-  searchMusicAlbums,
-} from '.'
+import { getMusicAlbum, getMusicAlbumDetails, getMusicArtist, musicBrainzMusicProvider, searchMusicAlbums } from '.'
 
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
   coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
-  listenBrainzBaseUrl: 'https://api.listenbrainz.org/1',
 }
 const releaseGroupMbid = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
 const releaseMbid = '59211ea4-fb59-49dd-a69e-83d1666a1aa5'
@@ -114,128 +106,6 @@ describe('music provider', () => {
     expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe(
       'primarytype:album AND tag:jazz AND firstreleasedate:2024',
     )
-  })
-
-  it('reads no ListenBrainz chart while ListenBrainz cannot be read', async () => {
-    const fetch = vi.fn()
-    vi.stubGlobal('fetch', fetch)
-    await expect(
-      discoverMusicAlbums(
-        { ...directMusic, listenBrainzBaseUrl: null },
-        { mode: 'popular', range: 'week', chartType: 'albums', releaseType: 'album', page: 1, pageSize: 20 },
-      ),
-    ).rejects.toMatchObject({ status: 503, code: 'LISTENBRAINZ_UNAVAILABLE' })
-    expect(fetch).not.toHaveBeenCalled()
-  })
-
-  it('loads popular releases from ListenBrainz as release-key music albums', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          payload: {
-            releases: [
-              {
-                release_mbid: releaseMbid,
-                release_name: 'Blue Train',
-                artist_name: 'John Coltrane',
-                artist_mbids: ['b625448e-bf4a-41c3-a421-72ad46cdb831'],
-                listen_count: 12000,
-              },
-            ],
-          },
-        }),
-      ),
-    )
-
-    const page = await discoverMusicAlbums(directMusic, {
-      mode: 'popular',
-      range: 'all_time',
-      chartType: 'albums',
-      releaseType: 'album',
-      page: 1,
-      pageSize: 20,
-    })
-
-    expect(page.results).toEqual([
-      expect.objectContaining({
-        mediaKey: `musicbrainz:release:${releaseMbid}`,
-        resourceType: 'release',
-        mbid: releaseMbid,
-        title: 'Blue Train',
-        artist: 'John Coltrane',
-        primaryType: 'Album',
-      }),
-    ])
-  })
-
-  it('shows each album of the chart once, however many of its editions are ranked, and still pages on', async () => {
-    const edition = (index: number, name: string) => ({
-      release_mbid: `0000000${index}-0000-4000-8000-000000000000`,
-      release_name: name,
-      artist_name: 'BTS',
-      listen_count: 100 - index,
-    })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          payload: { releases: [edition(1, 'ARIRANG'), edition(2, 'Indigo'), edition(3, 'arirang (Deluxe)')] },
-        }),
-      ),
-    )
-    const page = await discoverMusicAlbums(directMusic, {
-      mode: 'popular',
-      range: 'week',
-      chartType: 'albums',
-      releaseType: 'album',
-      page: 1,
-      pageSize: 3,
-    })
-    expect(page.results.map((item) => item.title)).toEqual(['ARIRANG', 'Indigo'])
-    expect(page.totalPages).toBe(2)
-  })
-
-  it('loads popular recordings from ListenBrainz as recording cards linked to their release', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          payload: {
-            recordings: [
-              {
-                caa_id: 45176091348,
-                caa_release_mbid: releaseMbid,
-                track_name: 'LEMONADE',
-                artist_name: 'aespa',
-                artist_mbids: ['b51c672b-85e0-48fe-8648-470a2422229f'],
-                listen_count: 4139,
-              },
-            ],
-          },
-        }),
-      ),
-    )
-
-    const page = await discoverMusicAlbums(directMusic, {
-      mode: 'popular',
-      range: 'week',
-      chartType: 'tracks',
-      releaseType: 'album',
-      page: 1,
-      pageSize: 20,
-    })
-
-    expect(page.results).toEqual([
-      expect.objectContaining({
-        resourceType: 'recording',
-        releaseMediaKey: `musicbrainz:release:${releaseMbid}`,
-        title: 'LEMONADE',
-        artist: 'aespa',
-        scoreLabel: '4.1K',
-      }),
-    ])
-    expect(page.results[0]?.coverArt.frontThumbnailUrl).toContain(`${releaseMbid}/45176091348-500.jpg`)
   })
 
   it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs [spec: music/pages-read-airmeta-at-once]', async () => {
@@ -435,7 +305,6 @@ describe('music provider', () => {
       {
         musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
         coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
-        listenBrainzBaseUrl: 'https://metadata.airkino.test/v1/listenbrainz',
       },
       { title: 'Kind of Blue' },
     )
@@ -464,7 +333,6 @@ describe('music provider', () => {
     const mirror = {
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
       coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
-      listenBrainzBaseUrl: null,
     }
 
     const started = Date.now()
@@ -489,7 +357,6 @@ describe('music provider', () => {
         {
           musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
           coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
-          listenBrainzBaseUrl: null,
         },
         { title: 'Kid A' },
       ),

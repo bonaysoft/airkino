@@ -44,7 +44,7 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   fanart: 'optional-key',
   mdblist: 'key',
   bangumi: 'public',
-  listenbrainz: 'public',
+  listenbrainz: 'airmeta',
   deezer: 'airmeta',
   applemusic: 'airmeta',
   kworb: 'airmeta',
@@ -94,13 +94,11 @@ export function isSwitchable(id: MetadataAddonId): boolean {
   return ADDON_ACCESS[id] === 'key' || SWITCHABLE_WITHOUT_KEY.has(id)
 }
 
-export const LISTENBRAINZ_DIRECT_API_BASE = 'https://api.listenbrainz.org/1'
 export const GOOGLE_BOOKS_DIRECT_API_BASE = 'https://www.googleapis.com/books/v1'
 const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
 
 /** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
 const PUBLIC_ADDON_BASE: Partial<Record<MetadataAddonId, string>> = {
-  listenbrainz: LISTENBRAINZ_DIRECT_API_BASE,
   googlebooks: GOOGLE_BOOKS_DIRECT_API_BASE,
 }
 

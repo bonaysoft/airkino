@@ -226,15 +226,7 @@ describe('metadata add-ons', () => {
       { id: 'deezer', ...unserved },
       { id: 'applemusic', ...unserved },
       { id: 'kworb', ...unserved },
-      {
-        id: 'listenbrainz',
-        enabled: true,
-        takesKey: false,
-        switchable: false,
-        available: true,
-        requiresKey: false,
-        ...off,
-      },
+      { id: 'listenbrainz', ...unserved },
       { id: 'wikipedia', ...unserved },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
@@ -291,7 +283,7 @@ describe('metadata add-ons', () => {
       { id: 'deezer', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'applemusic', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'kworb', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'listenbrainz', enabled: true, requiresKey: false, servedByAirMeta: false },
+      { id: 'listenbrainz', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'wikipedia', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
@@ -600,14 +592,15 @@ describe('readMetadataSample', () => {
     const chapters = vi.fn(async (_baseUrl: string, platform: string) => [
       { title: platform === 'qidian' ? '第一章 绯红' : '第一章', volume: platform === 'qidian' ? '小丑' : null },
     ])
-    const discover = vi.fn(async (_targets: unknown, _input: unknown) => ({
-      results: [
-        { title: 'Ruby', artist: 'Jennie', coverArt: { frontUrl: 'https://caa/ruby.jpg', frontThumbnailUrl: null } },
-      ],
+    const chart = vi.fn(async (_input: unknown) => ({
+      results: [{ title: 'Ruby', artist: 'Jennie', thumbnailUrl: 'https://caa/ruby.jpg' }],
     }))
     const deps = {
       ...(base as never as Record<string, unknown>),
-      musicProvider: { discover },
+      musicCharts: { chart },
+      musicCountryCharts: { chart },
+      spotifyCharts: { chart },
+      listenBrainzCharts: { chart },
       artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
@@ -615,9 +608,8 @@ describe('readMetadataSample', () => {
     } as never as Deps
     for (const source of ['deezer', 'applemusic', 'kworb'] as const) {
       await expect(readMetadataSample(deps, source)).resolves.toMatchObject({
-        ok: false,
-        pending: true,
-        message: 'No chart sample has been refreshed yet.',
+        ok: true,
+        imageUrl: 'https://caa/ruby.jpg',
       })
     }
     await expect(readMetadataSample(deps, 'listenbrainz')).resolves.toMatchObject({
@@ -625,8 +617,9 @@ describe('readMetadataSample', () => {
       title: 'Ruby',
       imageUrl: 'https://caa/ruby.jpg',
     })
-    expect(discover.mock.calls[0]?.[0]).toMatchObject({
-      listenBrainzBaseUrl: 'https://metadata.airkino.test/v1/listenbrainz',
+    expect(chart.mock.lastCall?.[0]).toMatchObject({
+      range: 'week',
+      kind: 'albums',
     })
     await expect(readMetadataSample(deps, 'wikipedia')).resolves.toMatchObject({
       ok: true,
@@ -713,130 +706,6 @@ describe('readMetadataSample', () => {
       title: 'Dune: Part Two',
       language: 'original',
     })
-  })
-
-  it('reads chart source sample cards from kept snapshots without calling AirMeta', async () => {
-    const providers = vi.fn(async () => {
-      throw new Error('AirMeta should not be called when a snapshot exists')
-    })
-    const snapshots = new Map([
-      [
-        'albums-top:0',
-        {
-          id: 's1',
-          chartId: 'albums-top' as const,
-          scope: '0',
-          entries: [
-            {
-              mediaKey: 'deezer:album:1',
-              provider: 'deezer' as const,
-              resourceType: 'album' as const,
-              pageKey: 'musicbrainz:release-group:1',
-              title: 'Discovery',
-              artist: 'Daft Punk',
-              albumTitle: null,
-              releaseType: 'album' as const,
-              releaseDate: null,
-              explicit: false,
-              imageUrl: 'https://dz/1000.jpg',
-              thumbnailUrl: 'https://dz/500.jpg',
-              standing: null,
-            },
-          ],
-          refreshedAt: 1000,
-          nextRefreshAt: 2000,
-          lastErrorAt: null,
-          consecutiveFailures: 0,
-        },
-      ],
-      [
-        'albums-country:us',
-        {
-          id: 's2',
-          chartId: 'albums-country' as const,
-          scope: 'us',
-          entries: [
-            {
-              mediaKey: 'applemusic:album:2',
-              provider: 'applemusic' as const,
-              resourceType: 'album' as const,
-              pageKey: 'applemusic:album:2',
-              title: 'GNX',
-              artist: 'Kendrick Lamar',
-              albumTitle: null,
-              releaseType: 'album' as const,
-              releaseDate: null,
-              explicit: false,
-              imageUrl: 'https://mz/1000.jpg',
-              thumbnailUrl: 'https://mz/400.jpg',
-              standing: null,
-            },
-          ],
-          refreshedAt: 1000,
-          nextRefreshAt: 2000,
-          lastErrorAt: null,
-          consecutiveFailures: 0,
-        },
-      ],
-      [
-        'songs-spotify:jp',
-        {
-          id: 's3',
-          chartId: 'songs-spotify' as const,
-          scope: 'jp',
-          entries: [
-            {
-              mediaKey: 'kworb:track:3',
-              provider: 'kworb' as const,
-              resourceType: 'track' as const,
-              pageKey: 'spotify:track:3',
-              title: 'Bling-Bang-Bang-Born',
-              artist: 'Creepy Nuts',
-              albumTitle: null,
-              releaseType: null,
-              releaseDate: null,
-              explicit: false,
-              imageUrl: 'https://caa/front.jpg',
-              thumbnailUrl: 'https://caa/front-500.jpg',
-              standing: null,
-            },
-          ],
-          refreshedAt: 1000,
-          nextRefreshAt: 2000,
-          lastErrorAt: null,
-          consecutiveFailures: 0,
-        },
-      ],
-    ])
-    const { deps: base } = createDeps()
-    const deps = {
-      ...(base as never as Record<string, unknown>),
-      metadataCloud: { baseUrl: () => 'https://airmeta.test', providers },
-      musicChartSnapshotsRepo: {
-        get: async ({ chartId, scope }: { chartId: string; scope: string }) =>
-          snapshots.get(`${chartId}:${scope}`) ?? null,
-      },
-    } as never as Deps
-
-    await expect(readMetadataSample(deps, 'deezer')).resolves.toMatchObject({
-      ok: true,
-      title: 'Discovery',
-      subtitle: 'Daft Punk',
-      imageUrl: 'https://dz/500.jpg',
-    })
-    await expect(readMetadataSample(deps, 'applemusic')).resolves.toMatchObject({
-      ok: true,
-      title: 'GNX',
-      subtitle: 'Kendrick Lamar',
-      imageUrl: 'https://mz/400.jpg',
-    })
-    await expect(readMetadataSample(deps, 'kworb')).resolves.toMatchObject({
-      ok: true,
-      title: 'Bling-Bang-Bang-Born',
-      subtitle: 'Creepy Nuts',
-      imageUrl: 'https://caa/front-500.jpg',
-    })
-    expect(providers).not.toHaveBeenCalled()
   })
 })
 

@@ -293,7 +293,10 @@ export interface MusicChartItem {
    * song is keyed by its Spotify track id.
    */
   mediaKey: string
-  provider: 'deezer' | 'applemusic' | 'kworb'
+  provider: 'deezer' | 'applemusic' | 'kworb' | 'listenbrainz'
+  rank?: number
+  releaseMbid?: string | null
+  listenCount?: number | null
   resourceType: 'album' | 'track' | 'artist'
   /**
    * The key of the page it opens: the MusicBrainz key of what it is (`musicbrainz:recording:<mbid>`

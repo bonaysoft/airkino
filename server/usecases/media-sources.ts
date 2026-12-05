@@ -13,7 +13,6 @@ import {
   type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { addonSources } from './metadata-addon-state'
 import {
   type MediaSourceRecord,
   type MetadataProviderId,
@@ -168,16 +167,14 @@ async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences 
 }
 
 /**
- * The MusicBrainz, Cover Art Archive and ListenBrainz targets music catalog requests use; no
- * ListenBrainz target while the administrator has it off.
+ * The MusicBrainz and Cover Art Archive targets music catalogue requests use.
  */
 export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOptions): Promise<MusicSourceTargets> {
-  const [musicbrainz, coverArt, listenbrainz] = await Promise.all([
+  const [musicbrainz, coverArt] = await Promise.all([
     resolveSourceTarget(deps, 'musicbrainz', undefined, options),
     resolveSourceTarget(deps, 'coverartarchive', undefined, options),
-    addonSources(deps, 'listenbrainz', options),
   ])
-  return { musicbrainz, coverArt, listenBrainzBaseUrl: listenbrainz?.listenbrainz ?? null }
+  return { musicbrainz, coverArt }
 }
 
 async function defaultMode(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<MediaSourceMode> {

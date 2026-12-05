@@ -19,6 +19,7 @@ const paging = z.object({
 })
 const albumQuery = paging
   .extend({
+    pageSize: z.coerce.number().int().min(1).max(25).default(20),
     q: z.string().trim().min(1).optional(),
     artist: z.string().trim().min(1).optional(),
     title: z.string().trim().min(1).optional(),
@@ -85,7 +86,6 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
           c,
           await c.get('deps').musicProvider.search(await resolveMusicTargets(c.get('deps')), input),
           input.pageSize,
-          false,
         ),
       )
     } catch (error) {

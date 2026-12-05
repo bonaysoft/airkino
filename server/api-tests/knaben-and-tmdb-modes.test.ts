@@ -483,7 +483,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('reads MusicBrainz through the cloud in the official mode and directly in the custom mode [spec: admin/metadata-source-modes]', async () => {
+  it('reads composed music search in the managed mode [spec: admin/metadata-source-modes]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -495,11 +495,26 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
         upstream.push(url)
         if (url.pathname === '/v1/providers') {
           return Response.json({
-            providers: ['tmdb', 'musicbrainz', 'coverartarchive'].map((id) => ({ id, basePath: `/v1/${id}` })),
+            providers: ['tmdb', 'musicbrainz', 'coverartarchive', 'deezer'].map((id) => ({
+              id,
+              basePath: `/v1/${id}`,
+            })),
           })
         }
-        if (url.pathname.endsWith('/release-group')) {
-          return Response.json({ 'release-groups': [{ id: releaseGroup, title: 'Kind of Blue', releases: [] }] })
+        if (url.pathname === '/v1/search/albums') {
+          return Response.json({
+            items: [
+              {
+                releaseGroup,
+                title: 'Kind of Blue',
+                artist: 'Miles Davis',
+                artists: [],
+                firstReleaseDate: '1959',
+                thumbnailUrl: 'https://img.test/cover.jpg',
+              },
+            ],
+            pagination: { page: 1, total: 1, totalPages: 1 },
+          })
         }
         return new Response('not found', { status: 404 })
       }),
@@ -524,8 +539,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     expect(officialReads.map((url) => url.origin)).toEqual(
       officialReads.map(() => 'https://metadata-music.airkino.test'),
     )
-    // Search covers load in the browser by their Cover Art Archive address: the server asks only MusicBrainz.
-    expect(officialReads.map((url) => url.pathname)).toEqual(['/v1/musicbrainz/release-group'])
+    expect(officialReads.map((url) => url.pathname)).toEqual(['/v1/search/albums'])
 
     const switched = await request(`/api/media-sources/${source.id}`, {
       method: 'PATCH',
@@ -537,9 +551,8 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     expect(switched.status).toBe(200)
     upstream.length = 0
     const own = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
-    expect(own.status).toBe(200)
-    const hosts = new Set(upstream.map((url) => url.hostname))
-    expect(hosts).toEqual(new Set(['musicbrainz.org']))
+    expect(own.status).toBe(503)
+    expect(upstream.filter((url) => url.pathname !== '/v1/providers')).toEqual([])
   })
 
   it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-modes]', async () => {

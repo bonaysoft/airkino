@@ -1,9 +1,10 @@
 import { zValidator } from '@hono/zod-validator'
 import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
-import { resolveMusicTargets, resolveSourceTarget } from '@server/usecases/media-sources'
+import { resolveSourceTarget } from '@server/usecases/media-sources'
 import {
   readCountryMusicChart,
+  readListenBrainzChart,
   readMusicChart,
   readNewMusicReleases,
   readSpotifyChart,
@@ -27,7 +28,6 @@ const entriesQuery = z
       .refine((id) => id === 0 || MUSIC_CHART_GENRE_IDS.includes(id), 'Unknown genre')
       .optional(),
     country: z.enum(MUSIC_CHART_COUNTRIES).optional(),
-    snapshot: z.literal('kept').optional(),
     page: z.coerce.number().int().positive().default(1),
     pageSize: z.coerce.number().int().min(1).max(60).default(20),
   })
@@ -43,9 +43,6 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
     if (!chart) return problem(c, 404, 'not-found', 'Chart not found')
     const input = c.req.valid('query')
-    if (input.snapshot && !['deezer', 'applemusic', 'kworb'].includes(chart.source)) {
-      return problem(c, 422, 'validation-error', 'This chart does not support kept snapshots')
-    }
     const period = input.period ?? ('defaultPeriod' in chart ? chart.defaultPeriod : undefined)
     if (period && !(chart.periods as readonly string[]).includes(period)) {
       return problem(c, 422, 'validation-error', 'The requested period is not supported by this chart')
@@ -63,6 +60,9 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     }
     if (chart.source === 'tmdb' && input.pageSize !== 20) {
       return problem(c, 422, 'validation-error', 'Screen charts use a page size of 20')
+    }
+    if (['deezer', 'applemusic', 'kworb', 'listenbrainz'].includes(chart.source) && input.pageSize > 50) {
+      return problem(c, 422, 'validation-error', 'Music charts support a page size of up to 50')
     }
     let result: ResourcePage<MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem>
     let ranks: number[] | undefined
@@ -98,20 +98,18 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
         }
         result = await readSpotifyChart(deps, {
           country: input.country as string,
-          snapshot: input.snapshot,
           page: input.page,
           pageSize: input.pageSize,
         })
       } else if (chart.source === 'applemusic') {
         result = await readCountryMusicChart(deps, {
           country: input.country as string,
-          snapshot: input.snapshot,
           kind: chart.id === 'songs-country' ? 'songs' : 'albums',
           page: input.page,
           pageSize: input.pageSize,
         })
       } else if (chart.source === 'deezer') {
-        const paging = { page: input.page, pageSize: input.pageSize, snapshot: input.snapshot }
+        const paging = { page: input.page, pageSize: input.pageSize }
         result =
           chart.id === 'albums-new'
             ? await readNewMusicReleases(deps, paging)
@@ -121,11 +119,9 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
                 ...paging,
               })
       } else {
-        result = await deps.musicProvider.discover(await resolveMusicTargets(deps), {
-          mode: 'popular',
+        result = await readListenBrainzChart(deps, {
           range: period === 'all' ? 'all_time' : (period as 'week' | 'month' | 'year'),
-          chartType: chart.id === 'recordings-popular' ? 'tracks' : 'albums',
-          releaseType: 'album',
+          kind: chart.id === 'recordings-popular' ? 'tracks' : 'albums',
           page: input.page,
           pageSize: input.pageSize,
         })
@@ -137,13 +133,13 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       throw error
     }
     const items = result.results.map((item, index) => ({
-      rank: ranks ? ranks[index] : (input.page - 1) * input.pageSize + index + 1,
+      rank: ranks?.[index] ?? ('rank' in item ? item.rank : undefined) ?? (input.page - 1) * input.pageSize + index + 1,
       item: catalogItem(c, item),
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
-    // ListenBrainz and Open Library do not report exact totals.
+    // Open Library does not report exact totals.
     if (
-      !['tmdb', 'deezer', 'applemusic', 'kworb', 'doubanbook'].includes(chart.source) ||
+      !['tmdb', 'deezer', 'applemusic', 'kworb', 'doubanbook', 'listenbrainz'].includes(chart.source) ||
       chart.id === 'screen-trending'
     )
       return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })

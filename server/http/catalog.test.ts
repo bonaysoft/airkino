@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import type { Deps } from '@server/usecases/deps'
-import { type MusicChartSnapshotKey, NovelProviderError } from '@server/usecases/ports'
+import { NovelProviderError } from '@server/usecases/ports'
 import type { BookDetails, MediaDetails, MusicAlbumDetails, MusicAlbumSearchItem } from '@shared/types'
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -221,41 +221,40 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
         totalPages: 50,
       })),
     },
-    musicChartSnapshotsRepo: {
-      get: vi.fn(async ({ chartId, scope }: MusicChartSnapshotKey) => {
-        const now = Date.now()
-        const snapshots: Record<string, { entries: unknown[]; totalResults: number }> = {
-          'albums-top:152': { entries: [deezerAlbum], totalResults: 93 },
-          'artists-top:0': { entries: [], totalResults: 0 },
-          'albums-new:': { entries: [deezerAlbum], totalResults: 1 },
-          'albums-country:cn': {
-            entries: [
-              {
-                ...deezerAlbum,
-                mediaKey: 'applemusic:album:1440857781',
-                provider: 'applemusic',
-                pageKey: 'applemusic:album:1440857781',
-              },
-            ],
-            totalResults: 100,
-          },
-          'songs-country:jp': { entries: [], totalResults: 0 },
-          'songs-spotify:jp': {
-            entries: [
-              {
-                ...deezerAlbum,
-                mediaKey: 'kworb:track:t1',
-                provider: 'kworb',
-                resourceType: 'track',
-                pageKey: 'spotify:track:t1',
-              },
-            ],
-            totalResults: 199,
-          },
-        }
-        const snapshot = snapshots[`${chartId}:${scope}`]
-        return snapshot && { ...snapshot, refreshedAt: now, lastReadAt: now, nextRefreshAt: now + 60_000 }
-      }),
+    musicCharts: {
+      chart: vi.fn(async ({ kind }: { kind: string }) => ({
+        results: kind === 'albums' ? [deezerAlbum] : [],
+        page: 1,
+        totalResults: 93,
+        totalPages: 4,
+      })),
+      newReleases: vi.fn(async () => ({ results: [deezerAlbum], page: 1, totalResults: 1, totalPages: 1 })),
+    },
+    musicCountryCharts: {
+      chart: vi.fn(async () => ({
+        results: [{ ...deezerAlbum, mediaKey: 'applemusic:album:1440857781', provider: 'applemusic' }],
+        page: 1,
+        totalResults: 100,
+        totalPages: 5,
+      })),
+    },
+    spotifyCharts: {
+      chart: vi.fn(async () => ({
+        results: [{ ...deezerAlbum, mediaKey: 'kworb:track:t1', provider: 'kworb' }],
+        page: 1,
+        totalResults: 100,
+        totalPages: 5,
+      })),
+    },
+    listenBrainzCharts: {
+      chart: vi.fn(async () => ({
+        results: [
+          { ...deezerAlbum, mediaKey: 'listenbrainz:album:abc', provider: 'listenbrainz', pageKey: editionKey },
+        ],
+        page: 1,
+        totalResults: 100,
+        totalPages: 5,
+      })),
     },
     musicIds: {
       match: vi.fn(async (queries: Array<{ source: string; type: string; id: string }>) =>
@@ -274,7 +273,7 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['deezer', 'applemusic', 'kworb', 'qidian', 'jjwxc'],
+      providers: async () => ['deezer', 'applemusic', 'kworb', 'listenbrainz', 'qidian', 'jjwxc'],
       batch: async () => [],
     },
     novelCatalogue,
@@ -385,7 +384,7 @@ describe('catalog resources and parent relationships', () => {
     })
     expect((await request('/api/catalog/movies?q=Film&year=2020')).status).toBe(422)
     expect((await request('/api/catalog/movies?sortBy=vote_average.desc')).status).toBe(422)
-    expect((await request('/api/catalog/movies?pageSize=30')).status).toBe(422)
+    expect((await request('/api/catalog/movies?pageSize=25')).status).toBe(422)
   })
 
   it('reads a novel chart through the configured provider and validates the chart id', async () => {
@@ -633,12 +632,12 @@ describe('catalog resources and parent relationships', () => {
 
   it('exposes filters on album collections and omits invented totals', async () => {
     const { request, deps } = fixture()
-    const response = await request('/api/catalog/albums?genre=jazz&year=2024&releaseType=ep&pageSize=30')
+    const response = await request('/api/catalog/albums?genre=jazz&year=2024&releaseType=ep&pageSize=25')
     expect(deps.musicProvider.search.mock.calls[0]).toEqual([
       expect.objectContaining({ musicbrainz: expect.objectContaining({ baseUrl: 'https://musicbrainz.org/ws/2' }) }),
-      expect.objectContaining({ genre: 'jazz', year: '2024', releaseType: 'ep', pageSize: 30 }),
+      expect.objectContaining({ genre: 'jazz', year: '2024', releaseType: 'ep', pageSize: 25 }),
     ])
-    expect(await response.json()).toMatchObject({ pagination: { page: 1, pageSize: 30 } })
+    expect(await response.json()).toMatchObject({ pagination: { page: 1, pageSize: 25 } })
     expect((await request('/api/catalog/albums?mode=popular')).status).toBe(422)
   })
 
@@ -666,12 +665,12 @@ describe('catalog resources and parent relationships', () => {
       items: [
         {
           rank: 1,
-          item: { resourceType: 'release', links: { self: expect.stringContaining('/catalog/album-editions/') } },
+          item: { resourceType: 'album', pageKey: editionKey },
         },
       ],
       pagination: { page: 1, pageSize: 20 },
     })
-    expect(entries).not.toHaveProperty('pagination.totalItems')
+    expect(entries).toHaveProperty('pagination.totalItems', 100)
   })
 
   it("serves Douban's Top 250 and new books, each book at its Douban id [spec: books/douban-charts]", async () => {
@@ -715,16 +714,19 @@ describe('catalog resources and parent relationships', () => {
       source: 'deezer',
     })
     const response = await request('/charts/albums-top/entries?genre=152&pageSize=24')
+    expect(deps.musicCharts.chart).toHaveBeenCalledExactlyOnceWith({
+      kind: 'albums',
+      genreId: 152,
+      page: 1,
+      pageSize: 24,
+    })
     expect(response.status).toBe(200)
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenCalledWith({ chartId: 'albums-top', scope: '152' })
     expect(await response.json()).toMatchObject({
       items: [{ rank: 1, item: { mediaKey: 'deezer:album:302127', title: 'Discovery', links: {} } }],
       pagination: { page: 1, pageSize: 24, totalItems: 93, totalPages: 4 },
     })
     await request('/charts/artists-top/entries')
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenLastCalledWith({ chartId: 'artists-top', scope: '0' })
     expect((await request('/charts/albums-new/entries')).status).toBe(200)
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenLastCalledWith({ chartId: 'albums-new', scope: '' })
 
     expect((await request('/charts/albums-top/entries?genre=999')).status).toBe(422)
     expect((await request('/charts/albums-new/entries?genre=152')).status).toBe(422)
@@ -738,14 +740,18 @@ describe('catalog resources and parent relationships', () => {
       source: 'applemusic',
     })
     const response = await request('/charts/albums-country/entries?country=cn')
+    expect(deps.musicCountryCharts.chart).toHaveBeenCalledExactlyOnceWith({
+      country: 'cn',
+      kind: 'albums',
+      page: 1,
+      pageSize: 20,
+    })
     expect(response.status).toBe(200)
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenCalledWith({ chartId: 'albums-country', scope: 'cn' })
     expect(await response.json()).toMatchObject({
       items: [{ rank: 1, item: { mediaKey: 'applemusic:album:1440857781', provider: 'applemusic' } }],
       pagination: { totalItems: 100, totalPages: 5 },
     })
     await request('/charts/songs-country/entries?country=jp')
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenLastCalledWith({ chartId: 'songs-country', scope: 'jp' })
 
     expect((await request('/charts/albums-country/entries')).status).toBe(422)
     expect((await request('/charts/albums-country/entries?country=zz')).status).toBe(422)
@@ -755,13 +761,14 @@ describe('catalog resources and parent relationships', () => {
   it("serves a country's Spotify chart from kworb.net, but not for a country Spotify does not chart [spec: music/charts-spotify-by-country]", async () => {
     const { request, deps } = fixture()
     const response = await request('/charts/songs-spotify/entries?country=jp&pageSize=20')
+    expect(deps.spotifyCharts.chart).toHaveBeenCalledExactlyOnceWith({ country: 'jp', page: 1, pageSize: 20 })
     expect(response.status).toBe(200)
-    expect(deps.musicChartSnapshotsRepo.get).toHaveBeenCalledWith({ chartId: 'songs-spotify', scope: 'jp' })
     expect(await response.json()).toMatchObject({
       items: [{ rank: 1, item: { mediaKey: 'kworb:track:t1', provider: 'kworb' } }],
-      pagination: { totalItems: 199, totalPages: 10 },
+      pagination: { totalItems: 100, totalPages: 5 },
     })
     expect((await request('/charts/songs-spotify/entries?country=cn')).status).toBe(422)
     expect((await request('/charts/songs-spotify/entries')).status).toBe(422)
+    expect((await request('/charts/songs-spotify/entries?country=jp&pageSize=51')).status).toBe(422)
   })
 })
