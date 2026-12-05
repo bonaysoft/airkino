@@ -51,13 +51,13 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
       await db.update(instanceRegistrations).set({ instanceId, updatedAt: now }).where(eq(instanceRegistrations.id, id))
     },
 
-    async saveSync(id, { instanceId, account, services, links, license, metadataCredential, now }) {
+    async saveSync(id, { instanceId, account, services, links, license, now }) {
       await db
         .update(instanceRegistrations)
         .set({
           instanceId,
           licenseJson: license ? JSON.stringify(license) : null,
-          accountJson: account ? JSON.stringify({ ...account, metadataCredential }) : null,
+          accountJson: account ? JSON.stringify(account) : null,
           servicesJson: JSON.stringify(services),
           linksJson: links ? JSON.stringify(links) : null,
           syncedAt: now,
@@ -76,17 +76,13 @@ export function createInstanceRegistrationsRepo(db: Db): InstanceRegistrationsRe
 }
 
 function toRecord(row: InstanceRegistrationRow): InstanceRegistrationRecord {
-  const storedAccount = row.accountJson
-    ? (JSON.parse(row.accountJson) as CloudAccount & { metadataCredential?: string })
-    : null
   return {
     id: row.id,
     keyThumbprint: row.keyThumbprint,
     privateKeyEncrypted: row.privateKeyEncrypted,
     instanceId: row.instanceId,
     license: row.licenseJson ? (JSON.parse(row.licenseJson) as CloudLicense) : null,
-    account: storedAccount ? { id: storedAccount.id, name: storedAccount.name } : null,
-    metadataCredential: storedAccount?.metadataCredential,
+    account: row.accountJson ? (JSON.parse(row.accountJson) as CloudAccount) : null,
     services: row.servicesJson ? (JSON.parse(row.servicesJson) as CloudService[]) : [],
     links: row.linksJson ? (JSON.parse(row.linksJson) as CloudLinks) : null,
     hostedRefusal: row.hostedRefusal,

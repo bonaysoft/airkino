@@ -42,7 +42,6 @@ const linksSchema = z.object({
 })
 
 const syncSchema = z.object({
-  metadataCredential: z.string().max(2048).optional(),
   instanceId: z.string().min(1),
   account: z
     .object({ id: z.string().min(1), name: z.string() })

@@ -6,10 +6,9 @@ import type {
   MetadataReadResult,
 } from '@server/usecases/ports'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
-import type { MetadataDestination } from './airmeta-transport'
+import { AIRMETA_ORIGIN, type MetadataDestination } from './airmeta-transport'
 
-/** AirMeta, the public metadata mirror every Airkino instance uses for proxy connections. */
-export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
+export { AIRMETA_ORIGIN } from './airmeta-transport'
 
 /** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */
 export const PROVIDER_IDS: readonly MetadataProviderId[] = [

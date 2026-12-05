@@ -1,6 +1,8 @@
 import type { InstanceRegistrationRecord } from '@server/usecases/ports'
 import { decodeJwt } from 'jose'
 
+export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
+
 export type MetadataTransport = { origin: string; fetch: typeof fetch }
 export type MetadataDestination = string | MetadataTransport
 
@@ -11,7 +13,7 @@ export function fetchMetadata(destination: MetadataDestination | undefined, inpu
 
 export function createAirMetaTransport(
   origin: string,
-  registration: () => Promise<Pick<InstanceRegistrationRecord, 'instanceId' | 'metadataCredential'> | null>,
+  registration: () => Promise<Pick<InstanceRegistrationRecord, 'instanceId' | 'license'> | null>,
   send: typeof fetch = (input, init) => fetch(input, init),
   now: () => number = Date.now,
 ): MetadataTransport {
@@ -28,8 +30,8 @@ export function createAirMetaTransport(
 
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
       headers.set('X-Airkino-Instance-Id', instance.instanceId)
-      const token = instance.metadataCredential
-      if (token && isCurrent(token, now())) headers.set('Authorization', `Bearer ${token}`)
+      const token = instance.license?.status === 'active' ? instance.license.certificate : undefined
+      if (origin === AIRMETA_ORIGIN && token && isCurrent(token, now())) headers.set('Authorization', `Bearer ${token}`)
 
       // Workers forward request headers across automatic redirects. First read the
       // redirect ourselves so instance credentials only go to AirMeta.
