@@ -29,7 +29,12 @@ async function shot(page: Page, name: string) {
 }
 
 function d1(sql: string) {
-  const result = spawnSync(
+  const result = d1Execute(sql)
+  expect(result.status, result.stderr).toBe(0)
+}
+
+function d1Execute(sql: string) {
+  return spawnSync(
     'pnpm',
     [
       'exec',
@@ -45,7 +50,20 @@ function d1(sql: string) {
     ],
     { encoding: 'utf8' },
   )
-  expect(result.status, result.stderr).toBe(0)
+}
+
+/**
+ * Takes the books this spec filed out of Books › Library again, so the specs after it find the
+ * library as they would on a fresh instance (empty, so /books opens Discover).
+ */
+function forgetFiledBooks() {
+  const keys = `'openlibrary:work:${THREE_BODY}', '${LACKING_KEY}'`
+  const books = `SELECT id FROM book_library_books WHERE book_key IN (${keys})`
+  const files = `SELECT id FROM book_library_files WHERE book_id IN (${books})`
+  const result = d1Execute(
+    `DELETE FROM book_annotations WHERE file_id IN (${files}); DELETE FROM book_progress WHERE book_key IN (${keys}); DELETE FROM book_library_files WHERE book_id IN (${books}); DELETE FROM book_library_books WHERE book_key IN (${keys})`,
+  )
+  if (result.status !== 0) console.error(`Filed books could not be removed: ${result.stderr}`)
 }
 
 test('books have one clean address, and a book Open Library does not know is got and read at its ISBN [spec: books/clean-address, books/not-in-open-library]', async ({
@@ -221,6 +239,7 @@ test('books have one clean address, and a book Open Library does not know is got
     if (agentLog.length) console.error(`--- agent log ---\n${agentLog.join('')}`)
     throw error
   } finally {
+    forgetFiledBooks()
     agent?.kill('SIGKILL')
     seeder.process.kill('SIGKILL')
     await outside.close()
