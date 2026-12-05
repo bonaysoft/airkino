@@ -8,6 +8,7 @@ import {
   getAppRuntimeConfig,
   getMediaSourceHealth,
   MUSICBRAINZ_DIRECT_API_BASE,
+  resolveMediaSourceConnection,
   resolveMusicTargets,
   resolveSourceTarget,
   TMDB_DIRECT_API_BASE,
@@ -47,6 +48,11 @@ function depsWith(records: Partial<Record<MediaSourceKind, MediaSourceRecord>>, 
   } as never as Deps
 }
 
+it('infers the connection from credentials when only obsolete mode is stored', () => {
+  expect(resolveMediaSourceConnection(sourceRecord({ options: { mode: 'managed' } }))).toBe('direct')
+  expect(resolveMediaSourceConnection(sourceRecord({ credentials: {}, options: { mode: 'custom' } }))).toBe('proxy')
+})
+
 describe('resolveSourceTarget', () => {
   it('fails for TMDB when no source and no cloud are configured', async () => {
     await expect(resolveSourceTarget(depsWith({}), 'tmdb')).rejects.toThrow('The proxy TMDB source is not available.')
@@ -67,16 +73,6 @@ describe('resolveSourceTarget', () => {
         tmdb: { connection: 'proxy', proxyAvailable: false, configured: false },
       })
     }
-  })
-
-  it.each([
-    ['managed', 'proxy'],
-    ['custom', 'direct'],
-  ] as const)('reads a legacy %s record as %s', async (mode, connection) => {
-    const musicbrainz = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode } })
-    await expect(getAppRuntimeConfig(depsWith({ musicbrainz }, cloud()))).resolves.toMatchObject({
-      musicbrainz: { connection },
-    })
   })
 
   it("reads in the member's own language, then the instance's default, then the interface language [spec: admin/metadata-member-language]", async () => {

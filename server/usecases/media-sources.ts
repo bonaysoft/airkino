@@ -281,8 +281,6 @@ function resolveConnectionFromMaps(
   credentials: Record<string, string>,
 ): MediaSourceConnection {
   if (options.connection === 'proxy' || options.connection === 'direct') return options.connection
-  if (options.mode === 'managed') return 'proxy'
-  if (options.mode === 'custom') return 'direct'
   if (credentials.apiKey?.trim()) return 'direct'
   return 'proxy'
 }
