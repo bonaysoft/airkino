@@ -1,0 +1,163 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createAirMetaMusicDetail } from './airmeta-music-detail'
+
+const root = 'https://airmeta.test'
+const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'
+const images = { imageUrl: null, thumbnailUrl: null }
+const detail = { ...images, requestedId: id, degraded: false, fallbackImageUrl: 'https://covers.test/front' }
+const credit = { mbid: id, name: 'Artist', joinPhrase: '' }
+const edition = { mbid: id, title: 'Edition', date: '2000-01', country: 'GB', status: 'Official' }
+
+function fixture(body: unknown) {
+  const fetch = vi.fn(async (_url: URL | RequestInfo) => Response.json(body))
+  return { provider: createAirMetaMusicDetail(root, fetch), fetch }
+}
+
+describe('AirMeta music detail', () => {
+  it('reads the album and maps its preferred edition, covers, discs and tracks', async () => {
+    const { provider, fetch } = fixture({
+      ...detail,
+      releaseGroup: canonical,
+      title: 'Album',
+      artist: 'Artist',
+      artists: [credit],
+      firstReleaseDate: '2000',
+      primaryType: 'Album',
+      secondaryTypes: [],
+      genres: ['rock'],
+      preferredRelease: { ...edition, barcode: '1', formats: ['CD'] },
+      editions: [edition],
+      backImageUrl: 'https://covers.test/back',
+      discs: [{ discNumber: null, title: 'Disc one', format: 'CD' }],
+      tracks: [
+        { position: 1, discNumber: 1, title: 'Song', recording: id, length: 1234 },
+        { position: null, discNumber: 2, title: 'Bonus', recording: id, length: null },
+        { position: null, discNumber: null, title: 'Hidden', recording: id, length: null },
+      ],
+    })
+    await expect(provider.album(id.toUpperCase())).resolves.toMatchObject({
+      mbid: canonical,
+      releaseYear: '2000',
+      artists: [{ id }],
+      preferredRelease: { mbid: id, barcode: '1' },
+      media: [
+        { position: 1, trackCount: 2 },
+        { position: 2, trackCount: 1 },
+      ],
+      coverArt: { frontUrl: detail.fallbackImageUrl, backUrl: 'https://covers.test/back' },
+    })
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL(`/v1/albums/${id.toUpperCase()}`, root), expect.any(Object))
+  })
+
+  it('maps an album without an edition and a song without an album', async () => {
+    const { provider } = fixture({
+      ...detail,
+      degraded: true,
+      releaseGroup: canonical,
+      title: 'Album',
+      artist: '',
+      artists: [],
+      firstReleaseDate: null,
+      primaryType: null,
+      secondaryTypes: [],
+      genres: [],
+      preferredRelease: null,
+      editions: [],
+      backImageUrl: null,
+      discs: [],
+      tracks: [],
+      recording: canonical,
+      length: null,
+      isrcs: [],
+      album: null,
+    })
+    await expect(provider.album(id)).resolves.toMatchObject({ degraded: true, preferredRelease: null, media: [] })
+    await expect(provider.recording(id)).resolves.toMatchObject({ album: null })
+  })
+
+  it('reads a recording with its canonical album and a thumbnail', async () => {
+    const { provider, fetch } = fixture({
+      ...detail,
+      imageUrl: 'https://covers.test/large',
+      thumbnailUrl: 'https://covers.test/small',
+      recording: canonical,
+      title: 'Song',
+      artists: [credit],
+      length: 1234,
+      isrcs: ['ABC'],
+      album: { releaseGroup: id, title: 'Album', year: 2000 },
+    })
+    await expect(provider.recording(id)).resolves.toMatchObject({
+      mediaKey: `musicbrainz:recording:${canonical}`,
+      artists: [{ id }],
+      durationMs: 1234,
+      album: { releaseYear: '2000', coverArt: { frontThumbnailUrl: 'https://covers.test/small' } },
+    })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('reads the localized header and preserves unlinked similar artists', async () => {
+    const { provider, fetch } = fixture({
+      ...detail,
+      mbid: canonical,
+      name: 'Artist',
+      type: 'Group',
+      country: 'GB',
+      disambiguation: null,
+      beginYear: 1990,
+      endYear: null,
+      genres: [],
+      imageSource: null,
+      backgroundUrl: null,
+      biography: null,
+      links: { deezerId: '42', wikidataId: null },
+      items: [{ ...images, name: 'Other', mbid: null, deezerId: '43' }],
+    })
+    await expect(provider.artist(id, 'zh-CN')).resolves.toMatchObject({
+      mbid: canonical,
+      requestedId: id,
+      beginYear: '1990',
+      endYear: null,
+      sourceLinks: { deezerId: '42' },
+    })
+    await expect(provider.similar(id)).resolves.toMatchObject([{ mbid: null, name: 'Other' }])
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${root}/v1/artists/${id}?lang=zh-CN`,
+      `${root}/v1/artists/${id}/similar`,
+    ])
+  })
+
+  it('uses a CAA fallback when Deezer is unavailable', async () => {
+    const { provider } = fixture({
+      ...detail,
+      coverSource: 'deezer',
+      imageUrl: 'https://deezer.test/large',
+      thumbnailUrl: 'https://deezer.test/small',
+      recording: canonical,
+      title: 'Song',
+      artists: [],
+      length: null,
+      isrcs: [],
+      album: { releaseGroup: id, title: 'Album', year: null },
+    })
+    await expect(provider.recording(id, false)).resolves.toMatchObject({
+      album: { coverArt: { frontUrl: detail.fallbackImageUrl, frontThumbnailUrl: detail.fallbackImageUrl } },
+    })
+  })
+
+  it.each([404, 429, 502])('maps HTTP %s', async (status) => {
+    const provider = createAirMetaMusicDetail(
+      root,
+      async () => new Response(null, { status, headers: { 'Retry-After': '30' } }),
+    )
+    await expect(provider.album(id)).rejects.toMatchObject(status === 429 ? { retryAfterSeconds: 30 } : { status })
+  })
+
+  it.each([
+    ['a null body', null],
+    ['a response for a different requested ID', { ...detail, requestedId: canonical }],
+  ])('rejects %s', async (_case, body) => {
+    await expect(fixture(body).provider.album(id)).rejects.toMatchObject({ status: 502 })
+  })
+})

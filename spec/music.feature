@@ -40,11 +40,11 @@ Feature: Music
     And both list the artist's other albums
 
   @music/album-page-tracks-after @web
-  Scenario: An album page shows the album before its tracks, and keeps it when they cannot be read
-    Given an album whose tracks MusicBrainz is slow to give, or cannot give right now
+  Scenario: An album and its tracks arrive together
+    Given AirMeta knows the album and its preferred edition
     When a member opens its album page
-    Then its cover, title, artist and year show from one MusicBrainz read, and its tracks fill in after
-    And when its tracks cannot be read the album stays on the page, saying so, with Try again
+    Then the cover, title, artist, year and tracks show from one detail request
+
 
   @music/mini-player @web
   Scenario: The mini player stays while the member moves around the app
@@ -87,20 +87,18 @@ Feature: Music
     And a busy response from AirMeta shows the metadata busy error
 
   @music/artist-photo-deezer-first @usecase
-  Scenario: An artist's photo is Deezer's everywhere, and fanart.tv's only when Deezer has none
-    Given an artist Deezer and fanart.tv both have a photo of
-    When the artist is shown on their page, a search, the Library or a request
-    Then each shows the same Deezer photo
-    And fanart.tv's most liked photo shows only for an artist Deezer has no photo of, or only its placeholder, while AirMeta serves fanart.tv or the administrator has saved an instance key
-    And fanart.tv still gives the artist page its wide photo across the top
+  Scenario: The artist page uses AirMeta's composed portrait
+    Given AirMeta has composed a portrait from Deezer or fanart.tv
+    When the member opens the artist page
+    Then the page uses that portrait if its source is available
+
 
   @music/official-artwork @api
-  Scenario: Albums and artists show Deezer's official covers and photos
-    Given AirMeta lists Deezer, and Deezer has an album with the same title by the same artist
-    When a member browses Music: Library, Discover, Saved, an album or an artist
-    Then the album shows Deezer's cover, and an artist in Library shows their Deezer photo
-    And Airkino keeps the match it found, so later pages show it without asking AirMeta again
-    And an album Deezer does not have keeps its Cover Art Archive cover
+  Scenario: An artist page shows official artwork
+    Given AirMeta has found the artist's portrait and album covers
+    When the member opens their artist page
+    Then the page shows the portrait and covers from the composed responses
+
 
   @music/artist-profile-partial @api
   Scenario: An artist page without a photo or biography still opens
@@ -291,16 +289,18 @@ Feature: Music
     And once AirMeta has matched it, the same address opens the MusicBrainz page at its own address
 
   @music/artwork-kept @usecase
-  Scenario: Album covers and artist photos are looked up once
-    Given albums and artists whose artwork the instance has found before
+  Scenario: The music library reads covers from its albums
+    Given the background refresher has found a held album's cover
     When a member opens their music library
-    Then the artwork shows without asking the metadata service
+    Then the cover shows without asking the metadata service
+
 
   @music/followed-artist-quiet @usecase
-  Scenario: Checking a followed artist does not re-read artwork it has
-    Given a followed artist checked before
-    When the artist is checked again
-    Then no cover is read again
+  Scenario: Checking a followed artist uses the covers already in the album list
+    Given an artist with albums available to request
+    When the instance checks the artist for new albums
+    Then it uses the covers supplied with the albums
+
 
   @music/charts-from-snapshot @api
   Scenario: A chart opens with entries and artwork from AirMeta

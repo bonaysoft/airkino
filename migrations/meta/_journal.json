@@ -673,6 +673,13 @@
       "when": 1796463650235,
       "tag": "20261205094050_drop_book_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "6",
+      "when": 1796463977570,
+      "tag": "20261205094617_striped_zeigeist",
+      "breakpoints": true
     }
   ]
 }

@@ -143,30 +143,6 @@ describe('fanart.tv', () => {
     ])
   })
 
-  it("reads a music artist's most liked background, 4K first, and photo by MusicBrainz id", async () => {
-    const fetch = stubFetch(() =>
-      Response.json({
-        artistbackground: [{ url: 'https://fanart/hd.jpg', likes: '9' }],
-        artist4kbackground: [
-          { url: 'https://fanart/4k-less.jpg', likes: '1' },
-          { url: 'https://fanart/4k.jpg', likes: '4' },
-        ],
-        artistthumb: [{ url: 'https://fanart/thumb.jpg', likes: '2' }],
-      }),
-    )
-    await expect(metadataAddonsProvider.fanartArtist(fanart('key'), 'a74b1b7f')).resolves.toEqual({
-      backgroundUrl: 'https://fanart/4k.jpg',
-      photoUrl: 'https://fanart/thumb.jpg',
-    })
-    expect(String(fetch.mock.calls[0][0])).toBe('https://webservice.fanart.tv/v3/music/a74b1b7f?api_key=key')
-
-    stubFetch(() => Response.json({ status: 'error' }, { status: 404 }))
-    await expect(metadataAddonsProvider.fanartArtist(fanart('key'), 'unknown')).resolves.toEqual({
-      backgroundUrl: null,
-      photoUrl: null,
-    })
-  })
-
   it('answers no logo for a title fanart.tv does not know, and fails on other errors', async () => {
     stubFetch(() => Response.json({ status: 'error', 'error message': 'Not found' }, { status: 404 }))
     await expect(

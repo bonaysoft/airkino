@@ -4,6 +4,7 @@ import { version } from '../package.json'
 import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-albums'
 import { createAirMetaBooks } from './adapters/gateways/airmeta-books'
 import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
+import { createAirMetaMusicDetail } from './adapters/gateways/airmeta-music-detail'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { createAirMetaMusicSearch } from './adapters/gateways/airmeta-music-search'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
@@ -31,7 +32,6 @@ import { aniZipEpisodes } from './adapters/providers/anizip'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
-import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
@@ -75,8 +75,6 @@ import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptions'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
-import { createMusicArtistProfilesRepo } from './adapters/repos/music-artist-profiles'
-import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
@@ -111,7 +109,6 @@ import { resolveRuntime } from './usecases/instance-settings'
 import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
 import { resolveSourceTarget } from './usecases/media-sources'
 import { holdMetadataCooldown } from './usecases/metadata-cooldown'
-import { withMusicArtwork } from './usecases/music-artwork'
 import { withComposedMusicSearch } from './usecases/music-search'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
@@ -155,9 +152,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   })
   const metadataAddons = createMetadataAddonsProvider(config.metadataOrigin)
   const charts = createAirMetaMusicCharts(config.metadataOrigin)
-  const musicArtwork = createDeezerArtwork(metadataCloud)
-  const musicArtworkRepo = createMusicArtworkRepo(db)
-  const musicArtistProfilesRepo = createMusicArtistProfilesRepo(db)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
@@ -286,27 +280,14 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     composedBooks: createAirMetaBooks(config.metadataOrigin),
     doubanCover: readDoubanCoverImage,
     bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
-    musicProvider: withMusicArtwork(
-      withComposedMusicSearch(
-        createMusicBrainzMusicProvider(config.metadataOrigin),
-        createAirMetaMusicSearch(config.metadataOrigin),
-        { metadataCloud, metadataSettingsRepo },
-        metadataCloud.baseUrl('musicbrainz'),
-      ),
-      {
-        metadataCloud,
-        musicArtwork,
-        musicArtworkRepo,
-        dispatchLanesRepo,
-        metadataSettingsRepo,
-        metadataAddons,
-        instanceSettingsRepo,
-      },
+    musicProvider: withComposedMusicSearch(
+      createMusicBrainzMusicProvider(config.metadataOrigin),
+      createAirMetaMusicSearch(config.metadataOrigin),
+      { metadataCloud, metadataSettingsRepo },
+      metadataCloud.baseUrl('musicbrainz'),
     ),
     artistProfile: artistProfileProvider,
-    musicArtistProfilesRepo,
-    musicArtwork,
-    musicArtworkRepo,
+    musicDetail: createAirMetaMusicDetail(config.metadataOrigin),
     artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
     musicCharts: charts.deezer,
     musicCountryCharts: charts.appleMusic,

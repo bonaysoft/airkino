@@ -20,9 +20,7 @@ import {
   METADATA_ADDON_IDS,
   type MediaSearchItem,
   type MemberNotificationEvent,
-  MUSIC_ARTWORK_STATUSES,
   MUSIC_SOURCE_STATUSES,
-  type MusicArtistDetails,
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
@@ -838,6 +836,7 @@ export const connectorSyncJobs = sqliteTable(
 export const musicCollections = sqliteTable(
   'music_collections',
   {
+    coverRetryAt: integer('cover_retry_at').notNull().default(0),
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
@@ -1635,9 +1634,11 @@ export const notificationHealth = sqliteTable('notification_health', {
 export const musicLibraryAlbums = sqliteTable(
   'music_library_albums',
   {
+    coverRetryAt: integer('cover_retry_at').notNull().default(0),
     id: text('id').primaryKey(),
     // The MusicBrainz release group, `musicbrainz:release-group:<mbid>`.
     albumKey: text('album_key').notNull(),
+    requestedKey: text('requested_key'),
     title: text('title').notNull(),
     artist: text('artist'),
     // The album's first credited artist, `musicbrainz:artist:<mbid>`.
@@ -1694,71 +1695,6 @@ export const musicLibraryFiles = sqliteTable(
 )
 export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
 export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
-
-/**
- * Resolved album covers and artist photos kept across requests, keyed by subject key
- * (`musicbrainz:release-group:<mbid>`, `musicbrainz:release:<mbid>`, `musicbrainz:artist:<mbid>`,
- * or `deezer:artist-name:<name>`). A `missing` row remembers that nothing was found until
- * `expires_at`.
- */
-export const musicArtworks = sqliteTable(
-  'music_artworks',
-  {
-    id: text('id').primaryKey(),
-    subjectKey: text('subject_key').notNull(),
-    status: text('status', { enum: MUSIC_ARTWORK_STATUSES }).notNull(),
-    imageUrl: text('image_url'),
-    thumbnailUrl: text('thumbnail_url'),
-    checkedAt: integer('checked_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    check(
-      'music_artworks_status_check',
-      sql`${table.status} IN (${sql.raw(MUSIC_ARTWORK_STATUSES.map((value) => `'${value}'`).join(', '))})`,
-    ),
-    // Serves musicArtworkRepo.find(keys) and upsert of resolved artwork over live rows.
-    uniqueIndex('music_artworks_subject_key_live_idx').on(table.subjectKey).where(sql`${table.deletedAt} IS NULL`),
-  ],
-)
-
-export interface StoredMusicArtistProfile {
-  backgroundUrl: string | null
-  photoUrl: string | null
-  biography: MusicArtistDetails['biography']
-}
-
-/**
- * Resolved artist profile extras (wide background, fallback photo, biography) kept per MusicBrainz
- * artist with a long freshness so opening an artist page does not re-read external profile sources.
- */
-export const musicArtistProfiles = sqliteTable(
-  'music_artist_profiles',
-  {
-    id: text('id').primaryKey(),
-    artistKey: text('artist_key').notNull(),
-    status: text('status', { enum: MUSIC_ARTWORK_STATUSES }).notNull(),
-    profileJson: text('profile_json', { mode: 'json' }).$type<StoredMusicArtistProfile>().notNull(),
-    checkedAt: integer('checked_at').notNull(),
-    expiresAt: integer('expires_at').notNull(),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    check(
-      'music_artist_profiles_status_check',
-      sql`${table.status} IN (${sql.raw(MUSIC_ARTWORK_STATUSES.map((value) => `'${value}'`).join(', '))})`,
-    ),
-    // Serves musicArtistProfilesRepo.get(artistKey) and upsert of resolved profiles over live rows.
-    uniqueIndex('music_artist_profiles_artist_key_live_idx').on(table.artistKey).where(sql`${table.deletedAt} IS NULL`),
-  ],
-)
-export type MusicArtworkRow = typeof musicArtworks.$inferSelect
-export type MusicArtistProfileRow = typeof musicArtistProfiles.$inferSelect
 
 /** Books the drive holds (instance-wide), named by Open Library; their files are book_library_files. */
 export const bookLibraryBooks = sqliteTable(

@@ -49,22 +49,18 @@ export async function readMusicChart(
   return readChartEntries<MusicChartItem>(chartId, input)
 }
 
-export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbumDetails> {
+export async function getMusicAlbumDetails(mediaKey: string, includeRelated = false): Promise<MusicAlbumDetails> {
   const isEdition = parseMediaKey(mediaKey)?.resourceType === 'release'
   const resource = await apiRequest<CatalogAlbum | CatalogAlbumEdition>(
-    `/api/catalog/${isEdition ? 'album-editions' : 'albums'}/${encodeURIComponent(mediaKey)}`,
+    `/api/catalog/${isEdition ? 'album-editions' : 'albums'}/${encodeURIComponent(mediaKey)}${includeRelated ? '?include=artist-albums' : ''}`,
     'Failed to load music album details.',
   )
   return albumDetails(resource, 'preferredEdition' in resource ? resource.preferredEdition : resource)
 }
 
-/**
- * An album without its tracks, from one MusicBrainz read: its preferred edition is linked as
- * `links.preferredEdition` and read with `getMusicAlbumEdition`.
- */
 export async function getMusicAlbum(mediaKey: string): Promise<CatalogAlbum> {
   return apiRequest<CatalogAlbum>(
-    `/api/catalog/albums/${encodeURIComponent(mediaKey)}?edition=link`,
+    `/api/catalog/albums/${encodeURIComponent(mediaKey)}?include=artist-albums`,
     'Failed to load music album details.',
   )
 }

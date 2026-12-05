@@ -219,6 +219,48 @@ async function startOutsideServices(track: Video, seeder: Seeder): Promise<Outsi
         ],
       })
     }
+    if (path === `/v1/albums/${RELEASE_GROUP}`) {
+      const edition = { mbid: RELEASE, title: 'OK Computer', date: '1997-05-21', country: null, status: 'Official' }
+      return json(200, {
+        requestedId: RELEASE_GROUP,
+        releaseGroup: RELEASE_GROUP,
+        title: 'OK Computer',
+        artist: 'Radiohead',
+        artists: [{ mbid: ARTIST, name: 'Radiohead', joinPhrase: '' }],
+        firstReleaseDate: '1997-05-21',
+        primaryType: 'Album',
+        secondaryTypes: [],
+        genres: ['alternative rock'],
+        preferredRelease: { ...edition, barcode: null, label: null, catalogNumber: null, formats: ['CD'] },
+        editions: [edition],
+        discs: [{ discNumber: 1, title: null, format: 'CD' }],
+        tracks: [
+          {
+            position: 1,
+            discNumber: 1,
+            title: 'Airbag',
+            length: 284000,
+            recording: '11111111-1111-4111-8111-111111111111',
+          },
+          {
+            position: 2,
+            discNumber: 1,
+            title: 'Paranoid Android',
+            length: TRACK_SECONDS * 1000,
+            recording: '22222222-2222-4222-8222-222222222222',
+          },
+        ],
+        imageUrl: null,
+        thumbnailUrl: null,
+        fallbackImageUrl: null,
+        coverSource: null,
+        backImageUrl: null,
+        caaFrontAvailable: null,
+        caaBackAvailable: null,
+        deezer: null,
+        degraded: false,
+      })
+    }
     if (path === `/v1/musicbrainz/release-group/${RELEASE_GROUP}`) {
       return json(200, {
         ...releaseGroup,

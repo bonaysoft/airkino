@@ -54,12 +54,10 @@ import type {
   MetadataAddonsProvider,
   MetadataCloud,
   MetadataSettingsRepo,
-  MusicArtistProfilesRepo,
-  MusicArtworkProvider,
-  MusicArtworkRepo,
   MusicChartProvider,
   MusicCollectionsRepo,
   MusicCountryChartProvider,
+  MusicDetailProvider,
   MusicDownloadKeysRepo,
   MusicIdMap,
   MusicLibraryRepo,
@@ -194,12 +192,7 @@ export interface Deps {
   /** Douban Book and Google Books, which add to what Open Library knows of a book. */
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
-  /** Kept artist profile extras (background, fallback photo, biography) per MusicBrainz artist. */
-  musicArtistProfilesRepo?: MusicArtistProfilesRepo
-  /** Deezer's album covers and artist photos, read through AirMeta. */
-  musicArtwork?: MusicArtworkProvider
-  /** Kept album covers and artist photos, keyed by subject key. */
-  musicArtworkRepo?: MusicArtworkRepo
+  musicDetail?: MusicDetailProvider
   artistAlbums?: ArtistAlbumsProvider
   /** Deezer's music charts, read through AirMeta. */
   musicCharts?: MusicChartProvider

@@ -70,7 +70,6 @@ import type {
   MusicAlbumSearchItem,
   MusicArtistDetails,
   MusicArtistSearchItem,
-  MusicArtworkStatus,
   MusicAvailabilityReason,
   MusicChartItem,
   MusicCollectionDetails,
@@ -1022,11 +1021,6 @@ export interface MetadataAddonsProvider {
   omdbRatings(target: AddonTarget, imdbId: string): Promise<{ title: string | null; ratings: MediaExternalRating[] }>
   /** The best title logo, preferring `language` (a two-letter code) and then English. */
   fanartLogo(target: AddonTarget, title: FanartTitle, language: string | null): Promise<string | null>
-  /** A music artist's best wide background and square photo, by MusicBrainz id; each null when fanart.tv has none. */
-  fanartArtist(
-    target: AddonTarget,
-    artistMbid: string,
-  ): Promise<{ backgroundUrl: string | null; photoUrl: string | null }>
   /** Scores MDBList aggregates for an IMDb id, such as Letterboxd and Trakt. */
   mdblistRatings(
     target: AddonTarget,
@@ -1297,6 +1291,7 @@ export interface MusicCollectionsRepo {
       title: string
       description: string | null
       coverUrl: string | null
+      coverRetryAt?: number
       ownerName: string | null
       trackCount: number
       libraryAddedAt: string | null
@@ -1586,76 +1581,6 @@ export interface MetadataReadResult {
   retryAfterSeconds?: number
 }
 
-/** An image found for a music album or artist: the full size and one for cards. */
-export interface MusicArtwork {
-  imageUrl: string
-  thumbnailUrl: string
-}
-
-/** An album looked for on Deezer: the key it is kept under, and its title and artist. */
-export interface AlbumArtworkQuery {
-  key: string
-  title: string
-  artist: string | null
-}
-
-/** An artist looked for on Deezer, with the Deezer ids MusicBrainz links when it has them. */
-export interface ArtistArtworkQuery {
-  key: string
-  name: string
-  deezerIds?: string[]
-}
-
-/** Deezer's official album covers and artist photos. */
-export interface MusicArtworkProvider {
-  /**
-   * Each album's cover, in order: null where Deezer has no album with that title by that artist,
-   * undefined where Deezer could not be read. Throws when AirMeta cannot be reached.
-   */
-  albumCovers(
-    albums: AlbumArtworkQuery[],
-    options?: MetadataReadOptions & { singleBatch?: boolean },
-  ): Promise<(MusicArtwork | null | undefined)[]>
-  /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
-  artistPhotos(
-    artists: ArtistArtworkQuery[],
-    options?: MetadataReadOptions,
-  ): Promise<(MusicArtwork | null | undefined)[]>
-}
-
-/** A kept album cover or artist photo lookup result (`missing` remembers no artwork until `expiresAt`). */
-export interface MusicArtworkRecord {
-  subjectKey: string
-  status: MusicArtworkStatus
-  imageUrl: string | null
-  thumbnailUrl: string | null
-  checkedAt: number
-  expiresAt: number
-}
-
-/** Kept album covers and artist photos, keyed by subject key. */
-export interface MusicArtworkRepo {
-  find(keys: string[]): Promise<Map<string, MusicArtworkRecord>>
-  save(records: MusicArtworkRecord[], now: number): Promise<void>
-}
-
-/** Kept artist profile extras (wide background, fallback photo, biography) for one MusicBrainz artist. */
-export interface MusicArtistProfileRecord {
-  artistKey: string
-  status: MusicArtworkStatus
-  backgroundUrl: string | null
-  photoUrl: string | null
-  biography: MusicArtistDetails['biography']
-  checkedAt: number
-  expiresAt: number
-}
-
-/** Kept artist profiles (fanart.tv + Wikidata/Wikipedia), keyed by MusicBrainz artist key. */
-export interface MusicArtistProfilesRepo {
-  get(artistKey: string): Promise<MusicArtistProfileRecord | null>
-  save(record: MusicArtistProfileRecord, now: number): Promise<void>
-}
-
 /**
  * Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. A
  * genre's artists are the artists of its song chart, ranked by their best position.
@@ -1716,8 +1641,18 @@ export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroun
   wikidataId: string | null
 }
 
+export interface MusicDetailProvider {
+  album(mbid: string, showDeezerArtwork?: boolean): Promise<MusicAlbumDetails & { degraded: boolean }>
+  recording(mbid: string, showDeezerArtwork?: boolean): Promise<MusicRecordingDetails>
+  artist(mbid: string, language: string): Promise<Omit<MusicArtistDetails, 'albums'>>
+  similar(mbid: string): Promise<NonNullable<MusicArtistDetails['similarArtists']>>
+}
+
 export interface ArtistAlbumsProvider {
-  read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
+  read(
+    mbid: string,
+    showDeezerArtwork?: boolean,
+  ): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
 }
 
 /** Where an artist's biography is read: AirMeta's mirrors, absent when AirMeta does not list one. */
@@ -2684,6 +2619,8 @@ export interface StremioTokensRepo {
 
 /** An album the music index holds, named by MusicBrainz (instance-wide). */
 export interface MusicLibraryAlbumRecord {
+  requestedKey?: string | null
+  coverRetryAt?: number
   id: string
   albumKey: string
   title: string
@@ -2724,6 +2661,10 @@ export interface MusicLibraryTrackRow extends MusicLibraryFileRecord {
 }
 
 export interface MusicLibraryRepo {
+  listSavedAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
+  updateSavedAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
+  listAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
+  updateAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
   /** Writes an album's MusicBrainz details, keeping its id when it is already indexed. */
   upsertAlbum(
     album: Omit<MusicLibraryAlbumRecord, 'id' | 'createdAt' | 'updatedAt'>,
@@ -2734,7 +2675,7 @@ export interface MusicLibraryRepo {
   findAlbum(albumKey: string): Promise<MusicLibraryAlbumRecord | null>
   getFile(id: string): Promise<MusicLibraryTrackRow | null>
   /** Every indexed track on an enabled storage, optionally of one album, in album and track order. */
-  listTracks(albumKey?: string): Promise<MusicLibraryTrackRow[]>
+  listTracks(albumKey?: string, recordingKey?: string): Promise<MusicLibraryTrackRow[]>
   /** Completed uploads of album downloads with no music index entry yet, oldest first. */
   listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
 }

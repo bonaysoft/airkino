@@ -36,3 +36,13 @@ export async function getMusicArtist(artistKey: string): Promise<MusicArtistDeta
     'Failed to load the artist.',
   )
 }
+
+export function getMusicPageState(mediaKey: string, requestedKey?: string, artistKey?: string) {
+  const query = new URLSearchParams()
+  if (requestedKey && requestedKey !== mediaKey) query.set('requestedKey', requestedKey)
+  if (artistKey) query.set('artistKey', artistKey)
+  return apiRequest<import('@shared/types').MusicPageState>(
+    `/api/music-library/page-state/${encodeURIComponent(mediaKey)}?${query}`,
+    'Failed to load music library state.',
+  )
+}

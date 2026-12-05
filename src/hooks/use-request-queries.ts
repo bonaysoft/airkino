@@ -147,6 +147,7 @@ function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.requests.root }),
+        queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
         // A request changes where its title stands.
         queryClient.invalidateQueries({ queryKey: queryKeys.availability.root }),
         queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),

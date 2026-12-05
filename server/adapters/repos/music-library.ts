@@ -4,6 +4,7 @@ import {
   downloadUploads,
   type MusicLibraryAlbumRow,
   type MusicLibraryFileRow,
+  musicCollections,
   musicLibraryAlbums,
   musicLibraryFiles,
   musicTracks,
@@ -17,23 +18,66 @@ import type {
   MusicLibraryRepo,
   MusicLibraryTrackRow,
 } from '@server/usecases/ports'
-import { and, asc, desc, eq, isNotNull, isNull, like, or } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, isNotNull, isNull, like, lte, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
 export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
   return {
+    listSavedAlbumsDueForCover(now, limit) {
+      return db
+        .select({ id: musicCollections.id, albumKey: musicCollections.externalId })
+        .from(musicCollections)
+        .where(
+          and(
+            eq(musicCollections.kind, 'album'),
+            eq(musicCollections.provider, 'musicbrainz'),
+            isNotNull(musicCollections.libraryAddedAt),
+            lte(musicCollections.coverRetryAt, now),
+          ),
+        )
+        .orderBy(asc(musicCollections.coverRetryAt), asc(musicCollections.id))
+        .limit(limit)
+    },
+    async updateSavedAlbumCover(id, coverUrl, coverRetryAt) {
+      await db.update(musicCollections).set({ coverUrl, coverRetryAt }).where(eq(musicCollections.id, id))
+    },
+    listAlbumsDueForCover(now, limit) {
+      const held = db
+        .select({ id: musicLibraryFiles.id })
+        .from(musicLibraryFiles)
+        .innerJoin(storages, eq(storages.id, musicLibraryFiles.storageId))
+        .where(
+          and(
+            eq(musicLibraryFiles.albumId, musicLibraryAlbums.id),
+            isNull(musicLibraryFiles.deletedAt),
+            eq(storages.isEnabled, true),
+            isNull(storages.deletedAt),
+          ),
+        )
+      return db
+        .select({ id: musicLibraryAlbums.id, albumKey: musicLibraryAlbums.albumKey })
+        .from(musicLibraryAlbums)
+        .where(and(lte(musicLibraryAlbums.coverRetryAt, now), exists(held)))
+        .orderBy(asc(musicLibraryAlbums.coverRetryAt), asc(musicLibraryAlbums.id))
+        .limit(limit)
+    },
+    async updateAlbumCover(id, coverUrl, coverRetryAt) {
+      await db.update(musicLibraryAlbums).set({ coverUrl, coverRetryAt }).where(eq(musicLibraryAlbums.id, id))
+    },
     async upsertAlbum(album, now) {
       const [row] = await db
         .insert(musicLibraryAlbums)
         .values({
           id: crypto.randomUUID(),
           albumKey: album.albumKey,
+          requestedKey: album.requestedKey,
           title: album.title,
           artist: album.artist,
           artistKey: album.artistKey,
           releaseYear: album.releaseYear,
           coverUrl: album.coverUrl,
+          coverRetryAt: album.coverRetryAt,
           genresJson: JSON.stringify(album.genres),
           tracksJson: JSON.stringify(album.tracks),
           createdAt: now,
@@ -42,11 +86,13 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
         .onConflictDoUpdate({
           target: musicLibraryAlbums.albumKey,
           set: {
+            requestedKey: album.requestedKey ?? undefined,
             title: album.title,
             artist: album.artist,
             artistKey: album.artistKey,
             releaseYear: album.releaseYear,
-            coverUrl: album.coverUrl,
+            coverUrl: album.coverUrl ?? undefined,
+            coverRetryAt: album.coverRetryAt || undefined,
             genresJson: JSON.stringify(album.genres),
             tracksJson: JSON.stringify(album.tracks),
             updatedAt: now,
@@ -66,7 +112,10 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
     },
 
     async findAlbum(albumKey) {
-      const [row] = await db.select().from(musicLibraryAlbums).where(eq(musicLibraryAlbums.albumKey, albumKey))
+      const [row] = await db
+        .select()
+        .from(musicLibraryAlbums)
+        .where(or(eq(musicLibraryAlbums.albumKey, albumKey), eq(musicLibraryAlbums.requestedKey, albumKey)))
       return row ? toAlbum(row) : null
     },
 
@@ -75,8 +124,16 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
       return row ?? null
     },
 
-    listTracks(albumKey) {
-      return tracks(db, albumKey ? eq(musicLibraryAlbums.albumKey, albumKey) : undefined)
+    listTracks(albumKey, recordingKey) {
+      return tracks(
+        db,
+        and(
+          albumKey
+            ? or(eq(musicLibraryAlbums.albumKey, albumKey), eq(musicLibraryAlbums.requestedKey, albumKey))
+            : undefined,
+          recordingKey ? eq(musicLibraryFiles.recordingKey, recordingKey) : undefined,
+        ),
+      )
     },
 
     async listUnindexedArchivedFiles(limit) {
@@ -153,11 +210,13 @@ function toAlbum(row: MusicLibraryAlbumRow): MusicLibraryAlbumRecord {
   return {
     id: row.id,
     albumKey: row.albumKey,
+    requestedKey: row.requestedKey,
     title: row.title,
     artist: row.artist,
     artistKey: row.artistKey,
     releaseYear: row.releaseYear,
     coverUrl: row.coverUrl,
+    coverRetryAt: row.coverRetryAt,
     genres: parseList<string>(row.genresJson).filter((item) => typeof item === 'string'),
     tracks: parseList<AlbumTrack>(row.tracksJson),
     createdAt: row.createdAt,

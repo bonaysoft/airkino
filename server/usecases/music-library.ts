@@ -6,10 +6,11 @@ import type {
   MusicReleaseKind,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveMusicTargets } from './media-sources'
 import { getMusicCollectionWithSubscription } from './media-subscriptions'
-import { findAlbumArtwork, MUSIC_ARTWORK_VIEW_LIMIT } from './music-artwork'
+import { readMusicAlbum } from './music-detail'
+import { albumCoverRetryAt, completeAlbumCover } from './music-files'
 import type { MusicTrackInput } from './ports'
+import { ResourceUpstreamError } from './resource-errors'
 
 /** The member's playlists or saved albums; a saved MusicBrainz album shows Deezer's cover when it has one. */
 export async function listMusicCollections(
@@ -17,15 +18,7 @@ export async function listMusicCollections(
   userId: string,
   kind: 'playlist' | 'album',
 ): Promise<MusicCollectionSummary[]> {
-  const collections = await deps.musicCollectionsRepo.listLibrary(userId, kind)
-  const albums = collections.filter((item) => item.kind === 'album' && item.provider === 'musicbrainz')
-  if (albums.length === 0) return collections
-  const queries = albums.map((album) => ({ key: album.externalId, title: album.title, artist: album.ownerName }))
-  const covers = await findAlbumArtwork(deps, queries, false, { maxUnknown: MUSIC_ARTWORK_VIEW_LIMIT, deferDue: true })
-  return collections.map((item) => {
-    const cover = item.kind === 'album' && item.provider === 'musicbrainz' ? covers.get(item.externalId) : undefined
-    return cover ? { ...item, coverUrl: cover.thumbnailUrl } : item
-  })
+  return deps.musicCollectionsRepo.listLibrary(userId, kind)
 }
 
 export function getMusicCollection(deps: Deps, userId: string, id: string): Promise<MusicCollectionDetails | null> {
@@ -96,8 +89,16 @@ export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: s
 }
 
 export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: string): Promise<MusicCollectionDetails> {
-  const album = await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)
-  const now = new Date().toISOString()
+  const album = await readMusicAlbum(deps, mediaKey)
+  if (album.degraded || !album.preferredRelease) {
+    const existing = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', mediaKey)
+    const details = existing && (await getMusicCollectionWithSubscription(deps, userId, existing.id))
+    if (details) return details
+    throw new ResourceUpstreamError('Complete album details are unavailable.')
+  }
+  const nowMs = Date.now()
+  const now = new Date(nowMs).toISOString()
+  const coverUrl = completeAlbumCover(album) ?? null
   const collection = await deps.musicCollectionsRepo.upsert(userId, {
     connectorId: null,
     kind: 'album',
@@ -105,7 +106,8 @@ export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: strin
     externalId: mediaKey,
     title: album.title,
     description: album.disambiguation,
-    coverUrl: album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl,
+    coverUrl,
+    coverRetryAt: albumCoverRetryAt(coverUrl, nowMs),
     ownerName: album.artist,
     trackCount: album.media.reduce((total, medium) => total + medium.tracks.length, 0),
     libraryAddedAt: now,
@@ -118,7 +120,7 @@ export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: strin
   return details
 }
 
-function albumTracks(album: MusicAlbumDetails, addedAt: string): MusicTrackInput[] {
+function albumTracks(album: MusicAlbumDetails & { degraded: boolean }, addedAt: string): MusicTrackInput[] {
   return album.media.flatMap((medium) =>
     medium.tracks.map((track) => {
       const externalId = track.recordingMbid ?? `${album.releaseGroupMbid}:${medium.position}:${track.position}`
@@ -136,12 +138,12 @@ function albumTracks(album: MusicAlbumDetails, addedAt: string): MusicTrackInput
           releaseDate: album.releaseDate ?? album.firstReleaseDate,
           releaseType: normalizeMusicBrainzReleaseType(album.primaryType),
           providerReleaseType: album.primaryType,
-          coverUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
+          coverUrl: completeAlbumCover(album) ?? null,
           metadataUpdatedAt: addedAt,
           discNumber: medium.position,
           trackNumber: track.position,
         },
-        coverUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
+        coverUrl: completeAlbumCover(album) ?? null,
         durationMs: track.lengthMs,
         isrcs: track.isrcs,
         addedAt,

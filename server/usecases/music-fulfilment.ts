@@ -10,7 +10,6 @@ import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/medi
 import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
-import { findAlbumArtwork } from './music-artwork'
 import { startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 import { askOnce } from './musicbrainz-busy'
@@ -230,18 +229,8 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
     if (asked.has(album.mediaKey) || (await deps.musicLibraryRepo.findAlbum(album.mediaKey))) continue
     pending.push(album)
   }
-  const covers =
-    pending.length > 0
-      ? await findAlbumArtwork(
-          deps,
-          pending.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
-          false,
-          { now },
-        )
-      : new Map()
   const made: string[] = []
   for (const album of pending) {
-    const cover = covers.get(album.mediaKey)
     const created = await deps.requestsRepo.create({
       id: generateUuidV7(),
       requestedByUserId: request.requestedByUserId,
@@ -250,7 +239,7 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
       display: {
         title: album.title,
         year: album.releaseYear,
-        imageUrl: cover?.thumbnailUrl ?? album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
+        imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
       },
       createdAt: now,
       // The follow was approved, so what it brings is too.

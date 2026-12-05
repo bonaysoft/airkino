@@ -44,35 +44,42 @@ function request(path: string, cookie: string, origin: string, init?: RequestIni
   })
 }
 
-/** AirMeta, listing `providers`, with MusicBrainz knowing Radiohead and the profile sources answering by `profile`. */
+/** AirMeta listing providers and serving composed Radiohead metadata. */
 function airmeta(providers: string[], profile: (url: URL) => Response | undefined) {
-  const read = async (input: string | URL, init?: RequestInit): Promise<Response> => {
+  const read = async (input: string | URL): Promise<Response> => {
     const url = new URL(input.toString())
-    if (url.pathname === '/v1/batch') {
-      const { requests } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
-      const responses = await Promise.all(
-        requests.map(async ({ path }) => {
-          const answer = await read(new URL(path, url.origin))
-          return { status: answer.status, body: await answer.json().catch(() => null) }
-        }),
-      )
-      return Response.json({ responses })
-    }
     if (url.pathname === '/v1/providers') {
       return Response.json({ providers: providers.map((id) => ({ id, basePath: `/v1/${id}` })) })
     }
-    if (url.pathname === `/v1/musicbrainz/artist/${MBID}`) {
+    if (url.pathname === `/v1/artists/${MBID}`) {
+      return (
+        profile(url) ??
+        Response.json({
+          mbid: MBID,
+          requestedId: MBID,
+          name: 'Radiohead',
+          type: 'Group',
+          country: 'GB',
+          disambiguation: null,
+          beginYear: 1991,
+          endYear: null,
+          genres: ['alternative rock'],
+          imageUrl: null,
+          thumbnailUrl: null,
+          imageSource: null,
+          backgroundUrl: null,
+          biography: null,
+          links: { deezerId: null, wikidataId: null },
+          degraded: false,
+        })
+      )
+    }
+    if (url.pathname === `/v1/artists/${MBID}/similar`) {
       return Response.json({
-        id: MBID,
-        name: 'Radiohead',
-        type: 'Group',
-        country: 'GB',
-        'life-span': { begin: '1991' },
-        genres: [{ name: 'alternative rock', count: 9 }],
-        relations: [
-          { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-          { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
-        ],
+        mbid: MBID,
+        requestedId: MBID,
+        degraded: false,
+        items: [{ mbid: null, deezerId: '1', name: 'Other artist', imageUrl: null, thumbnailUrl: null }],
       })
     }
     if (url.pathname === ALBUMS_PATH) {
@@ -113,12 +120,29 @@ async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
 }
 
 describe('artist page profile', () => {
-  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography]", async () => {
+  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography] [spec: music/official-artwork]", async () => {
     const origin = 'https://airmeta-artist.airkino.test'
     const cookie = await signIn()
     const fetch = airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
-      if (url.pathname === `/v1/fanart/music/${MBID}`) {
-        return Response.json({ artistbackground: [{ url: 'https://fanart/radiohead-wide.jpg', likes: '3' }] })
+      if (url.pathname === `/v1/artists/${MBID}`) {
+        return Response.json({
+          mbid: MBID,
+          requestedId: MBID,
+          name: 'Radiohead',
+          type: 'Group',
+          country: 'GB',
+          disambiguation: null,
+          beginYear: 1991,
+          endYear: null,
+          genres: ['alternative rock'],
+          imageUrl: 'https://cdn/radiohead.jpg',
+          thumbnailUrl: null,
+          imageSource: 'deezer',
+          backgroundUrl: 'https://fanart/radiohead-wide.jpg',
+          biography: { summary: SUMMARY, url: 'https://en.wikipedia.org/wiki/Radiohead', language: 'en' },
+          links: { deezerId: '399', wikidataId: 'Q44190' },
+          degraded: false,
+        })
       }
       if (url.pathname === ALBUMS_PATH) {
         return Response.json({
@@ -139,16 +163,6 @@ describe('artist page profile', () => {
           ],
         })
       }
-      if (url.pathname === '/v1/wikidata/wiki/Special:EntityData/Q44190.json') {
-        return Response.json({ entities: { Q44190: { sitelinks: { enwiki: { title: 'Radiohead' } } } } })
-      }
-      if (url.pathname === '/v1/wikipedia/page/summary/Radiohead') {
-        return Response.json({
-          type: 'standard',
-          extract: SUMMARY,
-          content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Radiohead' } },
-        })
-      }
     })
     await useMusicBrainzThroughAirMeta(cookie, origin)
 
@@ -157,6 +171,7 @@ describe('artist page profile', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
       name: 'Radiohead',
+      similarArtists: [{ name: 'Other artist', mbid: null }],
       photoUrl: 'https://cdn/radiohead.jpg',
       backgroundUrl: 'https://fanart/radiohead-wide.jpg',
       biography: { summary: SUMMARY, url: 'https://en.wikipedia.org/wiki/Radiohead' },
@@ -188,9 +203,7 @@ describe('artist page profile', () => {
   it('opens the artist page without a photo or biography when the sources do not know the artist or AirMeta does not list them [spec: music/artist-profile-partial]', async () => {
     const cookie = await signIn()
     const knownNowhere = 'https://airmeta-unknown.airkino.test'
-    airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'wikidata', 'wikipedia'], (url) =>
-      url.pathname.startsWith('/v1/deezer/') ? new Response('upstream down', { status: 502 }) : undefined,
-    )
+    airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
     await useMusicBrainzThroughAirMeta(cookie, knownNowhere)
     const unknown = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, knownNowhere)
     expect(unknown.status).toBe(200)
@@ -203,7 +216,7 @@ describe('artist page profile', () => {
 
     const unlisted = 'https://airmeta-unlisted.airkino.test'
     airmeta(['musicbrainz', 'coverartarchive'], (url) => {
-      if (url.pathname === ALBUMS_PATH) return undefined
+      if (url.pathname === ALBUMS_PATH || url.pathname === `/v1/artists/${MBID}`) return undefined
       throw new Error('a source AirMeta does not list was read')
     })
     const bare = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, unlisted)

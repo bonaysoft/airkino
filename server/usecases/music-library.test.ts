@@ -8,7 +8,7 @@ import {
   saveMusicAlbum,
   setFavoriteSong,
 } from './music-library'
-import type { AlbumArtworkQuery, MusicArtworkRecord, MusicCollectionRecord, MusicTrackInput } from './ports'
+import type { MusicCollectionRecord, MusicTrackInput } from './ports'
 
 const track: MusicFavoriteTrackInput = {
   provider: 'musicbrainz',
@@ -129,6 +129,65 @@ describe('Favorite Songs', () => {
 })
 
 describe('saving a music album', () => {
+  it('stores complete composed artwork with the saved album and its tracks', async () => {
+    const { deps, getTracks } = createDeps()
+    const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const mediaKey = `musicbrainz:release-group:${id}`
+    const cover = 'https://covers.test/full'
+    const read = vi.fn(async () => ({
+      degraded: false,
+      title: 'Album',
+      artist: 'Artist',
+      primaryType: 'Album',
+      releaseGroupMbid: id,
+      preferredRelease: { mbid: id },
+      coverArt: { frontUrl: cover },
+      media: [
+        {
+          position: 1,
+          tracks: [{ recordingMbid: id, recordingMediaKey: `musicbrainz:recording:${id}`, title: 'Song', position: 1 }],
+        },
+      ],
+    }))
+    Object.assign(deps, {
+      musicDetail: { album: read },
+      mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
+      metadataCloud: {
+        providers: async () => ['deezer'],
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      },
+    })
+    const save = vi.spyOn(deps.musicCollectionsRepo, 'upsert')
+
+    await saveMusicAlbum(deps, 'user-1', mediaKey)
+
+    expect(read).toHaveBeenCalledExactlyOnceWith(id, true)
+    expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({ coverUrl: cover, externalId: mediaKey }))
+    expect(getTracks()).toMatchObject([{ coverUrl: cover, release: { coverUrl: cover } }])
+  })
+
+  it('keeps existing saved tracks when the composed response is degraded or missing its edition', async () => {
+    const { deps } = createDeps()
+    const save = vi.spyOn(deps.musicCollectionsRepo, 'upsert')
+    const replace = vi.spyOn(deps.musicCollectionsRepo, 'replaceTracks')
+    const read = vi.fn(async () => ({ degraded: true, preferredRelease: {}, media: [] }))
+    Object.assign(deps, {
+      musicDetail: { album: read },
+      mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
+      metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://airmeta.test' },
+    })
+    const key = 'musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    await expect(saveMusicAlbum(deps, 'user-1', key)).rejects.toThrow('Complete album details')
+    await setFavoriteSong(deps, 'user-1', track, true)
+    save.mockClear()
+    replace.mockClear()
+    await expect(saveMusicAlbum(deps, 'user-1', key)).resolves.toMatchObject({ tracks: [{ mediaKey: track.mediaKey }] })
+    read.mockResolvedValueOnce({ degraded: false, preferredRelease: null as never, media: [] })
+    await expect(saveMusicAlbum(deps, 'user-1', key)).resolves.toMatchObject({ tracks: [{ mediaKey: track.mediaKey }] })
+    expect(save).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('reads the album through the resolved MusicBrainz and Cover Art Archive targets', async () => {
     const details = vi.fn(async () => {
       throw new Error('stop after the read')
@@ -168,57 +227,6 @@ describe('saved albums', () => {
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     ...overrides,
-  })
-
-  it("shows Deezer's cover on a saved MusicBrainz album and leaves other collections alone [spec: music/official-artwork]", async () => {
-    const albumCovers = vi.fn(async () => [
-      { imageUrl: 'https://dz/ok-1000.jpg', thumbnailUrl: 'https://dz/ok-500.jpg' },
-    ])
-    const synced = summary({
-      id: 'p',
-      kind: 'playlist',
-      provider: 'netease',
-      externalId: '1',
-      coverUrl: 'https://ne/p.jpg',
-    })
-    const deps = {
-      musicCollectionsRepo: { listLibrary: async () => [summary({}), synced] },
-      musicArtwork: { albumCovers },
-      metadataCloud: { providers: async () => ['deezer'], baseUrl: (provider: string) => `https://am/v1/${provider}` },
-    } as never as Deps
-
-    const listed = await listMusicCollections(deps, 'user-1', 'album')
-    expect(listed.map((item) => item.coverUrl)).toEqual(['https://dz/ok-500.jpg', 'https://ne/p.jpg'])
-    expect(albumCovers).toHaveBeenCalledWith([
-      { key: 'musicbrainz:release-group:ok', title: 'OK Computer', artist: 'Radiohead' },
-    ])
-  })
-
-  it('caps cold saved-album artwork at the first 24 rows and makes zero reads on another view', async () => {
-    const albums = Array.from({ length: 60 }, (_, index) =>
-      summary({ externalId: `musicbrainz:release-group:${index}` }),
-    )
-    const kept = new Map<string, MusicArtworkRecord>()
-    const albumCovers = vi.fn(async (queries: AlbumArtworkQuery[]) => queries.map(() => null))
-    const deps = {
-      musicCollectionsRepo: { listLibrary: async () => albums },
-      musicArtwork: { albumCovers },
-      musicArtworkRepo: {
-        find: async (keys: string[]) => new Map([...kept].filter(([key]) => keys.includes(key))),
-        save: async (records: MusicArtworkRecord[]) => {
-          for (const record of records) kept.set(record.subjectKey, record)
-        },
-      },
-      metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://am/v1/deezer' },
-    } as unknown as Deps
-
-    const list = () => listMusicCollections(deps, 'user-1', 'album')
-    expect(await list()).toHaveLength(60)
-    expect(albumCovers).toHaveBeenCalledTimes(1)
-    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(24)
-    albumCovers.mockClear()
-    expect(await list()).toHaveLength(60)
-    expect(albumCovers).not.toHaveBeenCalled()
   })
 
   it('lists playlists without looking for covers', async () => {

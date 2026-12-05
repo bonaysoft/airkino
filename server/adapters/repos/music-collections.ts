@@ -189,7 +189,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
           .returning()
         return toRecord(rows[0])
       }
-      const row = { id: crypto.randomUUID(), userId, ...input, createdAt: now, updatedAt: now }
+      const row = { id: crypto.randomUUID(), userId, coverRetryAt: 0, ...input, createdAt: now, updatedAt: now }
       await db.insert(musicCollections).values(row)
       return toRecord(row)
     },

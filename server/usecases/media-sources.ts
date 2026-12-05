@@ -335,3 +335,8 @@ function toDetails(record: MediaSourceRecord): MediaSourceDetails {
     options: record.options,
   }
 }
+
+export async function resolveManagedMusicSource(deps: Deps, userId?: string) {
+  const target = await resolveSourceTarget(deps, 'musicbrainz', { userId })
+  return target.baseUrl === deps.metadataCloud?.baseUrl('musicbrainz') ? target : null
+}
