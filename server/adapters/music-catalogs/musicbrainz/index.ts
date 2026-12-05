@@ -1,6 +1,7 @@
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { pickAlbum, type RecordingCandidate } from '@server/domain/music-match'
 import {
+  type MetadataReadOptions,
   type MusicArtistLookup,
   type MusicProvider,
   MusicProviderError,
@@ -204,7 +205,11 @@ export async function searchMusicAlbums(
   url.searchParams.set('offset', String((page - 1) * pageSize))
   url.searchParams.set('query', buildReleaseGroupSearchQuery(input))
 
-  const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as MusicBrainzSearchResponse
+  const payload = (await fetchMusicBrainzJson(
+    url,
+    metadataOrigin,
+    targets.musicbrainz.signal,
+  )) as MusicBrainzSearchResponse
   // Covers load in the browser straight from the Cover Art Archive; asking it which exist first
   // takes seconds an album, as it answers from archive.org.
   const results = (payload['release-groups'] ?? [])
@@ -534,6 +539,7 @@ async function fetchMusicBrainzJson(url: URL, metadataOrigin?: string, signal?: 
     return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url, signal)), signal)
   for (let attempt = 0; ; attempt += 1) {
     const response = await sendMusicBrainz(url, signal)
+    signal?.throwIfAborted()
     const wait = retryAfterMs(response)
     if (response.status !== 503 || attempt >= MIRROR_BUSY_RETRIES || wait === null) {
       await throwIfMetadataBusy(response, url, metadataOrigin)
@@ -563,6 +569,7 @@ async function sendMusicBrainz(url: URL, signal?: AbortSignal): Promise<Response
       },
     })
   } catch (error) {
+    signal?.throwIfAborted()
     throw new MusicProviderError(
       error instanceof Error ? `MusicBrainz request failed: ${error.message}` : 'MusicBrainz request failed.',
       502,
@@ -927,7 +934,7 @@ function mergeCoverArt(primary: MusicCoverArt, secondary: MusicCoverArt): MusicC
 }
 
 export const musicBrainzMusicProvider = {
-  search: (targets, input, _artworkLimit?: number, metadataOrigin?: string) =>
+  search: (targets, input, _artworkLimit?: number, _options?: MetadataReadOptions, metadataOrigin?: string) =>
     searchMusicAlbums(targets, { ...input, limit: input.pageSize, tag: input.genre }, metadataOrigin),
   discover: (targets, input, metadataOrigin?: string) => discoverMusicAlbums(targets, input, metadataOrigin),
   details: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
@@ -1023,6 +1030,7 @@ export const musicBrainzMusicProvider = {
     targets,
     query,
     _artworkLimit?: number,
+    _options?: MetadataReadOptions,
     metadataOrigin?: string,
   ): Promise<MusicArtistSearchItem[]> {
     const url = new URL(`${targets.musicbrainz.baseUrl}/artist`)
@@ -1032,7 +1040,9 @@ export const musicBrainzMusicProvider = {
       'query',
       `artist:"${escapeMusicBrainzQuery(query)}" OR alias:"${escapeMusicBrainzQuery(query)}"`,
     )
-    const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as { artists?: MusicBrainzArtist[] }
+    const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as {
+      artists?: MusicBrainzArtist[]
+    }
     return (payload.artists ?? []).flatMap((artist) =>
       artist.id && artist.name
         ? [
@@ -1048,7 +1058,13 @@ export const musicBrainzMusicProvider = {
         : [],
     )
   },
-  async searchSongs(targets, query, _artworkLimit?: number, metadataOrigin?: string): Promise<MusicSongSearchItem[]> {
+  async searchSongs(
+    targets,
+    query,
+    _artworkLimit?: number,
+    _options?: MetadataReadOptions,
+    metadataOrigin?: string,
+  ): Promise<MusicSongSearchItem[]> {
     const url = new URL(`${targets.musicbrainz.baseUrl}/recording`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
@@ -1094,7 +1110,7 @@ export const musicBrainzMusicProvider = {
 export function createMusicBrainzMusicProvider(metadataOrigin?: string): MusicProvider {
   const provider = musicBrainzMusicProvider
   return {
-    search: (targets, input) => provider.search(targets, input, undefined, metadataOrigin),
+    search: (targets, input) => provider.search(targets, input, undefined, undefined, metadataOrigin),
     discover: (targets, input) => provider.discover(targets, input, metadataOrigin),
     details: (targets, key) => provider.details(targets, key, metadataOrigin),
     album: (targets, key) => provider.album(targets, key, metadataOrigin),
@@ -1102,8 +1118,8 @@ export function createMusicBrainzMusicProvider(metadataOrigin?: string): MusicPr
     editions: (targets, key, page, pageSize) => provider.editions(targets, key, page, pageSize, metadataOrigin),
     recording: (targets, key) => provider.recording(targets, key, metadataOrigin),
     findRecordings: (targets, input) => provider.findRecordings(targets, input, metadataOrigin),
-    searchArtists: (targets, query) => provider.searchArtists(targets, query, undefined, metadataOrigin),
-    searchSongs: (targets, query) => provider.searchSongs(targets, query, undefined, metadataOrigin),
+    searchArtists: (targets, query) => provider.searchArtists(targets, query, undefined, undefined, metadataOrigin),
+    searchSongs: (targets, query) => provider.searchSongs(targets, query, undefined, undefined, metadataOrigin),
     probe: (target) => provider.probe(target, metadataOrigin),
   }
 }

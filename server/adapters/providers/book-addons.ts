@@ -99,12 +99,15 @@ async function readJson<T>(url: string, options?: MetadataReadOptions): Promise<
     })
     if (!response.ok) {
       await response.body?.cancel()
-      const busy = metadataBusyError(response)
+      options?.signal?.throwIfAborted()
+      const fromAirMeta = !response.url || new URL(response.url).origin === new URL(url).origin
+      const busy = fromAirMeta ? metadataBusyError(response) : null
       if (busy) options?.onBusy?.(busy.retryAfterSeconds)
       return { status: response.status, body: null }
     }
     return { status: response.status, body: (await response.json()) as T }
   } catch {
+    options?.signal?.throwIfAborted()
     return { status: 502, body: null }
   }
 }

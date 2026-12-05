@@ -32,6 +32,15 @@ const threeBody = {
 }
 
 describe('Douban Book', () => {
+  it('propagates an aborted search without reporting a busy response', async () => {
+    const signal = AbortSignal.abort()
+    const onBusy = vi.fn()
+    stubFetch(() => new Response(null, { status: 429 }))
+
+    await expect(bookAddonsProvider.doubanSearch(DOUBAN, '三体', { signal, onBusy })).rejects.toBe(signal.reason)
+    expect(onBusy).not.toHaveBeenCalled()
+  })
+
   it('reads a book by ISBN in Airkino’s shape', async () => {
     const fetch = stubFetch(() => Response.json(threeBody))
     await expect(bookAddonsProvider.doubanByIsbn(DOUBAN, '7536692935')).resolves.toEqual({

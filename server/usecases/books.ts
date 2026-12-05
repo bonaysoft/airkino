@@ -71,6 +71,7 @@ export async function searchBooks(
     if (!base || !deps.bookAddons) return []
     return options ? deps.bookAddons.doubanSearch(base, query, options) : deps.bookAddons.doubanSearch(base, query)
   }
+  options?.signal?.throwIfAborted()
   if ('error' in found) {
     if (hits.length === 0) throw found.error
     if (found.error instanceof MetadataBusyError) options?.onBusy?.(found.error.retryAfterSeconds)

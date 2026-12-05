@@ -120,7 +120,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
   // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
-  const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), searchScope)
+  const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), searchScope, scope)
   const shownRows = <T,>(items: T[]) => (scope === 'all' ? items.slice(0, SEARCH_PREVIEW_LIMIT) : items)
   const pages = pick ? [] : visibleNavigationGroups(isAdmin, novelsEnabled).flatMap((group) => group.items)
   const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')

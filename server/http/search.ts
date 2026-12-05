@@ -39,19 +39,24 @@ export function registerSearchRoutes(routes: Hono<AppEnv>) {
           searches.map(async ({ group, answer }) => {
             const line: SearchLine = await answer.catch((error: unknown) => {
               const busy = error instanceof MetadataBusyError
-              if (busy) onBusy(error.retryAfterSeconds)
-              if (!signal.aborted) logRequestFailure(error, c, busy ? 503 : 502)
+              if (!signal.aborted) {
+                if (busy) onBusy(error.retryAfterSeconds)
+                logRequestFailure(error, c, busy ? 503 : 502)
+              }
               return { group, failed: true } as const
             })
             if (!signal.aborted) await output.writeln(JSON.stringify(line))
           }),
         )
-        if (retryAfterSeconds > 0) {
-          await holdMetadataCooldown(deps, retryAfterSeconds, Date.now()).catch((error: unknown) =>
-            logRequestFailure(error, c, 500),
-          )
-        }
       } finally {
+        if (retryAfterSeconds > 0) {
+          const saveCooldown = () =>
+            holdMetadataCooldown(deps, retryAfterSeconds, Date.now()).catch((error: unknown) =>
+              logRequestFailure(error, c, 500),
+            )
+          if (deps.defer) deps.defer(saveCooldown)
+          else await saveCooldown()
+        }
         requestSignal.removeEventListener('abort', abortStream)
       }
     })

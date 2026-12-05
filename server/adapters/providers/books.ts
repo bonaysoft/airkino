@@ -143,7 +143,11 @@ async function searchWorks(
   url.searchParams.set('limit', String(pageSize))
   url.searchParams.set('page', String(page))
 
-  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, { notFoundStatus: 502, metadataOrigin, signal })
+  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, {
+    notFoundStatus: 502,
+    metadataOrigin,
+    signal,
+  })
   if (payload.docs !== undefined && !Array.isArray(payload.docs)) {
     throw new BookProviderError('Open Library search response has invalid docs.', 502)
   }
@@ -581,7 +585,8 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
 
 export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProvider {
   return {
-    search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin, source.signal),
+    search: (source, query, page, pageSize) =>
+      searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin, source.signal),
     discover: (source, input) => discoverBooks(input, source.baseUrl, metadataOrigin),
     details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl, metadataOrigin),
     author: (source, id) => getAuthor(source.baseUrl, id, metadataOrigin),

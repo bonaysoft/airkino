@@ -622,8 +622,10 @@ export async function getCollection(
   try {
     response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
   } catch (cause) {
+    target.signal?.throwIfAborted()
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
+  target.signal?.throwIfAborted()
   await throwIfMetadataBusy(response, url, target.metadataOrigin)
   if (response.status === 404) {
     await response.body?.cancel()
@@ -1196,8 +1198,10 @@ async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> 
   try {
     response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey, target.signal))
   } catch (cause) {
+    target.signal?.throwIfAborted()
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
+  target.signal?.throwIfAborted()
   await throwIfMetadataBusy(response, url, target.metadataOrigin)
 
   if (!response.ok) {

@@ -107,18 +107,18 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
 })
 
 it('searches every group with shared reference reads and one artwork batch per music group', async () => {
-  const { reads, batches } = stubCatalogs()
+  const { reads, batches } = stubCatalogs(undefined, 20)
   const groups = await readGroups(await search('all'))
   expect(groups.map((line) => line.group).sort()).toEqual([...SEARCH_GROUPS].sort())
   expect(groups.every((line) => 'items' in line)).toBe(true)
   for (const group of ['music', 'artists', 'songs']) {
     expect(groups.find((line) => line.group === group)).toMatchObject({
-      count: 6,
-      items: Array(6).fill(expect.any(Object)),
+      count: 20,
+      items: Array(20).fill(expect.any(Object)),
     })
   }
-  expect(batches.map((batch) => batch.length)).toEqual([6, 6, 6])
-  expect(batches.flat().filter((path) => path.includes('search/artist?'))).toHaveLength(6)
+  expect(batches.map((batch) => batch.length)).toEqual([4, 4, 4])
+  expect(batches.flat().filter((path) => path.includes('search/artist?'))).toHaveLength(4)
   expect(reads.filter((path) => path === '/v1/providers')).toHaveLength(1)
   for (const kind of ['movie', 'tv']) {
     expect(reads.filter((path) => path === `/v1/tmdb/genre/${kind}/list`)).toHaveLength(1)
@@ -177,11 +177,11 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
   expect(Number(row?.value)).toBeGreaterThanOrEqual(now + 180_000)
 })
 
-function stubCatalogs(override?: (path: string) => Response | undefined) {
+function stubCatalogs(override?: (path: string) => Response | undefined, rowCount = 6) {
   const reads: string[] = []
   const batches: string[][] = []
   const mbid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`
-  const albums = Array.from({ length: 6 }, (_, i) => ({
+  const albums = Array.from({ length: rowCount }, (_, i) => ({
     id: mbid(i + 1),
     title: `Album ${i}`,
     'primary-type': 'Album',

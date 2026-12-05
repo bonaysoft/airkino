@@ -1,6 +1,7 @@
 import type { Viewer } from '@server/domain/availability'
 import {
   SEARCH_PAGE_SIZE,
+  SEARCH_PREVIEW_LIMIT,
   type SearchGroup,
   type SearchScope,
   type SearchSuccess,
@@ -24,6 +25,7 @@ export function startGlobalSearch(
   options?: MetadataReadOptions,
 ) {
   const { q, scope, language } = input
+  const enrichmentLimit = scope === 'all' ? SEARCH_PREVIEW_LIMIT : SEARCH_PAGE_SIZE
   const groups = searchGroupsFor(scope)
   let screen: ReturnType<typeof resolveSourceTarget> | undefined
   let music: ReturnType<typeof resolveMusicTargets> | undefined
@@ -35,22 +37,24 @@ export function startGlobalSearch(
     media: async () => {
       const { results } = await deps.mediaProvider.searchPage(await screenTarget(), { query: q, page: 1 })
       options?.signal?.throwIfAborted()
-      return scope === 'pick' ? result('media', results) : searchMediaRows(deps, viewer, links, results)
+      return scope === 'pick'
+        ? result('media', results)
+        : searchMediaRows(deps, viewer, links, results, enrichmentLimit)
     },
     people: async () => result('people', await deps.mediaProvider.searchPeople(await screenTarget(), q)),
     music: async () => {
       const { results } = await deps.musicProvider.search(
         await musicTargets(),
         { q, page: 1, pageSize: SEARCH_PAGE_SIZE, releaseType: 'album' },
-        SEARCH_PAGE_SIZE,
+        enrichmentLimit,
         options,
       )
       return result('music', results)
     },
     artists: async () =>
-      result('artists', await deps.musicProvider.searchArtists(await musicTargets(), q, SEARCH_PAGE_SIZE, options)),
+      result('artists', await deps.musicProvider.searchArtists(await musicTargets(), q, enrichmentLimit, options)),
     songs: async () =>
-      result('songs', await deps.musicProvider.searchSongs(await musicTargets(), q, SEARCH_PAGE_SIZE, options)),
+      result('songs', await deps.musicProvider.searchSongs(await musicTargets(), q, enrichmentLimit, options)),
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options)).results),
     novels: async () => {
       const enabled = (await addonRecords(deps)).get('daosearch')?.enabled
@@ -70,15 +74,18 @@ async function searchMediaRows(
   viewer: Viewer,
   links: AvailabilityLinks,
   rows: Extract<SearchSuccess, { group: 'media' }>['items'],
+  enrichmentLimit: number,
 ): Promise<Extract<SearchSuccess, { group: 'media' }>> {
   const { items, count } = result('media', rows)
   if (items.length === 0) return { group: 'media', items, count }
-  const keys = items.map((item) => buildTmdbMediaKey(item.kind, item.id))
+  const keys = items.slice(0, enrichmentLimit).map((item) => buildTmdbMediaKey(item.kind, item.id))
   const availability = await getTitleAvailability(deps, viewer, keys, links)
   const held = new Set(availability.filter((item) => item.state === 'available').map((item) => item.mediaKey))
   return {
     group: 'media',
     count,
-    items: items.map((item) => ({ ...item, held: held.has(buildTmdbMediaKey(item.kind, item.id)) })),
+    items: items.map((item, index) =>
+      index < enrichmentLimit ? { ...item, held: held.has(buildTmdbMediaKey(item.kind, item.id)) } : item,
+    ),
   }
 }

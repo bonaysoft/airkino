@@ -23,6 +23,13 @@ describe('TMDB genre lists', () => {
     return { fetch, genreReads }
   }
 
+  it('propagates an aborted search instead of reporting an upstream failure', async () => {
+    const signal = AbortSignal.abort()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(signal.reason))
+
+    await expect(createTmdbMediaProvider().searchPeople({ ...airmeta, signal }, 'film')).rejects.toBe(signal.reason)
+  })
+
   it('reads each list once per address, kind and language, even when many results ask at once', async () => {
     const { genreReads } = stub()
     // One provider per request's dependencies; its callers share a read under way.

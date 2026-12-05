@@ -18,7 +18,7 @@ const movie: MediaSearchItem = {
   genres: [],
 }
 
-it('enriches every first-page row with its availability and preserves the first-page count', async () => {
+it('enriches only preview rows with availability in the all stream and preserves the first-page count', async () => {
   const titles = Array.from({ length: 6 }, (_, index) => ({ ...movie, id: index + 1 }))
   const mediaSource = vi.fn(async (_kind: string) => null)
   const media = vi.fn(async () => ({ results: titles }))
@@ -49,7 +49,7 @@ it('enriches every first-page row with its availability and preserves the first-
   const { signal } = new AbortController()
   const searches = startGlobalSearch(deps, { q: 'dune', scope: 'all', language: 'en-US' }, viewer, links, { signal })
   expect(await Promise.all(searches.map(({ answer }) => answer))).toMatchObject([
-    { group: 'media', count: 6, items: titles.map((item) => ({ ...item, held: false })) },
+    { group: 'media', count: 6, items: titles.map((item, index) => (index < 4 ? { ...item, held: false } : item)) },
     { group: 'people' },
     { group: 'music' },
     { group: 'artists' },
@@ -57,6 +57,8 @@ it('enriches every first-page row with its availability and preserves the first-
     { group: 'books' },
     { group: 'novels' },
   ])
+  const rows = await searches[0].answer
+  expect(rows.items.slice(4).every((item) => !('held' in item))).toBe(true)
   expect(mediaSource.mock.calls.filter(([kind]) => kind === 'tmdb')).toHaveLength(1)
   expect(catalog.search).toHaveBeenCalledWith('dune', 'configured', 'en-US', { signal })
 

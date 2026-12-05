@@ -102,14 +102,17 @@ function toItem(novel: PartnerNovel, language?: string): NovelSearchItem {
 async function decode<T>(
   pending: Promise<Response> | undefined,
   schema: z.ZodType<T>,
-  onBusy?: MetadataReadOptions['onBusy'],
+  options?: MetadataReadOptions,
 ): Promise<T> {
   const response = await pending?.catch(() => null)
+  options?.signal?.throwIfAborted()
   if (!response) throw new NovelProviderError('The novel catalogue could not be reached.', 502)
   if (!response.ok) {
     await response.body?.cancel()
-    const busy = metadataBusyError(response)
-    if (busy) onBusy?.(busy.retryAfterSeconds)
+    options?.signal?.throwIfAborted()
+    const fromAirMeta = !response.url || new URL(response.url).origin === 'https://airmeta.internal'
+    const busy = fromAirMeta && options?.onBusy ? metadataBusyError(response) : null
+    if (busy) options?.onBusy?.(busy.retryAfterSeconds)
     throw new NovelProviderError('The novel catalogue could not answer.', response.status)
   }
   const result = schema.safeParse(await response.json().catch(() => null))
@@ -120,11 +123,7 @@ async function decode<T>(
 /** Use the private AirMeta binding for managed requests and never forward an instance's key to it. */
 export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl = fetch): NovelCatalogueProvider {
   function managed<T>(path: string, schema: z.ZodType<T>, options?: MetadataReadOptions) {
-    return decode(
-      binding?.fetch(`https://airmeta.internal${path}`, { signal: options?.signal }),
-      schema,
-      options?.onBusy,
-    )
+    return decode(binding?.fetch(`https://airmeta.internal${path}`, { signal: options?.signal }), schema, options)
   }
 
   function personal<T>(path: string, key: string, schema: z.ZodType<T>, signal?: AbortSignal) {
@@ -153,7 +152,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
       await result.body?.cancel()
       return fetchImpl(next.href, options)
     })
-    return decode(response, schema)
+    return decode(response, schema, { signal })
   }
 
   return {

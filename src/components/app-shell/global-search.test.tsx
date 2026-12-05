@@ -125,7 +125,7 @@ describe('global search palette', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/novels/qidian-1010868264'))
   })
 
-  it('renders each group as it arrives and makes one request [spec: search/progressive-groups]', async () => {
+  it('reuses streamed results and enriches a longer group on demand [spec: search/progressive-groups]', async () => {
     const requested: string[] = []
     server.use(http.get('/api/config', () => HttpResponse.json({ novelsEnabled: true })))
     let sendLine: (line: object) => void = () => undefined
@@ -134,6 +134,12 @@ describe('global search palette', () => {
       http.get('/api/search', ({ request }) => {
         const params = new URL(request.url).searchParams
         requested.push(new URL(request.url).search)
+        if (params.get('scope') === 'media') {
+          return new HttpResponse(
+            `${JSON.stringify({ group: 'media', items: [{ ...movie(5, 'Dune 5'), held: true }], count: 1 })}\n`,
+            { headers: { 'Content-Type': SEARCH_STREAM_TYPE } },
+          )
+        }
         if (params.get('scope') !== 'all') return new HttpResponse(null, { status: 500 })
         const encoder = new TextEncoder()
         const body = new ReadableStream({
@@ -151,7 +157,7 @@ describe('global search palette', () => {
               group: 'media',
               items: ['Dune 沙丘', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5'].map((title, i) => ({
                 ...movie(i + 1, title),
-                held: false,
+                held: i < 4 ? false : undefined,
               })),
               count: 5,
             })
@@ -173,6 +179,7 @@ describe('global search palette', () => {
     expect(within(list).queryByText('Dune 5')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
     expect(await within(list).findByText('Dune 5')).toBeVisible()
+    expect(await within(list).findByText('In library')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: /^All/ }))
     expect(within(list).queryByText('Dune 5')).toBeNull()
 
@@ -196,7 +203,7 @@ describe('global search palette', () => {
       if (label.source === '^People') expect(within(list).getByText('Denis Villeneuve')).toBeVisible()
       if (label.source === '^Books') expect(within(list).getByText("Couldn't load")).toBeVisible()
     }
-    expect(requested).toEqual(['?q=dune&scope=all&language=en-US'])
+    expect(requested).toEqual(['?q=dune&scope=all&language=en-US', '?q=dune&scope=media&language=en-US'])
   })
 
   it('opens the selected result and jumps to a page from the keyboard [spec: search/open-result]', async () => {
