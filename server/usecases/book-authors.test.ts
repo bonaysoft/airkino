@@ -24,10 +24,10 @@ vi.mock('./book-files', () => ({
 
 describe('composed authors', () => {
   it.each([
-    ['https://en.wikipedia.org/wiki/Example', 'wikipedia'],
-    ['https://www.douban.com/personage/1', 'doubanbook'],
-    ['https://openlibrary.org/authors/OL1A', 'openlibrary'],
-  ])('maps one composed profile [spec: books/author-page]', async (url, source) => {
+    ['wikipedia', 'https://en.wikipedia.org/wiki/Example'],
+    ['doubanbook', 'https://www.douban.com/personage/1'],
+    ['openlibrary', 'https://openlibrary.org/authors/OL1A'],
+  ])('maps a composed profile with a %s biography [spec: books/author-page]', async (source, url) => {
     const { deps, fetcher } = fixture({
       id: 'douban:123',
       name: 'Author',
