@@ -1,5 +1,6 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
+import { MUSIC_CHART_IDS } from '@shared/music-charts'
 import {
   ARTIST_FOLLOW_SCOPES,
   AUTHOR_FOLLOW_FORMATS,
@@ -22,6 +23,7 @@ import {
   MUSIC_ARTWORK_STATUSES,
   MUSIC_SOURCE_STATUSES,
   type MusicArtistDetails,
+  type MusicChartItem,
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
@@ -1945,3 +1947,40 @@ export const novelWatches = sqliteTable(
 )
 export type NovelFollowRow = typeof novelFollows.$inferSelect
 export type NovelWatchRow = typeof novelWatches.$inferSelect
+
+/**
+ * Kept snapshots of music charts (Deezer, Apple Music, Spotify/kworb) with MusicBrainz ids and
+ * covers already resolved. Views read from this table; a scheduled job refreshes due rows.
+ */
+export const musicChartSnapshots = sqliteTable(
+  'music_chart_snapshots',
+  {
+    id: text('id').primaryKey(),
+    chartId: text('chart_id', { enum: MUSIC_CHART_IDS }).notNull(),
+    // Empty, genre id or country code, with :page:size appended for pages outside the shared prefix.
+    scope: text('scope').notNull(),
+    totalResults: integer('total_results').notNull(),
+    entriesJson: text('entries_json', { mode: 'json' }).$type<MusicChartItem[]>().notNull(),
+    refreshedAt: integer('refreshed_at'),
+    lastReadAt: integer('last_read_at'),
+    nextRefreshAt: integer('next_refresh_at').notNull(),
+    lastErrorAt: integer('last_error_at'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check(
+      'music_chart_snapshots_chart_id_check',
+      sql`${table.chartId} IN (${sql.raw(MUSIC_CHART_IDS.map((id) => `'${id}'`).join(', '))})`,
+    ),
+    // One live snapshot per chart and scope; serves point lookups on views and upserts on refresh.
+    uniqueIndex('music_chart_snapshots_chart_scope_live_idx')
+      .on(table.chartId, table.scope)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves the scheduled refresh job's query for stale snapshots due to refresh, oldest due first.
+    index('music_chart_snapshots_due_live_idx').on(table.nextRefreshAt).where(sql`${table.deletedAt} IS NULL`),
+  ],
+)
+export type MusicChartSnapshotRow = typeof musicChartSnapshots.$inferSelect

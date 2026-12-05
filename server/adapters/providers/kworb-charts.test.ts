@@ -225,6 +225,20 @@ describe('Spotify charts from kworb.net [spec: music/charts-spotify-by-country]'
     })
   })
 
+  it('stops cover lookups when an AirMeta artwork batch is throttled', async () => {
+    const reads: MetadataRead[][] = []
+    const charts = createKworbCharts({
+      async batch(batch) {
+        reads.push(batch)
+        return [{ status: 429, body: null, retryAfterSeconds: 35 }]
+      },
+    })
+    await expect(
+      charts.covers({ ...covers, withAppleMusic: false, songs: [{ item: item(VAUNDY), releaseGroup: RG }] }),
+    ).rejects.toMatchObject({ retryAfterSeconds: 35 })
+    expect(reads.map((batch) => batch[0]?.provider)).toEqual(['coverartarchive'])
+  })
+
   it('keeps the songs when the archive, Apple and Deezer cannot be read, or Deezer has no cover', async () => {
     const songs = [{ item: item(VAUNDY), releaseGroup: RG }]
     const failing = cloudWith({ archiveThrows: true, apple: 'throws', deezerThrows: true })

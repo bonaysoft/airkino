@@ -1,3 +1,16 @@
+/** Music charts served by Music → Discover and kept as snapshots in D1. */
+export const MUSIC_CHART_IDS = [
+  'albums-top',
+  'songs-top',
+  'artists-top',
+  'albums-new',
+  'albums-country',
+  'songs-country',
+  'songs-spotify',
+] as const
+
+export type MusicChartId = (typeof MUSIC_CHART_IDS)[number]
+
 /**
  * The Deezer genres Music → Discover browses, by Deezer's genre id. The key names the genre in
  * the app's copy; 0 is every genre.

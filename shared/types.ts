@@ -1499,7 +1499,7 @@ export type MetadataSample =
       language: string | null
       latencyMs: number
     }
-  | { ok: false; provider: MetadataSampleProvider; message: string; latencyMs: number }
+  | { ok: false; pending?: true; provider: MetadataSampleProvider; message: string; latencyMs: number }
 
 /** The language metadata is shown in: a TMDB language, or each title's original language. */
 /** The languages Airkino's interface is written in. */

@@ -295,3 +295,14 @@ Feature: Music
     Given a followed artist checked before
     When the artist is checked again
     Then no cover is read again
+
+  @music/charts-from-snapshot @api
+  Scenario: A chart opens from the instance's latest copy
+    Given a chart the instance has refreshed
+    When a member opens it
+    Then its entries and covers show without asking the metadata service
+
+  @music/rails-on-view @web
+  Scenario: Discover loads each chart when it comes into view
+    When a member opens Discover
+    Then charts below the fold are fetched only when scrolled into view

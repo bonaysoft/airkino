@@ -77,6 +77,7 @@ import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptio
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicArtistProfilesRepo } from './adapters/repos/music-artist-profiles'
 import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
+import { createMusicChartSnapshotsRepo } from './adapters/repos/music-chart-snapshots'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
@@ -295,6 +296,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicCharts: createDeezerCharts(metadataCloud),
     musicCountryCharts: createAppleMusicCharts(metadataCloud),
     spotifyCharts: createKworbCharts(metadataCloud),
+    musicChartSnapshotsRepo: createMusicChartSnapshotsRepo(db),
     musicIds: createAirMetaMusicIds(metadataCloud),
     bookIds: createAirMetaBookIds(metadataCloud),
     airTimes: createTvmazeAirTimes(config.metadataOrigin),

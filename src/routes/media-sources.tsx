@@ -627,6 +627,13 @@ function SampleLine(
       </Line>
     )
   }
+  if (!sample.ok && sample.pending) {
+    return (
+      <Line art={<span className={cn(sampleArtClass, 'h-12 w-8 opacity-60')}>{props.icon}</span>} live>
+        <span className="block truncate text-[13px] text-ink-3">{t('metadataSamplePending')}</span>
+      </Line>
+    )
+  }
   if (!sample.ok) {
     return (
       <Line
@@ -710,6 +717,7 @@ function SampleStatus({
 }) {
   const { t } = useTranslation()
   if (loading || !sample) return <DotLabel tone="off">{t('metadataSampleChecking')}</DotLabel>
+  if (!sample.ok && sample.pending) return <DotLabel tone="off">{t('metadataSamplePending')}</DotLabel>
   return sample.ok ? (
     <DotLabel tone="ok">
       <span>

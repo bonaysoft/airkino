@@ -819,128 +819,243 @@ function serveCharts() {
   return asked
 }
 
+/**
+ * Installs a controllable IntersectionObserver for Music → Discover tests. When `autoIntersect` is
+ * true, every observed element immediately intersects (simulating a member browsing the full page);
+ * otherwise only elements revealed via `reveal(node)` intersect.
+ */
+function stubRailObserver({ autoIntersect }: { autoIntersect: boolean }) {
+  const callbacks = new Map<Element, IntersectionObserverCallback>()
+  const original = window.IntersectionObserver
+  class MockObserver implements IntersectionObserver {
+    readonly root = null
+    readonly rootMargin = ''
+    readonly scrollMargin = ''
+    readonly thresholds = []
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      callbacks.set(target, this.callback)
+      if (autoIntersect) {
+        this.callback([{ target, isIntersecting: true } as IntersectionObserverEntry], this)
+      }
+    }
+    unobserve(target: Element) {
+      callbacks.delete(target)
+    }
+    disconnect() {
+      for (const [target, cb] of callbacks) {
+        if (cb === this.callback) callbacks.delete(target)
+      }
+    }
+    takeRecords() {
+      return []
+    }
+  }
+  window.IntersectionObserver = MockObserver as unknown as typeof IntersectionObserver
+  return {
+    reveal(target: Element) {
+      const cb = callbacks.get(target)
+      if (cb) cb([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    },
+    restore() {
+      window.IntersectionObserver = original
+    },
+  }
+}
+
 describe('Music → Discover', () => {
   it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover-charts-and-grid]', async () => {
-    serveLibrary()
-    const asked = serveCharts()
-    const { router } = renderApp('/music/discover', { role: 'user' })
+    const observer = stubRailObserver({ autoIntersect: true })
+    try {
+      serveLibrary()
+      const asked = serveCharts()
+      const { router } = renderApp('/music/discover', { role: 'user' })
 
-    for (const heading of ['New releases', 'Top albums', 'Top songs', 'Top artists', 'Browse by genre', 'Pop']) {
-      expect(await screen.findByRole('region', { name: heading })).toBeInTheDocument()
+      for (const heading of ['New releases', 'Top albums', 'Top songs', 'Top artists', 'Browse by genre', 'Pop']) {
+        expect(await screen.findByRole('region', { name: heading })).toBeInTheDocument()
+      }
+      expect(screen.getByText('From Deezer')).toBeInTheDocument()
+      const top = screen.getByRole('region', { name: 'Top albums' })
+      await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
+      // The drive holds OK Computer: it opens directly and says so; In Rainbows opens by its Deezer id.
+      expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
+      expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
+      expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute('href', '/music/albums/deezer-2')
+      expect(within(top).getByRole('link', { name: 'All' })).toHaveAttribute(
+        'href',
+        '/music/discover?kind=albums&chart=top',
+      )
+      expect(within(screen.getByRole('region', { name: 'Pop' })).getByRole('link', { name: 'All' })).toHaveAttribute(
+        'href',
+        '/music/discover?kind=albums&genre=pop',
+      )
+      await waitFor(() =>
+        expect(
+          asked.some(
+            (url) => url.pathname === '/api/charts/albums-top/entries' && url.searchParams.get('genre') === '132',
+          ),
+        ).toBe(true),
+      )
+
+      // Each kind shows its own charts by genre.
+      fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
+      expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Top albums' })).toBeNull()
+      await waitFor(() => expect(cardTitles(screen.getByRole('region', { name: 'Rock' }))).toEqual(['artists-top 152']))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Jazz' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=jazz'))
+      const grid = await screen.findByRole('region', { name: 'Artists' })
+      await waitFor(() => expect(cardTitles(grid)).toEqual(['artists-top 129']))
+      expect(screen.queryByRole('region', { name: 'Top artists' })).toBeNull()
+
+      fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
+      expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
+    } finally {
+      observer.restore()
     }
-    expect(screen.getByText('From Deezer')).toBeInTheDocument()
-    const top = screen.getByRole('region', { name: 'Top albums' })
-    await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
-    // The drive holds OK Computer: it opens directly and says so; In Rainbows opens by its Deezer id.
-    expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
-    expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
-    expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute('href', '/music/albums/deezer-2')
-    expect(within(top).getByRole('link', { name: 'All' })).toHaveAttribute(
-      'href',
-      '/music/discover?kind=albums&chart=top',
-    )
-    expect(within(screen.getByRole('region', { name: 'Pop' })).getByRole('link', { name: 'All' })).toHaveAttribute(
-      'href',
-      '/music/discover?kind=albums&genre=pop',
-    )
-    await waitFor(() =>
+  })
+
+  it('fetches rails below the fold only when they scroll into view [spec: music/rails-on-view]', async () => {
+    const observer = stubRailObserver({ autoIntersect: false })
+    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    try {
+      serveLibrary()
+      const asked = serveCharts()
+      renderApp('/music/discover', { role: 'user' })
+
+      const newReleases = await screen.findByRole('region', { name: 'New releases' })
+      const localSongs = screen.getByRole('region', { name: 'Top songs in United States · Spotify' })
+      const topSongs = screen.getByRole('region', { name: 'Top songs' })
+      const pop = screen.getByRole('region', { name: 'Pop' })
+      const rock = screen.getByRole('region', { name: 'Rock' })
+
+      // Only the above-the-fold rails intersect on mount.
+      act(() => {
+        observer.reveal(newReleases.parentElement as Element)
+        observer.reveal(localSongs.parentElement as Element)
+      })
+      await waitFor(() => expect(cardTitles(newReleases)).toEqual(['albums-new 0']))
+      await waitFor(() => expect(cardTitles(localSongs)).toEqual(['songs-spotify us', 'Falling', 'Debut']))
+
+      // Below-the-fold rails have not requested their entries yet.
+      expect(
+        asked.map((url) => `${url.pathname}?${url.searchParams.get('genre') ?? url.searchParams.get('country') ?? ''}`),
+      ).toEqual(['/api/charts/albums-new/entries?', '/api/charts/songs-spotify/entries?us'])
+      expect(within(pop).queryByText('albums-top 132')).toBeNull()
+      expect(within(topSongs).queryByText('songs-top 0')).toBeNull()
+
+      // Scrolling Pop into view fetches only Pop; Rock remains unrequested.
+      act(() => {
+        observer.reveal(pop.parentElement as Element)
+      })
+      await waitFor(() => expect(cardTitles(pop)).toEqual(['albums-top 132']))
       expect(
         asked.some(
           (url) => url.pathname === '/api/charts/albums-top/entries' && url.searchParams.get('genre') === '132',
         ),
-      ).toBe(true),
-    )
-
-    // Each kind shows its own charts by genre.
-    fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
-    expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Top albums' })).toBeNull()
-    await waitFor(() => expect(cardTitles(screen.getByRole('region', { name: 'Rock' }))).toEqual(['artists-top 152']))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Jazz' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=jazz'))
-    const grid = await screen.findByRole('region', { name: 'Artists' })
-    await waitFor(() => expect(cardTitles(grid)).toEqual(['artists-top 129']))
-    expect(screen.queryByRole('region', { name: 'Top artists' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
-    expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
+      ).toBe(true)
+      expect(
+        asked.some(
+          (url) => url.pathname === '/api/charts/albums-top/entries' && url.searchParams.get('genre') === '152',
+        ),
+      ).toBe(false)
+      expect(within(rock).queryByText('albums-top 152')).toBeNull()
+    } finally {
+      languages.mockRestore()
+      observer.restore()
+    }
   })
 
   it('shows each genre as a tile in its own colour that opens its grid [spec: music/genre-tiles]', async () => {
-    serveLibrary()
-    serveCharts()
-    const { router } = renderApp('/music/discover', { role: 'user' })
+    const observer = stubRailObserver({ autoIntersect: true })
+    try {
+      serveLibrary()
+      serveCharts()
+      const { router } = renderApp('/music/discover', { role: 'user' })
 
-    const browse = await screen.findByRole('region', { name: 'Browse by genre' })
-    const tiles = within(browse).getAllByRole('link')
-    expect(tiles).toHaveLength(18)
-    const hues = tiles.map((tile) => tile.className.match(/\bbg-genre-[a-z-]+/)?.[0])
-    expect(new Set(hues).size).toBe(18)
-    expect(tiles.every((tile) => tile.querySelector('svg'))).toBe(true)
+      const browse = await screen.findByRole('region', { name: 'Browse by genre' })
+      const tiles = within(browse).getAllByRole('link')
+      expect(tiles).toHaveLength(18)
+      const hues = tiles.map((tile) => tile.className.match(/\bbg-genre-[a-z-]+/)?.[0])
+      expect(new Set(hues).size).toBe(18)
+      expect(tiles.every((tile) => tile.querySelector('svg'))).toBe(true)
 
-    fireEvent.click(within(browse).getByRole('link', { name: 'Jazz' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?genre=jazz'))
+      fireEvent.click(within(browse).getByRole('link', { name: 'Jazz' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?genre=jazz'))
+    } finally {
+      observer.restore()
+    }
   })
 
   it("shows a country's Apple Music chart once a country is chosen [spec: music/charts-by-country]", async () => {
-    serveLibrary()
-    const asked = serveCharts()
-    const { router } = renderApp('/music/discover?kind=songs', { role: 'user' })
+    const observer = stubRailObserver({ autoIntersect: true })
+    try {
+      serveLibrary()
+      const asked = serveCharts()
+      const { router } = renderApp('/music/discover?kind=songs', { role: 'user' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Country or region' }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japan' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&region=jp'))
-    // Japan's songs are Spotify's daily chart, with how each song moved.
-    expect(await screen.findByText('songs-spotify jp')).toBeInTheDocument()
-    expect(screen.getByText('Radiohead · ▲3')).toBeInTheDocument()
-    expect(screen.getByText('Radiohead · ▼2')).toBeInTheDocument()
-    expect(screen.getByText('Radiohead · New')).toBeInTheDocument()
-    expect(screen.getByText('From Spotify')).toBeInTheDocument()
+      fireEvent.click(await screen.findByRole('button', { name: 'Country or region' }))
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japan' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&region=jp'))
+      // Japan's songs are Spotify's daily chart, with how each song moved.
+      expect(await screen.findByText('songs-spotify jp')).toBeInTheDocument()
+      expect(screen.getByText('Radiohead · ▲3')).toBeInTheDocument()
+      expect(screen.getByText('Radiohead · ▼2')).toBeInTheDocument()
+      expect(screen.getByText('Radiohead · New')).toBeInTheDocument()
+      expect(screen.getByText('From Spotify')).toBeInTheDocument()
 
-    // Korea's Spotify chart cannot be read here, so its songs come from Apple Music.
-    fireEvent.click(screen.getByRole('button', { name: 'Country or region' }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'South Korea' }))
-    expect(await screen.findByText('songs-country kr')).toBeInTheDocument()
-    expect(screen.getByText('From Apple Music')).toBeInTheDocument()
-    expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
-    expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
+      // Korea's Spotify chart cannot be read here, so its songs come from Apple Music.
+      fireEvent.click(screen.getByRole('button', { name: 'Country or region' }))
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'South Korea' }))
+      expect(await screen.findByText('songs-country kr')).toBeInTheDocument()
+      expect(screen.getByText('From Apple Music')).toBeInTheDocument()
+      expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
+      expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
 
-    // A genre and a country do not combine: choosing one drops the other.
-    fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Pop' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&genre=pop'))
-    expect(await screen.findByText('songs-top 132')).toBeInTheDocument()
+      // A genre and a country do not combine: choosing one drops the other.
+      fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Pop' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&genre=pop'))
+      expect(await screen.findByText('songs-top 132')).toBeInTheDocument()
 
-    // Apple has no chart of artists.
-    fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=pop'))
-    expect(screen.queryByRole('button', { name: 'Country or region' })).toBeNull()
+      // Apple has no chart of artists.
+      fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
+      await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=pop'))
+      expect(screen.queryByRole('button', { name: 'Country or region' })).toBeNull()
+    } finally {
+      observer.restore()
+    }
   })
 
   it("opens with the songs most played in the browser's country, Spotify's or else Apple Music's [spec: music/charts-spotify-by-country]", async () => {
-    serveLibrary()
-    serveCharts()
-    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
-    const first = renderApp('/music/discover', { role: 'user' })
-    const local = await screen.findByRole('region', { name: 'Top songs in United States · Spotify' })
-    await waitFor(() => expect(cardTitles(local)).toEqual(['songs-spotify us', 'Falling', 'Debut']))
-    expect(within(local).getByText('Radiohead · ▲3')).toBeInTheDocument()
-    expect(within(local).getByRole('link', { name: 'All' })).toHaveAttribute(
-      'href',
-      '/music/discover?kind=songs&region=us',
-    )
-    first.unmount()
+    const observer = stubRailObserver({ autoIntersect: true })
+    try {
+      serveLibrary()
+      serveCharts()
+      const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+      const first = renderApp('/music/discover', { role: 'user' })
+      const local = await screen.findByRole('region', { name: 'Top songs in United States · Spotify' })
+      await waitFor(() => expect(cardTitles(local)).toEqual(['songs-spotify us', 'Falling', 'Debut']))
+      expect(within(local).getByText('Radiohead · ▲3')).toBeInTheDocument()
+      expect(within(local).getByRole('link', { name: 'All' })).toHaveAttribute(
+        'href',
+        '/music/discover?kind=songs&region=us',
+      )
+      first.unmount()
 
-    // Korea's Spotify chart cannot be read here: the rail shows Apple Music's and says so.
-    languages.mockReturnValue(['ko-KR'])
-    renderApp('/music/discover?kind=songs', { role: 'user' })
-    const korea = await screen.findByRole('region', { name: 'Top songs in South Korea · Apple Music' })
-    await waitFor(() => expect(cardTitles(korea)).toEqual(['songs-country kr']))
-    languages.mockRestore()
+      // Korea's Spotify chart cannot be read here: the rail shows Apple Music's and says so.
+      languages.mockReturnValue(['ko-KR'])
+      renderApp('/music/discover?kind=songs', { role: 'user' })
+      const korea = await screen.findByRole('region', { name: 'Top songs in South Korea · Apple Music' })
+      await waitFor(() => expect(cardTitles(korea)).toEqual(['songs-country kr']))
+      languages.mockRestore()
+    } finally {
+      observer.restore()
+    }
   })
 
   it("finds the charted country of the browser's languages [spec: music/charts-spotify-by-country]", () => {

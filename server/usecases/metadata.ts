@@ -32,7 +32,7 @@ import {
   servedByAirMeta,
   toAddon,
 } from './metadata-addon-state'
-import { readCountryMusicChart, readSpotifyChart } from './music-charts'
+import { readKeptChartSnapshot } from './music-charts'
 import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
@@ -198,7 +198,10 @@ export async function readMetadataSample(
   const started = Date.now()
   try {
     const sample = await readSample(deps, provider, language)
-    return { ok: true, provider, ...sample, latencyMs: Date.now() - started }
+    const latencyMs = Date.now() - started
+    return sample
+      ? { ok: true, provider, ...sample, latencyMs }
+      : { ok: false, pending: true, provider, message: 'No chart sample has been refreshed yet.', latencyMs }
   } catch (error) {
     return {
       ok: false,
@@ -211,7 +214,7 @@ export async function readMetadataSample(
 
 type SampleBody = Omit<Extract<MetadataSample, { ok: true }>, 'ok' | 'provider' | 'latencyMs'>
 
-async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody> {
+async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody | null> {
   switch (provider) {
     case 'tmdb': {
       const source = await resolveSourceTarget(deps, 'tmdb', language)
@@ -285,26 +288,18 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         language: null,
       }
     }
-    case 'deezer': {
-      await keylessSample(deps, 'deezer')
-      const [cover] = (await deps.musicArtwork?.albumCovers([
-        { key: SAMPLE_ALBUM_KEY, title: 'OK Computer', artist: 'Radiohead' },
-      ])) ?? [undefined]
-      if (!cover) throw new Error('Deezer has no cover for the sample album.')
-      return plainSample('OK Computer', 'Radiohead', cover.thumbnailUrl, 'square')
-    }
-    case 'applemusic': {
-      await keylessSample(deps, 'applemusic')
-      const page = await readCountryMusicChart(deps, { country: 'us', kind: 'albums', page: 1, pageSize: 1 })
-      const top = page.results[0]
-      if (!top) throw new Error('Apple Music has no chart for the United States.')
-      return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
-    }
+    case 'deezer':
+    case 'applemusic':
     case 'kworb': {
-      await keylessSample(deps, 'kworb')
-      const page = await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 1 })
-      const top = page.results[0]
-      if (!top) throw new Error('kworb.net has no Spotify chart for Japan.')
+      const chart = {
+        deezer: { chartId: 'albums-top', scope: '0' },
+        applemusic: { chartId: 'albums-country', scope: 'us' },
+        kworb: { chartId: 'songs-spotify', scope: 'jp' },
+      } as const
+      const entries = await readKeptChartSnapshot(deps, chart[provider])
+      if (!entries) return null
+      const top = entries[0]
+      if (!top) throw new Error('The chart sample has no entries.')
       return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }
     case 'listenbrainz': {

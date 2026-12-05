@@ -1,4 +1,5 @@
 import { parseMediaKey } from '@shared/media-key'
+import type { MusicChartId } from '@shared/music-charts'
 import type {
   CatalogAlbum,
   CatalogAlbumEdition,
@@ -38,15 +39,8 @@ export async function searchMusicAlbums(input: {
   )
 }
 
-/** The Deezer music charts: top albums, songs and artists by genre (0 is every genre), and new releases. */
-export type MusicChartId =
-  | 'albums-top'
-  | 'songs-top'
-  | 'artists-top'
-  | 'albums-new'
-  | 'albums-country'
-  | 'songs-country'
-  | 'songs-spotify'
+/** The music charts served on Music → Discover. */
+export type { MusicChartId }
 
 export async function readMusicChart(
   chartId: MusicChartId,
