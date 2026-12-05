@@ -73,7 +73,8 @@ Feature: Admin connectors
   Scenario: Airkino reads no outside source that is not listed on Admin › Metadata › Sources
     Given an outside service Airkino reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources
-    And one that takes a key has a switch and its key, and is read only while it is on
+    And one that requires an instance key has a switch and its key, and is read only while it is on
+    And TMDB and fanart.tv stay on while AirMeta serves them or an instance key is saved
     And one that needs no credentials is on and cannot be turned off, and is not read while AirMeta does not serve one AirMeta alone serves
     And one that needs no credentials but changes what titles show (Bangumi, Douban Book, Google Books) has a switch, and is not read while it is off
 
@@ -85,16 +86,24 @@ Feature: Admin connectors
 
   @admin/metadata-addons @api
   Scenario: Optional metadata providers add scores and logos to a title
-    Given OMDb, fanart.tv and MDBList are turned on
+    Given OMDb and MDBList are turned on and fanart.tv is available
     When anyone opens a title that has an IMDb id and no TMDB logo
     Then the title shows its IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt scores, each once, and the fanart.tv logo
 
   @admin/metadata-addons-through-airmeta @usecase
   Scenario: An add-on without the administrator's key reads AirMeta
     Given AirMeta lists OMDb, fanart.tv and MDBList
-    When one of them is turned on without an API key
+    When Airkino reads an enabled add-on without an instance key
     Then its reads go to AirMeta and carry no key
     And once the administrator saves their own key, its reads go to the provider itself with that key
+
+  @admin/fanart-source @usecase
+  Scenario: fanart.tv uses AirMeta by default and accepts an instance key
+    Given AirMeta lists fanart.tv and no instance key is saved
+    Then the fanart.tv row shows AirMeta and has no on/off switch
+    And title and artist artwork is read through AirMeta
+    When the administrator saves an instance key
+    Then artwork is read directly from fanart.tv with that key
 
   @admin/metadata-public-addons-through-airmeta @usecase
   Scenario: A turned-on Bangumi reads AirMeta when AirMeta serves it
@@ -108,7 +117,8 @@ Feature: Admin connectors
   Scenario: The add-ons AirMeta serves are on until the administrator turns them off
     Given an instance whose administrator never changed the add-ons
     When AirMeta lists OMDb, fanart.tv and MDBList
-    Then those add-ons are on without a key, and one the administrator turns off stays off
+    Then those add-ons are on without an instance key
+    And OMDb and MDBList stay off if the administrator turns them off
     And an add-on that needs a key and that AirMeta does not list stays off until it gets one
 
   @admin/metadata-display-language @api

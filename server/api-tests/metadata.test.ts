@@ -105,7 +105,7 @@ describe('Admin › Metadata', () => {
     expect(await listed.json()).toEqual({
       items: [
         { id: 'omdb', enabled: false, ...keyed, ...off },
-        { id: 'fanart', enabled: false, ...keyed, ...off },
+        { id: 'fanart', ...unserved, takesKey: true },
         { id: 'mdblist', enabled: false, ...keyed, ...off },
         {
           id: 'bangumi',
@@ -265,7 +265,7 @@ describe('Admin › Metadata', () => {
     expect(await instance.json()).toMatchObject({ title: 'Dune: Part Two' })
   })
 
-  it('adds OMDb and MDBList scores and a fanart.tv logo to a title once they are turned on [spec: admin/metadata-addons]', async () => {
+  it('adds enabled OMDb and MDBList scores and a fanart.tv logo to a title [spec: admin/metadata-addons]', async () => {
     const cookie = await signIn('admin')
     vi.stubGlobal(
       'fetch',

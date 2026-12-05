@@ -74,12 +74,17 @@ export async function updateMetadataAddon(
   const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
   const current = records.get(id)
   const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
-  const enabled = patch.enabled ?? isOn(id, current, served.has(id))
+  const next = { id, apiKey, enabled: current?.enabled ?? false, updatedAt: null }
+  const enabled = patch.enabled ?? isOn(id, isSwitchable(id) ? current : next, served.has(id))
   if (!isSwitchable(id) && patch.enabled === false) {
-    throw new ResourceConflictError(`${ADDON_NAMES[id]} needs no credentials and is always on.`)
+    throw new ResourceConflictError(`${ADDON_NAMES[id]} is always on when available.`)
   }
-  if (enabled && !toAddon(id, current, served.has(id)).available) {
-    throw new ResourceConflictError(`${ADDON_NAMES[id]} is read only through AirMeta, which does not serve it now.`)
+  if (enabled && !toAddon(id, next, served.has(id)).available) {
+    throw new ResourceConflictError(
+      id === 'fanart'
+        ? 'AirMeta does not serve fanart.tv and no instance key is set.'
+        : `${ADDON_NAMES[id]} is read only through AirMeta, which does not serve it now.`,
+    )
   }
   if (enabled && needsOwnKey(id, served.has(id)) && !apiKey) {
     throw new ResourceConflictError(`${ADDON_NAMES[id]} needs an API key before it can be turned on.`)
@@ -87,7 +92,7 @@ export async function updateMetadataAddon(
   return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }), served.has(id))
 }
 
-/** Where fanart.tv is read when the administrator has it on; null when it is off. */
+/** Where fanart.tv is read, or null when neither AirMeta nor an instance key is available. */
 export async function fanartTarget(deps: Deps): Promise<AddonTarget | null> {
   return (await enabledAddons(deps)).targets.fanart ?? null
 }
@@ -267,7 +272,8 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       }
     }
     case 'fanart': {
-      const target = await sampleTarget(deps, 'fanart')
+      const target = await fanartTarget(deps)
+      if (!target) throw new Error('AirMeta does not serve fanart.tv and no instance key is set.')
       const source = await resolveSourceTarget(deps, 'tmdb', language).catch(() => null)
       const logo = await deps.metadataAddons.fanartLogo(
         target,

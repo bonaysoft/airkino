@@ -1452,14 +1452,11 @@ export interface MetadataAddon {
   enabled: boolean
   /** Whether the administrator can give this provider their own API key. */
   takesKey: boolean
-  /**
-   * Whether the administrator can turn it off: a source that needs no credentials is always on
-   * while it can be read, so only one that takes a key (or changes what titles show) has a switch.
-   */
+  /** Whether the administrator can turn this provider off. */
   switchable: boolean
   /** Whether this provider needs the administrator's API key before it can be turned on. */
   requiresKey: boolean
-  /** Whether it can be turned on: a provider read only through AirMeta cannot while AirMeta does not serve it. */
+  /** Whether a route to the provider is available or its switch can ask for the required key. */
   available: boolean
   /** AirMeta serves this provider, so it reads AirMeta while no key of the administrator's is stored. */
   servedByAirMeta: boolean

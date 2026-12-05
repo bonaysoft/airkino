@@ -91,7 +91,7 @@ Feature: Music
     Given an artist Deezer and fanart.tv both have a photo of
     When the artist is shown on their page, a search, the Library or a request
     Then each shows the same Deezer photo
-    And fanart.tv's most liked photo shows only for an artist Deezer has no photo of, or only its placeholder, while fanart.tv is on
+    And fanart.tv's most liked photo shows only for an artist Deezer has no photo of, or only its placeholder, while AirMeta serves fanart.tv or the administrator has saved an instance key
     And fanart.tv still gives the artist page its wide photo across the top
 
   @music/official-artwork @api
