@@ -5,7 +5,7 @@ import type { AddonTarget, BangumiTarget, MetadataAddonRecord, MetadataProviderI
 /**
  * Where on Admin › Metadata › Sources each provider Airkino reads is shown and set up: a primary
  * source or an add-on. A provider with no entry here cannot be added to `MetadataProviderId`, so
- * Airkino never reads a source the administrator cannot see and turn off.
+ * Airkino never reads a source the administrator cannot see and inspect.
  */
 export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKind | MetadataAddonId> = {
   tmdb: 'tmdb',
@@ -16,20 +16,12 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   omdb: 'omdb',
   fanart: 'fanart',
   mdblist: 'mdblist',
-  listenbrainz: 'listenbrainz',
-  deezer: 'deezer',
-  applemusic: 'applemusic',
-  kworb: 'kworb',
-  // Wikidata only names the Wikipedia article.
-  wikidata: 'wikipedia',
-  wikipedia: 'wikipedia',
   tvmaze: 'tvmaze',
   anizip: 'anizip',
   bangumi: 'bangumi',
   qidian: 'qidian',
   jjwxc: 'jjwxc',
   doubanbook: 'doubanbook',
-  googlebooks: 'googlebooks',
 }
 
 /**
@@ -40,41 +32,31 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
 type AddonAccess = 'key' | 'optional-key' | 'public' | 'airmeta'
 
 const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
+  airmeta: 'airmeta',
   omdb: 'key',
   fanart: 'optional-key',
   mdblist: 'key',
   bangumi: 'public',
-  listenbrainz: 'airmeta',
-  deezer: 'airmeta',
-  applemusic: 'airmeta',
-  kworb: 'airmeta',
-  wikipedia: 'airmeta',
   tvmaze: 'airmeta',
   anizip: 'airmeta',
   qidian: 'airmeta',
   jjwxc: 'airmeta',
   daosearch: 'key',
   doubanbook: 'airmeta',
-  googlebooks: 'public',
 }
 
 export const ADDON_NAMES: Record<MetadataAddonId, string> = {
+  airmeta: 'AirMeta',
   omdb: 'OMDb',
   fanart: 'fanart.tv',
   mdblist: 'MDBList',
   bangumi: 'Bangumi',
-  deezer: 'Deezer',
-  applemusic: 'Apple Music',
-  kworb: 'kworb.net',
-  listenbrainz: 'ListenBrainz',
-  wikipedia: 'Wikipedia',
   tvmaze: 'TVmaze',
   anizip: 'ani.zip',
   qidian: 'Qidian',
   jjwxc: 'JJWXC',
   daosearch: 'DaoSearch',
   doubanbook: 'Douban Book',
-  googlebooks: 'Google Books',
 }
 
 /** Add-ons that change the catalogue or its presentation wait for explicit opt-in. */
@@ -82,9 +64,9 @@ const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'd
 
 /**
  * The add-ons that need no credentials but keep a switch because they change what titles show:
- * Bangumi's names, and Douban Book's and Google Books' titles, scores and descriptions on books.
+ * Bangumi's names, and Douban Book's titles, scores and descriptions on books.
  */
-const SWITCHABLE_WITHOUT_KEY: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'doubanbook', 'googlebooks'])
+const SWITCHABLE_WITHOUT_KEY: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'doubanbook'])
 
 /**
  * Whether the administrator can turn the add-on off. One that needs no credentials is always on
@@ -94,13 +76,7 @@ export function isSwitchable(id: MetadataAddonId): boolean {
   return ADDON_ACCESS[id] === 'key' || SWITCHABLE_WITHOUT_KEY.has(id)
 }
 
-export const GOOGLE_BOOKS_DIRECT_API_BASE = 'https://www.googleapis.com/books/v1'
 const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
-
-/** The public APIs of the add-ons that read one directly when AirMeta does not serve them. */
-const PUBLIC_ADDON_BASE: Partial<Record<MetadataAddonId, string>> = {
-  googlebooks: GOOGLE_BOOKS_DIRECT_API_BASE,
-}
 
 export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist'
 export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
@@ -138,6 +114,7 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
       return providers.length > 0 && providers.every((provider) => listed.has(provider))
     }),
   )
+  if (listed.size > 0) served.add('airmeta')
   if (managedCatalogue) served.add('daosearch')
   return served
 }
@@ -219,11 +196,10 @@ function bangumiTarget(deps: AddonDeps, served: boolean): BangumiTarget {
   return baseUrl ? { baseUrl, viaAirMeta: true } : { baseUrl: BANGUMI_DIRECT_API_BASE, viaAirMeta: false }
 }
 
-export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' | 'daosearch'>
+export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' | 'daosearch' | 'airmeta'>
 
 /**
- * Where a keyless add-on's providers are read: AirMeta's mirror of each, or the public API of one
- * that has it. Null while it cannot be read, or while the administrator has turned off one that has
+ * Where a keyless add-on's providers are read: AirMeta's mirror of each. Null while it cannot be read, or while the administrator has turned off one that has
  * a switch (unless `evenIfOff`, for its sample on the Sources tab). The settings are read only for
  * those, so the rest are read even while D1 cannot answer.
  */
@@ -242,7 +218,7 @@ export async function addonSources(
   if (records ? !isOn(id, records.get(id), airmeta) : !isAvailable(id, airmeta)) return null
   const sources: Partial<Record<MetadataProviderId, string>> = {}
   for (const provider of addonProviders(id)) {
-    const baseUrl = airmeta ? deps.metadataCloud?.baseUrl(provider) : PUBLIC_ADDON_BASE[id]
+    const baseUrl = deps.metadataCloud?.baseUrl(provider)
     if (!baseUrl) return null
     sources[provider] = baseUrl
   }

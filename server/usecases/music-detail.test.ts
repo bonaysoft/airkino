@@ -31,8 +31,8 @@ describe('music detail source selection', () => {
     await expect(readMusicRecording(deps, `musicbrainz:recording:${id}`)).resolves.toMatchObject({
       title: 'Composed song',
     })
-    expect(album).toHaveBeenCalledExactlyOnceWith(id, false)
-    expect(recording).toHaveBeenCalledExactlyOnceWith(id, false)
+    expect(album).toHaveBeenCalledExactlyOnceWith(id)
+    expect(recording).toHaveBeenCalledExactlyOnceWith(id)
     expect(legacyAlbum).not.toHaveBeenCalled()
     expect(legacyRecording).not.toHaveBeenCalled()
   })
@@ -51,14 +51,14 @@ describe('music detail source selection', () => {
     expect(album).not.toHaveBeenCalled()
     expect(recording).not.toHaveBeenCalled()
   })
-  it('uses one gated discography for the related shelf and keeps optional failures separate', async () => {
+  it('uses one composed discography for the related shelf and keeps optional failures separate', async () => {
     const { deps } = fixture('managed')
     const source = { artists: [{ id }], releaseGroupMbid: id } as never
     const other = { releaseGroupMbid: 'another' }
     const read = vi.fn(async () => ({ albums: [{ releaseGroupMbid: id }, other] }))
     Object.assign(deps, { artistAlbums: { read } })
     await expect(readRelatedMusicAlbums(deps, source)).resolves.toEqual([other])
-    expect(read).toHaveBeenCalledExactlyOnceWith(id, false)
+    expect(read).toHaveBeenCalledExactlyOnceWith(id)
     read.mockRejectedValueOnce(new Error('offline'))
     await expect(readRelatedMusicAlbums(deps, source)).resolves.toEqual([])
     read.mockRejectedValueOnce(new MetadataBusyError(30))

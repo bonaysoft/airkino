@@ -76,7 +76,8 @@ Feature: Admin connectors
     And one that requires an instance key has a switch and its key, and is read only while it is on
     And TMDB and fanart.tv stay on while AirMeta serves them or an instance key is saved
     And one that needs no credentials is on and cannot be turned off, and is not read while AirMeta does not serve one AirMeta alone serves
-    And one that needs no credentials but changes what titles show (Bangumi, Douban Book, Google Books) has a switch, and is not read while it is off
+    And one that needs no credentials but changes what titles show (Bangumi, Douban Book) has a switch, and is not read while it is off
+    And AirMeta has one row for composed data, with its upstreams listed and no switch
 
   @admin/metadata-source-key-on-enable @web
   Scenario: Turning on a source that needs a key asks for the key first

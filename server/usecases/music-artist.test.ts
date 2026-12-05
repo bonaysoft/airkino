@@ -37,19 +37,12 @@ function fixture(providers: string[], managed = true) {
 
 describe('composed artist page', () => {
   it('uses the requested ID for the header and the canonical ID for both shelves [spec: music/artist-photo-deezer-first]', async () => {
-    const { deps, artist, similar, discography } = fixture([
-      'musicbrainz',
-      'coverartarchive',
-      'deezer',
-      'fanart',
-      'wikidata',
-      'wikipedia',
-    ])
+    const { deps, artist, similar, discography } = fixture(['musicbrainz', 'coverartarchive', 'fanart'])
     const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`, 'member')
     expect(artist).toHaveBeenCalledOnce()
     expect(artist).toHaveBeenCalledWith(requested, 'zh-CN')
     expect(similar).toHaveBeenCalledWith(canonical)
-    expect(discography).toHaveBeenCalledWith(canonical, true)
+    expect(discography).toHaveBeenCalledWith(canonical)
     expect(page).toMatchObject({
       mbid: canonical,
       photoUrl: expect.any(String),
@@ -59,15 +52,15 @@ describe('composed artist page', () => {
     })
   })
 
-  it('omits artwork and biography from unavailable sources', async () => {
+  it('keeps composed artwork and biography when fanart.tv is unavailable', async () => {
     const { deps, similar } = fixture(['musicbrainz', 'coverartarchive'])
     await expect(getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)).resolves.toMatchObject({
-      photoUrl: null,
+      photoUrl: expect.any(String),
       backgroundUrl: null,
-      biography: null,
-      similarArtists: [],
+      biography: expect.any(Object),
+      similarArtists: [{ mbid: null }],
     })
-    expect(similar).not.toHaveBeenCalled()
+    expect(similar).toHaveBeenCalledWith(canonical)
   })
 
   it('respects custom MusicBrainz configuration and rejects malformed IDs', async () => {

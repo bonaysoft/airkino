@@ -213,6 +213,7 @@ describe('metadata add-ons', () => {
       ...off,
     }
     await expect(listMetadataAddons(deps)).resolves.toEqual([
+      { id: 'airmeta', ...unserved, enabled: true, available: true, servedByAirMeta: true },
       {
         id: 'omdb',
         enabled: true,
@@ -224,33 +225,15 @@ describe('metadata add-ons', () => {
       { id: 'fanart', ...unserved, takesKey: true },
       { id: 'mdblist', enabled: false, ...keyed, ...off },
       { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
-      { id: 'deezer', ...unserved },
-      { id: 'applemusic', ...unserved },
-      { id: 'kworb', ...unserved },
-      { id: 'listenbrainz', ...unserved },
-      { id: 'wikipedia', ...unserved },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
       { id: 'qidian', ...unserved },
       { id: 'jjwxc', ...unserved },
       { id: 'daosearch', enabled: false, ...keyed, ...off },
-      // Douban Book is read only through AirMeta; Google Books has a public API. Both keep a switch.
       { id: 'doubanbook', ...unserved, switchable: true },
-      {
-        id: 'googlebooks',
-        enabled: true,
-        takesKey: false,
-        switchable: true,
-        available: true,
-        requiresKey: false,
-        ...off,
-      },
     ])
-    await expect(updateMetadataAddon(deps, 'deezer', { enabled: true })).rejects.toThrow(
-      'Deezer is read only through AirMeta, which does not serve it now.',
-    )
-    await expect(updateMetadataAddon(deps, 'listenbrainz', { enabled: false })).rejects.toThrow(
-      'ListenBrainz is always on when available.',
+    await expect(updateMetadataAddon(deps, 'airmeta', { enabled: false })).rejects.toThrow(
+      'AirMeta has no settings and is always on when available.',
     )
     await expect(updateMetadataAddon(deps, 'fanart', { enabled: true })).rejects.toThrow(
       'AirMeta does not serve fanart.tv and no instance key is set.',
@@ -277,22 +260,17 @@ describe('metadata add-ons', () => {
         servedByAirMeta,
       })),
     ).toEqual([
+      { id: 'airmeta', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'omdb', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'fanart', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'mdblist', enabled: true, requiresKey: false, servedByAirMeta: true },
       { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'deezer', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'applemusic', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'kworb', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'listenbrainz', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'wikipedia', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'daosearch', enabled: false, requiresKey: true, servedByAirMeta: false },
       { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'googlebooks', enabled: true, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'omdb', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'omdb')?.enabled).toBe(false)
@@ -577,26 +555,14 @@ describe('readMetadataSample', () => {
   })
 
   it('propagates a busy chart sample to the shared HTTP error handler', async () => {
-    const { deps } = createDeps([], {}, ['deezer'])
+    const { deps } = createDeps([], {}, ['musicbrainz'])
     const busy = new MetadataBusyError(35)
     const chartDeps = { ...deps, musicCharts: { chart: vi.fn().mockRejectedValue(busy), newReleases: vi.fn() } }
-    await expect(readMetadataSample(chartDeps, 'deezer')).rejects.toBe(busy)
+    await expect(readMetadataSample(chartDeps, 'airmeta')).rejects.toBe(busy)
   })
 
   it('reads a sample from each keyless outside source, and says when AirMeta does not serve one', async () => {
-    const { deps: base } = createDeps([], {}, [
-      ...MEDIA_PROVIDERS,
-      'deezer',
-      'applemusic',
-      'kworb',
-      'listenbrainz',
-      'wikidata',
-      'wikipedia',
-      'tvmaze',
-      'anizip',
-      'qidian',
-      'jjwxc',
-    ])
+    const { deps: base } = createDeps([], {}, [...MEDIA_PROVIDERS, 'tvmaze', 'anizip', 'qidian', 'jjwxc'])
     const chapters = vi.fn(async (_baseUrl: string, platform: string) => [
       { title: platform === 'qidian' ? '第一章 绯红' : '第一章', volume: platform === 'qidian' ? '小丑' : null },
     ])
@@ -606,32 +572,20 @@ describe('readMetadataSample', () => {
     const deps = {
       ...(base as never as Record<string, unknown>),
       musicCharts: { chart },
-      musicCountryCharts: { chart },
-      spotifyCharts: { chart },
-      listenBrainzCharts: { chart },
-      artistProfile: { profile: async () => ({ biography: { summary: 'English rock band', url: 'https://wp' } }) },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
       novelProvider: { chapters },
     } as never as Deps
-    for (const source of ['deezer', 'applemusic', 'kworb'] as const) {
-      await expect(readMetadataSample(deps, source)).resolves.toMatchObject({
-        ok: true,
-        imageUrl: 'https://caa/ruby.jpg',
-      })
-    }
-    await expect(readMetadataSample(deps, 'listenbrainz')).resolves.toMatchObject({
+    await expect(readMetadataSample(deps, 'airmeta')).resolves.toMatchObject({
       ok: true,
       title: 'Ruby',
       imageUrl: 'https://caa/ruby.jpg',
     })
-    expect(chart.mock.lastCall?.[0]).toMatchObject({
-      range: 'week',
-      kind: 'albums',
-    })
-    await expect(readMetadataSample(deps, 'wikipedia')).resolves.toMatchObject({
-      ok: true,
-      subtitle: 'English rock band',
+    expect(chart).toHaveBeenCalledExactlyOnceWith({ page: 1, pageSize: 1, kind: 'albums', genreId: 0 })
+    chart.mockResolvedValueOnce({ results: [] })
+    await expect(readMetadataSample(deps, 'airmeta')).resolves.toMatchObject({
+      ok: false,
+      message: 'The chart has no entries.',
     })
     await expect(readMetadataSample(deps, 'tvmaze')).resolves.toMatchObject({ ok: true, subtitle: '2022-02-18' })
     await expect(readMetadataSample(deps, 'anizip')).resolves.toMatchObject({ ok: true, subtitle: '2023-09-29' })
@@ -647,6 +601,10 @@ describe('readMetadataSample', () => {
     ])
 
     const { deps: unserved } = createDeps()
+    await expect(readMetadataSample(unserved, 'airmeta')).resolves.toMatchObject({
+      ok: false,
+      message: 'The deezer chart is unavailable.',
+    })
     await expect(readMetadataSample(unserved, 'tvmaze')).resolves.toMatchObject({
       ok: false,
       message: 'AirMeta does not serve TVmaze now.',
@@ -658,14 +616,10 @@ describe('readMetadataSample', () => {
   })
 
   it('reads composed book samples', async () => {
-    const { deps, composedBooks } = createDeps([], {}, [...MEDIA_PROVIDERS, 'doubanbook', 'googlebooks'])
+    const { deps, composedBooks } = createDeps([], {}, [...MEDIA_PROVIDERS, 'doubanbook'])
     composedBooks.read.mockResolvedValueOnce(bookWork({ title: '三体' }))
     await expect(readMetadataSample(deps, 'doubanbook')).resolves.toMatchObject({ ok: true, title: '三体' })
     expect(composedBooks.read).toHaveBeenCalledWith('work', 'works/douban%3A2567698', expect.anything(), {
-      evenIfOff: true,
-    })
-    await expect(readMetadataSample(deps, 'googlebooks')).resolves.toMatchObject({ ok: true })
-    expect(composedBooks.read).toHaveBeenLastCalledWith('work', 'works/isbn%3A9780765382030', expect.anything(), {
       evenIfOff: true,
     })
   })

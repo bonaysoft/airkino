@@ -104,6 +104,7 @@ describe('Admin › Metadata', () => {
     }
     expect(await listed.json()).toEqual({
       items: [
+        { id: 'airmeta', ...unserved },
         { id: 'omdb', enabled: false, ...keyed, ...off },
         { id: 'fanart', ...unserved, takesKey: true },
         { id: 'mdblist', enabled: false, ...keyed, ...off },
@@ -117,26 +118,12 @@ describe('Admin › Metadata', () => {
           ...off,
         },
         // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
-        { id: 'deezer', ...unserved },
-        { id: 'applemusic', ...unserved },
-        { id: 'kworb', ...unserved },
-        { id: 'listenbrainz', ...unserved },
-        { id: 'wikipedia', ...unserved },
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },
         { id: 'qidian', ...unserved },
         { id: 'jjwxc', ...unserved },
         { id: 'daosearch', enabled: false, ...keyed, ...off },
         { id: 'doubanbook', ...unserved, switchable: true },
-        {
-          id: 'googlebooks',
-          enabled: true,
-          takesKey: false,
-          switchable: true,
-          available: true,
-          requiresKey: false,
-          ...off,
-        },
       ],
     })
 

@@ -36,22 +36,16 @@ const entriesQuery = z
   .strict()
 
 export function registerChartRoutes(routes: Hono<AppEnv>) {
-  routes.get('/charts', async (c) => {
+  routes.get('/charts', (c) => {
     const deps = c.get('deps')
-    const sources = [...new Set(chartDefinitions.map(({ source }) => source).filter(isMusicChartSource))]
-    const available = await Promise.all(sources.map((source) => musicChartSourceAvailable(deps, source)))
-    const hidden = new Set(sources.filter((_, index) => !available[index]))
     const items = chartDefinitions
-      .filter(({ source }) => !isMusicChartSource(source) || !hidden.has(source))
+      .filter(({ source }) => !isMusicChartSource(source) || musicChartSourceAvailable(deps, source))
       .map((chart) => representation(c, chart))
     return c.json({ items })
   })
-  routes.get('/charts/:chartId', async (c) => {
+  routes.get('/charts/:chartId', (c) => {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
-    if (
-      !chart ||
-      (isMusicChartSource(chart.source) && !(await musicChartSourceAvailable(c.get('deps'), chart.source)))
-    ) {
+    if (!chart || (isMusicChartSource(chart.source) && !musicChartSourceAvailable(c.get('deps'), chart.source))) {
       return problem(c, 404, 'not-found', 'Chart not found')
     }
     return c.json(representation(c, chart))

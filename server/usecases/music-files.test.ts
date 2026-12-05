@@ -400,7 +400,7 @@ describe('held album cover refresh', () => {
     const { deps, read, release, listAlbumsDueForCover, updateAlbumCover } = fixture()
     await backfillMusicArtwork(deps, 100)
     expect(listAlbumsDueForCover).toHaveBeenCalledWith(100, ARTWORK_BACKFILL_ALBUM_LIMIT)
-    expect(read).toHaveBeenCalledWith(GROUP, true)
+    expect(read).toHaveBeenCalledWith(GROUP)
     expect(updateAlbumCover).toHaveBeenCalledWith('held', 'https://cover/250', expect.any(Number))
     expect(release).toHaveBeenCalledOnce()
   })

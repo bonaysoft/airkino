@@ -128,7 +128,7 @@ describe('AirMeta music detail', () => {
     ])
   })
 
-  it('uses a CAA fallback when Deezer is unavailable', async () => {
+  it('keeps Deezer artwork returned for the recording album', async () => {
     const { provider } = fixture({
       ...detail,
       coverSource: 'deezer',
@@ -141,8 +141,8 @@ describe('AirMeta music detail', () => {
       isrcs: [],
       album: { releaseGroup: id, title: 'Album', year: null },
     })
-    await expect(provider.recording(id, false)).resolves.toMatchObject({
-      album: { coverArt: { frontUrl: detail.fallbackImageUrl, frontThumbnailUrl: detail.fallbackImageUrl } },
+    await expect(provider.recording(id)).resolves.toMatchObject({
+      album: { coverArt: { frontUrl: 'https://deezer.test/large', frontThumbnailUrl: 'https://deezer.test/small' } },
     })
   })
 

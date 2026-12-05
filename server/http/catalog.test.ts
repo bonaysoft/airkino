@@ -670,16 +670,17 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/albums?mode=popular')).status).toBe(422)
   })
 
-  it('does not publish chart links for music sources AirMeta does not list', async () => {
+  it('publishes composed music charts independently of the mirror listing', async () => {
     const { request, deps } = fixture()
-    deps.metadataCloud.providers = async () => ['deezer']
+    const providers = vi.spyOn(deps.metadataCloud, 'providers').mockResolvedValue([])
     const response = await request('/charts')
     const { items } = (await response.json()) as { items: { source: string }[] }
     expect(items.map(({ source }) => source)).toContain('deezer')
-    expect(items.map(({ source }) => source)).not.toContain('listenbrainz')
-    expect((await request('/charts/album-editions-popular')).status).toBe(404)
-    expect((await request('/charts/album-editions-popular/entries')).status).toBe(404)
-    expect(deps.listenBrainzCharts.chart).not.toHaveBeenCalled()
+    expect(items.map(({ source }) => source)).toContain('listenbrainz')
+    expect((await request('/charts/album-editions-popular')).status).toBe(200)
+    expect((await request('/charts/album-editions-popular/entries')).status).toBe(200)
+    expect(deps.listenBrainzCharts.chart).toHaveBeenCalledOnce()
+    expect(providers).not.toHaveBeenCalled()
   })
 
   it('rejects a 257-character album query before calling the provider', async () => {

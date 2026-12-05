@@ -33340,22 +33340,17 @@
           "id": {
             "type": "string",
             "enum": [
+              "airmeta",
               "omdb",
               "fanart",
               "mdblist",
               "bangumi",
-              "deezer",
-              "applemusic",
-              "kworb",
-              "listenbrainz",
-              "wikipedia",
               "tvmaze",
               "anizip",
               "qidian",
               "jjwxc",
               "daosearch",
-              "doubanbook",
-              "googlebooks"
+              "doubanbook"
             ]
           },
           "enabled": {
@@ -33436,6 +33431,7 @@
           "provider": {
             "type": "string",
             "enum": [
+              "airmeta",
               "tmdb",
               "musicbrainz",
               "openlibrary",
@@ -33443,18 +33439,12 @@
               "fanart",
               "mdblist",
               "bangumi",
-              "deezer",
-              "applemusic",
-              "kworb",
-              "listenbrainz",
-              "wikipedia",
               "tvmaze",
               "anizip",
               "qidian",
               "jjwxc",
               "daosearch",
-              "doubanbook",
-              "googlebooks"
+              "doubanbook"
             ]
           },
           "latencyMs": {

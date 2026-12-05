@@ -6,7 +6,6 @@ import type {
   AnimeEpisodeProvider,
   AppPasswordsRepo,
   ArtistAlbumsProvider,
-  ArtistProfileProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
   BookAnnotationsRepo,
@@ -191,7 +190,6 @@ export interface Deps {
   doubanCover?(url: string): Promise<Response | null>
   /** Douban Book and Google Books, which add to what Open Library knows of a book. */
   musicProvider: MusicProvider
-  artistProfile: ArtistProfileProvider
   musicDetail?: MusicDetailProvider
   artistAlbums?: ArtistAlbumsProvider
   /** Deezer's music charts, read through AirMeta. */

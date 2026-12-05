@@ -33,7 +33,7 @@ import {
   toAddon,
 } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import { readCountryMusicChart, readListenBrainzChart, readMusicChart, readSpotifyChart } from './music-charts'
+import { readMusicChart } from './music-charts'
 import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 import { MetadataBusyError, ResourceConflictError } from './resource-errors'
@@ -44,7 +44,6 @@ const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
 const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
 const SAMPLE_BOOK_KEY = 'openlibrary:work:OL82563W'
 const SAMPLE_BANGUMI_ID = 400602
-const SAMPLE_ARTIST = { name: 'Radiohead', wikidataId: 'Q44190' }
 // Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
@@ -52,7 +51,6 @@ const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
 const SAMPLE_NOVEL_IDS = { qidian: '1010868264', jjwxc: '4472787' } as const
 // 《三体》 on Douban Book, and The Three-Body Problem's English edition on Google Books.
 const SAMPLE_DOUBAN_BOOK_ID = '2567698'
-const SAMPLE_BOOK_ISBN = '9780765382030'
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   daily: 24 * 60 * 60 * 1000,
@@ -72,6 +70,7 @@ export async function updateMetadataAddon(
   id: MetadataAddonId,
   patch: MetadataAddonPatch,
 ): Promise<MetadataAddon> {
+  if (id === 'airmeta') throw new ResourceConflictError('AirMeta has no settings and is always on when available.')
   const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
   const current = records.get(id)
   const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
@@ -294,26 +293,10 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         language: null,
       }
     }
-    case 'deezer':
-    case 'applemusic':
-    case 'kworb':
-    case 'listenbrainz': {
-      const paging = { page: 1, pageSize: 1 }
-      const charts = {
-        deezer: () => readMusicChart(deps, { ...paging, genreId: 0, kind: 'albums' }),
-        applemusic: () => readCountryMusicChart(deps, { ...paging, country: 'us', kind: 'albums' }),
-        kworb: () => readSpotifyChart(deps, { ...paging, country: 'jp' }),
-        listenbrainz: () => readListenBrainzChart(deps, { ...paging, range: 'week', kind: 'albums' }),
-      }
-      const [top] = (await charts[provider]()).results
+    case 'airmeta': {
+      const [top] = (await readMusicChart(deps, { page: 1, pageSize: 1, genreId: 0, kind: 'albums' })).results
       if (!top) throw new Error('The chart has no entries.')
       return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
-    }
-    case 'wikipedia': {
-      const sources = await keylessSample(deps, 'wikipedia')
-      const { biography } = await deps.artistProfile.profile(sources, { wikidataId: SAMPLE_ARTIST.wikidataId })
-      if (!biography) throw new Error('Wikipedia has no summary for the sample artist.')
-      return plainSample(SAMPLE_ARTIST.name, biography.summary, null, 'square')
     }
     case 'tvmaze': {
       const sources = await keylessSample(deps, 'tvmaze')
@@ -322,10 +305,8 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       if (!first) throw new Error('TVmaze has no air times for the sample series.')
       return plainSample(SAMPLE_SERIES.title, first.slice(0, 10), null, 'poster')
     }
-    case 'doubanbook':
-    case 'googlebooks': {
-      const key =
-        provider === 'doubanbook' ? `doubanbook:book:${SAMPLE_DOUBAN_BOOK_ID}` : `isbn:book:${SAMPLE_BOOK_ISBN}`
+    case 'doubanbook': {
+      const key = `doubanbook:book:${SAMPLE_DOUBAN_BOOK_ID}`
       const book = await getBook(deps, key, language, true)
       return plainSample(book.title, book.authors.join(', ') || null, book.coverUrl, 'poster')
     }

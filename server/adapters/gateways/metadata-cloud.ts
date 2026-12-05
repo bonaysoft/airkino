@@ -19,19 +19,12 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'omdb',
   'fanart',
   'mdblist',
-  'listenbrainz',
-  'deezer',
-  'applemusic',
-  'kworb',
-  'wikidata',
-  'wikipedia',
   'tvmaze',
   'anizip',
   'bangumi',
   'qidian',
   'jjwxc',
   'doubanbook',
-  'googlebooks',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
 // AirMeta answers at most this many reads in one batch.

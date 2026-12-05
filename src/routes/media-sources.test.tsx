@@ -81,29 +81,7 @@ const addons: MetadataAddon[] = [
     updatedAt: null,
   },
   {
-    id: 'deezer',
-    enabled: true,
-    takesKey: false,
-    switchable: false,
-    available: true,
-    requiresKey: false,
-    servedByAirMeta: true,
-    keyHint: null,
-    updatedAt: null,
-  },
-  {
-    id: 'listenbrainz',
-    enabled: true,
-    takesKey: false,
-    switchable: false,
-    available: true,
-    requiresKey: false,
-    servedByAirMeta: false,
-    keyHint: null,
-    updatedAt: null,
-  },
-  {
-    id: 'wikipedia',
+    id: 'airmeta',
     enabled: true,
     takesKey: false,
     switchable: false,
@@ -331,18 +309,13 @@ describe('MediaSourcesPage', () => {
       'Open Library',
       'Bangumi',
       'fanart.tv',
-      'Deezer',
-      'Apple Music',
-      'kworb.net',
-      'ListenBrainz',
-      'Wikipedia',
       'TVmaze',
       'ani.zip',
       '起点中文网',
       '晋江文学城',
       'DaoSearch',
       'Douban Book',
-      'Google Books',
+      'AirMeta',
       '伪射手（assrt.net）',
       'OpenSubtitles',
       'OMDb',
@@ -379,11 +352,10 @@ describe('MediaSourcesPage', () => {
     useSourcesApi()
     renderApp('/admin/media-sources')
 
-    const deezer = await screen.findByRole('article', { name: 'Deezer' })
-    const always = 'Deezer needs no credentials and is always on'
-    await waitFor(() => expect(within(deezer).getByRole('switch', { name: always })).toBeChecked())
-    expect(within(deezer).getByRole('switch', { name: always })).toHaveAttribute('aria-disabled', 'true')
-    expect(within(deezer).getByRole('button', { name: 'How Deezer is read: Via AirMeta' })).toBeDisabled()
+    const airmeta = await screen.findByRole('article', { name: 'AirMeta' })
+    expect(within(airmeta).queryByRole('switch')).toBeNull()
+    expect(within(airmeta).getByText(/Spotify charts via kworb/)).toBeInTheDocument()
+    expect(within(airmeta).getByRole('button', { name: 'How AirMeta is read: Via AirMeta' })).toBeDisabled()
 
     const anizip = screen.getByRole('article', { name: 'ani.zip' })
     expect(within(anizip).getByText('Not served by AirMeta now')).toBeInTheDocument()

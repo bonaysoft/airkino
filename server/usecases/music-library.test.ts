@@ -161,7 +161,7 @@ describe('saving a music album', () => {
 
     await saveMusicAlbum(deps, 'user-1', mediaKey)
 
-    expect(read).toHaveBeenCalledExactlyOnceWith(id, true)
+    expect(read).toHaveBeenCalledExactlyOnceWith(id)
     expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({ coverUrl: cover, externalId: mediaKey }))
     expect(getTracks()).toMatchObject([{ coverUrl: cover, release: { coverUrl: cover } }])
   })

@@ -48,7 +48,9 @@ outside service their instance uses. A source that requires an instance key has 
 setting. TMDB and fanart.tv use AirMeta or an optional instance key and stay on while
 either is available. A source that needs no credentials stays on while available,
 unless it changes what titles show:
-Bangumi (off by default), Douban Book and Google Books (on by default) keep a switch.
+Bangumi starts off and Douban Book starts on when available. Both have switches.
+AirMeta has one row for its composed data. List upstreams used only by composed endpoints
+in the AirMeta row’s description.
 Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`

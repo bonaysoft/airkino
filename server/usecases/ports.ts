@@ -1446,19 +1446,12 @@ export type MetadataProviderId =
   | 'omdb'
   | 'fanart'
   | 'mdblist'
-  | 'listenbrainz'
-  | 'deezer'
-  | 'applemusic'
-  | 'kworb'
-  | 'wikidata'
-  | 'wikipedia'
   | 'tvmaze'
   | 'anizip'
   | 'bangumi'
   | 'qidian'
   | 'jjwxc'
   | 'doubanbook'
-  | 'googlebooks'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1642,46 +1635,20 @@ export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroun
 }
 
 export interface MusicDetailProvider {
-  album(mbid: string, showDeezerArtwork?: boolean): Promise<MusicAlbumDetails & { degraded: boolean }>
-  recording(mbid: string, showDeezerArtwork?: boolean): Promise<MusicRecordingDetails>
+  album(mbid: string): Promise<MusicAlbumDetails & { degraded: boolean }>
+  recording(mbid: string): Promise<MusicRecordingDetails>
   artist(mbid: string, language: string): Promise<Omit<MusicArtistDetails, 'albums'>>
   similar(mbid: string): Promise<NonNullable<MusicArtistDetails['similarArtists']>>
 }
 
 export interface ArtistAlbumsProvider {
-  read(
-    mbid: string,
-    showDeezerArtwork?: boolean,
-  ): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
-}
-
-/** Where an artist's biography is read: AirMeta's mirrors, absent when AirMeta does not list one. */
-export interface ArtistProfileSources {
-  wikidata?: string
-  wikipedia?: string
-}
-
-/** Reads an artist's biography (Wikidata → English Wikipedia). Never throws. */
-export interface ArtistProfileProvider {
-  profile(
-    sources: ArtistProfileSources,
-    artist: Pick<MusicArtistLookup, 'wikidataId'>,
-  ): Promise<Pick<MusicArtistDetails, 'biography'>>
-  /**
-   * A person's Wikidata item: their English Wikipedia summary, and the Douban ids it holds for them
-   * (P6441: book-author and person ids). Never throws.
-   */
-  person(
-    sources: ArtistProfileSources,
-    wikidataId: string,
-  ): Promise<{ biography: MusicArtistDetails['biography']; doubanIds: string[] }>
+  read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
 }
 
 /** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
 export interface MusicSourceTargets {
   musicbrainz: SourceTarget
   coverArt: SourceTarget
-  /** ListenBrainz charts: AirMeta's mirror when it lists ListenBrainz, otherwise ListenBrainz itself; null while it is off. */
 }
 
 export interface MediaProvider {

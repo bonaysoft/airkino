@@ -86,22 +86,27 @@ describe('composed books', () => {
     expect(await readDoubanCover(fixture(null).deps, 'https://cover.test')).toBeInstanceOf(Response)
   })
 
-  it('excludes disabled sources and drops Douban-only rows from legacy responses', async () => {
+  it('excludes disabled Douban data and preserves the composed Google Books rating', async () => {
     const { deps, url, fetcher } = fixture({
       items: [bookWork(), bookWork({ work: null, doubanId: '123' })],
       pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
     })
     vi.spyOn(deps.metadataSettingsRepo, 'listAddons').mockResolvedValue([
       { id: 'doubanbook', enabled: false, apiKey: null, updatedAt: '2026-12-05T00:00:00Z' },
-      { id: 'googlebooks', enabled: false, apiKey: null, updatedAt: '2026-12-05T00:00:00Z' },
     ])
     expect((await searchBooks(deps, '沙丘', 1, 20)).results.map(({ mediaKey }) => mediaKey)).toEqual([
       'openlibrary:work:OL1W',
     ])
-    expect(url().searchParams.get('exclude')).toBe('douban,googlebooks')
+    expect(url().searchParams.get('exclude')).toBe('douban')
     fetcher.mockResolvedValueOnce(Response.json(bookWork({ rating: { value: 4, count: 5, source: 'googlebooks' } })))
-    expect((await getBook(deps, 'openlibrary:work:OL1W')).rating).toBeNull()
-    expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('exclude')).toBe('douban,googlebooks')
+    expect((await getBook(deps, 'openlibrary:work:OL1W')).rating).toEqual({
+      value: 4,
+      votes: 5,
+      scale: 5,
+      url: null,
+      source: 'googlebooks',
+    })
+    expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('exclude')).toBe('douban')
   })
 
   it('uses the held ISBN for an unmatched Douban work', async () => {

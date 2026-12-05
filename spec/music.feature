@@ -67,10 +67,9 @@ Feature: Music
 
   @music/charts-through-airmeta @usecase
   Scenario: ListenBrainz charts are available through AirMeta
-    Given AirMeta lists ListenBrainz
+    Given AirMeta serves the composed ListenBrainz chart
     When a member opens a ListenBrainz chart
     Then Airkino reads the composed chart from AirMeta's /v1/charts endpoint
-    And the chart is unavailable when AirMeta does not list ListenBrainz
 
   @music/artist-profile @api
   Scenario: An artist page shows the artist's photo, a wide photo and their biography
@@ -242,11 +241,11 @@ Feature: Music
 
   @music/charts-spotify-by-country @usecase
   Scenario: A country's song chart is Spotify's daily chart from kworb.net, with how songs move
-    Given AirMeta lists kworb.net
+    Given AirMeta serves the composed Spotify chart
     When a member picks a country Spotify charts and looks at songs
     Then Spotify's daily songs there are read from kworb.net through AirMeta, each with its move since the day before, or new or back on the chart
     And each song shows the cover of the album MusicBrainz files it under, else of the very song on the country's Apple Music chart or on Deezer
-    And kworb.net is listed on Admin › Metadata › Sources, always on while AirMeta serves it
+    And the AirMeta row on Admin › Metadata › Sources lists kworb.net among its upstreams
     And Discover names the chart it shows: Spotify, or Apple Music when Spotify's cannot be read
     And for a country Spotify does not chart, or while kworb.net cannot be read, the songs come from Apple Music
     And Discover's opening and Songs views start with a rail of the songs most played in the country of the browser's language, named with its source, whose All opens that country's chart
