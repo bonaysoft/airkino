@@ -133,6 +133,19 @@ it('signs requests and same-origin redirects using the stored key without a lice
   expect(headers[2].get('DPoP')).toBeNull()
   expect(headers[2].get('X-Airkino-Instance-Id')).toBeNull()
 
+  const certificate = await new SignJWT({ exp: Math.floor(Date.now() / 1000) + 60 })
+    .setProtectedHeader({ alg: 'HS256' })
+    .sign(new Uint8Array(32))
+  const licensed = createAirMetaTransport(
+    origin,
+    async () => ({ ...(await registration()), license: license(certificate) }),
+    { send, credentialsSecret: () => secret },
+  )
+  await licensed.fetch(`${origin}/v1/providers`)
+  const licensedHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
+  expect(licensedHeaders.get('DPoP')).toBeTruthy()
+  expect(licensedHeaders.get('Authorization')).toBeNull()
+
   const unreadable = createAirMetaTransport(origin, registration, {
     send,
     credentialsSecret: () => secret + '-changed',
