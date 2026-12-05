@@ -58,13 +58,9 @@ export async function getMusicAlbumDetails(mediaKey: string): Promise<MusicAlbum
   return albumDetails(resource, 'preferredEdition' in resource ? resource.preferredEdition : resource)
 }
 
-/**
- * An album without its tracks, from one MusicBrainz read: its preferred edition is linked as
- * `links.preferredEdition` and read with `getMusicAlbumEdition`.
- */
 export async function getMusicAlbum(mediaKey: string): Promise<CatalogAlbum> {
   return apiRequest<CatalogAlbum>(
-    `/api/catalog/albums/${encodeURIComponent(mediaKey)}?edition=link`,
+    `/api/catalog/albums/${encodeURIComponent(mediaKey)}`,
     'Failed to load music album details.',
   )
 }

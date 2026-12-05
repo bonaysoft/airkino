@@ -17,12 +17,35 @@ import type {
   MusicLibraryRepo,
   MusicLibraryTrackRow,
 } from '@server/usecases/ports'
-import { and, asc, desc, eq, isNotNull, isNull, like, or } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, isNotNull, isNull, like, lte, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
 export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
   return {
+    listAlbumsDueForCover(now, limit) {
+      const held = db
+        .select({ id: musicLibraryFiles.id })
+        .from(musicLibraryFiles)
+        .innerJoin(storages, eq(storages.id, musicLibraryFiles.storageId))
+        .where(
+          and(
+            eq(musicLibraryFiles.albumId, musicLibraryAlbums.id),
+            isNull(musicLibraryFiles.deletedAt),
+            eq(storages.isEnabled, true),
+            isNull(storages.deletedAt),
+          ),
+        )
+      return db
+        .select({ id: musicLibraryAlbums.id, albumKey: musicLibraryAlbums.albumKey })
+        .from(musicLibraryAlbums)
+        .where(and(lte(musicLibraryAlbums.coverRetryAt, now), exists(held)))
+        .orderBy(asc(musicLibraryAlbums.coverRetryAt), asc(musicLibraryAlbums.id))
+        .limit(limit)
+    },
+    async updateAlbumCover(id, coverUrl, coverRetryAt) {
+      await db.update(musicLibraryAlbums).set({ coverUrl, coverRetryAt }).where(eq(musicLibraryAlbums.id, id))
+    },
     async upsertAlbum(album, now) {
       const [row] = await db
         .insert(musicLibraryAlbums)
@@ -34,6 +57,7 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
           artistKey: album.artistKey,
           releaseYear: album.releaseYear,
           coverUrl: album.coverUrl,
+          coverRetryAt: album.coverRetryAt,
           genresJson: JSON.stringify(album.genres),
           tracksJson: JSON.stringify(album.tracks),
           createdAt: now,
@@ -46,7 +70,8 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
             artist: album.artist,
             artistKey: album.artistKey,
             releaseYear: album.releaseYear,
-            coverUrl: album.coverUrl,
+            coverUrl: album.coverUrl ?? undefined,
+            coverRetryAt: album.coverRetryAt || undefined,
             genresJson: JSON.stringify(album.genres),
             tracksJson: JSON.stringify(album.tracks),
             updatedAt: now,
@@ -158,6 +183,7 @@ function toAlbum(row: MusicLibraryAlbumRow): MusicLibraryAlbumRecord {
     artistKey: row.artistKey,
     releaseYear: row.releaseYear,
     coverUrl: row.coverUrl,
+    coverRetryAt: row.coverRetryAt,
     genres: parseList<string>(row.genresJson).filter((item) => typeof item === 'string'),
     tracks: parseList<AlbumTrack>(row.tracksJson),
     createdAt: row.createdAt,

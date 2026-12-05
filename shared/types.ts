@@ -512,7 +512,18 @@ export interface MusicArtistDetails {
   photoUrl: string | null
   /** A wide photo of the artist from fanart.tv, for the top of the page. */
   backgroundUrl: string | null
-  /** The English Wikipedia summary of the artist, with a link to the full article. */
+  requestedId?: string
+  degraded?: boolean
+  imageSource?: 'deezer' | 'fanart' | null
+  sourceLinks?: { deezerId: string | null; wikidataId: string | null }
+  similarArtists?: {
+    mbid: string | null
+    deezerId: string
+    name: string
+    imageUrl: string | null
+    thumbnailUrl: string | null
+  }[]
+  /** The Wikipedia summary of the artist, with a link to the full article. */
   biography: { summary: string; url: string } | null
 }
 
@@ -766,10 +777,6 @@ export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
 /** Whether an instance music source's sign-in still works (Admin › Indexers › Music sources). */
 export const MUSIC_SOURCE_STATUSES = ['connected', 'reauth_required', 'error'] as const
 export type MusicSourceStatus = (typeof MUSIC_SOURCE_STATUSES)[number]
-
-/** Whether resolved music artwork or an artist profile was found or remembered as missing until retry. */
-export const MUSIC_ARTWORK_STATUSES = ['found', 'missing'] as const
-export type MusicArtworkStatus = (typeof MUSIC_ARTWORK_STATUSES)[number]
 
 /**
  * What a sign-in attempt signs in. Only an administrator's music source signs in now: members link

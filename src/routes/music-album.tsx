@@ -500,7 +500,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const saved = useSavedAlbums()
   const playAlbum = usePlayAlbum()
   const artist = details.data ?? null
-  const mine = (library.data ?? []).filter((album) => album.artistKey === key)
+  const mine = (library.data ?? []).filter((album) => album.artistKey === (artist?.mediaKey ?? key))
   const held = new Set(mine.map((album) => album.mediaKey))
   const others = (artist?.albums ?? []).filter((album) => !held.has(album.mediaKey))
 
@@ -573,6 +573,19 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
               liked={saved.has(album.mediaKey)}
               onLike={() => saved.toggle(album.mediaKey)}
               onPlay={() => void playAlbum(album.mediaKey)}
+            />
+          ))}
+        </ArtistShelf>
+      ) : null}
+      {artist.similarArtists?.length ? (
+        <ArtistShelf title={t('musicSimilarArtists')}>
+          {artist.similarArtists.map((similar) => (
+            <ArtistCard
+              key={similar.deezerId}
+              to={similar.mbid ? artistPath(`musicbrainz:artist:${similar.mbid}`) : null}
+              name={similar.name}
+              subtitle=""
+              coverUrl={similar.thumbnailUrl ?? similar.imageUrl}
             />
           ))}
         </ArtistShelf>

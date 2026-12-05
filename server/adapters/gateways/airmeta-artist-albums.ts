@@ -46,7 +46,7 @@ export function createAirMetaArtistAlbums(
         await response.body?.cancel()
         throw new MusicProviderError(
           `Artist albums could not be read (${response.status})`,
-          502,
+          response.status === 404 ? 404 : 502,
           'ARTIST_ALBUMS_FAILED',
         )
       }
