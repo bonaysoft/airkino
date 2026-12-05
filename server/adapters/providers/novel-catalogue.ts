@@ -53,7 +53,7 @@ export function createNovelCatalogue(fetchImpl = fetch): NovelCatalogueProvider 
     const timeout = AbortSignal.timeout(15_000)
     const response = await fetchImpl(`${baseUrl}${path}`, {
       headers: { Accept: 'application/json' },
-      redirect: 'error',
+      redirect: 'manual',
       signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     }).catch(() => null)
     options?.signal?.throwIfAborted()

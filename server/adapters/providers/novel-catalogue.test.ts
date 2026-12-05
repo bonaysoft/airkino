@@ -67,7 +67,7 @@ describe('the AirMeta novel catalogue', () => {
     ])
     for (const [, options] of fetch.mock.calls) {
       expect(new Headers(options?.headers).get('Authorization')).toBeNull()
-      expect(options?.redirect).toBe('error')
+      expect(options?.redirect).toBe('manual')
     }
   })
 

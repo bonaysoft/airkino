@@ -44,7 +44,7 @@ Feature: Novels
     And opening a full chart keeps the selected filters
 
   @novels/airmeta-catalogue @web
-  Scenario: Discover browses the full novel catalogue by genre
+  Scenario: Discover browses the novel catalogue by genre
     Given AirMeta offers novels and genres for 起点
     When a member chooses 起点, switches to the catalogue and chooses a genre in Discover
     Then the page lists novels from that genre in the catalogue
