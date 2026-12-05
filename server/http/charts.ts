@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
+import { isAirMetaAvailable } from '@server/usecases/metadata-addon-state'
 import {
   isMusicChartSource,
   musicChartSourceAvailable,
@@ -38,19 +39,20 @@ const entriesQuery = z
 export function registerChartRoutes(routes: Hono<AppEnv>) {
   routes.get('/charts', async (c) => {
     const deps = c.get('deps')
-    const sources = [...new Set(chartDefinitions.map(({ source }) => source).filter(isMusicChartSource))]
-    const available = await Promise.all(sources.map((source) => musicChartSourceAvailable(deps, source)))
-    const hidden = new Set(sources.filter((_, index) => !available[index]))
+    const available = await isAirMetaAvailable(deps)
     const items = chartDefinitions
-      .filter(({ source }) => !isMusicChartSource(source) || !hidden.has(source))
+      .filter(({ source }) => source === 'tmdb' || available)
+      .filter(({ source }) => !isMusicChartSource(source) || musicChartSourceAvailable(deps, source))
       .map((chart) => representation(c, chart))
     return c.json({ items })
   })
   routes.get('/charts/:chartId', async (c) => {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
+    const deps = c.get('deps')
     if (
       !chart ||
-      (isMusicChartSource(chart.source) && !(await musicChartSourceAvailable(c.get('deps'), chart.source)))
+      (isMusicChartSource(chart.source) && !musicChartSourceAvailable(deps, chart.source)) ||
+      (chart.source !== 'tmdb' && !(await isAirMetaAvailable(deps)))
     ) {
       return problem(c, 404, 'not-found', 'Chart not found')
     }

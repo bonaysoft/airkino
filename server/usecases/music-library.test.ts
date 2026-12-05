@@ -161,7 +161,7 @@ describe('saving a music album', () => {
 
     await saveMusicAlbum(deps, 'user-1', mediaKey)
 
-    expect(read).toHaveBeenCalledExactlyOnceWith(id, true)
+    expect(read).toHaveBeenCalledExactlyOnceWith(id)
     expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({ coverUrl: cover, externalId: mediaKey }))
     expect(getTracks()).toMatchObject([{ coverUrl: cover, release: { coverUrl: cover } }])
   })
@@ -203,7 +203,6 @@ describe('saving a music album', () => {
     expect(details).toHaveBeenCalledWith(
       {
         musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
-        coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
       },
       'musicbrainz:release-group:album',
     )

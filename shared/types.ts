@@ -1464,22 +1464,17 @@ export interface AppRuntimeConfig {
 
 /** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
 export const METADATA_ADDON_IDS = [
+  'airmeta',
   'omdb',
   'fanart',
   'mdblist',
   'bangumi',
-  'deezer',
-  'applemusic',
-  'kworb',
-  'listenbrainz',
-  'wikipedia',
   'tvmaze',
   'anizip',
   'qidian',
   'jjwxc',
   'daosearch',
   'doubanbook',
-  'googlebooks',
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
@@ -1510,6 +1505,7 @@ export interface MetadataAddonPatch {
 
 /** Every provider the Sources tab shows a live sample for. */
 export const METADATA_SAMPLE_PROVIDERS = [
+  'airmeta',
   'tmdb',
   'musicbrainz',
   'openlibrary',
@@ -1517,18 +1513,12 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'fanart',
   'mdblist',
   'bangumi',
-  'deezer',
-  'applemusic',
-  'kworb',
-  'listenbrainz',
-  'wikipedia',
   'tvmaze',
   'anizip',
   'qidian',
   'jjwxc',
   'daosearch',
   'doubanbook',
-  'googlebooks',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 

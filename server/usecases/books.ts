@@ -30,18 +30,14 @@ export async function readComposedBook<K extends keyof ComposedBookResponses>(
   kind: K,
   options?: MetadataReadOptions & { evenIfOff?: boolean },
 ) {
-  const [douban, google] = await Promise.all([
-    addonSources(deps, 'doubanbook', options),
-    addonSources(deps, 'googlebooks', options),
-  ])
+  const douban = await addonSources(deps, 'doubanbook', options)
   if (!douban?.doubanbook && /^(?:charts\/douban-|(?:works|authors)\/douban%3A)/.test(path)) {
     throw new BookProviderError('Douban Book is turned off.', 404)
   }
   if (!deps.composedBooks) throw new BookProviderError('AirMeta books unavailable', 502)
-  const exclude = [...(!douban ? ['douban'] : []), ...(!google ? ['googlebooks'] : [])]
-  if (exclude.length) params.set('exclude', exclude.join(','))
+  if (!douban) params.set('exclude', 'douban')
   const data = await deps.composedBooks.read(kind, path, params, options)
-  return { data, douban: Boolean(douban), google: Boolean(google) }
+  return { data, douban: Boolean(douban) }
 }
 
 const workKey = (id: string) => buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id })
@@ -149,11 +145,7 @@ export async function getBook(
     throw new BookProviderError('Unsupported book media key', 400)
   }
   const id = key.provider === 'openlibrary' ? key.id : `${key.provider === 'doubanbook' ? 'douban' : 'isbn'}:${key.id}`
-  const {
-    data: book,
-    douban,
-    google,
-  } = await readComposedBook(
+  const { data: book, douban } = await readComposedBook(
     deps,
     `works/${encodeURIComponent(id)}`,
     new URLSearchParams(language ? { lang: language } : {}),
@@ -163,7 +155,7 @@ export async function getBook(
   const work = book.work ? workKey(book.work) : null
   const isbn = book.requestedId.startsWith('isbn:') ? book.requestedId.slice(5) : book.isbns13[0]
   const canonical = work ?? (isbn ? isbnKey(isbn) : mediaKey)
-  const rating = book.rating && (book.rating.source === 'doubanbook' ? douban : google) ? book.rating : null
+  const rating = book.rating && (book.rating.source !== 'doubanbook' || douban) ? book.rating : null
   const editions = book.editions.map(({ key, title, year, isbn13, language }) => ({
     mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: key }),
     openLibraryId: key,

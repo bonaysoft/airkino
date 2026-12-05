@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getMusicArtistPage } from './music-artist'
+import { MusicProviderError } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const requested = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'
@@ -37,19 +39,12 @@ function fixture(providers: string[], managed = true) {
 
 describe('composed artist page', () => {
   it('uses the requested ID for the header and the canonical ID for both shelves [spec: music/artist-photo-deezer-first]', async () => {
-    const { deps, artist, similar, discography } = fixture([
-      'musicbrainz',
-      'coverartarchive',
-      'deezer',
-      'fanart',
-      'wikidata',
-      'wikipedia',
-    ])
+    const { deps, artist, similar, discography } = fixture(['musicbrainz', 'fanart'])
     const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`, 'member')
     expect(artist).toHaveBeenCalledOnce()
     expect(artist).toHaveBeenCalledWith(requested, 'zh-CN')
     expect(similar).toHaveBeenCalledWith(canonical)
-    expect(discography).toHaveBeenCalledWith(canonical, true)
+    expect(discography).toHaveBeenCalledWith(canonical)
     expect(page).toMatchObject({
       mbid: canonical,
       photoUrl: expect.any(String),
@@ -59,15 +54,31 @@ describe('composed artist page', () => {
     })
   })
 
-  it('omits artwork and biography from unavailable sources', async () => {
-    const { deps, similar } = fixture(['musicbrainz', 'coverartarchive'])
+  it('keeps composed artwork and biography when fanart.tv is unavailable', async () => {
+    const { deps, similar } = fixture(['musicbrainz'])
     await expect(getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)).resolves.toMatchObject({
-      photoUrl: null,
+      photoUrl: expect.any(String),
       backgroundUrl: null,
-      biography: null,
+      biography: expect.any(Object),
+      similarArtists: [{ mbid: null }],
+    })
+    expect(similar).toHaveBeenCalledWith(canonical)
+  })
+
+  it('keeps the artist page when similar artists fail and propagates AirMeta cooldowns', async () => {
+    const { deps, similar, discography } = fixture(['musicbrainz'])
+    const key = `musicbrainz:artist:${requested}`
+    similar.mockRejectedValueOnce(new MusicProviderError('Similar artists unavailable', 502, 'MUSIC_DETAIL_FAILED'))
+    await expect(getMusicArtistPage(deps, key)).resolves.toMatchObject({
+      name: 'Radiohead',
+      biography: expect.any(Object),
       similarArtists: [],
     })
-    expect(similar).not.toHaveBeenCalled()
+    expect(discography).toHaveBeenCalledWith(canonical)
+
+    const busy = new MetadataBusyError(30)
+    similar.mockRejectedValueOnce(busy)
+    await expect(getMusicArtistPage(deps, key)).rejects.toBe(busy)
   })
 
   it('respects custom MusicBrainz configuration and rejects malformed IDs', async () => {

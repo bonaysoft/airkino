@@ -34,7 +34,6 @@ describe('AirMeta', () => {
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
 
     expect(cloud.baseUrl('tmdb')).toBe('https://metadata.airkino.test/v1/tmdb')
-    expect(cloud.baseUrl('coverartarchive')).toBe('https://metadata.airkino.test/v1/coverartarchive')
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledWith('https://metadata.airkino.test/v1/providers', {
       headers: { Accept: 'application/json' },
@@ -104,14 +103,19 @@ describe('AirMeta', () => {
       return Response.json({ responses: responses.length === 50 ? responses : responses.slice(1) })
     })
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
-    const reads = Array.from({ length: 52 }, (_, index) => ({ provider: 'deezer' as const, path: `artist/${index}` }))
+    const reads = Array.from({ length: 52 }, (_, index) => ({
+      provider: 'musicbrainz' as const,
+      path: `artist/${index}`,
+    }))
 
     const answers = await cloud.batch(reads)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.airkino.test/v1/batch')
-    expect(bodies[1]).toEqual({ requests: [{ path: '/v1/deezer/artist/50' }, { path: '/v1/deezer/artist/51' }] })
-    expect(answers[0]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/0' } })
-    expect(answers[50]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/51' } })
+    expect(bodies[1]).toEqual({
+      requests: [{ path: '/v1/musicbrainz/artist/50' }, { path: '/v1/musicbrainz/artist/51' }],
+    })
+    expect(answers[0]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/0' } })
+    expect(answers[50]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/51' } })
     expect(answers[51]).toEqual({ status: 502, body: null })
   })
 
@@ -126,12 +130,15 @@ describe('AirMeta', () => {
       return Response.json({ responses: body.requests.map(({ path }) => ({ status: 200, body: { path } })) })
     })
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
-    const reads = Array.from({ length: 120 }, (_, index) => ({ provider: 'deezer' as const, path: `artist/${index}` }))
+    const reads = Array.from({ length: 120 }, (_, index) => ({
+      provider: 'musicbrainz' as const,
+      path: `artist/${index}`,
+    }))
 
     const answers = await cloud.batch(reads)
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(answers).toHaveLength(120)
-    expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/deezer/artist/49' } })
+    expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/49' } })
     expect(answers[50]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
     expect(answers[99]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
     expect(answers[100]).toEqual({ status: 502, body: null })

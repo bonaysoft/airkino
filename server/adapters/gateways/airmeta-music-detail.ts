@@ -59,10 +59,9 @@ const similar = z.object({
   items: z.array(images.extend({ deezerId: z.string(), name: z.string(), mbid: str })).max(20),
 })
 
-function cover(value: z.infer<typeof detail>, showDeezerArtwork: boolean, backUrl: string | null = null) {
-  const suppress = !showDeezerArtwork && value.coverSource === 'deezer'
-  const image = suppress ? null : value.imageUrl
-  const thumbnail = suppress ? null : value.thumbnailUrl
+function cover(value: z.infer<typeof detail>, backUrl: string | null = null) {
+  const image = value.imageUrl
+  const thumbnail = value.thumbnailUrl
   return {
     frontUrl: image ?? value.fallbackImageUrl,
     frontThumbnailUrl: thumbnail ?? image ?? value.fallbackImageUrl,
@@ -97,7 +96,7 @@ export function createAirMetaMusicDetail(
     return parsed.data
   }
   return {
-    async album(mbid, showDeezerArtwork = true) {
+    async album(mbid) {
       const value = await read(`/v1/albums/${encodeURIComponent(mbid)}`, mbid, album)
       const mediaKey = key('release-group', value.releaseGroup)
       const preferred = value.preferredRelease
@@ -145,7 +144,7 @@ export function createAirMetaMusicDetail(
         primaryType: value.primaryType,
         secondaryTypes: value.secondaryTypes,
         disambiguation: null,
-        coverArt: cover(value, showDeezerArtwork, value.backImageUrl),
+        coverArt: cover(value, value.backImageUrl),
         releaseMbid: preferred?.mbid ?? null,
         preferredRelease: preferred && {
           ...asEdition(preferred),
@@ -160,7 +159,7 @@ export function createAirMetaMusicDetail(
         genres: value.genres,
       }
     },
-    async recording(mbid, showDeezerArtwork = true) {
+    async recording(mbid) {
       const value = await read(`/v1/recordings/${encodeURIComponent(mbid)}`, mbid, recording)
       const album = value.album
       return {
@@ -176,7 +175,7 @@ export function createAirMetaMusicDetail(
           title: album.title,
           releaseYear: album.year == null ? null : String(album.year),
           primaryType: null,
-          coverArt: cover(value, showDeezerArtwork),
+          coverArt: cover(value),
         },
       }
     },

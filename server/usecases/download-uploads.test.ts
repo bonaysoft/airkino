@@ -453,7 +453,7 @@ describe('download upload usecases', () => {
         mediaSourcesRepo: { findEnabled: async () => null },
         metadataCloud: {
           baseUrl: () => 'https://mb.example.test',
-          providers: async () => ['musicbrainz', 'coverartarchive'],
+          providers: async () => ['musicbrainz'],
         },
         musicLibraryRepo: {
           findAlbum: async () => null,
@@ -490,7 +490,7 @@ describe('download upload usecases', () => {
         mediaSourcesRepo: { findEnabled: async () => null },
         metadataCloud: {
           baseUrl: () => 'https://mb.example.test',
-          providers: async () => ['musicbrainz', 'coverartarchive'],
+          providers: async () => ['musicbrainz'],
         },
         musicCollectionsRepo: { getTrackByMediaKey: async () => ({ musicbrainz }) },
         musicLibraryRepo: {

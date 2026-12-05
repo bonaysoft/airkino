@@ -29,7 +29,6 @@ import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
-import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { doubanLibraryImporter } from './adapters/providers/douban'
@@ -283,10 +282,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicProvider: withComposedMusicSearch(
       createMusicBrainzMusicProvider(config.metadataOrigin),
       createAirMetaMusicSearch(config.metadataOrigin),
-      { metadataCloud, metadataSettingsRepo },
       metadataCloud.baseUrl('musicbrainz'),
     ),
-    artistProfile: artistProfileProvider,
     musicDetail: createAirMetaMusicDetail(config.metadataOrigin),
     artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
     musicCharts: charts.deezer,

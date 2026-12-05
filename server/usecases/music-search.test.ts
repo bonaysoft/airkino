@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from './deps'
 import { withComposedMusicSearch } from './music-search'
 import type { MusicProvider, MusicSourceTargets } from './ports'
 
@@ -8,7 +7,7 @@ const targets = { musicbrainz: { baseUrl, language: 'en' } } as MusicSourceTarge
 const input = { q: 'Artist', page: 1, pageSize: 20 }
 
 describe('composed music search source settings', () => {
-  it('uses search only while the source is managed and Deezer is listed', async () => {
+  it('uses composed search for managed MusicBrainz and the catalogue for custom MusicBrainz', async () => {
     const provider = {
       details: vi.fn(),
       search: vi.fn(),
@@ -16,9 +15,7 @@ describe('composed music search source settings', () => {
       searchSongs: vi.fn(),
     } as unknown as MusicProvider
     const search = { albums: vi.fn(), artists: vi.fn(), songs: vi.fn() }
-    const providers = vi.fn().mockResolvedValue(['deezer'])
-    const deps = { metadataCloud: { baseUrl: () => baseUrl, providers } } as unknown as Deps
-    const composed = withComposedMusicSearch(provider, search, deps, baseUrl)
+    const composed = withComposedMusicSearch(provider, search, baseUrl)
     const options = { signal: new AbortController().signal }
     await composed.search(targets, input, 5, options)
     await composed.searchArtists(targets, 'Artist')
@@ -34,8 +31,5 @@ describe('composed music search source settings', () => {
     expect(provider.search).toHaveBeenCalledExactlyOnceWith(custom, input, undefined, undefined)
     expect(provider.searchArtists).toHaveBeenCalledExactlyOnceWith(custom, 'Artist', undefined, undefined)
     expect(provider.searchSongs).toHaveBeenCalledExactlyOnceWith(custom, 'Song', undefined, undefined)
-    providers.mockResolvedValue([])
-    await expect(composed.search(targets, input)).rejects.toMatchObject({ code: 'MUSIC_SEARCH_UNAVAILABLE' })
-    expect(search.albums).toHaveBeenCalledTimes(1)
   })
 })

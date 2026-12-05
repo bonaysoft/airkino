@@ -2,7 +2,6 @@ import type { MediaSourceKind } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
-  COVER_ART_ARCHIVE_DIRECT_BASE,
   checkMediaSourceHealth,
   createMediaSource,
   deleteMediaSource,
@@ -33,7 +32,7 @@ function sourceRecord(overrides: Partial<MediaSourceRecord> = {}): MediaSourceRe
   }
 }
 
-function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz', 'coverartarchive']): MetadataCloud {
+function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz']): MetadataCloud {
   return {
     baseUrl: (provider) => `https://metadata.airkino.test/v1/${provider}`,
     providers: async () => providers,
@@ -119,34 +118,29 @@ describe('resolveSourceTarget', () => {
     expect((await resolveSourceTarget(depsWith({ tmdb: sourceRecord() }), 'tmdb')).language).toBe('en-US')
   })
 
-  it('reads MusicBrainz and Cover Art Archive directly without a source or a cloud listing', async () => {
+  it('reads MusicBrainz directly without a source or a cloud listing', async () => {
     await expect(resolveMusicTargets(depsWith({}))).resolves.toEqual({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
-      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
     })
     await expect(resolveMusicTargets(depsWith({}, cloud(['tmdb'])))).resolves.toMatchObject({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE },
-      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE },
     })
   })
 
-  it('reads music through the cloud by default when the cloud mirrors MusicBrainz and Cover Art Archive', async () => {
+  it('reads music through the cloud by default when the cloud mirrors MusicBrainz', async () => {
     await expect(resolveMusicTargets(depsWith({}, cloud()))).resolves.toMatchObject({
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz' },
-      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive' },
     })
   })
 
-  it('follows the MusicBrainz source mode for both music providers', async () => {
+  it('follows the configured MusicBrainz source mode', async () => {
     const official = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'managed' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: official }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
-      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
     })
     const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: own }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
-      coverArt: { baseUrl: COVER_ART_ARCHIVE_DIRECT_BASE, language: 'en-US' },
     })
   })
 })
@@ -165,11 +159,7 @@ describe('getAppRuntimeConfig', () => {
       openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
       novelsEnabled: false,
     })
-    // MusicBrainz covers come from Cover Art Archive, so the cloud must mirror both.
-    await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb', 'musicbrainz'])))).resolves.toMatchObject({
-      musicbrainz: { managedAvailable: false },
-    })
-    await expect(getAppRuntimeConfig(depsWith({}, cloud()))).resolves.toMatchObject({
+    await expect(getAppRuntimeConfig(depsWith({}, cloud(['musicbrainz'])))).resolves.toMatchObject({
       musicbrainz: { mode: 'managed', managedAvailable: true, configured: true },
     })
   })

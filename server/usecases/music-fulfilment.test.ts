@@ -14,7 +14,7 @@ import {
 } from './ports'
 
 vi.mock('./media-sources', () => ({
-  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' }, coverArt: { baseUrl: 'caa' } }),
+  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 vi.mock('./music-downloads', () => ({
   startSourceSongDownload: vi.fn(async (_deps, _env, input: { track: { title: string }; idempotencyKey: string }) => ({

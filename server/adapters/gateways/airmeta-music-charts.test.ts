@@ -64,7 +64,7 @@ describe('AirMeta charts', () => {
     )
   })
 
-  it('reads Spotify standings and ListenBrainz releases with one request per list', async () => {
+  it('reads Spotify standings and ListenBrainz releases with one request per list [spec: music/charts-through-airmeta]', async () => {
     const fetch = vi.fn(async () =>
       Response.json({
         items: [

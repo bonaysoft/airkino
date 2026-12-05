@@ -213,10 +213,7 @@ async function startOutsideServices(track: Video, seeder: Seeder): Promise<Outsi
     }
     if (path === '/v1/providers') {
       return json(200, {
-        providers: [
-          { id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' },
-          { id: 'coverartarchive', name: 'Cover Art Archive', basePath: '/v1/coverartarchive' },
-        ],
+        providers: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' }],
       })
     }
     if (path === `/v1/albums/${RELEASE_GROUP}`) {

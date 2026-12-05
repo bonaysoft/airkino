@@ -25,7 +25,6 @@ import { ResourceUnavailableError } from './resource-errors'
 
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
 export const MUSICBRAINZ_DIRECT_API_BASE = 'https://musicbrainz.org/ws/2'
-export const COVER_ART_ARCHIVE_DIRECT_BASE = 'https://coverartarchive.org'
 export const OPEN_LIBRARY_DIRECT_BASE = 'https://openlibrary.org'
 
 export async function listMediaSources(deps: Deps): Promise<MediaSourceSummary[]> {
@@ -82,21 +81,18 @@ export async function deleteMediaSource(deps: Deps, id: string): Promise<boolean
   return deleted
 }
 
-/** Each media source kind, the providers its mode governs, and the provider's own API. */
-/** The providers a media source governs; the add-ons and ListenBrainz are read elsewhere. */
-type SourceProviderId = Extract<MetadataProviderId, 'tmdb' | 'musicbrainz' | 'coverartarchive' | 'openlibrary'>
+/** The providers governed by the primary source settings. */
+type SourceProviderId = Extract<MetadataProviderId, 'tmdb' | 'musicbrainz' | 'openlibrary'>
 
 const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly SourceProviderId[]> = {
   tmdb: ['tmdb'],
-  // Covers come from Cover Art Archive, which keys them by MusicBrainz ids.
-  musicbrainz: ['musicbrainz', 'coverartarchive'],
+  musicbrainz: ['musicbrainz'],
   openlibrary: ['openlibrary'],
 }
 
 const DIRECT_API_BASE: Record<SourceProviderId, string> = {
   tmdb: TMDB_DIRECT_API_BASE,
   musicbrainz: MUSICBRAINZ_DIRECT_API_BASE,
-  coverartarchive: COVER_ART_ARCHIVE_DIRECT_BASE,
   openlibrary: OPEN_LIBRARY_DIRECT_BASE,
 }
 
@@ -107,10 +103,6 @@ const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
   tmdb: 'TMDB',
   musicbrainz: 'MusicBrainz',
   openlibrary: 'Open Library',
-}
-
-function sourceKindOf(provider: SourceProviderId): MediaSourceKind {
-  return provider === 'coverartarchive' ? 'musicbrainz' : provider
 }
 
 /**
@@ -128,11 +120,10 @@ export type ReaderLanguage = string | { userId?: string; language?: string }
  */
 export async function resolveSourceTarget(
   deps: Deps,
-  provider: SourceProviderId,
+  kind: SourceProviderId,
   reader?: ReaderLanguage,
   options?: MetadataReadOptions,
 ): Promise<SourceTarget> {
-  const kind = sourceKindOf(provider)
   const { userId, language: interfaceLanguage } = typeof reader === 'string' ? { language: reader } : (reader ?? {})
   const [record, preferences, memberLanguage] = await Promise.all([
     deps.mediaSourcesRepo.findEnabled(kind),
@@ -150,7 +141,7 @@ export async function resolveSourceTarget(
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
   const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind, options)
-  const target = targetFor(deps, kind, provider, mode, record?.credentials ?? {}, language)
+  const target = targetFor(deps, kind, mode, record?.credentials ?? {}, language)
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
   if (options?.signal) target.signal = options.signal
@@ -166,15 +157,8 @@ async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences 
   return (await deps.metadataSettingsRepo?.getPreferences()) ?? null
 }
 
-/**
- * The MusicBrainz and Cover Art Archive targets music catalogue requests use.
- */
 export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOptions): Promise<MusicSourceTargets> {
-  const [musicbrainz, coverArt] = await Promise.all([
-    resolveSourceTarget(deps, 'musicbrainz', undefined, options),
-    resolveSourceTarget(deps, 'coverartarchive', undefined, options),
-  ])
-  return { musicbrainz, coverArt }
+  return { musicbrainz: await resolveSourceTarget(deps, 'musicbrainz', undefined, options) }
 }
 
 async function defaultMode(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<MediaSourceMode> {
@@ -188,13 +172,12 @@ async function defaultMode(deps: Deps, kind: MediaSourceKind, options?: Metadata
 function targetFor(
   deps: Deps,
   kind: MediaSourceKind,
-  provider: SourceProviderId,
   mode: MediaSourceMode,
   credentials: Record<string, string>,
   language: string,
 ): SourceTarget {
   if (mode === 'managed') {
-    const baseUrl = deps.metadataCloud?.baseUrl(provider)
+    const baseUrl = deps.metadataCloud?.baseUrl(kind)
     if (!baseUrl) {
       throw new ResourceUnavailableError(
         `The official ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
@@ -202,10 +185,10 @@ function targetFor(
     }
     return { baseUrl, language }
   }
-  if (!NEEDS_CREDENTIALS[kind]) return { baseUrl: DIRECT_API_BASE[provider], language }
+  if (!NEEDS_CREDENTIALS[kind]) return { baseUrl: DIRECT_API_BASE[kind], language }
   const apiKey = credentials.apiKey?.trim()
   if (!apiKey) throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} API key is missing.`)
-  return { baseUrl: DIRECT_API_BASE[provider], auth: { apiKey }, language }
+  return { baseUrl: DIRECT_API_BASE[kind], auth: { apiKey }, language }
 }
 
 /** AirMeta mirrors every provider this source kind governs. */
@@ -274,7 +257,6 @@ async function probeMediaSource(
   try {
     const target = targetFor(
       deps,
-      record.kind,
       record.kind,
       resolveMediaSourceMode(record),
       record.credentials,

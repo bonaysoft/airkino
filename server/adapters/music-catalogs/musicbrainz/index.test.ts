@@ -3,7 +3,6 @@ import { getMusicAlbum, getMusicAlbumDetails, getMusicArtist, musicBrainzMusicPr
 
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
-  coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
 }
 const releaseGroupMbid = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
 const releaseMbid = '59211ea4-fb59-49dd-a69e-83d1666a1aa5'
@@ -238,12 +237,6 @@ describe('music provider', () => {
             { name: 'art rock', count: 3 },
             { name: 'alternative rock', count: 9 },
           ],
-          relations: [
-            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-            { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
-            { type: 'official homepage', url: { resource: 'https://www.radiohead.com/' } },
-          ],
         })
       }
       expect(url.searchParams.get('artist')).toBe(artistMbid)
@@ -279,10 +272,8 @@ describe('music provider', () => {
       beginYear: '1991',
       endYear: null,
       genres: ['alternative rock', 'art rock'],
-      deezerIds: ['399'],
-      wikidataId: 'Q44190',
     })
-    expect(String(fetch.mock.calls[0][0])).toContain('inc=genres%2Burl-rels')
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('inc')).toBe('genres')
     expect(artist.albums.map((album) => [album.title, album.releaseYear])).toEqual([
       ['In Rainbows', '2007'],
       ['OK Computer', '1997'],
@@ -323,7 +314,6 @@ describe('music provider', () => {
     await searchMusicAlbums(
       {
         musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
-        coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
       },
       { title: 'Kind of Blue' },
     )
@@ -351,7 +341,6 @@ describe('music provider', () => {
     vi.stubGlobal('fetch', fetch)
     const mirror = {
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
-      coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
     }
 
     const started = Date.now()
@@ -375,7 +364,6 @@ describe('music provider', () => {
       searchMusicAlbums(
         {
           musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
-          coverArt: { baseUrl: 'https://metadata.airkino.test/v1/coverartarchive', language: 'en-US' },
         },
         { title: 'Kid A' },
       ),

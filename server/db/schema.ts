@@ -548,7 +548,7 @@ export const mediaSources = sqliteTable(
   ],
 )
 
-// Optional metadata providers (OMDb, fanart.tv, Bangumi), one row per provider.
+// Saved add-on settings. The database constraint also accepts retired IDs in existing stores.
 export const metadataAddons = sqliteTable(
   'metadata_addons',
   {
@@ -560,7 +560,7 @@ export const metadataAddons = sqliteTable(
   (table) => [
     check(
       'metadata_addons_id_check',
-      sql`${table.id} IN (${sql.raw(METADATA_ADDON_IDS.map((id) => `'${id}'`).join(', '))})`,
+      sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi', 'deezer', 'applemusic', 'kworb', 'listenbrainz', 'wikipedia', 'tvmaze', 'anizip', 'qidian', 'jjwxc', 'daosearch', 'doubanbook', 'googlebooks')`,
     ),
   ],
 )

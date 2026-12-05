@@ -114,12 +114,12 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
       'fetch',
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'deezer' }] })
+        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'musicbrainz' }] })
         expect(url.pathname).toBe('/v1/charts/deezer/albums')
         return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
       }),
     )
-    const response = await request('/api/metadata/samples/deezer', cookie)
+    const response = await request('/api/metadata/samples/airmeta', cookie)
     expect(response.status).toBe(503)
     expect(response.headers.get('Retry-After')).toBe('35')
     expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })

@@ -300,7 +300,7 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['deezer', 'applemusic', 'kworb', 'listenbrainz', 'qidian', 'jjwxc'],
+      providers: async () => ['musicbrainz', 'qidian', 'jjwxc'],
       batch: async () => [],
     },
     novelCatalogue,
@@ -670,16 +670,21 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/albums?mode=popular')).status).toBe(422)
   })
 
-  it('does not publish chart links for music sources AirMeta does not list', async () => {
+  it('publishes composed charts when AirMeta is reachable and hides them during an outage', async () => {
     const { request, deps } = fixture()
-    deps.metadataCloud.providers = async () => ['deezer']
+    const providers = vi.spyOn(deps.metadataCloud, 'providers').mockResolvedValue(['musicbrainz'])
     const response = await request('/charts')
     const { items } = (await response.json()) as { items: { source: string }[] }
     expect(items.map(({ source }) => source)).toContain('deezer')
-    expect(items.map(({ source }) => source)).not.toContain('listenbrainz')
+    expect(items.map(({ source }) => source)).toContain('listenbrainz')
+    expect(items.map(({ source }) => source)).toContain('openlibrary')
+    expect((await request('/charts/album-editions-popular')).status).toBe(200)
+    expect((await request('/charts/album-editions-popular/entries')).status).toBe(200)
+    expect(deps.listenBrainzCharts.chart).toHaveBeenCalledOnce()
+    providers.mockResolvedValue([])
+    const unavailable = (await (await request('/charts')).json()) as { items: typeof items }
+    expect(new Set(unavailable.items.map(({ source }) => source))).toEqual(new Set(['tmdb']))
     expect((await request('/charts/album-editions-popular')).status).toBe(404)
-    expect((await request('/charts/album-editions-popular/entries')).status).toBe(404)
-    expect(deps.listenBrainzCharts.chart).not.toHaveBeenCalled()
   })
 
   it('rejects a 257-character album query before calling the provider', async () => {

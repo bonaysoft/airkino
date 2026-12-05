@@ -16,15 +16,11 @@ import {
   Award,
   BookMarked,
   BookOpen,
-  BookText,
   CalendarClock,
-  ChartNoAxesColumn,
-  Disc3,
   Feather,
   Film,
   Globe,
   Image as ImageIcon,
-  Library,
   ListOrdered,
   LoaderCircle,
   Music,
@@ -32,7 +28,6 @@ import {
   ScrollText,
   Sparkles,
   Star,
-  TrendingUp,
   TriangleAlert,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -94,18 +89,13 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
 const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?: true }> = {
   bangumi: { name: 'Bangumi', icon: <Sparkles /> },
   fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
-  deezer: { name: 'Deezer', icon: <Disc3 /> },
-  applemusic: { name: 'Apple Music', icon: <Globe /> },
-  kworb: { name: 'kworb.net', icon: <TrendingUp /> },
-  listenbrainz: { name: 'ListenBrainz', icon: <ChartNoAxesColumn /> },
-  wikipedia: { name: 'Wikipedia', icon: <BookText /> },
   tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },
   anizip: { name: 'ani.zip', icon: <ListOrdered /> },
   qidian: { name: '起点中文网', icon: <ScrollText /> },
   jjwxc: { name: '晋江文学城', icon: <Feather /> },
   daosearch: { name: 'DaoSearch', icon: <BookOpen /> },
   doubanbook: { name: 'Douban Book', icon: <BookMarked /> },
-  googlebooks: { name: 'Google Books', icon: <Library /> },
+  airmeta: { name: 'AirMeta', icon: <Globe /> },
   omdb: { name: 'OMDb', icon: <Star />, last: true },
   mdblist: { name: 'MDBList', icon: <Award />, last: true },
 }
@@ -526,7 +516,9 @@ function AddonCard({
         enabled ? (
           <SampleStatus sample={sample.data} loading={loading} latency />
         ) : addon && !available ? (
-          <DotLabel tone="off">{t('metadataAddonNotServed')}</DotLabel>
+          <DotLabel tone="off">
+            {t(id === 'airmeta' ? 'metadataAirMetaUnavailable' : 'metadataAddonNotServed')}
+          </DotLabel>
         ) : (
           <DotLabel tone="off">{t('metadataAddonOff')}</DotLabel>
         )
@@ -539,7 +531,7 @@ function AddonCard({
             configurable={configurable}
             onOpen={() => setOpen(true)}
             toggle={
-              addon && !switchable && configurable ? null : addon && !switchable ? (
+              id === 'airmeta' || (addon && !switchable && configurable) ? null : addon && !switchable ? (
                 // A source that needs no credentials is always on; its switch says so.
                 <span className="flex" title={t('metadataAddonAlwaysOn')}>
                   <Switch aria-label={t('metadataAddonAlwaysOnLabel', { provider: name })} checked={enabled} disabled />

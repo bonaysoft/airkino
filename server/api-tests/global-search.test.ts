@@ -202,7 +202,7 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
       switch (path) {
         case '/v1/providers':
           return Response.json({
-            providers: ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary', 'deezer'].map((id) => ({
+            providers: ['tmdb', 'musicbrainz', 'openlibrary', 'deezer'].map((id) => ({
               id,
               name: id,
               basePath: `/v1/${id}`,
