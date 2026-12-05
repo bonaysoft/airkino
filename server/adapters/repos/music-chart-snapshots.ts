@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
-import { type MusicChartSnapshotRow, musicChartSnapshots } from '@server/db/schema'
+import { dispatchLanes, type MusicChartSnapshotRow, musicChartSnapshots } from '@server/db/schema'
 import type { MusicChartSnapshotRecord, MusicChartSnapshotsRepo } from '@server/usecases/ports'
-import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm'
 
 const live = isNull(musicChartSnapshots.deletedAt)
 
@@ -31,18 +31,34 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
       return row ? toRecord(row) : null
     },
 
-    async listDue(now, limit, readSince) {
+    async listDue(now, limit, readSince, laneKey) {
       if (limit <= 0) return []
-      const rows = await db
-        .select()
+      const at = new Date(now).toISOString()
+      const blocked = db
+        .select({ key: dispatchLanes.key })
+        .from(dispatchLanes)
+        .where(
+          and(
+            eq(dispatchLanes.key, laneKey),
+            or(gt(dispatchLanes.leaseExpiresAt, at), gt(dispatchLanes.nextAllowedAt, at)),
+          ),
+        )
+      return db
+        .select({ chartId: musicChartSnapshots.chartId, scope: musicChartSnapshots.scope })
         .from(musicChartSnapshots)
-        .where(and(lte(musicChartSnapshots.nextRefreshAt, now), live, gte(musicChartSnapshots.lastReadAt, readSince)))
+        .where(
+          and(
+            lte(musicChartSnapshots.nextRefreshAt, now),
+            live,
+            gte(musicChartSnapshots.lastReadAt, readSince),
+            notExists(blocked),
+          ),
+        )
         .orderBy(
           asc(sql`case when ${musicChartSnapshots.refreshedAt} is null then 0 else 1 end`),
           asc(musicChartSnapshots.nextRefreshAt),
         )
         .limit(limit)
-      return rows.map(toRecord)
     },
 
     async enqueue({ chartId, scope }, id, now) {

@@ -1766,7 +1766,7 @@ export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
 export interface MusicChartSnapshotsRepo {
   enqueue(key: MusicChartSnapshotKey, id: string, now: number): Promise<void>
   get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
-  listDue(now: number, limit: number, readSince: number): Promise<MusicChartSnapshotRecord[]>
+  listDue(now: number, limit: number, readSince: number, laneKey: string): Promise<MusicChartSnapshotKey[]>
   markRead(key: MusicChartSnapshotKey, now: number): Promise<void>
   save(input: {
     id: string

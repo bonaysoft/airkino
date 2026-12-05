@@ -130,7 +130,7 @@ export async function refreshMusicChartSnapshots(
 
   const now = options.now ?? Date.now
   const startedAt = now()
-  const [due] = await repo.listDue(startedAt, 1, startedAt - MUSIC_CHART_RECENT_READ_MS)
+  const [due] = await repo.listDue(startedAt, 1, startedAt - MUSIC_CHART_RECENT_READ_MS, REFRESH_LANE_KEY)
   if (!due) return idle
   if ((await currentCooldownUntil(deps, now())) !== null) return { ...idle, coolingDown: true }
 

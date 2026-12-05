@@ -358,8 +358,22 @@ it('keeps Home passive and the idle scheduled chart pass to one D1 query', async
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
-  expect(await refreshMusicChartSnapshots(createDeps({ ...testEnv(), DB }))).toMatchObject({ acquired: false })
+  const deps = createDeps({ ...testEnv(), DB })
+  expect(await refreshMusicChartSnapshots(deps)).toMatchObject({ acquired: false })
   expect(statements).toHaveLength(1)
   expect(statements[0]).toContain('music_chart_snapshots')
+  expect(reads).toEqual([])
+
+  const now = Date.now()
+  await deps.musicChartSnapshotsRepo?.enqueue({ chartId: 'albums-top', scope: '0' }, crypto.randomUUID(), now)
+  await deps.dispatchLanesRepo.acquire(
+    'music-chart-snapshots',
+    'other-run',
+    new Date(now).toISOString(),
+    new Date(now + 60_000).toISOString(),
+  )
+  statements.length = 0
+  expect(await refreshMusicChartSnapshots(deps)).toMatchObject({ acquired: false })
+  expect(statements).toHaveLength(1)
   expect(reads).toEqual([])
 })
