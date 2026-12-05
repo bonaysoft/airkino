@@ -655,11 +655,15 @@ describe('built-in Jellyfin server', () => {
     })
     const instance = await configureInstance()
 
-    const created = await apiFetch('/api/storage-scans', {
-      method: 'POST',
-      cookie: instance.admin.cookie,
-      body: JSON.stringify({ storageId: instance.storage.id, path: '/Uploads/Movies/', collectionType: 'movies' }),
-    })
+    // This test consumes the scan itself. Leave queue delivery to the queue tests.
+    const created = await app.fetch(
+      new Request('https://airkino.test/api/storage-scans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
+        body: JSON.stringify({ storageId: instance.storage.id, path: '/Uploads/Movies/', collectionType: 'movies' }),
+      }),
+      { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
+    )
     expect(created.status).toBe(201)
     const scan = (await created.json()) as StorageScan
     expect(scan).toMatchObject({ path: 'Uploads/Movies', status: 'queued' })
