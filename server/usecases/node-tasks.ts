@@ -16,8 +16,8 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { pausable } from './downloads'
-import { resolveSourceTarget } from './media-sources'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, OwnedDownloadRecord, RequestRecord } from './ports'
+import { listTitleSummaries, summaryValue } from './title-summaries'
 
 /** Statuses during which a node holds the torrent and reports its layout. */
 const LAYOUT_STATUSES: readonly DownloadStatus[] = DOWNLOAD_TASK_GROUP_STATUSES.active
@@ -132,24 +132,15 @@ type TitleSummary = Pick<MediaSearchItem, 'title' | 'releaseYear' | 'posterUrl'>
  * instance's language. A title that cannot be read now is left out; the task shows its release name.
  */
 async function startedTitles(deps: Deps, records: DownloadRecord[]): Promise<Map<string, TitleSummary>> {
-  const keys = [
-    ...new Set(records.flatMap((record) => (record.resourceKind === 'release' ? [record.resourceKey] : []))),
-  ].flatMap((key) => {
-    const title = parseTmdbMediaKey(key)
-    return title ? [{ key, title }] : []
+  const refs = records.flatMap((record) => {
+    const title = record.resourceKind === 'release' && parseTmdbMediaKey(record.resourceKey)
+    return title ? [title] : []
   })
   const titles = new Map<string, TitleSummary>()
-  if (keys.length === 0) return titles
-  try {
-    const source = await resolveSourceTarget(deps, 'tmdb')
-    await Promise.all(
-      keys.map(async ({ key, title }) => {
-        const summary = await deps.mediaProvider.summary(source, title.kind, title.tmdbId).catch(() => null)
-        if (summary) titles.set(key, summary)
-      }),
-    )
-  } catch {
-    // Without a metadata source the tasks show their release names.
+  const summaries = await listTitleSummaries(deps, refs, undefined).catch(() => new Map())
+  for (const [key, result] of summaries) {
+    const summary = summaryValue(result)
+    if (summary) titles.set(key, summary)
   }
   return titles
 }

@@ -881,3 +881,97 @@ describe('TMDB release schedule', () => {
     expect(results?.[3]?.status).toBe('rejected')
   })
 })
+
+describe('title card summaries', () => {
+  const source = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'zh-CN' }
+  const title = { kind: 'movie', tmdbId: 42 } as const
+  const film = {
+    id: 42,
+    title: 'Localized film',
+    original_title: 'Original film',
+    original_language: 'ja',
+    release_date: '2026-01-01',
+    poster_path: '/poster.jpg',
+    backdrop_path: '/backdrop.jpg',
+    genres: [{ id: 18, name: 'Drama' }],
+    images: {
+      posters: [{ file_path: '/plain.jpg', iso_639_1: null }],
+      logos: [{ file_path: '/logo.png', iso_639_1: 'ja' }],
+    },
+  }
+
+  it('reads one path per title and preserves partial batch successes', async () => {
+    const batch = vi.fn(async () => [
+      { status: 200, body: film },
+      { status: 429, body: null },
+      { status: 404, body: null },
+      { status: 200, body: { id: 45 } },
+    ])
+    const provider = createTmdbMediaProvider({
+      baseUrl: () => source.baseUrl,
+      providers: async () => ['tmdb'],
+      batch,
+    })
+    const results = await provider.summaries?.({ ...source, originalLanguage: true, localizedArtwork: false }, [
+      title,
+      { kind: 'tv', tmdbId: 43 },
+      { kind: 'movie', tmdbId: 44 },
+      { kind: 'movie', tmdbId: 45 },
+    ])
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(batch).toHaveBeenCalledWith([
+      {
+        provider: 'tmdb',
+        path: 'movie/42?language=zh-CN&append_to_response=images&include_image_language=zh%2Cen%2Cnull',
+      },
+      {
+        provider: 'tmdb',
+        path: 'tv/43?language=zh-CN&append_to_response=images&include_image_language=zh%2Cen%2Cnull',
+      },
+      {
+        provider: 'tmdb',
+        path: 'movie/44?language=zh-CN&append_to_response=images&include_image_language=zh%2Cen%2Cnull',
+      },
+      {
+        provider: 'tmdb',
+        path: 'movie/45?language=zh-CN&append_to_response=images&include_image_language=zh%2Cen%2Cnull',
+      },
+    ])
+    expect(results).toMatchObject([
+      {
+        status: 'fulfilled',
+        value: {
+          id: 42,
+          title: 'Original film',
+          releaseYear: '2026',
+          genres: ['Drama'],
+          posterUrl: expect.stringContaining('/plain.jpg'),
+          logoUrl: expect.stringContaining('/logo.png'),
+        },
+      },
+      { status: 'rejected', reason: new MetadataBusyError(60) },
+      { status: 'rejected', reason: new Error('TMDB request failed: 404') },
+      { status: 'rejected', reason: new Error('TMDB summary has invalid title data.') },
+    ])
+  })
+
+  it('uses the configured direct TMDB API when the administrator supplies credentials', async () => {
+    const batch = vi.fn()
+    const fetch = vi.fn(async () => Response.json(film))
+    vi.stubGlobal('fetch', fetch)
+    const provider = createTmdbMediaProvider({ baseUrl: () => source.baseUrl, providers: async () => ['tmdb'], batch })
+    const results = await provider.summaries?.(
+      { ...source, baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'fixture' } },
+      [title],
+    )
+    expect(batch).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledWith(
+      new URL(
+        'https://api.themoviedb.org/3/movie/42?language=zh-CN&append_to_response=images&include_image_language=zh%2Cen%2Cnull',
+      ),
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer fixture' }) }),
+    )
+    expect(results).toMatchObject([{ status: 'fulfilled', value: { title: 'Localized film', genres: ['Drama'] } }])
+  })
+})

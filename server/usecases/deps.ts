@@ -93,6 +93,7 @@ import type {
   SubtitleSettingsRepo,
   SubtitlesRepo,
   SubtitleTranslator,
+  TitleSummariesRepo,
   TorrentSnapshotsRepo,
   TraktGateway,
   ZpanOAuth,
@@ -107,6 +108,8 @@ export interface Deps {
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
+  titleSummariesRepo: TitleSummariesRepo
+  defer?: (work: () => Promise<void>) => void
   calendarSchedulesRepo: CalendarSchedulesRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo

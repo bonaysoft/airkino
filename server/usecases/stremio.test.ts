@@ -19,6 +19,7 @@ import {
   StreamQueuedError,
   StremioFileNotFoundError,
 } from './stremio'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 const secret = '0123456789abcdef0123456789abcdef'
 const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airkino.test/stremio/t/live' }
@@ -100,6 +101,7 @@ function fixture(
           : null,
     },
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
+    titleSummariesRepo: memoryTitleSummaries(),
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
     mediaProvider: {

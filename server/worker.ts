@@ -67,7 +67,7 @@ export default {
       }),
     )
   },
-  async queue(batch: MessageBatch<QueueMessage>, rawEnv: RawEnv): Promise<void> {
+  async queue(batch: MessageBatch<QueueMessage>, rawEnv: RawEnv, ctx?: ExecutionContext): Promise<void> {
     const env = await resolveBackgroundEnv(rawEnv)
     if (!env) {
       batch.retryAll({ delaySeconds: 300 })
@@ -75,7 +75,7 @@ export default {
     }
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
-      const tracedDeps = createDeps(env, trace)
+      const tracedDeps = createDeps(env, trace, ctx && ((work) => ctx.waitUntil(work())))
       if (readsMetadata(message.body) && (await deferWhileMetadataBusy(env, tracedDeps, message))) continue
       if ('type' in message.body && message.body.type === 'background_task') {
         await runManualTask(

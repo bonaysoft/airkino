@@ -67,7 +67,13 @@ const app = new Hono<AppEnv>()
 app.use('*', requestBoundaryMiddleware)
 app.use('*', normalizeProblemMiddleware)
 const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
-  c.set('deps', createDeps(c.env, c.get('trace')))
+  let execution: { waitUntil(promise: Promise<unknown>): void } | undefined
+  try {
+    execution = c.executionCtx
+  } catch {
+    // Direct HTTP tests also call the app without a Worker execution context.
+  }
+  c.set('deps', createDeps(c.env, c.get('trace'), execution && ((work) => execution.waitUntil(work()))))
   await next()
 }
 app.use('/auth/*', withDependencies)

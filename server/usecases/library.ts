@@ -8,10 +8,11 @@ import type {
   LibraryPageInput,
   LibraryResourceInput,
   LibraryStateItem,
+  MediaSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
-import type { LibraryRecord, SourceTarget } from './ports'
+import type { LibraryRecord, TmdbTitleRef } from './ports'
+import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
 export async function listLibrary(
   deps: Deps,
@@ -22,25 +23,30 @@ export async function listLibrary(
     return {
       items: [],
       page: Math.max(1, input.page),
-      pageSize: Math.min(60, Math.max(1, input.pageSize)),
+      pageSize: Math.min(100, Math.max(1, input.pageSize)),
       totalResults: 0,
       totalPages: 1,
     }
   }
 
   const page = Math.max(1, input.page)
-  const pageSize = Math.min(60, Math.max(1, input.pageSize))
-  const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
+  const pageSize = Math.min(100, Math.max(1, input.pageSize))
   await syncWatchedFromPlayback(deps, userId)
 
-  const { rows, total } = await deps.libraryRepo.listPage(
-    userId,
-    { kind: input.kind, status: input.status },
-    page,
-    pageSize,
-  )
+  const { rows, total } = await deps.libraryRepo.listPage(userId, input, page, pageSize)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const items = await Promise.all(rows.map((row) => toLibraryMediaItem(deps, row, source)))
+  const summaries = await listTitleSummaries(deps, rows.map(titleRef), { userId, language: input.language })
+  const items = rows.map((row): LibraryMediaItem => {
+    const summary = summaryValue(summaries.get(row.mediaKey)) ?? placeholder(titleRef(row))
+    return {
+      mediaKey: row.mediaKey,
+      libraryItemId: row.id,
+      savedAt: row.savedAt,
+      watchedAt: row.watchedAt,
+      updatedAt: row.updatedAt,
+      ...summary,
+    }
+  })
   return {
     items,
     page,
@@ -68,6 +74,7 @@ export async function saveLibraryState(
   userId: string,
   input: LibraryMediaInput | LibraryResourceInput,
   savedAt?: string,
+  options: WarmOptions = {},
 ): Promise<LibraryRecord> {
   const now = new Date().toISOString()
   const resource = toLibraryResource(input)
@@ -82,7 +89,9 @@ export async function saveLibraryState(
       updatedAt: now,
     })
     if (!updated && !existing) throw new Error(`Library item disappeared during update: ${key}`)
-    return updated ?? (existing as LibraryRecord)
+    const row = updated ?? (existing as LibraryRecord)
+    warmLibraryTitle(deps, userId, row, options)
+    return row
   }
 
   const record: LibraryRecord = {
@@ -98,6 +107,7 @@ export async function saveLibraryState(
   }
 
   await deps.libraryRepo.insert(record)
+  warmLibraryTitle(deps, userId, record, options)
   return record
 }
 
@@ -122,6 +132,7 @@ export async function setWatchedState(
   input: LibraryMediaInput | LibraryResourceInput,
   watched: boolean,
   watchedAt?: string,
+  options: WarmOptions = {},
 ): Promise<LibraryRecord | null> {
   const now = new Date().toISOString()
   const resource = toLibraryResource(input)
@@ -129,6 +140,7 @@ export async function setWatchedState(
   if (resource.kind === 'movie' || resource.kind === 'tv') {
     if (resource.tmdbId) await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, watched, now)
   }
+  if (record) warmLibraryTitle(deps, userId, record, options)
   return record
 }
 
@@ -222,17 +234,32 @@ async function writeWatched(
   return record
 }
 
-async function toLibraryMediaItem(deps: Deps, row: LibraryRecord, source: SourceTarget): Promise<LibraryMediaItem> {
-  if (row.kind !== 'movie' && row.kind !== 'tv') throw new Error(`Unsupported TMDB library kind: ${row.kind}`)
-  if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
-
-  const item = await deps.mediaProvider.summary(source, row.kind, row.tmdbId)
+function placeholder({ kind, tmdbId }: TmdbTitleRef): MediaSearchItem {
   return {
-    mediaKey: row.mediaKey,
-    libraryItemId: row.id,
-    savedAt: row.savedAt,
-    watchedAt: row.watchedAt,
-    updatedAt: row.updatedAt,
-    ...item,
+    id: tmdbId,
+    kind,
+    title: String(tmdbId),
+    originalTitle: String(tmdbId),
+    overview: '',
+    posterUrl: null,
+    backdropUrl: null,
+    releaseYear: null,
+    rating: null,
+    genres: [],
+  }
+}
+
+function titleRef(row: LibraryRecord): TmdbTitleRef {
+  if ((row.kind !== 'movie' && row.kind !== 'tv') || !row.tmdbId) {
+    throw new Error(`Invalid TMDB library item: ${row.mediaKey}`)
+  }
+  return { kind: row.kind, tmdbId: row.tmdbId }
+}
+
+type WarmOptions = { language?: string; prefetch?: false }
+
+function warmLibraryTitle(deps: Deps, userId: string, row: LibraryRecord, options: WarmOptions) {
+  if (options.prefetch !== false && (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
+    warmTitleSummaries(deps, [titleRef(row)], { userId, language: options.language })
   }
 }

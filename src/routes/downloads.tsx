@@ -34,7 +34,6 @@ import {
   useRemoveDownload,
   useRetryDownload,
 } from '@/hooks/use-download-task-queries'
-import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { getDownloadCatalogResource, getDownloadMedia } from '@/lib/download-resource'
@@ -43,11 +42,11 @@ import { cn, formatBytes } from '@/lib/utils'
 const skeletonKeys = ['download-skeleton-1', 'download-skeleton-2', 'download-skeleton-3', 'download-skeleton-4']
 
 export function DownloadsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const statusFilter = getStatusFilterParam(searchParams.get('status'))
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
-  const downloads = useDownloadTasks(statusFilter)
+  const downloads = useDownloadTasks(statusFilter, getTmdbLanguage(i18n.language))
   const tasks = downloads.data?.pages.flatMap((page) => page.items) ?? []
   const overview = useDownloadOverview({
     polling: tasks.some((task) => task.pollingRequired),
@@ -190,13 +189,11 @@ function isPlayable(task: DownloadSummary): boolean {
 }
 
 function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () => void }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const media = getDownloadMedia(task)
   const resource = getDownloadCatalogResource(task)
-  const language = getTmdbLanguage(i18n.language)
-  const mediaDetails = useMediaDetails(media?.kind ?? 'movie', media?.tmdbId ?? 0, language)
   const resourceDetails = useDownloadResourceDetails(resource)
-  const posterMedia = mediaDetails.data ?? null
+  const posterMedia = task.media
   const imageUrl = resourceDetails.imageUrl ?? posterMedia?.backdropUrl ?? posterMedia?.posterUrl
   const displayTitle = resourceDetails.title ?? posterMedia?.title ?? getDisplayTitle(task.name)
   const mediaMeta =

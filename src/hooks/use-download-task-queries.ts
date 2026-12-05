@@ -19,11 +19,17 @@ const pollIntervalMs = 5_000
 /** The API's largest page; the running page also carries the live speed. */
 const maxPageSize = 50
 
-export function useDownloadTasks(status: DownloadStatusFilter) {
+export function useDownloadTasks(status: DownloadStatusFilter, language?: string) {
   return useInfiniteQuery({
-    queryKey: queryKeys.downloadTasks(status),
+    queryKey: queryKeys.downloadTasks(status, language),
     queryFn: async ({ pageParam }) =>
-      listDownloadTasks({ status: status === 'all' ? undefined : status, page: pageParam, pageSize }),
+      listDownloadTasks({
+        status: status === 'all' ? undefined : status,
+        page: pageParam,
+        pageSize,
+        include: language ? 'media' : undefined,
+        language,
+      }),
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)

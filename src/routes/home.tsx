@@ -9,12 +9,12 @@ import { PageHeader } from '@/components/app-shell/page-header'
 import { PlayRequestLink } from '@/components/requests/request-actions'
 import { isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
 import { ScrollRow } from '@/components/scroll-row'
-import { EmptyList, TitlePosterById } from '@/components/title/films-chrome'
+import { EmptyList, MissingTitlePoster } from '@/components/title/films-chrome'
 import { Poster, titlePath } from '@/components/title/poster'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useCollection } from '@/hooks/use-collection-queries'
-import { useMediaDetails, useRecentLibraryTitles, useSeasonDetails, useTrendingMedia } from '@/hooks/use-media-queries'
+import { useRecentLibraryTitles, useTrendingMedia } from '@/hooks/use-media-queries'
 import { useContinueWatching } from '@/hooks/use-playback-queries'
 import { requestProgress, useRequests } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -40,8 +40,9 @@ const ACTIVE_REQUESTS = { group: 'active' } as const
 export function HomePage() {
   const { i18n, t } = useTranslation()
   const { user } = useAuth()
-  const continueWatching = useContinueWatching()
-  const recent = useRecentLibraryTitles()
+  const language = getTmdbLanguage(i18n.language)
+  const continueWatching = useContinueWatching(language)
+  const recent = useRecentLibraryTitles(language)
   const requests = useRequests(ACTIVE_REQUESTS, user.id)
   // Top rated is the smart collection the system keeps (airfin-core's smart collections).
   const topRatedCollection = useCollection({ id: TOP_RATED_COLLECTION }, getTmdbLanguage(i18n.language))
@@ -139,28 +140,14 @@ export function HomePage() {
 
 // ─── Stage ──────────────────────────────────────────────────────────────────
 
-/** The episode's name in the reader's display language, else the one the library indexed. */
-function useLocalizedEpisodeTitle(item: ContinueWatchingItem): string | null {
-  const { i18n } = useTranslation()
-  const isEpisode = item.kind === 'episode' && item.seasonNumber !== null
-  const season = useSeasonDetails(isEpisode ? item.tmdbId : 0, item.seasonNumber ?? -1, getTmdbLanguage(i18n.language))
-  const episode = season.data?.episodes.find((candidate) => candidate.episodeNumber === item.episodeNumber)
-  return episode?.title || item.episodeTitle
-}
-
 /** The film or episode to pick up again, the most recently played one. */
 function ContinueStage({ item }: { item: ContinueWatchingItem }) {
   const { t } = useTranslation()
-  const episodeTitle = useLocalizedEpisodeTitle(item)
+  const episodeTitle = item.episodeTitle
   const left = timeLeftLabel(item, t)
   const percent = watchedPercent(item)
   return (
-    <Stage
-      kind={item.kind === 'movie' ? 'movie' : 'tv'}
-      tmdbId={item.tmdbId}
-      title={item.title}
-      backdropUrl={item.backdropUrl}
-    >
+    <Stage logoUrl={item.logoUrl} title={item.title} backdropUrl={item.backdropUrl}>
       {item.kind === 'episode' && item.seasonNumber !== null && item.episodeNumber !== null ? (
         <p className="font-semibold text-[16px] text-ink tabular-nums">
           {t('homeHeroEpisode', { season: item.seasonNumber, episode: item.episodeNumber })}
@@ -195,9 +182,8 @@ function AddedStage({ title }: { title: RecentLibraryTitle }) {
   const isMovie = title.kind === 'movie'
   return (
     <Stage
-      kind={title.kind}
-      tmdbId={title.id}
-      title={title.media?.title ?? ''}
+      logoUrl={title.media?.logoUrl}
+      title={title.media?.title ?? t('unknown')}
       backdropUrl={title.media?.backdropUrl ?? null}
     >
       <p className="font-medium text-[15px] text-ink-2">
@@ -233,35 +219,27 @@ function DetailsLink({ to }: { to: string }) {
 
 /** The full-bleed stage: backdrop, the title's logo art (or its name), and what follows. */
 function Stage({
-  kind,
-  tmdbId,
+  logoUrl,
   title,
   backdropUrl,
   children,
 }: {
-  kind: 'movie' | 'tv'
-  tmdbId: number
+  logoUrl?: string | null
   title: string
   backdropUrl: string | null
   children: ReactNode
 }) {
-  const { i18n } = useTranslation()
-  // TMDB has the logo art, and a backdrop the built-in catalog may not have yet.
-  const details = useMediaDetails(kind, tmdbId, getTmdbLanguage(i18n.language))
-  const backdrop = details.data?.backdropUrl ?? backdropUrl
-  // TMDB's title is in the reader's display language; the library's is whatever was indexed.
-  const name = details.data?.title || title
   return (
     <section
-      aria-label={name}
+      aria-label={title}
       data-theme="dark"
       className="relative isolate flex h-[64vh] bg-ground overflow-hidden min-h-[460px] items-end px-4 pb-7 sm:h-[72vh] sm:min-h-[520px] sm:px-[56px] sm:pb-12"
     >
-      {backdrop ? (
+      {backdropUrl ? (
         <div
           aria-hidden="true"
           className="absolute inset-0 -z-20 animate-[stage-reveal_1.6s_cubic-bezier(0.22,1,0.36,1)_both] bg-[center_30%] bg-cover bg-no-repeat"
-          style={{ backgroundImage: `url(${stageImage(backdrop)})` }}
+          style={{ backgroundImage: `url(${stageImage(backdropUrl)})` }}
         />
       ) : null}
       <div
@@ -274,15 +252,15 @@ function Stage({
       </header>
       <div className="w-full max-w-[620px]">
         <h1 className="mb-[18px]">
-          {details.data?.logoUrl ? (
+          {logoUrl ? (
             <img
-              src={details.data.logoUrl}
-              alt={name}
+              src={logoUrl}
+              alt={title}
               className="block max-h-[100px] max-w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:max-h-[130px] sm:max-w-[420px]"
             />
           ) : (
             <span className="block font-bold text-[40px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[56px]">
-              {name}
+              {title}
             </span>
           )}
         </h1>
@@ -369,10 +347,9 @@ function RowLink({ to, children }: { to: string; children: ReactNode }) {
  * where the member stopped.
  */
 function ContinueCard({ item }: { item: ContinueWatchingItem }) {
-  const { i18n, t } = useTranslation()
-  const details = useMediaDetails(item.kind === 'movie' ? 'movie' : 'tv', item.tmdbId, getTmdbLanguage(i18n.language))
-  const art = item.backdropUrl ?? details.data?.backdropUrl ?? item.stillUrl
-  const logo = details.data?.logoUrl
+  const { t } = useTranslation()
+  const art = item.backdropUrl ?? item.stillUrl
+  const logo = item.logoUrl
   const percent = watchedPercent(item)
   const line = continueWatchingLine(item, t)
   return (
@@ -440,8 +417,7 @@ function RecentPoster({ title, sub }: { title: RecentLibraryTitle; sub: string }
       {title.media ? (
         <Poster item={title.media} sub={sub} className="w-full" />
       ) : (
-        // The built-in catalog catches up in the background; until then TMDB names the title.
-        <TitlePosterById kind={title.kind} id={title.id} sub={sub} />
+        <MissingTitlePoster kind={title.kind} id={title.id} sub={sub} />
       )}
     </li>
   )

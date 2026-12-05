@@ -2,21 +2,56 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { deleteLibraryState, listLibrary, saveLibraryState, setWatchedState } from './library'
 import type { LibraryRecord } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 describe('library pages', () => {
-  it('resolves the TMDB source in the requested language before reading a film page', async () => {
+  it('returns an empty book page without resolving a metadata source', async () => {
+    await expect(listLibrary(emptyDeps(), 'member', { kind: 'book', page: 1, pageSize: 100 })).resolves.toEqual({
+      items: [],
+      page: 1,
+      pageSize: 100,
+      totalResults: 0,
+      totalPages: 1,
+    })
+  })
+
+  it('resolves the TMDB source in the requested language for a film page and preserves a missing film', async () => {
     const findEnabled = vi.fn(async () => null)
+    const summary = vi.fn(async () => {
+      throw new Error('Title unavailable')
+    })
+    const mark: LibraryRecord = {
+      id: 'saved',
+      userId: 'user-1',
+      mediaKey: 'tmdb:movie:42',
+      kind: 'movie',
+      tmdbId: 42,
+      savedAt: '2026-12-01T00:00:00.000Z',
+      watchedAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    }
     const deps = {
       mediaSourcesRepo: { findEnabled },
       metadataCloud: { baseUrl: () => 'https://metadata.airkino.test/v1/tmdb', providers: async () => ['tmdb'] },
-      libraryRepo: { listPage: async () => ({ rows: [], total: 0 }) },
+      libraryRepo: { listPage: async () => ({ rows: [mark], total: 1 }) },
       playStateRepo: { listTitleMarks: async () => [] },
-    } as never as Deps
+      instanceSettingsRepo: { getMany: async () => ({}) },
+      titleSummariesRepo: memoryTitleSummaries(),
+      mediaProvider: { summary },
+    } as unknown as Deps
 
     await expect(
       listLibrary(deps, 'user-1', { kind: 'movie', status: 'all', page: 1, pageSize: 20, language: 'zh-CN' }),
-    ).resolves.toEqual({ items: [], page: 1, pageSize: 20, totalResults: 0, totalPages: 1 })
+    ).resolves.toMatchObject({
+      items: [{ mediaKey: mark.mediaKey, title: '42', posterUrl: null }],
+      page: 1,
+      pageSize: 20,
+      totalResults: 1,
+      totalPages: 1,
+    })
     expect(findEnabled).toHaveBeenCalledWith('tmdb')
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }), 'movie', 42)
   })
 })
 

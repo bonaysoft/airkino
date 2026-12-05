@@ -4,6 +4,7 @@ import type { Deps } from './deps'
 import { managingUserId } from './downloads'
 import { getNodeTask, listNodeTasks } from './node-tasks'
 import type { OwnedDownloadRecord } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 function record(overrides: Partial<OwnedDownloadRecord>): OwnedDownloadRecord {
   return {
@@ -230,6 +231,8 @@ describe('getNodeTask', () => {
       mediaSourcesRepo: { findEnabled: async () => null },
       metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
+      titleSummariesRepo: memoryTitleSummaries(),
+      instanceSettingsRepo: { getMany: async () => ({}) },
       downloaderHub: {
         getStreamLayout: vi.fn(async () => ({
           pieceCount: 1,

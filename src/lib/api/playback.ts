@@ -6,7 +6,7 @@ import type {
   PlayerPreferences,
   SeriesPlayback,
 } from '@shared/types'
-import { apiRequest } from './client'
+import { apiRequest, query } from './client'
 
 /** A film, or one episode of a series, by its TMDB ids. */
 export type PlaybackTitle =
@@ -46,9 +46,9 @@ export function reportPlayback(
 }
 
 /** Films and episodes the member stopped partway through, most recently played first. */
-export function getContinueWatching(limit: number): Promise<ContinueWatching> {
+export function getContinueWatching(limit: number, language: string): Promise<ContinueWatching> {
   return apiRequest<ContinueWatching>(
-    `/api/playback/continue-watching?limit=${encodeURIComponent(limit)}`,
+    `/api/playback/continue-watching${query({ limit, language })}`,
     'Failed to load where you left off.',
   )
 }

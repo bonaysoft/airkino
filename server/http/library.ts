@@ -13,7 +13,7 @@ import {
 import { listLibraryTitles } from '@server/usecases/library-titles'
 import type { LibraryRecord } from '@server/usecases/ports'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
-import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
+import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_MARK_ORDERS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
@@ -22,10 +22,15 @@ import { pageRepresentation, setPageLinks } from './protocol'
 
 const libraryQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().min(1).max(60).default(36),
+  pageSize: z.coerce.number().int().min(1).max(100).default(36),
   language: z.string().trim().min(2).optional(),
   kind: z.enum(['all', 'movie', 'tv', 'music', 'book', 'novel']).default('all'),
-  status: z.enum(['all', 'unwatched', 'watched']).default('all'),
+  status: z.enum(['all', 'saved', 'unwatched', 'watched']).default('all'),
+  onlyInLibrary: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  orderBy: z.enum(LIBRARY_MARK_ORDERS).optional(),
 })
 
 const libraryTitlesQuerySchema = z
@@ -33,10 +38,16 @@ const libraryTitlesQuerySchema = z
     kind: z.enum(LIBRARY_TITLE_KINDS).default('all'),
     genre: z.string().trim().min(1).max(100).optional(),
     sort: z.enum(LIBRARY_TITLE_SORTS).default('added'),
+    language: z.string().trim().min(2).optional(),
   })
   .strict()
 
-const recentTitlesQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(40).default(20) }).strict()
+const recentTitlesQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(40).default(20),
+    language: z.string().trim().min(2).optional(),
+  })
+  .strict()
 
 const calendarDate = z.iso.date()
 const calendarQuerySchema = z
@@ -53,18 +64,21 @@ const calendarQuerySchema = z
 
 const libraryResourceStateSchema = z.object({
   status: z.enum(['saved', 'watched']).default('saved'),
+  language: z.string().trim().min(2).optional(),
 })
 export function registerLibraryRoutes(routes: Hono<AppEnv>) {
   // What the drive holds: every member browses the household's films and series.
   routes.get('/library/titles', zValidator('query', libraryTitlesQuerySchema), async (c) => {
-    const titles = await listLibraryTitles(c.get('deps'), c.req.valid('query'))
+    const query = c.req.valid('query')
+    const titles = await listLibraryTitles(c.get('deps'), query, { userId: c.get('user').id, language: query.language })
     c.header('Cache-Control', 'private, no-store')
     return c.json(titles)
   })
 
   // The drive's newest additions for Home, with the episodes a series gained.
   routes.get('/library/recent-titles', zValidator('query', recentTitlesQuerySchema), async (c) => {
-    const titles = await listRecentLibraryTitles(c.get('deps'), c.req.valid('query').limit)
+    const { limit, language } = c.req.valid('query')
+    const titles = await listRecentLibraryTitles(c.get('deps'), limit, { userId: c.get('user').id, language })
     c.header('Cache-Control', 'private, no-store')
     return c.json(titles)
   })
@@ -98,10 +112,12 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
       const input = { mediaKey, kind, ...c.req.valid('json') }
       const deps = c.get('deps')
       const userId = c.get('user').id
+      const options = { language: input.language }
       const row =
         input.status === 'watched'
-          ? await setWatchedState(deps, userId, input, true)
-          : ((await setWatchedState(deps, userId, input, false)) ?? (await saveLibraryState(deps, userId, input)))
+          ? await setWatchedState(deps, userId, input, true, undefined, options)
+          : ((await setWatchedState(deps, userId, input, false, undefined, options)) ??
+            (await saveLibraryState(deps, userId, input, undefined, options)))
 
       if (!row) return c.json({ error: 'Library item not found.' }, 404)
 

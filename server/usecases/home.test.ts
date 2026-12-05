@@ -2,6 +2,19 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listContinueWatching, listRecentLibraryTitles } from './home'
 import type { IndexedTitle, InProgressRecord, MediaFileRecord } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
+
+const unavailableMetadata = {
+  instanceSettingsRepo: { getMany: async () => ({}) },
+  mediaSourcesRepo: { findEnabled: async () => null },
+  metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
+  titleSummariesRepo: memoryTitleSummaries(),
+  mediaProvider: {
+    summary: async () => {
+      throw new Error('Metadata unavailable')
+    },
+  },
+}
 
 const TICKS_PER_MINUTE = 60 * 10_000_000
 
@@ -24,6 +37,15 @@ function record(overrides: Partial<InProgressRecord> & Pick<InProgressRecord, 't
 }
 
 describe('continue watching', () => {
+  it('keeps stored playback card data without a TMDB source', async () => {
+    const deps = {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      playStateRepo: { listInProgress: async () => [record({ tmdbId: 42 })] },
+    } as unknown as Deps
+    const page = await listContinueWatching(deps, 'member', 10)
+    expect(page.items).toMatchObject([{ tmdbId: 42, title: 'Title' }])
+  })
+
   it('lists each series once at its latest episode, leaving out places not worth resuming', async () => {
     const listInProgress = vi.fn(async () => [
       record({
@@ -47,7 +69,7 @@ describe('continue watching', () => {
       record({ tmdbId: 550, positionTicks: 95 * TICKS_PER_MINUTE }),
       record({ tmdbId: 27205 }),
     ])
-    const deps = { playStateRepo: { listInProgress } } as unknown as Deps
+    const deps = { ...unavailableMetadata, playStateRepo: { listInProgress } } as unknown as Deps
 
     const { items } = await listContinueWatching(deps, 'user-1', 2)
 
@@ -69,6 +91,29 @@ describe('continue watching', () => {
       expect.objectContaining({ kind: 'movie', tmdbId: 693134, durationSeconds: null, positionSeconds: 40 * 60 }),
     ])
   })
+
+  it('returns the stage title, logo and episode in the requested language', async () => {
+    const season = vi.fn(async () => ({ episodes: [{ episodeNumber: 3, title: '永恒' }] }))
+    const deps = {
+      ...unavailableMetadata,
+      titleSummariesRepo: memoryTitleSummaries(),
+      playStateRepo: {
+        listInProgress: async () => [
+          record({ kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3, episodeTitle: 'In Perpetuity' }),
+        ],
+      },
+      mediaProvider: {
+        summary: async () => ({ title: '人生切割术', logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png' }),
+        season,
+      },
+    } as unknown as Deps
+    const { items } = await listContinueWatching(deps, 'user-1', 12, 'zh-CN')
+    expect(items).toMatchObject([
+      { title: '人生切割术', episodeTitle: '永恒', logoUrl: expect.stringContaining('severance-zh') },
+    ])
+    expect(season).toHaveBeenCalledOnce()
+    expect(season).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }), 95396, 1)
+  })
 })
 
 describe('recently added', () => {
@@ -89,7 +134,10 @@ describe('recently added', () => {
       // Arrived whole.
       episode(126308, 1, 1, 20 * day),
     ])
-    const deps = { mediaFilesRepo: { listTitles: async () => titles, listByTitles } } as unknown as Deps
+    const deps = {
+      ...unavailableMetadata,
+      mediaFilesRepo: { listTitles: async () => titles, listByTitles },
+    } as unknown as Deps
 
     const { items } = await listRecentLibraryTitles(deps, 3)
 

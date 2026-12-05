@@ -19,6 +19,7 @@ import {
   IMPORT_POLICIES,
   INDEXER_KINDS,
   INDEXER_MEDIA_KINDS,
+  LIBRARY_MARK_ORDERS,
   LIBRARY_TITLE_KINDS,
   LIBRARY_TITLE_SORTS,
   MAX_WEEKLY_QUOTA,
@@ -233,6 +234,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
           parameters: [
             ...parameters,
             { name: 'status', in: 'query', schema: { $ref: '#/components/schemas/DownloadStatus' } },
+            queryParameter('include', { type: 'string', enum: ['media'] }),
+            queryParameter('language', { type: 'string', minLength: 2 }),
             { $ref: '#/components/parameters/Page' },
             { $ref: '#/components/parameters/PageSize' },
           ],
@@ -1167,14 +1170,19 @@ function sessionQueryParameters(operationId: string): object[] {
   const byOperation: Record<string, object[]> = {
     listLibraryResources: [
       page,
-      queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: 60, default: 36 }),
+      queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: 100, default: 36 }),
       language,
       queryParameter('kind', {
         type: 'string',
         enum: ['all', 'movie', 'tv', 'music', 'book', 'novel'],
         default: 'all',
       }),
-      queryParameter('status', { type: 'string', enum: ['all', 'unwatched', 'watched'], default: 'all' }),
+      queryParameter('status', { type: 'string', enum: ['all', 'saved', 'unwatched', 'watched'], default: 'all' }),
+      { ...queryParameter('onlyInLibrary', { type: 'boolean' }), description: 'Only titles held by this instance.' },
+      {
+        ...queryParameter('orderBy', { type: 'string', enum: [...LIBRARY_MARK_ORDERS] }),
+        description: 'Sort by the time the mark was made, with library item ID as the tie-breaker.',
+      },
     ],
     listLibraryBooks: [
       {
@@ -1652,6 +1660,7 @@ function schemas() {
         kind: { type: 'string', enum: ['movie', 'tv'] },
         title: { type: 'string' },
         originalTitle: { type: 'string' },
+        logoUrl: { type: ['string', 'null'], format: 'uri' },
         overview: { type: 'string' },
         posterUrl: { type: ['string', 'null'], format: 'uri' },
         backdropUrl: { type: ['string', 'null'], format: 'uri' },
@@ -2055,6 +2064,7 @@ function schemas() {
       additionalProperties: false,
       properties: {
         status: { type: 'string', enum: ['saved', 'watched'], default: 'saved' },
+        language: { type: 'string', minLength: 2 },
       },
     },
     LibraryState: {
@@ -4463,6 +4473,7 @@ function schemas() {
         'links',
       ],
       properties: {
+        media: { $ref: '#/components/schemas/ScreenTitleSummary' },
         id: { type: 'string', format: 'uuid' },
         resourceRef: { type: 'string' },
         resourceKind: { type: 'string', enum: ['torrent', 'music_track'] },
@@ -5095,7 +5106,7 @@ function schemas() {
         addedAt: { type: 'string', format: 'date-time', description: 'When its newest file entered the library.' },
         anime: { type: 'boolean', description: 'Animation by its genres.' },
         media: {
-          description: "The built-in catalog's details; null until it has ingested the title.",
+          description: 'The title summary, or null when the instance has no details for this title.',
           oneOf: [{ $ref: '#/components/schemas/ScreenTitleSummary' }, { type: 'null' }],
         },
       },
@@ -5112,7 +5123,7 @@ function schemas() {
         addedAt: { type: 'string', format: 'date-time', description: 'When its newest file entered the library.' },
         anime: { type: 'boolean', description: 'Animation by its genres.' },
         media: {
-          description: "The built-in catalog's details; null until it has ingested the title.",
+          description: 'The title summary, or null when the instance has no details for this title.',
           oneOf: [{ $ref: '#/components/schemas/ScreenTitleSummary' }, { type: 'null' }],
         },
         newEpisodes: {
@@ -5161,6 +5172,7 @@ function schemas() {
         tmdbId: { type: 'integer', minimum: 1, description: "The film's TMDB id, or the series' for an episode." },
         seasonNumber: { type: ['integer', 'null'], minimum: 0 },
         episodeNumber: { type: ['integer', 'null'], minimum: 0 },
+        logoUrl: { type: ['string', 'null'], format: 'uri' },
         title: { type: 'string', description: "The film's or the series' title." },
         episodeTitle: { type: ['string', 'null'] },
         backdropUrl: { type: ['string', 'null'], format: 'uri' },
@@ -6562,6 +6574,7 @@ function libraryTitlesPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
+        queryParameter('language', { type: 'string', minLength: 2 }),
         {
           name: 'kind',
           in: 'query',
@@ -6592,6 +6605,7 @@ function recentLibraryTitlesPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
+        queryParameter('language', { type: 'string', minLength: 2 }),
         {
           name: 'limit',
           in: 'query',
@@ -6615,6 +6629,7 @@ function continueWatchingPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
+        queryParameter('language', { type: 'string', minLength: 2 }),
         {
           name: 'limit',
           in: 'query',

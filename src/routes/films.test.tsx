@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
-import { noAvailability, renderApp } from '@/test/render-app'
+import { renderApp } from '@/test/render-app'
 
 function media(id: number, title: string, kind: 'movie' | 'tv' = 'movie', genres: string[] = []): MediaSearchItem {
   return {
@@ -20,14 +20,14 @@ function media(id: number, title: string, kind: 'movie' | 'tv' = 'movie', genres
   }
 }
 
-function libraryTitle(item: MediaSearchItem, anime = false, catalogued = true): LibraryTitle {
+function libraryTitle(item: MediaSearchItem, anime = false): LibraryTitle {
   return {
     mediaKey: `tmdb:${item.kind}:${item.id}`,
     kind: item.kind,
     id: item.id,
     addedAt: '2026-12-01T00:00:00.000Z',
     anime,
-    media: catalogued ? item : null,
+    media: item,
   }
 }
 
@@ -60,8 +60,6 @@ describe('Films & Series → Library', () => {
         )
         return HttpResponse.json({ items, genres: ['Drama'] } satisfies LibraryTitles)
       }),
-      // A title the built-in catalog has not ingested yet is read from TMDB.
-      http.get('/api/catalog/movies/550', () => HttpResponse.json({ ...media(550, 'Fight Club'), cast: [] })),
     )
     const { router } = renderApp('/films', { role: 'user' })
 
@@ -90,9 +88,8 @@ describe('Films & Series → Library', () => {
   it('reads titles the catalog has not ingested from TMDB, and redirects to Discover when the library is empty [spec: films/empty-library-discover]', async () => {
     server.use(
       http.get('/api/library/titles', () =>
-        HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'), false, false)], genres: [] }),
+        HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'))], genres: [] }),
       ),
-      http.get('/api/catalog/movies/550', () => HttpResponse.json({ ...media(550, 'Fight Club'), cast: [] })),
     )
     const first = renderApp('/films', { role: 'user' })
     expect(await screen.findByText('Fight Club')).toBeInTheDocument()
@@ -259,33 +256,41 @@ describe('Films & Series → Saved', () => {
       watchedAt,
       updatedAt: savedAt,
     })
+    const wanted = [state(2, '2026-11-20T00:00:00Z'), state(1, '2026-11-01T00:00:00Z')]
+    const watched = [state(3, '2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z')]
+    const queries: URLSearchParams[] = []
     server.use(
       http.get('/api/library/states', () =>
         HttpResponse.json({
           items: [
-            state(1, '2026-11-01T00:00:00Z'),
-            state(2, '2026-11-20T00:00:00Z'),
-            state(3, '2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z'),
+            ...wanted,
+            ...watched,
             { ...state(4, '2026-10-01T00:00:00Z'), kind: 'book', mediaKey: 'openlibrary:work:OL1W' },
           ],
         }),
       ),
-      http.get('/api/catalog/movies/:id', ({ params }) =>
-        HttpResponse.json({ ...media(Number(params.id), `Film ${params.id}`), cast: [] }),
-      ),
-      http.get('/api/availability', ({ request }) => {
-        const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
-        return HttpResponse.json({
-          items: keys.map((key) => ({ ...noAvailability(key), state: key === 'tmdb:movie:1' ? 'available' : 'none' })),
-        })
+      http.get('/api/library/items', ({ request }) => {
+        const query = new URL(request.url).searchParams
+        queries.push(query)
+        const marks = query.get('status') === 'watched' ? watched : wanted
+        const filtered = query.get('onlyInLibrary') === 'true' ? marks.filter(({ id }) => id === 1) : marks
+        const ordered = query.get('orderBy') === 'savedAt asc' ? [...filtered].reverse() : filtered
+        const cards = ordered.map((item) => ({
+          ...item,
+          ...media(Number(item.id), `Film ${item.id}`),
+          libraryItemId: String(item.id),
+        }))
+        return HttpResponse.json(page(cards))
       }),
     )
     const { router } = renderApp('/films/saved', { role: 'user' })
 
     expect(await screen.findByRole('button', { name: 'Want to watch 2' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Watched 1' })).toBeInTheDocument()
-    const wanted = await screen.findByRole('region', { name: 'Want to watch' })
-    await waitFor(() => expect(posterTitles(wanted)).toEqual(['Film 2', 'Film 1']))
+    const wantedGrid = await screen.findByRole('region', { name: 'Want to watch' })
+    await waitFor(() => expect(posterTitles(wantedGrid)).toEqual(['Film 2', 'Film 1']))
+    expect(queries).toHaveLength(1)
+    expect(queries[0].get('status')).toBe('saved')
 
     fireEvent.click(screen.getByRole('button', { name: 'Only in my library' }))
     await waitFor(() => expect(router.state.location.search).toBe('?in=1'))
@@ -300,11 +305,13 @@ describe('Films & Series → Saved', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Watched 1' }))
     await waitFor(() => expect(router.state.location.search).toContain('m=seen'))
-    const watched = await screen.findByRole('region', { name: 'Watched' })
-    await waitFor(() => expect(posterTitles(watched)).toEqual(['Film 3']))
+    const watchedGrid = await screen.findByRole('region', { name: 'Watched' })
+    await waitFor(() => expect(posterTitles(watchedGrid)).toEqual(['Film 3']))
+    expect(queries.at(-1)?.get('status')).toBe('watched')
   })
 
   it('says what to do when nothing is saved', async () => {
+    server.use(http.get('/api/library/items', () => HttpResponse.json(page([]))))
     renderApp('/library/media', { role: 'user' })
     expect(await screen.findByText(/Nothing to watch yet/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Watched 0' }))

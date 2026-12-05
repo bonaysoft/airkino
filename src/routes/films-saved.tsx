@@ -1,4 +1,4 @@
-import type { LibraryStateItem } from '@shared/types'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import {
@@ -8,13 +8,16 @@ import {
   FilterMenu,
   FilterToggle,
   filmsTabPaths,
+  GridPoster,
   PosterGrid,
   PosterGridSkeleton,
   Segments,
-  TitlePosterById,
 } from '@/components/title/films-chrome'
+import { Button } from '@/components/ui/button'
 import { useLibrary } from '@/contexts/library'
-import { useTitlesAvailability } from '@/hooks/use-availability-queries'
+import { getTmdbLanguage } from '@/i18n'
+import { listLibrary } from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
 
 type SavedMark = 'want' | 'seen'
 type SavedSort = 'recent' | 'oldest'
@@ -24,9 +27,9 @@ type SavedSort = 'recent' | 'oldest'
  * (watched implies saved, so a watched title is listed only under watched).
  */
 export function FilmsSavedPage() {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const { items: states, loading } = useLibrary()
+  const { items: states } = useLibrary()
   const mark: SavedMark = params.get('m') === 'seen' ? 'seen' : 'want'
   const sort: SavedSort = params.get('sort') === 'oldest' ? 'oldest' : 'recent'
   const onlyInLibrary = params.get('in') === '1'
@@ -35,16 +38,28 @@ export function FilmsSavedPage() {
   const want = films.filter((item) => item.savedAt && !item.watchedAt)
   const seen = films.filter((item) => item.watchedAt)
   const marked = mark === 'want' ? want : seen
-  const availability = useTitlesAvailability(
-    marked.map((item) => item.mediaKey),
-    { enabled: onlyInLibrary },
-  )
-  const visible = marked
-    .filter((item) => !onlyInLibrary || availability.data?.get(item.mediaKey)?.state === 'available')
-    .sort((a, b) => {
-      const order = markedAt(b, mark).localeCompare(markedAt(a, mark))
-      return sort === 'oldest' ? -order : order
-    })
+  const orderBy =
+    mark === 'want'
+      ? sort === 'oldest'
+        ? 'savedAt asc'
+        : 'savedAt desc'
+      : sort === 'oldest'
+        ? 'watchedAt asc'
+        : 'watchedAt desc'
+  const input = {
+    pageSize: 100,
+    status: mark === 'want' ? ('saved' as const) : ('watched' as const),
+    orderBy,
+    onlyInLibrary,
+    language: getTmdbLanguage(i18n.language),
+  } as const
+  const list = useInfiniteQuery({
+    queryKey: queryKeys.library.infinite(input),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => listLibrary({ ...input, page: pageParam }),
+    getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
+  })
+  const visible = list.data?.pages.flatMap((page) => page.items) ?? []
 
   function update(key: string, value: string | null) {
     setParams(
@@ -58,7 +73,7 @@ export function FilmsSavedPage() {
     )
   }
 
-  const pending = loading || (onlyInLibrary && availability.isLoading)
+  const pending = list.isPending
 
   return (
     <>
@@ -89,7 +104,8 @@ export function FilmsSavedPage() {
         />
       </FilterBar>
       {pending ? <PosterGridSkeleton /> : null}
-      {!pending && visible.length === 0 ? (
+      {list.isError ? <EmptyList>{t('filmsLibraryFailed')}</EmptyList> : null}
+      {!pending && !list.isError && visible.length === 0 ? (
         <EmptyList
           action={
             <Link to={filmsTabPaths.discover} className="font-semibold text-[14px] text-ink underline">
@@ -107,15 +123,17 @@ export function FilmsSavedPage() {
       {!pending && visible.length > 0 ? (
         <PosterGrid label={mark === 'want' ? t('saveMarkWant') : t('saveMarkWatched')}>
           {visible.map((item) => (
-            <TitlePosterById key={item.mediaKey} kind={item.kind === 'tv' ? 'tv' : 'movie'} id={item.id as number} />
+            <GridPoster key={item.mediaKey} item={item} />
           ))}
         </PosterGrid>
       ) : null}
+      {list.hasNextPage ? (
+        <div className="mt-6 flex justify-center">
+          <Button variant="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+            {t('loadMore')}
+          </Button>
+        </div>
+      ) : null}
     </>
   )
-}
-
-/** When the title got the mark the list is about. */
-function markedAt(item: LibraryStateItem, mark: SavedMark): string {
-  return (mark === 'seen' ? item.watchedAt : item.savedAt) ?? item.updatedAt
 }

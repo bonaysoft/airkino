@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Deps } from './deps'
 import { listLibraryTitles } from './library-titles'
 import type { IndexedTitle } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 function title(overrides: Partial<IndexedTitle> & Pick<IndexedTitle, 'tmdbId'>): IndexedTitle {
   return { mediaType: 'movie', addedAt: 0, catalog: null, ...overrides }
@@ -88,6 +89,40 @@ describe('library titles', () => {
     expect(result.items[2]?.media?.posterUrl).toBe('https://image.tmdb.org/t/p/w342/got.jpg')
     expect(result.items[3]).toMatchObject({ kind: 'movie', media: null, anime: false })
     expect(result.genres).toEqual(['Action', 'Animation', 'Drama'])
+  })
+
+  it('fills a missing indexed title from the persisted summary', async () => {
+    const titleSummariesRepo = memoryTitleSummaries()
+    await titleSummariesRepo.save([
+      {
+        mediaKey: 'tmdb:movie:603',
+        language: 'en-US',
+        isArtworkLocalized: true,
+        readAt: Date.now(),
+        retryAt: 0,
+        summary: {
+          id: 603,
+          kind: 'movie',
+          title: 'The Matrix',
+          originalTitle: 'The Matrix',
+          overview: '',
+          posterUrl: 'https://image.tmdb.org/t/p/w342/matrix.jpg',
+          backdropUrl: null,
+          releaseYear: '1999',
+          rating: null,
+          genres: [],
+        },
+      },
+    ])
+    const dependencies = {
+      ...deps(titles),
+      titleSummariesRepo,
+      mediaSourcesRepo: { findEnabled: async () => null },
+      metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
+    } as unknown as Deps
+    const page = await listLibraryTitles(dependencies, { kind: 'all', sort: 'added' }, { userId: 'member' })
+    expect(page.items[3].media?.title).toBe('The Matrix')
+    expect(page.items[1].media?.title).toBe('Fight Club')
   })
 
   it('filters by kind and genre, and orders by title', async () => {

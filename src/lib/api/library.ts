@@ -17,14 +17,18 @@ import type {
 } from '@shared/types'
 import { ApiError, type ApiPage, apiRequest, query } from './client'
 
-export async function listLibrary(input: LibraryPageInput) {
-  const response = await apiRequest<ApiPage<LibraryMediaPage['items'][number]>>(
+export async function listLibrary(input: LibraryPageInput): Promise<LibraryMediaPage> {
+  const response = await apiRequest<
+    ApiPage<LibraryMediaPage['items'][number]> & { pagination: { totalItems: number; totalPages: number } }
+  >(
     `/api/library/items${query({
       page: input.page,
       pageSize: input.pageSize,
       language: input.language,
       kind: input.kind && input.kind !== 'all' ? input.kind : undefined,
       status: input.status && input.status !== 'all' ? input.status : undefined,
+      onlyInLibrary: input.onlyInLibrary ? 'true' : undefined,
+      orderBy: input.orderBy,
     })}`,
     'Failed to load library.',
   )
@@ -49,13 +53,13 @@ export async function listLibraryStates() {
   return apiRequest<{ items: LibraryStateItem[] }>('/api/library/states', 'Failed to load library states.')
 }
 
-export async function saveLibraryResource(input: LibraryResourceStateInput) {
+export async function saveLibraryResource(input: LibraryResourceStateInput & { language?: string }) {
   return apiRequest<LibraryStateItem>(
     `/api/library/items/${encodeURIComponent(input.mediaKey)}`,
     'Failed to save library item.',
     {
       method: 'PUT',
-      body: JSON.stringify({ status: input.status }),
+      body: JSON.stringify({ status: input.status, language: input.language }),
     },
   )
 }
@@ -132,14 +136,18 @@ export function getLibraryTitles(input: {
   kind: LibraryTitleKind
   genre?: string
   sort: LibraryTitleSort
+  language: string
 }): Promise<LibraryTitles> {
   return apiRequest<LibraryTitles>(
-    `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort })}`,
+    `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort, language: input.language })}`,
     'Failed to load the library.',
   )
 }
 
 /** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
-export function getRecentLibraryTitles(limit: number): Promise<RecentLibraryTitles> {
-  return apiRequest<RecentLibraryTitles>(`/api/library/recent-titles${query({ limit })}`, 'Failed to load the library.')
+export function getRecentLibraryTitles(limit: number, language: string): Promise<RecentLibraryTitles> {
+  return apiRequest<RecentLibraryTitles>(
+    `/api/library/recent-titles${query({ limit, language })}`,
+    'Failed to load the library.',
+  )
 }

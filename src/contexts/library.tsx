@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { getTmdbLanguage } from '@/i18n'
 import { listLibraryStates, removeLibraryResource, saveLibraryResource } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -26,7 +27,7 @@ interface LibraryContextValue {
 const LibraryContext = createContext<LibraryContextValue | null>(null)
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const library = useQuery({
     queryKey: queryKeys.library.states,
@@ -72,7 +73,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   )
 
   const saveResource = useMutation({
-    mutationFn: saveLibraryResource,
+    mutationFn: (item: Parameters<typeof saveLibraryResource>[0]) =>
+      saveLibraryResource({ ...item, language: getTmdbLanguage(i18n.language) }),
     onSuccess: (payload, item) => {
       queryClient.setQueryData<LibraryStateItem[]>(queryKeys.library.states, (current = []) => [
         toLibraryState(payload),

@@ -21,6 +21,7 @@ import { findArtistPhotos } from './music-artwork'
 import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { readTitleSummary, warmTitleSummaries } from './title-summaries'
 
 /** Who is acting on requests: administrators decide, everyone else sees only their own. */
 export interface RequestActor {
@@ -110,7 +111,7 @@ export async function createRequest(
   const now = Date.now()
   const policy = actor.isAdmin ? null : await deps.requestPoliciesRepo?.get(actor.userId)
   if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
-  const display = known ?? (await describeItem(deps, kind, input.mediaKey, input.seasonNumber, language))
+  const display = known ?? (await describeItem(deps, kind, input.mediaKey, input.seasonNumber, actor.userId, language))
   const approved = actor.isAdmin || Boolean(policy?.autoApprove)
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),
@@ -127,6 +128,10 @@ export async function createRequest(
     followFormat: author ? (input.followFormat ?? 'ebook') : null,
   })
   if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
+  if (known) {
+    const title = parseTmdbMediaKey(created.mediaKey)
+    if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
+  }
   if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
   return created
 }
@@ -372,13 +377,14 @@ async function describeItem(
   kind: RequestKind,
   mediaKey: string,
   seasonNumber: number | undefined,
+  userId: string,
   language: string | undefined,
 ): Promise<RequestDisplay> {
   if (kind === 'movie' || kind === 'tv') {
     const tmdb = parseTmdbMediaKey(mediaKey)
     if (!tmdb) throw new RequestItemInvalidError('This item cannot be requested.')
-    const source = await resolveSourceTarget(deps, 'tmdb', language)
-    const summary = await deps.mediaProvider.summary(source, tmdb.kind, tmdb.tmdbId)
+    const source = await resolveSourceTarget(deps, 'tmdb', { userId, language })
+    const summary = await readTitleSummary(deps, source, tmdb, 'background')
     if (seasonNumber === undefined) {
       return { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl }
     }

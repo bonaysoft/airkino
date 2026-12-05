@@ -258,32 +258,25 @@ describe('Home in the reader’s language', () => {
   it('names the stage title and episode in the display language, with its logo [spec: home/hero-logo-language]', async () => {
     serveHome({ continueWatching: [severanceEpisode] })
     const asked: string[] = []
+    const catalogReads: string[] = []
     server.use(
-      http.get('/api/catalog/series/95396', ({ request }) => {
+      http.get('/api/playback/continue-watching', ({ request }) => {
         asked.push(new URL(request.url).searchParams.get('language') ?? '')
         return HttpResponse.json({
-          ...media(95396, '人生切割术', 'tv'),
-          logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png',
-        })
-      }),
-      http.get('/api/catalog/series/95396/seasons/1', () =>
-        HttpResponse.json({
-          seriesId: 95396,
-          seasonNumber: 1,
-          episodes: [
+          items: [
             {
-              id: 3,
-              episodeNumber: 3,
-              title: '永恒',
-              overview: '',
-              stillUrl: null,
-              airDate: null,
-              runtime: null,
-              rating: null,
+              ...severanceEpisode,
+              title: '人生切割术',
+              episodeTitle: '永恒',
+              logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png',
             },
           ],
-        }),
-      ),
+        } satisfies ContinueWatching)
+      }),
+      http.get('/api/catalog/series/*', ({ request }) => {
+        catalogReads.push(new URL(request.url).pathname)
+        return HttpResponse.json(null, { status: 500 })
+      }),
     )
     renderApp('/', {
       session: {
@@ -305,8 +298,8 @@ describe('Home in the reader’s language', () => {
     const stage = screen.getByRole('region', { name: '人生切割术' })
     expect(await within(stage).findByText('永恒')).toBeInTheDocument()
     // Without a display language of their own, titles are asked for in the interface language.
-    expect(asked).toContain('zh-CN')
-    expect(asked).not.toContain('en-US')
+    expect(asked).toEqual(['zh-CN'])
+    expect(catalogReads).toEqual([])
   })
 })
 

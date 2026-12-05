@@ -92,6 +92,7 @@ import { createStoragesRepo } from './adapters/repos/storages'
 import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
 import { createSubtitleSettingsRepo } from './adapters/repos/subtitle-settings'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
+import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
@@ -139,7 +140,7 @@ export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Pr
   }
 }
 
-export function createDeps(env: Env, trace?: TraceContext): Deps {
+export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']): Deps {
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
@@ -175,6 +176,8 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     nodeProofVerifier: createNodeProofVerifier(),
     proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
+    titleSummariesRepo: createTitleSummariesRepo(db),
+    defer,
     calendarSchedulesRepo: createCalendarSchedulesRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),

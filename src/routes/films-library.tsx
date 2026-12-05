@@ -15,13 +15,14 @@ import {
   FilterMenu,
   filmsTabPaths,
   GridPoster,
+  MissingTitlePoster,
   PosterGrid,
   PosterGridSkeleton,
   Segments,
-  TitlePosterById,
 } from '@/components/title/films-chrome'
 import { useCollections } from '@/hooks/use-collection-queries'
 import { useLibraryTitles } from '@/hooks/use-media-queries'
+import { getTmdbLanguage } from '@/i18n'
 
 /** The library's Collections view, chosen like a kind. */
 const COLLECTIONS_VIEW = 'collections'
@@ -31,14 +32,17 @@ const COLLECTIONS_VIEW = 'collections'
  * kind and genre. Filters live in the URL.
  */
 export function FilmsLibraryPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   // Collections are a view of the library beside the kinds (library.html?kind=col).
   const showCollections = params.get('kind') === COLLECTIONS_VIEW
   const kind = pick(params.get('kind'), LIBRARY_TITLE_KINDS, 'all')
   const sort = pick(params.get('sort'), LIBRARY_TITLE_SORTS, 'added')
   const genre = params.get('genre') ?? ''
-  const titles = useLibraryTitles({ kind, sort, genre: genre || undefined })
+  const titles = useLibraryTitles(
+    { kind, sort, genre: genre || undefined, language: getTmdbLanguage(i18n.language) },
+    !showCollections,
+  )
   const collections = useCollections(showCollections)
   const items = titles.data?.items ?? []
 
@@ -151,7 +155,7 @@ export function FilmsLibraryPage() {
 
 function LibraryTitlePoster({ title }: { title: LibraryTitle }) {
   // The built-in catalog catches up in the background; until then TMDB names the title.
-  if (!title.media) return <TitlePosterById kind={title.kind} id={title.id} />
+  if (!title.media) return <MissingTitlePoster kind={title.kind} id={title.id} />
   return <GridPoster item={title.media} />
 }
 

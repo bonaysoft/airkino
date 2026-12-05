@@ -17,6 +17,7 @@ import {
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
   METADATA_ADDON_IDS,
+  type MediaSearchItem,
   type MemberNotificationEvent,
   MUSIC_SOURCE_STATUSES,
   NOTIFICATION_CHANNEL_KINDS,
@@ -630,6 +631,20 @@ export const calendarSchedules = sqliteTable(
   },
   // Finds expired snapshots during cache writes.
   (table) => [index('calendar_schedules_updated_at_idx').on(table.updatedAt)],
+)
+
+// Replaceable provider snapshots. The primary key serves card lookups by language and media key.
+export const titleSummaries = sqliteTable(
+  'title_summaries',
+  {
+    mediaKey: text('media_key').notNull(),
+    language: text('language').notNull(),
+    isArtworkLocalized: integer('is_artwork_localized', { mode: 'boolean' }).notNull(),
+    summary: text('summary', { mode: 'json' }).$type<MediaSearchItem>(),
+    readAt: integer('read_at').notNull(),
+    retryAt: integer('retry_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.language, table.isArtworkLocalized, table.mediaKey] })],
 )
 
 // What Play does on a title page for each person (UX: the play menu is a player switch).
