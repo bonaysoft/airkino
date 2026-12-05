@@ -2,6 +2,7 @@ import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import {
   ARTIST_FOLLOW_SCOPES,
+  AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
   BOOK_FORMATS,
   CONNECTOR_LOGIN_PURPOSES,
@@ -1117,8 +1118,13 @@ export const requests = sqliteTable(
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
     // A followed season: newly aired episodes are fetched as they appear.
     follow: integer('follow', { mode: 'boolean' }).notNull().default(false),
-    // A followed artist: `new` gets their albums released from the day of the follow, `all` every one.
+    // A followed artist or author: `new` gets what comes out from the day of the follow, `all` every one.
     followScope: text('follow_scope', { enum: ARTIST_FOLLOW_SCOPES }),
+    // A followed author: the formats each of their books is got in (`ebook`, `audiobook`, `both`).
+    followFormat: text('follow_format', { enum: AUTHOR_FOLLOW_FORMATS }),
+    // A followed author: the works (JSON array of book media keys) of the follow's year or later
+    // already out at its first check, which `new` never requests.
+    followKnownJson: text('follow_known_json'),
     // Automatic fulfilment of an approved request: `waiting` when no release passes the rules,
     // `failed` when one was chosen but its download could not start. Both are searched again.
     fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),

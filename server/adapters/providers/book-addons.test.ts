@@ -279,6 +279,16 @@ describe('Douban authors', () => {
     })
   })
 
+  it("reads a Douban author's books newest first [spec: books/author-follow]", async () => {
+    const fetch = stubFetch(() => Response.json({ name: '刘慈欣', total: 0, items: [] }))
+    await bookAddonsProvider.doubanAuthorWorks(DOUBAN, '4561353', 1, 'newest')
+    await bookAddonsProvider.doubanAuthorWorks(DOUBAN, '4561353', 3, 'newest')
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+      `${DOUBAN}/author/4561353/books?sortby=time`,
+      `${DOUBAN}/author/4561353/books?sortby=time&start=20`,
+    ])
+  })
+
   it('throws not found for an author Douban does not have', async () => {
     stubFetch(() => new Response('', { status: 404 }))
     await expect(bookAddonsProvider.doubanAuthorWorks(DOUBAN, '1', 1)).rejects.toMatchObject({ status: 404 })

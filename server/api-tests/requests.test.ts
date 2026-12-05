@@ -206,6 +206,46 @@ describe('requests API', () => {
     expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
   })
 
+  it("lists a member's author follows as their own group, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
+    const insert = (userId: string, mediaKey: string, extra: { scope?: string; format?: string; status?: string }) =>
+      env.DB.prepare(
+        `INSERT INTO requests (id, requested_by_user_id, media_key, status, follow, follow_scope, follow_format, display_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        crypto.randomUUID(),
+        userId,
+        mediaKey,
+        extra.status ?? 'approved',
+        extra.scope ? 1 : 0,
+        extra.scope ?? null,
+        extra.format ?? null,
+        JSON.stringify({ title: mediaKey, year: null, imageUrl: null }),
+        Date.now(),
+        Date.now(),
+      )
+    await env.DB.batch([
+      insert(alice.userId, 'openlibrary:author:OL31353A', { scope: 'new', format: 'both' }),
+      insert(alice.userId, 'doubanbook:author:4561353', { scope: 'all', format: 'ebook', status: 'pending' }),
+      insert(alice.userId, 'openlibrary:work:OL59798W', {}),
+      insert(alice.userId, 'openlibrary:author:OL2A', { scope: 'new', format: 'ebook', status: 'rejected' }),
+      insert(bob.userId, 'openlibrary:author:OL31353A', { scope: 'new', format: 'ebook' }),
+    ])
+    const authors = async () =>
+      (
+        (await (await api('/api/requests?group=authors', alice)).json()) as {
+          items: Array<RequestBody & { mediaKey: string; followScope: string; followFormat: string }>
+        }
+      ).items
+    const listed = await authors()
+    expect(listed.map((item) => [item.mediaKey, item.kind, item.followScope, item.followFormat]).sort()).toEqual([
+      ['doubanbook:author:4561353', 'book', 'all', 'ebook'],
+      ['openlibrary:author:OL31353A', 'book', 'new', 'both'],
+    ])
+    const leGuin = listed.find((item) => item.mediaKey === 'openlibrary:author:OL31353A') as RequestBody
+    expect((await api(`/api/requests/${leGuin.id}`, alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await authors()).map((item) => item.mediaKey)).toEqual(['doubanbook:author:4561353'])
+  })
+
   it('each user reads whether their own requests are approved automatically [spec: requests/own-policy]', async () => {
     const policy = async (session: Session) => {
       const response = await api('/api/request-policy', session)

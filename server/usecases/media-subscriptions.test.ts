@@ -80,6 +80,8 @@ function request(mediaKey: string, status: RequestRecord['status'] = 'approved')
     display: { title: 'Song', year: null, imageUrl: null },
     follow: false,
     followScope: null,
+    followFormat: null,
+    followKnown: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,

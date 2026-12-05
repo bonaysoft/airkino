@@ -34,6 +34,7 @@ export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
   'new-episode',
   'new-chapter',
   'novel-finished',
+  'new-book',
 ]
 
 export function isMemberEvent(event: NotificationEvent): event is MemberNotificationEvent {
@@ -56,6 +57,9 @@ export interface NotificationPayload {
   path?: string
   /** new-chapter, novel-finished: the newest chapter's title. */
   chapter?: string | null
+  /** new-book: the followed author, and the format the book is being got in. */
+  author?: string | null
+  format?: 'ebook' | 'audiobook'
   /** Where in Airkino the notification is about, as a full URL. */
   link?: string | null
 }
@@ -216,6 +220,11 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
         title: '追的小说完本了',
         text: `${name}已经完本${payload.count ? `，又更新了 ${payload.count} 章${zhChapter(payload.chapter)}` : ''}。之后不再提醒它的更新。`,
       }
+    case 'new-book':
+      return {
+        title: '关注的作者有新书',
+        text: `${payload.author ?? '你关注的作者'}出了新书${name}，已开始获取${payload.format === 'audiobook' ? '有声书' : '电子书'}。`,
+      }
     case 'fulfilment-failed':
       return { title: '自动获取失败', text: `${name}没有自动找到能用的资源，需要你手动挑一个。` }
     case 'download-failed':
@@ -285,6 +294,11 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
       return {
         title: 'Novel finished',
         text: `${name} is finished${payload.count ? `, with ${enChapters(payload.count)}${enLatest(payload.chapter)}` : ''}. You will not be told of it again.`,
+      }
+    case 'new-book':
+      return {
+        title: 'New book',
+        text: `${payload.author ?? 'An author you follow'} has a new book, ${name}. Its ${payload.format === 'audiobook' ? 'audiobook' : 'ebook'} is being got.`,
       }
     case 'fulfilment-failed':
       return { title: 'Automatic fetch failed', text: `No usable release was found for ${name}. Pick one by hand.` }

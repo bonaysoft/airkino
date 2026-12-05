@@ -1,9 +1,10 @@
+import { bookAuthorIdFromKey } from '@shared/book-address'
 import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { RequestKind, RequestQuotaProblem, RequestSummary } from '@shared/types'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { bookPath } from '@/components/books/book-format'
+import { authorPath, bookPath } from '@/components/books/book-format'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { requestProgress } from '@/hooks/use-request-queries'
 import { ApiError } from '@/lib/api'
@@ -19,6 +20,8 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
     if (request.kind === 'movie') return `/movies/${tmdbId}`
     return request.seasonNumber === null ? `/series/${tmdbId}` : `/series/${tmdbId}?s=${request.seasonNumber}`
   }
+  const author = bookAuthorIdFromKey(request.mediaKey)
+  if (author) return authorPath(author)
   if (request.kind === 'book') return bookPath(request.mediaKey)
   const target = musicRequestTarget(request.mediaKey)
   if (target === 'artist') return artistPath(request.mediaKey)
@@ -88,6 +91,9 @@ export function requestLine(request: RequestSummary, t: Translate, language: str
 /** The status line of a followed season: its next episode, or that it has not aired yet. */
 export function followLine(request: RequestSummary, t: Translate, language: string): string {
   if (request.stage === 'downloading') return requestLine(request, t, language)
+  if (request.followScope && request.kind === 'book') {
+    return t(request.followScope === 'all' ? 'requestLineFollowingBooksAll' : 'requestLineFollowingBooksNew')
+  }
   if (request.followScope)
     return t(request.followScope === 'all' ? 'requestLineFollowingAll' : 'requestLineFollowingNew')
   if (request.nextAirDate) return t('requestLineNextEpisode', { day: shortDay(request.nextAirDate, language, t) })

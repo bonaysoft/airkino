@@ -3,7 +3,7 @@ import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
 import { isBookMediaKey } from '@shared/book-address'
 import type { RejectionReason } from '@shared/fulfilment-rules'
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 const MEDIA_KEY_CHUNK = 90
@@ -46,6 +46,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           status: input.status ?? 'pending',
           follow: input.follow ?? false,
           followScope: input.followScope ?? null,
+          followFormat: input.followFormat ?? null,
           displayJson: JSON.stringify(input.display),
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
@@ -86,6 +87,12 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       if (input.status) filters.push(eq(requests.status, input.status))
       if (input.group === 'active') filters.push(inArray(requests.status, ['pending', 'approved']))
       if (input.group === 'following') filters.push(eq(requests.follow, true), ne(requests.status, 'rejected'))
+      if (input.group === 'authors') {
+        filters.push(
+          inArray(requests.status, ['pending', 'approved']),
+          or(like(requests.mediaKey, 'openlibrary:author:%'), like(requests.mediaKey, 'doubanbook:author:%')) as SQL,
+        )
+      }
       if (input.group === 'attention') {
         filters.push(
           eq(requests.status, 'approved'),
@@ -168,6 +175,13 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
         .returning({ id: requests.id })
       return rows[0] ? get(rows[0].id) : null
+    },
+
+    async setFollowKnown(id, mediaKeys, now) {
+      await db
+        .update(requests)
+        .set({ followKnownJson: JSON.stringify(mediaKeys), updatedAt: now })
+        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
     },
 
     async listDue(now, limit) {
@@ -291,6 +305,8 @@ function toRecord(row: {
     display: JSON.parse(request.displayJson) as RequestDisplay,
     follow: request.follow,
     followScope: request.followScope,
+    followFormat: request.followFormat,
+    followKnown: request.followKnownJson ? (JSON.parse(request.followKnownJson) as string[]) : null,
     fulfilment: request.fulfilment,
     fulfilmentMessage: request.fulfilmentMessage,
     fulfilmentDetail:

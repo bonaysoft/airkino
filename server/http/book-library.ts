@@ -5,7 +5,6 @@ import {
   listBookAnnotations,
   updateBookAnnotation,
 } from '@server/usecases/book-annotations'
-import { listHeldBooksByAuthor } from '@server/usecases/book-authors'
 import {
   type BookLibraryLinks,
   getLibraryBook,
@@ -14,6 +13,7 @@ import {
   openLibraryBookFile,
   saveBookProgress,
 } from '@server/usecases/book-files'
+import { listHeldBooksByAuthor } from '@server/usecases/held-books-by-author'
 import { BookProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'

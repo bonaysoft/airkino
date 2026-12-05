@@ -62,8 +62,10 @@ it('turns the novel events on for member channels saved before they existed, so 
     'new-episode',
     'new-chapter',
     'novel-finished',
+    // A later migration turns on new-book the same way.
+    'new-book',
   ])
-  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual(['new-chapter', 'novel-finished'])
+  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual(['new-chapter', 'novel-finished', 'new-book'])
   expect(await events('channel-admin')).toBeNull()
 
   // The member follows a novel without touching Settings, and is told of its new chapters.

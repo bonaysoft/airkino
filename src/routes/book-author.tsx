@@ -1,17 +1,35 @@
-import { parseBookAuthorId } from '@shared/book-address'
-import type { BookAuthorBiography, LibraryBook } from '@shared/types'
-import { UserRound } from 'lucide-react'
+import { bookAuthorKey, parseBookAuthorId } from '@shared/book-address'
+import {
+  AUTHOR_FOLLOW_FORMATS,
+  type AuthorFollowFormat,
+  type BookAuthorBiography,
+  type LibraryBook,
+} from '@shared/types'
+import { Check, UserPlus, UserRound } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { authorPath, bookPath, lastFormat, leadAuthor } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
+import { followLine, useFollowedAuthors, useUnfollowAuthor } from '@/components/books/follow-author'
+import { useRequestComposer } from '@/components/requests/request-composer'
 import { EmptyList, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBooksByAuthor } from '@/hooks/use-book-queries'
 import { useBookAuthor, useBookAuthorWorks } from '@/hooks/use-resource-queries'
 import { cn } from '@/lib/utils'
-import { TopBar } from '@/routes/title-page'
+import { primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
 /**
  * An author (`/books/authors/:id`), like a music artist's page: their photo, name, life years and
@@ -71,6 +89,9 @@ export function BookAuthorPage() {
           </h1>
           {facts ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{facts}</div> : null}
           {author.biography ? <AuthorBiography biography={author.biography} /> : null}
+          <div className="mt-6 flex gap-3">
+            <FollowAuthor authorId={author.id} name={author.name} />
+          </div>
         </div>
       </div>
       <AuthorBooks id={author.id} />
@@ -133,6 +154,85 @@ function AuthorBooks({ id }: { id: string }) {
         </div>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Follow an author, like an artist: their new books are got as they come out, or every earlier one
+ * too, in the formats the member picks (an ebook unless they choose otherwise). Once following, the
+ * button reads Following and unfollows.
+ */
+export function FollowAuthor({ authorId, name }: { authorId: string; name: string }) {
+  const { t } = useTranslation()
+  const follows = useFollowedAuthors()
+  const { requestItem, pending } = useRequestComposer()
+  const { unfollow, pending: unfollowing } = useUnfollowAuthor()
+  const [format, setFormat] = useState<AuthorFollowFormat>('ebook')
+  const mediaKey = bookAuthorKey(authorId)
+  if (!mediaKey) return null
+  const following = follows.data?.pages.flatMap((page) => page.items).find((item) => item.mediaKey === mediaKey)
+
+  if (following) {
+    return (
+      <button
+        type="button"
+        aria-pressed="true"
+        disabled={unfollowing}
+        title={followLine(following, t)}
+        onClick={() => unfollow(following)}
+        className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}
+      >
+        <Check className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+        {t('bookAuthorFollowing')}
+      </button>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={pending || follows.isPending}
+        render={
+          <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
+            <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            {t('bookAuthorFollow')}
+          </button>
+        }
+      />
+      <DropdownMenuContent align="start" sideOffset={8} className="w-64 rounded-xl p-1.5">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('bookFollowFormat')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={format} onValueChange={(value) => setFormat(value as AuthorFollowFormat)}>
+            {AUTHOR_FOLLOW_FORMATS.map((value) => (
+              <DropdownMenuRadioItem key={value} value={value} className="rounded-lg px-2.5 py-2 text-[14px]">
+                {t(`bookFollowFormat_${value}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t('bookFollowScope')}</DropdownMenuLabel>
+          {(['new', 'all'] as const).map((followScope) => (
+            <DropdownMenuItem
+              key={followScope}
+              className="rounded-lg px-2.5 py-2 text-[14px]"
+              onClick={() =>
+                requestItem({
+                  mediaKey,
+                  kind: 'book',
+                  title: name,
+                  follow: true,
+                  followScope,
+                  followFormat: format,
+                })
+              }
+            >
+              {followScope === 'new' ? t('bookFollowScopeNew') : t('bookFollowScopeAll')}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

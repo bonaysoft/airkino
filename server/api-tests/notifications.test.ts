@@ -207,6 +207,7 @@ describe('Admin › Notifications', () => {
         'new-episode',
         'new-chapter',
         'novel-finished',
+        'new-book',
         'download-failed',
       ],
     })

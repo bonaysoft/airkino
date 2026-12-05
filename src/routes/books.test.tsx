@@ -425,6 +425,97 @@ describe('books', () => {
     expect(heldAsked).toContain('OL7044246A')
   })
 
+  it('follows an author from their page in the format the member picks [spec: books/followed-authors]', async () => {
+    const asked: Array<Record<string, unknown>> = []
+    server.use(
+      http.get('/api/catalog/book-authors/:id', () =>
+        HttpResponse.json({
+          id: 'OL31353A',
+          name: 'Ursula K. Le Guin',
+          alternateNames: [],
+          photoUrl: null,
+          birthYear: 1929,
+          deathYear: 2018,
+          biography: null,
+          links: {},
+        }),
+      ),
+      http.get('/api/catalog/book-authors/:id/works', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24, totalItems: 0 } }),
+      ),
+      http.get('/api/book-library/books', () => HttpResponse.json({ items: [] })),
+      http.get('/api/requests', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 30, totalItems: 0 } }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      }),
+    )
+    renderApp('/books/authors/OL31353A', { role: 'user' })
+    const follow = await screen.findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect(follow).toBeEnabled())
+    fireEvent.click(follow)
+    // An ebook is chosen until the member picks another format.
+    expect(await screen.findByRole('menuitemradio', { name: 'Ebook' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ebook and audiobook' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All books' }))
+    await waitFor(() =>
+      expect(asked).toEqual([
+        { mediaKey: 'openlibrary:author:OL31353A', follow: true, followScope: 'all', followFormat: 'both' },
+      ]),
+    )
+  })
+
+  it('lists the followed authors in Books › Saved, and unfollows one [spec: books/followed-authors]', async () => {
+    const withdrawn: string[] = []
+    const groups: Array<string | null> = []
+    const follow = (id: string, mediaKey: string, title: string, extra: Record<string, unknown>) => ({
+      id,
+      mediaKey,
+      kind: 'book',
+      title,
+      year: null,
+      imageUrl: null,
+      status: 'approved',
+      stage: 'searching',
+      follow: true,
+      followScope: 'new',
+      followFormat: 'ebook',
+      ...extra,
+    })
+    server.use(
+      http.get('/api/requests', ({ request }) => {
+        groups.push(new URL(request.url).searchParams.get('group'))
+        return HttpResponse.json({
+          items: [
+            follow('r-le-guin', 'openlibrary:author:OL31353A', 'Ursula K. Le Guin', { followFormat: 'both' }),
+            follow('r-liu', 'doubanbook:author:4561353', '刘慈欣', { followScope: 'all', status: 'pending' }),
+          ],
+          pagination: { page: 1, pageSize: 30, totalItems: 2 },
+        })
+      }),
+      http.delete('/api/requests/:id', ({ params }) => {
+        withdrawn.push(String(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/books/saved?view=authors', { role: 'user' })
+    const list = await screen.findByRole('region', { name: 'Authors' })
+    expect(groups).toContain('authors')
+    expect(within(list).getByRole('link', { name: 'Ursula K. Le Guin' })).toHaveAttribute(
+      'href',
+      '/books/authors/OL31353A',
+    )
+    expect(within(list).getByRole('link', { name: '刘慈欣' })).toHaveAttribute('href', '/books/authors/douban-4561353')
+    expect(within(list).getByText('New books · Ebook and audiobook')).toBeInTheDocument()
+    expect(within(list).getByText('Waiting for approval')).toBeInTheDocument()
+    expect(screen.getByText('2 authors')).toBeInTheDocument()
+
+    fireEvent.click(within(list).getAllByRole('button', { name: 'Unfollow' })[0] as HTMLElement)
+    await waitFor(() => expect(withdrawn).toEqual(['r-le-guin']))
+  })
+
   it('reads the ebook in the browser from where the member stopped, and keeps the new place [spec: books/read-in-browser]', async () => {
     const { saves } = serveBook()
     const { router } = renderApp(path, { role: 'user' })

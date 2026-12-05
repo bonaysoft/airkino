@@ -2032,7 +2032,8 @@ export const CALENDAR_MAX_RANGE_DAYS = 62
 export const REQUEST_STATUSES = ['pending', 'approved', 'completed', 'rejected'] as const
 
 /** Groups of requests the lists filter by, besides their status. */
-export const REQUEST_LIST_GROUPS = ['active', 'attention', 'following'] as const
+/** `authors`: the live follows of book authors. */
+export const REQUEST_LIST_GROUPS = ['active', 'attention', 'following', 'authors'] as const
 export type RequestListGroup = (typeof REQUEST_LIST_GROUPS)[number]
 
 /** A release found for a request, judged by the fulfilment rules (administrators). */
@@ -2066,6 +2067,9 @@ export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
 /** Which albums following an artist gets: those released from the day of the follow, or every one. */
 export const ARTIST_FOLLOW_SCOPES = ['new', 'all'] as const
 export type ArtistFollowScope = (typeof ARTIST_FOLLOW_SCOPES)[number]
+/** Which formats following an author gets each of their books in. */
+export const AUTHOR_FOLLOW_FORMATS = ['ebook', 'audiobook', 'both'] as const
+export type AuthorFollowFormat = (typeof AUTHOR_FOLLOW_FORMATS)[number]
 export type RequestFulfilmentState = (typeof REQUEST_FULFILMENT_STATES)[number]
 
 /** Why automatic fulfilment has not started a download, as a code the web translates. */
@@ -2141,8 +2145,13 @@ export interface RequestSummary {
   download: RequestDownload | null
   /** A followed season fetches its episodes as they air; a followed artist gets their albums. */
   follow: boolean
-  /** A followed artist: their albums from the day of the follow (`new`), or every one (`all`). */
+  /**
+   * A followed artist or author: their albums or books from the day of the follow (`new`), or
+   * every one (`all`).
+   */
   followScope: ArtistFollowScope | null
+  /** A followed author: the formats each of their books is got in. */
+  followFormat: AuthorFollowFormat | null
   /** Why automatic fulfilment has not started a download yet. */
   fulfilmentMessage: FulfilmentMessage | null
   /**
@@ -2997,6 +3006,7 @@ export const NOTIFICATION_EVENTS = [
   'new-episode',
   'new-chapter',
   'novel-finished',
+  'new-book',
   'fulfilment-failed',
   'download-failed',
   'health',
@@ -3006,7 +3016,7 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
 /**
  * The events that can go to the member they concern, on the channel they bound: the one who made
- * the request, or each member following the novel.
+ * the request, each member following the novel, or the member following the author.
  */
 export const MEMBER_NOTIFICATION_EVENTS = [
   'request-completed',
@@ -3014,6 +3024,7 @@ export const MEMBER_NOTIFICATION_EVENTS = [
   'new-episode',
   'new-chapter',
   'novel-finished',
+  'new-book',
   'download-failed',
 ] as const satisfies readonly NotificationEvent[]
 export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]
