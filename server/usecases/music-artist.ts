@@ -1,7 +1,7 @@
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import type { MusicArtistDetails } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveManagedMusicSource, resolveMusicTargets } from './media-sources'
+import { resolveMusicLanguage, resolveMusicTargets } from './media-sources'
 import { enabledAddons } from './metadata-addon-state'
 import { MusicProviderError } from './ports'
 import { MetadataBusyError } from './resource-errors'
@@ -9,10 +9,9 @@ import { MetadataBusyError } from './resource-errors'
 export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: string): Promise<MusicArtistDetails> {
   const mbid = parseMusicBrainzArtistKey(mediaKey)
   if (!mbid) throw new MusicProviderError('Invalid artist identifier', 400, 'MUSIC_DETAIL_FAILED')
-  const source = await resolveManagedMusicSource(deps, userId)
-  if (!source || !deps.musicDetail) {
+  if (!deps.musicDetail) {
     const facts = await deps.musicProvider.artist(await resolveMusicTargets(deps), mediaKey, { includeAlbums: false })
-    const albums = source ? await deps.artistAlbums?.read(mbid) : null
+    const albums = await deps.artistAlbums?.read(mbid)
     return {
       ...facts,
       albums: albums?.albums ?? [],
@@ -21,7 +20,8 @@ export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: 
       biography: null,
     }
   }
-  const [artist, addons] = await Promise.all([deps.musicDetail.artist(mbid, source.language), enabledAddons(deps)])
+  const language = await resolveMusicLanguage(deps, userId)
+  const [artist, addons] = await Promise.all([deps.musicDetail.artist(mbid, language), enabledAddons(deps)])
   const [discography, similarArtists] = await Promise.all([
     deps.artistAlbums?.read(artist.mbid),
     deps.musicDetail.similar(artist.mbid).catch((error: unknown) => {

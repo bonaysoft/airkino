@@ -45,10 +45,10 @@ async function setupAdmin(): Promise<string> {
   return await sessionCookie(token)
 }
 
-describe('Knaben indexer and TMDB dual-mode configuration', () => {
+describe('Knaben indexer and TMDB dual-connection configuration', () => {
   it('starts with no indexers and uses Knaben once an administrator adds it [spec: admin/knaben-opt-in]', async () => {
     const cookie = await setupAdmin()
-    const customEndpoint = 'https://knaben.mirror.test/v1'
+    const directEndpoint = 'https://knaben.mirror.test/v1'
 
     const listed = await request('/api/indexers', { cookie })
     expect(listed.status).toBe(200)
@@ -67,15 +67,15 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     const created = await request('/api/indexers', {
       method: 'POST',
       cookie,
-      body: JSON.stringify({ kind: 'knaben', endpoint: customEndpoint, enabled: true, credentials: {}, options: {} }),
+      body: JSON.stringify({ kind: 'knaben', endpoint: directEndpoint, enabled: true, credentials: {}, options: {} }),
     })
     expect(created.status).toBe(201)
     const knaben = (await created.json()) as { id: string }
-    expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: customEndpoint, builtIn: false })
+    expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: directEndpoint, builtIn: false })
 
     // 4. Searches are now served by Knaben at that address.
     const knabenFetch = vi.fn(async (input: string | URL) => {
-      expect(input.toString()).toBe(customEndpoint)
+      expect(input.toString()).toBe(directEndpoint)
       return Response.json({
         hits: [
           {
@@ -118,7 +118,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL) => {
-        if (input.toString() === customEndpoint) return new Response(null, { status: 429 })
+        if (input.toString() === directEndpoint) return new Response(null, { status: 429 })
         return Response.json([
           {
             guid: 'prowlarr-hit-2',
@@ -320,82 +320,82 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     })
   })
 
-  it('exposes TMDB managed/custom dual mode via /api/config and connects custom mode directly to TMDB [spec: admin/tmdb-dual-mode]', async () => {
+  it('reports TMDB connections in /api/config and sends direct requests to TMDB [spec: admin/tmdb-connections]', async () => {
     const cookie = await setupAdmin()
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('unavailable', { status: 503 })),
     )
 
-    // 1. Default runtime config reports managed mode and unavailable while AirMeta cannot be reached.
+    // 1. Default runtime config reports proxy connection and unavailable while AirMeta cannot be reached.
     const initialConfig = await request('/api/config', { cookie })
     expect(initialConfig.status).toBe(200)
     expect(initialConfig.headers.get('cache-control')).toBe('private, no-store')
     expect(await initialConfig.json()).toEqual({
       tmdb: {
-        mode: 'managed',
-        managedAvailable: false,
+        connection: 'proxy',
+        proxyAvailable: false,
         configured: false,
         language: 'en-US',
       },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
 
-    // 2. Create a TMDB source in managed mode: health probe reports offline while AirMeta cannot be reached.
-    const createdManaged = await request('/api/media-sources', {
+    // 2. Create a TMDB source in proxy connection: health probe reports offline while AirMeta cannot be reached.
+    const createdProxy = await request('/api/media-sources', {
       method: 'POST',
       cookie,
       body: JSON.stringify({
-        description: 'Official Managed TMDB',
+        description: 'Official Proxy TMDB',
         kind: 'tmdb',
-        mode: 'managed',
+        connection: 'proxy',
         credentials: {},
         options: { language: 'en-US' },
         enabled: true,
       }),
     })
-    expect(createdManaged.status).toBe(201)
-    const managedItem = (await createdManaged.json()) as { id: string; mode: string }
-    expect(managedItem.mode).toBe('managed')
+    expect(createdProxy.status).toBe(201)
+    const proxyItem = (await createdProxy.json()) as { id: string; connection: string }
+    expect(proxyItem.connection).toBe('proxy')
 
-    const managedHealth = await request(`/api/media-sources/${managedItem.id}/health`, { cookie })
-    expect(managedHealth.status).toBe(200)
-    expect(await managedHealth.json()).toMatchObject({ status: 'offline' })
+    const proxyHealth = await request(`/api/media-sources/${proxyItem.id}/health`, { cookie })
+    expect(proxyHealth.status).toBe(200)
+    expect(await proxyHealth.json()).toMatchObject({ status: 'offline' })
 
-    // 3. Switch the TMDB source to custom mode with a user-provided API key.
-    const switchedCustom = await request(`/api/media-sources/${managedItem.id}`, {
+    // 3. Switch the TMDB source to direct connection with a user-provided API key.
+    const switchedDirect = await request(`/api/media-sources/${proxyItem.id}`, {
       method: 'PATCH',
       cookie,
       headers: { 'Content-Type': 'application/merge-patch+json' },
       body: JSON.stringify({
-        mode: 'custom',
-        credentials: { apiKey: 'custom-tmdb-token' },
+        connection: 'direct',
+        credentials: { apiKey: 'direct-tmdb-token' },
       }),
     })
-    expect(switchedCustom.status).toBe(200)
-    expect(await switchedCustom.json()).toMatchObject({ id: managedItem.id, mode: 'custom' })
+    expect(switchedDirect.status).toBe(200)
+    expect(await switchedDirect.json()).toMatchObject({ id: proxyItem.id, connection: 'direct' })
 
-    const customConfig = await request('/api/config', { cookie })
-    expect(customConfig.status).toBe(200)
-    expect(await customConfig.json()).toEqual({
+    const directConfig = await request('/api/config', { cookie })
+    expect(directConfig.status).toBe(200)
+    expect(await directConfig.json()).toEqual({
       tmdb: {
-        mode: 'custom',
-        managedAvailable: false,
+        connection: 'direct',
+        proxyAvailable: false,
         configured: true,
         language: 'en-US',
       },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
 
-    // 4. Catalog search in custom mode calls api.themoviedb.org/3 with Bearer token.
+    // 4. Catalog search in direct connection calls api.themoviedb.org/3 with Bearer token.
     const tmdbFetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = input.toString()
       expect(url.startsWith('https://api.themoviedb.org/3/')).toBe(true)
-      expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer custom-tmdb-token')
+      expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer direct-tmdb-token')
       if (url.includes('/genre/')) return Response.json({ genres: [{ id: 878, name: 'Sci-Fi' }] })
       return Response.json({
         page: 1,
@@ -422,7 +422,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     })
   })
 
-  it('reads TMDB through the cloud mirror when the official mode is chosen, and only offers it for listed providers [spec: admin/metadata-source-modes]', async () => {
+  it('reads TMDB through the cloud mirror when the proxy connection is chosen, and only offers it for listed providers [spec: admin/metadata-source-connections]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.airkino.test' }
     const upstream: string[] = []
@@ -456,12 +456,12 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
       }),
     )
 
-    // The cloud lists TMDB but not MusicBrainz, so only TMDB offers the official mode.
+    // The cloud lists TMDB but not MusicBrainz, so only TMDB offers the proxy connection.
     const config = await request('/api/config', { cookie, env: cloudEnv })
     expect(await config.json()).toEqual({
-      tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
 
@@ -469,7 +469,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
       method: 'POST',
       cookie,
       env: cloudEnv,
-      body: JSON.stringify({ kind: 'tmdb', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+      body: JSON.stringify({ kind: 'tmdb', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
     })
     expect(created.status).toBe(201)
 
@@ -484,7 +484,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('uses composed music search in managed mode and MusicBrainz search in custom mode [spec: admin/metadata-source-modes]', async () => {
+  it('uses composed music search with either MusicBrainz connection [spec: admin/metadata-source-connections]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -502,12 +502,8 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
             })),
           })
         }
-        if (url.hostname === 'musicbrainz.org') {
-          if (url.pathname === '/ws/2/release-group') {
-            return Response.json({ 'release-groups': [{ id: releaseGroup, title: 'Kind of Blue', releases: [] }] })
-          }
-          if (url.pathname === '/ws/2/artist') return Response.json({ artists: [] })
-          if (url.pathname === '/ws/2/recording') return Response.json({ recordings: [] })
+        if (['/v1/search/artists', '/v1/search/songs'].includes(url.pathname)) {
+          return Response.json({ items: [], degraded: false })
         }
         if (url.pathname === '/v1/search/albums') {
           return Response.json({
@@ -530,33 +526,31 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     )
 
     const config = await request('/api/config', { cookie, env: cloudEnv })
-    expect(await config.json()).toMatchObject({ musicbrainz: { mode: 'managed', managedAvailable: true } })
+    expect(await config.json()).toMatchObject({ musicbrainz: { connection: 'proxy', proxyAvailable: true } })
 
     const created = await request('/api/media-sources', {
       method: 'POST',
       cookie,
       env: cloudEnv,
-      body: JSON.stringify({ kind: 'musicbrainz', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+      body: JSON.stringify({ kind: 'musicbrainz', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
     })
     expect(created.status).toBe(201)
-    const source = (await created.json()) as { id: string; kind: string; mode: string }
-    expect(source).toMatchObject({ kind: 'musicbrainz', mode: 'managed' })
+    const source = (await created.json()) as { id: string; kind: string; connection: string }
+    expect(source).toMatchObject({ kind: 'musicbrainz', connection: 'proxy' })
 
-    const official = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
-    expect(official.status).toBe(200)
-    expect(await official.json()).toMatchObject({ degraded: true })
-    const officialReads = upstream.filter((url) => url.pathname !== '/v1/providers')
-    expect(officialReads.map((url) => url.origin)).toEqual(
-      officialReads.map(() => 'https://metadata-music.airkino.test'),
-    )
-    expect(officialReads.map((url) => url.pathname)).toEqual(['/v1/search/albums'])
+    const proxy = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
+    expect(proxy.status).toBe(200)
+    expect(await proxy.json()).toMatchObject({ degraded: true })
+    const proxyReads = upstream.filter((url) => url.pathname !== '/v1/providers')
+    expect(proxyReads.map((url) => url.origin)).toEqual(proxyReads.map(() => 'https://metadata-music.airkino.test'))
+    expect(proxyReads.map((url) => url.pathname)).toEqual(['/v1/search/albums'])
 
     const switched = await request(`/api/media-sources/${source.id}`, {
       method: 'PATCH',
       cookie,
       env: cloudEnv,
       headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ mode: 'custom' }),
+      body: JSON.stringify({ connection: 'direct' }),
     })
     expect(switched.status).toBe(200)
     upstream.length = 0
@@ -566,13 +560,13 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
       expect(await own.json()).toMatchObject({ items: expect.any(Array) })
     }
     expect(upstream.map((url) => `${url.hostname}${url.pathname}`)).toEqual([
-      'musicbrainz.org/ws/2/release-group',
-      'musicbrainz.org/ws/2/artist',
-      'musicbrainz.org/ws/2/recording',
+      'metadata-music.airkino.test/v1/search/albums',
+      'metadata-music.airkino.test/v1/search/artists',
+      'metadata-music.airkino.test/v1/search/songs',
     ])
   })
 
-  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-modes]', async () => {
+  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-connections]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.airkino.test' }
     const upstream: URL[] = []
@@ -594,7 +588,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     )
 
     const config = await request('/api/config', { cookie, env: cloudEnv })
-    expect(await config.json()).toMatchObject({ openlibrary: { mode: 'managed', managedAvailable: true } })
+    expect(await config.json()).toMatchObject({ openlibrary: { connection: 'proxy', proxyAvailable: true } })
 
     const search = await request('/api/catalog/books?q=fantastic%20mr%20fox', { cookie, env: cloudEnv })
     expect(search.status).toBe(200)

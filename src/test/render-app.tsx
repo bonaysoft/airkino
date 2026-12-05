@@ -25,7 +25,7 @@ export function renderApp(
   const serves = (path: string) =>
     server.listHandlers().some((handler) => handler instanceof HttpHandler && handler.info.path === path)
   if (!serves('/api/config')) {
-    const source = { mode: 'managed', configured: true, managedAvailable: true }
+    const source = { connection: 'proxy', configured: true, proxyAvailable: true }
     server.use(
       http.get('/api/config', () =>
         HttpResponse.json({

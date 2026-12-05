@@ -191,7 +191,7 @@ it('keeps Downloads and Home recent titles available when the TMDB source is una
   const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO media_sources (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-      VALUES ('broken-source', 'Unavailable TMDB', 'tmdb', '{}', '{"mode":"custom"}', 1, 'unknown', ?, ?)`).bind(
+      VALUES ('broken-source', 'Unavailable TMDB', 'tmdb', '{}', '{"connection":"direct"}', 1, 'unknown', ?, ?)`).bind(
       now,
       now,
     ),

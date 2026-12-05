@@ -17,14 +17,14 @@ const book = {
 }
 
 describe('AirMeta DaoSearch catalogue', () => {
-  it('detects managed access and reads bilingual genres', async () => {
+  it('detects proxy availability and reads bilingual genres', async () => {
     const fetch = vi.fn(async (url: string) => {
       if (url.endsWith('/availability')) return Response.json({ managed: true })
       expect(url).toBe('https://airmeta.internal/genres?platform=qidian')
       return Response.json({ items: [{ zh: '玄幻', en: 'Fantasy' }] })
     })
     const provider = createNovelCatalogue({ fetch })
-    await expect(provider.managed()).resolves.toBe(true)
+    await expect(provider.proxyAvailable()).resolves.toBe(true)
     await expect(provider.genres('qidian', null)).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
     expect(fetch).toHaveBeenLastCalledWith('https://airmeta.internal/genres?platform=qidian', { signal: undefined })
   })
@@ -39,7 +39,7 @@ describe('AirMeta DaoSearch catalogue', () => {
       chapter_count: book.chapterCount,
       status: 'completed',
     }
-    const managed = vi.fn(async (url: string) => {
+    const proxy = vi.fn(async (url: string) => {
       if (url.includes('/charts/')) return Response.json({ items: [book] })
       if (url.includes('/novels?')) return Response.json({ items: [book], page: 2, totalPages: 5 })
       if (url.includes('/search?')) return Response.json({ items: [book] })
@@ -52,7 +52,7 @@ describe('AirMeta DaoSearch catalogue', () => {
       if (String(url).includes('/search?')) return Response.json({ data: [upstream] })
       return Response.json({ data: upstream })
     })
-    const provider = createNovelCatalogue({ fetch: managed }, direct)
+    const provider = createNovelCatalogue({ fetch: proxy }, direct)
     const card = { mediaKey: 'qidian:novel:1010868264', title: 'Lord of Mysteries', author: '爱潜水的乌贼' }
     const input = { platform: 'qidian', page: 2, genre: '玄幻', status: 'finished' } as const
     await expect(provider.browse(input, 'private-project-key', 'en-US')).resolves.toMatchObject({
@@ -80,15 +80,15 @@ describe('AirMeta DaoSearch catalogue', () => {
       attributionUrl: book.attributionUrl,
       chapterCount: 1419,
     })
-    expect(managed).not.toHaveBeenCalled()
+    expect(proxy).not.toHaveBeenCalled()
     await expect(provider.chart('qidian', 'yuepiao', null, 'en-US')).resolves.toMatchObject([card])
-    expect(managed).toHaveBeenLastCalledWith('https://airmeta.internal/charts/qidian/yuepiao', { signal: undefined })
+    expect(proxy).toHaveBeenLastCalledWith('https://airmeta.internal/charts/qidian/yuepiao', { signal: undefined })
     await expect(provider.browse(input, null, 'en-US')).resolves.toMatchObject({ items: [card] })
     const { signal } = new AbortController()
     await expect(provider.search('诡秘之主', null, 'zh-CN', { signal })).resolves.toMatchObject([
       { ...card, title: '诡秘之主' },
     ])
-    expect(managed).toHaveBeenLastCalledWith(expect.stringContaining('/search?'), { signal })
+    expect(proxy).toHaveBeenLastCalledWith(expect.stringContaining('/search?'), { signal })
     await expect(provider.novel('qidian', book.id, null, 'en-US')).resolves.toMatchObject(card)
   })
 
@@ -99,7 +99,7 @@ describe('AirMeta DaoSearch catalogue', () => {
       .mockResolvedValueOnce(Response.json({}, { status: 429 }))
       .mockResolvedValueOnce(Response.json({ items: [{ ...book, attributionUrl: 'https://elsewhere.test/book' }] }))
     const provider = createNovelCatalogue({ fetch })
-    await expect(provider.managed()).resolves.toBe(false)
+    await expect(provider.proxyAvailable()).resolves.toBe(false)
     const onBusy = vi.fn()
     await expect(provider.search('test', null, undefined, { onBusy })).rejects.toMatchObject({ status: 429 })
     expect(onBusy).toHaveBeenCalledExactlyOnceWith(60)

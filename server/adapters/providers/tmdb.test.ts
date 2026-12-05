@@ -278,7 +278,7 @@ describe('TMDB request boundaries', () => {
     expect((managedInit.headers as Record<string, string>).Authorization).toBeUndefined()
   })
 
-  it('routes managed mode metadata requests to the configured airkino-cloud base URL without Authorization header', async () => {
+  it('routes proxy connection metadata requests to the configured airkino-cloud base URL without Authorization header', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()
       return Response.json(url.includes('/genre/') ? { genres: [] } : { results: [] })
@@ -623,7 +623,7 @@ describe('TMDB request boundaries', () => {
     expect((await tmdbMediaProvider.titleExtras(source, 'tv', 209867)).logoUrl).toBeNull()
   })
 
-  it('supports managed baseUrl across catalog, chart, discovery, summary, season, and person endpoints', async () => {
+  it('supports proxy base URL across catalog, chart, discovery, summary, season, and person endpoints', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()
       if (url.includes('/genre/')) return Response.json({ genres: [{ id: 18, name: 'Drama' }] })
@@ -927,7 +927,7 @@ describe('TMDB release schedule', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('batches TMDB schedule reads through AirMeta /v1/batch when using the managed source', async () => {
+  it('batches TMDB schedule reads through AirMeta /v1/batch when using the proxy source', async () => {
     const batch = vi
       .fn()
       .mockResolvedValueOnce([
@@ -1136,7 +1136,7 @@ describe('title card summaries', () => {
   })
 })
 
-it('treats a custom TMDB origin rate limit as an upstream error', async () => {
+it('treats a direct TMDB origin rate limit as an upstream error', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(null, { status: 429 })),

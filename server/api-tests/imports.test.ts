@@ -153,7 +153,7 @@ describe('imports', () => {
   it('pauses a Douban sync on an AirMeta 429 and resumes the same job without repeating a match', async () => {
     const airMeta = 'https://airmeta.airkino.test'
     await env.DB.prepare(
-      `UPDATE media_sources SET options_json = '{"mode":"managed","language":"en-US"}' WHERE kind = 'tmdb'`,
+      `UPDATE media_sources SET options_json = '{"connection":"proxy","language":"en-US"}' WHERE kind = 'tmdb'`,
     ).run()
     const films = new Map([
       ['First Film', 9301],

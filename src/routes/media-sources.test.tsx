@@ -19,7 +19,7 @@ const tmdbSource: MediaSourceSummary = {
   id: 'media-source-1',
   description: 'TMDB',
   kind: 'tmdb',
-  mode: 'managed',
+  connection: 'proxy',
   enabled: true,
   healthStatus: 'unknown',
   healthMessage: null,
@@ -30,9 +30,9 @@ const tmdbSource: MediaSourceSummary = {
 
 const runtimeConfig: AppRuntimeConfig = {
   novelsEnabled: false,
-  tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
-  musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-  openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+  tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
+  musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+  openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
 }
 
 const addons: MetadataAddon[] = [
@@ -44,6 +44,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: true,
     servedByAirMeta: false,
+    connection: null,
     keyHint: null,
     updatedAt: null,
   },
@@ -55,6 +56,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: true,
     servedByAirMeta: false,
+    connection: null,
     keyHint: null,
     updatedAt: null,
   },
@@ -66,6 +68,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: false,
     servedByAirMeta: true,
+    connection: 'proxy',
     keyHint: null,
     updatedAt: null,
   },
@@ -77,6 +80,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: false,
     servedByAirMeta: false,
+    connection: 'direct',
     keyHint: null,
     updatedAt: null,
   },
@@ -88,6 +92,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: false,
     servedByAirMeta: true,
+    connection: 'direct',
     keyHint: null,
     updatedAt: null,
   },
@@ -99,6 +104,7 @@ const addons: MetadataAddon[] = [
     available: true,
     requiresKey: false,
     servedByAirMeta: true,
+    connection: 'proxy',
     keyHint: null,
     updatedAt: null,
   },
@@ -110,6 +116,7 @@ const addons: MetadataAddon[] = [
     available: false,
     requiresKey: false,
     servedByAirMeta: false,
+    connection: null,
     keyHint: null,
     updatedAt: null,
   },
@@ -131,7 +138,7 @@ function sampleFor(provider: string): MetadataSample {
     subtitle: null,
     imageUrl: null,
     imageShape: 'poster',
-    mode: 'managed',
+    connection: 'proxy',
     language: 'en-US',
     latencyMs: 120,
   }
@@ -169,10 +176,10 @@ function useSourcesApi(overrides: { config?: AppRuntimeConfig; samples?: (provid
     http.get('/api/media-sources', () => HttpResponse.json({ items: [tmdbSource] })),
     http.get('/api/media-sources/:id', () => HttpResponse.json({ ...tmdbSource, credentials: {}, options: {} })),
     http.patch('/api/media-sources/:id', async ({ request }) => {
-      const body = (await request.json()) as { mode: 'managed' | 'custom' }
+      const body = (await request.json()) as { connection: 'proxy' | 'direct' }
       patches.push(body)
-      config = { ...config, tmdb: { ...config.tmdb, mode: body.mode } }
-      return HttpResponse.json({ ...tmdbSource, mode: body.mode })
+      config = { ...config, tmdb: { ...config.tmdb, connection: body.connection } }
+      return HttpResponse.json({ ...tmdbSource, connection: body.connection })
     }),
     http.get('/api/metadata/addons', () => HttpResponse.json({ items: addons })),
     http.get('/api/metadata/samples/:provider', ({ params }) =>
@@ -189,27 +196,27 @@ function useSourcesApi(overrides: { config?: AppRuntimeConfig; samples?: (provid
 }
 
 describe('MediaSourcesPage', () => {
-  it('offers the official mode only for providers the cloud lists [spec: admin/metadata-source-official-only-listed]', async () => {
+  it('offers the proxy connection only for providers the cloud lists [spec: admin/metadata-source-proxy-only-listed]', async () => {
     useSourcesApi()
     renderApp('/admin/media-sources')
 
     const tmdb = await screen.findByRole('article', { name: 'TMDB' })
-    fireEvent.click(await within(tmdb).findByRole('button', { name: 'How TMDB is read: Via AirMeta' }))
+    fireEvent.click(await within(tmdb).findByRole('button', { name: 'How TMDB is read: Proxy' }))
     let dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
-    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /^Your own key/ })).toBeEnabled()
+    expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeEnabled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     const musicbrainz = screen.getByRole('article', { name: 'MusicBrainz' })
     fireEvent.click(within(musicbrainz).getByRole('button', { name: 'How MusicBrainz is read: Direct' }))
     dialog = await screen.findByRole('dialog', { name: 'Where MusicBrainz is read from' })
-    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeDisabled()
+    expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeDisabled()
     expect(within(dialog).getByText("AirMeta doesn't offer this source yet")).toBeInTheDocument()
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeChecked()
   })
 
-  it('reads a sample through each source and reads it again after the mode changes, showing why a read failed [spec: admin/metadata-source-sample]', async () => {
+  it('reads a sample through each source and reads it again after the connection changes, showing why a read failed [spec: admin/metadata-source-sample]', async () => {
     let reads = 0
     const { patches } = useSourcesApi({
       samples: (provider) => {
@@ -224,13 +231,13 @@ describe('MediaSourcesPage', () => {
 
     const tmdb = await screen.findByRole('article', { name: 'TMDB' })
     expect(await within(tmdb).findByText('tmdb sample')).toBeInTheDocument()
-    expect(within(tmdb).getByText(/Just read via AirMeta · English/)).toBeInTheDocument()
+    expect(within(tmdb).getByText(/Just read through the AirMeta proxy · English/)).toBeInTheDocument()
     expect(within(tmdb).getByText(/· 120 ms/)).toBeInTheDocument()
 
     // Reading TMDB directly needs a key, so Save waits for one.
-    fireEvent.click(within(tmdb).getByRole('button', { name: 'How TMDB is read: Via AirMeta' }))
+    fireEvent.click(within(tmdb).getByRole('button', { name: 'How TMDB is read: Proxy' }))
     const dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
-    fireEvent.click(within(dialog).getByRole('radio', { name: /^Your own key/ }))
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Direct/ }))
     expect(within(dialog).getByRole('link', { name: 'Get a key' })).toHaveAttribute(
       'href',
       'https://www.themoviedb.org/settings/api',
@@ -244,9 +251,9 @@ describe('MediaSourcesPage', () => {
     expect(patches).toEqual([
       expect.objectContaining({
         kind: 'tmdb',
-        mode: 'custom',
+        connection: 'direct',
         credentials: { apiKey: 'tmdb-key' },
-        options: { mode: 'custom' },
+        options: { connection: 'direct' },
       }),
     ])
   })
@@ -292,10 +299,10 @@ describe('MediaSourcesPage', () => {
         'true',
       ),
     )
-    fireEvent.click(within(mdblist).getByRole('button', { name: 'How MDBList is read: Via AirMeta' }))
+    fireEvent.click(within(mdblist).getByRole('button', { name: 'How MDBList is read: Proxy' }))
     const dialog = await screen.findByRole('dialog', { name: 'Where MDBList is read from' })
-    expect(within(dialog).getByRole('radio', { name: /^Via AirMeta/ })).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /^Your own key/ })).toBeEnabled()
+    expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeEnabled()
   })
 
   it('keeps every source in one list, primary sources first [spec: admin/metadata-sources-one-list]', async () => {
@@ -353,7 +360,7 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     const airmeta = await screen.findByRole('article', { name: 'AirMeta' })
-    expect(await within(airmeta).findByRole('button', { name: 'How AirMeta is read: Via AirMeta' })).toBeDisabled()
+    expect(await within(airmeta).findByRole('button', { name: 'How AirMeta is read: Direct' })).toBeDisabled()
     expect(within(airmeta).queryByRole('switch')).toBeNull()
     expect(within(airmeta).getByText(/Spotify charts via kworb/)).toBeInTheDocument()
 

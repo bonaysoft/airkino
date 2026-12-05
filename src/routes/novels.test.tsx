@@ -48,7 +48,7 @@ const chapters = [
 
 /** Novels shows only while DaoSearch is on. */
 function enableNovels(enabled = true) {
-  const source = { mode: 'managed', configured: true, managedAvailable: true }
+  const source = { connection: 'proxy', configured: true, proxyAvailable: true }
   server.use(
     http.get('/api/config', () =>
       HttpResponse.json({

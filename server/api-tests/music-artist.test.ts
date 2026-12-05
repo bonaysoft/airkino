@@ -114,13 +114,13 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
 async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
   const created = await request('/api/media-sources', cookie, origin, {
     method: 'POST',
-    body: JSON.stringify({ kind: 'musicbrainz', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ kind: 'musicbrainz', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
 }
 
 describe('artist page profile', () => {
-  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography] [spec: music/official-artwork]", async () => {
+  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography] [spec: music/proxy-artwork]", async () => {
     const origin = 'https://airmeta-artist.airkino.test'
     const cookie = await signIn()
     const fetch = airmeta(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {

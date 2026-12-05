@@ -1,48 +1,23 @@
-import type { MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types'
-import type {
-  MetadataReadOptions,
-  MusicProvider,
-  MusicSearchInput,
-  MusicSearchPage,
-  MusicSearchResults,
-  MusicSourceTargets,
-} from './ports'
+import type { Deps } from './deps'
+import { resolveMusicTargets } from './media-sources'
+import type { ComposedMusicSearch, MetadataReadOptions } from './ports'
 
-interface ComposedMusicSearch {
-  albums(input: MusicSearchInput, options?: MetadataReadOptions): Promise<MusicSearchPage>
-  artists(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicArtistSearchItem>>
-  songs(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicSongSearchItem>>
-}
-
-export function withComposedMusicSearch(
-  provider: MusicProvider,
-  search: ComposedMusicSearch,
-  managedMusicBrainzUrl: string | undefined,
-): MusicProvider {
-  async function read<T>(targets: MusicSourceTargets, load: () => Promise<T>, custom: () => Promise<T>) {
-    if (targets.musicbrainz.baseUrl !== managedMusicBrainzUrl) return custom()
-    return load()
+export function musicSearch(deps: Deps, options?: MetadataReadOptions, limit?: number): ComposedMusicSearch {
+  if (deps.composedMusicSearch) {
+    const search = deps.composedMusicSearch
+    return {
+      albums: (input) => search.albums(input, options),
+      artists: (q) => search.artists(q, options),
+      songs: (q) => search.songs(q, options),
+    }
   }
-
+  const settings: [limit?: number, options?: MetadataReadOptions] =
+    limit === undefined && options === undefined ? [] : [limit, options]
+  let targets: ReturnType<typeof resolveMusicTargets> | undefined
+  const readTargets = () => (targets ??= resolveMusicTargets(deps, options))
   return {
-    ...provider,
-    search: (targets, input, limit, options) =>
-      read(
-        targets,
-        () => search.albums(input, options),
-        () => provider.search(targets, input, limit, options),
-      ),
-    searchArtists: (targets, q, limit, options) =>
-      read(
-        targets,
-        () => search.artists(q, options),
-        () => provider.searchArtists(targets, q, limit, options),
-      ),
-    searchSongs: (targets, q, limit, options) =>
-      read(
-        targets,
-        () => search.songs(q, options),
-        () => provider.searchSongs(targets, q, limit, options),
-      ),
+    albums: async (input) => deps.musicProvider.search(await readTargets(), input, ...settings),
+    artists: async (q) => deps.musicProvider.searchArtists(await readTargets(), q, ...settings),
+    songs: async (q) => deps.musicProvider.searchSongs(await readTargets(), q, ...settings),
   }
 }

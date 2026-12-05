@@ -1,35 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
-import { withComposedMusicSearch } from './music-search'
-import type { MusicProvider, MusicSourceTargets } from './ports'
+import type { Deps } from './deps'
+import { musicSearch } from './music-search'
 
-const baseUrl = 'https://airmeta.test/v1/musicbrainz'
-const targets = { musicbrainz: { baseUrl, language: 'en' } } as MusicSourceTargets
 const input = { q: 'Artist', page: 1, pageSize: 20 }
 
-describe('composed music search source settings', () => {
-  it('uses composed search for managed MusicBrainz and the catalogue for custom MusicBrainz', async () => {
-    const provider = {
-      details: vi.fn(),
-      search: vi.fn(),
-      searchArtists: vi.fn(),
-      searchSongs: vi.fn(),
-    } as unknown as MusicProvider
-    const search = { albums: vi.fn(), artists: vi.fn(), songs: vi.fn() }
-    const composed = withComposedMusicSearch(provider, search, baseUrl)
+describe('composed music search', () => {
+  it('searches all three catalogues without reading the provider connection', async () => {
+    const composedMusicSearch = { albums: vi.fn(), artists: vi.fn(), songs: vi.fn() }
+    const findEnabled = vi.fn()
+    const deps = { composedMusicSearch, mediaSourcesRepo: { findEnabled } } as unknown as Deps
     const options = { signal: new AbortController().signal }
-    await composed.search(targets, input, 5, options)
-    await composed.searchArtists(targets, 'Artist')
-    await composed.searchSongs(targets, 'Song')
-    expect(search.albums).toHaveBeenCalledExactlyOnceWith(input, options)
-    expect(search.artists).toHaveBeenCalledExactlyOnceWith('Artist', undefined)
-    expect(search.songs).toHaveBeenCalledExactlyOnceWith('Song', undefined)
-    expect(composed.details).toBe(provider.details)
-    const custom = { ...targets, musicbrainz: { ...targets.musicbrainz, baseUrl: 'https://musicbrainz.org/ws/2' } }
-    await composed.search(custom, input)
-    await composed.searchArtists(custom, 'Artist')
-    await composed.searchSongs(custom, 'Song')
-    expect(provider.search).toHaveBeenCalledExactlyOnceWith(custom, input, undefined, undefined)
-    expect(provider.searchArtists).toHaveBeenCalledExactlyOnceWith(custom, 'Artist', undefined, undefined)
-    expect(provider.searchSongs).toHaveBeenCalledExactlyOnceWith(custom, 'Song', undefined, undefined)
+    const search = musicSearch(deps, options)
+    await search.albums(input)
+    await search.artists('Artist')
+    await search.songs('Song')
+    expect(composedMusicSearch.albums).toHaveBeenCalledExactlyOnceWith(input, options)
+    expect(composedMusicSearch.artists).toHaveBeenCalledExactlyOnceWith('Artist', options)
+    expect(composedMusicSearch.songs).toHaveBeenCalledExactlyOnceWith('Song', options)
+    expect(findEnabled).not.toHaveBeenCalled()
   })
 })

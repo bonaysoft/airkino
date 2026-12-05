@@ -151,7 +151,7 @@ describe('saving a music album', () => {
     }))
     Object.assign(deps, {
       musicDetail: { album: read },
-      mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
+      mediaSourcesRepo: { findEnabled: async () => ({ options: { connection: 'proxy' }, credentials: {} }) },
       metadataCloud: {
         providers: async () => ['deezer'],
         baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
@@ -173,7 +173,7 @@ describe('saving a music album', () => {
     const read = vi.fn(async () => ({ degraded: true, preferredRelease: {}, media: [] }))
     Object.assign(deps, {
       musicDetail: { album: read },
-      mediaSourcesRepo: { findEnabled: async () => ({ options: { mode: 'managed' }, credentials: {} }) },
+      mediaSourcesRepo: { findEnabled: async () => ({ options: { connection: 'proxy' }, credentials: {} }) },
       metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://airmeta.test' },
     })
     const key = 'musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e4122711'

@@ -7,7 +7,7 @@ import type {
 } from '@server/usecases/ports'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
 
-/** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
+/** AirMeta, the public metadata mirror every Airkino instance uses for proxy connections. */
 export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 
 /** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */

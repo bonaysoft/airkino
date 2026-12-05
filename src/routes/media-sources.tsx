@@ -1,7 +1,7 @@
 import type {
   AppRuntimeConfig,
+  MediaSourceConnection,
   MediaSourceKind,
-  MediaSourceMode,
   MetadataAddon,
   MetadataAddonId,
   MetadataLanguage,
@@ -260,7 +260,7 @@ function SourceSettingsDialog({
   return (
     <SourceDialog
       open={open}
-      title={onlyKey ? t('metadataKeyTitle', { provider: name }) : t('metadataModeTitle', { provider: name })}
+      title={onlyKey ? t('metadataKeyTitle', { provider: name }) : t('metadataConnectionTitle', { provider: name })}
       description={
         onlyKey && about ? (
           <>
@@ -290,7 +290,7 @@ function SourceSettingsDialog({
       {onlyKey ? (
         keyField
       ) : (
-        <fieldset aria-label={t('metadataModeTitle', { provider: name })} className="grid gap-2.5 border-0 p-0">
+        <fieldset aria-label={t('metadataConnectionTitle', { provider: name })} className="grid gap-2.5 border-0 p-0">
           {options.map((option) => {
             const checked = choice === option.way
             const disabled = Boolean(option.unavailable) && current !== option.way
@@ -361,36 +361,36 @@ function PrimarySourceCard({
     enabled: kind === 'tmdb' && Boolean(record),
   })
   const sample = useSample(kind)
-  const mode = config?.[kind].mode
+  const connection = config?.[kind].connection
   const storedKey = details.data?.credentials.apiKey ?? ''
   // TMDB read straight from the provider needs a key; the others read its public API.
-  const customWay: ReadWay = kind === 'tmdb' ? 'key' : 'direct'
-  const way: ReadWay | null = mode === 'managed' ? 'airmeta' : mode === 'custom' ? customWay : null
+  const directWay: ReadWay = kind === 'tmdb' ? 'key' : 'direct'
+  const way: ReadWay | null = connection === 'proxy' ? 'airmeta' : connection === 'direct' ? directWay : null
 
   const save = useMutation({
-    mutationFn: async (input: { mode: MediaSourceMode; apiKey?: string }) => {
+    mutationFn: async (input: { connection: MediaSourceConnection; apiKey?: string }) => {
       const credentials: Record<string, string> = input.apiKey === undefined ? {} : { apiKey: input.apiKey }
       if (record) {
         return updateMediaSource(record.id, {
           kind,
-          mode: input.mode,
+          connection: input.connection,
           credentials,
-          options: { mode: input.mode },
+          options: { connection: input.connection },
           enabled: true,
         })
       }
       return createMediaSource({
         kind,
         description: name,
-        mode: input.mode,
+        connection: input.connection,
         credentials,
-        options: { mode: input.mode },
+        options: { connection: input.connection },
         enabled: true,
       })
     },
     onSuccess: async () => {
       setOpen(false)
-      toast.success(t('metadataModeSaved'))
+      toast.success(t('metadataConnectionSaved'))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.mediaSources }),
         queryClient.invalidateQueries({ queryKey: queryKeys.appConfig }),
@@ -413,7 +413,7 @@ function PrimarySourceCard({
           <SourceControls
             name={name}
             way={way}
-            configurable={Boolean(mode)}
+            configurable={Boolean(connection)}
             onOpen={() => setOpen(true)}
             toggle={
               // A primary source is always on; its switch says so and cannot be turned off.
@@ -429,9 +429,9 @@ function PrimarySourceCard({
             options={[
               {
                 way: 'airmeta',
-                unavailable: config?.[kind].managedAvailable ? undefined : t('metadataWayUnavailable_airmeta'),
+                unavailable: config?.[kind].proxyAvailable ? undefined : t('metadataWayUnavailable_airmeta'),
               },
-              { way: customWay },
+              { way: directWay },
             ]}
             current={way}
             keyHint={storedKey ? storedKey.slice(-4) : null}
@@ -439,7 +439,7 @@ function PrimarySourceCard({
             pending={save.isPending}
             onOpenChange={setOpen}
             onSave={(next, apiKey) =>
-              save.mutate({ mode: next === 'airmeta' ? 'managed' : 'custom', ...(apiKey ? { apiKey } : {}) })
+              save.mutate({ connection: next === 'airmeta' ? 'proxy' : 'direct', ...(apiKey ? { apiKey } : {}) })
             }
           />
         </>
@@ -470,7 +470,7 @@ function AddonCard({
     onSuccess: async (_, patch) => {
       if (patch.apiKey !== undefined) {
         setOpen(false)
-        toast.success(t(patch.apiKey ? 'metadataKeySaved' : 'metadataModeSaved'))
+        toast.success(t(patch.apiKey ? 'metadataKeySaved' : 'metadataConnectionSaved'))
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.addons })
       await queryClient.resetQueries({ queryKey: queryKeys.metadata.sample(id) })
@@ -487,15 +487,8 @@ function AddonCard({
   const enabled = addon?.enabled ?? false
   const loading = sample.isFetching || save.isPending
   const needsKey = Boolean(addon?.requiresKey && !hasKey)
-  // Its own key wins; without one AirMeta reads it when it can; a source that takes no key reads
-  // its public API.
-  const way: ReadWay | null = hasKey
-    ? 'key'
-    : addon?.servedByAirMeta
-      ? 'airmeta'
-      : addon?.requiresKey || !available
-        ? null
-        : 'direct'
+  const way: ReadWay | null =
+    addon?.connection === 'proxy' ? 'airmeta' : addon?.connection === 'direct' ? (hasKey ? 'key' : 'direct') : null
   const configurable = Boolean(addon?.takesKey)
   const switchable = addon?.switchable ?? true
   const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
@@ -660,7 +653,9 @@ function SampleLine(
       ].filter(Boolean)
     : [
         sample.subtitle,
-        sample.mode ? t(sample.mode === 'managed' ? 'metadataSampleViaOfficial' : 'metadataSampleViaCustom') : null,
+        sample.connection
+          ? t(sample.connection === 'proxy' ? 'metadataSampleViaProxy' : 'metadataSampleViaDirect')
+          : null,
         sample.language ? languageLabel(sample.language, t) : null,
       ].filter(Boolean)
   return (

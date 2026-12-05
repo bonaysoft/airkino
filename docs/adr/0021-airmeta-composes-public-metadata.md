@@ -20,9 +20,9 @@ ADR 0020's other decisions stand: a page renders from one to three API calls, a 
 ## Consequences
 
 - An Airkino view of public data costs one Worker subrequest to AirMeta; the upstream budget for it is paid once for all instances.
-- AirMeta composes charts, search, artist pages, and album and song details. Airkino removes `music_chart_snapshots`.
+- AirMeta composes charts, search, artist pages, and album and song details for every source connection. Airkino removes `music_chart_snapshots`.
 - Held album covers live on the library items. The background refresher fills them in.
 - Airkino removes `music_artworks` and `music_artist_profiles`. AirMeta composes profiles under [AirMeta ADR 0013](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0013-artist-profiles-and-similar-artists.md).
 - AirMeta composes [book lists](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0014-composed-book-lists.md) and [work and author records](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0016-composed-book-records.md). Airkino removes `book_identities` and keeps card data for books members hold.
-- Admin › Metadata › Sources shows one AirMeta row for composed data. The row names the upstreams and is on while AirMeta is available. Sources that Airkino addresses itself keep their own rows.
+- Admin › Metadata › Sources shows one AirMeta row for composed data. Its connection is direct. The row names the upstreams and is on while AirMeta is available. Each upstream that Airkino queries has its own row. Its connection selects the base URL and credentials.
 - AirMeta carries more of the product: each composed endpoint needs its own bounds, cache lifetime and behaviour when one upstream fails, recorded in AirMeta's ADRs.

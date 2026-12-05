@@ -97,7 +97,7 @@ describe('library calendar', () => {
       body: JSON.stringify({
         description: 'TMDB',
         kind: 'tmdb',
-        mode: 'custom',
+        connection: 'direct',
         credentials: { apiKey: 'tmdb-token' },
         options: { language: 'en-US' },
         enabled: true,
@@ -161,7 +161,7 @@ describe('library calendar', () => {
       body: JSON.stringify({
         description: 'TMDB',
         kind: 'tmdb',
-        mode: 'custom',
+        connection: 'direct',
         credentials: { apiKey: 'tmdb-token' },
         options: { language: 'en-US' },
         enabled: true,
@@ -268,7 +268,7 @@ describe('library calendar', () => {
       body: JSON.stringify({
         description: 'TMDB',
         kind: 'tmdb',
-        mode: 'custom',
+        connection: 'direct',
         credentials: { apiKey: 'tmdb-token' },
         options: { language: 'en-US' },
         enabled: true,

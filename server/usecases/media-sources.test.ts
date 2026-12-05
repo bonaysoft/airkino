@@ -81,29 +81,32 @@ describe('resolveSourceTarget', () => {
     await expect(resolveSourceTarget(deps(null), 'tmdb')).resolves.toMatchObject({ language: 'en-US' })
   })
 
-  it('fails when the official mode is selected but no cloud is configured', async () => {
-    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
-    await expect(resolveSourceTarget(depsWith({ tmdb: managedRecord }), 'tmdb')).rejects.toThrow(
-      'The official TMDB source is not available.',
+  it('fails when the proxy connection is selected but no cloud is configured', async () => {
+    const proxyRecord = sourceRecord({ credentials: {}, options: { connection: 'proxy' } })
+    await expect(resolveSourceTarget(depsWith({ tmdb: proxyRecord }), 'tmdb')).rejects.toThrow(
+      'The proxy TMDB source is not available.',
     )
   })
 
-  it('reads the cloud mirror of the provider in the official mode', async () => {
-    const managedRecord = sourceRecord({ credentials: {}, options: { mode: 'managed', language: 'zh-CN' } })
-    await expect(resolveSourceTarget(depsWith({ tmdb: managedRecord }, cloud()), 'tmdb')).resolves.toEqual({
+  it('reads the cloud mirror of the provider in the proxy connection', async () => {
+    const proxyRecord = sourceRecord({ credentials: {}, options: { connection: 'proxy', language: 'zh-CN' } })
+    await expect(resolveSourceTarget(depsWith({ tmdb: proxyRecord }, cloud()), 'tmdb')).resolves.toEqual({
       baseUrl: 'https://metadata.airkino.test/v1/tmdb',
       language: 'zh-CN',
     })
   })
 
-  it('fails when custom mode has no api key', async () => {
+  it('fails when direct connection has no api key', async () => {
     await expect(
-      resolveSourceTarget(depsWith({ tmdb: sourceRecord({ credentials: {}, options: { mode: 'custom' } }) }), 'tmdb'),
+      resolveSourceTarget(
+        depsWith({ tmdb: sourceRecord({ credentials: {}, options: { connection: 'direct' } }) }),
+        'tmdb',
+      ),
     ).rejects.toThrow('TMDB API key is missing.')
   })
 
-  it('reads TMDB itself with the admin key in custom mode, even when the cloud mirrors it', async () => {
-    const record = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
+  it('reads TMDB itself with the admin key in direct connection, even when the cloud mirrors it', async () => {
+    const record = sourceRecord({ options: { connection: 'direct', language: 'zh-CN' } })
     expect(await resolveSourceTarget(depsWith({ tmdb: record }, cloud()), 'tmdb')).toEqual({
       baseUrl: TMDB_DIRECT_API_BASE,
       auth: { apiKey: 'tmdb-key' },
@@ -112,7 +115,7 @@ describe('resolveSourceTarget', () => {
   })
 
   it('resolves language by request > source option > en-US', async () => {
-    const record = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
+    const record = sourceRecord({ options: { connection: 'direct', language: 'zh-CN' } })
     expect((await resolveSourceTarget(depsWith({ tmdb: record }), 'tmdb', 'fr-FR')).language).toBe('fr-FR')
     expect((await resolveSourceTarget(depsWith({ tmdb: record }), 'tmdb')).language).toBe('zh-CN')
     expect((await resolveSourceTarget(depsWith({ tmdb: sourceRecord() }), 'tmdb')).language).toBe('en-US')
@@ -133,12 +136,12 @@ describe('resolveSourceTarget', () => {
     })
   })
 
-  it('follows the configured MusicBrainz source mode', async () => {
-    const official = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'managed' } })
-    await expect(resolveMusicTargets(depsWith({ musicbrainz: official }, cloud()))).resolves.toEqual({
+  it('follows the configured MusicBrainz source connection', async () => {
+    const proxy = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'proxy' } })
+    await expect(resolveMusicTargets(depsWith({ musicbrainz: proxy }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
     })
-    const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
+    const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'direct' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: own }, cloud()))).resolves.toEqual({
       musicbrainz: { baseUrl: MUSICBRAINZ_DIRECT_API_BASE, language: 'en-US' },
     })
@@ -146,39 +149,39 @@ describe('resolveSourceTarget', () => {
 })
 
 describe('getAppRuntimeConfig', () => {
-  it('offers the official mode only for providers the cloud lists', async () => {
+  it('offers the proxy connection only for providers the cloud lists', async () => {
     await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
-      tmdb: { mode: 'managed', managedAvailable: false, configured: false, language: 'en-US' },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      tmdb: { connection: 'proxy', proxyAvailable: false, configured: false, language: 'en-US' },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb'])))).resolves.toEqual({
-      tmdb: { mode: 'managed', managedAvailable: true, configured: true, language: 'en-US' },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['musicbrainz'])))).resolves.toMatchObject({
-      musicbrainz: { mode: 'managed', managedAvailable: true, configured: true },
+      musicbrainz: { connection: 'proxy', proxyAvailable: true, configured: true },
     })
   })
 
-  it('reports custom mode readiness from the enabled records', async () => {
-    const tmdb = sourceRecord({ options: { mode: 'custom', language: 'zh-CN' } })
-    const musicbrainz = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'custom' } })
+  it('reports direct connection readiness from the enabled records', async () => {
+    const tmdb = sourceRecord({ options: { connection: 'direct', language: 'zh-CN' } })
+    const musicbrainz = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'direct' } })
     await expect(getAppRuntimeConfig(depsWith({ tmdb, musicbrainz }))).resolves.toEqual({
-      tmdb: { mode: 'custom', managedAvailable: false, configured: true, language: 'zh-CN' },
-      musicbrainz: { mode: 'custom', managedAvailable: false, configured: true },
-      openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
+      tmdb: { connection: 'direct', proxyAvailable: false, configured: true, language: 'zh-CN' },
+      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
+      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
       novelsEnabled: false,
     })
   })
 })
 
-it('applies media-source create and update mutations with resolved mode', async () => {
+it('applies media-source create and update mutations with resolved connection', async () => {
   const input = { kind: 'tmdb' as const, credentials: { apiKey: 'key' }, options: {}, enabled: true }
-  const created = vi.fn(async () => sourceRecord({ options: { mode: 'custom' } }))
+  const created = vi.fn(async () => sourceRecord({ options: { connection: 'direct' } }))
   const updates: unknown[][] = []
   const deletes: unknown[][] = []
   const deps = {
@@ -187,7 +190,7 @@ it('applies media-source create and update mutations with resolved mode', async 
       get: async () => sourceRecord(),
       update: async (...args: unknown[]) => {
         updates.push(args)
-        return sourceRecord({ options: { mode: 'custom' } })
+        return sourceRecord({ options: { connection: 'direct' } })
       },
       delete: async (...args: unknown[]) => {
         deletes.push(args)
@@ -196,10 +199,10 @@ it('applies media-source create and update mutations with resolved mode', async 
     },
   } as never as Deps
 
-  await expect(createMediaSource(deps, input)).resolves.toMatchObject({ id: 'media-source-1', mode: 'custom' })
+  await expect(createMediaSource(deps, input)).resolves.toMatchObject({ id: 'media-source-1', connection: 'direct' })
   await expect(updateMediaSource(deps, 'media-source-1', input)).resolves.toMatchObject({
     id: 'media-source-1',
-    mode: 'custom',
+    connection: 'direct',
   })
   await expect(deleteMediaSource(deps, 'media-source-1')).resolves.toBe(true)
   expect(updates).toEqual([
@@ -207,8 +210,8 @@ it('applies media-source create and update mutations with resolved mode', async 
       'media-source-1',
       {
         ...input,
-        mode: 'custom',
-        options: { mode: 'custom' },
+        connection: 'direct',
+        options: { connection: 'direct' },
         description: sourceRecord().description ?? undefined,
       },
       sourceRecord().updatedAt,
@@ -253,17 +256,17 @@ describe('checkMediaSourceHealth', () => {
     })
   })
 
-  it('probes the cloud mirror of an official MusicBrainz source', async () => {
+  it('probes the cloud mirror of an proxy MusicBrainz source', async () => {
     const probe = vi.fn(async () => {})
-    const record = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode: 'managed' } })
+    const record = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'proxy' } })
     const health = await checkMediaSourceHealth(createDeps(probe, record, cloud()), 'media-source-1')
     expect(health?.status).toBe('online')
     expect(probe).toHaveBeenCalledWith({ baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' })
   })
 
-  it('reports an official source offline when no cloud is configured', async () => {
+  it('reports an proxy source offline when no cloud is configured', async () => {
     const probe = vi.fn(async () => {})
-    const record = sourceRecord({ credentials: {}, options: { mode: 'managed' } })
+    const record = sourceRecord({ credentials: {}, options: { connection: 'proxy' } })
     const health = await checkMediaSourceHealth(createDeps(probe, record), 'media-source-1')
     expect(health).toMatchObject({ status: 'offline' })
     expect(probe).not.toHaveBeenCalled()

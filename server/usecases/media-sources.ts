@@ -3,11 +3,11 @@ import {
   type AppRuntimeConfig,
   type ConnectionPatch,
   DEFAULT_METADATA_LANGUAGE,
+  type MediaSourceConnection,
   type MediaSourceDetails,
   type MediaSourceHealth,
   type MediaSourceInput,
   type MediaSourceKind,
-  type MediaSourceMode,
   type MediaSourceSummary,
   type MetadataPreferences,
   type TmdbRuntimeConfig,
@@ -57,13 +57,13 @@ export async function updateMediaSource(
   if (!current) return null
   const credentials = patchStringMap(current.credentials, input.credentials)
   const options = patchStringMap(current.options, input.options)
-  const resolvedMode = input.mode ?? resolveModeFromMaps(options, credentials)
-  options.mode = resolvedMode
+  const resolvedConnection = input.connection ?? resolveConnectionFromMaps(options, credentials)
+  options.connection = resolvedConnection
 
   const merged: MediaSourceInput = {
     description: input.description === null ? undefined : (input.description ?? current.description ?? undefined),
     kind: input.kind ?? current.kind,
-    mode: resolvedMode,
+    connection: resolvedConnection,
     credentials,
     options,
     enabled: input.enabled ?? current.enabled,
@@ -111,13 +111,7 @@ const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
  */
 export type ReaderLanguage = string | { userId?: string; language?: string }
 
-/**
- * Where to send one provider's API requests. The official (managed) mode reads AirMeta at
- * `{origin}/v1/{provider}` without credentials; the custom mode reads the provider's own API
- * with the admin's credentials. Without a configured source, TMDB, which has no keyless custom
- * mode, runs official, and MusicBrainz runs official only when AirMeta lists it, so an
- * unreachable AirMeta leaves it on its own API.
- */
+/** Resolve the mirror or upstream for raw provider requests. */
 export async function resolveSourceTarget(
   deps: Deps,
   kind: SourceProviderId,
@@ -132,20 +126,34 @@ export async function resolveSourceTarget(
   ])
   // A member's own choice, then the instance's default (Admin › Metadata › Preferences), then
   // the language the member reads the interface in.
-  const wanted =
-    memberLanguage ||
-    preferences?.language ||
-    interfaceLanguage ||
-    record?.options.language ||
-    DEFAULT_METADATA_LANGUAGE
+  const wanted = displayLanguage(memberLanguage, preferences, interfaceLanguage, record?.options.language)
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
-  const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind, options)
-  const target = targetFor(deps, kind, mode, record?.credentials ?? {}, language)
+  const connection = record ? resolveMediaSourceConnection(record) : await defaultConnection(deps, kind, options)
+  const target = targetFor(deps, kind, connection, record?.credentials ?? {}, language)
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
   if (options?.signal) target.signal = options.signal
   return target
+}
+
+function displayLanguage(
+  memberLanguage: string | null,
+  preferences: MetadataPreferences | null,
+  interfaceLanguage?: string,
+  sourceLanguage?: string,
+): string {
+  return memberLanguage || preferences?.language || interfaceLanguage || sourceLanguage || DEFAULT_METADATA_LANGUAGE
+}
+
+export async function resolveMusicLanguage(deps: Deps, userId?: string): Promise<string> {
+  const [record, preferences, memberLanguage] = await Promise.all([
+    deps.mediaSourcesRepo.findEnabled('musicbrainz'),
+    readMetadataPreferences(deps),
+    userId ? readMemberLanguage(deps, userId) : null,
+  ])
+  const language = displayLanguage(memberLanguage, preferences, undefined, record?.options.language)
+  return language === 'original' ? DEFAULT_METADATA_LANGUAGE : language
 }
 
 async function readMemberLanguage(deps: Deps, userId: string): Promise<string | null> {
@@ -161,26 +169,30 @@ export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOpti
   return { musicbrainz: await resolveSourceTarget(deps, 'musicbrainz', undefined, options) }
 }
 
-async function defaultMode(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<MediaSourceMode> {
+async function defaultConnection(
+  deps: Deps,
+  kind: MediaSourceKind,
+  options?: MetadataReadOptions,
+): Promise<MediaSourceConnection> {
   if (NEEDS_CREDENTIALS[kind]) {
-    if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'managed'
+    if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'proxy'
     throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
   }
-  return (await isManagedAvailable(deps, kind, options)) ? 'managed' : 'custom'
+  return (await isProxyAvailable(deps, kind, options)) ? 'proxy' : 'direct'
 }
 
 function targetFor(
   deps: Deps,
   kind: MediaSourceKind,
-  mode: MediaSourceMode,
+  connection: MediaSourceConnection,
   credentials: Record<string, string>,
   language: string,
 ): SourceTarget {
-  if (mode === 'managed') {
+  if (connection === 'proxy') {
     const baseUrl = deps.metadataCloud?.baseUrl(kind)
     if (!baseUrl) {
       throw new ResourceUnavailableError(
-        `The official ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
+        `The proxy ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
       )
     }
     return { baseUrl, language }
@@ -192,7 +204,7 @@ function targetFor(
 }
 
 /** AirMeta mirrors every provider this source kind governs. */
-async function isManagedAvailable(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<boolean> {
+async function isProxyAvailable(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<boolean> {
   const cloud = deps.metadataCloud
   if (!cloud) return false
   const listed = new Set(await cloud.providers(options))
@@ -217,21 +229,21 @@ export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig>
 }
 
 async function runtimeConfigFor(deps: Deps, kind: MediaSourceKind): Promise<TmdbRuntimeConfig> {
-  const [record, managedAvailable] = await Promise.all([
+  const [record, proxyAvailable] = await Promise.all([
     deps.mediaSourcesRepo.findEnabled(kind),
-    isManagedAvailable(deps, kind),
+    isProxyAvailable(deps, kind),
   ])
   const language = record?.options.language || DEFAULT_METADATA_LANGUAGE
   if (!record) {
-    const mode = managedAvailable || NEEDS_CREDENTIALS[kind] ? 'managed' : 'custom'
-    return { mode, managedAvailable, configured: mode === 'custom' || managedAvailable, language }
+    const connection = proxyAvailable || NEEDS_CREDENTIALS[kind] ? 'proxy' : 'direct'
+    return { connection, proxyAvailable, configured: connection === 'direct' || proxyAvailable, language }
   }
-  const mode = resolveMediaSourceMode(record)
+  const connection = resolveMediaSourceConnection(record)
   const configured =
-    mode === 'managed'
+    connection === 'proxy'
       ? Boolean(deps.metadataCloud?.baseUrl(SOURCE_PROVIDERS[kind][0]))
       : !NEEDS_CREDENTIALS[kind] || Boolean(record.credentials.apiKey?.trim())
-  return { mode, managedAvailable, configured, language }
+  return { connection, proxyAvailable, configured, language }
 }
 
 export async function checkMediaSourceHealth(deps: Deps, id: string): Promise<MediaSourceHealth | null> {
@@ -258,7 +270,7 @@ async function probeMediaSource(
     const target = targetFor(
       deps,
       record.kind,
-      resolveMediaSourceMode(record),
+      resolveMediaSourceConnection(record),
       record.credentials,
       record.options.language || DEFAULT_METADATA_LANGUAGE,
     )
@@ -274,23 +286,28 @@ async function probeMediaSource(
   }
 }
 
-export function resolveMediaSourceMode(record: Pick<MediaSourceRecord, 'options' | 'credentials'>): MediaSourceMode {
-  return resolveModeFromMaps(record.options, record.credentials)
+export function resolveMediaSourceConnection(
+  record: Pick<MediaSourceRecord, 'options' | 'credentials'>,
+): MediaSourceConnection {
+  return resolveConnectionFromMaps(record.options, record.credentials)
 }
 
-function resolveModeFromMaps(options: Record<string, string>, credentials: Record<string, string>): MediaSourceMode {
-  if (options.mode === 'managed' || options.mode === 'custom') return options.mode
-  if (credentials.apiKey?.trim()) return 'custom'
-  return 'managed'
+function resolveConnectionFromMaps(
+  options: Record<string, string>,
+  credentials: Record<string, string>,
+): MediaSourceConnection {
+  if (options.connection === 'proxy' || options.connection === 'direct') return options.connection
+  if (credentials.apiKey?.trim()) return 'direct'
+  return 'proxy'
 }
 
 function normalizeCreateInput(input: MediaSourceInput): MediaSourceInput {
   const options = { ...input.options }
-  const mode = input.mode ?? resolveModeFromMaps(options, input.credentials)
-  options.mode = mode
+  const connection = input.connection ?? resolveConnectionFromMaps(options, input.credentials)
+  options.connection = connection
   return {
     ...input,
-    mode,
+    connection,
     options,
   }
 }
@@ -300,7 +317,7 @@ function toSummary(record: MediaSourceRecord): MediaSourceSummary {
     id: record.id,
     description: record.description,
     kind: record.kind,
-    mode: resolveMediaSourceMode(record),
+    connection: resolveMediaSourceConnection(record),
     enabled: record.enabled,
     healthStatus: record.healthStatus,
     healthMessage: record.healthMessage,
@@ -316,9 +333,4 @@ function toDetails(record: MediaSourceRecord): MediaSourceDetails {
     credentials: record.credentials,
     options: record.options,
   }
-}
-
-export async function resolveManagedMusicSource(deps: Deps, userId?: string) {
-  const target = await resolveSourceTarget(deps, 'musicbrainz', { userId })
-  return target.baseUrl === deps.metadataCloud?.baseUrl('musicbrainz') ? target : null
 }

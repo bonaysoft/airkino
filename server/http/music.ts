@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { resolveMusicTargets } from '@server/usecases/media-sources'
 import { getMusicArtistPage } from '@server/usecases/music-artist'
 import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from '@server/usecases/music-detail'
+import { musicSearch } from '@server/usecases/music-search'
 import { getMusicSourceItem } from '@server/usecases/music-source-items'
 import { MusicProviderError } from '@server/usecases/ports'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
@@ -64,7 +65,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/artists', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json(await deps.musicProvider.searchArtists(await resolveMusicTargets(deps), c.req.valid('query').q))
+      return c.json(await musicSearch(deps).artists(c.req.valid('query').q))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -73,7 +74,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/songs', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json(await deps.musicProvider.searchSongs(await resolveMusicTargets(deps), c.req.valid('query').q))
+      return c.json(await musicSearch(deps).songs(c.req.valid('query').q))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -93,7 +94,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
       try {
         const input = c.req.valid('query')
         const deps = c.get('deps')
-        const page = await deps.musicProvider.search(await resolveMusicTargets(deps), input)
+        const page = await musicSearch(deps).albums(input)
         return c.json({ ...catalogPage(c, page, input.pageSize), degraded: page.degraded })
       } catch (error) {
         return musicProviderErrorResponse(c, error)

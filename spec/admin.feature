@@ -35,30 +35,31 @@ Feature: Admin connectors
     Then the indexer list is empty and they are pointed to Admin > Indexing to add one
     And after they add Knaben, searches use its configured address and degrade gracefully when the upstream fails or rate-limits
 
-  @admin/tmdb-dual-mode @api
-  Scenario: TMDB media source supports managed and custom API key modes with runtime config
+  @admin/tmdb-connections @api
+  Scenario: TMDB media source reports proxy and direct connections in runtime configuration
     Given an authenticated administrator
-    When they read runtime configuration and switch TMDB between managed and custom modes
-    Then runtime configuration reports the active mode and readiness, and custom mode connects directly to TMDB
+    When they read runtime configuration and switch TMDB between proxy and direct connections
+    Then runtime configuration reports the active connection and readiness, and direct requests go to TMDB
 
-  @admin/metadata-source-modes @api
-  Scenario: Each metadata provider reads AirMeta in the official mode and the provider itself in the custom mode
+  @admin/metadata-source-connections @api
+  Scenario: Each metadata provider reads AirMeta in the proxy connection and the provider itself in the direct connection
     Given an authenticated administrator and AirMeta, which lists the providers it mirrors
-    When they choose the official mode for TMDB or MusicBrainz
+    When they choose the proxy connection for TMDB or MusicBrainz
     Then searches and details for that provider, and album covers for MusicBrainz, are read from AirMeta without credentials
-    And when they choose the custom mode, TMDB is read directly with their own key and MusicBrainz is read directly without one
+    And when they choose the direct connection, TMDB is read directly with their own key and raw MusicBrainz requests go directly without a key
+    And composed music search, album details, and artist pages come from AirMeta on both connections
     And Open Library, while they have not chosen a mode for it, is read from AirMeta whenever AirMeta lists it
 
-  @admin/metadata-source-official-only-listed @web
-  Scenario: The official mode is offered only for providers AirMeta lists
+  @admin/metadata-source-proxy-only-listed @web
+  Scenario: The proxy connection is offered only for providers AirMeta lists
     Given an authenticated administrator on the media sources page
     When AirMeta does not list a provider
-    Then that provider offers only the custom mode
+    Then that provider offers only the direct connection
 
   @admin/metadata-source-sample @web
   Scenario: Each metadata source shows a sample read through its current settings
     Given an authenticated administrator on Admin › Metadata › Sources
-    When they switch a source between official and custom
+    When they switch a source between proxy and direct
     Then its card reads a sample item again through the new settings
     And when the read fails, the card says why
 
