@@ -84,3 +84,10 @@ Feature: Title page
     When a member opens a title
     Then they are told metadata is busy and to try again shortly
     And the metadata service is asked only once
+
+  @title/core-first @web
+  Scenario: A title's main details show without waiting for its extras
+    Given a title whose ratings, collection and related films are slow to read
+    When a member opens the title
+    Then its name, artwork, overview and actions show first
+    And the extras appear as they arrive

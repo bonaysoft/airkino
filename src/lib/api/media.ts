@@ -1,8 +1,10 @@
 import type {
   MediaDetails,
   MediaDiscoverInput,
+  MediaExtras,
   MediaGenre,
   MediaKind,
+  MediaPerson,
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
@@ -28,6 +30,14 @@ export async function getMediaDetails(kind: MediaKind, id: number, language: str
   )
 }
 
+export async function getMediaExtras(kind: MediaKind, id: number, language: string) {
+  const resource = kind === 'movie' ? 'movies' : 'series'
+  return apiRequest<MediaExtras>(
+    `/api/catalog/${resource}/${id}/extras${query({ language })}`,
+    'Failed to load media extras.',
+  )
+}
+
 export async function getSeasonDetails(seriesId: number, seasonNumber: number, language: string) {
   return apiRequest<MediaSeasonDetails>(
     `/api/catalog/series/${seriesId}/seasons/${seasonNumber}${query({ language })}`,
@@ -45,17 +55,11 @@ export async function getMediaWatchClickouts(kind: MediaKind, id: number, watchR
 }
 
 export async function getPersonCredits(id: number, language: string): Promise<MediaPersonCredits> {
-  const [person, credits] = await Promise.all([
-    apiRequest<MediaPersonCredits['person']>(
-      `/api/catalog/people/${id}${query({ language })}`,
-      'Failed to load person.',
-    ),
-    apiRequest<{ items: PersonCredit[] }>(
-      `/api/catalog/people/${id}/credits${query({ language })}`,
-      'Failed to load person credits.',
-    ),
-  ])
-  return { person, credits: credits.items }
+  const { credits, ...person } = await apiRequest<MediaPerson & { credits?: PersonCredit[] }>(
+    `/api/catalog/people/${id}${query({ language, include: 'credits' })}`,
+    'Failed to load person.',
+  )
+  return { person, credits: credits ?? [] }
 }
 
 /** People whose name matches, most popular first. */

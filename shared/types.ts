@@ -1199,6 +1199,17 @@ export interface MediaDetails extends MediaSearchItem {
   externalRatings?: MediaExternalRating[]
 }
 
+/** Slower title details loaded after the main view: collection, director's films, ratings and fallback artwork. */
+export interface MediaExtras {
+  collection: MediaCollection | null
+  directorFilms: MediaSearchItem[]
+  externalRatings: MediaExternalRating[]
+  /** Better logo resolved from original-language TMDB images or fanart.tv, omitted when core's stays. */
+  logoUrl?: string
+  /** Localized title override (such as Bangumi's Chinese name for an anime), omitted when unchanged. */
+  title?: string
+}
+
 export type DownloadSearchTarget = 'music' | 'ebook' | 'audiobook'
 
 export interface IndexerSearchItem {

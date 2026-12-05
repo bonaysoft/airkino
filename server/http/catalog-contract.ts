@@ -4,6 +4,13 @@ export const catalogOperations = [
   ['/catalog/movies', 'listMovies', 'Query movies by keyword or browse filters', 'MoviePage', 'catalog'],
   ['/catalog/movies/{id}', 'getMovie', 'Get a movie', 'Movie', 'catalog'],
   [
+    '/catalog/movies/{id}/extras',
+    'getMovieExtras',
+    'Get extra movie details such as collection, director films, external ratings and fallback artwork',
+    'ScreenTitleExtras',
+    'catalog',
+  ],
+  [
     '/catalog/movies/{id}/watch-links',
     'listMovieWatchLinks',
     'List movie watch links',
@@ -12,6 +19,13 @@ export const catalogOperations = [
   ],
   ['/catalog/series', 'listSeries', 'Query series by keyword or browse filters', 'SeriesPage', 'catalog'],
   ['/catalog/series/{id}', 'getSeries', 'Get a series', 'Series', 'catalog'],
+  [
+    '/catalog/series/{id}/extras',
+    'getSeriesExtras',
+    'Get extra series details such as external ratings and fallback artwork',
+    'ScreenTitleExtras',
+    'catalog',
+  ],
   [
     '/catalog/series/{id}/watch-links',
     'listSeriesWatchLinks',

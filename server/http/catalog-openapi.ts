@@ -160,9 +160,19 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
   if (['getMovie', 'getSeries', 'listMovieWatchLinks', 'listSeriesWatchLinks'].includes(operationId)) {
     return [language, query('watchRegion', { type: 'string', pattern: '^[A-Z]{2}$', default: 'US' })]
   }
+  if (operationId === 'getPerson')
+    return [
+      language,
+      query('include', {
+        type: 'string',
+        enum: ['credits'],
+        description: 'Embed cast and directing credits in the profile response so the person page reads TMDB once.',
+      }),
+    ]
   if (
     [
-      'getPerson',
+      'getMovieExtras',
+      'getSeriesExtras',
       'getBook',
       'getBookAuthor',
       'getBookEdition',
@@ -225,6 +235,38 @@ export function catalogSchemas() {
     },
     Movie: { allOf: [ref('ScreenTitleDetails'), ref('MovieSummary')] },
     Series: { allOf: [ref('ScreenTitleDetails'), ref('SeriesSummary')] },
+    ScreenTitleExtras: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['collection', 'directorFilms', 'externalRatings'],
+      properties: {
+        collection: { anyOf: [ref('MediaCollection'), { type: 'null' }] },
+        directorFilms: { type: 'array', items: ref('ScreenTitleSummary') },
+        externalRatings: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['source', 'value', 'url'],
+            properties: {
+              source: { type: 'string', enum: ['imdb', 'rottenTomatoes', 'metacritic', 'bangumi'] },
+              value: string,
+              url: { type: ['string', 'null'], format: 'uri' },
+            },
+          },
+        },
+        logoUrl: {
+          type: 'string',
+          format: 'uri',
+          description: 'Logo resolved from original-language TMDB images or fanart.tv when core had no preferred logo.',
+        },
+        title: {
+          type: 'string',
+          description:
+            'Localized title override (such as Bangumi’s Chinese title for an anime without a Chinese TMDB title).',
+        },
+      },
+    },
     MoviePage: paginated('MovieSummary'),
     SeriesPage: paginated('SeriesSummary'),
     CatalogItem: { oneOf: [ref('MovieSummary'), ref('SeriesSummary')] },

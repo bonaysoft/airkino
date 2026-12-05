@@ -32,7 +32,10 @@ export function catalogItem<T extends CatalogSummary>(c: Context<AppEnv>, item: 
     if ((collection === 'books' && parts?.provider === 'openlibrary') || collection === 'albums')
       links.editions = `${links.self}/editions`
     if (collection === 'series') links.seasons = `${links.self}/seasons`
-    if (collection === 'movies' || collection === 'series') links.watchLinks = `${links.self}/watch-links`
+    if (collection === 'movies' || collection === 'series') {
+      links.extras = `${links.self}/extras`
+      links.watchLinks = `${links.self}/watch-links`
+    }
   }
   if ('releaseMediaKey' in item)
     links.albumEdition = catalogHref(c, `/album-editions/${encodeURIComponent(item.releaseMediaKey)}`)

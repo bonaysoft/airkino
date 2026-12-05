@@ -1,7 +1,6 @@
 import {
   AIRING_SERIES_STATUSES,
   METADATA_ADDON_IDS,
-  type MediaDetails,
   type MediaExternalRating,
   type MediaSourceKind,
   type MemberMetadataPreferences,
@@ -35,7 +34,7 @@ import {
 } from './metadata-addon-state'
 import { readCountryMusicChart, readSpotifyChart } from './music-charts'
 import { novelCatalogueAccess } from './novels'
-import type { AddonTarget, SourceTarget } from './ports'
+import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 import { ResourceConflictError } from './resource-errors'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
@@ -411,54 +410,73 @@ function artworkLanguage(source: SourceTarget | null): string | null {
   return source.language.slice(0, 2)
 }
 
+export interface MediaExtrasEnrichment {
+  externalRatings: MediaExternalRating[]
+  logoUrl: string | null
+  title: string | null
+}
+
+type EnrichmentFacts = Pick<
+  MediaDetailsCoreFacts,
+  'kind' | 'id' | 'title' | 'originalTitle' | 'language' | 'genres' | 'ids' | 'logoUrl'
+>
+
 /**
- * Adds what the turned-on add-ons know to a title: OMDb and MDBList scores, a fanart.tv logo
- * when TMDB has none, and Bangumi's Chinese name and score for anime. An add-on that cannot answer
- * leaves the title as it was.
+ * Adds what the turned-on add-ons know for a title's extras: OMDb and MDBList scores, a
+ * fanart.tv logo when TMDB has none, and Bangumi's Chinese name and score for anime. An add-on
+ * that cannot answer leaves its slot empty.
  */
-export async function enrichMediaDetails(
+export async function enrichMediaExtras(
   deps: Deps,
-  details: MediaDetails,
+  facts: EnrichmentFacts,
+  fallbackLogoUrl: string | null,
   source: SourceTarget,
-): Promise<MediaDetails> {
+): Promise<MediaExtrasEnrichment> {
   const { targets, bangumi: bangumiTarget } = await enabledAddons(deps)
-  const imdbId = targets.omdb || targets.mdblist ? details.ids.imdb : null
-  const [omdb, mdblist, logo, bangumi] = await Promise.all([
+  const imdbId = targets.omdb || targets.mdblist ? facts.ids.imdb : null
+  const existingLogoUrl = fallbackLogoUrl ?? facts.logoUrl
+  const [omdb, mdblist, fanart, bangumi] = await Promise.all([
     targets.omdb && imdbId ? deps.metadataAddons.omdbRatings(targets.omdb, imdbId).catch(() => null) : null,
     targets.mdblist && imdbId
       ? deps.metadataAddons
-          .mdblistRatings(targets.mdblist, details.kind === 'movie' ? 'movie' : 'show', imdbId)
+          .mdblistRatings(targets.mdblist, facts.kind === 'movie' ? 'movie' : 'show', imdbId)
           .catch(() => null)
       : null,
-    targets.fanart && !details.logoUrl ? fanartLogo(deps, targets.fanart, details, source) : null,
-    bangumiTarget && isAnime(details)
-      ? deps.metadataAddons.bangumiSearch(bangumiTarget, details.originalTitle).catch(() => null)
+    targets.fanart && !existingLogoUrl ? fanartLogo(deps, targets.fanart, facts, source) : null,
+    bangumiTarget && isAnime(facts)
+      ? deps.metadataAddons.bangumiSearch(bangumiTarget, facts.originalTitle).catch(() => null)
       : null,
   ])
   // OMDb's scores come first; MDBList adds the sources OMDb does not have.
-  const ratings: MediaExternalRating[] = []
+  const externalRatings: MediaExternalRating[] = []
   for (const rating of [...(omdb?.ratings ?? []), ...(mdblist?.ratings ?? [])]) {
-    if (!ratings.some((known) => known.source === rating.source)) ratings.push(rating)
+    if (!externalRatings.some((known) => known.source === rating.source)) externalRatings.push(rating)
   }
   if (bangumi?.score) {
-    ratings.push({ source: 'bangumi', value: bangumi.score.toFixed(1), url: `https://bgm.tv/subject/${bangumi.id}` })
+    externalRatings.push({
+      source: 'bangumi',
+      value: bangumi.score.toFixed(1),
+      url: `https://bgm.tv/subject/${bangumi.id}`,
+    })
   }
-  const enriched: MediaDetails = { ...details }
-  if (ratings.length > 0) enriched.externalRatings = ratings
-  if (logo) enriched.logoUrl = logo
   // TMDB often has no Chinese name for an anime; Bangumi's fills the gap.
-  if (bangumi?.nameCn && source.language.startsWith('zh') && !source.originalLanguage && !hasChinese(details.title)) {
-    enriched.title = bangumi.nameCn
+  const title =
+    bangumi?.nameCn && source.language.startsWith('zh') && !source.originalLanguage && !hasChinese(facts.title)
+      ? bangumi.nameCn
+      : null
+  return {
+    externalRatings,
+    logoUrl: fallbackLogoUrl ?? fanart ?? null,
+    title,
   }
-  return enriched
 }
 
-function fanartLogo(deps: Deps, target: AddonTarget, details: MediaDetails, source: SourceTarget) {
+function fanartLogo(deps: Deps, target: AddonTarget, facts: EnrichmentFacts, source: SourceTarget) {
   const title =
-    details.kind === 'movie'
-      ? ({ kind: 'movie', tmdbId: details.id } as const)
-      : details.ids.tvdb
-        ? ({ kind: 'tv', tvdbId: details.ids.tvdb } as const)
+    facts.kind === 'movie'
+      ? ({ kind: 'movie', tmdbId: facts.id } as const)
+      : facts.ids.tvdb
+        ? ({ kind: 'tv', tvdbId: facts.ids.tvdb } as const)
         : null
   if (!title) return null
   return deps.metadataAddons.fanartLogo(target, title, artworkLanguage(source)).catch(() => null)
@@ -468,8 +486,8 @@ function fanartLogo(deps: Deps, target: AddonTarget, details: MediaDetails, sour
 const ANIMATION_GENRES = new Set(['Animation', '动画'])
 
 /** Japanese animation, by its original language and TMDB's Animation genre. */
-function isAnime(details: MediaDetails): boolean {
-  return details.language === 'JA' && details.genres.some((genre) => ANIMATION_GENRES.has(genre))
+function isAnime(facts: Pick<EnrichmentFacts, 'language' | 'genres'>): boolean {
+  return facts.language === 'JA' && facts.genres.some((genre) => ANIMATION_GENRES.has(genre))
 }
 
 /** Han characters without kana: a Chinese name rather than a Japanese or romanised one. */

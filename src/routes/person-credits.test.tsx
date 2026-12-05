@@ -29,8 +29,9 @@ const credits = [
 
 beforeEach(() => {
   server.use(
-    http.get('/api/catalog/people/137427', () =>
-      HttpResponse.json({
+    http.get('/api/catalog/people/137427', ({ request }) => {
+      const include = new URL(request.url).searchParams.get('include')
+      return HttpResponse.json({
         id: 137427,
         name: 'Denis Villeneuve',
         biography: 'A Canadian filmmaker.',
@@ -39,9 +40,12 @@ beforeEach(() => {
         placeOfBirth: 'Quebec, Canada',
         knownForDepartment: 'Directing',
         portraitUrl: null,
-      }),
-    ),
-    http.get('/api/catalog/people/137427/credits', () => HttpResponse.json({ items: credits })),
+        ...(include === 'credits' ? { credits } : {}),
+      })
+    }),
+    http.get('/api/catalog/people/137427/credits', () => {
+      throw new Error('The person page should not request /credits separately.')
+    }),
     http.get('/api/availability', ({ request }) => {
       const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
       const held = new Set(['tmdb:movie:11', 'tmdb:tv:2'])

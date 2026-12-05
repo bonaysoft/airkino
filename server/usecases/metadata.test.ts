@@ -2,7 +2,7 @@ import type { MediaDetails, MetadataLanguage, MetadataPreferences } from '@share
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
-  enrichMediaDetails,
+  enrichMediaExtras,
   getMemberMetadataPreferences,
   getMetadataPreferences,
   listMetadataAddons,
@@ -317,7 +317,7 @@ describe('metadata add-ons', () => {
   it('reads AirMeta without a key, and the provider itself once the administrator saves their own [spec: admin/metadata-addons-through-airmeta]', async () => {
     const listed = [...MEDIA_PROVIDERS, 'omdb', 'fanart', 'mdblist']
     const { deps, metadataAddons } = createDeps([], {}, listed)
-    await enrichMediaDetails(deps, details(), cloudTarget)
+    await enrichMediaExtras(deps, details(), null, cloudTarget)
     expect(metadataAddons.omdbRatings).toHaveBeenCalledWith(
       { baseUrl: 'https://metadata.airkino.test/v1/omdb', apiKey: null },
       'tt15239678',
@@ -336,7 +336,7 @@ describe('metadata add-ons', () => {
     await updateMetadataAddon(deps, 'omdb', { apiKey: 'own-omdb-key' })
     await updateMetadataAddon(deps, 'mdblist', { apiKey: 'own-mdblist-key' })
     await updateMetadataAddon(deps, 'fanart', { apiKey: 'own-fanart-key' })
-    await enrichMediaDetails(deps, details(), cloudTarget)
+    await enrichMediaExtras(deps, details(), null, cloudTarget)
     expect(metadataAddons.omdbRatings).toHaveBeenLastCalledWith(
       { baseUrl: 'https://www.omdbapi.com', apiKey: 'own-omdb-key' },
       'tt15239678',
@@ -718,11 +718,14 @@ describe('readMetadataSample', () => {
   })
 })
 
-describe('enrichMediaDetails', () => {
-  it('leaves a title alone when no add-on is on', async () => {
+describe('enrichMediaExtras', () => {
+  it('returns empty extras when no add-on is on', async () => {
     const { deps, metadataAddons } = createDeps()
-    const item = details()
-    await expect(enrichMediaDetails(deps, item, cloudTarget)).resolves.toEqual(item)
+    await expect(enrichMediaExtras(deps, details(), null, cloudTarget)).resolves.toEqual({
+      externalRatings: [],
+      logoUrl: null,
+      title: null,
+    })
     expect(metadataAddons.omdbRatings).not.toHaveBeenCalled()
   })
 
@@ -732,21 +735,29 @@ describe('enrichMediaDetails', () => {
       { id: 'fanart', enabled: true, apiKey: 'fanart-key', updatedAt: null },
     ])
     const fanartTarget = { baseUrl: 'https://webservice.fanart.tv/v3', apiKey: 'fanart-key' }
-    const enriched = await enrichMediaDetails(deps, details(), cloudTarget)
+    const enriched = await enrichMediaExtras(deps, details(), null, cloudTarget)
     expect(enriched.externalRatings).toHaveLength(2)
     expect(enriched.logoUrl).toBe('https://assets.fanart.tv/logo.png')
     expect(metadataAddons.fanartLogo).toHaveBeenCalledWith(fanartTarget, { kind: 'movie', tmdbId: 693134 }, 'zh')
 
     // A series is looked up by its TVDB id, with the original art when localized art is off.
-    await enrichMediaDetails(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: '42' } }), {
+    await enrichMediaExtras(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: '42' } }), null, {
       ...cloudTarget,
       localizedArtwork: false,
     })
     expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(fanartTarget, { kind: 'tv', tvdbId: '42' }, null)
-    // Without a TVDB id there is nothing to look up; with a TMDB logo there is no need.
+    // Without a TVDB id there is nothing to look up; with a TMDB or fallback logo there is no need.
     metadataAddons.fanartLogo.mockClear()
-    await enrichMediaDetails(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: null } }), cloudTarget)
-    await enrichMediaDetails(deps, details({ logoUrl: 'https://tmdb/logo.png' }), cloudTarget)
+    await enrichMediaExtras(
+      deps,
+      details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: null } }),
+      null,
+      cloudTarget,
+    )
+    await enrichMediaExtras(deps, details({ logoUrl: 'https://tmdb/logo.png' }), null, cloudTarget)
+    await expect(enrichMediaExtras(deps, details(), 'https://tmdb/ja.png', cloudTarget)).resolves.toMatchObject({
+      logoUrl: 'https://tmdb/ja.png',
+    })
     expect(metadataAddons.fanartLogo).not.toHaveBeenCalled()
   })
 
@@ -755,8 +766,8 @@ describe('enrichMediaDetails', () => {
       { id: 'omdb', enabled: true, apiKey: 'omdb-key', updatedAt: null },
       { id: 'mdblist', enabled: true, apiKey: 'mdblist-key', updatedAt: null },
     ])
-    const enriched = await enrichMediaDetails(deps, details(), cloudTarget)
-    expect(enriched.externalRatings?.map((rating) => `${rating.source} ${rating.value}`)).toEqual([
+    const enriched = await enrichMediaExtras(deps, details(), null, cloudTarget)
+    expect(enriched.externalRatings.map((rating) => `${rating.source} ${rating.value}`)).toEqual([
       'imdb 8.5/10',
       'rottenTomatoes 92%',
       'letterboxd 4.4/5',
@@ -769,7 +780,7 @@ describe('enrichMediaDetails', () => {
     const anime = details({ kind: 'tv', originalTitle: '葬送のフリーレン', language: 'JA', genres: ['Animation'] })
 
     const served = createDeps(turnedOn, {}, [...MEDIA_PROVIDERS, 'bangumi'])
-    await enrichMediaDetails(served.deps, anime, cloudTarget)
+    await enrichMediaExtras(served.deps, anime, null, cloudTarget)
     expect(served.metadataAddons.bangumiSearch).toHaveBeenCalledWith(
       { baseUrl: 'https://metadata.airkino.test/v1/bangumi', viaAirMeta: true },
       '葬送のフリーレン',
@@ -785,7 +796,7 @@ describe('enrichMediaDetails', () => {
     )
 
     const notServed = createDeps(turnedOn)
-    await enrichMediaDetails(notServed.deps, anime, cloudTarget)
+    await enrichMediaExtras(notServed.deps, anime, null, cloudTarget)
     expect(notServed.metadataAddons.bangumiSearch).toHaveBeenCalledWith(
       { baseUrl: 'https://api.bgm.tv', viaAirMeta: false },
       '葬送のフリーレン',
@@ -793,11 +804,11 @@ describe('enrichMediaDetails', () => {
 
     // Still off until the administrator turns it on, even while AirMeta serves it.
     const untouched = createDeps([], {}, [...MEDIA_PROVIDERS, 'bangumi'])
-    await enrichMediaDetails(untouched.deps, anime, cloudTarget)
+    await enrichMediaExtras(untouched.deps, anime, null, cloudTarget)
     expect(untouched.metadataAddons.bangumiSearch).not.toHaveBeenCalled()
   })
 
-  it('keeps the title when an add-on cannot answer', async () => {
+  it('keeps empty extras when an add-on cannot answer', async () => {
     const { deps, metadataAddons } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'omdb-key', updatedAt: null },
       { id: 'fanart', enabled: true, apiKey: 'fanart-key', updatedAt: null },
@@ -807,7 +818,11 @@ describe('enrichMediaDetails', () => {
     metadataAddons.fanartLogo.mockRejectedValueOnce(new Error('down'))
     metadataAddons.bangumiSearch.mockRejectedValueOnce(new Error('down'))
     const item = details({ language: 'JA', genres: ['Animation'] })
-    await expect(enrichMediaDetails(deps, item, cloudTarget)).resolves.toEqual(item)
+    await expect(enrichMediaExtras(deps, item, null, cloudTarget)).resolves.toEqual({
+      externalRatings: [],
+      logoUrl: null,
+      title: null,
+    })
   })
 
   it('gives anime its Bangumi score and Chinese name when TMDB has none', async () => {
@@ -819,7 +834,7 @@ describe('enrichMediaDetails', () => {
       language: 'JA',
       genres: ['动画'],
     })
-    const enriched = await enrichMediaDetails(deps, anime, cloudTarget)
+    const enriched = await enrichMediaExtras(deps, anime, null, cloudTarget)
     expect(metadataAddons.bangumiSearch).toHaveBeenCalledWith(
       { baseUrl: 'https://api.bgm.tv', viaAirMeta: false },
       '葬送のフリーレン',
@@ -829,15 +844,15 @@ describe('enrichMediaDetails', () => {
       { source: 'bangumi', value: '9.0', url: 'https://bgm.tv/subject/400602' },
     ])
 
-    // A Chinese TMDB name stays; an English reader keeps TMDB's name.
-    await expect(enrichMediaDetails(deps, { ...anime, title: '葬送的芙莉莲' }, cloudTarget)).resolves.toMatchObject({
-      title: '葬送的芙莉莲',
-    })
+    // A Chinese TMDB name stays (no override); an English reader keeps TMDB's name.
+    await expect(
+      enrichMediaExtras(deps, { ...anime, title: '葬送的芙莉莲' }, null, cloudTarget),
+    ).resolves.toMatchObject({ title: null })
     const english: SourceTarget = { ...cloudTarget, language: 'en-US' }
-    await expect(enrichMediaDetails(deps, anime, english)).resolves.toMatchObject({ title: 'Sousou no Frieren' })
+    await expect(enrichMediaExtras(deps, anime, null, english)).resolves.toMatchObject({ title: null })
     // Not anime: Bangumi is not asked.
     metadataAddons.bangumiSearch.mockClear()
-    await enrichMediaDetails(deps, details({ language: 'JA', genres: ['Drama'] }), cloudTarget)
+    await enrichMediaExtras(deps, details({ language: 'JA', genres: ['Drama'] }), null, cloudTarget)
     expect(metadataAddons.bangumiSearch).not.toHaveBeenCalled()
   })
 })

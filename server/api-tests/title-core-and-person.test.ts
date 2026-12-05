@@ -1,0 +1,327 @@
+import { env } from 'cloudflare:test'
+import { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from '@server/adapters/providers/tmdb'
+import { app } from '@server/app'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionCookie, sessionInsert } from './sessions'
+
+const AIRMETA = 'https://title-core.airkino.test'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetTmdbGenreLists()
+  resetTmdbTitleCoreMemo()
+})
+
+function request(path: string, cookie: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers)
+  headers.set('cookie', cookie)
+  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/merge-patch+json')
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+    ...env,
+    AIRMETA_ORIGIN: AIRMETA,
+  })
+}
+
+async function signIn(role: 'admin' | 'user' = 'user'): Promise<string> {
+  const id = `${role}-${crypto.randomUUID()}`
+  const token = crypto.randomUUID()
+  const now = Date.now()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users
+        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
+    ).bind(id, role, `${id}@airkino.test`, role, id, new Date(now).toISOString(), now, now),
+    sessionInsert(env.DB, id, token),
+  ])
+  return await sessionCookie(token)
+}
+
+describe('title core and extras split', () => {
+  it('reads TMDB once per movie in core (plus memoised genres), and loads collection, director films and add-ons only in extras', async () => {
+    const cookie = await signIn('admin')
+    // Turn on OMDb and fanart through AirMeta so we prove core skips them while extras calls them.
+    const airmetaReads: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
+        airmetaReads.push(`${url.pathname}${url.search}`)
+        if (url.pathname === '/v1/providers') {
+          return Response.json({
+            providers: [
+              { id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' },
+              { id: 'omdb', name: 'OMDb', basePath: '/v1/omdb' },
+              { id: 'fanart', name: 'fanart.tv', basePath: '/v1/fanart' },
+            ],
+          })
+        }
+        if (url.pathname === '/v1/tmdb/genre/movie/list') {
+          return Response.json({ genres: [{ id: 878, name: 'Science Fiction' }] })
+        }
+        if (url.pathname === '/v1/tmdb/movie/693134') {
+          return Response.json({
+            id: 693134,
+            title: 'Dune: Part Two',
+            original_title: 'Dune: Part Two',
+            overview: 'Paul Atreides unites with the Fremen.',
+            release_date: '2024-02-27',
+            original_language: 'en',
+            genres: [{ id: 878, name: 'Science Fiction' }],
+            belongs_to_collection: { id: 726871, name: 'Dune Collection' },
+            credits: {
+              cast: [{ id: 1, name: 'Timothée Chalamet', character: 'Paul Atreides' }],
+              crew: [{ id: 137427, name: 'Denis Villeneuve', job: 'Director' }],
+            },
+            external_ids: { imdb_id: 'tt15239678' },
+            recommendations: {
+              results: [{ id: 438631, title: 'Dune', release_date: '2021-09-15', genre_ids: [878] }],
+            },
+            images: { logos: [] },
+          })
+        }
+        if (url.pathname === '/v1/tmdb/movie/438631') {
+          return Response.json({
+            id: 438631,
+            title: 'Dune',
+            original_title: 'Dune',
+            overview: 'A noble family becomes embroiled in a war.',
+            release_date: '2021-09-15',
+            original_language: 'en',
+            genres: [{ id: 878, name: 'Science Fiction' }],
+            recommendations: {
+              results: [{ id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27', genre_ids: [878] }],
+            },
+            images: { logos: [] },
+          })
+        }
+        if (url.pathname === '/v1/tmdb/collection/726871') {
+          return Response.json({
+            id: 726871,
+            name: 'Dune Collection',
+            parts: [
+              { id: 438631, title: 'Dune', release_date: '2021-09-15', genre_ids: [878] },
+              { id: 693134, title: 'Dune: Part Two', release_date: '2024-02-27', genre_ids: [878] },
+            ],
+          })
+        }
+        if (url.pathname === '/v1/tmdb/person/137427/movie_credits') {
+          return Response.json({
+            crew: [{ id: 329865, title: 'Arrival', release_date: '2016-11-10', job: 'Director', popularity: 50 }],
+          })
+        }
+        if (url.pathname.startsWith('/v1/omdb')) {
+          return Response.json({
+            Response: 'True',
+            Title: 'Dune: Part Two',
+            Ratings: [{ Source: 'Internet Movie Database', Value: '8.5/10' }],
+          })
+        }
+        if (url.pathname.startsWith('/v1/fanart/movies/693134')) {
+          return Response.json({ hdmovielogo: [{ url: 'https://assets.fanart.tv/dune.png', lang: 'en', likes: '5' }] })
+        }
+        return new Response('unexpected', { status: 404 })
+      }),
+    )
+
+    // Core request: 1 TMDB details read + 1 memoised genre list read; zero extras or add-ons.
+    const core = await request('/api/catalog/movies/693134?language=en-US', cookie)
+    expect(core.status).toBe(200)
+    const coreBody = (await core.json()) as Record<string, unknown>
+    expect(coreBody).toMatchObject({
+      id: 693134,
+      title: 'Dune: Part Two',
+      collection: null,
+      directorFilms: [],
+      links: { extras: 'https://airkino.test/api/catalog/movies/693134/extras' },
+    })
+    expect(coreBody).not.toHaveProperty('externalRatings')
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual([
+      '/v1/tmdb/movie/693134',
+      '/v1/tmdb/genre/movie/list',
+    ])
+
+    // A second movie in the same language reuses the memoised genre list: 1 AirMeta read total.
+    airmetaReads.length = 0
+    const second = await request('/api/catalog/movies/438631?language=en-US', cookie)
+    expect(second.status).toBe(200)
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/tmdb/movie/438631'])
+
+    // Extras request: fetches collection, director's films and add-ons, with zero repeat /movie/693134 read.
+    airmetaReads.length = 0
+    const extras = await request('/api/catalog/movies/693134/extras?language=en-US', cookie)
+    expect(extras.status).toBe(200)
+    expect(await extras.json()).toEqual({
+      collection: {
+        id: 726871,
+        name: 'Dune Collection',
+        parts: [
+          expect.objectContaining({ id: 438631, title: 'Dune' }),
+          expect.objectContaining({ id: 693134, title: 'Dune: Part Two' }),
+        ],
+      },
+      directorFilms: [expect.objectContaining({ id: 329865, title: 'Arrival' })],
+      externalRatings: [{ source: 'imdb', value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' }],
+      logoUrl: 'https://assets.fanart.tv/dune.png',
+    })
+    const extraPaths = airmetaReads.map((path) => path.split('?')[0])
+    expect(extraPaths).not.toContain('/v1/tmdb/movie/693134')
+    expect(extraPaths).toEqual(
+      expect.arrayContaining([
+        '/v1/tmdb/collection/726871',
+        '/v1/tmdb/person/137427/movie_credits',
+        '/v1/omdb/',
+        '/v1/fanart/movies/693134',
+      ]),
+    )
+  })
+
+  it('reads TMDB once in original-language mode using translations instead of a second details pass', async () => {
+    const cookie = await signIn('admin')
+    const saved = await request('/api/metadata/preferences', cookie, {
+      method: 'PATCH',
+      body: JSON.stringify({ language: 'original' }),
+    })
+    expect(saved.status).toBe(200)
+
+    const airmetaReads: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
+        airmetaReads.push(`${url.pathname}${url.search}`)
+        if (url.pathname === '/v1/tmdb/movie/129') {
+          return Response.json({
+            id: 129,
+            title: 'Spirited Away',
+            original_title: '千と千尋の神隠し',
+            overview: 'English overview',
+            release_date: '2001-07-20',
+            original_language: 'ja',
+            production_countries: [{ iso_3166_1: 'JP', name: 'Japan' }],
+            translations: {
+              translations: [
+                {
+                  iso_3166_1: 'JP',
+                  iso_639_1: 'ja',
+                  data: { title: '千と千尋の神隠し', overview: '日本語のあらすじ' },
+                },
+              ],
+            },
+            images: { logos: [{ file_path: '/en.png', iso_639_1: 'en', vote_average: 8 }] },
+          })
+        }
+        return new Response('unexpected', { status: 404 })
+      }),
+    )
+
+    const response = await request('/api/catalog/movies/129', cookie)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      title: '千と千尋の神隠し',
+      overview: '日本語のあらすじ',
+    })
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/tmdb/movie/129'])
+  })
+
+  it('lists series seasons from one AirMeta read without enrichment or add-ons', async () => {
+    const cookie = await signIn('user')
+    const airmetaReads: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
+        airmetaReads.push(`${url.pathname}${url.search}`)
+        if (url.pathname === '/v1/tmdb/tv/95396') {
+          return Response.json({
+            id: 95396,
+            name: 'Severance',
+            seasons: [
+              { id: 101, season_number: 1, name: 'Season 1', episode_count: 9, air_date: '2022-02-18' },
+              { id: 102, season_number: 2, name: 'Season 2', episode_count: 10, air_date: '2025-01-17' },
+            ],
+          })
+        }
+        return new Response('unexpected', { status: 404 })
+      }),
+    )
+
+    const response = await request('/api/catalog/series/95396/seasons?language=en-US', cookie)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      items: [
+        {
+          seasonNumber: 1,
+          title: 'Season 1',
+          links: { self: 'https://airkino.test/api/catalog/series/95396/seasons/1' },
+        },
+        {
+          seasonNumber: 2,
+          title: 'Season 2',
+          links: { self: 'https://airkino.test/api/catalog/series/95396/seasons/2' },
+        },
+      ],
+    })
+    expect(airmetaReads).toEqual(['/v1/tmdb/tv/95396?language=en-US'])
+  })
+})
+
+describe('a person page is read once [spec: people/one-read]', () => {
+  it('returns details and credits from one person-credits read of the metadata service', async () => {
+    const cookie = await signIn('user')
+    const personReads: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
+        if (url.pathname.startsWith('/v1/tmdb/genre/')) {
+          return Response.json({ genres: [{ id: 878, name: 'Science Fiction' }] })
+        }
+        if (url.pathname === '/v1/tmdb/person/137427') {
+          personReads.push(`${url.pathname}${url.search}`)
+          return Response.json({
+            id: 137427,
+            name: 'Denis Villeneuve',
+            biography: 'A Canadian filmmaker.',
+            birthday: '1967-10-03',
+            known_for_department: 'Directing',
+            combined_credits: {
+              cast: [
+                { id: 1, media_type: 'movie', title: 'Cameo', character: 'Himself', popularity: 5, genre_ids: [] },
+              ],
+              crew: [
+                {
+                  id: 693134,
+                  media_type: 'movie',
+                  title: 'Dune: Part Two',
+                  release_date: '2024-02-27',
+                  job: 'Director',
+                  popularity: 90,
+                  genre_ids: [878],
+                },
+              ],
+            },
+          })
+        }
+        return new Response('unexpected', { status: 404 })
+      }),
+    )
+
+    const response = await request('/api/catalog/people/137427?language=en-US&include=credits', cookie)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      id: 137427,
+      name: 'Denis Villeneuve',
+      biography: 'A Canadian filmmaker.',
+      credits: [
+        { kind: 'cast', role: 'Himself', media: { id: 1, title: 'Cameo' } },
+        { kind: 'crew', role: 'Director', media: { id: 693134, title: 'Dune: Part Two', genres: ['Science Fiction'] } },
+      ],
+    })
+    expect(personReads).toEqual(['/v1/tmdb/person/137427?language=en-US&append_to_response=combined_credits'])
+  })
+})

@@ -4,6 +4,7 @@ import {
   discoverMedia,
   getLibraryTitles,
   getMediaDetails,
+  getMediaExtras,
   getMediaWatchClickouts,
   getPersonCredits,
   getPopularMedia,
@@ -63,6 +64,14 @@ export function useMediaDetails(kind: MediaKind, id: number, language: string, w
     queryFn: async () => await getMediaDetails(kind, id, language, watchRegion),
     enabled: Number.isInteger(id) && id > 0,
     placeholderData: keepPreviousData,
+  })
+}
+
+export function useMediaExtras(kind: MediaKind, id: number, language: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.media.extras(kind, id, language),
+    queryFn: async () => await getMediaExtras(kind, id, language),
+    enabled: Number.isInteger(id) && id > 0 && options?.enabled !== false,
   })
 }
 

@@ -154,6 +154,7 @@ export const queryKeys = {
     search: (query: string, language: string) => ['media', 'search', query, language] as const,
     details: (kind: MediaKind, id: number, language: string, watchRegion: string) =>
       ['media', 'details', kind, id, language, watchRegion] as const,
+    extras: (kind: MediaKind, id: number, language: string) => ['media', 'extras', kind, id, language] as const,
     season: (seriesId: number, seasonNumber: number, language: string) =>
       ['media', 'season', seriesId, seasonNumber, language] as const,
     watchClickouts: (kind: MediaKind, id: number, watchRegion: string) =>

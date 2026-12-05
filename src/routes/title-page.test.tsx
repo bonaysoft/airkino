@@ -2,6 +2,7 @@ import type {
   AvailabilityDownload,
   LibraryStateItem,
   MediaDetails,
+  MediaExtras,
   MediaFileTech,
   MediaSearchItem,
   MediaVersion,
@@ -387,7 +388,7 @@ describe('title page', () => {
       'src',
       'https://image.tmdb.org/t/p/w500/logo.png',
     )
-    const collection = screen.getByRole('region', { name: 'Dune Collection · 2 films' })
+    const collection = await screen.findByRole('region', { name: 'Dune Collection · 2 films' })
     expect(
       within(collection)
         .getAllByRole('link')
@@ -401,8 +402,55 @@ describe('title page', () => {
     expect(within(collection).getByText('Part 2 · 2024 · This film')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Cast' })).getByText('Timothée Chalamet')).toBeInTheDocument()
     expect(
-      within(screen.getByRole('region', { name: 'More from Denis Villeneuve' })).getByText('Arrival'),
+      within(await screen.findByRole('region', { name: 'More from Denis Villeneuve' })).getByText('Arrival'),
     ).toBeInTheDocument()
+  })
+
+  it('shows main details while extras are pending, then renders ratings, collection and director films as they arrive [spec: title/core-first]', async () => {
+    let resolveExtras!: (value: MediaExtras) => void
+    const pendingExtras = new Promise<MediaExtras>((resolve) => {
+      resolveExtras = resolve
+    })
+    serveTitle(
+      details({
+        overview: 'Paul Atreides unites with the Fremen.',
+        backdropUrl: 'https://image.tmdb.org/t/p/w780/dune-backdrop.jpg',
+        director: 'Denis Villeneuve',
+        directorId: 137427,
+        cast: [{ id: 1, name: 'Timothée Chalamet', role: 'Paul Atreides', portraitUrl: null }],
+      }),
+      noAvailability(`tmdb:movie:${DUNE}`),
+      { extras: () => pendingExtras },
+    )
+
+    renderApp(`/movies/${DUNE}`, { role: 'user' })
+
+    // Core renders name, overview, cast and primary action while /extras is still pending.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
+    expect(screen.getByText('Paul Atreides unites with the Fremen.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Dune Collection/ })).toBeNull()
+    expect(screen.queryByRole('region', { name: /More from Denis Villeneuve/ })).toBeNull()
+    expect(screen.queryByText('8.5/10')).toBeNull()
+
+    // Once /extras resolves, ratings, collection, director's films and fallback logo appear.
+    resolveExtras({
+      collection: {
+        id: 726871,
+        name: 'Dune Collection',
+        parts: [summary(438631, 'Dune', '2021'), summary(DUNE, 'Dune: Part Two', '2024')],
+      },
+      directorFilms: [summary(329865, 'Arrival', '2016')],
+      externalRatings: [{ source: 'imdb', value: '8.5/10', url: 'https://www.imdb.com/title/tt15239678/' }],
+      logoUrl: 'https://assets.fanart.tv/dune.png',
+    })
+
+    expect(await screen.findByRole('region', { name: 'Dune Collection · 2 films' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'More from Denis Villeneuve' })).toBeInTheDocument()
+    expect(screen.getByText('8.5/10')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('heading', { level: 1 })).getByRole('img', { name: 'Dune: Part Two' }),
+    ).toHaveAttribute('src', 'https://assets.fanart.tv/dune.png')
   })
 
   it('adds a film in the library to a playlist from More [spec: playlists/add-from-title]', async () => {
@@ -585,10 +633,19 @@ function playlistDetails(id: string, name: string) {
 function serveTitle(
   media: MediaDetails,
   availability: TitleAvailability,
-  options: { playback?: Partial<PlaybackState>; player?: PlayerKind } = {},
+  options: { playback?: Partial<PlaybackState>; player?: PlayerKind; extras?: () => Promise<MediaExtras> } = {},
 ) {
+  const core: MediaDetails = { ...media, collection: null, directorFilms: [], externalRatings: undefined }
+  const defaultExtras: MediaExtras = {
+    collection: media.collection,
+    directorFilms: media.directorFilms,
+    externalRatings: media.externalRatings ?? [],
+  }
   server.use(
-    http.get(`/api/catalog/movies/${media.id}`, () => HttpResponse.json(media)),
+    http.get(`/api/catalog/movies/${media.id}`, () => HttpResponse.json(core)),
+    http.get(`/api/catalog/movies/${media.id}/extras`, async () =>
+      HttpResponse.json(options.extras ? await options.extras() : defaultExtras),
+    ),
     http.get('/api/availability', () => HttpResponse.json({ items: [availability] })),
     http.get('/api/playback/movies/:tmdbId', () =>
       HttpResponse.json({
